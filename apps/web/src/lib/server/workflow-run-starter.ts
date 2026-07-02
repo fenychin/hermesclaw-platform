@@ -98,3 +98,90 @@ export async function startAgentWorkflowRun(opts: {
   if (opts.idempotencyKey) idempotencyMap.set(opts.idempotencyKey, { taskId: envelope.taskId, workflowRunId: run.runId, status: 'running', timestamp: Date.now() })
   return { workflowRunId: run.runId, status: 'running', taskId: envelope.taskId }
 }
+
+/**
+ * [Hermes 层] 审批通过后恢复 WorkflowRun 执行
+ * 将 WorkflowRun 状态从 awaiting-approval 变更为 running，
+ * 并写入 AuditLog approval.verified 事件，同时写入 ExecutionEvent。
+ */
+export async function resumeWorkflowRun(
+  workflowRunId: string,
+  opts: {
+    approvedBy: string;
+    checkpointId: string;
+    workspaceId: string;
+    taskId?: string | null;
+    agentId?: string | null;
+  }
+): Promise<{ resumed: boolean; workflowRunId: string }> {
+  const { prisma } = await import("@/lib/prisma");
+  const { writeAuditLog } = await import("@/lib/server/audit");
+
+  // 1. 查找 WorkflowRun，校验状态（checkpoint 存储的是 runId 而非 id）
+  let run = await prisma.workflowRun.findUnique({
+    where: { runId: workflowRunId },
+  });
+  if (!run) {
+    // 兼容：尝试用 id 查找
+    run = await prisma.workflowRun.findUnique({
+      where: { id: workflowRunId },
+    });
+  }
+
+  if (!run) {
+    throw new Error(`WorkflowRun not found: ${workflowRunId}`);
+  }
+
+  // status 允许值：pending | running | waiting | completed | failed | cancelled
+  // 审批流中 WorkflowRun 的某个 StepRun 进入 waiting 状态，整体 run 仍可能是 running 或 waiting
+  if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") {
+    // 已终态，幂等返回
+    return { resumed: false, workflowRunId };
+  }
+
+  // 2. 更新 WorkflowRun 状态为 running（使用 runId 更新）
+  await prisma.workflowRun.update({
+    where: { runId: run.runId },
+    data: {
+      status: "running",
+      updatedAt: new Date(),
+    },
+  });
+
+  // 3. 写入 AuditLog
+  await writeAuditLog({
+    workspaceId: opts.workspaceId,
+    actor: opts.approvedBy,
+    action: "approval.verified",
+    targetType: "workflow_run",
+    targetId: workflowRunId,
+    detail: `审批通过后恢复执行 WorkflowRun。checkpointId=${opts.checkpointId}`,
+    riskLevel: "low",
+    workflowRunId,
+  });
+
+  // 4. 写入 ExecutionEvent（approval.verified）
+  try {
+    await (prisma as any).executionEvent?.create?.({
+      data: {
+        eventId: `evt_resume_${workflowRunId}_${Date.now()}`,
+        taskId: opts.taskId ?? null,
+        workflowRunId,
+        runtimeId: "hermes-approval-gate",
+        eventType: "approval.verified",
+        status: "running",
+        timestamp: new Date(),
+        payload: JSON.stringify({
+          approvedBy: opts.approvedBy,
+          checkpointId: opts.checkpointId,
+        }),
+        version: "1.0",
+      },
+    });
+  } catch (e) {
+    // ExecutionEvent 写入失败不阻塞主流程，但需记录
+    console.warn("[resumeWorkflowRun] ExecutionEvent write failed:", e);
+  }
+
+  return { resumed: true, workflowRunId };
+}
