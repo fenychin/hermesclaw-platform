@@ -875,7 +875,7 @@ export function assessParallelizability(
       .join("、");
     lines.push(`✅ 可并行执行：${names}（任务间无数据依赖）`);
   }
-  if (sequentialChains.length > 0 && layers.length > 1) {
+  if (sequentialChains.length > 0) {
     lines.push(
       `⚠️ 建议串行：存在 ${layers.length} 个执行阶段，请按顺序等待前置任务完成后再触发后续任务。`
     );
@@ -891,7 +891,7 @@ export function assessParallelizability(
 
   return {
     parallelGroups,
-    sequentialChains: layers.length > 1 ? layers : [],
+    sequentialChains,
     advice: lines.join("\n"),
     hasHighRiskConflict,
   };
