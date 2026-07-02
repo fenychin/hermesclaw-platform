@@ -1,6 +1,37 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { withRBAC } from '@/lib/server/api-handler'
 import { startAgentWorkflowRun, StartWorkflowRunError } from '@/lib/server/workflow-run-starter'
+import { prisma } from '@/lib/prisma'
+
+export const GET = withRBAC(async (req: Request, ctx: any) => {
+  const { searchParams } = new URL(req.url)
+  const agentId = searchParams.get("agentId")
+  const limit = parseInt(searchParams.get("limit") || "10", 10)
+  try {
+    const runs = await prisma.workflowRun.findMany({
+      where: {
+        workspaceId: ctx.workspaceId,
+        ...(agentId ? { agentId } as any : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: Math.min(limit, 50),
+      select: {
+        id: true, runId: true, status: true, mode: true,
+        startedAt: true, completedAt: true, durationMs: true,
+        createdAt: true, triggerType: true,
+      },
+    })
+    return ApiResponse.ok(runs.map((r: any) => ({
+      id: r.id, runId: r.runId, status: r.status,
+      createdAt: r.createdAt.toISOString(),
+      startedAt: r.startedAt?.toISOString() ?? null,
+      completedAt: r.completedAt?.toISOString() ?? null,
+      durationMs: r.durationMs,
+    })))
+  } catch (e) {
+    return ApiResponse.error("服务器内部错误", 500)
+  }
+}, "MEMBER")
 
 export const POST = withRBAC(async (req: Request, ctx: any) => {
   let body: any = {}; try { const t = await req.text(); if (t) body = JSON.parse(t) } catch {}

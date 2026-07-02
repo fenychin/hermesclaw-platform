@@ -16,6 +16,31 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
       take: 5,
     })
 
+    // ExecutionEvent 查找：优先 ExecutionSummary 表（治理闭环球），其次 dag-runner SSE 日志
+    const summaries = await prisma.executionSummary.findMany({
+      where: { workspaceId: ctx.workspaceId, workflowRunId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 3,
+    })
+
+    // Memory 记录：关联此 WorkflowRun 的记忆体条目
+    const memories = await prisma.memory.findMany({
+      where: { workspaceId: ctx.workspaceId, workflowRunId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: { id: true, type: true, summary: true, source: true, createdAt: true },
+    })
+
+    // Task 记录：关联 projectId 的 Task
+    let taskProjectId: string | null = null
+    try {
+      const task = await prisma.task.findFirst({
+        where: { workspaceId: ctx.workspaceId, relatedId: run.runId || id },
+        select: { projectId: true, title: true },
+      })
+      if (task?.projectId) taskProjectId = task.projectId
+    } catch {}
+
     // 动作回执：来自 ActionReceipt 表，是外部执行的真实证据
     const receipts = await prisma.actionReceipt.findMany({
       where: { workspaceId: ctx.workspaceId, workflowRunId: id },
@@ -37,6 +62,7 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
       currentNodeId,
       progress,
       checkpointId,
+      taskProjectId,
       steps: steps.map((s: any) => ({
         nodeId: s.nodeId,
         nodeType: s.nodeType,
@@ -74,6 +100,22 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
         retryable: r.retryable,
         durationMs: r.durationMs,
         version: r.version,
+      })),
+      // 治理数据（ExecutionSummary 表）
+      executionSummaries: summaries.map((s: any) => ({
+        summaryId: s.summaryId,
+        taskId: s.taskId,
+        finalStatus: s.finalStatus,
+        eventCount: s.eventCount,
+        createdAt: s.createdAt.toISOString(),
+      })),
+      // 记忆体关联
+      memories: memories.map((m: any) => ({
+        id: m.id,
+        type: m.type,
+        summary: m.summary,
+        source: m.source,
+        createdAt: m.createdAt.toISOString(),
       })),
     })
   } catch (err: any) { return ApiResponse.apiError(err.message, 404, 'NOT_FOUND') }
