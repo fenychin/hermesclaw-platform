@@ -296,8 +296,41 @@ export async function dispatchTaskFromChat(
     fallback = true
   }
 
-  // 6. 创建 Task 数据库记录
+  // 6. 创建 Task 数据库记录（自动关联 Project，使空间板块可见）
   const taskTitle = truncateTitle(inputText)
+
+  // 查找或创建 workspace 默认 Project
+  let projectId: string | null = null
+  try {
+    const existingProject = await prisma.project.findFirst({
+      where: { workspaceId, status: "active" },
+      select: { id: true },
+    })
+    if (existingProject) {
+      projectId = existingProject.id
+    } else {
+      // workspace 下没有任何 Project，自动创建默认"Agent 任务空间"
+      const newId = crypto.randomUUID()
+      await prisma.project.create({
+        data: {
+          id: newId,
+          workspaceId,
+          name: "Agent 任务空间",
+          type: "product-line",
+          status: "active",
+          owner: gate.actor,
+          activeAgents: JSON.stringify([agent.id]),
+          riskPoints: "[]",
+          nextActions: "[]",
+          tags: JSON.stringify(["agent-dispatch", "auto-created"]),
+        },
+      })
+      projectId = newId
+    }
+  } catch (e) {
+    console.warn("[dispatchTaskFromChat] Project auto-create failed:", e)
+  }
+
   const task = await prisma.task.create({
     data: {
       id: envelope.taskId,
@@ -309,6 +342,7 @@ export async function dispatchTaskFromChat(
       source: "manual",
       relatedType: "task-envelope",
       relatedId: envelope.taskId,
+      projectId,
     },
   })
 
