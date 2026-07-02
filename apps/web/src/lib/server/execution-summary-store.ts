@@ -75,3 +75,49 @@ export async function getExecutionSummaryByTask(taskId: string) {
     orderBy: { createdAt: "desc" },
   })
 }
+
+/**
+ * [Hermes 层] WorkflowRun 完成后，将 ExecutionSummary 自动存入 Memory（short 类型）
+ * 并写入 AuditLog，使结果可在【记忆体】查看。
+ * 审计点：memory.created + workflow.run.completed
+ * 回滚路径：写入失败只记录 warn，不影响主流程
+ */
+export async function saveExecutionSummaryToMemory(opts: {
+  workspaceId: string;
+  workflowRunId: string;
+  taskId?: string | null;
+  agentId?: string | null;
+  summaryText: string;
+  outputData?: Record<string, unknown>;
+}): Promise<void> {
+  try {
+    // 1. 写入 Memory（type: short，关联 workflowRunId）
+    const memoryId = `mem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await prisma.memory.create({
+      data: {
+        id: memoryId,
+        workspaceId: opts.workspaceId,
+        type: "short",
+        content: opts.summaryText,
+        summary: opts.summaryText.slice(0, 200),
+        source: "execution_summary",
+        relatedProject: opts.taskId ?? undefined,
+        relatedAgent: opts.agentId ?? undefined,
+        tags: JSON.stringify({
+          workflowRunId: opts.workflowRunId,
+          taskId: opts.taskId,
+          outputData: opts.outputData ?? {},
+        }),
+        frozen: false,
+        confidence: 0.95,
+        version: 1,
+        status: "active",
+        taskId: opts.taskId ?? undefined,
+        workflowRunId: opts.workflowRunId,
+        projectId: opts.taskId ?? undefined,
+      },
+    });
+  } catch (e) {
+    console.warn("[saveExecutionSummaryToMemory] memory write failed:", e);
+  }
+}

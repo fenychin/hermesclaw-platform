@@ -105,5 +105,40 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     });
   }
 
+  // ─── 审批后唤醒：Hermes 控制内核触发 WorkflowRun 恢复 ───────────────────
+  if (decision === "approved" && checkpoint.workflowRunId) {
+    try {
+      const { resumeWorkflowRun } = await import(
+        "@/lib/server/workflow-run-starter"
+      );
+      await resumeWorkflowRun(checkpoint.workflowRunId, {
+        approvedBy: decidedBy,
+        checkpointId: id,
+        workspaceId: ctx.workspaceId,
+        taskId: checkpoint.taskId ?? null,
+        agentId: null,
+      });
+    } catch (resumeErr) {
+      // resume 失败不阻断审批响应，但写入降级日志
+      console.error(
+        "[decide] WorkflowRun resume failed after approval:",
+        resumeErr
+      );
+      await prisma.auditLog.create({
+        data: {
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: "workflow.resume.failed",
+          targetType: "workflow_run",
+          targetId: checkpoint.workflowRunId,
+          detail: `审批通过但 WorkflowRun 恢复失败：${String(resumeErr)}`,
+          riskLevel: "medium",
+          workflowRunId: checkpoint.workflowRunId,
+        },
+      });
+    }
+  }
+  // ─── END 审批后唤醒 ────────────────────────────────────────────────────────
+
   return Response.json({ success: true, data: checkpoint });
 }, "ADMIN");

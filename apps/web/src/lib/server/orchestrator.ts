@@ -804,3 +804,93 @@ export async function getOrchestrationSession(
     include: { subAgentTasks: true }
   })
 }
+
+/**
+ * [Hermes 层] 多 Agent 任务并行性评估
+ * 分析多个任务的依赖关系，返回可并行组和必须串行组，
+ * 以及给用户的专业建议文本。
+ * 域：Hermes Control Kernel - Orchestration Policy
+ */
+export function assessParallelizability(
+  tasks: Array<{
+    taskId: string;
+    agentId: string;
+    agentName: string;
+    goal: string;
+    riskLevel?: string;
+    automationLevel?: string;
+    dependsOn?: string[]; // taskId 列表
+  }>
+): {
+  parallelGroups: string[][]; // 可同时执行的 taskId 组
+  sequentialChains: string[][]; // 必须串行的 taskId 链
+  advice: string; // 给用户的中文建议
+  hasHighRiskConflict: boolean;
+} {
+  // 构建依赖图，拓扑分层
+  const layers: string[][] = [];
+  const resolved = new Set<string>();
+  const remaining = [...tasks];
+  const MAX_ITER = tasks.length + 1;
+  let iter = 0;
+
+  while (remaining.length > 0 && iter < MAX_ITER) {
+    iter++;
+    const layer = remaining.filter((t) => {
+      const deps = t.dependsOn ?? [];
+      return deps.every((d) => resolved.has(d));
+    });
+    if (layer.length === 0) break; // 环形依赖，停止
+    layers.push(layer.map((t) => t.taskId));
+    layer.forEach((t) => resolved.add(t.taskId));
+    layer.forEach((t) => {
+      const idx = remaining.indexOf(t);
+      if (idx >= 0) remaining.splice(idx, 1);
+    });
+  }
+
+  // 可并行组 = 每层内部（同层可同时运行）
+  const parallelGroups = layers.filter((l) => l.length > 1);
+  // 串行链 = 跨层依赖链（每层只有一个任务）
+  const sequentialChains = layers.filter((l) => l.length === 1);
+
+  // 高危冲突检测：同时有 2+ 个 L3/L4 任务待批
+  const highRiskTasks = tasks.filter(
+    (t) =>
+      t.automationLevel === "L3" ||
+      t.automationLevel === "L4" ||
+      t.riskLevel === "high" ||
+      t.riskLevel === "critical"
+  );
+  const hasHighRiskConflict = highRiskTasks.length >= 2;
+
+  // 生成建议文本
+  const lines: string[] = [];
+  if (parallelGroups.length > 0) {
+    const names = parallelGroups
+      .flat()
+      .map((id) => tasks.find((t) => t.taskId === id)?.agentName ?? id)
+      .join("、");
+    lines.push(`✅ 可并行执行：${names}（任务间无数据依赖）`);
+  }
+  if (sequentialChains.length > 0 && layers.length > 1) {
+    lines.push(
+      `⚠️ 建议串行：存在 ${layers.length} 个执行阶段，请按顺序等待前置任务完成后再触发后续任务。`
+    );
+  }
+  if (hasHighRiskConflict) {
+    lines.push(
+      `🔴 高危提醒：当前有 ${highRiskTasks.length} 个高风险任务（L3/L4）同时等待审批，建议逐一审批，避免决策疲劳导致误操作。`
+    );
+  }
+  if (lines.length === 0) {
+    lines.push("ℹ️ 当前任务数量较少，可正常下发，无特殊并行限制。");
+  }
+
+  return {
+    parallelGroups,
+    sequentialChains: layers.length > 1 ? layers : [],
+    advice: lines.join("\n"),
+    hasHighRiskConflict,
+  };
+}
