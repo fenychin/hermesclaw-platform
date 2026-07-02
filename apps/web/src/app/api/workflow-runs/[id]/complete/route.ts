@@ -9,7 +9,7 @@
  * 回滚路径：任意子步骤失败均写降级日志，不阻断主状态更新
  */
 import { withRBAC } from "@/lib/server/api-handler";
-import { saveExecutionSummaryToMemory } from "@/lib/server/execution-summary-store";
+import { saveExecutionSummaryToMemory, storeExecutionSummary } from "@/lib/server/execution-summary-store";
 import { writeAuditLog } from "@/lib/server/audit";
 import type { RouteContext } from "@/lib/server/api-handler";
 
@@ -42,7 +42,21 @@ export const POST = withRBAC(
       data: { status: "completed", updatedAt: new Date() },
     });
 
-    // 2. 保存到 Memory
+    // 2. 写入 ExecutionSummary（治理数据，独立于 Memory）
+    const summaryId = `sum-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await storeExecutionSummary({
+      summaryId,
+      taskId: taskId || id,
+      workflowRunId: id,
+      workspaceId: ctx.workspaceId,
+      finalStatus: "completed",
+      startedAt: run.startedAt || run.createdAt,
+      completedAt: new Date(),
+      eventCount: 0,
+      version: "1.0.0",
+    });
+
+    // 3. 保存到 Memory
     await saveExecutionSummaryToMemory({
       workspaceId: ctx.workspaceId,
       workflowRunId: id,
@@ -52,7 +66,7 @@ export const POST = withRBAC(
       outputData,
     });
 
-    // 3. 写入 AuditLog
+    // 4. 写入 AuditLog
     await writeAuditLog({
       workspaceId: ctx.workspaceId,
       actor: "system",

@@ -141,4 +141,4 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   // ─── END 审批后唤醒 ────────────────────────────────────────────────────────
 
   return Response.json({ success: true, data: checkpoint });
-}, "ADMIN");
+}, "MEMBER");

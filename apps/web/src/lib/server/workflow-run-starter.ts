@@ -135,7 +135,12 @@ export async function resumeWorkflowRun(
   // status 允许值：pending | running | waiting | completed | failed | cancelled
   // 审批流中 WorkflowRun 的某个 StepRun 进入 waiting 状态，整体 run 仍可能是 running 或 waiting
   if (run.status === "completed" || run.status === "failed" || run.status === "cancelled") {
-    // 已终态，幂等返回
+    // 已终态，幂等返回——不写 AuditLog，避免重复记录
+    return { resumed: false, workflowRunId };
+  }
+
+  // 已处于 running 状态，幂等返回（runtime-engine.ts 可能已先一步 resume）
+  if (run.status === "running") {
     return { resumed: false, workflowRunId };
   }
 
@@ -148,7 +153,7 @@ export async function resumeWorkflowRun(
     },
   });
 
-  // 3. 写入 AuditLog
+  // 3. 仅在状态成功变更后写入 AuditLog
   await writeAuditLog({
     workspaceId: opts.workspaceId,
     actor: opts.approvedBy,
