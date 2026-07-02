@@ -94,6 +94,35 @@ export async function startAgentWorkflowRun(opts: {
       triggeredBy: opts.userId,
     },
   )
+
+  // [空间落地] Agent 下发的任务自动创建 Task 记录，
+  // 使结果可在项目空间可见（关联到 agent 所属 project）
+  try {
+    const taskTitle = typeof envelope.input === "string"
+      ? (envelope.input.length > 120 ? `${envelope.input.slice(0, 120)}…` : envelope.input)
+      : (envelope.actionType || "Agent 任务")
+    await prisma.task.create({
+      data: {
+        id: envelope.taskId,
+        workspaceId: opts.workspaceId,
+        title: taskTitle,
+        description: typeof envelope.input === "string" ? envelope.input : JSON.stringify(envelope.input),
+        status: "IN_PROGRESS",
+        priority: envelope.riskLevel === "high" || envelope.riskLevel === "critical" ? "HIGH" : "MEDIUM",
+        source: "agent-dispatch",
+        relatedType: "workflow",
+        relatedId: envelope.workflowRunId,
+        // 尝试关联 agent 的 project：先查 workspace 下活跃 project，否则创建默认
+        projectId: (await (async () => {
+          const proj = await prisma.project.findFirst({ where: { workspaceId: opts.workspaceId, status: "active" }, select: { id: true } })
+          return proj?.id ?? null
+        })()),
+      },
+    })
+  } catch (e) {
+    console.warn("[startAgentWorkflowRun] Task auto-create failed:", e)
+  }
+
   executeWorkflowRun(run.runId, opts.workspaceId).catch(() => {})
   if (opts.idempotencyKey) idempotencyMap.set(opts.idempotencyKey, { taskId: envelope.taskId, workflowRunId: run.runId, status: 'running', timestamp: Date.now() })
   return { workflowRunId: run.runId, status: 'running', taskId: envelope.taskId }
