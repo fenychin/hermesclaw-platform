@@ -13,6 +13,7 @@ import {
   GuardrailError,
   GuardrailViolationError
 } from "@/lib/server/exceptions"
+import { emitEvent, createExecutionEvent } from "@hermesclaw/openclaw-adapter"
 
 function resolveEngineDeps(deps?: RuntimeEngineDeps) {
   const activeDeps = deps || defaultDeps
@@ -790,6 +791,26 @@ export async function executeWorkflowRun(
             summaryText: summaryText.slice(0, 1000),
             outputData: stepOutputs,
           })
+        }
+
+        // SSE 推送终态事件，使前端空间板块实时收到通知
+        try {
+          emitEvent(createExecutionEvent({
+            taskId: taskId || `t-${runId}`,
+            workflowRunId: runId,
+            runtimeId: "runtime-engine",
+            eventType: "run.completed",
+            status: "completed",
+            payload: {
+              runId,
+              taskId: taskId || null,
+              status: "completed",
+              summaryId,
+              summaryText: summaryText.slice(0, 500),
+            },
+          }))
+        } catch (sseErr) {
+          console.warn("[executeWorkflowRun] SSE 终态事件推送失败:", sseErr)
         }
       } catch (e) {
         console.warn("[executeWorkflowRun] Memory/Summary auto-save failed:", e)
