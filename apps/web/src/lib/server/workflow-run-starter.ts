@@ -95,12 +95,50 @@ export async function startAgentWorkflowRun(opts: {
     },
   )
 
-  // [空间落地] Agent 下发的任务自动创建 Task 记录，
-  // 使结果可在项目空间可见（关联到 agent 所属 project）
+  // [空间落地] Agent 下发的任务自动创建/关联 Project，
+  // 确保【项目空间】板块可见。workspace 下无 project 时自动创建默认空间。
   try {
     const taskTitle = typeof envelope.input === "string"
       ? (envelope.input.length > 120 ? `${envelope.input.slice(0, 120)}…` : envelope.input)
       : (envelope.actionType || "Agent 任务")
+
+    // 查找或创建 project
+    let projectId: string | null = null
+    const existingProject = await prisma.project.findFirst({
+      where: { workspaceId: opts.workspaceId, status: "active" },
+      select: { id: true },
+    })
+    if (existingProject) {
+      projectId = existingProject.id
+    } else {
+      // workspace 下没有任何 Project，自动创建默认"Agent 任务空间"
+      try {
+        const newId = crypto.randomUUID()
+        await prisma.project.create({
+          data: {
+            id: newId,
+            workspaceId: opts.workspaceId,
+            name: "Agent 任务空间",
+            type: "product-line",
+            status: "active",
+            owner: opts.userId || "system",
+            activeAgents: JSON.stringify([opts.agentId]),
+            riskPoints: "[]",
+            nextActions: "[]",
+            tags: JSON.stringify(["agent-dispatch", "auto-created"]),
+          },
+        })
+        projectId = newId
+      } catch (createErr) {
+        // 并发场景下可能已创建，重试一次查询
+        const retry = await prisma.project.findFirst({
+          where: { workspaceId: opts.workspaceId, status: "active" },
+          select: { id: true },
+        })
+        projectId = retry?.id ?? null
+      }
+    }
+
     await prisma.task.create({
       data: {
         id: envelope.taskId,
@@ -112,11 +150,7 @@ export async function startAgentWorkflowRun(opts: {
         source: "agent-dispatch",
         relatedType: "workflow",
         relatedId: envelope.workflowRunId,
-        // 尝试关联 agent 的 project：先查 workspace 下活跃 project，否则创建默认
-        projectId: (await (async () => {
-          const proj = await prisma.project.findFirst({ where: { workspaceId: opts.workspaceId, status: "active" }, select: { id: true } })
-          return proj?.id ?? null
-        })()),
+        projectId,
       },
     })
   } catch (e) {
