@@ -32,10 +32,15 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
     })
 
     // Task 记录：关联 projectId 的 Task
+    // relatedId 可能存 workflowRunId、taskId 或 task-envelope taskId
     let taskProjectId: string | null = null
     try {
       const task = await prisma.task.findFirst({
-        where: { workspaceId: ctx.workspaceId, relatedId: run.runId || id },
+        where: { workspaceId: ctx.workspaceId, OR: [
+          { relatedId: run.runId },
+          { relatedId: id },
+          { relatedId: run.runId?.replace(/^run-/, "") },
+        ]},
         select: { projectId: true, title: true },
       })
       if (task?.projectId) taskProjectId = task.projectId
