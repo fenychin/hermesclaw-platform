@@ -13,6 +13,8 @@ export async function listProjects(workspaceId: string, status: string, page: nu
     prisma.project.count({ where }),
   ])
   const runs = await prisma.workflowRun.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 2000, select: { inputContext: true, input: true, createdAt: true } })
+  // 同时查询 Task 表：Agent 下发任务的 projectId 关联
+  const tasks = await prisma.task.findMany({ where: { workspaceId, projectId: { not: null } }, select: { projectId: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 2000 })
   const processed = projects.map((project: any) => {
     let runCount = 0, lastRunTime = project.updatedAt.getTime()
     for (const run of runs) {
@@ -20,6 +22,13 @@ export async function listProjects(workspaceId: string, status: string, page: nu
       try { const c = (typeof run.inputContext === 'string' ? JSON.parse(run.inputContext) : run.inputContext) as any; if (c?.projectId === project.id) isMatch = true } catch {}
       if (!isMatch && run.input?.includes(project.id)) isMatch = true
       if (isMatch) { runCount++; const t = run.createdAt.getTime(); if (t > lastRunTime) lastRunTime = t }
+    }
+    // 统计 Task 表关联此 project 的记录数，同时更新时间戳
+    for (const task of tasks) {
+      if (task.projectId === project.id) {
+        const t = task.createdAt.getTime()
+        if (t > lastRunTime) lastRunTime = t
+      }
     }
     let agents: any[] = [], tags: any[] = []
     try { agents = JSON.parse(project.activeAgents || "[]") } catch {}
