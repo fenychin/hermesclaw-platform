@@ -759,6 +759,42 @@ export async function executeWorkflowRun(
         workflowRunId: runId
       })
 
+      // [Hermes 闭环] 完成后自动写入 ExecutionSummary + Memory，确保结果可查
+      try {
+        const { storeExecutionSummary, saveExecutionSummaryToMemory } = await import("../execution-summary-store")
+        const taskId = (run.inputContext as any)?.taskId || (run.envelopeSnapshot as any)?.taskId || undefined
+        const summaryText = finalSteps
+          .filter(s => s.status === 'completed' && s.outputData)
+          .map(s => `${s.nodeId}: ${JSON.stringify(s.outputData)}`)
+          .join("；")
+
+        const summaryId = `sum-${runId}-${Date.now()}`
+        await storeExecutionSummary({
+          summaryId,
+          taskId: taskId || runId,
+          workflowRunId: runId,
+          workspaceId,
+          finalStatus: "completed",
+          startedAt: run.startedAt || run.createdAt,
+          completedAt: new Date(),
+          eventCount: finalSteps.length,
+          version: "1.0.0",
+        })
+
+        if (summaryText) {
+          await saveExecutionSummaryToMemory({
+            workspaceId,
+            workflowRunId: runId,
+            taskId,
+            agentId: (run as any).agentId || undefined,
+            summaryText: summaryText.slice(0, 1000),
+            outputData: stepOutputs,
+          })
+        }
+      } catch (e) {
+        console.warn("[executeWorkflowRun] Memory/Summary auto-save failed:", e)
+      }
+
       return finalRun
     } catch (err) {
       // 容错并标记失败
