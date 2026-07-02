@@ -851,8 +851,10 @@ export function assessParallelizability(
 
   // 可并行组 = 每层内部（同层可同时运行）
   const parallelGroups = layers.filter((l) => l.length > 1);
-  // 串行链 = 跨层依赖链（每层只有一个任务）
-  const sequentialChains = layers.filter((l) => l.length === 1);
+  // 串行链 = 跨层依赖链（仅当 layers > 1 时才有意义，单层单任务不构成串行依赖）
+  const sequentialChains = layers.length > 1
+    ? layers.filter((l) => l.length === 1)
+    : [];
 
   // 高危冲突检测：同时有 2+ 个 L3/L4 任务待批
   const highRiskTasks = tasks.filter(
