@@ -32,19 +32,31 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
     })
 
     // Task 记录：关联 projectId 的 Task
-    // relatedId 可能存 workflowRunId、taskId 或 task-envelope taskId
+    // task-dispatch-service 在创建 Task 时 relatedId 存的是 taskId（即 envelope.taskId）
+    // 而 run.inputContext?.taskId 即为该 taskId，用此查找
     let taskProjectId: string | null = null
     try {
-      const task = await prisma.task.findFirst({
-        where: { workspaceId: ctx.workspaceId, OR: [
-          { relatedId: run.runId },
-          { relatedId: id },
-          { relatedId: run.runId?.replace(/^run-/, "") },
-        ]},
-        select: { projectId: true, title: true },
-      })
-      if (task?.projectId) taskProjectId = task.projectId
+      const inputCtx = (run.inputContext as any) || {}
+      const taskId = inputCtx?.taskId || null
+      if (taskId) {
+        const task = await prisma.task.findFirst({
+          where: { workspaceId: ctx.workspaceId, id: taskId },
+          select: { projectId: true, title: true },
+        })
+        if (task?.projectId) taskProjectId = task.projectId
+      }
     } catch {}
+
+    // 兼容：relatedId 可能存 runId
+    if (!taskProjectId) {
+      try {
+        const task = await prisma.task.findFirst({
+          where: { workspaceId: ctx.workspaceId, relatedId: run.runId || id },
+          select: { projectId: true },
+        })
+        if (task?.projectId) taskProjectId = task.projectId
+      } catch {}
+    }
 
     // 动作回执：来自 ActionReceipt 表，是外部执行的真实证据
     const receipts = await prisma.actionReceipt.findMany({
