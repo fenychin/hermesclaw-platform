@@ -31,6 +31,8 @@ export interface DispatchTaskInput {
   automationLevel?: AutomationLevel
   idempotencyKey?: string
   confirmed?: boolean
+  taskId?: string
+  workflowRunId?: string
 }
 
 export interface DispatchTaskResult {
@@ -94,8 +96,8 @@ function buildFallbackTaskEnvelope(
   input: DispatchTaskInput,
   agentId: string,
 ): TaskEnvelope {
-  const taskId = `task-${crypto.randomUUID()}`
-  const workflowRunId = `run-${crypto.randomUUID()}`
+  const taskId = input.taskId || `task-${crypto.randomUUID()}`
+  const workflowRunId = input.workflowRunId || `run-${crypto.randomUUID()}`
   const idempotencyKey = input.idempotencyKey || `idem-${crypto.randomUUID()}`
 
   return TaskEnvelopeSchema.parse({
@@ -287,6 +289,8 @@ export async function dispatchTaskFromChat(
         industryId: industryId || agent.industryId || "general",
         automationLevel,
         riskLevel,
+        taskId: input.taskId,
+        workflowRunId: input.workflowRunId,
       },
       undefined,
     )

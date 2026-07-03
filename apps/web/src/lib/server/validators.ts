@@ -298,6 +298,8 @@ export const TaskDispatchSchema = z.object({
   automationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional(),
   idempotencyKey: z.string().max(120).optional(),
   confirmed: z.boolean().optional(),
+  taskId: z.string().max(120).optional(),
+  workflowRunId: z.string().max(120).optional(),
 });
 
 // ==============================

@@ -2,8 +2,20 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Package, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+interface PackItem {
+  packId: string;
+  packName?: string;
+  packVersion: string;
+  status: string;
+  manifest?: {
+    name?: string;
+    targetIndustry?: string;
+    industry?: string;
+  };
+}
 
 interface ActivePack {
   packId: string;
@@ -26,8 +38,8 @@ export function IndustryPackBadge() {
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
-        const packs: any[] = data?.data?.packs || [];
-        const installed = packs.filter((p: any) => p.status === "installed");
+        const packs = (data?.data?.packs || []) as PackItem[];
+        const installed = packs.filter((p) => p.status === "installed");
 
         if (installed.length === 0) {
           setActivePack(null);
@@ -66,17 +78,19 @@ export function IndustryPackBadge() {
       type="button"
       onClick={() => router.push("/industry-packs")}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
-        "bg-emerald-500/10 border-emerald-500/30 text-white",
-        "hover:bg-emerald-500/15 hover:border-emerald-500/50 transition-colors cursor-pointer",
+        "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] transition-all",
+        "bg-[#171717]/80 border-border/80 text-foreground font-medium",
+        "hover:bg-[#262626] hover:border-border transition-colors cursor-pointer",
         "select-none"
       )}
       title={`当前行业上下文：${activePack.packName} v${activePack.packVersion}`}
     >
-      <span className="font-semibold max-w-[120px] truncate">
+      <span className="size-2 rounded-full shrink-0 animate-pulse bg-purple-400" />
+      <span className="max-w-[120px] truncate">
         {displayName}
       </span>
       <ChevronRight className="size-3 text-white/40" />
     </button>
   );
 }
+

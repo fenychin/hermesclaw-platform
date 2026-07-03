@@ -12,8 +12,7 @@ import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
 import { QuickTaskPanel } from "@/components/pages/new/quick-task-panel";
 import { ConversationArea } from "@/components/pages/new/conversation-area";
-import { SuggestionPanel } from "@/components/pages/new/suggestion-panel";
-import { RecentPanel } from "@/components/pages/new/recent-panel";
+
 import { RiskConfirmDialog } from "@/components/pages/new/risk-confirm-dialog";
 import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
@@ -61,6 +60,24 @@ export default function NewTopicPage() {
 
 function NewTopicPageInner() {
   const router = useRouter();
+  const [username, setUsername] = useState("管理员");
+
+  useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => {
+        if (!r.ok) return null;
+        return r.json();
+      })
+      .then((data) => {
+        if (data?.user?.name) {
+          setUsername(data.user.name);
+        }
+      })
+      .catch(() => {
+        // 静默吞掉错误，回退到默认的“管理员”，不弹红屏报错！
+      });
+  }, []);
+
   const {
     messages,
     isStreaming,
@@ -73,6 +90,14 @@ function NewTopicPageInner() {
     loadConversation,
     currentTrace,
   } = useChat();
+
+  const workflowAutoTriggeredRef = useRef(false);
+
+  // 上下文确认卡片状态（URL 参数已清除，从 ref 读取持久化值）
+  const [workflowContextCard, setWorkflowContextCard] = useState<{
+    intent: string;
+    workflowRunId: string;
+  } | null>(null);
 
   // 从 Zustand ui-store 读取/写入输入态（PRD §10.2 要求）
   const input = useUiStore((s) => s.newTopicInput);
@@ -277,15 +302,64 @@ function NewTopicPageInner() {
 
     const trimmedInput = input.trim();
 
-    // ═══ 阶段 1: TaskEnvelope 写入闭环 ═══
-    let taskId: string | undefined;
-    let workflowRunId: string | undefined;
+    // ═══ 阶段 1: TaskEnvelope 写入（针对低风险并发/针对高风险同步校验） ═══
+    const HIGH_RISK_KEYWORDS = /发送|发信|邮件|email|删除|delete|修改|更新|update|付款|支付|转账|取消订单|退款|高危|high|pay|transfer|cancel order|refund/i;
+    const hasHighRiskIntent = HIGH_RISK_KEYWORDS.test(trimmedInput);
+
+    // 客户端提前为本次交互生成关联 ID
+    const clientTaskId = `task-${crypto.randomUUID()}`;
+    const clientWorkflowRunId = `run-${crypto.randomUUID()}`;
+
+    if (!hasHighRiskIntent) {
+      // ─── 极致优化路径：后台异步派发任务，立即拉起对话，零卡顿 ───
+      fetch("/api/tasks/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inputText: trimmedInput,
+          taskId: clientTaskId,
+          workflowRunId: clientWorkflowRunId,
+        }),
+      }).then(async (dispatchRes) => {
+        if (dispatchRes.ok) {
+          const json = await dispatchRes.json();
+          if (json.success && json.data) {
+            setCurrentTaskContext({
+              taskId: json.data.taskId,
+              workflowRunId: json.data.workflowRunId,
+              actionType: json.data.envelope?.actionType || "chat.fallback",
+              riskLevel: json.data.envelope?.riskLevel || "low",
+              automationLevel: json.data.envelope?.automationLevel || "L2",
+              fallback: json.data.fallback,
+              durationMs: json.data.durationMs,
+            });
+            setBannerDismissed(false);
+          }
+        }
+      }).catch((err) => {
+        console.warn("[handleSend] 后台异步任务派发失败(忽略):", err);
+      });
+
+      // 立即触发流式响应
+      sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, clientTaskId, clientWorkflowRunId);
+      clearNewTopicInput();
+      setWorkflowContextCard(null);
+      return;
+    }
+
+    // ─── 传统安全门禁路径：有高危意图，同步阻塞等待检查 ───
+    let taskId: string | undefined = clientTaskId;
+    let workflowRunId: string | undefined = clientWorkflowRunId;
 
     try {
       const dispatchRes = await fetch("/api/tasks/dispatch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inputText: trimmedInput }),
+        body: JSON.stringify({
+          inputText: trimmedInput,
+          taskId: clientTaskId,
+          workflowRunId: clientWorkflowRunId,
+        }),
       });
 
       if (dispatchRes.ok) {
@@ -390,13 +464,7 @@ function NewTopicPageInner() {
   //
   // 设计原则：绝不自动发送！必须等用户确认上下文并手动点击发送。
   // ═══════════════════════════════════════════════════════════════
-  const workflowAutoTriggeredRef = useRef(false);
 
-  // 上下文确认卡片状态（URL 参数已清除，从 ref 读取持久化值）
-  const [workflowContextCard, setWorkflowContextCard] = useState<{
-    intent: string;
-    workflowRunId: string;
-  } | null>(null);
 
   // Effect: 读取 URL 参数 → 预填提示词 → 展示确认卡片 → 清除 URL
   useEffect(() => {
@@ -443,19 +511,7 @@ function NewTopicPageInner() {
     [setInput, setPendingSystemPrompt],
   );
 
-  const handleSuggestionSelect = useCallback((text: string) => {
-    setInput(text);
-  }, [setInput]);
 
-  const handleMentionAgent = useCallback(
-    (agentName: string) => {
-      setInput((prev: string) => {
-        const trimmed = prev.trimEnd();
-        return trimmed ? `${trimmed} @${agentName} ` : `@${agentName} `;
-      });
-    },
-    [setInput],
-  );
 
   return (
     <PageTransition>
@@ -538,6 +594,14 @@ function NewTopicPageInner() {
           >
             <>
               <div className="w-full max-w-2xl mx-auto">
+                {!hasMessages && (
+                  <h1 
+                    className="text-center text-3xl md:text-4xl text-foreground/90 mb-8 tracking-wide font-medium"
+                    style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", -apple-system, sans-serif' }}
+                  >
+                    {username}, 有什么可以帮你的？
+                  </h1>
+                )}
                 <CommandBox
                   value={input}
                   onChange={setInput}
@@ -589,15 +653,6 @@ function NewTopicPageInner() {
           </div>
         </div>
 
-        <aside className="w-64 xl:w-72 shrink-0 border-l border-border overflow-y-auto hidden xl:flex flex-col p-3">
-          <SuggestionPanel
-            onSelectSuggestion={handleSuggestionSelect}
-            onMentionAgent={handleMentionAgent}
-          />
-          {/* 分隔线 */}
-          <div className="border-t border-border my-3" />
-          <RecentPanel />
-        </aside>
       </div>
 
       {/* L3 风险确认弹窗 */}

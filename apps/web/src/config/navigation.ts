@@ -49,11 +49,12 @@ export interface NavSection {
 export const mainNav: NavItem[] = [
   /* ——— 第一板块：系统 ——— */
   { href: "/workspace/chat", label: "新对话", icon: Sparkles, description: "快速发起需求、对话与任务的超级入口" },
-  { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
+  { href: "/workspace/agents", label: "智能体", icon: Bot, description: "自演化数字员工与智能体库" },
+  { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
   /* ——— 第二板块：行业 ——— */
   { href: "/foreign-trade", label: "工作台", icon: Ship, description: "行业工作台、专属工作流与动态大盘" },
   { href: "/industry-intelligence", label: "行业舆情", icon: Radar, description: "五板块实时情报中枢大屏" },
-  { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
+  { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
   /* ——— 治理 ——— */
   { href: "/approvals", label: "审批中心", icon: ClipboardCheck, description: "高危任务拦截与 Harness 升级提案的统一决策面板" },
   /* ——— 第三板块：资料库 ——— */
@@ -67,7 +68,8 @@ export const navSections: NavSection[] = [
     label: "系统",
     items: [
       mainNav.find((n) => n.href === "/workspace/chat")!,
-      mainNav.find((n) => n.href === "/brain/memory")!,
+      mainNav.find((n) => n.href === "/workspace/agents")!,
+      mainNav.find((n) => n.href === "/projects")!,
       mainNav.find((n) => n.href === "/approvals")!,
     ],
   },
@@ -76,7 +78,7 @@ export const navSections: NavSection[] = [
     items: [
       mainNav.find((n) => n.href === "/foreign-trade")!,
       mainNav.find((n) => n.href === "/industry-intelligence")!,
-      mainNav.find((n) => n.href === "/projects")!,
+      mainNav.find((n) => n.href === "/brain/memory")!,
     ],
   },
   {
@@ -96,7 +98,6 @@ export const bottomNav: NavItem[] = [
 
 /** 智慧大脑二级导航（PRD 9.2） */
 export const brainNav: NavItem[] = [
-  { href: "/workspace/agents", label: "智能体", icon: Bot, description: "自演化数字员工与智能体库" },
   { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
   { href: "/brain/skills", label: "技能 Skill", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
   { href: "/brain/connectors", label: "连接器 MCP", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },

@@ -15,7 +15,6 @@ interface SidebarNavItemProps {
   isActive: boolean;
 }
 
-/** 侧边栏单个导航项：根据 isActive 属性高亮 active 态（支持二级路由） */
 export const SidebarNavItem = memo(function SidebarNavItem({
   item,
   collapsed = false,
@@ -29,6 +28,8 @@ export const SidebarNavItem = memo(function SidebarNavItem({
     prewarmWorkspaceRoute(item.href);
   };
 
+  const isAgents = item.href === "/workspace/agents";
+
   return (
     <Link
       href={item.href}
@@ -36,13 +37,19 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       onPointerEnter={prewarm}
       onFocus={prewarm}
       className={cn(
-        "flex items-center rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150",
+        "flex items-center rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150 relative group/item",
         "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-        isActive && "bg-accent text-foreground",
+        isActive ? "bg-accent text-foreground" : (isAgents && "text-foreground/90 font-medium"),
         collapsed ? "gap-0 justify-center px-0" : "gap-3",
       )}
     >
-      <Icon className="size-[18px] shrink-0" />
+      <Icon
+        className={cn(
+          "size-[18px] shrink-0 transition-transform duration-200 group-hover/item:scale-110",
+          (isActive || isAgents) ? "text-[#6D5EF9]" : "text-muted-foreground",
+          isAgents && "animate-pulse"
+        )}
+      />
       <span
         className={cn(
           "truncate overflow-hidden whitespace-nowrap transition-all duration-150 ease-in-out inline-block",
@@ -51,6 +58,11 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       >
         {item.label}
       </span>
+      {isAgents && !collapsed && (
+        <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none shadow-sm shadow-primary/5 shrink-0 ml-auto">
+          CORE
+        </span>
+      )}
     </Link>
   );
 });

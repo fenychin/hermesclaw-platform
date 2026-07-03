@@ -27,6 +27,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       automationLevel: parsed.automationLevel,
       idempotencyKey: parsed.idempotencyKey,
       confirmed: parsed.confirmed,
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
     })
 
     return ApiResponse.ok(result)
