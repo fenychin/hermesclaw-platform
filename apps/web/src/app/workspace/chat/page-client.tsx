@@ -520,12 +520,15 @@ function NewTopicPageInner() {
         <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
           {/* 顶部操作控制栏（常驻） */}
           <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/95 backdrop-blur z-20 shrink-0">
-            {/* 左侧：模型选择器 */}
-            <ModelSelectorInline
-              value={selectedModelId}
-              onChange={handleModelChange}
-              disabled={isStreaming}
-            />
+            {/* 左侧：模型选择器 + 行业包徽章 */}
+            <div className="flex items-center gap-2">
+              <ModelSelectorInline
+                value={selectedModelId}
+                onChange={handleModelChange}
+                disabled={isStreaming}
+              />
+              <IndustryPackBadge />
+            </div>
 
             {/* 右侧：有对话消息时显示新对话按钮 */}
             {hasMessages && (
@@ -610,7 +613,6 @@ function NewTopicPageInner() {
                   isStreaming={isStreaming}
                   error={error}
                   onStartWizard={!hasMessages ? handleStartWizard : undefined}
-                  headerExtra={<IndustryPackBadge />}
                 />
               </div>
 
