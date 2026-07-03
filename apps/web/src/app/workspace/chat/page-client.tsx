@@ -19,6 +19,7 @@ import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner"
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { IndustryPackBadge } from "@/components/pages/new/industry-pack-badge";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
+import { SearchEntryBoard } from "@/components/pages/new/search-entry-board";
 import { useChat } from "@/hooks/useChat";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
@@ -694,6 +695,13 @@ function NewTopicPageInner() {
 
           {/* 行业包未安装提醒 — 仅在未安装任何行业包时展示 */}
           <IndustryPackReminder />
+
+          {/* 联网搜索入口（Phase 1 仅在已有对话时启用；空态由 CommandBox 提供） */}
+          {hasMessages && (
+            <div className="px-4 md:px-8 pt-2">
+              <SearchEntryBoard enabled />
+            </div>
+          )}
 
           {/* 工作流上下文确认卡片 — 预填模式下展示 */}
           {workflowContextCard && (

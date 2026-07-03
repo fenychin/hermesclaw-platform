@@ -68,19 +68,31 @@ vi.mock("@hermesclaw/hermes-kernel", () => ({
 
 // mock prisma —— 只提供 POST 路径上需要的最小调用面
 const mockSearchTaskCreate = vi.fn()
+const mockWorkspaceFindUnique = vi.fn()
 const mockWorkspaceSettingsFindUnique = vi.fn()
 const mockApprovalCheckpointCreate = vi.fn()
+const mockBrowserProfileFindFirst = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     searchTask: {
       create: (...args: unknown[]) => mockSearchTaskCreate(...args),
+      // P1 #6：幂等查重
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
+    workspace: {
+      // P1 #4：dispatch 读 Workspace.automationLevel（不再是 WorkspaceSettings.defaultModel）
+      findUnique: (...args: unknown[]) => mockWorkspaceFindUnique(...args),
     },
     workspaceSettings: {
       findUnique: (...args: unknown[]) => mockWorkspaceSettingsFindUnique(...args),
     },
     approvalCheckpoint: {
       create: (...args: unknown[]) => mockApprovalCheckpointCreate(...args),
+    },
+    browserProfile: {
+      // P2 #9：dispatch 校验 BrowserProfile 存在性 + 状态
+      findFirst: (...args: unknown[]) => mockBrowserProfileFindFirst(...args),
     },
   },
 }))
@@ -91,6 +103,13 @@ vi.mock("@/lib/server/audit", () => ({
   actorFromSession: vi.fn().mockResolvedValue("member@hermesclaw.ai"),
   createAuditEntry: vi.fn().mockResolvedValue({ auditId: "audit-stub" }),
   updateAuditEntry: vi.fn().mockResolvedValue({}),
+}))
+
+// mock executeSearchTask —— P0-#2 修复点：dispatch 派发成功后异步触发 BrowserRuntime
+// 单测只验证 dispatch 路由本身，不验证 BrowserRuntime 执行链（execute-search-task.test.ts 单独覆盖）
+const mockExecuteSearchTask = vi.fn().mockResolvedValue(undefined)
+vi.mock("@/lib/server/search/execute-search-task", () => ({
+  executeSearchTask: (...args: unknown[]) => mockExecuteSearchTask(...args),
 }))
 
 function makeRequest(body: unknown): Request {
@@ -107,8 +126,8 @@ describe("POST /api/search/dispatch — traceId 必填校验", () => {
       taskId: "search-stub",
       workflowRunId: "run-stub",
     })
-    mockWorkspaceSettingsFindUnique.mockResolvedValue({
-      defaultModel: "L2",
+    mockWorkspaceFindUnique.mockResolvedValue({
+      automationLevel: "L2",
     })
   })
 
@@ -153,5 +172,190 @@ describe("POST /api/search/dispatch — traceId 必填校验", () => {
     expect(mockSearchTaskCreate).toHaveBeenCalledTimes(1)
     const createArgs = mockSearchTaskCreate.mock.calls[0][0] as { data: { traceId: string } }
     expect(createArgs.data.traceId).toBe("trace-abc-123")
+  })
+
+  it("派发成功后触发 executeSearchTask 异步执行（P0-#2 修复）", async () => {
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-abc-456",
+    })
+    await POST(req, {})
+
+    expect(mockExecuteSearchTask).toHaveBeenCalledTimes(1)
+    const args = mockExecuteSearchTask.mock.calls[0][0] as {
+      taskId: string
+      envelope: { taskId: string; approvalStatus: string }
+      workspaceId: string
+    }
+    expect(args.taskId).toMatch(/^search-/)
+    expect(args.envelope.taskId).toBe(args.taskId)
+    expect(args.workspaceId).toBe("ws-test-123")
+  })
+
+  it("executeSearchTask 抛错时不阻断 200 响应", async () => {
+    mockExecuteSearchTask.mockRejectedValueOnce(new Error("runtime crash"))
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-abc-789",
+    })
+    const res = await POST(req, {})
+    // dispatch 路由已成功落 SearchTask + 写审计，executeSearchTask 是 fire-and-forget
+    expect(res.status).toBe(200)
+  })
+
+  // P1 #4 修复断言
+  it("读 Workspace.automationLevel（而非 WorkspaceSettings.defaultModel）", async () => {
+    mockWorkspaceFindUnique.mockResolvedValue({ automationLevel: "L3" })
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-abc-p14",
+    })
+    await POST(req, {})
+    expect(mockWorkspaceFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "ws-test-123" },
+        select: { automationLevel: true },
+      }),
+    )
+    // WorkspaceSettings 不再被查询
+    expect(mockWorkspaceSettingsFindUnique).not.toHaveBeenCalled()
+  })
+
+  it("Workspace.automationLevel 缺失时退化为 L2（兜底）", async () => {
+    mockWorkspaceFindUnique.mockResolvedValue({ automationLevel: null })
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-abc-p14b",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+  })
+
+  // P1 #6 幂等性
+  it("同一 idempotencyKey 二次派发返回 idempotentReplay=true", async () => {
+    // 第一次派发
+    await POST(
+      makeRequest({
+        query: "https://example.com",
+        traceId: "trace-p16-001",
+        idempotencyKey: "idem-test-001",
+      }),
+      {},
+    )
+    // 第二次同 idempotencyKey：dispatch 应通过 findUnique 查重后直接返回已有 taskId
+    // 让 findUnique 返回刚才落库的 task
+    const createdTask = mockSearchTaskCreate.mock.results[0]?.value
+    if (createdTask) {
+      const prisma = await import("@/lib/prisma")
+      ;(prisma.prisma.searchTask.findUnique as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        taskId: createdTask.taskId,
+        workflowRunId: createdTask.workflowRunId,
+        traceId: createdTask.traceId,
+        executionStatus: "dispatched",
+        approvalStatus: "approved",
+      })
+    }
+
+    const res = await POST(
+      makeRequest({
+        query: "https://example.com",
+        traceId: "trace-p16-002",
+        idempotencyKey: "idem-test-001",
+      }),
+      {},
+    )
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(body.data.idempotentReplay).toBe(true)
+  })
+
+  // P2 #9 修复断言
+  it("browserProfileId 落库到 SearchTask 并注入 envelope.browserSessionProfile", async () => {
+    mockBrowserProfileFindFirst.mockResolvedValue({
+      id: "bp-cuid-1",
+      profileId: "bp-abc",
+      userAgent: "Mozilla/5.0 Custom",
+      javaScriptEnabled: true,
+      cookieScopes: '["acme.com","beta.com"]',
+      targetSites: '["acme.com"]',
+      status: "active",
+    })
+    mockSearchTaskCreate.mockResolvedValueOnce({
+      taskId: "search-p29-001",
+      workflowRunId: null,
+      traceId: "trace-p29-001",
+    })
+    const req = makeRequest({
+      query: "https://acme.example.com",
+      traceId: "trace-p29-001",
+      browserProfileId: "bp-abc",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+
+    // 验证 SearchTask.browserProfileId 落库
+    expect(mockBrowserProfileFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          workspaceId: "ws-test-123",
+          OR: expect.any(Array),
+        }),
+      }),
+    )
+    const createArgs = mockSearchTaskCreate.mock.calls.at(-1)?.[0] as { data: { browserProfileId: string | null } }
+    expect(createArgs.data.browserProfileId).toBe("bp-cuid-1")
+
+    // 验证 executeSearchTask 收到 envelope.browserSessionProfile
+    const execArgs = mockExecuteSearchTask.mock.calls.at(-1)?.[0] as {
+      envelope: { browserSessionProfile?: { javaScriptEnabled: boolean; allowedCookieDomains: string[]; userAgent?: string } }
+    }
+    expect(execArgs.envelope.browserSessionProfile).toBeDefined()
+    expect(execArgs.envelope.browserSessionProfile!.javaScriptEnabled).toBe(true)
+    expect(execArgs.envelope.browserSessionProfile!.allowedCookieDomains).toEqual(["acme.com", "beta.com"])
+    expect(execArgs.envelope.browserSessionProfile!.userAgent).toBe("Mozilla/5.0 Custom")
+  })
+
+  it("browserProfileId 不存在或跨 workspace 时返回 404", async () => {
+    mockBrowserProfileFindFirst.mockResolvedValue(null)
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-p29-002",
+      browserProfileId: "bp-nonexistent",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(404)
+    expect(mockSearchTaskCreate).not.toHaveBeenCalled()
+  })
+
+  it("browserProfileId 处于 disabled/rotated 状态时返回 409", async () => {
+    mockBrowserProfileFindFirst.mockResolvedValue({
+      id: "bp-cuid-2",
+      profileId: "bp-disabled",
+      userAgent: null,
+      javaScriptEnabled: true,
+      cookieScopes: "[]",
+      targetSites: "[]",
+      status: "disabled",
+    })
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-p29-003",
+      browserProfileId: "bp-disabled",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(409)
+  })
+
+  it("未传 browserProfileId 时不查 profile、不注入 browserSessionProfile", async () => {
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-p29-004",
+    })
+    await POST(req, {})
+    expect(mockBrowserProfileFindFirst).not.toHaveBeenCalled()
+    const execArgs = mockExecuteSearchTask.mock.calls.at(-1)?.[0] as {
+      envelope: { browserSessionProfile?: unknown }
+    }
+    expect(execArgs.envelope.browserSessionProfile).toBeUndefined()
   })
 })
