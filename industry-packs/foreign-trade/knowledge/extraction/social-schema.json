@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hermesclaw.dev/schemas/foreign-trade/extraction/social-schema.json",
+  "title": "SocialFootprint",
+  "description": "企业公开社媒足迹结构化输出契约。由 social-footprint skill 产出。",
+  "type": "object",
+  "schemaVersion": "1.0.0",
+  "required": ["companyName", "overallSentiment", "confidence", "sources", "extractedAt", "schemaVersion"],
+  "properties": {
+    "companyName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "platforms": {
+      "type": "array",
+      "description": "企业公开社媒账号清单",
+      "items": {
+        "type": "object",
+        "required": ["platform", "url"],
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": ["linkedin", "twitter", "facebook", "instagram", "youtube", "tiktok", "weibo", "wechat", "other"]
+          },
+          "handle": { "type": ["string", "null"] },
+          "url": { "type": "string", "format": "uri" },
+          "verified": { "type": "boolean", "default": false },
+          "followers": { "type": ["integer", "null"], "minimum": 0 },
+          "lastPostAt": { "type": ["string", "null"], "format": "date-time" },
+          "engagementScore": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 1,
+            "description": "互动率（likes+comments+shares/impressions），0..1"
+          }
+        }
+      }
+    },
+    "socialSignals": {
+      "type": "array",
+      "description": "近期社媒内容信号（产品发布 / 招聘 / 高互动帖子）",
+      "items": {
+        "type": "object",
+        "required": ["type", "title", "url"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["hiring", "news", "press_release", "exhibition", "product_launch", "funding", "high_engagement_post", "other"]
+          },
+          "title": { "type": "string" },
+          "url": { "type": "string", "format": "uri" },
+          "date": { "type": ["string", "null"], "format": "date" },
+          "platform": { "type": "string" }
+        }
+      }
+    },
+    "overallSentiment": {
+      "type": "string",
+      "enum": ["positive", "neutral", "negative", "unknown"],
+      "description": "近期社媒整体情感倾向"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["url", "type", "fetchedAt", "engine"],
+        "properties": {
+          "url": { "type": "string", "format": "uri" },
+          "type": { "type": "string", "enum": ["profile_page", "post_page", "search_snippet", "directory"] },
+          "fetchedAt": { "type": "string", "format": "date-time" },
+          "engine": { "type": "string" }
+        }
+      }
+    },
+    "extractedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "partial": {
+      "type": "boolean",
+      "default": false
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}

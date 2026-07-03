@@ -215,16 +215,50 @@ function extractMetaInfo(html: string): string {
 }
 
 /** 清理掉 script, style 和 html tags 以获取纯文本，并对 SPA 页面自动提取 meta 标签富信息 */
-function cleanHtmlToText(html: string): string {
+export function cleanHtmlToText(html: string): string {
   // 先提取 meta 信息（对 SPA 网站极为关键）
   const metaInfo = extractMetaInfo(html);
 
-  const bodyText = html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
+  // 多层去噪：CSS / 脚本 / 模板 / 链接 / noscript / SVG / 图片说明 / 表单残留
+  // 注意：使用 [\s\S] 替代 [^] 行为，确保跨行匹配；用 [\s\S]*? 非贪婪防止吃掉正常文本
+  let cleaned = html
+    // 1) <style>...</style>：CSS-in-JS / CSS Modules / 内联样式表全在这
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "")
+    // 2) <script>...</script>：含 JS 源码、JSON 配置、hydrate 数据
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+    // 3) <template>...</template>：Shadow DOM 模板，渲染后才出现
+    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, "")
+    // 4) <noscript>...</noscript>：浏览器禁用 JS 时的兜底内容，多为广告与无用提示
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, "")
+    // 5) <svg>...</svg>：图标 / 数学公式，文本全是 path 数据没用
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, "")
+    // 6) HTML 注释
+    .replace(/<!--[\s\S]*?-->/g, "")
+    // 7) 剩下的所有 HTML 标签全部替换为空格
+    .replace(/<[^>]+>/g, " ")
+    // 8) HTML 实体解码（&nbsp; 等；不做完整解码以保留原有字符）
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    // 9) 多余空白
+    .replace(/[\t\f\v]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .replace(/[ ]{2,}/g, " ")
     .trim();
+
+  // 防御：若 cleaned 仍残留大块 CSS 选择器（如 `:host{...}` 或 `.foo{...}`），
+  // 说明前面某条正则漏掉了非常规 <style> 块（如 <style type="text/css"> 或带属性的）
+  // 这种情况手动清理明显成段花括号包裹的"伪 CSS"
+  if (/\{[^{}]{20,}\}/.test(cleaned)) {
+    cleaned = cleaned.replace(/[.#:][\w-]+(?:[.#:\w\s,>+~*\[\]="'()-]*)?\{[^{}]{20,}\}/g, " ");
+    // 上面正则可能破坏 JSON-like 文本，重新 trim
+    cleaned = cleaned.replace(/[ ]{2,}/g, " ").trim();
+  }
+
+  const bodyText = cleaned;
 
   // SPA 检测：如果 body 纯文本过短（说明内容全靠 JS 渲染），自动将 meta 信息作为主要内容补充
   if (bodyText.length < 200 && metaInfo.length > 0) {

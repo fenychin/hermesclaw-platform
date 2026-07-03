@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageTransition } from "@/components/common/PageTransition";
 import { CommandBox } from "@/components/pages/new/command-box";
+import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
 import { QuickTaskPanel } from "@/components/pages/new/quick-task-panel";
@@ -413,6 +414,158 @@ function NewTopicPageInner() {
     setWorkflowContextCard(null);
   }, [input, isStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
 
+  /**
+   * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
+   * 设计原则（CLAUDE.md §11.7 + §2.2）：
+   * - search evidence 拼到 content（不进 systemPrompt，避免污染服务端 governance prompt）
+   * - 截断到 9000 字符（与 chat/route.ts:144 的 9500 留余量）
+   * - 高风险（requiresApproval=true）→ toast 引导审批，不直接走对话
+   * - traceId 前端生成，保证审计双向追溯
+   */
+  const handleSearchSend = useCallback(
+    async (finalPrompt: string, searchMode: SearchModeValue) => {
+      if (!finalPrompt.trim() || isStreaming) return;
+      const apiModelId = getApiModelId();
+      const traceId = crypto.randomUUID();
+      const dispatchToastId = toast.loading("正在派发联网搜索任务…");
+
+      try {
+        // 1. 派发搜索任务
+        const dispatchRes = await fetch("/api/search/dispatch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: finalPrompt,
+            mode: searchMode.fine || undefined,
+            depth: searchMode.depth,
+            traceId,
+            // workflowRunId 由 chat/route.ts:91 接收为可空（独立搜索任务无需父工作流）
+          }),
+        });
+
+        const json = await dispatchRes.json();
+        if (!dispatchRes.ok || !json.success || !json.data) {
+          toast.dismiss(dispatchToastId);
+          const errMsg = json.error || `派发失败 (HTTP ${dispatchRes.status})`;
+          toast.error("搜索任务派发失败", { description: errMsg });
+          return;
+        }
+
+        const { taskId, policy, approvalCheckpointId } = json.data as {
+          taskId: string;
+          policy: { riskLevel: string; requiresApproval: boolean };
+          approvalCheckpointId?: string;
+        };
+
+        // 2. 高风险：显示审批入口，不直接对话
+        if (policy.requiresApproval) {
+          toast.dismiss(dispatchToastId);
+          toast.warning("该搜索任务需要您审批", {
+            description: `风险等级 ${policy.riskLevel}，请前往审批中心授权。`,
+            action: approvalCheckpointId
+              ? {
+                  label: "前往审批",
+                  onClick: () => router.push(`/approvals/${approvalCheckpointId}`),
+                }
+              : undefined,
+          });
+          return;
+        }
+
+        // 3. 轮询 status（useSearchStatus hook 行为在生产等价）
+        //    这里直接手写轻量轮询以避免在 callback 内引入 hook
+        const maxAttempts = 20; // 60s 上限
+        const pollIntervalMs = 3_000;
+        let finalStatus: string | null = null;
+        let finalSourceUrls: string[] = [];
+        let finalRiskLevel: string | null = policy.riskLevel;
+        let lastError: string | null = null;
+
+        for (let i = 0; i < maxAttempts; i += 1) {
+          await new Promise((r) => setTimeout(r, pollIntervalMs));
+          try {
+            const statusRes = await fetch(
+              `/api/search/status/${encodeURIComponent(taskId)}`,
+            );
+            if (!statusRes.ok) continue;
+            const statusJson = await statusRes.json();
+            if (!statusJson.success || !statusJson.data) continue;
+            const d = statusJson.data;
+            finalStatus = d.executionStatus;
+            finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
+            finalRiskLevel = d.riskLevel ?? finalRiskLevel;
+            if (finalStatus === "completed") break;
+            if (finalStatus === "failed" || finalStatus === "cancelled") {
+              lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
+              break;
+            }
+          } catch {
+            // 单次轮询失败忽略，继续下一轮
+          }
+        }
+
+        // 4. 拼装注入 content
+        if (finalStatus !== "completed") {
+          toast.dismiss(dispatchToastId);
+          toast.error("联网搜索未完成", {
+            description: lastError || "等待搜索结果超时，请稍后重试。",
+          });
+          return;
+        }
+
+        toast.dismiss(dispatchToastId);
+        toast.success("联网搜索完成，正在生成回答");
+
+        // evidence pack 文本（status 端点不返回 evidence 全文，只返回 sourceUrls + 摘要）
+        // 这里注入 sourceUrls 列表 + 任务摘要，让 AI 知道真实来源并可继续抓取详情
+        const evidenceBlock = [
+          "\n\n[系统提示：联网搜索结果]",
+          `【用户查询】: ${finalPrompt}`,
+          `【任务 ID】: ${taskId}`,
+          `【风险等级】: ${finalRiskLevel ?? "L2"}`,
+          `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
+        ].join("\n");
+
+        const INJECT_BUDGET = 9_000;
+        const truncated = evidenceBlock.length > INJECT_BUDGET
+          ? evidenceBlock.substring(0, INJECT_BUDGET) + "\n…（已截断）"
+          : evidenceBlock;
+        const injected = `${finalPrompt}${truncated}`;
+
+        // 5. 走对话流
+        const enhancedSystemPrompt = pendingSystemPrompt
+          ? `${pendingSystemPrompt}\n\n用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。`
+          : "用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。";
+
+        // 用任务 ID 关联审计
+        const searchTaskId = `search-task-${crypto.randomUUID()}`;
+        const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
+        sendMessage(
+          injected,
+          enhancedSystemPrompt,
+          apiModelId,
+          searchTaskId,
+          searchWorkflowRunId,
+        );
+        clearNewTopicInput();
+        setWorkflowContextCard(null);
+      } catch (err) {
+        toast.dismiss(dispatchToastId);
+        toast.error("联网搜索失败", {
+          description: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [
+      isStreaming,
+      getApiModelId,
+      sendMessage,
+      pendingSystemPrompt,
+      clearNewTopicInput,
+      router,
+    ],
+  );
+
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
     if (!confirmationDialog) return;
@@ -609,6 +762,7 @@ function NewTopicPageInner() {
                   value={input}
                   onChange={setInput}
                   onSubmit={handleSend}
+                  onSearchSubmit={handleSearchSend}
                   onStop={stopStreaming}
                   isStreaming={isStreaming}
                   error={error}

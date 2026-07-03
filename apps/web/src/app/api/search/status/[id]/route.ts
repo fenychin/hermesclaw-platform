@@ -1,0 +1,159 @@
+/**
+ * Search Status API — 查询搜索任务闭环状态
+ *
+ * 三域边界：apps/web 路由薄壳。
+ * 返回：executionStatus / approvalStatus / riskLevel / receipt completeness / audit trace id / evidence pack links / execution summary
+ */
+
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { successResponse, errorResponse } from "@/lib/api-utils"
+import { withRBAC } from "@/lib/server/api-handler"
+import type { WorkspaceContext } from "@/lib/workspace"
+
+export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
+  async (_request: Request, ctx: WorkspaceContext, { params }) => {
+    try {
+      const { id } = await params
+      if (!id) return errorResponse("缺少任务 ID", 400)
+
+      const task = await prisma.searchTask.findFirst({
+        where: {
+          OR: [
+            { taskId: id },
+            { id },
+            { workflowRunId: id },
+            { traceId: id },
+          ],
+          workspaceId: ctx.workspaceId,
+        },
+        include: {
+          receipts: { orderBy: { executedAt: "asc" } },
+          evidence: true,
+        },
+      })
+
+      if (!task) {
+        return errorResponse("搜索任务不存在或无权访问", 404)
+      }
+
+      // 关联 ApprovalCheckpoint
+      const checkpoint = await prisma.approvalCheckpoint.findFirst({
+        where: { taskId: task.taskId, workspaceId: ctx.workspaceId },
+      })
+
+      // 关联审计追踪
+      const auditLogs = await prisma.auditLog.findMany({
+        where: {
+          OR: [
+            { targetId: task.taskId },
+            { workflowRunId: task.workflowRunId },
+          ],
+          workspaceId: ctx.workspaceId,
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          actor: true,
+          action: true,
+          detail: true,
+          riskLevel: true,
+          status: true,
+          createdAt: true,
+        },
+      })
+
+      // 计算 receipt completeness
+      const expectedSteps: string[] = []
+      try {
+        const plan = task.planJson as unknown as { stepIds?: string[] }
+        if (plan && Array.isArray(plan.stepIds)) expectedSteps.push(...plan.stepIds)
+      } catch {
+        // planJson 不是预期格式时不强抛
+      }
+      const completedSteps = task.receipts.length
+      const receiptCompleteness =
+        expectedSteps.length === 0
+          ? { expected: 0, completed: completedSteps, ratio: 1 }
+          : {
+              expected: expectedSteps.length,
+              completed: Math.min(completedSteps, expectedSteps.length),
+              ratio: Math.min(completedSteps / expectedSteps.length, 1),
+            }
+
+      // 组装 evidence pack links
+      const evidencePackLinks = task.evidence
+        ? {
+            evidencePackId: task.evidence.evidencePackId,
+            apiUrl: `/api/search/status/${task.taskId}/evidence`,
+            sourceUrls: safeJsonArray(task.evidence.sourceUrls),
+            generatedAt: task.evidence.generatedAt,
+            version: task.evidence.version,
+          }
+        : null
+
+      // 执行摘要
+      const lastReceipt = task.receipts[task.receipts.length - 1]
+      const successfulReceipt = task.receipts.find((r) => r.outcome === "success")
+      const executionSummary = {
+        taskId: task.taskId,
+        status: task.executionStatus,
+        attempts: task.attempts,
+        lastEngineType: lastReceipt?.engineType ?? task.engineType,
+        lastFailureReason: task.lastFailureReason,
+        lastErrorMessage: task.lastErrorMessage,
+        lastSuccessfulAt: successfulReceipt?.executedAt ?? null,
+        completedAt: task.completedAt,
+        totalDurationMs:
+          task.completedAt && task.createdAt
+            ? new Date(task.completedAt).getTime() - new Date(task.createdAt).getTime()
+            : null,
+      }
+
+      return successResponse({
+        taskId: task.taskId,
+        workflowRunId: task.workflowRunId,
+        traceId: task.traceId,
+        executionStatus: task.executionStatus,
+        approvalStatus: checkpoint?.decision ?? task.approvalStatus,
+        riskLevel: task.riskLevel,
+        engineType: task.engineType,
+        intentType: task.intentType,
+        query: task.query,
+        receiptCompleteness,
+        auditTrace: {
+          auditId: auditLogs[0]?.id ?? null,
+          logs: auditLogs,
+        },
+        evidencePackLinks,
+        executionSummary,
+        approvals: checkpoint
+          ? {
+              checkpointId: checkpoint.checkpointId,
+              decision: checkpoint.decision,
+              triggerReason: checkpoint.triggerReason,
+              expiresAt: checkpoint.expiresAt,
+              decidedAt: checkpoint.decidedAt,
+              decidedBy: checkpoint.decidedBy,
+            }
+          : null,
+      })
+    } catch (error) {
+      logger.error("[search/status] 查询失败", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return errorResponse("查询搜索任务状态失败", 500)
+    }
+  },
+  "VIEWER",
+)
+
+function safeJsonArray(value: string | null | undefined): string[] {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? (parsed as string[]) : []
+  } catch {
+    return []
+  }
+}

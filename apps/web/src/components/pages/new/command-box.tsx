@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,8 @@ import { apiClient } from "@/lib/api-client";
 import type { Agent, Project } from "@/types";
 import { toast } from "sonner";
 import { AgentConfigDrawer } from "@/components/workspace/AgentConfigDrawer";
+import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
+import { detectSearchIntent } from "@/components/pages/new/search-detect";
 
 // 模型配置从 src/config/models.ts 统一导入（单一数据源）
 import { SELECTABLE_MODELS, type SelectableModel } from "@/config/models";
@@ -46,7 +48,7 @@ interface ConnectedConnector {
   icon?: string;
 }
 
-/** 下拉弹窗类型 */
+/** 下拉弹窗类型（search 已迁出 —— 改为模式开关，参考 SearchModeStrip） */
 type DropdownType = "agent" | "project" | "plusMenu" | "connector" | null;
 
 /** 智能体运行状态 → Tailwind 色标 */
@@ -77,6 +79,11 @@ interface CommandBoxProps {
   onChange: (value: string | ((prev: string) => string)) => void;
   /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt） */
   onSubmit?: (finalPrompt: string) => void;
+  /**
+   * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式
+   * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
+   */
+  onSearchSubmit?: (finalPrompt: string, searchMode: SearchModeValue) => void;
   /** 停止流式输出回调 */
   onStop?: () => void;
   /** 是否正在流式接收中 */
@@ -102,6 +109,7 @@ export function CommandBox({
   value,
   onChange,
   onSubmit,
+  onSearchSubmit,
   onStop,
   isStreaming = false,
   error = null,
@@ -115,11 +123,40 @@ export function CommandBox({
   const containerRef = useRef<HTMLDivElement>(null);
   const agentBtnRef = useRef<HTMLButtonElement>(null);
   const projectBtnRef = useRef<HTMLButtonElement>(null);
+  const searchBtnRef = useRef<HTMLButtonElement>(null);
 
   const [isFocused, setIsFocused] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<DropdownType>(null);
   const [agentSearch, setAgentSearch] = useState("");
   const [projectSearch, setProjectSearch] = useState("");
+
+  // ── 联网搜索模式状态（CLAUDE.md §11.7 反模式 6：纯 state 派生） ──
+  // 嗅探态（pure derived）：从 value 实时计算 detectSearchIntent(value)
+  // 激活态（user intent）：用户点击 Globe 后置 true
+  // searchMode：一级 + 精细 + depth 三件套，由 SearchModeStrip 维护
+  const searchDetection = useMemo(() => detectSearchIntent(value), [value]);
+  const [searchModeEnabled, setSearchModeEnabled] = useState(false);
+  const [searchMode, setSearchMode] = useState<SearchModeValue>({
+    primary: "search",
+    depth: "standard",
+  });
+
+  // URL 嗅探命中 → 自动选「直接抓取 URL + 快速」；关键词命中 → 「搜索 + 标准」
+  // 仅在激活时生效，避免与用户主动配置打架
+  useEffect(() => {
+    if (!searchModeEnabled) return;
+    if (searchDetection.kind === "url") {
+      setSearchMode((m) =>
+        m.fine === "direct_url_fetch" && m.depth === "quick"
+          ? m
+          : { ...m, fine: "direct_url_fetch", depth: "quick" },
+      );
+    } else if (searchDetection.kind === "keyword") {
+      setSearchMode((m) =>
+        !m.fine && m.depth === "standard" ? m : { ...m, fine: undefined, depth: "standard" },
+      );
+    }
+  }, [searchDetection.kind, searchModeEnabled]);
 
   // 语音录入状态（Web Speech API）
   const [isRecording, setIsRecording] = useState(false);
@@ -358,10 +395,16 @@ export function CommandBox({
       const connContext = `[🔌 关联连接器: ${connectedConnectors.map(c => `${c.name} (${c.category})`).join(", ")}]`;
       finalPrompt = `${finalPrompt}\n\n${connContext}`;
     }
-    onSubmit?.(finalPrompt);
+    // 搜索模式激活 → 走 onSearchSubmit（page-client 派发搜索后再走对话）
+    // 否则 → 走 onSubmit（标准对话流）
+    if (searchModeEnabled) {
+      onSearchSubmit?.(finalPrompt, searchMode);
+    } else {
+      onSubmit?.(finalPrompt);
+    }
     setUploadedFiles([]); // 发送后清空已上传附件
     setConnectedConnectors([]); // 发送后清空已连接连接器
-  }, [value, isStreaming, uploadedFiles, connectedConnectors, onSubmit]);
+  }, [value, isStreaming, uploadedFiles, connectedConnectors, onSubmit, onSearchSubmit, searchModeEnabled, searchMode]);
 
   // ---- 快捷键 ----
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -818,6 +861,65 @@ export function CommandBox({
             className="hidden"
             aria-hidden="true"
           />
+
+          {/* 联网搜索 —— 单层下拉菜单（参考图 1）
+              - 嗅探态（detectSearchIntent 命中）→ Globe 文字 + 浅底
+              - 激活态（用户点击）→ 持续高亮
+              - 菜单展开 4 个一级 mode，点击即选中并关闭 */}
+          <div className="relative">
+            <button
+              ref={searchBtnRef}
+              type="button"
+              onClick={() => {
+                setSearchModeEnabled((v) => !v);
+                setShowUrlInput(false);
+                setShowSlashMenu(false);
+              }}
+              data-testid="search-globe-btn"
+              aria-label="联网搜索模式"
+              aria-pressed={searchModeEnabled}
+              className={cn(
+                "h-7 px-2 inline-flex items-center gap-1 rounded-lg text-[12px] transition-colors",
+                "text-hint hover:text-foreground hover:bg-accent",
+                (searchDetection.kind !== "none" || searchModeEnabled) &&
+                  "text-primary bg-primary/10 ring-1 ring-primary/30",
+              )}
+              title={
+                searchModeEnabled
+                  ? "关闭联网搜索模式"
+                  : searchDetection.kind !== "none"
+                    ? "检测到 URL / 搜索意图，点此启用联网搜索"
+                    : "联网搜索"
+              }
+            >
+              {(() => {
+                const m = getActiveSearchMode(searchMode.primary);
+                const Icon = m.icon;
+                return (
+                  <>
+                    <Icon className="size-3.5" />
+                    <span>{m.label}</span>
+                    <ChevronDown className="size-3" />
+                  </>
+                );
+              })()}
+            </button>
+
+            {/* SearchModeDropdown：position: fixed 锚定到 Globe 按钮正下方 */}
+            <AnimatePresence>
+              {searchModeEnabled && (
+                <SearchModeDropdown
+                  value={searchMode}
+                  onChange={(next) => {
+                    setSearchMode(next);
+                    setSearchModeEnabled(false);
+                  }}
+                  onClose={() => setSearchModeEnabled(false)}
+                  anchorRef={searchBtnRef}
+                />
+              )}
+            </AnimatePresence>
+          </div>
 
           {/* 调用智能体 */}
           <button

@@ -1,0 +1,49 @@
+# 跨行业可复用 Skill：企业官网发现
+# 作用：基于公司名 + 已知 hint，调用 OpenClaw 公开 connector capability
+# 产出：候选官网 URL 列表（带 score + 来源）
+# 不 import OpenClaw / Hermes / SDK 任何内部模块 —— 仅声明 requiredCapabilities。
+
+id: website-discovery
+name: 企业官网发现
+version: "1.0.0"
+displayName: 企业官网发现
+description: >
+  通过公开搜索引擎与候选域名启发式评分，为目标企业定位最可能匹配的官方网址。
+  适用于外贸、制造业、SaaS 拓客等需要先确定"目标企业是谁"的场景。
+category: company-intelligence
+status: active
+agentRole: 情报检索员
+inputSchema:
+  required: [companyName]
+  optional: [knownDomains, region, languageHints, depth]
+  fieldTypes:
+    companyName: string
+    knownDomains: array<string>
+    region: string
+    languageHints: array<string>
+    depth: enum(quick,standard,deep)
+outputContract:
+  - companyName
+  - websiteCandidates   # [{url, score, source}]
+  - primaryWebsite      # string|null
+  - discoveryConfidence # 0..1
+requiresApprovalWhen:
+  - depth=deep AND region in {RU,IR,KP,SY}
+requiredCapabilities:
+  - web.search          # L0 公开搜索
+  - web.fetch           # L0/L1 静态抓取
+  - entity.extract      # 实体抽取
+auditHints:
+  onInvoke: skill.invoke
+  onFailure: skill.failure
+  onFallback: connector.fallback
+evolution:
+  autoUpgrade: true
+  upgradeThreshold: 5
+  memoryLayer: mid
+harnessTags: [搜索引擎, 启发式评分, 证据溯源]
+reusableBy:
+  - foreign-trade
+  - manufacturing
+  - saas-outreach
+  - cross-border-ecom

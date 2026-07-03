@@ -215,9 +215,30 @@ export function useChat() {
         });
 
         if (!response.ok) {
+          // CLAUDE.md §14.4：后端可能返回三段式错误 message / reason / nextStep
+          // 优先使用业务语义文案，回退到 error 字段
           let serverMsg = `服务器错误 (${response.status})`;
-          try { const errBody = await response.json(); if (errBody.error) serverMsg = errBody.error; } catch {}
-          throw new Error(serverMsg);
+          let nextStepHint = "";
+          try {
+            const errBody = (await response.json()) as {
+              error?: string;
+              message?: string;
+              reason?: string;
+              nextStep?: string;
+            };
+            if (errBody.message) {
+              serverMsg = errBody.message;
+            } else if (errBody.error) {
+              serverMsg = errBody.error;
+            }
+            // nextStep 作为附加提示（不替换主消息，避免破坏既有 error 单字段约定）
+            if (errBody.nextStep) {
+              nextStepHint = ` · 建议：${errBody.nextStep}`;
+            }
+          } catch {
+            // 响应非 JSON
+          }
+          throw new Error(serverMsg + nextStepHint);
         }
         if (!response.body) throw new Error("响应流为空");
 

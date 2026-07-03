@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hermesclaw.dev/schemas/foreign-trade/extraction/company-schema.json",
+  "title": "CompanyProfile",
+  "description": "企业公开情报结构化输出契约。由 company-intelligence skill 产出，供 CRM / 销售工作流消费。",
+  "type": "object",
+  "schemaVersion": "1.0.0",
+  "required": ["companyName", "confidence", "sources", "extractedAt", "schemaVersion"],
+  "properties": {
+    "companyName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "标准化公司名（含 Legal Suffix，如 'Müller Technik GmbH'）"
+    },
+    "officialWebsite": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "description": "候选主站 URL（多候选时填最匹配项）"
+    },
+    "websiteCandidates": {
+      "type": "array",
+      "description": "多候选官网列表，含启发式评分",
+      "items": {
+        "type": "object",
+        "required": ["url", "score", "source"],
+        "properties": {
+          "url": { "type": "string", "format": "uri" },
+          "score": { "type": "number", "minimum": 0, "maximum": 1 },
+          "source": { "type": "string", "description": "搜索引擎 / 启发式 / hint" }
+        }
+      }
+    },
+    "products": {
+      "type": "array",
+      "description": "产品/服务关键词（从官网/搜索摘要抽取）",
+      "items": { "type": "string" }
+    },
+    "regions": {
+      "type": "array",
+      "description": "业务覆盖区域（国家/地区名或 ISO 编码）",
+      "items": { "type": "string" }
+    },
+    "contacts": {
+      "type": "object",
+      "description": "公开联系信息（仅来自公开页/官网 footer/Contact 页）",
+      "properties": {
+        "emails": { "type": "array", "items": { "type": "string", "format": "email" } },
+        "phones": { "type": "array", "items": { "type": "string" } },
+        "addresses": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "socials": {
+      "type": "object",
+      "description": "官方公开社媒账号（URL/handle）",
+      "properties": {
+        "linkedin": { "type": ["string", "null"], "format": "uri" },
+        "twitter": { "type": ["string", "null"], "format": "uri" },
+        "facebook": { "type": ["string", "null"], "format": "uri" },
+        "instagram": { "type": ["string", "null"], "format": "uri" },
+        "youtube": { "type": ["string", "null"], "format": "uri" },
+        "tiktok": { "type": ["string", "null"], "format": "uri" }
+      }
+    },
+    "latestSignals": {
+      "type": "array",
+      "description": "近期公开信号：招聘信息 / 新闻 / 公告 / 展会参展",
+      "items": {
+        "type": "object",
+        "required": ["type", "title", "url"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["hiring", "news", "press_release", "exhibition", "product_launch", "funding", "other"]
+          },
+          "title": { "type": "string" },
+          "url": { "type": "string", "format": "uri" },
+          "date": { "type": ["string", "null"], "format": "date" },
+          "source": { "type": "string" }
+        }
+      }
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "综合置信度（来源权威性 × 字段完整度）"
+    },
+    "sources": {
+      "type": "array",
+      "description": "证据溯源（每条来源必须有 URL + 抓取时间 + 引擎）",
+      "items": {
+        "type": "object",
+        "required": ["url", "type", "fetchedAt", "engine"],
+        "properties": {
+          "url": { "type": "string", "format": "uri" },
+          "type": { "type": "string", "enum": ["official_site", "search_snippet", "news", "social", "directory"] },
+          "fetchedAt": { "type": "string", "format": "date-time" },
+          "engine": { "type": "string", "description": "playwright-stealth / patchright / static / search-api" }
+        }
+      }
+    },
+    "extractedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "抽取完成时间（ISO 8601）"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "partial": {
+      "type": "boolean",
+      "default": false,
+      "description": "true 表示部分节点失败降级（详见 workflow 降级路径）"
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "抽取过程产生的业务可读警告（如某字段缺失原因）"
+    }
+  },
+  "additionalProperties": false
+}

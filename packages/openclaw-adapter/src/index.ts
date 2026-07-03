@@ -95,6 +95,35 @@ export type {
   TavilyErrorInfo,
 } from './web-search'
 
+// Browser Runtime — 联网搜索 B+ 双引擎浏览器执行层（SEARCH-P1-01）
+export {
+  createBrowserRuntime,
+  createSessionManager,
+  createProxyRouter,
+  createCaptchaHandoff,
+  createEntityExtractor,
+  createReceiptWriter,
+  createEvidencePackBuilder,
+  createPlaywrightStealthEngine,
+  createPatchrightEngine,
+  createStaticEngine,
+} from './browser'
+export type {
+  BrowserRuntime,
+  BrowserRuntimeDeps,
+  BrowserRuntimeResult,
+  BrowserEngine,
+  BrowserSession,
+  EngineResult,
+  BrowserPageContent,
+  SearchResultItem,
+  ReceiptWriter,
+  EvidencePackBuilder,
+  PlaywrightStealthEngineDeps,
+  PatchrightEngineDeps,
+  StaticEngineDeps,
+} from './browser'
+
 // 类型
 export type {
   OpenClawAdapterConfig,

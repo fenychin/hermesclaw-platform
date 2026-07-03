@@ -1,0 +1,107 @@
+# 真实闭环工作流：discovery → execute → extract → summary → save
+# - discovery:  官网发现（website-discovery skill）
+# - execute:    浏览器抓取（OpenClaw browser execute 节点，调用 search-engine 派发 searchTask）
+# - extract:    企业公开情报抽取（company-intelligence skill）+ 社媒足迹采集（social-footprint skill，并行）
+# - summary:    摘要汇总（task 节点，合并 company + social）
+# - save:       落库（data-write 节点，把结果写入 workflow run output）
+# 所有节点只引用公开 connector capability，不 import 任何后端实现。
+
+id: company-research
+name: 企业情报研究
+description: 全维度公开情报采集工作流（官网发现 → 浏览器抓取 → 结构化抽取 → 摘要汇总 → 落库）
+templateId: ft-company-research
+automationLevel: L2
+riskLevel: medium
+requiredSkills:
+  - website-discovery
+  - company-intelligence
+  - social-footprint
+nodes:
+  - id: start
+    kind: noop
+    name: 工作流入口
+    config:
+      description: 接收 workflowRunId / taskId / 输入参数
+
+  - id: discover
+    kind: skill
+    name: 官网发现
+    config:
+      skillId: website-discovery
+      automationLevel: L2
+      outputKey: discoveryResult
+
+  - id: fetch
+    kind: task
+    name: 浏览器抓取
+    config:
+      handler: openclaw.search.dispatch
+      # 走 SEARCH-P1-03 /api/search/dispatch，参数引用 discover 的输出
+      params:
+        intentType: official_website_validation
+        query: "{{discover.primaryWebsite}}"
+        depth: "{{input.depth}}"
+        engineType: playwright-stealth
+      automationLevel: L2
+      outputKey: fetchResult
+
+  - id: extract-company
+    kind: skill
+    name: 企业情报抽取
+    config:
+      skillId: company-intelligence
+      automationLevel: L2
+      params:
+        companyName: "{{input.companyName}}"
+        officialWebsite: "{{discover.primaryWebsite}}"
+        rawHtml: "{{fetchResult.htmlSnapshot}}"
+        sources: "{{fetchResult.sourceUrls}}"
+      outputKey: companyProfile
+
+  - id: extract-social
+    kind: skill
+    name: 社媒足迹采集
+    config:
+      skillId: social-footprint
+      automationLevel: L2
+      params:
+        companyName: "{{input.companyName}}"
+        officialWebsite: "{{discover.primaryWebsite}}"
+        depth: "{{input.depth}}"
+      outputKey: socialFootprint
+
+  - id: summary
+    kind: task
+    name: 摘要汇总
+    config:
+      handler: hermes.summary.merge
+      params:
+        left: "{{extract-company.companyProfile}}"
+        right: "{{extract-social.socialFootprint}}"
+        mergeStrategy: unionBySource
+      automationLevel: L2
+      outputKey: summary
+
+  - id: save
+    kind: data-write
+    name: 落库
+    config:
+      target: workflowRun.output
+      payload: "{{summary}}"
+      onPartial: keepAndMark
+      automationLevel: L2
+edges:
+  - from: start
+    to: discover
+  - from: discover
+    to: fetch
+  - from: fetch
+    to: extract-company
+  - from: fetch
+    to: extract-social
+  - from: extract-company
+    to: summary
+  - from: extract-social
+    to: summary
+  - from: summary
+    to: save

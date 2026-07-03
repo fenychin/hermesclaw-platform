@@ -311,8 +311,36 @@ export type {
   PerformanceThresholds,
 } from "./dashboard-config"
 
-// AuditAction 枚举（审计治理真相源）
+// search (SEARCH-P0-01 联网搜索统一契约层)
+export {
+  SEARCH_CONTRACT_VERSION,
+  SearchEngineTypeSchema,
+  SearchRiskLevelSchema,
+  SearchFailureReasonSchema,
+  SearchTargetSchema,
+  SearchExecutionPlanSchema,
+  BrowserSessionProfileSchema,
+  SearchTaskEnvelopeSchema,
+  SearchActionReceiptSchema,
+  SearchEvidencePackSchema,
+  SearchExecutionSummarySchema,
+} from "./search"
+export type {
+  SearchEngineType,
+  SearchRiskLevel,
+  SearchFailureReason,
+  SearchTarget,
+  SearchExecutionPlan,
+  BrowserSessionProfile,
+  SearchTaskEnvelope,
+  SearchActionReceipt,
+  SearchEvidencePack,
+  SearchExecutionSummary,
+} from "./search"
+
+// AuditAction 枚举（CLAUDE.md §8.1 必须留痕的审计动作集合）
+// 注：AuditAction 同时是 const value 与 type alias，在 ESM 下命名空间分开、不冲突
 export { AuditAction, AUDIT_REQUIRED_ACTIONS } from "./audit-action"
-export type { AuditAction as AuditActionType } from "./audit-action"
+
 
 

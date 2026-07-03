@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams, useParams } from "next/navigation";
 import { CommandBox } from "@/components/pages/new/command-box";
+import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { ConversationArea } from "@/components/pages/new/conversation-area";
 import { useChat } from "@/hooks/useChat";
 import { SELECTABLE_MODELS } from "@/config/models";
@@ -11,6 +12,7 @@ import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline"
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { useProjectContextStore } from "@/stores/project-context-store";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 
 
@@ -72,6 +74,17 @@ function ProjectChatInner() {
     prevLoadIdRef.current = loadId;
   }, [loadId, loadConversation, projectId, clearMessages]);
 
+  // 1. 构建该项目的系统级上下文 (Project Context) —— 打通右侧配置面板
+  // 抽到 useMemo 让 handleSend 和 handleSearchSend 都能读取（避免重复字符串拼接）
+  const projectContextPrompt = useMemo(() => {
+    let s = `你目前正在协助用户处理该项目。以下是当前项目的配置和上下文信息，它是指导你本次会话的最高规则与规范：\n`;
+    if (instruction?.content) s += `【项目指令】\n${instruction.content}\n\n`;
+    if (files && files.length > 0) s += `【项目文件】\n${files.map((f) => `- ${f.name} (大小: ${f.size}B, 类型: ${f.type})`).join("\n")}\n\n`;
+    if (skills && skills.length > 0) s += `【绑定技能】\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}\n\n`;
+    if (connections && connections.length > 0) s += `【优先连接】\n${connections.map((c) => `- ${c.title} (${c.url})`).join("\n")}\n\n`;
+    return s;
+  }, [instruction, files, skills, connections]);
+
   const handleSend = useCallback((finalPrompt?: string) => {
     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
     if (!activePrompt || isStreaming) return;
@@ -81,21 +94,6 @@ function ProjectChatInner() {
     const agentMentions = activePrompt.match(/@(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
     const projectRefs = activePrompt.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
     const slashCommands = activePrompt.match(/\/ft-\S+/g) ?? [];
-
-    // 1. 构建该项目的系统级上下文 (Project Context) —— 打通右侧配置面板
-    let projectContextPrompt = `你目前正在协助用户处理该项目。以下是当前项目的配置和上下文信息，它是指导你本次会话的最高规则与规范：\n`;
-    if (instruction?.content) {
-      projectContextPrompt += `【项目指令】\n${instruction.content}\n\n`;
-    }
-    if (files && files.length > 0) {
-      projectContextPrompt += `【项目文件】\n${files.map((f) => `- ${f.name} (大小: ${f.size}B, 类型: ${f.type})`).join("\n")}\n\n`;
-    }
-    if (skills && skills.length > 0) {
-      projectContextPrompt += `【绑定技能】\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}\n\n`;
-    }
-    if (connections && connections.length > 0) {
-      projectContextPrompt += `【优先连接】\n${connections.map((c) => `- ${c.title} (${c.url})`).join("\n")}\n\n`;
-    }
 
     // 2. 构建增强的 system prompt（合并项目上下文、命令、智能体上下文、项目引用）
     let enhancedSystemPrompt = projectContextPrompt;
@@ -122,12 +120,136 @@ function ProjectChatInner() {
     pendingSystemPrompt,
     getApiModelId,
     clearNewTopicInput,
-    instruction,
-    files,
-    skills,
-    connections,
+    projectContextPrompt,
     projectId,
   ]);
+
+  /**
+   * 联网搜索模式发送（与 /new 页面 handleSearchSend 等价，额外透传 projectId）
+   * —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
+   */
+  const handleSearchSend = useCallback(
+    async (finalPrompt: string, searchMode: SearchModeValue) => {
+      if (!finalPrompt.trim() || isStreaming) return;
+      const apiModelId = getApiModelId();
+      const traceId = crypto.randomUUID();
+      const dispatchToastId = toast.loading("正在派发联网搜索任务…");
+
+      try {
+        const dispatchRes = await fetch("/api/search/dispatch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: finalPrompt,
+            mode: searchMode.fine || undefined,
+            depth: searchMode.depth,
+            traceId,
+          }),
+        });
+        const json = await dispatchRes.json();
+        if (!dispatchRes.ok || !json.success || !json.data) {
+          toast.dismiss(dispatchToastId);
+          toast.error("搜索任务派发失败", {
+            description: json.error || `派发失败 (HTTP ${dispatchRes.status})`,
+          });
+          return;
+        }
+        const { taskId, policy, approvalCheckpointId } = json.data as {
+          taskId: string;
+          policy: { riskLevel: string; requiresApproval: boolean };
+          approvalCheckpointId?: string;
+        };
+
+        if (policy.requiresApproval) {
+          toast.dismiss(dispatchToastId);
+          toast.warning("该搜索任务需要您审批", {
+            description: `风险等级 ${policy.riskLevel}，请前往审批中心授权。`,
+            action: approvalCheckpointId
+              ? { label: "前往审批", onClick: () => window.location.assign(`/approvals/${approvalCheckpointId}`) }
+              : undefined,
+          });
+          return;
+        }
+
+        // 轮询 status
+        const maxAttempts = 20;
+        const pollIntervalMs = 3_000;
+        let finalStatus: string | null = null;
+        let finalSourceUrls: string[] = [];
+        let finalRiskLevel: string | null = policy.riskLevel;
+        let lastError: string | null = null;
+
+        for (let i = 0; i < maxAttempts; i += 1) {
+          await new Promise((r) => setTimeout(r, pollIntervalMs));
+          try {
+            const statusRes = await fetch(`/api/search/status/${encodeURIComponent(taskId)}`);
+            if (!statusRes.ok) continue;
+            const statusJson = await statusRes.json();
+            if (!statusJson.success || !statusJson.data) continue;
+            const d = statusJson.data;
+            finalStatus = d.executionStatus;
+            finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
+            finalRiskLevel = d.riskLevel ?? finalRiskLevel;
+            if (finalStatus === "completed") break;
+            if (finalStatus === "failed" || finalStatus === "cancelled") {
+              lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
+              break;
+            }
+          } catch {
+            // ignore single poll failure
+          }
+        }
+
+        if (finalStatus !== "completed") {
+          toast.dismiss(dispatchToastId);
+          toast.error("联网搜索未完成", {
+            description: lastError || "等待搜索结果超时，请稍后重试。",
+          });
+          return;
+        }
+
+        toast.dismiss(dispatchToastId);
+        toast.success("联网搜索完成，正在生成回答");
+
+        const evidenceBlock = [
+          "\n\n[系统提示：联网搜索结果]",
+          `【用户查询】: ${finalPrompt}`,
+          `【任务 ID】: ${taskId}`,
+          `【风险等级】: ${finalRiskLevel ?? "L2"}`,
+          `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
+        ].join("\n");
+
+        const INJECT_BUDGET = 9_000;
+        const truncated = evidenceBlock.length > INJECT_BUDGET
+          ? evidenceBlock.substring(0, INJECT_BUDGET) + "\n…（已截断）"
+          : evidenceBlock;
+        const injected = `${finalPrompt}${truncated}`;
+
+        const searchSystemPrompt =
+          projectContextPrompt +
+          (pendingSystemPrompt ? `\n\n${pendingSystemPrompt}\n\n` : "\n\n") +
+          "用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。";
+
+        const searchTaskId = `search-task-${crypto.randomUUID()}`;
+        const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
+        sendMessage(
+          injected,
+          searchSystemPrompt,
+          apiModelId,
+          searchTaskId,
+          searchWorkflowRunId,
+          projectId,
+        );
+        clearNewTopicInput();
+      } catch (err) {
+        toast.dismiss(dispatchToastId);
+        toast.error("联网搜索失败", {
+          description: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId],
+  );
 
   const hasMessages = messages.length > 0;
 
@@ -191,6 +313,7 @@ function ProjectChatInner() {
             value={input}
             onChange={setInput}
             onSubmit={handleSend}
+            onSearchSubmit={handleSearchSend}
             onStop={stopStreaming}
             isStreaming={isStreaming}
             error={error}

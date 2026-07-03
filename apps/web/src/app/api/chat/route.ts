@@ -139,7 +139,21 @@ export async function POST(req: NextRequest) {
     }
 
     if (contextInjectText) {
-      lastMessage.content = `${content}\n\n[系统提示：大模型已通过底层连接器 Tool 自动读取了外部网络的物理内容。请针对以下读取到的真实网页/GitHub/互联网检索结果给出精准分析回答。]${contextInjectText}`;
+      // ChatMessageSchema.content.max(10000)，拼接后的全文必须留出安全余量
+      // （用户原文 + 系统提示前缀 + 抓取结果）以避免触发参数验证失败
+      const CHAT_CONTENT_HARD_LIMIT = 9500;
+      const SYS_PROMPT_PREFIX =
+        "\n\n[系统提示：大模型已通过底层连接器 Tool 自动读取了外部网络的物理内容。请针对以下读取到的真实网页/GitHub/互联网检索结果给出精准分析回答。]";
+
+      let injected = contextInjectText;
+      const reservedForUser = content.length + SYS_PROMPT_PREFIX.length;
+      const injectBudget = Math.max(0, CHAT_CONTENT_HARD_LIMIT - reservedForUser);
+      let truncatedNotice = "";
+      if (injected.length > injectBudget) {
+        injected = injected.substring(0, injectBudget);
+        truncatedNotice = `\n\n…（已截断：抓取的网页内容过长，仅保留前 ${injectBudget} 字符）`;
+      }
+      lastMessage.content = `${content}${SYS_PROMPT_PREFIX}${injected}${truncatedNotice}`;
     }
   }
 

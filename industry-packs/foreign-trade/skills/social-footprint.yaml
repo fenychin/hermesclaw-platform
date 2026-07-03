@@ -1,0 +1,54 @@
+# 跨行业可复用 Skill：企业社媒足迹采集
+# 作用：枚举企业公开社交平台账号、近期内容、整体情感倾向
+# 产出：platforms / socialSignals / overallSentiment / confidence
+# 输出 schema：knowledge/extraction/social-schema.json
+
+id: social-footprint
+name: 企业社媒足迹采集
+version: "1.0.0"
+displayName: 企业社媒足迹采集
+description: >
+  采集目标企业在 LinkedIn / X / Facebook / Instagram / YouTube / TikTok 等
+  公开平台上的账号存在、近期动态、互动活跃度，输出结构化社媒画像。
+category: company-intelligence
+status: active
+agentRole: 社媒情报官
+inputSchema:
+  required: [companyName]
+  optional: [officialWebsite, socialHints, depth, region]
+  fieldTypes:
+    companyName: string
+    officialWebsite: string
+    socialHints: array<object>
+    depth: enum(quick,standard,deep)
+    region: string
+outputContract:
+  - companyName
+  - platforms
+  - socialSignals
+  - overallSentiment
+  - confidence
+  - sources
+  - extractedAt
+  - schemaVersion
+outputSchemaRef: knowledge/extraction/social-schema.json
+requiredCapabilities:
+  - web.search          # 平台内搜索
+  - web.fetch           # 公开页抓取
+  - entity.extract      # 实体抽取（@handle / 粉丝数 / 帖子）
+requiresApprovalWhen:
+  - depth=deep AND region in {RU,IR,KP,SY}
+auditHints:
+  onInvoke: skill.invoke
+  onFailure: skill.failure
+  onFallback: skill.partial
+evolution:
+  autoUpgrade: true
+  upgradeThreshold: 5
+  memoryLayer: mid
+harnessTags: [公开社媒, 情感识别, 跨平台聚合]
+reusableBy:
+  - foreign-trade
+  - saas-outreach
+  - brand-monitoring
+  - competitive-intel
