@@ -64,7 +64,6 @@ export function Sidebar() {
       } else if (item.href === "/brain/memory") {
         if (
           pathname.startsWith("/brain/") ||
-          pathname.startsWith("/workspace/agents") ||
           pathname.startsWith("/knowledge") ||
           pathname.startsWith("/settings/industry-packs") ||
           pathname.startsWith("/industry-packs")

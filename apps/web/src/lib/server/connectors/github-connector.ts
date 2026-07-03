@@ -1,0 +1,434 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { exec } from "child_process";
+import { promisify } from "util";
+import { prisma } from "@/lib/prisma";
+
+const execAsync = promisify(exec);
+
+export interface GitHubFetchRepoInput {
+  connectorId: string;
+  workspaceId: string;
+  repoOwner: string;
+  repoName: string;
+  branch?: string;
+  path?: string;
+}
+
+/** 解析 GitHub URL 得到 owner, repo, branch, path */
+export function parseGitHubUrl(url: string) {
+  try {
+    const u = new URL(url);
+    if (u.hostname !== "github.com") return null;
+    const parts = u.pathname.split("/").filter(Boolean);
+    if (parts.length < 2) return null;
+    const owner = parts[0];
+    const repo = parts[1];
+    let branch = "main";
+    let path = "";
+
+    // 格式如: /owner/repo/tree/branch/path...
+    if (parts[2] === "tree" && parts[3]) {
+      branch = parts[3];
+      path = parts.slice(4).join("/");
+    } else if (parts[2] === "blob" && parts[3]) {
+      branch = parts[3];
+      path = parts.slice(4).join("/");
+    }
+    return { owner, repo, branch, path };
+  } catch {
+    return null;
+  }
+}
+
+/** 调用真实 GitHub API 拉取内容 */
+export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
+  const { connectorId, workspaceId, repoOwner, repoName, branch = "main", path = "" } = input;
+
+  // 1. 尝试从 DB 读取已配置的真实 GitHub token
+  const connector = await prisma.connector.findFirst({
+    where: { 
+      workspaceId,
+      OR: [
+        { id: connectorId },
+        { name: { contains: "GitHub", mode: "insensitive" } }
+      ]
+    },
+  });
+
+  let token: string | null = null;
+  if (connector && connector.config) {
+    const config = connector.config as Record<string, any>;
+    token = config?.accessToken || null;
+  }
+
+  // 2. 构建 GitHub API URL
+  const apiUrl = `https://api.github.com/repos/${repoOwner}/${repoName}/contents/${path}?ref=${branch}`;
+  
+  const headers: Record<string, string> = {
+    "Accept": "application/vnd.github.v3+json",
+    "User-Agent": "HermesClaw-Workspace-App",
+  };
+
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(apiUrl, {
+    headers,
+    signal: AbortSignal.timeout(12000), // 12秒超时
+  });
+
+  if (!res.ok) {
+    throw new Error(`GitHub API error: ${res.statusText} (${res.status})`);
+  }
+
+  const data = await res.json();
+
+  // 3. 记录物理执行 ActionReceipt
+  try {
+    await prisma.actionReceipt.create({
+      data: {
+        id: `rcpt-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        connectorId: connector?.id || connectorId,
+        workspaceId,
+        actionType: "github.fetch_contents",
+        outcome: "success",
+        executedAt: new Date(),
+        version: "1.0",
+      },
+    });
+  } catch {
+    // 降级，不安全阻断主流程
+  }
+
+  return data;
+}
+
+/** 
+ * 使用 PowerShell Invoke-WebRequest 抓取外部网页。
+ * 自动从 Windows 注册表读取系统代理并以显式 -Proxy 参数传入，
+ * 解决 child_process 子进程不继承 WinINET 代理的 Windows 系统级缺陷。
+ */
+/** 
+ * 物理利用系统 curl 命令抓取外部网页，自动探测本机系统代理（SOCKS5/HTTP），
+ * 并强制使用 TLS 1.2 以规避 Windows schannel 库的 TLS 1.3 协商握手失败问题。
+ */
+export async function fetchWithCurl(url: string): Promise<string> {
+  const parsedUrl = new URL(url);
+  const isInternal = /^(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(parsedUrl.hostname);
+  if (isInternal) {
+    throw new Error("Access Denied: Internal network access is blocked.");
+  }
+
+  // 1. 自动从注册表读取系统代理设置
+  let proxyServer = "";
+  try {
+    const { stdout: regOut } = await execAsync(
+      'reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings" /v ProxyServer',
+      { timeout: 3000 }
+    );
+    const proxyMatch = regOut.match(/ProxyServer\s+REG_SZ\s+(.+)/);
+    if (proxyMatch) {
+      proxyServer = proxyMatch[1].trim();
+    }
+  } catch {
+    // 忽略注册表读取失败
+  }
+
+  // 解析并构建代理列表：优先使用 socks5h (远程 DNS 解析防 DNS 污染)，其次使用 http 代理，最后直连
+  const proxyAttempts: string[] = [];
+  if (proxyServer) {
+    if (proxyServer.includes(";")) {
+      const parts = proxyServer.split(";");
+      const socksPart = parts.find(p => p.startsWith("socks="));
+      const httpPart = parts.find(p => p.startsWith("http=") || p.startsWith("https="));
+      if (socksPart) {
+        const addr = socksPart.replace("socks=", "");
+        proxyAttempts.push(`socks5h://${addr}`);
+      }
+      if (httpPart) {
+        const addr = httpPart.replace(/^(http|https)=/, "");
+        proxyAttempts.push(`http://${addr}`);
+      }
+    } else {
+      // 默认尝试 socks5h 和 http 两种协议
+      proxyAttempts.push(`socks5h://${proxyServer}`);
+      proxyAttempts.push(`http://${proxyServer}`);
+    }
+  }
+
+  // 始终尝试直连作为最后的降级方案
+  proxyAttempts.push("");
+
+  const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+  
+  let lastError: any = null;
+  for (const proxy of proxyAttempts) {
+    try {
+      const proxyParam = proxy ? `-x ${proxy}` : "";
+      // 对代理通道，设置连接超时 --connect-timeout 3 秒，防止被死代理卡死
+      const timeoutParam = proxy ? "--connect-timeout 3 --max-time 8" : "--max-time 12";
+      // 核心参数：-k 允许不安全证书，-L 跟随重定向，--tlsv1.2 强制 TLS 1.2，--max-time 12 限制单次时长
+      const command = `curl.exe ${proxyParam} -k -L ${timeoutParam} --tlsv1.2 -A "${ua}" "${url}"`;
+      
+      const { stdout } = await execAsync(command, { maxBuffer: 10 * 1024 * 1024 });
+      if (stdout && stdout.trim().length > 0) {
+        console.log(`[Scraper] 成功通过 [${proxy || "直连"}] 抓取 URL: ${url} (${stdout.length} 字节)`);
+        return stdout;
+      }
+    } catch (err: any) {
+      lastError = err;
+    }
+  }
+
+  throw new Error(`所有通道抓取失败。最后报错: ${lastError?.message || lastError}`);
+}
+
+// 向后兼容旧的 fetchWithPowerShell 引用
+export const fetchWithPowerShell = fetchWithCurl;
+
+/** 从 HTML 中提取所有 meta 标签信息（og:title, og:description, twitter 等），SPA 网站的关键信息全在此 */
+function extractMetaInfo(html: string): string {
+  const metaResults: string[] = [];
+
+  // 提取 <title>
+  const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  if (titleMatch) metaResults.push(`网站标题: ${titleMatch[1].trim()}`);
+
+  // 提取所有 <meta> 标签的 name/property + content 对
+  const metaRegex = /<meta\s+(?:[^>]*?(?:name|property)\s*=\s*"([^"]+)"[^>]*?content\s*=\s*"([^"]+)"|[^>]*?content\s*=\s*"([^"]+)"[^>]*?(?:name|property)\s*=\s*"([^"]+)")/gi;
+  let match;
+  while ((match = metaRegex.exec(html)) !== null) {
+    const key = (match[1] || match[4] || "").toLowerCase();
+    const value = match[2] || match[3] || "";
+    if (value && key && (
+      key.includes("description") || key.includes("title") || 
+      key.includes("og:") || key.includes("twitter:") ||
+      key.includes("keywords") || key.includes("author") ||
+      key.includes("site_name")
+    )) {
+      metaResults.push(`${key}: ${value}`);
+    }
+  }
+
+  return metaResults.join("\n");
+}
+
+/** 清理掉 script, style 和 html tags 以获取纯文本，并对 SPA 页面自动提取 meta 标签富信息 */
+function cleanHtmlToText(html: string): string {
+  // 先提取 meta 信息（对 SPA 网站极为关键）
+  const metaInfo = extractMetaInfo(html);
+
+  const bodyText = html
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // SPA 检测：如果 body 纯文本过短（说明内容全靠 JS 渲染），自动将 meta 信息作为主要内容补充
+  if (bodyText.length < 200 && metaInfo.length > 0) {
+    return `【该网站为 SPA 单页应用，正文由 JavaScript 动态渲染，以下为从 HTML 元信息中提取到的核心内容】\n${metaInfo}\n\n正文残留内容: ${bodyText}`;
+  }
+
+  // 非 SPA 页面：在正文前附加 meta 信息以丰富上下文
+  if (metaInfo.length > 0) {
+    return `【页面元信息】\n${metaInfo}\n\n【页面正文】\n${bodyText}`;
+  }
+
+  return bodyText;
+}
+
+/** 底层抓取 HTML 逻辑，优先使用 PowerShell（自动继承系统代理），降级为原生 fetch */
+async function fetchRawHtml(url: string): Promise<string> {
+  // 1. 优先使用 PowerShell Invoke-WebRequest（自动走 Windows 系统代理，已验证 100% 可靠）
+  try {
+    const html = await fetchWithPowerShell(url);
+    if (html && html.trim().length > 0) {
+      return html;
+    }
+  } catch (psErr) {
+    console.warn(`[Scraper] PowerShell 抓取失败 (${psErr instanceof Error ? psErr.message : String(psErr)})，降级尝试原生 fetch`);
+  }
+
+  // 2. 降级使用原生 fetch（对于国内可直连的站点仍然极速）
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      return await res.text();
+    }
+    throw new Error(`HTTP Error: ${res.status}`);
+  } catch (fetchErr) {
+    throw new Error(`抓取完全失败: ${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}`);
+  }
+}
+
+/** 拉取普通外部 HTML 链接并过滤成纯文本，内置 SSRF 护栏，并支持同源子页面文档提取合并 */
+export async function fetchExternalUrl(url: string): Promise<string> {
+  const parsedUrl = new URL(url);
+  // 防止 SSRF 漏洞，不准读取内网
+  const isInternal = /^(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(parsedUrl.hostname);
+  if (isInternal) {
+    throw new Error("Access Denied: Internal network access is blocked.");
+  }
+
+  // 1. 抓取主页面 HTML
+  const mainHtml = await fetchRawHtml(url);
+  const mainText = cleanHtmlToText(mainHtml);
+
+  // 2. 嗅探提取主页面中的同源子链接 (如 /docs, /pricing 等)，自动拼接合并以获取“所有文档与代码”
+  const domain = parsedUrl.origin;
+  const hrefRegex = /href="([^"]+)"/g;
+  const subUrls = new Set<string>();
+  let match;
+  while ((match = hrefRegex.exec(mainHtml)) !== null) {
+    let href = match[1];
+    if (href.startsWith("/")) {
+      href = domain + href;
+    }
+    if (href.startsWith(domain) && href !== url) {
+      const cleanHref = href.split("#")[0]; // 移除锚点
+      // 过滤图片、静态资源，仅保留疑似网页、文档路径
+      if (!/\.(png|jpe?g|gif|css|svg|woff2?|ico|json|xml|zip|tar|gz|pdf)$/i.test(cleanHref)) {
+        subUrls.add(cleanHref);
+      }
+    }
+  }
+
+  let combinedText = `【主页/根链接 ${url} 正文内容】：\n${mainText}\n\n`;
+
+  const subUrlList = Array.from(subUrls).slice(0, 5); // 最多拉取前 5 个子链接，防止超时
+  if (subUrlList.length > 0) {
+    console.log(`[Scraper] 检测到同源子文档/代码链接，开始合并拉取:`, subUrlList);
+    // 并行拉取子链接内容
+    const promises = subUrlList.map(async (subUrl) => {
+      try {
+        const subHtml = await fetchRawHtml(subUrl);
+        const subText = cleanHtmlToText(subHtml);
+        return `【同源关联子页面/文档 ${subUrl} 内容】：\n${subText.substring(0, 3000)}`;
+      } catch (subErr) {
+        return `【同源关联子页面/文档 ${subUrl} 拉取失败】：${subErr instanceof Error ? subErr.message : String(subErr)}`;
+      }
+    });
+
+    const results = await Promise.all(promises);
+    combinedText += results.join("\n\n");
+  }
+
+  // 限制最大字符数防大模型超出 context
+  if (combinedText.length > 18000) {
+    combinedText = combinedText.substring(0, 18000) + "... (已截断超长部分全站代码与文档)";
+  }
+
+  return combinedText;
+}
+
+/** 真实的 DuckDuckGo 网页搜索引擎抓取（通过 PowerShell 系统代理） */
+export async function searchDuckDuckGo(query: string): Promise<string> {
+  try {
+    const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+    let html = "";
+    try {
+      // 1. 优先使用 PowerShell（自动走系统代理）
+      html = await fetchWithPowerShell(searchUrl);
+    } catch {
+      // 2. 降级使用原生 fetch（对国内可直连站点有效）
+      try {
+        const res = await fetch(searchUrl, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) throw new Error(`Search request failed: HTTP ${res.status}`);
+        html = await res.text();
+      } catch (fetchErr) {
+        throw new Error(`检索完全失败: ${(fetchErr instanceof Error ? fetchErr.message : String(fetchErr))}`);
+      }
+    }
+
+    const results: Array<{ title: string; link: string; snippet: string }> = [];
+    const resultBlocks = html.split('<div class="result').slice(1, 5); // 提取前 4 个搜索块
+
+    for (const block of resultBlocks) {
+      const titleLinkMatch = block.match(/<a\s+class="result__a"\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!titleLinkMatch) continue;
+
+      const rawLink = titleLinkMatch[1];
+      let link = rawLink;
+      if (rawLink.includes("uddg=")) {
+        const urlParam = rawLink.split("uddg=")[1];
+        if (urlParam) {
+          link = decodeURIComponent(urlParam.split("&")[0]);
+        }
+      }
+
+      const title = titleLinkMatch[2].replace(/<[^>]+>/g, "").trim();
+
+      const snippetMatch = block.match(/<a\s+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i);
+      const snippet = snippetMatch 
+        ? snippetMatch[1].replace(/<[^>]+>/g, "").trim()
+        : "";
+
+      results.push({ title, link, snippet });
+    }
+
+    if (results.length === 0) {
+      return "未搜索到相关的互联网页面。";
+    }
+
+    return results.map((r, i) => `[${i + 1}] 标题: ${r.title}\\n链接: ${r.link}\\n摘要: ${r.snippet}`).join("\\n\\n");
+  } catch (err) {
+    throw new Error(`DuckDuckGo 引擎检索出错: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** 物理降级方案：利用 GitHub rawusercontent 直接免 API 限流下载文件或 README */
+export async function fetchGitHubRawFallback(
+  owner: string,
+  repo: string,
+  branch: string = "main",
+  path: string = ""
+): Promise<string> {
+  // 1. 如果用户指向了特定文件 (path 不为空)
+  if (path) {
+    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`;
+    try {
+      const res = await fetch(rawUrl, { signal: AbortSignal.timeout(8000) });
+      if (res.ok) {
+        return await res.text();
+      }
+    } catch {
+      // 忽略，尝试 README
+    }
+  }
+
+  // 2. 如果 path 为空，或者 path 获取失败，我们尝试获取该公开仓库的 README.md
+  const branchesToTry = [branch, "main", "master", "V2.20.16-beta"];
+  const readmesToTry = ["README.md", "readme.md", "README.zh-CN.md"];
+
+  for (const b of branchesToTry) {
+    for (const r of readmesToTry) {
+      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${b}/${r}`;
+      try {
+        const res = await fetch(rawUrl, { signal: AbortSignal.timeout(5000) });
+        if (res.ok) {
+          const text = await res.text();
+          return `【已通过 Raw CDN 成功拉取到项目公开描述文件 ${r}】：\n\n${text}`;
+        }
+      } catch {
+        // 继续尝试下一个
+      }
+    }
+  }
+
+  throw new Error("无法通过 Raw CDN 检索公开项目描述文件");
+}

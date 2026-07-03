@@ -51,6 +51,8 @@ export async function parseIntentToTaskEnvelope(
     industryId: string;
     automationLevel: AutomationLevel;
     riskLevel: RiskLevel;
+    taskId?: string;
+    workflowRunId?: string;
   },
   trace?: ReasoningTrace
 ): Promise<TaskEnvelope> {
@@ -112,8 +114,8 @@ export async function parseIntentToTaskEnvelope(
       }
 
       // 4. 组装并生成唯一 Key
-      const taskId = crypto.randomUUID();
-      const workflowRunId = crypto.randomUUID();
+      const taskId = context.taskId || crypto.randomUUID();
+      const workflowRunId = context.workflowRunId || crypto.randomUUID();
       const idempotencyKey = crypto.randomUUID();
 
       const taskEnvelopeData = {

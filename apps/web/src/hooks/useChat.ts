@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
@@ -190,12 +191,17 @@ export function useChat() {
       let fullContent = "";
       let traceObj: any = undefined;
 
+      const finalContent = content.trim();
+
       try {
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: [...messagesRef.current, userMessage].map((m) => ({
+            messages: [
+              ...messagesRef.current,
+              { role: "user", content: finalContent }
+            ].map((m) => ({
               role: m.role,
               content: m.content,
             })),

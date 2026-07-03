@@ -106,7 +106,6 @@ export const SidebarBrain = memo(function SidebarBrain({
             {brainNav.map((child) => {
               const ChildIcon = child.icon;
               const isChildActive = pathname === child.href || pathname.startsWith(`${child.href}/`);
-              const isAgents = child.href === "/workspace/agents";
               return (
                 <Link
                   key={child.href}
@@ -118,22 +117,15 @@ export const SidebarBrain = memo(function SidebarBrain({
                     isChildActive
                       ? "bg-accent/80 text-foreground font-semibold"
                       : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                    isAgents && !isChildActive && "text-foreground/90 font-medium"
                   )}
                 >
                   <ChildIcon
                     className={cn(
                       "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-                      isChildActive || isAgents ? "text-[#6D5EF9]" : "text-muted-foreground",
-                      isAgents && "animate-pulse"
+                      isChildActive ? "text-[#6D5EF9]" : "text-muted-foreground",
                     )}
                   />
                   <span className="truncate flex-1 text-left">{child.label}</span>
-                  {isAgents && (
-                    <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none shadow-sm shadow-primary/5">
-                      CORE
-                    </span>
-                  )}
                 </Link>
               );
             })}

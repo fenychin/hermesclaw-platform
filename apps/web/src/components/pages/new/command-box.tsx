@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -20,9 +21,12 @@ import {
   Globe,
   Zap,
   ChevronDown,
-  Bot,
   Sparkles,
   Plus,
+  Plug,
+  GitBranch,
+  Mail,
+  ShoppingBag,
 } from "lucide-react";
 import { useAgentStore } from "@/stores/agent-store";
 import { useProjectStore } from "@/stores/project-store";
@@ -34,8 +38,16 @@ import { AgentConfigDrawer } from "@/components/workspace/AgentConfigDrawer";
 // 模型配置从 src/config/models.ts 统一导入（单一数据源）
 import { SELECTABLE_MODELS, type SelectableModel } from "@/config/models";
 
+interface ConnectedConnector {
+  id: string;
+  name: string;
+  category: string;
+  status?: string;
+  icon?: string;
+}
+
 /** 下拉弹窗类型 */
-type DropdownType = "agent" | "project" | null;
+type DropdownType = "agent" | "project" | "plusMenu" | "connector" | null;
 
 /** 智能体运行状态 → Tailwind 色标 */
 const STATUS_DOT: Record<string, string> = {
@@ -98,6 +110,7 @@ export function CommandBox({
   placeholder,
   headerExtra,
 }: CommandBoxProps) {
+  const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const agentBtnRef = useRef<HTMLButtonElement>(null);
@@ -124,6 +137,24 @@ export function CommandBox({
   
   // 已上传附件状态 (不展现在 textarea 内部，以 tag 形式在上方独立展现)
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
+
+  // 已关联连接器状态
+  const [connectedConnectors, setConnectedConnectors] = useState<ConnectedConnector[]>([]);
+  const [connectors, setConnectors] = useState<ConnectedConnector[]>([]);
+  const [connectorLoading, setConnectorLoading] = useState(false);
+
+  const loadConnectors = () => {
+    setConnectorLoading(true);
+    fetch("/api/brain/connectors")
+      .then((r) => r.json())
+      .then((res) => {
+        setConnectors(res.data?.connectors || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        setConnectorLoading(false);
+      });
+  };
 
   // 语音权限提示（首次使用）
   const [voicePermissionDenied, setVoicePermissionDenied] = useState(false);
@@ -323,9 +354,14 @@ export function CommandBox({
       }).join("\n\n");
       finalPrompt = `${finalPrompt}\n\n${filesContext}`;
     }
+    if (connectedConnectors.length > 0) {
+      const connContext = `[🔌 关联连接器: ${connectedConnectors.map(c => `${c.name} (${c.category})`).join(", ")}]`;
+      finalPrompt = `${finalPrompt}\n\n${connContext}`;
+    }
     onSubmit?.(finalPrompt);
     setUploadedFiles([]); // 发送后清空已上传附件
-  }, [value, isStreaming, uploadedFiles, onSubmit]);
+    setConnectedConnectors([]); // 发送后清空已连接连接器
+  }, [value, isStreaming, uploadedFiles, connectedConnectors, onSubmit]);
 
   // ---- 快捷键 ----
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -582,21 +618,144 @@ export function CommandBox({
             </div>
           </Popover>
         )}
+        {activeDropdown === "plusMenu" && (
+          <motion.div
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="absolute bottom-[44px] left-4 w-48 bg-popover border border-border rounded-xl shadow-2xl z-50 overflow-hidden py-1"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setActiveDropdown(null);
+                handleFileUpload();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground hover:bg-accent transition-colors"
+            >
+              <Paperclip className="size-3.5 text-muted-foreground" />
+              <span>添加文件或照片</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveDropdown("connector");
+                loadConnectors();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground hover:bg-accent transition-colors cursor-pointer"
+            >
+              <Plug className="size-3.5 text-muted-foreground" />
+              <span>添加连接器</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveDropdown(null);
+                router.push("/foreign-trade");
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground hover:bg-accent transition-colors"
+            >
+              <GitBranch className="size-3.5 text-muted-foreground" />
+              <span>添加工作流</span>
+            </button>
+          </motion.div>
+        )}
+        {activeDropdown === "connector" && (
+          <Popover>
+            <div className="p-2 border-b border-border bg-muted/20 flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground">一键绑定连接器</span>
+              {connectorLoading && <span className="text-[10px] text-muted-foreground animate-pulse">加载中...</span>}
+            </div>
+            <div className="max-h-60 overflow-y-auto p-1">
+              {connectorLoading && connectors.length === 0 ? (
+                <div className="text-xs text-muted-foreground p-3 text-center">加载中...</div>
+              ) : connectors.length === 0 ? (
+                <div className="text-xs text-muted-foreground p-3 text-center">暂无可用连接器</div>
+              ) : (
+                connectors.map((conn) => {
+                  const isAlreadyConnected = connectedConnectors.some(c => c.id === conn.id);
+                  const ConnIcon = conn.category === "email" ? Mail : conn.category === "ecommerce" ? ShoppingBag : Plug;
+                  return (
+                    <button
+                      key={conn.id}
+                      type="button"
+                      disabled={isAlreadyConnected}
+                      onClick={async () => {
+                        // 1. 确定连接器真实可用（已配置授权）
+                        if (conn.status !== "active" && conn.status !== "connected") {
+                          toast.error(`连接失败：该连接器尚未配置，请先前往【智慧大脑】连接器管理页完成配置授权。`);
+                          return;
+                        }
+
+                        // 2. 静默发送 PATCH 激活请求
+                        try {
+                          await fetch("/api/brain/connectors", {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ id: conn.id, status: "active" })
+                          });
+                        } catch (e) {
+                          // 异常降级
+                        }
+                        
+                        // 3. 加入已连接状态并关闭
+                        setConnectedConnectors(prev => [...prev, {
+                          id: conn.id,
+                          name: conn.name,
+                          category: conn.category || "other",
+                          status: conn.status
+                        }]);
+                        toast.success(`已成功连接：${conn.name}`);
+                        setActiveDropdown(null);
+                      }}
+                      className={cn(
+                        "w-full flex items-center justify-between p-2 rounded-lg text-left text-xs transition-colors",
+                        isAlreadyConnected 
+                          ? "opacity-50 bg-accent/20 cursor-not-allowed" 
+                          : "hover:bg-accent cursor-pointer"
+                      )}
+                    >
+                      <div className="flex items-center gap-2">
+                        <ConnIcon className="size-3.5 text-muted-foreground" />
+                        <div className="flex flex-col">
+                          <span className="font-medium text-foreground">{conn.name}</span>
+                          <span className="text-[10px] text-muted-foreground">{conn.category || "其它"}</span>
+                        </div>
+                      </div>
+                      {isAlreadyConnected ? (
+                        <span className="text-[10px] text-success font-medium">已添加</span>
+                      ) : (conn.status !== "active" && conn.status !== "connected") ? (
+                        <span className="text-[10px] text-warning bg-warning/10 px-1.5 py-0.5 rounded font-medium">
+                          未配置授权
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium">
+                          一键连接
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </Popover>
+        )}
       </AnimatePresence>
 
       {/* 顶部提示行 */}
-      <div className="flex items-center justify-between mb-2 select-none">
-        <p className="text-muted-foreground text-sm">
-          今天要完成什么？
-        </p>
-        {headerExtra}
-      </div>
+      {headerExtra && (
+        <div className="flex items-center justify-end mb-2 select-none">
+          {headerExtra}
+        </div>
+      )}
 
-      {/* 输入区 */}
+      {/* 输入区附件 */}
       {uploadedFiles.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2 px-1">
+          {/* 已上传文件列表 */}
           {uploadedFiles.map((file, idx) => (
-            <div key={idx} className="flex items-center gap-1.5 bg-accent/40 text-xs px-2.5 py-1 rounded-lg border border-border/40 text-foreground/80 max-w-xs shrink-0 select-none">
+            <div key={`file-${idx}`} className="flex items-center gap-1.5 bg-accent/40 text-xs px-2.5 py-1 rounded-lg border border-border/40 text-foreground/80 max-w-xs shrink-0 select-none">
               <Paperclip className="size-3 text-primary shrink-0" />
               <span className="truncate max-w-[120px] font-medium">{file.name}</span>
               <span className="text-[10px] text-muted-foreground shrink-0">({file.size})</span>
@@ -636,12 +795,19 @@ export function CommandBox({
       <div className="flex items-center justify-between mt-2">
         {/* 左侧图标按钮组 */}
         <div className="flex items-center gap-1">
-          {/* 上传附件 */}
+          {/* 上传附件的 + 号下拉菜单触发器 */}
           <button
             type="button"
-            onClick={handleFileUpload}
-            className="text-hint hover:text-foreground hover:bg-accent rounded-lg p-1.5 transition-colors"
-            title="上传附件"
+            onClick={() => {
+              setActiveDropdown(activeDropdown === "plusMenu" ? null : "plusMenu");
+              setShowUrlInput(false);
+              setShowSlashMenu(false);
+            }}
+            className={cn(
+              "text-hint hover:text-foreground hover:bg-accent rounded-lg p-1.5 transition-colors cursor-pointer",
+              activeDropdown === "plusMenu" && "text-primary bg-primary/10"
+            )}
+            title="添加内容"
           >
             <Plus className="size-4" />
           </button>
@@ -665,6 +831,30 @@ export function CommandBox({
           >
             <AtSign className="size-4" />
           </button>
+
+          {/* 已连接连接器列表 (渲染在 @ 按钮后面) */}
+          {connectedConnectors.length > 0 && (
+            <div className="flex items-center gap-1.5 ml-2">
+              {connectedConnectors.map((conn, idx) => {
+                const ConnIcon = conn.category === "email" ? Mail : conn.category === "ecommerce" ? ShoppingBag : Plug;
+                return (
+                  <div key={`conn-${idx}`} className="flex items-center gap-1.5 bg-[#222222]/90 text-[10px] px-2.5 py-1 rounded-lg border border-border text-foreground select-none max-w-[150px] shrink-0 shadow-sm">
+                    <ConnIcon className="size-3 text-muted-foreground shrink-0" />
+                    <span className="truncate max-w-[80px] font-medium text-foreground/90">{conn.name}</span>
+                    <span className="text-[8px] bg-accent text-muted-foreground px-1 rounded shrink-0 scale-90 origin-center">已连接</span>
+                    <button
+                      type="button"
+                      onClick={() => setConnectedConnectors(prev => prev.filter((_, i) => i !== idx))}
+                      className="text-muted-foreground hover:text-danger transition-colors ml-0.5 shrink-0"
+                      title="断开连接"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
 
 
@@ -736,24 +926,11 @@ export function CommandBox({
           <button
             type="button"
             onClick={() => onStartWizard(value)}
-            className="text-muted-foreground hover:text-primary flex items-center gap-1.5 transition-colors group font-medium"
+            className="text-[10px] font-semibold text-primary hover:text-white bg-primary/10 hover:bg-primary border border-primary/30 rounded-lg px-2.5 py-1 flex items-center gap-1 transition-all shadow-sm shrink-0"
           >
-            <Bot className="size-3.5 text-primary group-hover:rotate-12 transition-transform" />
-            <span>简单描述需求，由此智能引导创建专属智能体 →</span>
+            <Sparkles className="size-3" />
+            <span>新建智能体</span>
           </button>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onStartWizard(value)}
-              className="text-[10px] font-semibold text-primary hover:text-white bg-primary/10 hover:bg-primary border border-primary/30 rounded-lg px-2.5 py-1 flex items-center gap-1 transition-all shadow-sm shrink-0"
-            >
-              <Sparkles className="size-3" />
-              <span>新建智能体</span>
-            </button>
-            <span className="text-hint text-[10px] scale-90 origin-right shrink-0">
-              Hermes 自进化向导
-            </span>
-          </div>
         </div>
       )}
 

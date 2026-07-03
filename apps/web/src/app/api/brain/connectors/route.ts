@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * GET/PATCH /api/brain/connectors — 智慧大脑连接器 MCP 页面 API
  *
@@ -50,6 +51,23 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
       permissions: Array.isArray(c.permissions) ? c.permissions : parseJsonField<string[]>(c.permissions, []),
       usedByAgents: Array.isArray(c.usedByAgents) ? c.usedByAgents : parseJsonField<string[]>(c.usedByAgents, []),
     }));
+
+    const hasSearchConnector = formatted.some(c => c.name.includes("Web 浏览器") || c.name.includes("搜索"));
+    if (!hasSearchConnector) {
+      formatted.unshift({
+        id: 'conn-builtin-search',
+        name: 'Web 浏览器搜索',
+        description: '真实网络浏览器搜索，支持拉取最新网页数据与实时互联网搜索',
+        status: 'active',
+        category: 'api',
+        source: 'builtin',
+        permissions: ['search', 'read'],
+        usedByAgents: [],
+        requiredAutomationLevel: 'L1',
+        authScope: 'readonly',
+        packId: 'system',
+      } as any);
+    }
 
     const grouped = groupBy(formatted, (c) => c.category || "other");
 
