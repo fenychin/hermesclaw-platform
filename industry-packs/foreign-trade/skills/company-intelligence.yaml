@@ -1,0 +1,56 @@
+# 跨行业可复用 Skill：企业公开情报抽取
+# 作用：基于已抓取的官网 HTML / 文本，结构化抽取企业画像
+# 产出：companyName / officialWebsite / products / regions / contacts / socials / latestSignals / confidence
+# 输出 schema：knowledge/extraction/company-schema.json
+
+id: company-intelligence
+name: 企业公开情报抽取
+version: "1.0.0"
+displayName: 企业公开情报抽取
+description: >
+  从企业官网、搜索引擎摘要、新闻页等公开来源抽取结构化企业情报，
+  输出可被 CRM / 销售工作流直接消费的统一画像。
+category: company-intelligence
+status: active
+agentRole: 企业情报分析师
+inputSchema:
+  required: [companyName]
+  optional: [officialWebsite, rawHtml, rawText, sources, language]
+  fieldTypes:
+    companyName: string
+    officialWebsite: string
+    rawHtml: string
+    rawText: string
+    sources: array<object>
+    language: string
+outputContract:
+  - companyName
+  - officialWebsite
+  - websiteCandidates
+  - products
+  - regions
+  - contacts
+  - socials
+  - latestSignals
+  - confidence
+  - sources
+  - extractedAt
+  - schemaVersion
+outputSchemaRef: knowledge/extraction/company-schema.json
+requiredCapabilities:
+  - entity.extract      # LLM/正则实体抽取
+  - web.fetch           # 补充抓取（若 rawHtml/rawText 为空）
+auditHints:
+  onInvoke: skill.invoke
+  onFailure: skill.failure
+  onFallback: skill.partial
+evolution:
+  autoUpgrade: true
+  upgradeThreshold: 5
+  memoryLayer: long
+harnessTags: [结构化抽取, 公开情报, 可机读]
+reusableBy:
+  - foreign-trade
+  - manufacturing
+  - saas-outreach
+  - market-research

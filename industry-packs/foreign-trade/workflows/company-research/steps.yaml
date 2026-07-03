@@ -1,0 +1,74 @@
+id: company-research
+title: 企业情报研究
+description: 输入一家公司名，AI 自动执行官网发现 → 浏览器抓取 → 结构化抽取 → 摘要汇总 → 落库全流程
+steps:
+  - id: step-1-input
+    title: 输入企业信息
+    description: 提供公司名、已知域名 hint（可选）、区域与抓取深度
+    status: pending
+    inputs:
+      - key: companyName
+        label: 公司名
+        type: text
+        required: true
+        placeholder: "如：Müller Technik GmbH"
+      - key: knownDomains
+        label: 已知域名 hint
+        type: text
+        required: false
+        placeholder: "可填多个，逗号分隔，如 mueller-technik.de, mtm.de"
+      - key: region
+        label: 国家/地区 (ISO-3166)
+        type: text
+        required: false
+        placeholder: "US / DE / BR / ..."
+      - key: depth
+        label: 抓取深度
+        type: select
+        required: true
+        options:
+          - label: 快速（仅静态抓取）
+            value: quick
+          - label: 标准（推荐）
+            value: standard
+          - label: 深度（含浏览器渲染 + 社媒扫描）
+            value: deep
+    outputs:
+      - key: inputs
+        label: 标准化入参
+        type: json
+  - id: step-2-discover
+    title: 官网发现
+    description: 公开搜索引擎 + 启发式评分，给出候选官网 URL
+    status: pending
+    outputs:
+      - key: discoveryResult
+        label: 官网候选
+        type: json
+  - id: step-3-fetch
+    title: 浏览器抓取
+    description: 通过 OpenClaw Search Runtime 抓取官网 HTML / 截图 / 文本快照
+    status: pending
+    outputs:
+      - key: fetchResult
+        label: 抓取快照
+        type: json
+  - id: step-4-extract
+    title: 公开情报抽取
+    description: 并行抽取企业画像 + 社媒足迹
+    status: pending
+    outputs:
+      - key: companyProfile
+        label: 企业画像
+        type: json
+      - key: socialFootprint
+        label: 社媒足迹
+        type: json
+  - id: step-5-save
+    title: 摘要汇总与落库
+    description: 合并企业画像 + 社媒足迹 → 落 workflow run output
+    status: pending
+    outputs:
+      - key: summary
+        label: 汇总结果
+        type: json

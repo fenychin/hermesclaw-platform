@@ -1,0 +1,6 @@
+id: company-research
+title: 企业情报研究
+description: >
+  对一家企业进行全维度公开情报采集：官网发现 → 浏览器抓取 → 结构化抽取 → 摘要汇总 → 落库。
+  输出可被销售跟进、CRM 录入、风险评估直接消费。
+icon: Building2

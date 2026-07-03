@@ -81,3 +81,29 @@ export type {
   OrchestrationRunInput,
   GateCheckInput,
 } from './handlers/orchestrator-handler'
+
+// Search — 联网搜索意图路由 + 策略编排（SEARCH-P1-02）
+export {
+  createSearchIntentRouter,
+  createSearchPolicy,
+  resolveFailureAction,
+  createSearchWorkflowPlanner,
+  buildSearchTaskEnvelope,
+} from './search'
+export type {
+  SearchIntent,
+  SearchIntentRouter,
+  SearchIntentType,
+  SearchIntentRouterDeps,
+  SearchEntity,
+  RouteSearchInput,
+  SearchPolicyEngine,
+  SearchPolicyResult,
+  SearchPolicyDeps,
+  FailureAction,
+  SearchWorkflowPlanner,
+  PlannedWorkflow,
+  PlannedExecutionStep,
+  ExecutionTier,
+  BuildSearchTaskInput,
+} from './search'

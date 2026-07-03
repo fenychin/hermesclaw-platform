@@ -316,20 +316,50 @@ export const TaskDispatchSchema = z.object({
 export function validateBody<T>(body: unknown, schema: z.ZodSchema<T>): T | Response {
   const result = schema.safeParse(body);
   if (!result.success) {
-    logger.warn("请求体 schema 校验失败（validateBody）", {
-      issues: result.error.issues.map((i) => ({
-        path: i.path.join("."),
-        message: i.message,
-      })),
-    });
+    const details = result.error.issues.map((i) => ({
+      path: i.path.join("."),
+      message: i.message,
+      code: i.code,
+    }));
+    logger.warn("请求体 schema 校验失败（validateBody）", { details });
+
+    // CLAUDE.md §14.4 三段式错误：发生了什么 / 为什么 / 下一步
+    // 第一个 issue 通常最能说明问题，做为首要原因展示
+    const primary = details[0];
+    const fieldLabel = primary?.path ? `「${primary.path}」` : "请求内容";
+    const whatHappened = `${fieldLabel}不满足接口要求`;
+    let why = primary?.message ?? "格式与预期不符";
+    let nextStep = "请按字段提示修正请求体后重试";
+
+    // 长度超出类问题（Zod too_big）—— 给具体数字与裁剪建议
+    const tooBig = result.error.issues.find((i) => i.code === "too_big");
+    if (tooBig && typeof tooBig.maximum === "number") {
+      const fieldName = tooBig.path.join(".") || "字段";
+      why = `${fieldName} 长度超过上限（最大 ${tooBig.maximum} 个字符）`;
+      nextStep = "请精简输入内容，或拆分为多次请求";
+    }
+    // 缺失必填类
+    const missing = result.error.issues.find(
+      (i) => i.code === "invalid_type" && (i.message.includes("Required") || i.message.includes("received undefined")),
+    );
+    if (missing) {
+      const fieldName = missing.path.join(".") || "字段";
+      why = `缺少必填字段「${fieldName}」`;
+      nextStep = `请在请求体中补充「${fieldName}」字段`;
+    }
+
+    const userMessage = `${whatHappened}：${why}。${nextStep}。`;
+
     return Response.json(
       {
         success: false,
+        // 保留旧字段以兼容 pending-conversations.ts:110 等既有判断逻辑
         error: "参数验证失败",
-        details: result.error.issues.map((i) => ({
-          path: i.path.join("."),
-          message: i.message,
-        })),
+        // 新增三段式用户文案（CLAUDE.md §14.4）
+        message: userMessage,
+        reason: why,
+        nextStep,
+        details,
       },
       { status: 400 },
     );

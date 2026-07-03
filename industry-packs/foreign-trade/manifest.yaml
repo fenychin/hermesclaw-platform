@@ -3,7 +3,7 @@
 packId: foreign-trade
 id: foreign-trade
 name: 外贸行业包
-version: 1.1.0
+version: 1.2.0
 industry: foreign-trade
 description: 外贸行业数字化协同操作系统行业包，提供外贸专属智能体模板及询盘跟进工作流。
 author: HermesClaw Team
@@ -46,6 +46,7 @@ directory:
     - exhibition-leads
     - followup-remind
     - intelligent-response-v2
+    - company-research
   skills:
     - write-development-letter
     - generate-quotation
@@ -56,6 +57,9 @@ directory:
     - project-space
     - agent-dispatch
     - result-first-delivery
+    - website-discovery
+    - company-intelligence
+    - social-footprint
   connectors:
     - conn-crm
     - conn-email
@@ -86,8 +90,8 @@ languages:
   - zh-CN
 status: active
 createdAt: "2026-06-15T00:00:00Z"
-updatedAt: "2026-06-18T00:00:00Z"
-version_field: "1.0.0"
+updatedAt: "2026-07-03T00:00:00Z"
+version_field: "1.2.0"
 migrationRules:
   - fromVersion: "0.9.0"
     toVersion: "1.0.0"
@@ -99,3 +103,8 @@ migrationRules:
     description: "升级外贸行业包能力组件至 v1.1.0，增加自进化报价及多语言跟进"
     breaking: false
     rollbackStrategy: "自动弃用旧版本注册记录"
+  - fromVersion: "1.1.0"
+    toVersion: "1.2.0"
+    description: "新增企业情报研究工作流与三个联网搜索 skill（官网发现 / 企业情报 / 社媒足迹）"
+    breaking: false
+    rollbackStrategy: "移除新 skill 与 workflow 注册即可"
