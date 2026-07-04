@@ -28,6 +28,23 @@ export const SearchEngineTypeSchema = z.enum([
 export type SearchEngineType = z.infer<typeof SearchEngineTypeSchema>
 
 /**
+ * 搜索前端一级 mode（信号由 UI / CommandBox 传入）。
+ * 体现"用户意图的颗粒度"，与 SearchIntentType（业务域具体意图）正交。
+ *
+ * - search: 单次联网检索（默认）
+ * - deep_research: 多源扩展深度研究
+ * - model_committee: 多模型协作（premium 路径，policy 自动升级风险等级并强制审批）
+ * - step_by_step: 顺序分步讲解
+ */
+export const SearchFrontendPrimarySchema = z.enum([
+  "search",
+  "deep_research",
+  "model_committee",
+  "step_by_step",
+])
+export type SearchFrontendPrimary = z.infer<typeof SearchFrontendPrimarySchema>
+
+/**
  * 搜索风险等级。
  * Hermes 与 OpenClaw 在边界处使用统一风险语义，避免两套 RiskLevel 混用。
  */
@@ -42,6 +59,9 @@ export type SearchRiskLevel = z.infer<typeof SearchRiskLevelSchema>
 /**
  * 搜索失败原因。
  * 所有失败必须落到具体原因，禁止用泛化的 "unknown" 逃避。
+ *
+ * SEARCH-P2-#101：CF / Captcha / 浏览器进程失败 单独字面（不混入 parse_failed），
+ *   让前端可以做差异化提示 + 触发 L3 接管流程。
  */
 export const SearchFailureReasonSchema = z.enum([
   "engine_unavailable",
@@ -56,6 +76,12 @@ export const SearchFailureReasonSchema = z.enum([
   "cancelled_by_user",
   "network_error",
   "content_policy_violation",
+  // SEARCH-P2-#101：CF "Just a moment…" challenge 页面（HTTP 200 + JS challenge）
+  "cloudflare_challenge",
+  // SEARCH-P2-#101：通用 captcha（reCAPTCHA / hCaptcha / turnstile）
+  "captcha_required",
+  // SEARCH-P2-#101：L1/L2 拉起 playwright/patchright BrowserContext 失败
+  "browser_session_failed",
 ])
 export type SearchFailureReason = z.infer<typeof SearchFailureReasonSchema>
 
@@ -132,6 +158,14 @@ export const SearchTaskEnvelopeSchema = z.object({
   workflowRunId: IdSchema,
   /** 分布式追踪 ID。 */
   traceId: IdSchema,
+  /** 幂等键（P1 #6）：客户端生成，dispatch 路由用于去重；
+   *  同一 workspace 内同一 idempotencyKey 多次派发仅落一次 SearchTask。 */
+  idempotencyKey: IdSchema.optional(),
+  /** 前端一级 mode（SEARCH-P2-#100）：UI 域传入的颗粒度信号。
+   *  - 与 SearchIntentType 正交：SearchIntentType 是"搜什么业务实体"，frontendPrimary 是"用多大力度搜"
+   *  - 缺省视作 "search"，后端不应感知差异
+   *  - model_committee 会驱动 policy 升 riskLevel 一档并强制审批 */
+  frontendPrimary: SearchFrontendPrimarySchema.optional(),
   /** 搜索目标。 */
   target: SearchTargetSchema,
   /** 搜索执行计划。 */
@@ -243,3 +277,55 @@ export const SearchExecutionSummarySchema = z.object({
   version: VersionSchema,
 })
 export type SearchExecutionSummary = z.infer<typeof SearchExecutionSummarySchema>
+
+/**
+ * 验证码 / Bot 挑战 证据包 —— L3 人工接管后由用户回灌
+ * （SEARCH-P2-#101）。用于 handoff resolve 端点接收 captured content。
+ *
+ * - capturedHtmlBase64 / capturedScreenshotBase64：用户手动通过接管窗口完成
+ *   验证后，从浏览器 DevTools/页面源/截图提取的内容
+ * - note：用户简短备注（如"已通过 Perplexity Pro 账号登录"）
+ * - finalUrl：CF 跳转后真实落地的 URL（与原 URL 不同）
+ */
+export const CaptchaEvidenceSchema = z.object({
+  capturedHtmlBase64: z.string().max(2_000_000).optional(),
+  capturedScreenshotBase64: z.string().max(2_000_000).optional(),
+  note: z.string().max(500).optional(),
+  finalUrl: z.string().url().optional(),
+})
+export type CaptchaEvidence = z.infer<typeof CaptchaEvidenceSchema>
+
+/**
+ * 深度研究报告 JSON body 契约（SEARCH-P2-#102）。
+ *
+ * 前端通过 <!-- REPORT_JSON: { ... } --> 注释块解析，渲染成
+ * ResearchReportCard 卡片（含 chapters/insights/sources/收藏按钮）。
+ *
+ * 仅 LLM 深度研究输出使用；与 SearchExecutionSummary 完全不同。
+ */
+export const SearchReportBodySchema = z.object({
+  /** 研究报告标题（≤ 80 字） */
+  title: z.string().min(1).max(80),
+  /** 一句话结论（≤ 280 字） */
+  summary: z.string().min(1).max(280),
+  /** 结构化章节（≥ 1 个，≤ 20 个） */
+  sections: z.array(z.object({
+    heading: z.string().min(1).max(80),
+    body: z.string().min(1).max(5_000),
+  })).min(1).max(20),
+  /** 独到见解（≥ 1 个，≤ 10 个）。必须是行业非共识/反直觉/可执行的观察，不是事实复述。*/
+  insights: z.array(z.string().min(1).max(300)).min(1).max(10),
+  /** 来源（≥ 1 个，≤ 50 个） */
+  sources: z.array(z.object({
+    url: z.string().url(),
+    title: z.string().min(1).max(200),
+    snippet: z.string().max(500).optional(),
+  })).min(1).max(50),
+})
+export type SearchReportBody = z.infer<typeof SearchReportBodySchema>
+
+/**
+ * SEARCH-P2-#102：从 LLM 流内容中提取研究报告 JSON。
+ * 前端 conversation-area.tsx 用这个正则匹配 <!-- REPORT_JSON: {...} --> 注释。
+ */
+export const SEARCH_REPORT_MARKER_REGEX = /<!--\s*REPORT_JSON:\s*(\{[\s\S]*?\})\s*-->/

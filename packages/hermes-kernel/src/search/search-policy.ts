@@ -9,6 +9,7 @@
 import type {
   SearchEngineType,
   SearchFailureReason,
+  SearchFrontendPrimary,
   SearchRiskLevel,
 } from "@hermesclaw/event-contracts"
 import type { SearchIntent, SearchIntentType } from "./search-intent-router"
@@ -67,12 +68,46 @@ const INTENT_BROWSER_MAP: Record<SearchIntentType, boolean> = {
   social_footprint_search: true,
 }
 
+/**
+ * SEARCH-P2-#100：前端一级 mode → 引擎偏好 override。
+ * - null 表示沿用 INTENT_ENGINE_MAP（兼容既有逻辑）
+ * - 非 null 直接覆盖 enginePreference
+ */
+const PRIMARY_ENGINE_EXPAND: Record<SearchFrontendPrimary, SearchEngineType[] | null> = {
+  search: null,
+  deep_research: ["general", "academic", "news", "social"],
+  model_committee: ["general", "academic", "news"],
+  step_by_step: ["general"],
+}
+
+/**
+ * SEARCH-P2-#100：前端一级 mode → 风险等级档位提升。
+ * model_committee 为 premium 通道，强制升 1 档（与 intent 既有风险无关）。
+ */
+const PRIMARY_RISK_BUMP: Record<SearchFrontendPrimary, number> = {
+  search: 0,
+  deep_research: 0,
+  model_committee: 1,
+  step_by_step: 0,
+}
+
+/** SEARCH-P2-#100：premium primary（仅 model_committee）是否强制审批。 */
+const PRIMARY_REQUIRES_APPROVAL: Record<SearchFrontendPrimary, boolean> = {
+  search: false,
+  deep_research: false,
+  model_committee: true,
+  step_by_step: false,
+}
+
 export function createSearchPolicy(deps: SearchPolicyDeps = {}): SearchPolicyEngine {
   return {
     evaluate(intent) {
       const baseRisk = INTENT_RISK_MAP[intent.type]
       const requiresAuthProfile = intent.type === "social_footprint_search"
       const requiresBrowser = INTENT_BROWSER_MAP[intent.type]
+
+      // SEARCH-P2-#100：frontendPrimary 在 evaluate 入口读取，避免后续顺序依赖
+      const frontendPrimary: SearchFrontendPrimary = intent.frontendPrimary ?? "search"
 
       // 风险等级提升规则
       let riskLevel = baseRisk
@@ -82,23 +117,33 @@ export function createSearchPolicy(deps: SearchPolicyDeps = {}): SearchPolicyEng
       if (intent.depth === "deep") {
         riskLevel = bumpRisk(riskLevel)
       }
+      // SEARCH-P2-#100：premium primary (model_committee) 升一档
+      const primaryBump = PRIMARY_RISK_BUMP[frontendPrimary]
+      if (primaryBump > 0) {
+        riskLevel = bumpRiskNTimes(riskLevel, primaryBump)
+      }
 
-      // 审批规则：高风险、需认证、或强制审批模式
+      // 审批规则：高风险、需认证、强制审批模式、premium primary（SEARCH-P2-#100）
       const requiresApproval =
         deps.forceApproval === true ||
         riskLevel === "L3_high" ||
         riskLevel === "L4_critical" ||
-        requiresAuthProfile
+        requiresAuthProfile ||
+        PRIMARY_REQUIRES_APPROVAL[frontendPrimary]
 
       // 根据工作区自动化等级调整
       const effectiveApproval = adjustForAutomationLevel(requiresApproval, deps.workspaceMaxAutomationLevel)
       const effectiveRisk = deps.workspaceMaxAutomationLevel === "L1" ? "L1_low" : riskLevel
 
+      // SEARCH-P2-#100：enginePreference override
+      const enginePreference =
+        PRIMARY_ENGINE_EXPAND[frontendPrimary] ?? INTENT_ENGINE_MAP[intent.type]
+
       return {
         riskLevel: effectiveRisk,
         requiresApproval: effectiveApproval,
         requiresAuthProfile,
-        enginePreference: INTENT_ENGINE_MAP[intent.type],
+        enginePreference,
         maxRetries: intent.depth === "deep" ? 5 : 3,
         allowFallback: intent.type !== "direct_url_fetch",
         requiresBrowser,
@@ -112,6 +157,15 @@ function bumpRisk(risk: SearchRiskLevel): SearchRiskLevel {
   const order: SearchRiskLevel[] = ["L1_low", "L2_medium", "L3_high", "L4_critical"]
   const idx = order.indexOf(risk)
   return order[Math.min(idx + 1, order.length - 1)]
+}
+
+/** SEARCH-P2-#100：连续 bump 多次，用于 model_committee 等需要升多档的场景。 */
+function bumpRiskNTimes(risk: SearchRiskLevel, times: number): SearchRiskLevel {
+  let cur = risk
+  for (let i = 0; i < times; i += 1) {
+    cur = bumpRisk(cur)
+  }
+  return cur
 }
 
 function adjustForAutomationLevel(requiresApproval: boolean, level?: string): boolean {

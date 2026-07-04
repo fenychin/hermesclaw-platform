@@ -135,6 +135,8 @@ export function buildSearchTaskEnvelope(input: BuildSearchTaskInput): SearchTask
     taskId: "",
     workflowRunId: input.workflowRunId,
     traceId: input.traceId,
+    // SEARCH-P2-#100：把 frontendPrimary 装进 envelope，让 OpenClaw 与 audit 可见
+    frontendPrimary: input.intent.frontendPrimary,
     target: {
       query: input.intent.query,
       allowedDomains: input.intent.allowedDomains,

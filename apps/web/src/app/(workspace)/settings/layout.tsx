@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   Palette,
   PackageOpen,
+  Globe,
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,8 @@ const SYSTEM_ITEMS = [
   { label: "行业包管理", href: "/industry-packs", icon: PackageOpen },
   { label: "Harness 审批", href: "/settings/harness", icon: GitBranch },
   { label: "自动化等级", href: "/settings/automation", icon: ShieldCheck },
+  // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
+  { label: "浏览器画像", href: "/settings/system?section=browser-profiles", icon: Globe },
   { label: "审计日志", href: "/settings/system?section=audit", icon: ScrollText },
   { label: "AGENTS 规则", href: "/settings/system?section=agents-rules", icon: ShieldAlert },
   { label: "品牌设置", href: "/settings/system?section=brand", icon: Palette },

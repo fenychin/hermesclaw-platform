@@ -35,6 +35,25 @@ pnpm db:generate           # Regenerate Prisma Client / 重新生成 Prisma Clie
 curl http://localhost:3000/api/health   # Health check / 健康检查
 ```
 
+## Code Review Export / 代码审查一键导出
+
+把当前 git 工作区里所有变更的文件（修改 / 新增 / 暂存 / 未追踪）合并成单个 Markdown，贴给外部 AI 做代码级验收。
+
+```bash
+./tools/export-review-bundle/review                 # 一键导出（推荐）
+pnpm run review:export                              # 等价的 pnpm 入口
+pnpm run review:export:staged                       # 只看已暂存的
+pnpm run review:export:since                        # 相对 main 的全部 diff
+```
+
+输出文件：
+
+```
+output/review-bundle/hermesclaw-review-diff-latest.md   ← 外部 AI 直接读这个
+```
+
+详细说明：[`tools/export-review-bundle/README.md`](./tools/export-review-bundle/README.md)
+
 > **Prisma Note**: `src/generated/` is auto-generated and not committed. Run `pnpm db:generate` after any `schema.prisma` change and restart the dev server.
 >
 > **Prisma 注意**：`src/generated/` 为生成代码，不入库。改 `prisma/schema.prisma` 后，必须 `pnpm db:generate` 并重启 dev server。

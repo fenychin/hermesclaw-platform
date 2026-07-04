@@ -1,0 +1,375 @@
+/**
+ * Execute Search Task —— 串联 dispatch → BrowserRuntime → 持久化回写
+ *
+ * P0-#2 修复：
+ * - dispatch 路由落 SearchTask 后，异步调用本模块
+ * - 安装三引擎（L0/L1/L2）→ 注入 BrowserRuntime
+ * - 真实执行 SearchTaskEnvelope，产出 SearchExecutionSummary + SearchActionReceipt[] + SearchEvidencePack
+ * - 持久化回写：
+ *   - 每个 receipt → prisma.searchActionReceipt.create
+ *   - evidencePack → prisma.searchEvidenceRecord.upsert
+ *   - executionStatus / completedAt / lastFailureReason / attempts → prisma.searchTask.update
+ * - 高危门禁：approvalStatus=pending 时拒绝执行（已在 BrowserRuntime 内置，但入口加双保险）
+ * - 失败安全：runtime 抛错不阻断 dispatch 主流程（已通过 dispatch 落库），仅 console.error + 审计
+ *
+ * 三域边界：apps/web 集成层（不侵入 OpenClaw 与 Hermes 核心）
+ */
+
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import {
+  createBrowserRuntime,
+  createSessionManager,
+  createProxyRouter,
+  createEntityExtractor,
+  createReceiptWriter,
+  createEvidencePackBuilder,
+  installBrowserEngines,
+  hasFullBrowserStack,
+  emitEvent,
+  type BrowserRuntime,
+  type BrowserSession,
+} from "@hermesclaw/openclaw-adapter"
+import type {
+  SearchActionReceipt,
+  SearchEvidencePack,
+  SearchExecutionSummary,
+  SearchTaskEnvelope,
+} from "@hermesclaw/eventcontracts-shim"
+import crypto from "crypto"
+import { createRealCaptchaHandoff } from "./captcha-handoff-impl"
+
+type EnvelopeType = SearchTaskEnvelope
+
+export interface ExecuteSearchTaskInput {
+  taskId: string
+  envelope: EnvelopeType
+  workspaceId: string
+  userId?: string
+}
+
+/**
+ * 执行已派发的搜索任务。
+ * 入口失败不抛错（仅记录错误），调用方应在 try/catch 之外推进。
+ */
+export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<void> {
+  const { taskId, envelope, workspaceId, userId } = input
+  const traceId = envelope.traceId
+
+  // 0. 高危门禁双保险：approvalStatus=pending → 直接拒绝执行
+  if (envelope.approvalStatus === "pending") {
+    logger.warn("[execute-search-task] approvalStatus=pending 拒绝执行（双保险）", { taskId })
+    await prisma.searchTask.update({
+      where: { taskId },
+      data: {
+        executionStatus: "failed",
+        lastFailureReason: "approval_denied",
+        lastErrorMessage: "高风险任务未通过审批",
+        completedAt: new Date(),
+      },
+    })
+    return
+  }
+
+  // 1. 安装三引擎（peer deps 缺失时降级到 L0 静态路径）
+  const entityExtractor = createEntityExtractor()
+  const installed = installBrowserEngines({ entityExtractor })
+  if (!hasFullBrowserStack(installed)) {
+    logger.warn("[execute-search-task] L1/L2 引擎不可用（依赖未安装），仅 L0 静态路径 + L3 人工接管可用", {
+      installedIds: installed.installedIds,
+    })
+  }
+
+  // 2. 主备引擎 fallback：L1/L2 任一缺失时回退到 L0 静态引擎
+  const primaryEngine = installed.primary ?? installed.static
+  const fallbackEngine = installed.fallback ?? installed.static
+
+  // 3. SessionManager：依赖注入一个最小实现（不实际拉起浏览器，符合当前阶段 L0 优先）
+  //    P2 #9：profile 来自 envelope.browserSessionProfile（已注入 BrowserProfile 配置）
+  const sessionManager = createSessionManager({
+    createSession: async (profile) => {
+      // 真实生产：此处应根据 profile 创建 playwright/patchright BrowserContext
+      // 当前阶段（peer deps optional）：返回一个 stub session，仅支持 L0 静态路径
+      // 但 profile 参数已被记录，供后续 BrowserContext 创建时读取 cookieScopes / userAgent
+      return createStubSession(profile.sessionId, profile)
+    },
+  })
+
+  // 4. ProxyRouter（P1 #5）：从活跃 LiveBrowserSession 收集 proxyUrl 作为代理池；
+  //    无活跃 session 或 proxyUrl 为空时退化为无代理（直连），符合当前 L0 优先阶段。
+  const proxyRouter = createProxyRouter({
+    proxies: await collectActiveProxies(input.workspaceId),
+  })
+
+  // 5. CaptchaHandoff：真实实现（P0-#3 修复）
+  const captchaHandoffImpl = createRealCaptchaHandoff()
+  const captchaHandoff = {
+    async requestHandoff(task: EnvelopeType, reason: unknown, evidence: unknown) {
+      return captchaHandoffImpl.onHandoff(
+        task,
+        reason as never,
+        evidence as never,
+      )
+    },
+  }
+
+  // 6. Receipt + Evidence
+  const receiptWriter = createReceiptWriter()
+  const evidencePackBuilder = createEvidencePackBuilder()
+
+  // 7. 组装 BrowserRuntime
+  const runtime: BrowserRuntime = createBrowserRuntime({
+    primaryEngine,
+    fallbackEngine,
+    staticEngine: installed.static,
+    sessionManager,
+    proxyRouter,
+    captchaHandoff: captchaHandoff as never,
+    entityExtractor,
+    receiptWriter,
+    evidencePackBuilder,
+    emitEvent: (event) => {
+      try {
+        emitEvent({
+          eventId: `evt-${crypto.randomUUID()}`,
+          taskId: event.taskId,
+          workflowRunId: event.workflowRunId,
+          runtimeId: event.runtimeId,
+          eventType: event.eventType,
+          status: event.status,
+          timestamp: new Date().toISOString(),
+          payload: event.payload,
+          error: event.error,
+          version: "1.0.0",
+        })
+      } catch (err) {
+        logger.warn("[execute-search-task] emitEvent 失败（不影响主流程）", {
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    },
+  })
+
+  // 8. 执行 + 落库
+  try {
+    const result = await runtime.execute(envelope)
+
+    // 8.1 持久化 receipts
+    if (result.receipts.length > 0) {
+      await persistReceipts(taskId, workspaceId, result.receipts).catch((err) => {
+        logger.error("[execute-search-task] persistReceipts 失败", {
+          taskId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      })
+    }
+
+    // 8.2 持久化 evidence
+    if (result.evidencePack) {
+      await persistEvidence(taskId, workspaceId, result.evidencePack).catch((err) => {
+        logger.error("[execute-search-task] persistEvidence 失败", {
+          taskId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      })
+    }
+
+    // 8.3 更新 SearchTask 终态
+    const finalStatus = mapSummaryToExecutionStatus(result.summary.status)
+    await prisma.searchTask.update({
+      where: { taskId },
+      data: {
+        executionStatus: finalStatus,
+        lastFailureReason: result.summary.failureReason ?? null,
+        lastErrorMessage: result.summary.failureReason ? result.summary.message : null,
+        attempts: { increment: 1 },
+        completedAt: new Date(result.summary.completedAt),
+      },
+    })
+
+    // 8.4 写 execution summary 审计
+    const actor = (await actorFromSession().catch(() => null)) ?? "system"
+    void writeAuditLog({
+      actor,
+      action: "search.task.executed",
+      targetType: "search_task",
+      targetId: taskId,
+      detail: `status=${result.summary.status} engineType=${result.summary.engineType} sourceUrls=${result.summary.sourceUrls.length}`,
+      riskLevel: result.summary.status === "success" ? "low" : "medium",
+      workspaceId,
+      workflowRunId: envelope.workflowRunId ?? undefined,
+      contextSnapshot: {
+        traceId,
+        summaryId: result.summary.summaryId,
+        evidencePackId: result.evidencePack?.evidencePackId,
+        attempts: 1,
+      },
+    }).catch(() => {})
+  } catch (err) {
+    logger.error("[execute-search-task] BrowserRuntime.execute 抛错", {
+      taskId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    await prisma.searchTask.update({
+      where: { taskId },
+      data: {
+        executionStatus: "failed",
+        lastFailureReason: "network_error",
+        lastErrorMessage: err instanceof Error ? err.message : String(err),
+        completedAt: new Date(),
+      },
+    })
+  }
+}
+
+function mapSummaryToExecutionStatus(
+  status: SearchExecutionSummary["status"],
+): string {
+  switch (status) {
+    case "success":
+      return "succeeded"
+    case "partial":
+      return "succeeded"
+    case "failed":
+      return "failed"
+    case "cancelled":
+      return "cancelled"
+    default:
+      return "failed"
+  }
+}
+
+async function persistReceipts(
+  taskId: string,
+  workspaceId: string,
+  receipts: SearchActionReceipt[],
+): Promise<void> {
+  const task = await prisma.searchTask.findUnique({
+    where: { taskId },
+    select: { id: true, workflowRunId: true, traceId: true },
+  })
+  if (!task) {
+    logger.warn("[execute-search-task] persistReceipts: SearchTask 不存在", { taskId })
+    return
+  }
+
+  // SearchActionReceipt.workflowRunId 在 Prisma schema 上是非空字段；
+  // 独立搜索任务（workflowRunId=null）用空字符串占位，并通过 AuditLog.workflowRunId 真正追溯。
+  const fallbackRunId = task.workflowRunId ?? ""
+
+  await prisma.$transaction(
+    receipts.map((r) =>
+      prisma.searchActionReceipt.create({
+        data: {
+          receiptId: r.receiptId,
+          searchTaskId: task.id,
+          workspaceId,
+          workflowRunId: r.workflowRunId || fallbackRunId,
+          traceId: task.traceId,
+          engineType: r.engineType,
+          outcome: r.outcome,
+          executedAt: new Date(r.executedAt),
+          sourceUrls: JSON.stringify(r.sourceUrls ?? []),
+          failureReason: r.failureReason ?? null,
+          errorMessage: r.errorMessage ?? null,
+          durationMs: r.durationMs ?? null,
+          version: r.version,
+        },
+      }),
+    ),
+  )
+}
+
+async function persistEvidence(
+  taskId: string,
+  workspaceId: string,
+  pack: SearchEvidencePack,
+): Promise<void> {
+  const task = await prisma.searchTask.findUnique({
+    where: { taskId },
+    select: { id: true, workflowRunId: true, traceId: true },
+  })
+  if (!task) {
+    logger.warn("[execute-search-task] persistEvidence: SearchTask 不存在", { taskId })
+    return
+  }
+
+  const fallbackRunId = task.workflowRunId ?? ""
+
+  await prisma.searchEvidenceRecord.upsert({
+    where: { searchTaskId: task.id },
+    create: {
+      evidencePackId: pack.evidencePackId,
+      searchTaskId: task.id,
+      workspaceId,
+      workflowRunId: pack.workflowRunId || fallbackRunId,
+      traceId: task.traceId,
+      sourceUrls: JSON.stringify(pack.sourceUrls ?? []),
+      resultSnippets: JSON.stringify(pack.resultSnippets ?? []),
+      generatedAt: new Date(pack.generatedAt),
+      version: pack.version,
+    },
+    update: {
+      sourceUrls: JSON.stringify(pack.sourceUrls ?? []),
+      resultSnippets: JSON.stringify(pack.resultSnippets ?? []),
+      generatedAt: new Date(pack.generatedAt),
+      version: pack.version,
+    },
+  })
+}
+
+/**
+ * Stub BrowserSession：仅支持 L0 静态路径 + L3 人工接管。
+ * 真实生产：应在 deps.createSession 中拉起 playwright/patchright BrowserContext。
+ *
+ * P2 #9：profile（BrowserSessionProfile）被接收并保留，供后续 BrowserContext 创建时使用
+ *         cookieScopes / userAgent / javaScriptEnabled 等配置。
+ */
+function createStubSession(sessionId: string, profile?: unknown): BrowserSession {
+  return {
+    sessionId,
+    currentUrl: undefined,
+    proxyUrl: undefined,
+    close: async () => {},
+    goto: async () => {},
+    getContent: async () => ({
+      url: "",
+      title: "",
+      html: "",
+      statusCode: 0,
+      headers: {},
+    }),
+    click: async () => {},
+    fill: async () => {},
+    waitForSelector: async () => {},
+    // profile 引用保留供真实生产 BrowserContext 工厂读取
+    ...(profile ? { _profile: profile as never } : {}),
+  } as BrowserSession
+}
+
+/**
+ * P1 #5：从 workspace 活跃 LiveBrowserSession 收集 proxyUrl 作为代理池。
+ * - 仅取 status=running / idle 的 session
+ * - 去重
+ * - 失败时静默返回空数组（不阻塞执行）
+ */
+async function collectActiveProxies(workspaceId: string): Promise<string[]> {
+  try {
+    const sessions = await prisma.liveBrowserSession.findMany({
+      where: {
+        workspaceId,
+        status: { in: ["running", "idle"] },
+        proxyUrl: { not: null },
+      },
+      select: { proxyUrl: true },
+      take: 10,
+    })
+    const urls = sessions
+      .map((s) => s.proxyUrl)
+      .filter((u): u is string => Boolean(u))
+    return Array.from(new Set(urls))
+  } catch {
+    return []
+  }
+}

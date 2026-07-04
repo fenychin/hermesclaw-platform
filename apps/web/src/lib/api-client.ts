@@ -553,6 +553,73 @@ export const apiClient = {
   // ---- AGENTS.md 规则文档 ----
   getAgentsMd: () =>
     apiFetch<{ content: string }>("/api/agents-md"),
+
+  // ---- 深度研究报告（SEARCH-P2-#102） ----
+  /** 保存/收藏一份深度研究报告到资料库 */
+  saveReport: (body: {
+    bodyJson: string
+    title?: string
+    taskId?: string
+    messageId?: string
+  }) =>
+    apiFetch<{
+      id: string
+      title: string
+      sourceCount: number
+      insightCount: number
+      createdAt: string
+    }>("/api/search/reports", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  /** 列出资料库中的深度研究报告 */
+  listReports: (opts?: {
+    ownerOnly?: boolean
+    q?: string
+    take?: number
+    skip?: number
+  }) => {
+    const params = new URLSearchParams()
+    if (opts?.ownerOnly === false) params.set("ownerOnly", "false")
+    if (opts?.q) params.set("q", opts.q)
+    if (opts?.take) params.set("take", String(opts.take))
+    if (opts?.skip) params.set("skip", String(opts.skip))
+    const qs = params.toString()
+    return apiFetch<{
+      reports: Array<{
+        id: string
+        title: string
+        sourceUrls: string[]
+        taskId: string | null
+        createdAt: string
+        updatedAt: string
+      }>
+      total: number
+      take: number
+      skip: number
+    }>(`/api/search/reports${qs ? `?${qs}` : ""}`)
+  },
+
+  /** 按 id 查单条报告详情（含 bodyJson parsed） */
+  getReport: (id: string) =>
+    apiFetch<{
+      id: string
+      title: string
+      body: unknown
+      sourceUrls: string[]
+      taskId: string | null
+      messageId: string | null
+      createdAt: string
+      updatedAt: string
+    }>(`/api/search/reports/${encodeURIComponent(id)}`),
+
+  /** 删除一份深度研究报告 */
+  deleteReport: (id: string) =>
+    apiFetch<{ id: string; deleted: boolean }>(
+      `/api/search/reports/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
 }
 
 /** 最近记录统合类型（与 /api/recent 返回一致） */

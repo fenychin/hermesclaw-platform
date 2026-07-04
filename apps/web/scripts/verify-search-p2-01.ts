@@ -1,12 +1,26 @@
 /**
  * SEARCH-P2-01 装载验证脚本
+ *
  * 验证：manifest / 3 skill / 1 workflow / 2 schema 都能被 SDK 正确解析
+ *
+ * 三域边界（AGENTS.md §10.3 / CLAUDE.md §3.2）：
+ * - 仅通过 @hermesclaw/industry-pack-sdk 公开 API 装载行业包资产
+ * - 严禁 import "@hermesclaw/<pkg>/src/..." 或相对路径钻进 packages 内部
+ * - schema 位于 knowledge/extraction/，不属于 SDK 装载目录，使用 Node 内置 fs 读取
  */
-import { loadIndustryManifest, loadIndustryWorkflow, loadIndustrySkills } from "../packages/industry-pack-sdk/src/loader"
-import { readFileSync } from "fs"
-import { join } from "path"
+import { readFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import {
+  loadIndustryManifest,
+  loadIndustrySkills,
+  loadIndustryWorkflow,
+} from "@hermesclaw/industry-pack-sdk"
 
-const ROOT = process.cwd()
+// 不依赖 process.cwd()：从脚本文件位置反推 monorepo 根。
+//   apps/web/scripts/verify-search-p2-01.ts  →  ../../../industry-packs/
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = resolve(__dirname, "..", "..", "..")
 const PACK = "foreign-trade"
 
 function assert(cond: unknown, msg: string): void {
@@ -18,7 +32,7 @@ function assert(cond: unknown, msg: string): void {
   }
 }
 
-// 1. Manifest
+// 1. Manifest（走 SDK 公开 API）
 const manifest = loadIndustryManifest(PACK)
 assert(manifest.packId === PACK, "manifest.packId === foreign-trade")
 assert(manifest.version === "1.2.0", "manifest.version === 1.2.0")
@@ -43,14 +57,14 @@ const hasMigRule = manifest.migrationRules?.some(
 )
 assert(hasMigRule, "manifest 含 1.1.0 → 1.2.0 迁移规则")
 
-// 2. Skills
+// 2. Skills（走 SDK 公开 API）
 const skills = loadIndustrySkills(PACK)
 const skillIds = skills.map((s) => s.id)
 assert(skillIds.includes("website-discovery"), "skill: website-discovery loaded")
 assert(skillIds.includes("company-intelligence"), "skill: company-intelligence loaded")
 assert(skillIds.includes("social-footprint"), "skill: social-footprint loaded")
 
-// 3. Workflow
+// 3. Workflow（走 SDK 公开 API）
 const wf = loadIndustryWorkflow(PACK, "company-research")
 assert(wf.meta.id === "company-research", "workflow meta.id 一致")
 assert(wf.dag !== null, "workflow dag 存在")
@@ -100,8 +114,10 @@ assert(
   "save 是唯一终点，summary 是唯一前驱",
 )
 
-// 4. Schemas（结构性检查）
-const schemaDir = join(ROOT, "industry-packs/foreign-trade/knowledge/extraction")
+// 4. Schemas（结构性格检）
+// 注意：这两个 schema 位于 knowledge/extraction/，不在 SDK 装载目录（schemas/）内，
+// 故使用 Node 内置 fs 读取；仅限本脚本做断言校验使用，不作为 SDK API 暴露面。
+const schemaDir = join(REPO_ROOT, "industry-packs/foreign-trade/knowledge/extraction")
 
 function checkSchema(path: string, expectedTitle: string, requiredProps: string[]) {
   const raw = JSON.parse(readFileSync(path, "utf-8"))
@@ -124,7 +140,6 @@ function checkSchema(path: string, expectedTitle: string, requiredProps: string[
       `${path}: properties 包含 ${prop}`,
     )
   }
-  // required 至少包含 8 个字段
   assert(
     raw.required.length >= 5,
     `${path}: required 字段数 >= 5（当前 ${raw.required.length}）`,

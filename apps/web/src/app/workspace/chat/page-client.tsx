@@ -19,7 +19,6 @@ import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner"
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { IndustryPackBadge } from "@/components/pages/new/industry-pack-badge";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
-import { SearchEntryBoard } from "@/components/pages/new/search-entry-board";
 import { useChat } from "@/hooks/useChat";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
@@ -46,6 +45,25 @@ const AVAILABLE_SKILLS = [
 const AVAILABLE_CONNECTORS = [
   { id: "email-connector", label: "邮件收发连接器" }
 ];
+
+/**
+ * SEARCH-P2-#100：前端一级 mode 字面量（与 event-contracts SearchFrontendPrimarySchema 对齐）。
+ * 4 个合法值；page-client 收到 SearchModeValue.primary 时窄化为这 4 个之一，
+ * 避免 freeform string 进入 dispatch 端点。
+ */
+const SEARCH_FRONTEND_PRIMARY_VALUES = [
+  "search",
+  "deep_research",
+  "model_committee",
+  "step_by_step",
+] as const;
+type SearchFrontendPrimaryLiteral = typeof SEARCH_FRONTEND_PRIMARY_VALUES[number];
+
+function toFrontendPrimary(p: string): SearchFrontendPrimaryLiteral {
+  return (SEARCH_FRONTEND_PRIMARY_VALUES as readonly string[]).includes(p)
+    ? (p as SearchFrontendPrimaryLiteral)
+    : "search";
+}
 
 /**
  * 新话题页面（超级入口）— PRD §10.2
@@ -439,6 +457,9 @@ function NewTopicPageInner() {
             query: finalPrompt,
             mode: searchMode.fine || undefined,
             depth: searchMode.depth,
+            // SEARCH-P2-#100：把 SearchModeValue.primary 透传到 dispatch
+            //   4 个 enum 之一（"search" / "deep_research" / "model_committee" / "step_by_step"）
+            frontendPrimary: toFrontendPrimary(searchMode.primary),
             traceId,
             // workflowRunId 由 chat/route.ts:91 接收为可空（独立搜索任务无需父工作流）
           }),
@@ -541,12 +562,17 @@ function NewTopicPageInner() {
         // 用任务 ID 关联审计
         const searchTaskId = `search-task-${crypto.randomUUID()}`;
         const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
+        // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat，chat/route.ts → chat-handler.ts → deep-research.md
+        const chatFrontendPrimary: "search" | "deep_research" =
+          searchMode.primary === "deep_research" ? "deep_research" : "search";
         sendMessage(
           injected,
           enhancedSystemPrompt,
           apiModelId,
           searchTaskId,
           searchWorkflowRunId,
+          undefined, // projectId
+          chatFrontendPrimary,
         );
         clearNewTopicInput();
         setWorkflowContextCard(null);
@@ -695,13 +721,6 @@ function NewTopicPageInner() {
 
           {/* 行业包未安装提醒 — 仅在未安装任何行业包时展示 */}
           <IndustryPackReminder />
-
-          {/* 联网搜索入口（Phase 1 仅在已有对话时启用；空态由 CommandBox 提供） */}
-          {hasMessages && (
-            <div className="px-4 md:px-8 pt-2">
-              <SearchEntryBoard enabled />
-            </div>
-          )}
 
           {/* 工作流上下文确认卡片 — 预填模式下展示 */}
           {workflowContextCard && (

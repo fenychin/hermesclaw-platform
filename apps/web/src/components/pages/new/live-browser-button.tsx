@@ -8,9 +8,10 @@
  * - 接管 = 在 L3 接管阶段为用户打开 LiveBrowserSession
  * - 三种状态：idle（无 task）/ ready（handoff_required，可点击接管）/ pending_handoff（点击后等待 LiveBrowserSession 创建）
  *
- * 实现要点：
- * - 调用 POST /api/browser/sessions 创建 LiveBrowserSession（这是唯一会创建浏览器 session 的端点）
- * - 拿到 liveViewerUrl → window.open 打开接管窗口
+ * 实现要点（SEARCH-P2-#101）：
+ * - 调用 POST /api/browser/profiles/[profileId]/session 创建 LiveBrowserSession
+ * - profileId 来源：先 GET /api/browser/profiles 取当前用户 active profiles 列表，选第一个
+ * - 拿到 liveViewerUrl → window.open 打开接管窗口（SEARCH-P3 todo；当前仅 toast）
  * - 失败回退：将 phase 切回 failed 并展示 toast
  */
 
@@ -68,25 +69,46 @@ export function LiveBrowserButton({
 
     setPendingOpen(true)
     try {
-      // 当前 LiveBrowserButton 用户态来自前端，不强制绑定到特定 BrowserProfile：
-      // 调用后端 sessions API 需要 profileId（MVP：使用用户当前激活的 profile）。
-      // 这里先用 0 兜底，若后端要求 profileId 会返回 404，引导用户到浏览器 profile 设置。
-      const res = await fetch("/api/browser/profiles/default/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          taskId: snapshot.taskId,
-          workflowRunId: snapshot.taskId,
-          ttlMs: 30 * 60 * 1000,
-        }),
-      })
+      // SEARCH-P2-#101：先 GET 当前用户 active BrowserProfile 列表，选第一个 active 的
+      //   之前错误地调 /api/browser/profiles/default/session（该 URL 不存在）
+      let profileId = "default"  // 后端 404 时兜底引导用户去创建
+      try {
+        const profileRes = await fetch("/api/browser/profiles", {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+        })
+        const profileJson = await profileRes.json().catch(() => ({}))
+        const profiles = (profileJson.data?.profiles ?? []) as Array<{
+          profileId: string
+          status: string
+        }>
+        const active = profiles.find((p) => p.status === "active")
+        if (active) profileId = active.profileId
+      } catch {
+        // 列出 profile 失败 → 用 default 让后端兜底
+      }
+
+      const res = await fetch(
+        `/api/browser/profiles/${encodeURIComponent(profileId)}/session`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            taskId: snapshot.taskId,
+            workflowRunId: snapshot.taskId,
+            ttlMs: 30 * 60 * 1000,
+          }),
+        },
+      )
       const json = await res.json().catch(() => ({}))
       if (!res.ok || !json.success || !json.data) {
         toast.error("创建实时浏览器 session 失败", {
           description:
             json.error ??
             (res.status === 404
-              ? "未找到默认 BrowserProfile，请先在『浏览器画像』中创建"
+              ? "未找到可用 BrowserProfile，请先在『浏览器画像』中创建"
               : `HTTP ${res.status}`),
         })
         setPendingOpen(false)

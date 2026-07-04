@@ -85,6 +85,14 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
 
       // 2. Playwright Stealth（L1）
       emit(makeEvent("tool.call.progress", task, "progress", { stage: "playwright-stealth", engineId: deps.primaryEngine.id }))
+
+      // P1 #5：在创建 session 前调用 ProxyRouter.selectProxy 选择代理 URL
+      // 缺省时返回 undefined（直连），符合当前 L0 优先阶段
+      const proxyUrl = deps.proxyRouter?.selectProxy(task)
+      if (proxyUrl) {
+        emit(makeEvent("tool.call.progress", task, "progress", { stage: "proxy-router-selected", proxyUrl: redactProxyUrl(proxyUrl) }))
+      }
+
       const session = await deps.sessionManager.createSession(
         task.browserSessionProfile ?? {
           sessionId: `sess-${crypto.randomUUID()}`,
@@ -93,6 +101,10 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
           allowedCookieDomains: [],
         }
       )
+      // P1 #5：把 proxyUrl 写入 session，供 session factory 在后续 BrowserContext 创建时读取
+      if (proxyUrl && session) {
+        ;(session as { proxyUrl?: string }).proxyUrl = proxyUrl
+      }
 
       try {
         const l1Result = await deps.primaryEngine.execute(task, session)
@@ -232,5 +244,22 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
       payload,
       error,
     }
+  }
+}
+
+/**
+ * 脱敏代理 URL：保留 scheme+host+port，隐藏用户/密码/token，避免审计日志泄露凭据。
+ *   http://user:pass@host:port  →  http://***@host:port
+ *   socks5://h:p@1.2.3.4:1080   →  socks5://***@1.2.3.4:1080
+ */
+function redactProxyUrl(raw: string): string {
+  try {
+    const u = new URL(raw)
+    if (u.username || u.password) {
+      return `${u.protocol}//***@${u.host}`
+    }
+    return raw
+  } catch {
+    return "<invalid-proxy-url>"
   }
 }

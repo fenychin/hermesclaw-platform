@@ -106,4 +106,6 @@ export type {
   PlannedExecutionStep,
   ExecutionTier,
   BuildSearchTaskInput,
+  // SEARCH-P2-#100：前端一级 mode 类型，让 dispatch-core.ts 能窄化入参
+  SearchFrontendPrimary,
 } from './search'

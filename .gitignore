@@ -86,3 +86,7 @@ tmp-*.js
 *.bak
 *.tmp
 scripts/migrate-once/
+
+# 代码审查导出工具的本地产物（按需生成，不入仓）
+/output/
+output/review-bundle/

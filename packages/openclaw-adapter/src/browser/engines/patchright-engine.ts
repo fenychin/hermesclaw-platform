@@ -17,6 +17,9 @@ import type {
   EngineResult,
 } from "../types"
 import type { EntityExtractor } from "../entity-extractor"
+import { buildSearchUrl as resolveSearchUrl } from "../search-url-builder"
+// SEARCH-P2-#101：复用 L1 的分级识别
+import { classifyAntiBot } from "./playwright-stealth-engine"
 
 export interface PatchrightEngineDeps {
   /** patchright 实例（由上层注入） */
@@ -40,7 +43,7 @@ export function createPatchrightEngine(deps: PatchrightEngineDeps): BrowserEngin
       }
 
       try {
-        const searchUrl = buildSearchUrl(task)
+        const searchUrl = resolveSearchUrl({ target: task.target })
         // patchright 通常需要更长的网络空闲等待
         await session.goto(searchUrl, { timeoutMs: task.plan.timeoutMs, waitUntil: "networkidle" })
 
@@ -48,10 +51,11 @@ export function createPatchrightEngine(deps: PatchrightEngineDeps): BrowserEngin
         const results = deps.entityExtractor.extract(pageContent, task.target)
 
         if (detectAntiBot(pageContent)) {
+          const ab = classifyAntiBot(pageContent)
           return {
             success: false,
-            failureReason: "parse_failed" as SearchFailureReason,
-            errorMessage: "patchright 仍检测到 anti-bot 挑战",
+            failureReason: ab.reason,
+            errorMessage: `patchright 仍检测到 anti-bot 挑战（${ab.signal}）`,
             pageContent,
             results,
             durationMs: Date.now() - startedAt,
@@ -78,23 +82,9 @@ export function createPatchrightEngine(deps: PatchrightEngineDeps): BrowserEngin
   }
 }
 
-function buildSearchUrl(task: SearchTaskEnvelope): string {
-  const query = encodeURIComponent(task.target.query)
-  return `https://www.google.com/search?q=${query}`
-}
-
+// SEARCH-P2-#101：复用 playwright-stealth 的分级识别
 function detectAntiBot(content: BrowserPageContent): boolean {
-  const signals = [
-    "captcha",
-    "recaptcha",
-    "challenge",
-    "please verify",
-    "are you a robot",
-    "unusual traffic",
-    "cf-browser-verification",
-  ]
-  const text = (content.html + " " + content.title).toLowerCase()
-  return signals.some((s) => text.includes(s))
+  return classifyAntiBot(content).detected
 }
 
 function classifyError(err: unknown): SearchFailureReason {

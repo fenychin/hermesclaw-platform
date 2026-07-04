@@ -34,6 +34,10 @@ const RunsRequestSchema = z.object({
   blockedDomains: z.array(z.string()).optional(),
   browserProfileId: z.string().optional(),
   idempotencyKey: z.string().min(1).max(128).optional(),
+  // SEARCH-P2-#100：前端一级 mode（颗粒度信号），与 mode 字段正交
+  frontendPrimary: z
+    .enum(["search", "deep_research", "model_committee", "step_by_step"])
+    .default("search"),
 })
 
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
@@ -63,6 +67,8 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
           blockedDomains: input.blockedDomains,
           browserProfileId: input.browserProfileId,
           idempotencyKey: input.idempotencyKey,
+          // SEARCH-P2-#100：runs 路由也接受 frontendPrimary，与 dispatch 路由保持一致
+          frontendPrimary: input.frontendPrimary,
         },
         ctx,
       )

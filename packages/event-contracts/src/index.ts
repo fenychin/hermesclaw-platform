@@ -315,6 +315,8 @@ export type {
 export {
   SEARCH_CONTRACT_VERSION,
   SearchEngineTypeSchema,
+  // SEARCH-P2-#100：前端一级 mode（颗粒度信号）
+  SearchFrontendPrimarySchema,
   SearchRiskLevelSchema,
   SearchFailureReasonSchema,
   SearchTargetSchema,
@@ -324,9 +326,17 @@ export {
   SearchActionReceiptSchema,
   SearchEvidencePackSchema,
   SearchExecutionSummarySchema,
+  // SEARCH-P2-#101：L3 接管证据 schema
+  CaptchaEvidenceSchema,
+  // SEARCH-P2-#102：深度研究报告 body schema
+  SearchReportBodySchema,
+  // SEARCH-P2-#102：研究报告标记正则（const）
+  SEARCH_REPORT_MARKER_REGEX,
 } from "./search"
 export type {
   SearchEngineType,
+  // SEARCH-P2-#100：前端一级 mode 类型
+  SearchFrontendPrimary,
   SearchRiskLevel,
   SearchFailureReason,
   SearchTarget,
@@ -336,6 +346,10 @@ export type {
   SearchActionReceipt,
   SearchEvidencePack,
   SearchExecutionSummary,
+  // SEARCH-P2-#101：L3 接管证据类型
+  CaptchaEvidence,
+  // SEARCH-P2-#102：深度研究报告 body 类型
+  SearchReportBody,
 } from "./search"
 
 // AuditAction 枚举（CLAUDE.md §8.1 必须留痕的审计动作集合）

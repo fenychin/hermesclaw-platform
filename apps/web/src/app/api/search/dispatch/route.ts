@@ -43,6 +43,10 @@ const DispatchSchema = z.object({
   blockedDomains: z.array(z.string()).optional(),
   browserProfileId: z.string().optional(),
   idempotencyKey: z.string().min(1).max(128).optional(),
+  // SEARCH-P2-#100：前端一级 mode（颗粒度信号），与 mode 字段正交
+  frontendPrimary: z
+    .enum(["search", "deep_research", "model_committee", "step_by_step"])
+    .default("search"),
 })
 
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(

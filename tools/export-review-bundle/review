@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# =============================================
+# HermesClaw — 一键代码审查导出快捷入口
+# =============================================
+# 直接运行本脚本：自动收集当前 git 工作区的所有变更文件，合并成
+# output/review-bundle/hermesclaw-review-diff-latest.md，方便贴给
+# 外部 AI 做代码级验收。
+#
+# 用法：
+#   ./tools/export-review-bundle/review                # 默认：所有变更
+#   ./tools/export-review-bundle/review --staged       # 仅已暂存
+#   ./tools/export-review-bundle/review --working      # 仅工作区（不含未追踪）
+#   ./tools/export-review-bundle/review --since=main   # 相对 main 的所有变更
+#   ./tools/export-review-bundle/review --include-deleted
+#   ./tools/export-review-bundle/review --open         # 导出后用编辑器打开
+
+set -euo pipefail
+
+# 解析脚本所在目录，再回到仓库根
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+# 切到仓库根，确保 git 命令在正确上下文中执行
+cd "$REPO_ROOT"
+
+# 检查 git 仓库
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "❌ 当前目录不在 git 仓库内：$REPO_ROOT" >&2
+  exit 1
+fi
+
+# 透传所有参数给 node 脚本（支持 --staged / --working / --since=... / --include-deleted / --open 等）
+exec node "$REPO_ROOT/tools/export-review-bundle/export-bundle.mjs" "$@"

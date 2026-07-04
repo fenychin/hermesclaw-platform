@@ -54,6 +54,7 @@ model Workspace {
   skillBindings        SkillBinding[]
   fileRecords          FileRecord[]
   searchTasks          SearchTask[]
+  searchReports        SearchReport[]
   browserProfiles      BrowserProfile[]
 }
 
@@ -419,7 +420,7 @@ model Connector {
   rateLimitUsed           Int       @default(0) // 当前小时已使用量
   rateLimitResetAt        DateTime? // 速率限制重置时间
   packId                  String? // 关联的行业包ID
-  requiredAutomationLevel String   @default("L1") // L1/L2/L3/L4 — 调用此连接器所需最低自动化等级
+  requiredAutomationLevel String    @default("L1") // L1/L2/L3/L4 — 调用此连接器所需最低自动化等级
   lastHeartbeatAt         DateTime? // 最后心跳时间（用于判断 offline）
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
@@ -543,7 +544,7 @@ model HarnessProposal {
   canaryCompletedAt     DateTime?
   canaryRollbackReason  String?
   previousSnapshot      Json?
-  
+
   // 外贸行业包自进化引擎追加字段（可选，保持兼容）
   agentId               String?
   triggerData           Json?
@@ -551,12 +552,12 @@ model HarnessProposal {
   proposedChanges       Json?
   reasoning             String?
   riskAssessment        String?
-  approvalStatus        String?               @default("pending")
+  approvalStatus        String? @default("pending")
   rejectionReason       String?
   newHarnessVersion     String?
-  
-  createdAt             DateTime              @default(now())
-  updatedAt             DateTime              @updatedAt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([workspaceId])
   @@index([status])
@@ -844,7 +845,7 @@ model WorkflowRun {
   memories Memory[] // 该工作流运行产生的记忆
 
   // --- 搜索 / Live Session 反向关系 ---
-  searchTasks       SearchTask[]
+  searchTasks         SearchTask[]
   liveBrowserSessions LiveBrowserSession[]
 
   // --- 旧字段兼容开始 ---
@@ -1221,7 +1222,7 @@ model ExecutionSummary {
   taskId        String
   workflowRunId String
   workspaceId   String
-  finalStatus   String   // 'completed' | 'failed' | 'cancelled' | 'partial'
+  finalStatus   String // 'completed' | 'failed' | 'cancelled' | 'partial'
   startedAt     DateTime
   completedAt   DateTime
   eventCount    Int
@@ -1619,51 +1620,51 @@ model IndustryPackInstallation {
 }
 
 model AgentMemoryEntry {
-  id          String   @id @default(cuid())
-  patchId     String   @unique
-  agentId     String
+  id           String   @id @default(cuid())
+  patchId      String   @unique
+  agentId      String
   sourceTaskId String
-  patchLayer  String   // shortTerm | midTerm | longTerm
-  operation   String   // append | update | deprecate
-  content     Json
-  confidence  Float
-  ttl         Int      // 秒，-1 表示永久
-  writtenAt   DateTime @default(now())
+  patchLayer   String // shortTerm | midTerm | longTerm
+  operation    String // append | update | deprecate
+  content      Json
+  confidence   Float
+  ttl          Int // 秒，-1 表示永久
+  writtenAt    DateTime @default(now())
   auditTraceId String
-  
+
   @@index([agentId, patchLayer])
   @@index([auditTraceId])
 }
 
 model AgentTaskEvaluation {
-  id              String   @id @default(cuid())
-  agentId         String
-  taskId          String
-  workflowRunId   String
-  executedAt      DateTime
-  durationMs      Int
-  kpiSnapshot     Json
-  baselineSnapshot Json
-  outcomeLabel    String
-  failureReason   String?
+  id                    String   @id @default(cuid())
+  agentId               String
+  taskId                String
+  workflowRunId         String
+  executedAt            DateTime
+  durationMs            Int
+  kpiSnapshot           Json
+  baselineSnapshot      Json
+  outcomeLabel          String
+  failureReason         String?
   memoryPatchSuggestion Json
-  humanFeedback   Json?
-  createdAt       DateTime @default(now())
-  
+  humanFeedback         Json?
+  createdAt             DateTime @default(now())
+
   @@index([agentId, executedAt])
   @@index([workflowRunId])
 }
 
 model ConnectorSetup {
-  id                   String    @id @default(cuid())
+  id                   String   @id @default(cuid())
   workspaceId          String
   connectorId          String
   encryptedCredentials String
-  status               String    @default("active")
+  status               String   @default("active")
   configuredBy         String
   riskLevel            String
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   @@unique([workspaceId, connectorId])
   @@index([workspaceId])
@@ -1678,74 +1679,83 @@ model ConnectorSetup {
 // ============================================================
 
 model SearchTask {
-  id              String   @id @default(cuid())
-  taskId          String   @unique
-  workspaceId     String
-  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id            String    @id @default(cuid())
+  taskId        String    @unique
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   // 改为可空：search 任务可不依赖 WorkflowRun 独立创建（详见 model 顶部注释）
-  workflowRunId   String?
-  traceId         String
-  industryId      String?
-  agentId         String?
-  userId          String
+  workflowRunId String?
+  traceId       String
+  industryId    String?
+  agentId       String?
+  userId        String
 
   // 意图路由与策略
-  intentType      String   // direct_url_fetch | company_discovery | official_website_validation | social_footprint_search | industry_research
-  riskLevel       String   // L1_low | L2_medium | L3_high | L4_critical
-  engineType      String   // general | academic | news | social | internal
-  approvalStatus  String   @default("approved") // pending | approved | rejected | expired | auto-approved
+  intentType     String // direct_url_fetch | company_discovery | official_website_validation | social_footprint_search | industry_research
+  riskLevel      String // L1_low | L2_medium | L3_high | L4_critical
+  engineType     String // general | academic | news | social | internal
+  approvalStatus String @default("approved") // pending | approved | rejected | expired | auto-approved
 
   // 搜索目标与计划（脱行业化）
-  query           String
-  targetJson      Json     @default(dbgenerated("'{}'"))
-  planJson        Json     @default(dbgenerated("'{}'"))
+  query      String
+  targetJson Json   @default(dbgenerated("'{}'"))
+  planJson   Json   @default(dbgenerated("'{}'"))
 
   // 执行状态机
-  executionStatus String   @default("dispatched")
+  executionStatus   String  @default("dispatched")
   // dispatched | static_running | browser_running | fallback_running | handoff_pending | succeeded | failed | cancelled
-  attempts        Int      @default(0)
+  attempts          Int     @default(0)
   lastFailureReason String?
-  lastErrorMessage String?
+  lastErrorMessage  String?
+
+  // 幂等键（P1 #6）：同一 workspace 内幂等键唯一；重放时直接返回已存在 taskId，避免重复执行
+  idempotencyKey String?
+
+  // P2 #9：浏览器 Profile 关联（dispatch 入参 browserProfileId 落库）
+  browserProfileId String?
+  browserProfile   BrowserProfile? @relation(fields: [browserProfileId], references: [id], onDelete: SetNull)
 
   // 关联证据
-  evidencePackId  String?
+  evidencePackId String?
   // workflowRun 改为可空外键：search dispatch 经常是独立任务（无父 WorkflowRun），
   // 强制外键要求每个搜索都先 upsert 一个 WorkflowRun 占位行既笨拙又污染表。
   // 审计链通过 AuditLog.workflowRunId（非外键）双向追溯即可。
-  workflowRun     WorkflowRun? @relation(fields: [workflowRunId], references: [runId])
-  receipts        SearchActionReceipt[]
-  evidence        SearchEvidenceRecord?
+  workflowRun    WorkflowRun?          @relation(fields: [workflowRunId], references: [runId])
+  receipts       SearchActionReceipt[]
+  evidence       SearchEvidenceRecord?
 
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  completedAt     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
 
+  @@unique([workspaceId, idempotencyKey], name: "workspace_idempotency_key_unique", map: "workspace_idempotency_key_unique_idx")
   @@index([workspaceId, executionStatus])
   @@index([workflowRunId])
   @@index([traceId])
   @@index([userId])
   @@index([riskLevel])
+  @@index([browserProfileId])
   @@map("search_task")
 }
 
 model SearchActionReceipt {
-  id              String   @id @default(cuid())
-  receiptId       String   @unique
-  searchTaskId    String
-  task            SearchTask @relation(fields: [searchTaskId], references: [id], onDelete: Cascade)
-  workspaceId     String
-  workflowRunId   String
-  traceId         String
-  engineType      String
-  outcome         String   // success | failure
-  executedAt      DateTime
-  sourceUrls      String   @default("[]") // JSON 数组
-  failureReason   String?
-  errorMessage    String?
-  durationMs      Int?
-  version         String   @default("1.0.0")
+  id            String     @id @default(cuid())
+  receiptId     String     @unique
+  searchTaskId  String
+  task          SearchTask @relation(fields: [searchTaskId], references: [id], onDelete: Cascade)
+  workspaceId   String
+  workflowRunId String
+  traceId       String
+  engineType    String
+  outcome       String // success | failure
+  executedAt    DateTime
+  sourceUrls    String     @default("[]") // JSON 数组
+  failureReason String?
+  errorMessage  String?
+  durationMs    Int?
+  version       String     @default("1.0.0")
 
-  createdAt       DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([workspaceId, searchTaskId])
   @@index([workflowRunId])
@@ -1753,19 +1763,19 @@ model SearchActionReceipt {
 }
 
 model SearchEvidenceRecord {
-  id              String   @id @default(cuid())
-  evidencePackId  String   @unique
-  searchTaskId    String   @unique
-  task            SearchTask @relation(fields: [searchTaskId], references: [id], onDelete: Cascade)
-  workspaceId     String
-  workflowRunId   String
-  traceId         String
-  sourceUrls      String   @default("[]") // JSON 数组
-  resultSnippets  String   @default("[]") // JSON 数组
-  generatedAt     DateTime
-  version         String   @default("1.0.0")
+  id             String     @id @default(cuid())
+  evidencePackId String     @unique
+  searchTaskId   String     @unique
+  task           SearchTask @relation(fields: [searchTaskId], references: [id], onDelete: Cascade)
+  workspaceId    String
+  workflowRunId  String
+  traceId        String
+  sourceUrls     String     @default("[]") // JSON 数组
+  resultSnippets String     @default("[]") // JSON 数组
+  generatedAt    DateTime
+  version        String     @default("1.0.0")
 
-  createdAt       DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([workspaceId, searchTaskId])
   @@index([workflowRunId])
@@ -1773,25 +1783,26 @@ model SearchEvidenceRecord {
 
 // 浏览器 Profile —— cookie 与会话画像严格按 user+workspace 隔离
 model BrowserProfile {
-  id              String   @id @default(cuid())
-  profileId       String   @unique
-  workspaceId     String
-  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  ownerUserId     String
-  name            String
-  description     String?
-  targetSites     String   @default("[]") // JSON 数组：此 profile 主要访问的域名列表
-  cookieScopes    String   @default("[]") // JSON 数组：允许的 cookie 作用域
-  userAgent       String?
-  javaScriptEnabled Boolean @default(true)
+  id                String    @id @default(cuid())
+  profileId         String    @unique
+  workspaceId       String
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ownerUserId       String
+  name              String
+  description       String?
+  targetSites       String    @default("[]") // JSON 数组：此 profile 主要访问的域名列表
+  cookieScopes      String    @default("[]") // JSON 数组：允许的 cookie 作用域
+  userAgent         String?
+  javaScriptEnabled Boolean   @default(true)
   // 加密后的 Cookie 序列化字符串（AES-256-GCM；密钥由 workspaceId 派生）
-  encryptedCookies String?
-  status          String   @default("active") // active | disabled | rotated
-  rotationHint    DateTime?
+  encryptedCookies  String?
+  status            String    @default("active") // active | disabled | rotated
+  rotationHint      DateTime?
 
-  sessions        LiveBrowserSession[]
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  sessions    LiveBrowserSession[]
+  searchTasks SearchTask[] // P2 #9 反向关联（一个 Profile 可被多个搜索任务复用）
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
 
   @@unique([workspaceId, ownerUserId, name])
   @@index([workspaceId, ownerUserId])
@@ -1800,33 +1811,33 @@ model BrowserProfile {
 
 // 活跃浏览器会话 —— 与 BrowserProfile 绑定，受 workspace + 调度时间约束
 model LiveBrowserSession {
-  id              String   @id @default(cuid())
-  sessionId       String   @unique
-  profileId       String
-  profile         BrowserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  workspaceId     String
-  userId          String
-  workflowRunId   String?
-  workflowRun     WorkflowRun? @relation(fields: [workflowRunId], references: [runId])
-  taskId          String?
+  id            String         @id @default(cuid())
+  sessionId     String         @unique
+  profileId     String
+  profile       BrowserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  workspaceId   String
+  userId        String
+  workflowRunId String?
+  workflowRun   WorkflowRun?   @relation(fields: [workflowRunId], references: [runId])
+  taskId        String?
 
-  status          String   @default("starting")
+  status String @default("starting")
   // starting | running | idle | stopping | stopped | expired | failed
 
-  engineStack     String   @default("playwright-stealth+patchright")
+  engineStack     String    @default("playwright-stealth+patchright")
   proxyUrl        String?
-  startedAt       DateTime @default(now())
-  lastHeartbeatAt DateTime @default(now())
+  startedAt       DateTime  @default(now())
+  lastHeartbeatAt DateTime  @default(now())
   expiresAt       DateTime
   stoppedAt       DateTime?
   stopReason      String?
 
   // 最近一次执行摘要
-  lastUrl         String?
-  lastError       String?
+  lastUrl   String?
+  lastError String?
 
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([workspaceId, userId, status])
   @@index([profileId])
@@ -1834,3 +1845,34 @@ model LiveBrowserSession {
   @@index([expiresAt])
 }
 
+// ============================================================
+// Search Report —— 深度研究结果收藏（SEARCH-P2-#102）
+// ============================================================
+//
+// 不同于 SearchEvidenceRecord（仅存引擎输出的 raw 摘要），这个表存用户可读的
+// 深度研究报告（LLM 输出 → 解析 SearchReportBody → 独立模型行），完全独立于
+// Memory、ConversationMessage、FileRecord 体系，不污染 L2 记忆召回。
+//
+// 关联：bodyJson.sources 可对应 SearchEvidenceRecord.resultSnippets 的子集，
+//      但两者是独立的快照 —— 用户可修改或删除报告而不影响原因搜索证据。
+model SearchReport {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ownerUserId String
+  /// 报告标题（从 SearchReportBody.title 复制，方便列表查询）
+  title       String
+  /// 完整的 SearchReportBody JSON（含 chapters/insights/sources）
+  bodyJson    String
+  /// 来源 URL 列表（JSON array，从 body.sources 提取冗余存）
+  sourceUrls  String   @default("[]")
+  /// 关联 SearchTask（可空：LLM 直接输出的报告可无 taskId）
+  taskId      String?
+  /// 关联 ConversationMessage（可空：从收藏创建的来源消息）
+  messageId   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId, ownerUserId, createdAt])
+  @@index([workspaceId])
+}
