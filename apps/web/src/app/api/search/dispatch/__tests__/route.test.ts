@@ -359,3 +359,65 @@ describe("POST /api/search/dispatch — traceId 必填校验", () => {
     expect(execArgs.envelope.browserSessionProfile).toBeUndefined()
   })
 })
+
+// SEARCH-P2-#100：frontendPrimary 透传到 dispatchSearchCore 的契约
+describe("POST /api/search/dispatch —— frontendPrimary 透传（SEARCH-P2-#100）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkspaceFindUnique.mockResolvedValue({ automationLevel: "L2" })
+    mockSearchTaskCreate.mockResolvedValue({
+      taskId: "search-p100-001",
+      workflowRunId: null,
+      traceId: "trace-p100-001",
+    })
+  })
+
+  it("传 frontendPrimary='model_committee' 时路由正常派发（premium 强制审批）", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      traceId: "trace-p100-001",
+      frontendPrimary: "model_committee",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+  })
+
+  it("传 frontendPrimary='deep_research' 时路由正常派发", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      traceId: "trace-p100-002",
+      frontendPrimary: "deep_research",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+  })
+
+  it("传 frontendPrimary='step_by_step' 时路由正常派发", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      traceId: "trace-p100-003",
+      frontendPrimary: "step_by_step",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+  })
+
+  it("传 frontendPrimary='unknown' 时 400（zod 拒绝）", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      traceId: "trace-p100-004",
+      frontendPrimary: "unknown",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(400)
+  })
+
+  it("未传 frontendPrimary 时也正常派发（zod default='search'）", async () => {
+    const req = makeRequest({
+      query: "https://example.com",
+      traceId: "trace-p100-005",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+  })
+})

@@ -1,6 +1,6 @@
 {
   "name": "@hermesclaw/openclaw-adapter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "exports": {
     ".": {
@@ -11,12 +11,22 @@
     "./gateway": {
       "types": "./dist/gateway.d.ts",
       "import": "./dist/gateway.mjs",
-      "require": "./dist/gateway.js"
+      "require": "./dist/index.js"
     },
     "./executor": {
       "types": "./dist/executor.d.ts",
       "import": "./dist/executor.mjs",
-      "require": "./dist/executor.js"
+      "require": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.mjs",
+      "require": "./dist/index.js"
+    },
+    "./browser/engines": {
+      "types": "./dist/browser/engines.d.ts",
+      "import": "./dist/browser/engines.mjs",
+      "require": "./dist/index.js"
     }
   },
   "scripts": {
@@ -25,7 +35,24 @@
   },
   "dependencies": {
     "@hermesclaw/event-contracts": "workspace:*",
+    "playwright-core": "^1.48.0",
     "zod": "^4.4.3"
+  },
+  "peerDependencies": {
+    "playwright-extra": "^4.3.6",
+    "playwright-extra-plugin-stealth": "^0.0.1",
+    "patchright": "^1.46.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright-extra": {
+      "optional": true
+    },
+    "playwright-extra-plugin-stealth": {
+      "optional": true
+    },
+    "patchright": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "^25.9.3",

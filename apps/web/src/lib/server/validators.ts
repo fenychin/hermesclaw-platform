@@ -219,6 +219,8 @@ export const ChatMessageSchema = z.object({
   workflowRunId: z.string().max(100).optional(),
   /** 关联的项目 ID */
   projectId: z.string().max(100).optional(),
+  // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
+  frontendPrimary: z.enum(["search", "deep_research"]).optional(),
 });
 
 export const TaskExecuteSchema = z.object({

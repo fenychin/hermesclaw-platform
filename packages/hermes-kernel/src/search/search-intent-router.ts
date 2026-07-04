@@ -6,6 +6,8 @@
  * 不做任何执行层决策，只输出 SearchIntent。
  */
 
+import type { SearchFrontendPrimary } from "@hermesclaw/event-contracts"
+
 export type SearchIntentType =
   | "direct_url_fetch"
   | "company_discovery"
@@ -15,6 +17,9 @@ export type SearchIntentType =
 
 export interface SearchIntent {
   type: SearchIntentType
+  /** 前端一级 mode（SEARCH-P2-#100）。
+   *  体现"用多大力度搜"，与 type（搜什么业务实体）正交。 */
+  frontendPrimary: SearchFrontendPrimary
   /** 原始查询 */
   query: string
   /** 提取的实体（公司名、人名、URL 等） */
@@ -40,6 +45,8 @@ export interface RouteSearchInput {
   rawText: string
   /** 可选的结构化提示，如前端选择的搜索模式 */
   mode?: SearchIntentType
+  /** 前端一级 mode（SEARCH-P2-#100）。缺省视为 "search"。 */
+  frontendPrimary?: SearchFrontendPrimary
   /** 行业上下文（仅用于意图判断，不进入执行层） */
   industryHint?: string
 }
@@ -75,44 +82,52 @@ export function createSearchIntentRouter(_deps: SearchIntentRouterDeps = {}): Se
     route(input) {
       const text = input.rawText.trim()
       const lower = text.toLowerCase()
+      // SEARCH-P2-#100：frontendPrimary 缺省视为 "search"，确保既有调用方兼容
+      const frontendPrimary: SearchFrontendPrimary = input.frontendPrimary ?? "search"
 
       // 1. 若显式指定 mode，优先使用
       if (input.mode) {
-        return buildIntent(input.mode, text, lower)
+        return buildIntent(input.mode, text, lower, frontendPrimary)
       }
 
       // 2. URL 直抓：输入本身就是 URL
       if (URL_REGEX.test(text)) {
-        return buildIntent("direct_url_fetch", text, lower, [extractUrlEntity(text)])
+        return buildIntent("direct_url_fetch", text, lower, frontendPrimary, [extractUrlEntity(text)])
       }
 
       // 3. 官网验证
       if (OFFICIAL_SITE_KEYWORDS.some((k) => lower.includes(k.toLowerCase()))) {
-        return buildIntent("official_website_validation", text, lower)
+        return buildIntent("official_website_validation", text, lower, frontendPrimary)
       }
 
       // 4. 社媒足迹
       if (SOCIAL_KEYWORDS.some((k) => lower.includes(k.toLowerCase()))) {
-        return buildIntent("social_footprint_search", text, lower)
+        return buildIntent("social_footprint_search", text, lower, frontendPrimary)
       }
 
       // 5. 行业研究
       if (INDUSTRY_KEYWORDS.some((k) => lower.includes(k.toLowerCase()))) {
-        return buildIntent("industry_research", text, lower)
+        return buildIntent("industry_research", text, lower, frontendPrimary)
       }
 
       // 6. 公司发现
       if (COMPANY_KEYWORDS.some((k) => lower.includes(k.toLowerCase()))) {
-        return buildIntent("company_discovery", text, lower)
+        return buildIntent("company_discovery", text, lower, frontendPrimary)
       }
 
       // 7. 兜底：直接 URL 抓取或公司发现
       const domainMatches = text.match(DOMAIN_REGEX)
       if (domainMatches) {
-        return buildIntent("direct_url_fetch", text, lower, domainMatches.map((d) => ({ kind: "url" as const, value: d })))
+        return buildIntent(
+          "direct_url_fetch",
+          text,
+          lower,
+          frontendPrimary,
+          domainMatches.map((d) => ({ kind: "url" as const, value: d })),
+        )
       }
 
-      return buildIntent("company_discovery", text, lower)
+      return buildIntent("company_discovery", text, lower, frontendPrimary)
     },
   }
 }
@@ -121,6 +136,7 @@ function buildIntent(
   type: SearchIntentType,
   query: string,
   lower: string,
+  frontendPrimary: SearchFrontendPrimary,
   extraEntities?: SearchEntity[],
 ): SearchIntent {
   const entities: SearchEntity[] = extraEntities ?? []
@@ -156,6 +172,7 @@ function buildIntent(
 
   return {
     type,
+    frontendPrimary,
     query,
     entities,
     maxResults: inferMaxResults(lower),

@@ -124,6 +124,15 @@ export type {
   StaticEngineDeps,
 } from './browser'
 
+// Browser Engines 工厂封装（P0-#1 修复）
+// - installBrowserEngines: 安装三引擎；peer deps 缺失时优雅降级
+// - hasFullBrowserStack: 检查双引擎可用性
+export { installBrowserEngines, hasFullBrowserStack } from './browser/engines'
+export type { InstalledEngines } from './browser/engines'
+
+// Search URL Builder（P2 #10）：把 SearchTarget 翻译为可访问 URL
+export { buildSearchUrl, isHttpUrl } from './browser/search-url-builder'
+
 // 类型
 export type {
   OpenClawAdapterConfig,

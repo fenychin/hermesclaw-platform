@@ -313,3 +313,65 @@ describe("proxy router", () => {
     expect(router.selectProxy(makeTask())).toBeUndefined()
   })
 })
+
+describe("P1 #5 — BrowserRuntime 注入 ProxyRouter 到 BrowserSession", () => {
+  it("proxyRouter 提供代理 URL 时，session.proxyUrl 被赋值", async () => {
+    const session = makeMockSession()
+    const createSession = vi.fn().mockResolvedValue(session)
+
+    const runtime = createBrowserRuntime({
+      primaryEngine: successEngine("playwright-stealth", 1) as never,
+      fallbackEngine: successEngine("patchright", 1) as never,
+      sessionManager: createSessionManager({ createSession }),
+      captchaHandoff: createCaptchaHandoff({ onHandoff: vi.fn().mockResolvedValue({ handled: false }) }),
+      entityExtractor: createEntityExtractor(),
+      receiptWriter: createReceiptWriter(),
+      evidencePackBuilder: createEvidencePackBuilder(),
+      proxyRouter: createProxyRouter({ proxies: ["http://proxy-1.example.com:8080"] }),
+    })
+
+    await runtime.execute(makeTask())
+    expect((session as { proxyUrl?: string }).proxyUrl).toBe("http://proxy-1.example.com:8080")
+  })
+
+  it("proxyRouter 未提供时 session.proxyUrl 保持 undefined", async () => {
+    const session = makeMockSession()
+    const runtime = createBrowserRuntime({
+      primaryEngine: successEngine("playwright-stealth", 1) as never,
+      fallbackEngine: successEngine("patchright", 1) as never,
+      sessionManager: createSessionManager({ createSession: vi.fn().mockResolvedValue(session) }),
+      captchaHandoff: createCaptchaHandoff({ onHandoff: vi.fn().mockResolvedValue({ handled: false }) }),
+      entityExtractor: createEntityExtractor(),
+      receiptWriter: createReceiptWriter(),
+      evidencePackBuilder: createEvidencePackBuilder(),
+      // proxyRouter 省略
+    })
+
+    await runtime.execute(makeTask())
+    expect((session as { proxyUrl?: string }).proxyUrl).toBeUndefined()
+  })
+
+  it("代理 URL 含凭据时，proxy-router-selected 事件 payload 脱敏", async () => {
+    const emitEvent = vi.fn()
+    const runtime = createBrowserRuntime({
+      primaryEngine: successEngine("playwright-stealth", 1) as never,
+      fallbackEngine: successEngine("patchright", 1) as never,
+      sessionManager: createSessionManager({ createSession: vi.fn().mockResolvedValue(makeMockSession()) }),
+      captchaHandoff: createCaptchaHandoff({ onHandoff: vi.fn().mockResolvedValue({ handled: false }) }),
+      entityExtractor: createEntityExtractor(),
+      receiptWriter: createReceiptWriter(),
+      evidencePackBuilder: createEvidencePackBuilder(),
+      proxyRouter: createProxyRouter({ proxies: ["http://user:secret@1.2.3.4:1080"] }),
+      emitEvent,
+    })
+
+    await runtime.execute(makeTask())
+    const selected = emitEvent.mock.calls
+      .map((c) => c[0] as { payload: { stage?: string; proxyUrl?: string } })
+      .find((e) => e.payload?.stage === "proxy-router-selected")
+    expect(selected).toBeDefined()
+    expect(selected!.payload.proxyUrl).not.toContain("secret")
+    expect(selected!.payload.proxyUrl).toContain("***")
+    expect(selected!.payload.proxyUrl).toContain("1.2.3.4:1080")
+  })
+})

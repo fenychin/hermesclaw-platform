@@ -13,8 +13,161 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createSseResponse } from "@hermesclaw/hermes-kernel";
 import { prisma } from "@/lib/prisma";
 import { parseGitHubUrl, fetchGitHubRepoContents, fetchExternalUrl, searchDuckDuckGo, fetchGitHubRawFallback } from "@/lib/server/connectors/github-connector";
+// SEARCH-P2-#101：chat composer URL 嗅探 → 自动派发 /api/search/dispatch
+import { dispatchSearchCore } from "@/app/api/search/_lib/dispatch-core";
 
 export const runtime = "nodejs";
+
+/**
+ * SEARCH-P2-#101：chat composer URL 自动派发配置。
+ * 仅在启用 L1/L2 浏览器引擎时才有意义——dev 环境装 playwright-extra 后才能真跑。
+ */
+const CHAT_URL_AUTODISPATCH_ENABLED =
+  (process.env["SEARCH_CHAT_AUTODISPATCH"] ?? "true").toLowerCase() === "true";
+
+const CHAT_URL_AUTODISPATCH_TIMEOUT_MS = 60_000;
+const CHAT_URL_AUTODISPATCH_POLL_INTERVAL_MS = 2_000;
+
+/**
+ * SEARCH-P2-#101：判断当前 URL 是否为 chat composer 应自动派发搜索任务的源（CF 拦截场景的快速路径）。
+ * 排除 GitHub URL（chat/route.ts 已有专门的 GitHub 连接器处理）。
+ */
+function shouldAutoDispatchUrl(content: string): { url: string } | null {
+  if (!CHAT_URL_AUTODISPATCH_ENABLED) return null;
+  const urlRegex = /(https?:\/\/[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(?:\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+[a-zA-Z0-9_.\/?=&%#+!~*:-]*)/g;
+  const matches = content.match(urlRegex);
+  if (!matches || matches.length === 0) return null;
+  for (const raw of matches) {
+    const url = raw.replace(/[.,()]+$/, "");
+    if (parseGitHubUrl(url)) continue;
+    return { url };
+  }
+  return null;
+}
+
+/**
+ * SEARCH-P2-#101：调用 dispatchSearchCore（service-to-service）并轮询 SearchTask 终态，
+ * 把最终结果组装成三段化提示模板注入 prompt。
+ *
+ * 失败：仍走 fetchExternalUrl 兜底（保持向后兼容）。
+ */
+async function autoDispatchUrlForChat(
+  url: string,
+  ctx: Awaited<ReturnType<typeof buildWorkspaceContext>>,
+): Promise<string> {
+  const traceId = `chat-${crypto.randomUUID()}`;
+  const startedAt = Date.now();
+  try {
+    const result = await dispatchSearchCore(
+      {
+        query: url,
+        mode: "direct_url_fetch",
+        depth: "standard",
+        traceId,
+        frontendPrimary: "search",
+        triggeredBy: "chat_url_paste",
+      },
+      ctx,
+    );
+    const deadline = Date.now() + CHAT_URL_AUTODISPATCH_TIMEOUT_MS;
+    let finalStatus: string | null = null;
+    let lastError: string | null = null;
+    let lastFailureReason: string | null = null;
+    let sourceUrls: string[] = [];
+    let riskLevel: string | null = null;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, CHAT_URL_AUTODISPATCH_POLL_INTERVAL_MS));
+      const task = await prisma.searchTask.findUnique({
+        where: { taskId: result.taskId },
+        select: {
+          executionStatus: true,
+          lastFailureReason: true,
+          lastErrorMessage: true,
+          riskLevel: true,
+          evidence: { select: { sourceUrls: true } },
+        },
+      });
+      if (!task) continue;
+      finalStatus = task.executionStatus;
+      lastFailureReason = task.lastFailureReason;
+      lastError = task.lastErrorMessage;
+      riskLevel = task.riskLevel;
+      sourceUrls = task.evidence ? safeJsonArray(task.evidence.sourceUrls) : [];
+      if (
+        finalStatus === "succeeded" ||
+        finalStatus === "failed" ||
+        finalStatus === "cancelled"
+      ) {
+        break;
+      }
+    }
+    const elapsed = Math.round((Date.now() - startedAt) / 1000);
+    if (finalStatus === "succeeded") {
+      return `\n\n【系统已通过联网搜索 L0→L1→L2→L3 完整链路成功拉取 ${url}】\n` +
+        `耗时：${elapsed}s | 风险等级：${riskLevel ?? "L1"} | 来源数：${sourceUrls.length}\n` +
+        `来源：${sourceUrls.length > 0 ? sourceUrls.slice(0, 5).join(", ") : "（无）"}\n`;
+    }
+    return buildThreePartFailurePrompt(url, lastFailureReason, lastError, elapsed);
+  } catch (err) {
+    console.warn("[chat/auto-dispatch] 内部派发失败，降级到 fetchExternalUrl", err);
+    return "";
+  }
+}
+
+/**
+ * SEARCH-P2-#101：三段化失败提示模板（CLAUDE.md §14.4 业务语言翻译）。
+ *   1) 发生了什么 2) 为什么 3) 下一步可做什么（三选一）
+ */
+function buildThreePartFailurePrompt(
+  url: string,
+  lastFailureReason: string | null,
+  lastErrorMessage: string | null,
+  elapsedSec: number,
+): string {
+  const reasonLine = lastFailureReason ? `失败原因：${lastFailureReason}` : "失败原因：未知";
+  const detailLine = lastErrorMessage ? `错误信息：${lastErrorMessage}` : "";
+  let step = "";
+  if (lastFailureReason === "cloudflare_challenge") {
+    step =
+      `发生了什么：系统已依次尝试 (1) L0 静态抓取 (2) L1 playwright-stealth 浏览器 (3) L2 patchright 浏览器，均被 Cloudflare 拦截（"Just a moment…"挑战页），无法访问 ${url}。\n` +
+      `为什么：目标站点启用了 Cloudflare Bot Management / Browser Integrity Check。L1/L2 浏览器引擎尽管携带 stealth / patchright，仍被识别为自动化流量并返回挑战页面。\n` +
+      `下一步可做（三选一）：\n` +
+      `  (1) 点击输入框旁边的「实时浏览器」按钮，启用 L3 人工接管；本地浏览器会话会拉起供您手动完成验证后回灌；\n` +
+      `  (2) 手动复制该页面的正文文本粘贴到对话框（适用于内容可控的场景）；\n` +
+      `  (3) 若链接为 Perplexity / 不公开分享的私有页面，建议要求对方改用永久公开链接或导出 PDF 后重发。`;
+  } else if (lastFailureReason === "captcha_required") {
+    step =
+      `发生了什么：系统已尝试 L0→L1→L2 三层浏览器引擎，但目标页面要求完成 reCAPTCHA / hCaptcha / Turnstile 验证码，无法访问 ${url}。\n` +
+      `为什么：验证码由第三方服务托管，系统自动化流量无法完成验证；这是 anti-bot 行业通用方案，与 Cloudflare 不同。\n` +
+      `下一步可做（三选一）：\n` +
+      `  (1) 点击「实时浏览器」按钮接管验证；\n` +
+      `  (2) 手动复制该页面的正文文本粘贴到对话框；\n` +
+      `  (3) 提供对该内容有合法 API 访问权限的备选链接。`;
+  } else {
+    step =
+      `发生了什么：系统已尝试 L0→L1→L2→L3 完整链路均失败，无法访问 ${url}。\n` +
+      `为什么：可能是 anti-bot 拦截、网络限制或目标站点临时不可达。\n` +
+      `下一步可做（三选一）：\n` +
+      `  (1) 点击「实时浏览器」按钮接管；\n` +
+      `  (2) 手动复制该页面的正文文本粘贴到对话框；\n` +
+      `  (3) 提供其他公开可访问的源链接。`;
+  }
+  return `\n\n【系统抓取失败】\n` +
+    `链接：${url}\n` +
+    `耗时：${elapsedSec}s | ${reasonLine}\n` +
+    `${detailLine}\n` +
+    `${step}\n`;
+}
+
+function safeJsonArray(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? (parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for") || "unknown";
@@ -72,9 +225,16 @@ export async function POST(req: NextRequest) {
                 repoData = pageText;
                 isScrapedFallback = true;
               } catch {
-                // 均失败了，作为系统指引附加进上下文发给 AI 告知，绝不 throw 抛出崩溃
-                const rawErrMsg = apiErr instanceof Error ? apiErr.message : String(apiErr);
-                contextInjectText += `\n\n【系统拉取 GitHub 链接失败】：${rawErrMsg}。匿名访问额度可能已超限，请在输入框左下角点击【+】->【添加连接器】或前往【智慧大脑】连接器中枢完成 GitHub Token 配置授权，以获得每小时 5000 次的高频访问额度。\n`;
+                // SEARCH-P2-#101：GitHub 失败也走三段化模板（避免诱导 LLM 联想 GitHub Token → DEEPSEEK_API_KEY 等错误例子）
+                //   之前硬编码提示「请在输入框左下角点击【+】->【添加连接器】或前往【智慧大脑】连接器中枢完成 GitHub Token 配置授权」
+                //   容易让 LLM 在 fetch failed 错误码下自由发挥到「请添加 DEEPSEEK_API_KEY 到 .env」这类误导用户的话。
+                const rawErrMsg = apiErr instanceof Error ? apiErr.message : String(apiErr)
+                contextInjectText += buildThreePartFailurePrompt(
+                  cleanUrl,
+                  "engine_unavailable",
+                  rawErrMsg,
+                  0,
+                )
               }
             }
           }
@@ -99,6 +259,22 @@ export async function POST(req: NextRequest) {
             }
           }
         } else {
+          // SEARCH-P2-#101：普通 URL 优先走联网搜索派发（走 L0→L1→L2→L3 完整链路 + CF 识别）
+          //   只有派发彻底失败时才回退到 fetchExternalUrl + DuckDuckGo 兜底（保持向后兼容）
+          try {
+            const dispatchResult = await autoDispatchUrlForChat(cleanUrl, ctx)
+            if (dispatchResult) {
+              contextInjectText += dispatchResult
+              // 派发有结果（成功或 3 段化失败）即不再走 fetchExternalUrl
+              continue
+            }
+            // 派发内部出错（dispatchSearchCore 抛异常）→ 走老路径 fetchExternalUrl
+          } catch (autoDispatchErr) {
+            console.warn(
+              "[chat] auto-dispatch 内部异常，降级到 fetchExternalUrl",
+              autoDispatchErr,
+            )
+          }
           try {
             const pageText = await fetchExternalUrl(cleanUrl);
             contextInjectText += `\n\n【系统已通过物理网页抓取器为您拉取该外部链接的网页纯文本】：\n链接：${cleanUrl}\n内容正文：\n${pageText}\n`;
@@ -111,8 +287,14 @@ export async function POST(req: NextRequest) {
               const searchResult = await searchDuckDuckGo(parsedUrl.hostname);
               contextInjectText += `\n\n【由于直接访问该链接被云防线阻断/超时，系统已自动通过 Web 浏览器搜索连接器检索到关于该网址的最新即时信息】：\n网址：${cleanUrl}\n最新检索内容如下：\n${searchResult}\n`;
             } catch {
-              // 如果搜索引擎也失败，则降级为原来的背景知识与复制提示
-              contextInjectText += `\n\n【系统拉取网页内容失败】：${rawErrMsg}。提示：如果该网站是关于 AI、智能体编排（如 creao.ai 或是 agent.creao.ai），你可以使用你已有的行业宏观背景知识为用户提供具有针对性的分析解释和预测（例如介绍 Creao.ai 是一个 AI 智能体开发、外贸数字员工工作流编排与托管系统），并极其礼貌体贴地提示用户可手动拷贝该网页上的正文文本粘贴在对话框内，以便进行更准确细致的深度分析与代码解读。`;
+              // SEARCH-P2-#101：兜底级失败也用三段化提示模板，禁止硬编码"creao.ai ..."等具体业务的例子
+              //   （之前误把特定行业模板写在通用失败里，违反 §14 业务语言翻译）
+              contextInjectText += buildThreePartFailurePrompt(
+                cleanUrl,
+                "engine_unavailable",
+                rawErrMsg,
+                0,
+              );
             }
           }
         }
@@ -177,10 +359,16 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // SEARCH-P2-#102：深度研究 prompt + frontendPrimary 透传给 chat 流
+  //   chat-handler.ts:198-215 的 promptKey 用于 loadIndustryPrompt → deep-research.md
+  const chatPromptKey = p.frontendPrimary === "deep_research" ? "deep-research" : "hermes"
+
   return createSseResponse({ ...p, workspaceId: ctx.workspaceId, industryId: ctx.industryId }, {
     openStream: (o: any, od: any) => openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, od),
     loadPrompt: (id: any, k: any) => loadIndustryPrompt(id, k),
     loadGovernance: () => getGovernanceClause(),
+    // promptKey 透传给 chat-handler
+    promptKey: chatPromptKey,
     selectModel: (c: any, t: any) => selectModel({ taskType: c.taskType as "chat", riskLevel: c.riskLevel as "low", estimatedTokens: c.estimatedTokens, workspaceId: c.workspaceId }, t as any),
     createTrace: (tp: any) => createTrace({ workspaceId: tp.workspaceId, conversationId: tp.conversationId }),
     addTraceStep: (tr: any, s: any) => addTraceStep(tr as any, s as any),

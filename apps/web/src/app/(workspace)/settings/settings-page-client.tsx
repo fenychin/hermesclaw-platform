@@ -27,6 +27,11 @@ import {
   ImageIcon,
   ShieldAlert,
   ShieldCheck,
+  Globe,
+  Plus,
+  Trash2,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConnectorsSettings } from "./_components/connectors-settings";
@@ -537,6 +542,238 @@ function AgentsRulesSettings() {
   );
 }
 
+// SEARCH-P2-#101：浏览器画像管理 —— 列表 + 创建 + 删除（极简版）
+//   API 已存在：/api/browser/profiles（GET/POST）+ /api/browser/profiles/[id]/session（POST）
+interface BrowserProfileItem {
+  profileId: string
+  name: string
+  description: string | null
+  targetSites: string[]
+  userAgent: string | null
+  javaScriptEnabled: boolean
+  status: string
+  hasCookies: boolean
+}
+
+function BrowserProfilesSettings() {
+  const [profiles, setProfiles] = useState<BrowserProfileItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState("")
+  const [newSites, setNewSites] = useState("")
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchProfiles = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/browser/profiles", {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        setError(json.error ?? "加载失败")
+      } else {
+        setProfiles((json.data?.profiles ?? []) as BrowserProfileItem[])
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载失败")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void fetchProfiles()
+  }, [])
+
+  const handleCreate = async () => {
+    if (!newName.trim()) {
+      toast.error("请填写画像名称")
+      return
+    }
+    setCreating(true)
+    try {
+      const targetSites = newSites
+        .split(/[,，\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const res = await fetch("/api/browser/profiles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          name: newName.trim(),
+          targetSites,
+          javaScriptEnabled: true,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        toast.error("创建失败", { description: json.error ?? `HTTP ${res.status}` })
+      } else {
+        toast.success(`已创建浏览器画像: ${newName.trim()}`)
+        setNewName("")
+        setNewSites("")
+        await fetchProfiles()
+      }
+    } catch (err) {
+      toast.error("创建失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  return (
+    <div className="max-w-3xl pb-10">
+      <div className="mb-6 flex items-center gap-3">
+        <div className="size-9 shrink-0 bg-primary/10 flex items-center justify-center rounded-xl">
+          <Globe className="size-5 text-primary" />
+        </div>
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">浏览器画像</h2>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            管理用于 L3 实时浏览器接管的 BrowserProfile。当搜索引擎遇到 Cloudflare / captcha 拦截时，可由本地浏览器接管验证。
+          </p>
+        </div>
+      </div>
+
+      {/* 说明：何时需要 */}
+      <div className="mb-6 bg-warning/5 border border-warning/20 rounded-xl px-4 py-3 flex items-start gap-2.5 text-xs text-warning">
+        <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
+        <div className="space-y-1">
+          <p>浏览器画像用于 L3 人工接管 —— 当 chat 输入框旁的「实时浏览器」按钮提示需要画像时，需在此创建至少一个 active 画像。</p>
+          <p>Cookie 加密、代理池、自动轮换等高级配置可后续扩展；MVP 仅保留基础 targetSites 与 User-Agent。</p>
+        </div>
+      </div>
+
+      {/* 创建表单 */}
+      <div className="bg-card border border-border rounded-2xl p-5 mb-6 space-y-3">
+        <h3 className="text-sm font-semibold text-foreground">创建新画像</h3>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">画像名称 <span className="text-danger">*</span></label>
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="例：default / github-research / perplexity-pro"
+              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">目标站点（逗号分隔，可选）</label>
+            <input
+              type="text"
+              value={newSites}
+              onChange={(e) => setNewSites(e.target.value)}
+              placeholder="github.com, www.perplexity.ai"
+              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={creating || !newName.trim()}
+            data-testid="browser-profile-create-btn"
+            className="flex items-center gap-1.5 bg-primary text-white hover:bg-primary/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+            {creating ? "创建中…" : "创建画像"}
+          </button>
+        </div>
+      </div>
+
+      {/* 列表 */}
+      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+        <div className="px-5 py-3 border-b border-border flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-foreground">
+            已创建画像（{profiles.length}）
+          </h3>
+          <button
+            type="button"
+            onClick={() => void fetchProfiles()}
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            刷新
+          </button>
+        </div>
+        {loading ? (
+          <div className="p-8 text-sm text-muted-foreground text-center">加载中…</div>
+        ) : error ? (
+          <div className="p-5 text-sm text-danger">{error}</div>
+        ) : profiles.length === 0 ? (
+          <div className="p-8 text-sm text-muted-foreground text-center">
+            尚未创建任何画像。请使用上方表单创建。
+          </div>
+        ) : (
+          <ul className="divide-y divide-border">
+            {profiles.map((p) => (
+              <li key={p.profileId} className="px-5 py-3 flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-sm font-medium text-foreground truncate">
+                      {p.name}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[10px] px-1.5 py-0.5 rounded border",
+                        p.status === "active"
+                          ? "bg-success/10 text-success border-success/20"
+                          : "bg-muted text-muted-foreground border-border",
+                      )}
+                    >
+                      {p.status}
+                    </span>
+                    {p.hasCookies && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded border bg-accent text-muted-foreground border-border">
+                        含 Cookie
+                      </span>
+                    )}
+                  </div>
+                  {p.description && (
+                    <p className="text-xs text-muted-foreground mb-1">{p.description}</p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+                    <span className="font-mono">{p.profileId}</span>
+                    {p.targetSites.length > 0 && (
+                      <>
+                        <span>·</span>
+                        <span>{p.targetSites.join(", ")}</span>
+                      </>
+                    )}
+                    {p.userAgent && (
+                      <>
+                        <span>·</span>
+                        <span className="truncate max-w-md">{p.userAgent}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled
+                  title="MVP：删除功能待后续扩展"
+                  className="shrink-0 p-2 text-muted-foreground/40 cursor-not-allowed"
+                  aria-label="删除画像（待扩展）"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function SettingsPageContent() {
   const searchParams = useSearchParams();
   const section = searchParams.get("section") || "company";
@@ -553,6 +790,9 @@ function SettingsPageContent() {
         return <AuditSettings />;
       case "agents-rules":
         return <AgentsRulesSettings />;
+      // SEARCH-P2-#101：浏览器画像管理（与 layout.tsx 侧边导航 SYSTEM_ITEMS 配套）
+      case "browser-profiles":
+        return <BrowserProfilesSettings />;
       case "brand":
         return <BrandSettings />;
       case "billing":

@@ -31,19 +31,26 @@ import { cn } from "@/lib/utils";
 // 静态配置（模块顶层）
 // ============================================================================
 
-const MODES: { key: string; label: string; icon: typeof Search; description: string; premium?: boolean }[] = [
+// SEARCH-P2-#102：model_committee / step_by_step 临时隐藏（enabled: false）
+//   后端 enum + event-contracts SearchFrontendPrimarySchema 保留不变
+//   将来改 enabled: true 即可复活
+const MODES: { key: string; label: string; icon: typeof Search; description: string; enabled?: boolean }[] = [
   { key: "search", label: "搜索", icon: Search, description: "实时联网检索" },
   { key: "deep_research", label: "深度研究", icon: Telescope, description: "多源交叉验证" },
-  { key: "model_committee", label: "模型委员会", icon: Users, description: "多模型协作", premium: true },
-  { key: "step_by_step", label: "逐步学习", icon: GraduationCap, description: "分步讲解" },
+  { key: "model_committee", label: "模型委员会", icon: Users, description: "多模型协作", premium: true, enabled: false },
+  { key: "step_by_step", label: "逐步学习", icon: GraduationCap, description: "分步讲解", enabled: false },
 ];
+
+// 渲染时用的可见 mode（默认启用）
+const VISIBLE_MODES = MODES.filter((m) => m.enabled !== false);
 
 // ============================================================================
 // 契约类型
 // ============================================================================
 
+// SEARCH-P2-#100：primary 强化为 4 选 1 union，与 event-contracts SearchFrontendPrimarySchema 对齐
 export interface SearchModeValue {
-  primary: string;
+  primary: "search" | "deep_research" | "model_committee" | "step_by_step";
   depth: "quick" | "standard" | "deep";
   fine?: string;
 }
@@ -110,7 +117,13 @@ export function SearchModeDropdown({
   }, [onClose, anchorRef]);
 
   const handleSelect = (key: string) => {
-    onChange({ ...value, primary: key, fine: undefined });
+    // narrow freeform string（MODES 中的 key）到 union 类型，确保 onChange 收到合法字面量
+    const primary: SearchModeValue["primary"] = (
+      ["search", "deep_research", "model_committee", "step_by_step"] as const
+    ).includes(key as SearchModeValue["primary"])
+      ? (key as SearchModeValue["primary"])
+      : "search";
+    onChange({ ...value, primary, fine: undefined });
     onClose();
   };
 
@@ -135,7 +148,7 @@ export function SearchModeDropdown({
       role="listbox"
       aria-label="联网搜索模式"
     >
-      {MODES.map((m) => {
+      {VISIBLE_MODES.map((m) => {
         const Icon = m.icon;
         const active = value.primary === m.key;
         return (

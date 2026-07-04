@@ -27,6 +27,8 @@ import {
   GitBranch,
   Mail,
   ShoppingBag,
+  ExternalLink,
+  Loader2,
 } from "lucide-react";
 import { useAgentStore } from "@/stores/agent-store";
 import { useProjectStore } from "@/stores/project-store";
@@ -165,6 +167,16 @@ export function CommandBox({
   // URL 粘贴弹窗
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlValue, setUrlValue] = useState("");
+
+  // SEARCH-P2-#101：实时浏览器接管按钮状态
+  const [liveBrowserOpen, setLiveBrowserOpen] = useState(false);
+  const [liveBrowserProfiles, setLiveBrowserProfiles] = useState<
+    Array<{ profileId: string; name: string; status: string }>
+  >([]);
+  const [liveBrowserLoading, setLiveBrowserLoading] = useState(false);
+  const [liveBrowserCreatingFor, setLiveBrowserCreatingFor] = useState<string | null>(null);
+  const liveBrowserBtnRef = useRef<HTMLButtonElement>(null);
+  const liveBrowserListRef = useRef<HTMLDivElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
 
   // /命令 弹窗
@@ -861,6 +873,143 @@ export function CommandBox({
             className="hidden"
             aria-hidden="true"
           />
+
+          {/* SEARCH-P2-#101：实时浏览器接管按钮 —— 在 Globe 旁，独立 popover */}
+          <button
+            ref={liveBrowserBtnRef}
+            type="button"
+            onClick={async () => {
+              const next = !liveBrowserOpen
+              setLiveBrowserOpen(next)
+              if (next) {
+                setLiveBrowserLoading(true)
+                try {
+                  const res = await fetch("/api/browser/profiles", {
+                    method: "GET",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                  })
+                  const json = await res.json().catch(() => ({}))
+                  const list = (json.data?.profiles ?? []) as Array<{
+                    profileId: string
+                    name: string
+                    status: string
+                  }>
+                  setLiveBrowserProfiles(list.filter((p) => p.status === "active"))
+                } catch {
+                  setLiveBrowserProfiles([])
+                } finally {
+                  setLiveBrowserLoading(false)
+                }
+              }
+            }}
+            aria-label="实时浏览器接管"
+            aria-pressed={liveBrowserOpen}
+            data-testid="live-browser-toolbar-btn"
+            className={cn(
+              "h-7 px-2 inline-flex items-center gap-1 rounded-lg text-[12px] transition-colors",
+              "text-hint hover:text-foreground hover:bg-accent",
+              liveBrowserOpen && "text-primary bg-primary/10 ring-1 ring-primary/30",
+            )}
+            title="实时浏览器接管 —— 点击查看可用 BrowserProfile"
+          >
+            <ExternalLink className="size-3.5" />
+            <span>实时浏览器</span>
+          </button>
+
+          {/* SEARCH-P2-#101：实时浏览器 popover */}
+          {liveBrowserOpen && (
+            <div
+              ref={liveBrowserListRef}
+              data-testid="live-browser-toolbar-popover"
+              className="absolute bottom-full left-0 mb-2 w-72 rounded-lg border border-border bg-popover p-3 shadow-lg z-30 space-y-2"
+            >
+              <div className="text-xs text-muted-foreground">选择 BrowserProfile 创建接管 session</div>
+              {liveBrowserLoading ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="size-3 animate-spin" />
+                  加载 BrowserProfile 中...
+                </div>
+              ) : liveBrowserProfiles.length === 0 ? (
+                <div className="text-xs text-muted-foreground">
+                  未找到 active BrowserProfile。请先在「浏览器画像」中创建。
+                </div>
+              ) : liveBrowserProfiles.length === 0 ? (
+                <div className="space-y-2">
+                  <div className="text-xs text-muted-foreground">
+                    未找到 active BrowserProfile。请先在「浏览器画像」中创建。
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="live-browser-go-to-settings"
+                    onClick={() => {
+                      setLiveBrowserOpen(false)
+                      // SEARCH-P2-#101：跳到「设置 → 浏览器画像」（与 layout.tsx 侧边导航一致）
+                      window.location.href = "/settings/system?section=browser-profiles"
+                    }}
+                    className="w-full text-xs bg-primary/10 text-primary hover:bg-primary/20 px-3 py-1.5 rounded-md transition-colors"
+                  >
+                    前往设置创建画像 →
+                  </button>
+                </div>
+              ) : (
+                liveBrowserProfiles.map((p) => (
+                  <button
+                    key={p.profileId}
+                    type="button"
+                    data-testid={`live-browser-profile-${p.profileId}`}
+                    disabled={liveBrowserCreatingFor !== null}
+                    onClick={async () => {
+                      setLiveBrowserCreatingFor(p.profileId)
+                      try {
+                        const res = await fetch(
+                          `/api/browser/profiles/${encodeURIComponent(p.profileId)}/session`,
+                          {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            credentials: "include",
+                            body: JSON.stringify({ ttlMs: 30 * 60 * 1000 }),
+                          },
+                        )
+                        const json = await res.json().catch(() => ({}))
+                        if (!res.ok || !json.success || !json.data) {
+                          toast.error("创建接管 session 失败", {
+                            description:
+                              json.error ??
+                              (res.status === 404
+                                ? "未找到 BrowserProfile"
+                                : `HTTP ${res.status}`),
+                          })
+                          return
+                        }
+                        toast.success("实时浏览器接管 session 已创建", {
+                          description: `sessionId=${json.data.sessionId ?? "(?)"} —— 请在浏览器画像中心确认状态`,
+                        })
+                        setLiveBrowserOpen(false)
+                      } catch (err) {
+                        toast.error("实时浏览器不可用", {
+                          description: err instanceof Error ? err.message : String(err),
+                        })
+                      } finally {
+                        setLiveBrowserCreatingFor(null)
+                      }
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors",
+                      "hover:bg-accent disabled:opacity-60",
+                    )}
+                  >
+                    <span>{p.name}</span>
+                    {liveBrowserCreatingFor === p.profileId ? (
+                      <Loader2 className="size-3 animate-spin text-muted-foreground" />
+                    ) : (
+                      <span className="text-[10px] text-muted-foreground">{p.profileId}</span>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
 
           {/* 联网搜索 —— 单层下拉菜单（参考图 1）
               - 嗅探态（detectSearchIntent 命中）→ Globe 文字 + 浅底

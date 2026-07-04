@@ -53,17 +53,21 @@ function Harness({
 }
 
 describe("SearchModeDropdown — 选项", () => {
-  it("渲染 4 个一级 mode（搜索/深度研究/模型委员会/逐步学习）", () => {
+  it("渲染 2 个一级 mode（搜索/深度研究）。模型委员会/逐步学习临时隐藏", () => {
     render(<Harness />);
-    for (const key of ["search", "deep_research", "model_committee", "step_by_step"]) {
+    for (const key of ["search", "deep_research"]) {
       expect(screen.getByTestId(`mode-option-${key}`)).toBeInTheDocument();
+    }
+    // 确认隐藏 mode 不在 DOM
+    for (const key of ["model_committee", "step_by_step"]) {
+      expect(screen.queryByTestId(`mode-option-${key}`)).not.toBeInTheDocument();
     }
   });
 
-  it("模型委员会选项显示 Max 角标", () => {
+  it("enabled=false 的 mode 不在 dropdown 渲染（SEARCH-P2-#102）", () => {
     render(<Harness />);
-    const btn = screen.getByTestId("mode-option-model_committee");
-    expect(btn.textContent).toContain("Max");
+    expect(screen.queryByTestId("mode-option-model_committee")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mode-option-step_by_step")).not.toBeInTheDocument();
   });
 
   it("点击某项触发 onChange + onClose", () => {
@@ -108,6 +112,24 @@ describe("SearchModeDropdown — 关闭", () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);
     fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+// SEARCH-P2-#100+102：可见 mode（搜索/深度研究）全字面量走通 onChange
+//   与 event-contracts SearchFrontendPrimarySchema 的 4 个枚举对齐——但 model_committee/step_by_step 临时隐藏
+describe("SearchModeDropdown —— visible mode 全字面量覆盖（SEARCH-P2-#100+102）", () => {
+  it.each([
+    "search",
+    "deep_research",
+  ] as const)("点击 %s → onChange.primary === 该字面量", (primary) => {
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    render(<Harness onChange={onChange} onClose={onClose} />);
+    fireEvent.click(screen.getByTestId(`mode-option-${primary}`));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ primary }),
+    );
     expect(onClose).toHaveBeenCalled();
   });
 });

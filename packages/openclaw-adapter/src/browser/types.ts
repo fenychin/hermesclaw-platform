@@ -69,6 +69,9 @@ export interface BrowserSession {
   readonly sessionId: string
   /** 当前页面 URL */
   currentUrl?: string
+  /** 代理 URL（P1 #5：由 BrowserRuntime 通过 ProxyRouter.selectProxy 注入；
+   *  session factory 读取后用于创建 BrowserContext 时的 proxy server 配置） */
+  proxyUrl?: string
   /** 关闭会话 */
   close(): Promise<void>
   /** 导航到 URL */

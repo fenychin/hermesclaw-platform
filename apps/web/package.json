@@ -17,6 +17,7 @@
     "seed:tools": "tsx ../../prisma/seed-tools.ts",
     "test": "vitest",
     "contracts:check": "tsx scripts/check-contract-usage.ts",
+    "verify:search-p2-01": "tsx scripts/verify-search-p2-01.ts",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage"
   },

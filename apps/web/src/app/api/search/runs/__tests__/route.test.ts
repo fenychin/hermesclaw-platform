@@ -164,3 +164,73 @@ describe("POST /api/search/runs —— MVP 入口收敛版路由", () => {
     expect(body.success).toBe(false)
   })
 })
+
+// SEARCH-P2-#100：runs 路由 frontendPrimary 透传契约
+describe("POST /api/search/runs —— frontendPrimary 透传（SEARCH-P2-#100）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockDispatchSearchCore.mockResolvedValue({
+      taskId: "search-rp100-001",
+      workflowRunId: null,
+      traceId: "trace-rp100-001",
+      intent: { type: "company_discovery", frontendPrimary: "deep_research" },
+      policy: { riskLevel: "L2_medium", requiresApproval: false, enginePreference: ["general", "academic", "news", "social"] },
+      plan: { stepIds: ["step-1"], enginePriority: ["general"] },
+      approvalCheckpointId: undefined,
+      envelope: { taskId: "search-rp100-001", engineType: "general", riskLevel: "L2_medium", approvalStatus: "approved" },
+    })
+  })
+
+  it("传 frontendPrimary='deep_research' 时透传到 dispatchSearchCore", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      depthMode: "standard",
+      traceId: "trace-rp100-001",
+      frontendPrimary: "deep_research",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+    const lastCall = mockDispatchSearchCore.mock.calls.at(-1)
+    expect(lastCall).toBeDefined()
+    const inputArg = lastCall![0] as { frontendPrimary?: string }
+    expect(inputArg.frontendPrimary).toBe("deep_research")
+  })
+
+  it("传 frontendPrimary='model_committee' 时透传", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      depthMode: "enhanced",
+      traceId: "trace-rp100-002",
+      frontendPrimary: "model_committee",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+    const lastCall = mockDispatchSearchCore.mock.calls.at(-1)
+    const inputArg = lastCall![0] as { frontendPrimary?: string }
+    expect(inputArg.frontendPrimary).toBe("model_committee")
+  })
+
+  it("传 frontendPrimary='unknown' 时 400（zod 拒绝）", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      depthMode: "standard",
+      traceId: "trace-rp100-003",
+      frontendPrimary: "unknown",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(400)
+  })
+
+  it("未传 frontendPrimary 时也正常派发（zod default='search'）", async () => {
+    const req = makeRequest({
+      query: "ACME 公司",
+      depthMode: "standard",
+      traceId: "trace-rp100-004",
+    })
+    const res = await POST(req, {})
+    expect(res.status).toBe(200)
+    const lastCall = mockDispatchSearchCore.mock.calls.at(-1)
+    const inputArg = lastCall![0] as { frontendPrimary?: string }
+    expect(inputArg.frontendPrimary).toBe("search")
+  })
+})

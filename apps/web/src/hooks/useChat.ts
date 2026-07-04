@@ -169,7 +169,7 @@ export function useChat() {
   );
 
   const sendMessage = useCallback(
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research") => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -210,6 +210,8 @@ export function useChat() {
             taskId,
             workflowRunId,
             projectId,
+            // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat
+            frontendPrimary,
           }),
           signal: abortControllerRef.current.signal,
         });

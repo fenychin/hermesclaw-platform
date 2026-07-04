@@ -18,6 +18,7 @@ import type {
   SearchResultItem,
 } from "../types"
 import type { EntityExtractor } from "../entity-extractor"
+import { buildSearchUrl as resolveSearchUrl } from "../search-url-builder"
 
 export interface PlaywrightStealthEngineDeps {
   /** playwright-extra 实例（由上层注入） */
@@ -41,18 +42,19 @@ export function createPlaywrightStealthEngine(deps: PlaywrightStealthEngineDeps)
       }
 
       try {
-        // 导航到目标（优先使用 target 中的查询构造搜索 URL；此处保持通用）
-        const searchUrl = buildSearchUrl(task)
+        // 导航到目标（P2 #10：识别 URL vs 搜索词）
+        const searchUrl = resolveSearchUrl({ target: task.target })
         await session.goto(searchUrl, { timeoutMs: task.plan.timeoutMs, waitUntil: "domcontentloaded" })
 
         const pageContent = await session.getContent()
         const results = deps.entityExtractor.extract(pageContent, task.target)
 
         if (detectAntiBot(pageContent)) {
+          const ab = classifyAntiBot(pageContent)
           return {
             success: false,
-            failureReason: "parse_failed" as SearchFailureReason,
-            errorMessage: "页面检测到 anti-bot 挑战",
+            failureReason: ab.reason,
+            errorMessage: `页面检测到 anti-bot 挑战（${ab.signal}）`,
             pageContent,
             results,
             durationMs: Date.now() - startedAt,
@@ -79,24 +81,45 @@ export function createPlaywrightStealthEngine(deps: PlaywrightStealthEngineDeps)
   }
 }
 
-function buildSearchUrl(task: SearchTaskEnvelope): string {
-  const query = encodeURIComponent(task.target.query)
-  // 默认使用 Google；上层可通过 allowedDomains 等字段覆盖
-  return `https://www.google.com/search?q=${query}`
+// SEARCH-P2-#101：CF / captcha / 通用 anti-bot 分级识别
+//   返回具体 SearchFailureReason（不混到 parse_failed）让前端/L3 接管可差异化
+export type AntiBotClassification = {
+  detected: boolean
+  reason: SearchFailureReason
+  signal: string
+}
+
+export function classifyAntiBot(
+  content: BrowserPageContent,
+  url?: string,
+): AntiBotClassification {
+  const haystack = (content.html + " " + content.title + " " + (url ?? "")).toLowerCase()
+  // 优先识别 CF challenge（精确到 "Just a moment…" 等关键字）
+  const cfSignals = ["just a moment", "cf-browser-verification", "cf-chl-bypass", "challenge-platform", "cf-mitigated"]
+  for (const sig of cfSignals) {
+    if (haystack.includes(sig)) {
+      return { detected: true, reason: "cloudflare_challenge", signal: sig }
+    }
+  }
+  // 通用 captcha（reCAPTCHA / hCaptcha / turnstile）
+  const captchaSignals = ["g-recaptcha", "h-captcha", "grecaptcha", "cf-turnstile", "turnstile"]
+  for (const sig of captchaSignals) {
+    if (haystack.includes(sig)) {
+      return { detected: true, reason: "captcha_required", signal: sig }
+    }
+  }
+  // 其它 anti-bot（保留为 parse_failed）
+  const otherSignals = ["captcha", "recaptcha", "challenge", "please verify", "are you a robot", "unusual traffic"]
+  for (const sig of otherSignals) {
+    if (haystack.includes(sig)) {
+      return { detected: true, reason: "parse_failed", signal: sig }
+    }
+  }
+  return { detected: false, reason: "parse_failed", signal: "" }
 }
 
 function detectAntiBot(content: BrowserPageContent): boolean {
-  const signals = [
-    "captcha",
-    "recaptcha",
-    "challenge",
-    "please verify",
-    "are you a robot",
-    "unusual traffic",
-    "cf-browser-verification",
-  ]
-  const text = (content.html + " " + content.title).toLowerCase()
-  return signals.some((s) => text.includes(s))
+  return classifyAntiBot(content).detected
 }
 
 function classifyError(err: unknown): SearchFailureReason {

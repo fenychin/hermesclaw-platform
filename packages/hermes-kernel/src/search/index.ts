@@ -39,3 +39,8 @@ export type {
   ExecutionTier,
   BuildSearchTaskInput,
 } from "./search-workflow-planner"
+
+// SEARCH-P2-#100：前端一级 mode 类型从 event-contracts re-export
+//   zod schema（SearchFrontendPrimarySchema）由 event-contracts 拥有，
+//   hermes-kernel 只暴露 type 即可（避免双源定义）。
+export type { SearchFrontendPrimary } from "@hermesclaw/event-contracts"

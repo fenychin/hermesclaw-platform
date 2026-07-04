@@ -16,6 +16,7 @@ import type {
   EngineResult,
 } from "../types"
 import type { EntityExtractor } from "../entity-extractor"
+import { buildSearchUrl as resolveSearchUrl } from "../search-url-builder"
 
 export interface StaticEngineDeps {
   /** 自定义 fetch 实现（用于测试注入） */
@@ -32,7 +33,7 @@ export function createStaticEngine(deps: StaticEngineDeps): BrowserEngine {
     async execute(task): Promise<EngineResult> {
       const startedAt = Date.now()
       try {
-        const url = buildSearchUrl(task)
+        const url = resolveSearchUrl({ target: task.target })
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), Math.min(task.plan.timeoutMs, 10_000))
 
@@ -55,12 +56,31 @@ export function createStaticEngine(deps: StaticEngineDeps): BrowserEngine {
         }
 
         const html = await res.text()
+        // SEARCH-P2-#101：CF challenge 响应体 200 OK，但内容是 "Just a moment…"
+        //   headers 会有 Server: cloudflare + cf-mitigated
+        const serverHeader = res.headers.get("server") ?? ""
+        const cfMitigated = res.headers.get("cf-mitigated") ?? ""
         const pageContent: BrowserPageContent = {
           url,
           title: extractTitle(html),
           html,
           statusCode: res.status,
           headers: Object.fromEntries(res.headers.entries()),
+        }
+        // 优先识别 CF challenge（headers + body 双判）
+        if (
+          cfMitigated === "1" ||
+          serverHeader.toLowerCase().includes("cloudflare") ||
+          /just a moment|cf-browser-verification/i.test(html)
+        ) {
+          return {
+            success: false,
+            failureReason: "cloudflare_challenge" as SearchFailureReason,
+            errorMessage: `Cloudflare 拦截：Server=${serverHeader || "(empty)"} cfMitigated=${cfMitigated || "(empty)"}`,
+            pageContent,
+            results: [],
+            durationMs: Date.now() - startedAt,
+          }
         }
         const results = deps.entityExtractor.extract(pageContent, task.target)
 
@@ -82,11 +102,6 @@ export function createStaticEngine(deps: StaticEngineDeps): BrowserEngine {
       }
     },
   }
-}
-
-function buildSearchUrl(task: SearchTaskEnvelope): string {
-  const query = encodeURIComponent(task.target.query)
-  return `https://www.google.com/search?q=${query}`
 }
 
 function extractTitle(html: string): string {

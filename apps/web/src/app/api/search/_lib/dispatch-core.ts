@@ -24,6 +24,7 @@ import {
   createSearchWorkflowPlanner,
   buildSearchTaskEnvelope,
   resolveFailureAction,
+  type SearchFrontendPrimary,
 } from "@hermesclaw/hermes-kernel"
 import type { WorkspaceContext } from "@/lib/workspace"
 
@@ -50,6 +51,19 @@ export interface DispatchCoreInput {
   blockedDomains?: string[]
   browserProfileId?: string
   idempotencyKey?: string
+  /**
+   * SEARCH-P2-#100：前端一级 mode（UI 域颗粒度信号）。
+   * - 与 mode（业务意图）正交：mode 决定"搜什么业务实体"，primary 决定"用多大力度搜"
+   * - 缺省视作 "search"
+   * - "model_committee" 会让 policy 升 riskLevel 一档 + 强制审批
+   */
+  frontendPrimary?: SearchFrontendPrimary
+  /**
+   * SEARCH-P2-#101：派发来源标识（仅 audit + SearchTask.targetJson 落库使用）。
+   * - user: 默认（搜索抽屉或 chat composer 直接派发）
+   * - chat_url_paste: chat composer 嗅探到 URL 后自动派发（chat/route.ts 调用）
+   */
+  triggeredBy?: "user" | "chat_url_paste" | "command_box"
 }
 
 export interface DispatchCoreResult {
@@ -99,7 +113,13 @@ export async function dispatchSearchCore(
   const policy = createSearchPolicy({
     workspaceMaxAutomationLevel: workspaceAutomation,
   })
-  const intent = router.route({ rawText: input.query, mode: input.mode })
+  // SEARCH-P2-#100：把 frontendPrimary 透传给 router；router 把它写进 SearchIntent，
+  //   再由 policy.evaluate() 据此升 riskLevel / 改 enginePreference / 强制审批
+  const intent = router.route({
+    rawText: input.query,
+    mode: input.mode,
+    frontendPrimary: input.frontendPrimary ?? "search",
+  })
 
   if (input.maxResults) intent.maxResults = input.maxResults
   if (input.depth) intent.depth = input.depth
@@ -255,6 +275,8 @@ export async function dispatchSearchCore(
           blockedDomains: input.blockedDomains ?? intent.blockedDomains,
           maxResults: intent.maxResults ?? input.maxResults,
           depth: intent.depth ?? input.depth,
+          // SEARCH-P2-#101：派发来源记录（audit / targetJson）
+          triggeredBy: input.triggeredBy ?? "user",
         }),
         planJson: cleanJsonValue(plan),
         executionStatus: "dispatched",

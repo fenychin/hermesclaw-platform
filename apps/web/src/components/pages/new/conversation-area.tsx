@@ -24,6 +24,9 @@ import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { ReasoningTracePanel } from "@/components/reasoning-trace-panel";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
+// SEARCH-P2-#102：研究报告 artifact 渲染
+import { SearchReportBodySchema, SEARCH_REPORT_MARKER_REGEX } from "@hermesclaw/event-contracts";
+import { ResearchReportCard } from "./research-report-card";
 
 function CopyButton({ content }: { content: string }) {
   const [copied, setCopied] = useState(false);
@@ -287,13 +290,27 @@ export function ConversationArea({
                         // 正则洗掉 "[智能体自进化]" 的头部标签以净化需求内容
                         const cleanedRequirement = lastUserContent.replace(/🤖\s*\[智能体自进化\]\s*申请创建专属智能体，核心业务需求为：\s*\n?"/g, "").replace(/"$/g, "");
                         return (
-                          <AgentSpecCard 
-                            spec={spec} 
+                          <AgentSpecCard
+                            spec={spec}
                             requirement={cleanedRequirement}
                             onActivate={onActivateAgent}
                           />
                         );
                       } catch (e) {
+                        return null;
+                      }
+                    })()}
+
+                    {/* SEARCH-P2-#102：深度研究报告 artifact 卡片（AI-first 拦截） */}
+                    {(() => {
+                      if (!msg.content || isStreaming) return null;
+                      const match = msg.content.match(SEARCH_REPORT_MARKER_REGEX);
+                      if (!match) return null;
+                      try {
+                        const raw = JSON.parse(match[1]);
+                        const body = SearchReportBodySchema.parse(raw);
+                        return <ResearchReportCard body={body} />;
+                      } catch {
                         return null;
                       }
                     })()}
