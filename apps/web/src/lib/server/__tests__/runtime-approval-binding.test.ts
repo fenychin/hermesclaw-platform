@@ -93,6 +93,46 @@ vi.mock("@/lib/prisma", () => ({
         return Promise.resolve(null)
       }),
     },
+    // M8 前置任务新增：RuntimeApprovalExecution mock
+    runtimeApprovalExecution: {
+      create: vi.fn().mockImplementation((args: any) => {
+        const data = args.data ?? {}
+        return Promise.resolve({
+          id: `exec-${data.checkpointId}`,
+          checkpointId: data.checkpointId,
+          workspaceId: data.workspaceId,
+          executionStatus: data.executionStatus ?? "pending",
+          executionResult: data.executionResult ?? null,
+          executionError: data.executionError ?? null,
+          compensationStatus: data.compensationStatus ?? "not_needed",
+          compensationError: data.compensationError ?? null,
+          executedAt: data.executedAt ?? null,
+          completedAt: data.completedAt ?? null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+      }),
+      update: vi.fn().mockImplementation((args: any) => {
+        const data = args.data ?? {}
+        return Promise.resolve({
+          id: "exec-mock",
+          checkpointId: args.where?.checkpointId ?? "acp-mock",
+          workspaceId: "ws-test",
+          executionStatus: data.executionStatus ?? "pending",
+          executionResult: data.executionResult ?? null,
+          executionError: data.executionError ?? null,
+          compensationStatus: data.compensationStatus ?? "not_needed",
+          compensationError: data.compensationError ?? null,
+          executedAt: data.executedAt ?? null,
+          completedAt: data.completedAt ?? null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+      }),
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
     auditLog: {
       create: vi.fn().mockResolvedValue({}),
     },

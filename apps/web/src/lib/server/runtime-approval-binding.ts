@@ -47,6 +47,7 @@
  */
 
 import crypto from "crypto"
+import { prisma } from "@/lib/prisma"
 import {
   createApprovalCheckpoint,
   decideApprovalCheckpoint,
@@ -198,6 +199,16 @@ export interface RuntimeApprovalRequest {
   executionResult?: Record<string, unknown>
   /** 执行错误（失败时）。 */
   executionError?: string
+  /// M8 前置任务新增：补偿状态（持久化自 RuntimeApprovalExecution.compensationStatus）
+  compensationStatus?: "not_needed" | "in_progress" | "completed" | "failed"
+  /// M8 前置任务新增：补偿错误信息
+  compensationError?: string
+  /// M8 前置任务新增：执行开始时间
+  executedAt?: Date
+  /// M8 前置任务新增：执行完成时间
+  completedAt?: Date
+  /// M8 前置任务新增：数据来源标识（"memory" / "db"）— 用于前端展示数据可信度
+  source?: "memory" | "db"
 }
 
 // ============================================================
@@ -299,6 +310,16 @@ export async function requestRuntimeApproval(
   // 2b. 注册审批请求到内存态注册表（resolveRuntimeApproval 依赖此注册表查找请求）
   approvalRegistry.set(checkpointId, request)
 
+  // 2c. M8 前置任务持久化：同步创建 RuntimeApprovalExecution 记录
+  // （1:1 外键关联 ApprovalCheckpoint.checkpointId，进程重启后仍能从 DB 重建状态）
+  await prisma.runtimeApprovalExecution.create({
+    data: {
+      checkpointId,
+      workspaceId,
+      executionStatus: "pending",
+    },
+  })
+
   // 3. 注册执行回调和补偿回调（内存态注册表）
   if (executor) {
     registerExecutor(checkpointId, executor)
@@ -360,6 +381,15 @@ export async function resolveRuntimeApproval(
   storedRequest.decidedBy = decidedBy
   storedRequest.decidedAt = new Date()
 
+  // 3a. M8 前置任务持久化：同步更新 RuntimeApprovalExecution.executionStatus
+  // （即便内存态丢失，下次前端查询仍能从 DB 拿到正确的 approved/rejected 状态）
+  await prisma.runtimeApprovalExecution.update({
+    where: { checkpointId },
+    data: {
+      executionStatus: decision === "approved" ? "approved" : "rejected",
+    },
+  })
+
   if (decision === "rejected") {
     storedRequest.status = "rejected"
     storedRequest.rejectionReason = reason
@@ -397,10 +427,28 @@ export async function executeApprovedRuntimeAction(
   if (!executor) {
     storedRequest.status = "failed"
     storedRequest.executionError = "未注册执行回调"
+    // M8 持久化：回调缺失标记为失败
+    await prisma.runtimeApprovalExecution.update({
+      where: { checkpointId },
+      data: {
+        executionStatus: "failed",
+        executionError: "未注册执行回调",
+        completedAt: new Date(),
+      },
+    }).catch(() => {}) // 容忍持久化失败，不阻断主流程
     return { success: false, error: "未注册执行回调" }
   }
 
   storedRequest.status = "executing"
+
+  // M8 持久化：标记 executing + 设置执行开始时间
+  await prisma.runtimeApprovalExecution.update({
+    where: { checkpointId },
+    data: {
+      executionStatus: "executing",
+      executedAt: new Date(),
+    },
+  }).catch(() => {})
 
   try {
     const result = await executor(storedRequest)
@@ -408,9 +456,27 @@ export async function executeApprovedRuntimeAction(
     if (result.success) {
       storedRequest.status = "executed"
       storedRequest.executionResult = result.result
+      // M8 持久化：executed 状态 + 结果
+      await prisma.runtimeApprovalExecution.update({
+        where: { checkpointId },
+        data: {
+          executionStatus: "executed",
+          executionResult: (result.result ?? {}) as any,
+          completedAt: new Date(),
+        },
+      }).catch(() => {})
     } else {
       storedRequest.status = "failed"
       storedRequest.executionError = result.error
+      // M8 持久化：failed 状态 + 错误信息
+      await prisma.runtimeApprovalExecution.update({
+        where: { checkpointId },
+        data: {
+          executionStatus: "failed",
+          executionError: result.error,
+          completedAt: new Date(),
+        },
+      }).catch(() => {})
       // 触发补偿
       await triggerCompensation(storedRequest, result.error ?? "执行失败")
     }
@@ -420,6 +486,15 @@ export async function executeApprovedRuntimeAction(
     const errorMsg = err instanceof Error ? err.message : String(err)
     storedRequest.status = "failed"
     storedRequest.executionError = errorMsg
+    // M8 持久化：异常失败的兜底持久化
+    await prisma.runtimeApprovalExecution.update({
+      where: { checkpointId },
+      data: {
+        executionStatus: "failed",
+        executionError: errorMsg,
+        completedAt: new Date(),
+      },
+    }).catch(() => {})
     // 触发补偿
     await triggerCompensation(storedRequest, errorMsg)
     return { success: false, error: errorMsg }
@@ -466,8 +541,21 @@ async function triggerCompensation(
     return
   }
 
+  // M8 持久化：标记补偿进入 in_progress
+  await prisma.runtimeApprovalExecution.update({
+    where: { checkpointId: request.checkpointId },
+    data: { compensationStatus: "in_progress" },
+  }).catch(() => {})
+
   try {
     await compensator(request, error)
+
+    // M8 持久化：补偿完成
+    await prisma.runtimeApprovalExecution.update({
+      where: { checkpointId: request.checkpointId },
+      data: { compensationStatus: "completed" },
+    }).catch(() => {})
+
     await writeAuditLog({
       actor: "system",
       action: "proposal.rollback",
@@ -483,6 +571,15 @@ async function triggerCompensation(
       },
     })
   } catch (compErr) {
+    const errorMsg = compErr instanceof Error ? compErr.message : String(compErr)
+    // M8 持久化：补偿失败（需要人工介入）
+    await prisma.runtimeApprovalExecution.update({
+      where: { checkpointId: request.checkpointId },
+      data: {
+        compensationStatus: "failed",
+        compensationError: errorMsg,
+      },
+    }).catch(() => {})
     console.error(`[RuntimeApproval] 补偿执行失败: ${request.checkpointId}`, compErr)
   }
 }
@@ -492,21 +589,175 @@ async function triggerCompensation(
 // ============================================================
 
 /**
- * 根据 checkpointId 查询审批请求（优先内存态，fallback DB）。
+ * 根据 checkpointId 查询审批请求。
+ *
+ * 数据源优先级：
+ * 1. **内存态 Map**（进程内运行时缓存）：最快，但进程重启后丢失
+ * 2. **Prisma 数据库**（持久化真相源）：跨进程跨重启保持一致
+ *
+ * M8 前置任务修复：DB 重建完整 RuntimeApprovalRequest，包括：
+ * - 从 ApprovalCheckpoint.inputSnapshot 提取 operationType / domain / payload / requestedBy
+ * - 从 ApprovalCheckpoint 提取 decision / decidedAt / decidedBy / riskLevel
+ * - 从 RuntimeApprovalExecution（1:1 外键关联）提取执行阶段状态
+ *   （executing/executed/failed/executionResult/executionError/compensationStatus 等）
  */
 export async function getRuntimeApprovalRequest(
   checkpointId: string,
 ): Promise<RuntimeApprovalRequest | null> {
-  // 优先查内存态
+  // 1. 优先查内存态
   const mem = approvalRegistry.get(checkpointId)
-  if (mem) return mem
+  if (mem) {
+    return { ...mem, source: "memory" }
+  }
 
-  // Fallback：从 DB 查询（进程重启后的恢复场景）
-  const { getApprovalCheckpoint } = await import("@/lib/server/approval")
-  // 这里需要 workspaceId，但我们没有存储 workspaceId 的单独映射表
-  // 在 M7 MVP 阶段，如果内存态丢失，返回 null
-  // M7+ 可扩展为从 checkpoint.inputSnapshot 重建
-  return null
+  // 2. DB fallback：先查 ApprovalCheckpoint（无需 workspaceId，因为 checkpointId @unique）
+  const dbCheckpoint = await prisma.approvalCheckpoint.findFirst({
+    where: { checkpointId },
+  })
+  if (!dbCheckpoint) {
+    return null
+  }
+
+  // 3. 同步查询关联的 RuntimeApprovalExecution（1:1 外键）
+  const dbExecution = await prisma.runtimeApprovalExecution.findUnique({
+    where: { checkpointId },
+  })
+
+  // 4. 从 inputSnapshot 重建 operationType/domain/payload/requestedBy
+  const snapshot = (dbCheckpoint.inputSnapshot ?? {}) as {
+    operationType?: string
+    domain?: ExecutionDomain
+    payload?: Record<string, unknown>
+    requestedBy?: string
+  }
+
+  // 5. 从 DB 状态推断 RuntimeApprovalRequest.status
+  // - 如果 RuntimeApprovalExecution 存在（说明这是 Runtime 审批），以它的状态为准
+  // - 否则从 ApprovalCheckpoint.decision 推断（说明创建时未正确生成 Execution 记录——向前兼容）
+  let status: RuntimeApprovalRequest["status"]
+  if (dbExecution) {
+    status = dbExecution.executionStatus as RuntimeApprovalRequest["status"]
+  } else {
+    switch (dbCheckpoint.decision) {
+      case "pending": status = "pending"; break
+      case "approved": status = "approved"; break
+      case "rejected": status = "rejected"; break
+      case "expired": status = "expired"; break
+      case "auto-approved": status = "approved"; break
+      default: status = "pending"
+    }
+  }
+
+  // 6. 将 DB HumanApprovalCheckpoint 反序列化为契约类型
+  const checkpoint: HumanApprovalCheckpoint = {
+    checkpointId: dbCheckpoint.checkpointId,
+    taskId: dbCheckpoint.taskId ?? undefined,
+    workflowRunId: dbCheckpoint.workflowRunId ?? undefined,
+    proposalId: dbCheckpoint.proposalId ?? undefined,
+    workspaceId: dbCheckpoint.workspaceId,
+    decision: dbCheckpoint.decision as HumanApprovalCheckpoint["decision"],
+    triggerReason: dbCheckpoint.triggerReason as HumanApprovalCheckpoint["triggerReason"],
+    requestedAt: dbCheckpoint.requestedAt,
+    decidedAt: dbCheckpoint.decidedAt ?? undefined,
+    decidedBy: dbCheckpoint.decidedBy ?? undefined,
+    expiresAt: dbCheckpoint.expiresAt,
+    riskLevel: dbCheckpoint.riskLevel as RiskLevel,
+    automationLevel: dbCheckpoint.automationLevel as AutomationLevel,
+    actionSummary: dbCheckpoint.actionSummary,
+    inputSnapshot: (dbCheckpoint.inputSnapshot ?? {}) as Record<string, unknown>,
+    policySnapshotVersion: dbCheckpoint.policySnapshotVersion,
+  }
+
+  // 7. 重建 RuntimeApprovalRequest
+  const request: RuntimeApprovalRequest = {
+    checkpointId: dbCheckpoint.checkpointId,
+    checkpoint,
+    operationType: (snapshot.operationType as RuntimeRiskyOperation) ?? ("unknown" as RuntimeRiskyOperation),
+    domain: snapshot.domain ?? "hermes",
+    requestedBy: snapshot.requestedBy ?? dbCheckpoint.decidedBy ?? "system",
+    workspaceId: dbCheckpoint.workspaceId,
+    requestedAt: dbCheckpoint.requestedAt,
+    expiresAt: dbCheckpoint.expiresAt,
+    payload: snapshot.payload ?? {},
+    status,
+    decidedBy: dbCheckpoint.decidedBy ?? undefined,
+    decidedAt: dbCheckpoint.decidedAt ?? undefined,
+    source: "db",
+  }
+
+  // 8. 合并 RuntimeApprovalExecution 的执行阶段数据
+  if (dbExecution) {
+    if (dbExecution.executionResult) {
+      request.executionResult = dbExecution.executionResult as Record<string, unknown>
+    }
+    if (dbExecution.executionError) {
+      request.executionError = dbExecution.executionError
+    }
+    request.compensationStatus = dbExecution.compensationStatus as RuntimeApprovalRequest["compensationStatus"]
+    if (dbExecution.compensationError) {
+      request.compensationError = dbExecution.compensationError
+    }
+    if (dbExecution.executedAt) request.executedAt = dbExecution.executedAt
+    if (dbExecution.completedAt) request.completedAt = dbExecution.completedAt
+  }
+
+  return request
+}
+
+/**
+ * 列出指定 workspace 的所有 Runtime 审批请求（持久化查询）。
+ *
+ * 这是 M8 前端列表页的主查询入口——不依赖内存态，进程重启后仍能返回正确数据。
+ *
+ * @param workspaceId - 工作区 ID
+ * @param options - 过滤与分页选项
+ * @returns 审批请求列表与总数
+ */
+export async function listRuntimeApprovalsByWorkspace(
+  workspaceId: string,
+  options?: {
+    status?: RuntimeApprovalRequest["status"]
+    domain?: ExecutionDomain
+    page?: number
+    pageSize?: number
+  },
+): Promise<{ requests: RuntimeApprovalRequest[]; total: number }> {
+  const page = options?.page ?? 1
+  const pageSize = options?.pageSize ?? 20
+  const skip = (page - 1) * pageSize
+
+  // 主查询：直接走 DB（避免依赖内存态）
+  const whereClause: any = { workspaceId }
+  if (options?.status) {
+    whereClause.executionStatus = options.status
+  }
+  if (options?.domain) {
+    // 通过关联的 ApprovalCheckpoint.inputSnapshot 查询 domain
+    // Prisma JSON path query: inputSnapshot->>'domain' = 'hermes'
+    whereClause.checkpoint = {
+      inputSnapshot: { path: ["domain"], equals: options.domain },
+    }
+  }
+
+  const [executions, total] = await Promise.all([
+    prisma.runtimeApprovalExecution.findMany({
+      where: whereClause,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: pageSize,
+      include: { checkpoint: true },
+    }),
+    prisma.runtimeApprovalExecution.count({ where: whereClause }),
+  ])
+
+  const requests: RuntimeApprovalRequest[] = []
+  for (const exec of executions) {
+    // 对每个 execution 调用 getRuntimeApprovalRequest 重建完整 request
+    const req = await getRuntimeApprovalRequest(exec.checkpointId)
+    if (req) requests.push(req)
+  }
+
+  return { requests, total }
 }
 
 /**

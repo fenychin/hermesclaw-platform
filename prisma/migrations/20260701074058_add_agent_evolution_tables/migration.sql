@@ -21,9 +21,9 @@ CREATE TABLE "FileRecord" (
     "relatedProjectId" TEXT,
     "versions" TEXT NOT NULL DEFAULT '[]',
     "operatedBy" TEXT NOT NULL DEFAULT '',
-    "deletedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "FileRecord_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
@@ -37,7 +37,7 @@ CREATE TABLE "MemoryAccessLog" (
     "recalledCount" INTEGER NOT NULL DEFAULT 0,
     "sourceTaskId" TEXT,
     "sourceStep" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "MemoryAccessLog_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "MemoryAccessLog_memoryId_fkey" FOREIGN KEY ("memoryId") REFERENCES "Memory" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
@@ -55,8 +55,8 @@ CREATE TABLE "KnowledgeGap" (
     "status" TEXT NOT NULL DEFAULT 'open',
     "filledByTaskId" TEXT,
     "priority" TEXT NOT NULL DEFAULT 'medium',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "KnowledgeGap_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
@@ -66,8 +66,8 @@ CREATE TABLE "SkillBinding" (
     "workspaceId" TEXT NOT NULL DEFAULT 'default',
     "agentId" TEXT NOT NULL,
     "skillId" TEXT NOT NULL,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "SkillBinding_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "SkillBinding_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "Agent" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "SkillBinding_skillId_fkey" FOREIGN KEY ("skillId") REFERENCES "Skill" ("id") ON DELETE CASCADE ON UPDATE CASCADE
@@ -83,7 +83,7 @@ CREATE TABLE "ActionReceipt" (
     "connectorId" TEXT NOT NULL,
     "idempotencyKey" TEXT NOT NULL,
     "outcome" TEXT NOT NULL,
-    "executedAt" DATETIME NOT NULL,
+    "executedAt" TIMESTAMP(3) NOT NULL,
     "response" JSONB,
     "errorCode" TEXT,
     "failureReason" TEXT,
@@ -92,7 +92,7 @@ CREATE TABLE "ActionReceipt" (
     "compensationStrategy" TEXT,
     "version" TEXT NOT NULL DEFAULT '1.0.0',
     "workspaceId" TEXT NOT NULL,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -103,13 +103,13 @@ CREATE TABLE "ExecutionSummary" (
     "workflowRunId" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
     "finalStatus" TEXT NOT NULL,
-    "startedAt" DATETIME NOT NULL,
-    "completedAt" DATETIME NOT NULL,
+    "startedAt" TIMESTAMP(3) NOT NULL,
+    "completedAt" TIMESTAMP(3) NOT NULL,
     "eventCount" INTEGER NOT NULL,
     "receiptHashes" TEXT NOT NULL DEFAULT '[]',
     "error" TEXT,
     "version" TEXT NOT NULL DEFAULT '1.0.0',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -120,14 +120,14 @@ CREATE TABLE "ConnectorLease" (
     "connectorId" TEXT NOT NULL,
     "taskId" TEXT,
     "runtimeId" TEXT NOT NULL DEFAULT 'openclaw-runtime',
-    "grantedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expiresAt" DATETIME NOT NULL,
+    "grantedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
     "scope" TEXT NOT NULL DEFAULT '[]',
     "maxRiskLevel" TEXT NOT NULL DEFAULT 'medium',
     "status" TEXT NOT NULL DEFAULT 'active',
     "version" TEXT NOT NULL DEFAULT '1.0.0',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -141,7 +141,7 @@ CREATE TABLE "AgentMemoryEntry" (
     "content" JSONB NOT NULL,
     "confidence" REAL NOT NULL,
     "ttl" INTEGER NOT NULL,
-    "writtenAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "writtenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "auditTraceId" TEXT NOT NULL
 );
 
@@ -151,7 +151,7 @@ CREATE TABLE "AgentTaskEvaluation" (
     "agentId" TEXT NOT NULL,
     "taskId" TEXT NOT NULL,
     "workflowRunId" TEXT NOT NULL,
-    "executedAt" DATETIME NOT NULL,
+    "executedAt" TIMESTAMP(3) NOT NULL,
     "durationMs" INTEGER NOT NULL,
     "kpiSnapshot" JSONB NOT NULL,
     "baselineSnapshot" JSONB NOT NULL,
@@ -159,7 +159,7 @@ CREATE TABLE "AgentTaskEvaluation" (
     "failureReason" TEXT,
     "memoryPatchSuggestion" JSONB NOT NULL,
     "humanFeedback" JSONB,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- RedefineTables
@@ -182,12 +182,12 @@ CREATE TABLE "new_Connector" (
     "config" JSONB,
     "rateLimit" INTEGER NOT NULL DEFAULT 100,
     "rateLimitUsed" INTEGER NOT NULL DEFAULT 0,
-    "rateLimitResetAt" DATETIME,
+    "rateLimitResetAt" TIMESTAMP(3),
     "packId" TEXT,
     "requiredAutomationLevel" TEXT NOT NULL DEFAULT 'L1',
-    "lastHeartbeatAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "lastHeartbeatAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "Connector_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 INSERT INTO "new_Connector" ("category", "config", "createdAt", "description", "iconEmoji", "id", "lastSync", "name", "permissions", "rateLimit", "rateLimitResetAt", "rateLimitUsed", "status", "updatedAt", "usedByAgents", "workspaceId") SELECT "category", "config", "createdAt", "description", "iconEmoji", "id", "lastSync", "name", "permissions", "rateLimit", "rateLimitResetAt", "rateLimitUsed", "status", "updatedAt", "usedByAgents", "workspaceId" FROM "Connector";
@@ -214,18 +214,18 @@ CREATE TABLE "new_HarnessProposal" (
     "rollbackPlan" TEXT,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "reviewedBy" TEXT,
-    "reviewedAt" DATETIME,
+    "reviewedAt" TIMESTAMP(3),
     "approvedBy" TEXT,
-    "approvedAt" DATETIME,
+    "approvedAt" TIMESTAMP(3),
     "rejectedBy" TEXT,
-    "rejectedAt" DATETIME,
+    "rejectedAt" TIMESTAMP(3),
     "rolledBackBy" TEXT,
-    "rolledBackAt" DATETIME,
-    "canaryStartedAt" DATETIME,
+    "rolledBackAt" TIMESTAMP(3),
+    "canaryStartedAt" TIMESTAMP(3),
     "canaryWindowHours" INTEGER NOT NULL DEFAULT 24,
     "canaryMetrics" JSONB,
-    "activatedAt" DATETIME,
-    "canaryCompletedAt" DATETIME,
+    "activatedAt" TIMESTAMP(3),
+    "canaryCompletedAt" TIMESTAMP(3),
     "canaryRollbackReason" TEXT,
     "previousSnapshot" JSONB,
     "agentId" TEXT,
@@ -237,8 +237,8 @@ CREATE TABLE "new_HarnessProposal" (
     "approvalStatus" TEXT DEFAULT 'pending',
     "rejectionReason" TEXT,
     "newHarnessVersion" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "HarnessProposal_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 INSERT INTO "new_HarnessProposal" ("activatedAt", "affectedAgents", "approvedAt", "approvedBy", "canaryCompletedAt", "canaryMetrics", "canaryRollbackReason", "canaryStartedAt", "canaryWindowHours", "createdAt", "estimatedImpact", "evidence", "id", "previousSnapshot", "problemStatement", "proposalId", "proposalType", "proposedChange", "rejectedAt", "rejectedBy", "requiresHumanApproval", "reviewedAt", "reviewedBy", "rollbackPlan", "rolledBackAt", "rolledBackBy", "severity", "signalSnapshot", "status", "targetSkillId", "title", "triggerReason", "triggeredBy", "updatedAt", "workspaceId") SELECT "activatedAt", "affectedAgents", "approvedAt", "approvedBy", "canaryCompletedAt", "canaryMetrics", "canaryRollbackReason", "canaryStartedAt", "canaryWindowHours", "createdAt", "estimatedImpact", "evidence", "id", "previousSnapshot", "problemStatement", "proposalId", "proposalType", "proposedChange", "rejectedAt", "rejectedBy", "requiresHumanApproval", "reviewedAt", "reviewedBy", "rollbackPlan", "rolledBackAt", "rolledBackBy", "severity", "signalSnapshot", "status", "targetSkillId", "title", "triggerReason", "triggeredBy", "updatedAt", "workspaceId" FROM "HarnessProposal";
@@ -270,8 +270,8 @@ CREATE TABLE "new_Memory" (
     "projectId" TEXT,
     "taskId" TEXT,
     "workflowRunId" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "Memory_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "Memory_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "Project" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT "Memory_workflowRunId_fkey" FOREIGN KEY ("workflowRunId") REFERENCES "WorkflowRun" ("runId") ON DELETE SET NULL ON UPDATE CASCADE
@@ -298,14 +298,14 @@ CREATE TABLE "new_OrchestrationSession" (
     "goal" TEXT NOT NULL,
     "inputContext" JSONB NOT NULL DEFAULT '{}',
     "mergedOutput" JSONB,
-    "startedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "completedAt" DATETIME,
-    "failedAt" DATETIME,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completedAt" TIMESTAMP(3),
+    "failedAt" TIMESTAMP(3),
     "failureReason" TEXT,
     "humanInterventionReason" TEXT,
     "createdBy" TEXT NOT NULL DEFAULT 'system',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 INSERT INTO "new_OrchestrationSession" ("completedAt", "createdAt", "createdBy", "failedAt", "failureReason", "goal", "humanInterventionReason", "id", "inputContext", "mergedOutput", "mode", "orchestratorAgentId", "sessionId", "startedAt", "status", "subAgentIds", "updatedAt", "workflowRunId", "workspaceId") SELECT "completedAt", "createdAt", "createdBy", "failedAt", "failureReason", "goal", "humanInterventionReason", "id", "inputContext", "mergedOutput", "mode", "orchestratorAgentId", "sessionId", "startedAt", "status", "subAgentIds", "updatedAt", "workflowRunId", "workspaceId" FROM "OrchestrationSession";
 DROP TABLE "OrchestrationSession";
@@ -330,8 +330,8 @@ CREATE TABLE "new_Skill" (
     "zipPath" TEXT,
     "isValid" BOOLEAN NOT NULL DEFAULT true,
     "automationLevel" TEXT NOT NULL DEFAULT 'L2',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "Skill_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 INSERT INTO "new_Skill" ("automationLevel", "category", "createdAt", "description", "id", "inputSchema", "name", "outputSchema", "scenarios", "source", "status", "updatedAt", "usedByAgents", "version", "workspaceId") SELECT "automationLevel", "category", "createdAt", "description", "id", "inputSchema", "name", "outputSchema", "scenarios", "source", "status", "updatedAt", "usedByAgents", "version", "workspaceId" FROM "Skill";
@@ -354,14 +354,14 @@ CREATE TABLE "new_StepRun" (
     "errorMessage" TEXT,
     "agentId" TEXT,
     "capabilityId" TEXT,
-    "startedAt" DATETIME,
-    "completedAt" DATETIME,
+    "startedAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
     "durationMs" INTEGER,
     "retryCount" INTEGER NOT NULL DEFAULT 0,
     "parentStepId" TEXT,
     "childStepIds" TEXT NOT NULL DEFAULT '[]',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "StepRun_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "StepRun_runId_fkey" FOREIGN KEY ("runId") REFERENCES "WorkflowRun" ("runId") ON DELETE RESTRICT ON UPDATE CASCADE
 );
@@ -386,14 +386,14 @@ CREATE TABLE "new_SubAgentTask" (
     "output" JSONB,
     "errorCode" TEXT,
     "errorMessage" TEXT,
-    "startedAt" DATETIME,
-    "completedAt" DATETIME,
+    "startedAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
     "retryCount" INTEGER NOT NULL DEFAULT 0,
     "maxRetries" INTEGER NOT NULL DEFAULT 2,
     "timeoutMs" INTEGER NOT NULL DEFAULT 60000,
     "priority" TEXT NOT NULL DEFAULT 'normal',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "SubAgentTask_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "OrchestrationSession" ("sessionId") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 INSERT INTO "new_SubAgentTask" ("agentId", "completedAt", "createdAt", "errorCode", "errorMessage", "id", "inputData", "instruction", "maxRetries", "output", "priority", "retryCount", "sessionId", "startedAt", "status", "taskId", "timeoutMs", "updatedAt", "workspaceId") SELECT "agentId", "completedAt", "createdAt", "errorCode", "errorMessage", "id", "inputData", "instruction", "maxRetries", "output", "priority", "retryCount", "sessionId", "startedAt", "status", "taskId", "timeoutMs", "updatedAt", "workspaceId" FROM "SubAgentTask";
@@ -410,8 +410,8 @@ CREATE TABLE "new_UserPreference" (
     "defaultWorkspaceId" TEXT,
     "notificationSettings" TEXT NOT NULL DEFAULT '{}',
     "quickActionOrder" TEXT NOT NULL DEFAULT '[]',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 INSERT INTO "new_UserPreference" ("createdAt", "defaultWorkspaceId", "id", "language", "notificationSettings", "theme", "updatedAt", "userId") SELECT "createdAt", "defaultWorkspaceId", "id", "language", "notificationSettings", "theme", "updatedAt", "userId" FROM "UserPreference";
 DROP TABLE "UserPreference";
@@ -431,19 +431,19 @@ CREATE TABLE "new_WorkflowRun" (
     "outputContext" JSONB,
     "envelopeSnapshot" JSONB,
     "errorMessage" TEXT,
-    "startedAt" DATETIME,
-    "completedAt" DATETIME,
+    "startedAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
     "durationMs" INTEGER,
     "agentId" TEXT,
     "sessionId" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     "trigger" TEXT NOT NULL DEFAULT 'manual',
     "input" TEXT NOT NULL DEFAULT '{}',
     "output" TEXT,
     "error" TEXT,
     "parentRunId" TEXT,
-    "finishedAt" DATETIME,
+    "finishedAt" TIMESTAMP(3),
     CONSTRAINT "WorkflowRun_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "WorkflowRun_workflowId_fkey" FOREIGN KEY ("workflowId") REFERENCES "Workflow" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
