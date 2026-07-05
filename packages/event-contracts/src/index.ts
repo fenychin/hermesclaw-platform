@@ -352,6 +352,43 @@ export type {
   SearchReportBody,
 } from "./search"
 
+// Runtime Pool
+export {
+  RuntimeLeaseRequestSchema,
+  RUNTIME_LEASE_REQUEST_VERSION,
+  RuntimeLeaseSchema,
+  RUNTIME_LEASE_VERSION,
+  RuntimeInvokeRequestSchema,
+  RUNTIME_INVOKE_REQUEST_VERSION,
+  RuntimeInvokeResultSchema,
+  RUNTIME_INVOKE_RESULT_VERSION,
+  RuntimeHeartbeatEventSchema,
+  RUNTIME_HEARTBEAT_EVENT_VERSION,
+  RuntimeIncidentSchema,
+  RUNTIME_INCIDENT_VERSION,
+  LeaseModeSchema,
+  RuntimeLeaseStatusSchema,
+  SessionActionSchema,
+  RuntimeInvokeStatusSchema,
+  RuntimeHealthStatusSchema,
+  RuntimeIncidentSeveritySchema,
+  RUNTIME_POOL_CONTRACT_VERSION,
+} from "./runtime-pool"
+export type {
+  RuntimeLeaseRequest,
+  RuntimeLease,
+  RuntimeInvokeRequest,
+  RuntimeInvokeResult,
+  RuntimeHeartbeatEvent,
+  RuntimeIncident,
+  LeaseMode,
+  RuntimeLeaseStatus,
+  SessionAction,
+  RuntimeInvokeStatus,
+  RuntimeHealthStatus,
+  RuntimeIncidentSeverity,
+} from "./runtime-pool"
+
 // AuditAction 枚举（CLAUDE.md §8.1 必须留痕的审计动作集合）
 // 注：AuditAction 同时是 const value 与 type alias，在 ESM 下命名空间分开、不冲突
 export { AuditAction, AUDIT_REQUIRED_ACTIONS } from "./audit-action"

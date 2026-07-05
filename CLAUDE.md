@@ -1031,3 +1031,37 @@ SSE flow tick (每 3s) → Context value 变化 → 8 面板全重渲染
 - ❌ 将 AuditLog 条目直接作为用户通知推送
 - ❌ 在对话回应中使用超过二级的标题层级（`###` 以上）
 - ❌ 在拒绝或错误信息中使用列表枚举禁止原因
+
+
+## 12. Hermes Runtime Pool 开发规范
+
+### 12.1 目录与依赖边界
+
+- `packages/hermes-runtime-pool` 只处理 runtime 生命周期（lease/heartbeat/reclaim/incident），
+  不得 import 任何 Hermes 认知层业务逻辑（intent/workflow/policy）。
+- `packages/hermes-kernel` 通过 `HermesProviderPort` 接口调用 Runtime Pool，禁止直接
+  import Runtime Pool 内部实现类。
+- `packages/openclaw-adapter` 通过 `OpenClawExecutionPort` 暴露执行能力，Runtime Pool
+  不得直接调用 OpenClaw Adapter（执行层与运行时池是平行关系，不是依赖关系）。
+
+### 12.2 Session 数据层规范
+
+- 新增 Prisma model：`HermesCognitiveSession`、`OpenClawDeliverySession`、`WorkflowSession`。
+- 旧 `sessionStore`（brain store）仅保留作为 UI Session 缓存，逐步移除其业务真相源职责。
+- 所有 Session 相关 API Route 必须标注归属：`/api/agent-sessions/*`（平台域，面向前端）、
+  内部 Adapter Port（不对前端暴露 Hermes/OpenClaw 原生细节）。
+
+### 12.3 测试要求
+
+- Runtime Pool 新增测试文件：`runtime-pool-manager.test.ts`、`capability-binding.test.ts`、
+  `session-migration.test.ts`。
+- e2e 覆盖：RuntimeLeaseRequest → RuntimeInvokeResult → ExecutionEvent → AuditLog 全链路。
+- 混沌测试：模拟 runtime 崩溃、心跳丢失、租约到期未回收，验证 incident 与 fallback 触发。
+
+### 12.4 AI Coding Agent 执行顺序
+
+1. 先补 `packages/event-contracts` 中 Runtime 相关 schema，禁止跳过直接写实现。
+2. 再实现 `hermes-runtime-pool` 核心类，附带单元测试。
+3. 扩展 `capability-registry.ts` 绑定逻辑。
+4. 做 Session 三表迁移，附带回填脚本与数据校验。
+5. 最后才接入前端页面与真实 Hermes/OpenClaw Adapter。

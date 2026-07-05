@@ -257,6 +257,28 @@ Hermes 与 OpenClaw 必须通过标准契约通信，不得以内联函数或私
   - **Canary 评估唯一阈值源（2026-06-25 v3.28.00-dev）**：Canary 升级与回滚评估所需的全部指标阈值（如成功率/错误率），必须全部统一继承或推导自 `@hermesclaw/hermes-kernel` 导出的 `DEFAULT_CANARY_THRESHOLDS` 对象，严禁在 apps 业务侧或定时任务 Cron 中私自硬编码。
 
 ---
+### Runtime Contracts - 3.6 Hermes Runtime Pool（2026-07-05 v3.43.00-dev）
+
+- Hermes Runtime Pool 是 Hermes Agent 进入多租户生产环境的标准壳层，负责进程/容器级隔离、
+  资源配额、租约管理与健康回收，禁止在主 Web 进程内直接 spawn 长驻 Hermes 子进程。
+- 核心对象：RuntimePool、RuntimeInstance、RuntimeLease、RuntimeBinding、RuntimeHeartbeat、
+  RuntimeIncident，定义于 `packages/hermes-runtime-pool`。
+- 租约模式：`exclusive`（独占）、`sticky`（粘性长驻）、`ephemeral`（短租，延后至 Phase 2）。
+- Capability Registry 扩展 `bindRuntimeToCapability`/`resolveCapabilityBinding`，
+  capability 健康状态必须反映其绑定 runtime 的真实租约与心跳状态，不允许显示"健康"但
+  runtime 实际不可用。
+- 事件：`runtime.lease.requested`、`runtime.session.opened`、`runtime.invoke.started/completed/failed`、
+  `runtime.draining`、`runtime.reclaimed`、`runtime.incident.opened`，全部写入 AuditLog。
+- Session 三层边界：UI Session（不落库，仅前端投影）、HermesCognitiveSession（认知会话，
+  Hermes Runtime 专属）、OpenClawDeliverySession（投递/执行会话，OpenClaw Runtime 专属）、
+  WorkflowSession（业务级封装，Hermes 编排）。四类对象物理拆表，禁止合并为单表 + type 字段。
+- 三条最高冻结原则：
+  1. Hermes 是认知与治理内核，不承担执行通道细节；
+  2. OpenClaw 是执行与回执层，不反向主导任务定义与策略；
+  3. Hermes Runtime Pool 是多租户生产化的关键中间层，必须成为 Hermes Agent 进入企业
+     环境的标准壳层，禁止以临时脚本方式启动 Hermes 进程。
+
+---
 
 ## 第四章：Harness Runtime 定义
 
