@@ -10,11 +10,25 @@
  * - 本阶段使用简单的 async 函数操作同步 Map，不涉及分布式一致性
  * - M9 生产化时，所有 Map 操作需替换为 Prisma 事务 + 行级锁或 Redis 分布式锁
  *
+ * M6 更新：saveLease 接受可选 capabilityKey 参数（仅存储为元数据），
+ * hasActiveExclusiveLease / findActiveStickyLease 现在利用该元数据进行
+ * capability 级别过滤，对齐 PrismaLeaseStore 的 DB 查询行为。
+ *
  * @module hermes-runtime-pool
  */
 
 import type { RuntimeLease } from "@hermesclaw/event-contracts"
 import type { LeaseStorePort, LeaseFilter } from "./ports"
+
+// ============================================================
+// 内部类型
+// ============================================================
+
+/** 租约 + capabilityKey 元数据（InMemoryLeaseStore 内部使用）。 */
+interface LeaseRecord {
+  lease: RuntimeLease
+  capabilityKey?: string
+}
 
 // ============================================================
 // 实现
@@ -27,27 +41,28 @@ import type { LeaseStorePort, LeaseFilter } from "./ports"
  * 支持按 workspaceId、runtimeId、capabilityKey、status 等条件过滤查询。
  */
 export class InMemoryLeaseStore implements LeaseStorePort {
-  /** 租约主存储：leaseId → RuntimeLease */
-  private readonly leases = new Map<string, RuntimeLease>()
+  /** 租约主存储：leaseId → LeaseRecord */
+  private readonly records = new Map<string, LeaseRecord>()
 
-  async saveLease(lease: RuntimeLease): Promise<void> {
-    this.leases.set(lease.leaseId, { ...lease })
+  async saveLease(lease: RuntimeLease, capabilityKey?: string): Promise<void> {
+    this.records.set(lease.leaseId, { lease: { ...lease }, capabilityKey })
   }
 
   async getLease(leaseId: string): Promise<RuntimeLease | undefined> {
-    const record = this.leases.get(leaseId)
-    return record ? { ...record } : undefined
+    const record = this.records.get(leaseId)
+    return record ? { ...record.lease } : undefined
   }
 
   async listActiveLeases(filter: LeaseFilter): Promise<RuntimeLease[]> {
     const results: RuntimeLease[] = []
-    for (const lease of this.leases.values()) {
+    for (const { lease, capabilityKey } of this.records.values()) {
       // 只返回未被回收的租约
       if (lease.status !== "granted" && lease.status !== "queued") {
         continue
       }
       if (filter.workspaceId && lease.workspaceId !== filter.workspaceId) continue
       if (filter.runtimeId && lease.runtimeId !== filter.runtimeId) continue
+      if (filter.capabilityKey && capabilityKey !== filter.capabilityKey) continue
       if (filter.status && lease.status !== filter.status) continue
       results.push({ ...lease })
     }
@@ -59,27 +74,23 @@ export class InMemoryLeaseStore implements LeaseStorePort {
   }
 
   async updateLeaseStatus(leaseId: string, status: string, reason?: string): Promise<void> {
-    const record = this.leases.get(leaseId)
+    const record = this.records.get(leaseId)
     if (!record) return // 静默忽略
-    this.leases.set(leaseId, { ...record, status: status as RuntimeLease["status"], reason })
+    record.lease = { ...record.lease, status: status as RuntimeLease["status"], reason }
   }
 
   async deleteLease(leaseId: string): Promise<void> {
-    this.leases.delete(leaseId)
+    this.records.delete(leaseId)
   }
 
   async hasActiveExclusiveLease(workspaceId: string, capabilityKey: string): Promise<boolean> {
-    for (const lease of this.leases.values()) {
+    for (const { lease, capabilityKey: cap } of this.records.values()) {
       if (
         lease.workspaceId === workspaceId &&
         lease.leaseMode === "exclusive" &&
-        lease.status === "granted"
+        lease.status === "granted" &&
+        cap === capabilityKey
       ) {
-        // 注：当前 RuntimeLease schema 不直接包含 capabilityKey。
-        // capabilityKey 来自 RuntimeLeaseRequest（调用方传入），
-        // 不在 RuntimeLease 响应中。实际判断由 RuntimePoolManager 通过
-        // 内部映射（runtimeId → capabilityKey）辅助完成。
-        // 此处仅检查 workspace + exclusive + granted。
         return true
       }
     }
@@ -88,14 +99,14 @@ export class InMemoryLeaseStore implements LeaseStorePort {
 
   async findActiveStickyLease(workspaceId: string, capabilityKey: string): Promise<RuntimeLease | undefined> {
     const now = new Date()
-    for (const lease of this.leases.values()) {
+    for (const { lease, capabilityKey: cap } of this.records.values()) {
       if (
         lease.workspaceId === workspaceId &&
         lease.leaseMode === "sticky" &&
         lease.status === "granted" &&
+        cap === capabilityKey &&
         new Date(lease.expiresAt).getTime() > now.getTime()
       ) {
-        // 同上注：capabilityKey 需要通过 RuntimePoolManager 的内部映射辅助匹配
         return { ...lease }
       }
     }
@@ -104,7 +115,7 @@ export class InMemoryLeaseStore implements LeaseStorePort {
 
   async listLeaseIdsByRuntime(runtimeId: string): Promise<string[]> {
     const ids: string[] = []
-    for (const lease of this.leases.values()) {
+    for (const { lease } of this.records.values()) {
       if (lease.runtimeId === runtimeId && lease.status === "granted") {
         ids.push(lease.leaseId)
       }
@@ -118,11 +129,11 @@ export class InMemoryLeaseStore implements LeaseStorePort {
 
   /** 返回所有租约（含已过期），仅供测试断言使用。 */
   getAllLeases(): RuntimeLease[] {
-    return Array.from(this.leases.values()).map((l) => ({ ...l }))
+    return Array.from(this.records.values()).map((r) => ({ ...r.lease }))
   }
 
   /** 清空所有数据。 */
   clear(): void {
-    this.leases.clear()
+    this.records.clear()
   }
 }

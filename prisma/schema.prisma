@@ -1634,26 +1634,30 @@ model RuntimeInstance {
 }
 
 model RuntimeLease {
-  id            String          @id @default(cuid())
-  leaseId       String          @unique
-  runtimeId     String
-  runtime       RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
-  workspaceId   String
-  workspace     Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  taskId        String
-  workflowRunId String
-  leaseMode     String
-  grantedAt     DateTime        @default(now())
-  expiresAt     DateTime
-  status        String          @default("granted") // granted | queued | rejected | expired
-  reason        String?
-  sessionId     String? // M4: 关联 HermesCognitiveSession.cognitiveSessionId（可空，回填时为 null）
-  createdAt     DateTime        @default(now())
+  id              String          @id @default(cuid())
+  leaseId         String          @unique
+  runtimeId       String
+  runtime         RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
+  workspaceId     String
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  taskId          String          @default("")
+  workflowRunId   String          @default("")
+  capabilityKey   String?         // M6: 持久化 capability 映射，避免依赖进程内存的 capabilityMap
+  leaseMode       String
+  providerVersion String          @default("1.0.0") // M6: 补字段对齐契约 RuntimeLease.providerVersion
+  grantedAt       DateTime        @default(now())
+  expiresAt       DateTime
+  status          String          @default("granted") // granted | queued | rejected | expired
+  reason          String?
+  version         String          @default("1.0.0") // M6: 补字段对齐契约 RuntimeLease.version
+  sessionId       String? // M4: 关联 HermesCognitiveSession.cognitiveSessionId（可空，回填时为 null）
+  createdAt       DateTime        @default(now())
 
   @@index([workspaceId])
   @@index([runtimeId])
   @@index([status])
   @@index([workspaceId, status])
+  @@index([workspaceId, capabilityKey])
   @@index([sessionId])
 }
 

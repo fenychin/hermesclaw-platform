@@ -1,0 +1,11 @@
+# Docker
+docker-compose.yml
+docker-compose.*.yml
+Dockerfile
+.dockerignore
+
+# 构建产物（不进入 build context）
+apps/web/.next/
+packages/*/dist/
+.turbo/
+node_modules/

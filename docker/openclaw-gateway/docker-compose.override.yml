@@ -1,0 +1,33 @@
+# ──────────────────────────────────────────────────────────────────
+# OpenClaw Gateway 本地开发覆盖层（docker-compose.override.yml）
+#
+# 与 docker-compose.yml 合并使用，提供本地开发专用配置：
+#   - 端口直接映射到 host 以便调试
+#   - 装载本地 config 目录便于热重载
+#   - OPENCLAW_GATEWAY_AUTH=none 加速启动（不可用于生产）
+#
+# 使用方式：docker compose -f docker/openclaw-gateway/docker-compose.yml \
+#                    -f docker/openclaw-gateway/docker-compose.override.yml up
+# ──────────────────────────────────────────────────────────────────
+
+services:
+  openclaw-gateway:
+    # 本地调试：禁用 token 认证（仅 loopback）
+    environment:
+      OPENCLAW_GATEWAY_AUTH: none
+      OPENCLAW_GATEWAY_BIND: loopback
+
+    # 映射 18789 到宿主机以供本机 CLI 调用
+    ports:
+      - "18789:18789"
+
+    # 挂载本地状态目录便于调试
+    volumes:
+      - ./.openclaw-local:/root/.openclaw
+
+    # 禁用 restart 以便手动控制
+    restart: "no"
+
+# 本地可写状态目录（从宿主机 .openclaw-local 加载）
+volumes:
+  openclaw_state:
