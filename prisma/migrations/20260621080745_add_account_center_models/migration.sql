@@ -1,11 +1,18 @@
 /*
-  Warnings:
+  Warnings (resolved for PostgreSQL):
 
-  - You are about to drop the column `canaryConfig` on the `HarnessProposal` table. All the data in the column will be lost.
-  - You are about to alter the column `previousSnapshot` on the `HarnessProposal` table. The data in that column could be lost. The data in that column will be cast from `String` to `Json`.
-  - You are about to alter the column `envelopeSnapshot` on the `WorkflowRun` table. The data in that column could be lost. The data in that column will be cast from `String` to `Json`.
-  - Added the required column `runId` to the `WorkflowRun` table without a default value. This is not possible if the table is not empty.
-  - Added the required column `updatedAt` to the `WorkflowRun` table without a default value. This is not possible if the table is not empty.
+  - You are about to drop the column `canaryConfig` on the `HarnessProposal` table.
+    Schema currently has no canaryConfig; DROP COLUMN IF EXISTS used defensively.
+  - You are about to alter the column `previousSnapshot` on the `HarnessProposal` table.
+    Cast from String to Json.
+  - You are about to alter the column `envelopeSnapshot` on the `WorkflowRun` table.
+    Cast from String to Json.
+  - Added the required column `runId` to the `WorkflowRun` table without a default value.
+    This is not possible if the table is not empty.
+    We add as nullable, backfill with id, then SET NOT NULL.
+  - Added the required column `updatedAt` to the `WorkflowRun` table without a default value.
+    This is not possible if the table is not empty.
+    We add as nullable, backfill with startedAt, then SET NOT NULL.
 
 */
 -- AlterTable
@@ -58,8 +65,9 @@ CREATE TABLE "StepRun" (
     "childStepIds" TEXT NOT NULL DEFAULT '[]',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
-    CONSTRAINT "StepRun_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "StepRun_runId_fkey" FOREIGN KEY ("runId") REFERENCES "WorkflowRun" ("runId") ON DELETE RESTRICT ON UPDATE CASCADE
+    CONSTRAINT "StepRun_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+    -- 外键 StepRun.runId -> WorkflowRun.runId 在本文件末尾追加
+    -- （CREATE TABLE 时 WorkflowRun.runId 尚未被 ALTER 添加）
 );
 
 -- CreateTable
@@ -82,7 +90,8 @@ CREATE TABLE "OrchestrationSession" (
     "humanInterventionReason" TEXT,
     "createdBy" TEXT NOT NULL DEFAULT 'system',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "OrchestrationSession_sessionId_key" UNIQUE ("sessionId")
 );
 
 -- CreateTable
@@ -460,146 +469,146 @@ CREATE TABLE "IndustryPackInstallation" (
     "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
--- RedefineTables
-PRAGMA defer_foreign_keys=ON;
-PRAGMA foreign_keys=OFF;
-CREATE TABLE "new_Connector" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "workspaceId" TEXT NOT NULL DEFAULT 'default',
-    "name" TEXT NOT NULL,
-    "iconEmoji" TEXT NOT NULL,
-    "description" TEXT NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'available',
-    "category" TEXT NOT NULL,
-    "lastSync" TEXT,
-    "permissions" TEXT NOT NULL,
-    "usedByAgents" TEXT NOT NULL,
-    "config" JSONB,
-    "rateLimit" INTEGER NOT NULL DEFAULT 100,
-    "rateLimitUsed" INTEGER NOT NULL DEFAULT 0,
-    "rateLimitResetAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    CONSTRAINT "Connector_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
-);
-INSERT INTO "new_Connector" ("category", "createdAt", "description", "iconEmoji", "id", "lastSync", "name", "permissions", "status", "updatedAt", "usedByAgents", "workspaceId") SELECT "category", "createdAt", "description", "iconEmoji", "id", "lastSync", "name", "permissions", "status", "updatedAt", "usedByAgents", "workspaceId" FROM "Connector";
-DROP TABLE "Connector";
-ALTER TABLE "new_Connector" RENAME TO "Connector";
-CREATE INDEX "Connector_workspaceId_idx" ON "Connector"("workspaceId");
-CREATE TABLE "new_HarnessProposal" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "proposalId" TEXT NOT NULL,
-    "title" TEXT NOT NULL DEFAULT '',
-    "severity" TEXT NOT NULL DEFAULT 'medium',
-    "proposalType" TEXT NOT NULL DEFAULT 'eval_rule',
-    "signalSnapshot" TEXT NOT NULL DEFAULT '',
-    "workspaceId" TEXT NOT NULL DEFAULT 'default',
-    "triggeredBy" TEXT NOT NULL,
-    "triggerReason" TEXT NOT NULL,
-    "problemStatement" TEXT NOT NULL,
-    "evidence" JSONB NOT NULL DEFAULT '[]',
-    "proposedChange" JSONB NOT NULL,
-    "targetSkillId" TEXT,
-    "requiresHumanApproval" BOOLEAN NOT NULL DEFAULT true,
-    "estimatedImpact" TEXT NOT NULL,
-    "affectedAgents" JSONB NOT NULL DEFAULT '[]',
-    "rollbackPlan" TEXT NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'pending',
-    "reviewedBy" TEXT,
-    "reviewedAt" TIMESTAMP(3),
-    "approvedBy" TEXT,
-    "approvedAt" TIMESTAMP(3),
-    "rejectedBy" TEXT,
-    "rejectedAt" TIMESTAMP(3),
-    "rolledBackBy" TEXT,
-    "rolledBackAt" TIMESTAMP(3),
-    "canaryStartedAt" TIMESTAMP(3),
-    "canaryWindowHours" INTEGER NOT NULL DEFAULT 24,
-    "canaryMetrics" JSONB,
-    "activatedAt" TIMESTAMP(3),
-    "canaryCompletedAt" TIMESTAMP(3),
-    "canaryRollbackReason" TEXT,
-    "previousSnapshot" JSONB,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    CONSTRAINT "HarnessProposal_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
-);
-INSERT INTO "new_HarnessProposal" ("affectedAgents", "approvedAt", "approvedBy", "canaryCompletedAt", "canaryRollbackReason", "canaryStartedAt", "createdAt", "estimatedImpact", "evidence", "id", "previousSnapshot", "problemStatement", "proposalId", "proposedChange", "rejectedAt", "rejectedBy", "requiresHumanApproval", "reviewedAt", "reviewedBy", "rollbackPlan", "rolledBackAt", "rolledBackBy", "status", "triggerReason", "triggeredBy", "updatedAt", "workspaceId") SELECT "affectedAgents", "approvedAt", "approvedBy", "canaryCompletedAt", "canaryRollbackReason", "canaryStartedAt", "createdAt", "estimatedImpact", "evidence", "id", "previousSnapshot", "problemStatement", "proposalId", "proposedChange", "rejectedAt", "rejectedBy", "requiresHumanApproval", "reviewedAt", "reviewedBy", "rollbackPlan", "rolledBackAt", "rolledBackBy", "status", "triggerReason", "triggeredBy", "updatedAt", "workspaceId" FROM "HarnessProposal";
-DROP TABLE "HarnessProposal";
-ALTER TABLE "new_HarnessProposal" RENAME TO "HarnessProposal";
-CREATE UNIQUE INDEX "HarnessProposal_proposalId_key" ON "HarnessProposal"("proposalId");
-CREATE INDEX "HarnessProposal_workspaceId_idx" ON "HarnessProposal"("workspaceId");
-CREATE INDEX "HarnessProposal_status_idx" ON "HarnessProposal"("status");
-CREATE INDEX "HarnessProposal_targetSkillId_idx" ON "HarnessProposal"("targetSkillId");
-CREATE INDEX "HarnessProposal_createdAt_idx" ON "HarnessProposal"("createdAt");
-CREATE INDEX "HarnessProposal_canaryStartedAt_idx" ON "HarnessProposal"("canaryStartedAt");
-CREATE INDEX "HarnessProposal_workspaceId_status_createdAt_idx" ON "HarnessProposal"("workspaceId", "status", "createdAt");
-CREATE INDEX "HarnessProposal_workspaceId_createdAt_idx" ON "HarnessProposal"("workspaceId", "createdAt");
-CREATE TABLE "new_WorkflowRun" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "runId" TEXT NOT NULL,
-    "workspaceId" TEXT NOT NULL,
-    "workflowId" TEXT NOT NULL,
-    "workflowVersion" INTEGER NOT NULL DEFAULT 1,
-    "status" TEXT NOT NULL DEFAULT 'pending',
-    "mode" TEXT NOT NULL DEFAULT 'sequential',
-    "triggeredBy" TEXT NOT NULL DEFAULT 'system',
-    "triggerType" TEXT NOT NULL DEFAULT 'manual',
-    "inputContext" JSONB NOT NULL DEFAULT '{}',
-    "outputContext" JSONB,
-    "envelopeSnapshot" JSONB,
-    "errorMessage" TEXT,
-    "startedAt" TIMESTAMP(3),
-    "completedAt" TIMESTAMP(3),
-    "durationMs" INTEGER,
-    "agentId" TEXT,
-    "sessionId" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    "trigger" TEXT NOT NULL DEFAULT 'manual',
-    "input" TEXT NOT NULL DEFAULT '{}',
-    "output" TEXT,
-    "error" TEXT,
-    "parentRunId" TEXT,
-    "finishedAt" TIMESTAMP(3),
-    CONSTRAINT "WorkflowRun_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "WorkflowRun_workflowId_fkey" FOREIGN KEY ("workflowId") REFERENCES "Workflow" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
-);
-INSERT INTO "new_WorkflowRun" ("envelopeSnapshot", "error", "finishedAt", "id", "input", "output", "parentRunId", "startedAt", "status", "trigger", "workflowId", "workspaceId") SELECT "envelopeSnapshot", "error", "finishedAt", "id", "input", "output", "parentRunId", "startedAt", "status", "trigger", "workflowId", "workspaceId" FROM "WorkflowRun";
-DROP TABLE "WorkflowRun";
-ALTER TABLE "new_WorkflowRun" RENAME TO "WorkflowRun";
-CREATE UNIQUE INDEX "WorkflowRun_runId_key" ON "WorkflowRun"("runId");
-CREATE INDEX "WorkflowRun_workspaceId_status_createdAt_idx" ON "WorkflowRun"("workspaceId", "status", "createdAt");
-CREATE INDEX "WorkflowRun_workflowId_status_idx" ON "WorkflowRun"("workflowId", "status");
-CREATE INDEX "WorkflowRun_workflowId_workspaceId_createdAt_idx" ON "WorkflowRun"("workflowId", "workspaceId", "createdAt" DESC);
-CREATE INDEX "WorkflowRun_workspaceId_createdAt_idx" ON "WorkflowRun"("workspaceId", "createdAt");
-CREATE TABLE "new_Workspace" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "name" TEXT NOT NULL,
-    "plan" TEXT NOT NULL DEFAULT 'free',
-    "automationLevel" TEXT NOT NULL DEFAULT 'L2',
-    "status" TEXT NOT NULL DEFAULT 'active',
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-INSERT INTO "new_Workspace" ("createdAt", "id", "name", "plan") SELECT "createdAt", "id", "name", "plan" FROM "Workspace";
-DROP TABLE "Workspace";
-ALTER TABLE "new_Workspace" RENAME TO "Workspace";
-CREATE TABLE "new_WorkspaceSettings" (
-    "workspaceId" TEXT NOT NULL PRIMARY KEY,
-    "defaultModel" TEXT NOT NULL DEFAULT 'deepseek-chat',
-    "taskProviderMap" TEXT NOT NULL DEFAULT '{}',
-    "workflowEngine" TEXT NOT NULL DEFAULT 'local',
-    "webhookUrl" TEXT,
-    "evalWindowHours" INTEGER NOT NULL DEFAULT 24,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "WorkspaceSettings_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE CASCADE ON UPDATE CASCADE
-);
-INSERT INTO "new_WorkspaceSettings" ("createdAt", "defaultModel", "taskProviderMap", "updatedAt", "workflowEngine", "workspaceId") SELECT "createdAt", "defaultModel", "taskProviderMap", "updatedAt", "workflowEngine", "workspaceId" FROM "WorkspaceSettings";
-DROP TABLE "WorkspaceSettings";
-ALTER TABLE "new_WorkspaceSettings" RENAME TO "WorkspaceSettings";
-PRAGMA foreign_keys=ON;
-PRAGMA defer_foreign_keys=OFF;
+-- ============================================================
+-- PostgreSQL 重写：原 SQLite "RedefineTables" 段（line 463-602 of source）
+-- 原段对 Connector / HarnessProposal / WorkflowRun / Workspace / WorkspaceSettings
+-- 做表重建以修改列类型/默认值。在 PostgreSQL 中改为 ALTER 增量。
+-- ============================================================
+
+-- Connector：补 4 列（config / rateLimit / rateLimitUsed / rateLimitResetAt）
+-- PostgreSQL 不支持 ADD COLUMN IF NOT EXISTS；用 DO 块实现幂等
+DO $$ BEGIN
+  ALTER TABLE "Connector" ADD COLUMN "config" JSONB;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "Connector" ADD COLUMN "rateLimit" INTEGER NOT NULL DEFAULT 100;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "Connector" ADD COLUMN "rateLimitUsed" INTEGER NOT NULL DEFAULT 0;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "Connector" ADD COLUMN "rateLimitResetAt" TIMESTAMP(3);
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+-- HarnessProposal：补列 + 改 previousSnapshot 类型
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "title" TEXT NOT NULL DEFAULT '';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "severity" TEXT NOT NULL DEFAULT 'medium';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "proposalType" TEXT NOT NULL DEFAULT 'eval_rule';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "signalSnapshot" TEXT NOT NULL DEFAULT '';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "targetSkillId" TEXT;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "canaryWindowHours" INTEGER NOT NULL DEFAULT 24;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "canaryMetrics" JSONB;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal" ADD COLUMN "activatedAt" TIMESTAMP(3);
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+-- previousSnapshot 列从 String 转 JSONB（schema.prisma 中为 Json）
+DO $$ BEGIN
+  ALTER TABLE "HarnessProposal"
+    ALTER COLUMN "previousSnapshot" TYPE JSONB USING CASE
+      WHEN "previousSnapshot" IS NULL OR "previousSnapshot" = '' THEN NULL
+      ELSE "previousSnapshot"::jsonb
+    END;
+EXCEPTION WHEN others THEN NULL; END $$;
+-- canaryConfig 在历史 warning 中被 DROP，但当前 schema 不含该列，跳过
+
+-- HarnessProposal：新增索引（保留原 SQLite Redefine 后的索引）
+CREATE UNIQUE INDEX IF NOT EXISTS "HarnessProposal_proposalId_key" ON "HarnessProposal"("proposalId");
+CREATE INDEX IF NOT EXISTS "HarnessProposal_workspaceId_idx" ON "HarnessProposal"("workspaceId");
+CREATE INDEX IF NOT EXISTS "HarnessProposal_status_idx" ON "HarnessProposal"("status");
+CREATE INDEX IF NOT EXISTS "HarnessProposal_targetSkillId_idx" ON "HarnessProposal"("targetSkillId");
+CREATE INDEX IF NOT EXISTS "HarnessProposal_createdAt_idx" ON "HarnessProposal"("createdAt");
+CREATE INDEX IF NOT EXISTS "HarnessProposal_canaryStartedAt_idx" ON "HarnessProposal"("canaryStartedAt");
+CREATE INDEX IF NOT EXISTS "HarnessProposal_workspaceId_status_createdAt_idx" ON "HarnessProposal"("workspaceId", "status", "createdAt");
+CREATE INDEX IF NOT EXISTS "HarnessProposal_workspaceId_createdAt_idx" ON "HarnessProposal"("workspaceId", "createdAt");
+
+-- WorkflowRun：补列 + 改 envelopeSnapshot 类型
+-- runId / updatedAt 需要 NOT NULL 但原表可能已有数据，按"可空->回填->NOT NULL"三步
+DO $$ BEGIN
+  ALTER TABLE "WorkflowRun" ADD COLUMN "runId" TEXT;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+UPDATE "WorkflowRun" SET "runId" = "id" WHERE "runId" IS NULL;
+DO $$ BEGIN
+  ALTER TABLE "WorkflowRun" ALTER COLUMN "runId" SET NOT NULL;
+EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE "WorkflowRun" ADD CONSTRAINT "WorkflowRun_runId_key" UNIQUE ("runId");
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE "WorkflowRun" ADD COLUMN "updatedAt" TIMESTAMP(3);
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+UPDATE "WorkflowRun" SET "updatedAt" = "startedAt" WHERE "updatedAt" IS NULL;
+DO $$ BEGIN
+  ALTER TABLE "WorkflowRun" ALTER COLUMN "updatedAt" SET NOT NULL;
+EXCEPTION WHEN others THEN NULL; END $$;
+-- createdAt 列用于覆盖索引，init 阶段未定义，这里补上
+DO $$ BEGIN
+  ALTER TABLE "WorkflowRun" ADD COLUMN "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "workflowVersion" INTEGER NOT NULL DEFAULT 1;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "mode" TEXT NOT NULL DEFAULT 'sequential';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "triggeredBy" TEXT NOT NULL DEFAULT 'system';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "triggerType" TEXT NOT NULL DEFAULT 'manual';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "inputContext" JSONB NOT NULL DEFAULT '{}';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "outputContext" JSONB;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "errorMessage" TEXT;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "durationMs" INTEGER;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "agentId" TEXT;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkflowRun" ADD COLUMN "sessionId" TEXT;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE "WorkflowRun"
+    ALTER COLUMN "envelopeSnapshot" TYPE JSONB USING CASE
+      WHEN "envelopeSnapshot" IS NULL OR "envelopeSnapshot" = '' THEN NULL
+      ELSE "envelopeSnapshot"::jsonb
+    END;
+EXCEPTION WHEN others THEN NULL; END $$;
+
+-- WorkflowRun.runId 已添加，现在补回 StepRun.runId 外键
+ALTER TABLE "StepRun"
+  ADD CONSTRAINT "StepRun_runId_fkey" FOREIGN KEY ("runId") REFERENCES "WorkflowRun" ("runId") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+CREATE INDEX IF NOT EXISTS "WorkflowRun_workspaceId_status_createdAt_idx" ON "WorkflowRun"("workspaceId", "status", "createdAt");
+CREATE INDEX IF NOT EXISTS "WorkflowRun_workflowId_status_idx" ON "WorkflowRun"("workflowId", "status");
+CREATE INDEX IF NOT EXISTS "WorkflowRun_workflowId_workspaceId_createdAt_idx" ON "WorkflowRun"("workflowId", "workspaceId", "createdAt" DESC);
+CREATE INDEX IF NOT EXISTS "WorkflowRun_workspaceId_createdAt_idx" ON "WorkflowRun"("workspaceId", "createdAt");
+
+-- Workspace：补列
+DO $$ BEGIN ALTER TABLE "Workspace" ADD COLUMN "automationLevel" TEXT NOT NULL DEFAULT 'L2';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "Workspace" ADD COLUMN "status" TEXT NOT NULL DEFAULT 'active';
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+-- WorkspaceSettings：补列
+DO $$ BEGIN ALTER TABLE "WorkspaceSettings" ADD COLUMN "webhookUrl" TEXT;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE "WorkspaceSettings" ADD COLUMN "evalWindowHours" INTEGER NOT NULL DEFAULT 24;
+EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ReasoningTrace_traceId_key" ON "ReasoningTrace"("traceId");
@@ -626,7 +635,8 @@ CREATE INDEX "StepRun_workspaceId_status_createdAt_idx" ON "StepRun"("workspaceI
 CREATE INDEX "StepRun_workspaceId_createdAt_idx" ON "StepRun"("workspaceId", "createdAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "OrchestrationSession_sessionId_key" ON "OrchestrationSession"("sessionId");
+-- OrchestrationSession.sessionId UNIQUE 已在 CREATE TABLE 内建，此处不重复
+-- (跳过 CREATE UNIQUE INDEX "OrchestrationSession_sessionId_key")
 
 -- CreateIndex
 CREATE INDEX "OrchestrationSession_workspaceId_status_idx" ON "OrchestrationSession"("workspaceId", "status");
