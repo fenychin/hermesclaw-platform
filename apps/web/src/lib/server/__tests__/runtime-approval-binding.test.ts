@@ -12,6 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
+import { prisma } from "@/lib/prisma"
 import {
   RuntimeRiskyOperation,
   requiresApproval,
@@ -21,6 +22,7 @@ import {
   resolveRuntimeApproval,
   executeApprovedRuntimeAction,
   listPendingRuntimeApprovals,
+  getRuntimeApprovalRequest,
 } from "@/lib/server/runtime-approval-binding"
 import type { RuntimeApprovalRequest } from "@/lib/server/runtime-approval-binding"
 
@@ -515,6 +517,78 @@ describe("M7 Runtime 审批绑定", () => {
       expect(execResult.success).toBe(false)
       expect(execResult.error).toContain("Runtime 崩溃")
       expect(mockCompensator).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // ==========================================================
+  // M9 前置任务 B：默认 Executor Dispatcher（无显式 executor 时）
+  // ==========================================================
+
+  describe("默认 Executor Dispatcher（M9 接线）", () => {
+    it("未传 executor 时：Hermes 操作应自动 dispatch 到默认 executor 并推进到 executed", async () => {
+      // 不传 executor 也不传 compensator
+      const request = await requestRuntimeApproval(
+        RuntimeRiskyOperation.MANUAL_TERMINATE_HEALTHY_RUNTIME,
+        TEST_WS,
+        TEST_USER,
+        { runtimeId: "rt-default-h" },
+      )
+      expect(request.status).toBe("pending")
+
+      await resolveRuntimeApproval(request.checkpointId, "approved", TEST_USER)
+
+      const execResult = await executeApprovedRuntimeAction(request.checkpointId)
+      expect(execResult.success).toBe(true)
+      expect(execResult.result?.operationType).toBe(RuntimeRiskyOperation.MANUAL_TERMINATE_HEALTHY_RUNTIME)
+      expect(execResult.result?.note).toContain("Hermes 默认占位执行")
+    })
+
+    it("未传 executor 时：OpenClaw 操作应自动 dispatch 到默认 executor 并推进到 executed", async () => {
+      const request = await requestRuntimeApproval(
+        RuntimeRiskyOperation.CHANGE_PRODUCTION_CHANNEL_CREDENTIAL,
+        TEST_WS,
+        TEST_USER,
+        { channel: "telegram" },
+      )
+
+      await resolveRuntimeApproval(request.checkpointId, "approved", TEST_USER)
+
+      const execResult = await executeApprovedRuntimeAction(request.checkpointId)
+      expect(execResult.success).toBe(true)
+      expect(execResult.result?.operationType).toBe(RuntimeRiskyOperation.CHANGE_PRODUCTION_CHANNEL_CREDENTIAL)
+      expect(execResult.result?.note).toContain("OpenClaw 默认占位执行")
+    })
+
+    it("approved → executing → executed 状态机真实推进（DB 持久化验证）", async () => {
+      const request = await requestRuntimeApproval(
+        RuntimeRiskyOperation.GLOBAL_QUOTA_INCREASE,
+        TEST_WS,
+        TEST_USER,
+        { newQuota: 200 },
+      )
+
+      // approved 后 DB 状态
+      await resolveRuntimeApproval(request.checkpointId, "approved", TEST_USER)
+
+      // 执行后 DB 状态机推进
+      const execResult = await executeApprovedRuntimeAction(request.checkpointId)
+      expect(execResult.success).toBe(true)
+
+      // 验证 mock prisma.runtimeApprovalExecution.update 被以正确的状态序列调用
+      // （approved → executing → executed）
+      const updateCalls = (prisma.runtimeApprovalExecution.update as any).mock.calls
+      const statusSequence = updateCalls.map(
+        (c: any[]) => c[0]?.data?.executionStatus,
+      )
+      expect(statusSequence).toContain("approved")
+      expect(statusSequence).toContain("executing")
+      expect(statusSequence).toContain("executed")
+
+      // executedAt / completedAt 至少在某次 update 调用中被设置
+      const executedCall = updateCalls.find((c: any[]) => c[0]?.data?.executionStatus === "executing")
+      const completedCall = updateCalls.find((c: any[]) => c[0]?.data?.executionStatus === "executed")
+      expect(executedCall?.[0]?.data?.executedAt).toBeInstanceOf(Date)
+      expect(completedCall?.[0]?.data?.completedAt).toBeInstanceOf(Date)
     })
   })
 })

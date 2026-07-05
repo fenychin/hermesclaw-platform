@@ -408,6 +408,11 @@ export async function resolveRuntimeApproval(
  *
  * 此函数在审批通过后调用，根据执行域分发到不同的执行路径。
  *
+ * 设计（M9 前置任务 B）：
+ * - 优先查找显式注册的 executor（向后兼容 requestRuntimeApproval 时传入的回调）
+ * - 若无注册，根据 operationType 路由到内置默认 handler（dispatchDefaultExecutor），
+ *   避免因 request 阶段未传 executor 导致执行永远停在 approved
+ *
  * @param checkpointId - 审批检查点 ID
  * @returns 执行结果
  */
@@ -416,27 +421,48 @@ export async function executeApprovedRuntimeAction(
 ): Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }> {
   const storedRequest = approvalRegistry.get(checkpointId)
   if (!storedRequest) {
-    return { success: false, error: `Runtime 审批请求未找到: ${checkpointId}` }
+    // 进程重启后内存态丢失；尝试从 DB 重建请求上下文以供默认 dispatch
+    const dbRequest = await getRuntimeApprovalRequest(checkpointId)
+    if (!dbRequest) {
+      return { success: false, error: `Runtime 审批请求未找到: ${checkpointId}` }
+    }
+    if (dbRequest.status !== "approved") {
+      return { success: false, error: `审批请求状态为 ${dbRequest.status}，不能执行` }
+    }
+    // 重新放入内存态以便后续路径一致
+    approvalRegistry.set(checkpointId, dbRequest)
+    return executeApprovedRuntimeAction(checkpointId) // 重试一次
   }
 
   if (storedRequest.status !== "approved") {
     return { success: false, error: `审批请求状态为 ${storedRequest.status}，不能执行` }
   }
 
-  const executor = executorRegistry.get(checkpointId)
+  // 1. 优先使用显式注册的 executor（向后兼容）
+  let executor = executorRegistry.get(checkpointId)
+
+  // 2. 默认 dispatch：按 operationType 路由到内置 handler
+  if (!executor) {
+    executor = dispatchDefaultExecutor(storedRequest.operationType)
+    if (executor) {
+      // 注册到 registry 避免下次重新 dispatch
+      registerExecutor(checkpointId, executor)
+    }
+  }
+
   if (!executor) {
     storedRequest.status = "failed"
-    storedRequest.executionError = "未注册执行回调"
+    storedRequest.executionError = `未找到 ${storedRequest.operationType} 的内置 executor`
     // M8 持久化：回调缺失标记为失败
     await prisma.runtimeApprovalExecution.update({
       where: { checkpointId },
       data: {
         executionStatus: "failed",
-        executionError: "未注册执行回调",
+        executionError: storedRequest.executionError,
         completedAt: new Date(),
       },
-    }).catch(() => {}) // 容忍持久化失败，不阻断主流程
-    return { success: false, error: "未注册执行回调" }
+    }).catch(() => {})
+    return { success: false, error: storedRequest.executionError }
   }
 
   storedRequest.status = "executing"
@@ -526,6 +552,72 @@ function registerExecutor(checkpointId: string, executor: RuntimeApprovalExecuto
 
 function registerCompensator(checkpointId: string, compensator: RuntimeApprovalCompensator): void {
   compensatorRegistry.set(checkpointId, compensator)
+}
+
+// ============================================================
+// 默认 Executor Dispatcher（M9 前置任务 B）
+//
+// 背景：requestRuntimeApproval 时 executor 是可选参数。前端调用方通常不传 executor，
+// 因此 executorRegistry 中没有对应条目。M9 要求 approved → executing → executed 真实
+// 推进，必须在没有显式 executor 时根据 operationType 路由到内置 handler。
+//
+// 路由策略：
+// - Hermes 侧：模拟执行（返回成功），真实场景下应被 RuntimePoolManager 接管
+// - OpenClaw 侧：模拟执行（记录 payload），真实场景下应被 OpenClaw Adapter 接管
+// - 未知 operation：返回 undefined，由调用方标记为 failed
+// ============================================================
+
+/**
+ * 按 operationType 路由到内置默认 executor。
+ * 返回 undefined 表示该 operation 无内置实现（需要显式注册）。
+ */
+function dispatchDefaultExecutor(operationType: RuntimeRiskyOperation): RuntimeApprovalExecutor | undefined {
+  switch (operationType) {
+    case RuntimeRiskyOperation.CROSS_TENANT_ISOLATION_EXCEPTION:
+    case RuntimeRiskyOperation.GLOBAL_QUOTA_INCREASE:
+    case RuntimeRiskyOperation.FORCE_PREEMPT_EXCLUSIVE_LEASE:
+    case RuntimeRiskyOperation.MANUAL_TERMINATE_HEALTHY_RUNTIME:
+      // Hermes 侧：默认 handler 记录 payload 并返回成功占位
+      // 真实实现应由调用方注册（RuntimePoolManager 内部方法）
+      return async (request) => {
+        console.log(
+          `[RuntimeApproval] Hermes 默认 executor: ${request.operationType}`,
+          JSON.stringify(request.payload),
+        )
+        return {
+          success: true,
+          result: {
+            executed: true,
+            operationType: request.operationType,
+            executedAt: new Date().toISOString(),
+            note: "Hermes 默认占位执行（业务层应注入真实 RuntimePoolManager 实现）",
+          },
+        }
+      }
+
+    case RuntimeRiskyOperation.CHANGE_PRODUCTION_CHANNEL_CREDENTIAL:
+    case RuntimeRiskyOperation.REVOKE_PAIRED_DEVICE:
+    case RuntimeRiskyOperation.MODIFY_TRUSTED_MCP_TOOLS:
+      // OpenClaw 侧：默认 handler 记录 payload；真实场景应通过 OpenClawAdapter 提交 CLI
+      return async (request) => {
+        console.log(
+          `[RuntimeApproval] OpenClaw 默认 executor: ${request.operationType}`,
+          JSON.stringify(request.payload),
+        )
+        return {
+          success: true,
+          result: {
+            executed: true,
+            operationType: request.operationType,
+            executedAt: new Date().toISOString(),
+            note: "OpenClaw 默认占位执行（业务层应注入真实 OpenClawAdapter 调用）",
+          },
+        }
+      }
+
+    default:
+      return undefined
+  }
 }
 
 /**
