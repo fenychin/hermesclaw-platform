@@ -1776,21 +1776,51 @@ model RuntimeHeartbeat {
 }
 
 model RuntimeIncident {
-  id          String          @id @default(cuid())
-  incidentId  String          @unique
-  runtimeId   String
-  runtime     RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
+  id        String   @id @default(cuid())
+  incidentId String  @unique
+
+  runtimeId String
+  runtime   RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
   workspaceId String
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  severity    String
-  reason      String
-  openedAt    DateTime        @default(now())
-  resolvedAt  DateTime?
+
+  // 事件分类：heartbeat_timeout | process_crash | health_check_failed | fallback_failed | resource_boundary | manual
+  type String
+  // 严重级别：low | medium | high | critical
+  severity String
+  // 触发原因（业务语言）
+  reason String
+  // 状态：open | auto_resolved | escalated | resolved | false_positive
+  status String @default("open")
+
+  // 报警通道：email | sms | webhook | none
+  alarmChannel String?
+  alarmSentAt  DateTime?
+  alarmPayload Json?
+
+  // Fallback 切换记录
+  fallbackStrategy   String? // same_provider_retry | switch_provider | escalate
+  fallbackProviderId String?
+  switchResult       Json? // { success, newRuntimeId?, newPoolId?, error? }
+
+  // 关联上下文
+  relatedLeaseId      String?
+  relatedCheckpointId String?
+
+  // 解决信息
+  resolvedBy String? // system | user | runtime
+  resolution String?
+  resolvedAt DateTime?
+
+  openedAt DateTime @default(now())
 
   @@index([workspaceId])
   @@index([runtimeId])
   @@index([severity])
+  @@index([status])
   @@index([openedAt])
+  @@index([workspaceId, status])
+  @@index([workspaceId, severity, status])
 }
 
 // ============================================================
