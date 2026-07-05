@@ -18,7 +18,7 @@ CREATE TABLE "new_WorkspaceMember" (
     "workspaceId" TEXT NOT NULL,
     "userId"      TEXT NOT NULL,
     "role"        TEXT NOT NULL DEFAULT 'MEMBER',
-    "createdAt"   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "WorkspaceMember_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "WorkspaceMember_userId_fkey"      FOREIGN KEY ("userId")      REFERENCES "User"      ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );

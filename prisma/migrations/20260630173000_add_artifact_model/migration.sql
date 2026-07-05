@@ -18,7 +18,7 @@ CREATE TABLE "Artifact" (
     "parseSummary" TEXT,
     "operatedBy" TEXT NOT NULL,
     "tags" JSONB NOT NULL DEFAULT '[]',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateIndex

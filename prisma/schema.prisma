@@ -1084,9 +1084,88 @@ model ApprovalCheckpoint {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
+  /// M8 前置任务新增：Runtime 审批执行记录的反向关系。
+  /// 与 RuntimeApprovalExecution.checkpoint 构成 1:1 外键约束，
+  /// 确保 Runtime 审批的 checkpointId 同时存在于两张表中。
+  runtimeExecution RuntimeApprovalExecution?
+
   @@index([workspaceId, decision])
   @@index([proposalId])
   @@index([taskId])
+}
+
+// ============================================================
+// Runtime 审批执行状态枚举（独立枚举，与 ApprovalCheckpoint.decision 区分）
+//
+// 为什么这里用 Prisma enum 而不是 String？
+// - ApprovalCheckpoint.decision 是「审批决策状态机」（5 个值）
+// - 本枚举描述的是「Runtime 审批执行状态机」（7 个值，多出 executing/executed/failed）
+// - 两者语义边界已经不同：审批通过 ≠ 执行成功，需要分别追踪
+// - 用 Prisma enum 而非 String，可以让 TypeScript 在编译期拒绝拼写错误的状态名
+//   （M7 阶段多处手滑写错过 String 字段值，此设计视为对同类问题的预防）
+//
+// 注：ApprovalCheckpoint.decision 沿用 String 是历史原因（M0 阶段定义时
+// 项目尚未普及 Prisma enum 用法）；不因本表用 enum 而改动 decision 字段，
+// 避免引入无关变更；两张表的状态机语义本不同，类型层面也本应分离。
+// ============================================================
+enum RuntimeExecutionStatus {
+  pending // 审批请求已创建，等待人工决策
+  approved // 审批通过，等待触发执行
+  rejected // 审批被拒绝
+  expired // 审批超时（24h）
+  executing // 执行中（executor 已被调用，未完成）
+  executed // 执行成功
+  failed // 执行失败（executor 返回 success=false 或抛出异常）
+}
+
+enum RuntimeCompensationStatus {
+  not_needed // 不需要补偿（执行成功或无补偿逻辑）
+  in_progress // 补偿执行中
+  completed // 补偿完成
+  failed // 补偿失败，需要人工介入
+}
+
+// ============================================================
+// Runtime 审批执行记录（M8 前置任务：审批状态最小持久化）
+//
+// 为什么需要这张表？
+// - M7 的 runtime-approval-binding.ts 中，approvalRegistry 是进程内存态 Map
+// - 审批决策（pending/approved/rejected）已经通过 ApprovalCheckpoint 持久化
+// - 但执行阶段（executing/executed/failed/executionResult/executionError）只存于内存
+// - 进程重启后，前端查询到的 ApprovalCheckpoint.decision 仍为 "approved"，
+//   但永远不知道这个 approved 操作是否真正执行成功了——这违反 M8 的可验证性要求
+//
+// 本表专门记录 Runtime 审批的执行阶段状态，作为 M8 前端查询的真相源之一。
+// 与 ApprovalCheckpoint.inputSnapshot 中存储的 operationType/domain/payload 配合，
+// 可以在不依赖内存态的情况下重建完整的 RuntimeApprovalRequest。
+// ============================================================
+model RuntimeApprovalExecution {
+  id                 String                    @id @default(cuid())
+  workspaceId        String
+  /// 关联 ApprovalCheckpoint.checkpointId（@unique，1:1 外键）
+  /// onDelete: Cascade — 一旦 approval checkpoint 删除，本执行记录同步清理
+  /// （两张表在同一事务中读写，不存在分属不同代码路径的解耦需求）
+  checkpointId       String                    @unique
+  checkpoint         ApprovalCheckpoint        @relation(fields: [checkpointId], references: [checkpointId], onDelete: Cascade)
+  /// Runtime 审批执行状态（独立状态机，与 ApprovalCheckpoint.decision 区分）
+  executionStatus    RuntimeExecutionStatus    @default(pending)
+  /// 执行结果快照（成功时记录）
+  executionResult    Json?
+  /// 执行错误信息（失败时记录）
+  executionError     String?
+  /// 补偿执行状态
+  compensationStatus RuntimeCompensationStatus @default(not_needed)
+  /// 补偿错误信息
+  compensationError  String?
+  /// 执行开始时间（点击 executeApprovedRuntimeAction 时）
+  executedAt         DateTime?
+  /// 执行结束时间（成功或失败后）
+  completedAt        DateTime?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  @@index([workspaceId, executionStatus])
+  @@index([workspaceId, createdAt])
 }
 
 model HarnessSnapshot {
@@ -1642,7 +1721,7 @@ model RuntimeLease {
   workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   taskId          String          @default("")
   workflowRunId   String          @default("")
-  capabilityKey   String?         // M6: 持久化 capability 映射，避免依赖进程内存的 capabilityMap
+  capabilityKey   String? // M6: 持久化 capability 映射，避免依赖进程内存的 capabilityMap
   leaseMode       String
   providerVersion String          @default("1.0.0") // M6: 补字段对齐契约 RuntimeLease.providerVersion
   grantedAt       DateTime        @default(now())

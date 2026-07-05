@@ -13,7 +13,7 @@ ALTER TABLE "Agent" ADD COLUMN "industryId" TEXT;
 ALTER TABLE "Agent" ADD COLUMN "templateId" TEXT;
 
 -- AlterTable
-ALTER TABLE "AgentLog" ADD COLUMN "archivedAt" DATETIME;
+ALTER TABLE "AgentLog" ADD COLUMN "archivedAt" TIMESTAMP(3);
 
 -- AlterTable
 ALTER TABLE "MemoryRevision" ADD COLUMN "proposalId" TEXT;
@@ -32,7 +32,7 @@ CREATE TABLE "ReasoningTrace" (
     "agentId" TEXT,
     "steps" JSONB NOT NULL,
     "totalDurationMs" INTEGER,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -50,14 +50,14 @@ CREATE TABLE "StepRun" (
     "errorMessage" TEXT,
     "agentId" TEXT,
     "capabilityId" TEXT,
-    "startedAt" DATETIME,
-    "completedAt" DATETIME,
+    "startedAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
     "durationMs" INTEGER,
     "retryCount" INTEGER NOT NULL DEFAULT 0,
     "parentStepId" TEXT,
     "childStepIds" TEXT NOT NULL DEFAULT '[]',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "StepRun_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "StepRun_runId_fkey" FOREIGN KEY ("runId") REFERENCES "WorkflowRun" ("runId") ON DELETE RESTRICT ON UPDATE CASCADE
 );
@@ -75,14 +75,14 @@ CREATE TABLE "OrchestrationSession" (
     "goal" TEXT NOT NULL,
     "inputContext" JSONB NOT NULL DEFAULT '{}',
     "mergedOutput" JSONB,
-    "startedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "completedAt" DATETIME,
-    "failedAt" DATETIME,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completedAt" TIMESTAMP(3),
+    "failedAt" TIMESTAMP(3),
     "failureReason" TEXT,
     "humanInterventionReason" TEXT,
     "createdBy" TEXT NOT NULL DEFAULT 'system',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -98,14 +98,14 @@ CREATE TABLE "SubAgentTask" (
     "output" JSONB,
     "errorCode" TEXT,
     "errorMessage" TEXT,
-    "startedAt" DATETIME,
-    "completedAt" DATETIME,
+    "startedAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
     "retryCount" INTEGER NOT NULL DEFAULT 0,
     "maxRetries" INTEGER NOT NULL DEFAULT 2,
     "timeoutMs" INTEGER NOT NULL DEFAULT 60000,
     "priority" TEXT NOT NULL DEFAULT 'normal',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "SubAgentTask_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "OrchestrationSession" ("sessionId") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
@@ -123,9 +123,9 @@ CREATE TABLE "AgentMessage" (
     "correlationId" TEXT,
     "taskId" TEXT,
     "stepId" TEXT,
-    "timestamp" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "protocolVersion" TEXT NOT NULL DEFAULT '1.0',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -143,14 +143,14 @@ CREATE TABLE "ApprovalCheckpoint" (
     "actionSummary" TEXT NOT NULL,
     "inputSnapshot" JSONB NOT NULL,
     "policySnapshotVersion" TEXT NOT NULL,
-    "requestedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "decidedAt" DATETIME,
+    "requestedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "decidedAt" TIMESTAMP(3),
     "decidedBy" TEXT,
-    "expiresAt" DATETIME NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
     "requiredSigners" TEXT,
     "signedList" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -168,9 +168,9 @@ CREATE TABLE "HarnessSnapshot" (
     "memoryPolicy" JSONB,
     "policySnapshotVersion" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'active',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdBy" TEXT NOT NULL DEFAULT 'system',
-    "restoredAt" DATETIME,
+    "restoredAt" TIMESTAMP(3),
     "restoredBy" TEXT
 );
 
@@ -184,17 +184,17 @@ CREATE TABLE "HarnessCanary" (
     "snapshotId" TEXT NOT NULL,
     "trafficPercent" INTEGER NOT NULL DEFAULT 10,
     "observationWindowMs" INTEGER NOT NULL DEFAULT 86400000,
-    "startedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "endsAt" DATETIME NOT NULL,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "endsAt" TIMESTAMP(3) NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'running',
-    "promotedAt" DATETIME,
+    "promotedAt" TIMESTAMP(3),
     "promotedBy" TEXT,
-    "rolledBackAt" DATETIME,
+    "rolledBackAt" TIMESTAMP(3),
     "rolledBackBy" TEXT,
     "rollbackReason" TEXT,
     "observationMetrics" JSONB,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -211,11 +211,11 @@ CREATE TABLE "HarnessRollback" (
     "triggerType" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "restoredFields" JSONB NOT NULL,
-    "startedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "completedAt" DATETIME,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completedAt" TIMESTAMP(3),
     "errorMessage" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -234,16 +234,16 @@ CREATE TABLE "CapabilityVersion" (
     "successCount" INTEGER NOT NULL DEFAULT 0,
     "failureCount" INTEGER NOT NULL DEFAULT 0,
     "avgLatencyMs" REAL NOT NULL DEFAULT 0,
-    "lastHealthCheckAt" DATETIME,
+    "lastHealthCheckAt" TIMESTAMP(3),
     "healthStatus" TEXT NOT NULL DEFAULT 'unknown',
     "changelog" TEXT NOT NULL DEFAULT '',
-    "publishedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "publishedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "publishedBy" TEXT NOT NULL DEFAULT 'system',
-    "deprecatedAt" DATETIME,
+    "deprecatedAt" TIMESTAMP(3),
     "deprecatedBy" TEXT,
     "deprecationReason" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -258,7 +258,7 @@ CREATE TABLE "CapabilityUsageLog" (
     "status" TEXT NOT NULL,
     "latencyMs" INTEGER NOT NULL,
     "errorCode" TEXT,
-    "calledAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "calledAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -274,8 +274,8 @@ CREATE TABLE "EmailTemplate" (
     "category" TEXT NOT NULL DEFAULT 'transactional',
     "status" TEXT NOT NULL DEFAULT 'active',
     "version" INTEGER NOT NULL DEFAULT 1,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     "createdBy" TEXT NOT NULL DEFAULT 'system'
 );
 
@@ -297,9 +297,9 @@ CREATE TABLE "EmailSendLog" (
     "errorCode" TEXT,
     "errorMessage" TEXT,
     "retryCount" INTEGER NOT NULL DEFAULT 0,
-    "sentAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -312,13 +312,13 @@ CREATE TABLE "Subscription" (
     "stripeSubscriptionId" TEXT,
     "stripeCustomerId" TEXT,
     "stripePriceId" TEXT,
-    "currentPeriodStart" DATETIME NOT NULL,
-    "currentPeriodEnd" DATETIME NOT NULL,
+    "currentPeriodStart" TIMESTAMP(3) NOT NULL,
+    "currentPeriodEnd" TIMESTAMP(3) NOT NULL,
     "cancelAtPeriodEnd" BOOLEAN NOT NULL DEFAULT false,
-    "canceledAt" DATETIME,
-    "trialEndsAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "canceledAt" TIMESTAMP(3),
+    "trialEndsAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -333,10 +333,10 @@ CREATE TABLE "Invoice" (
     "amount" REAL NOT NULL,
     "currency" TEXT NOT NULL DEFAULT 'usd',
     "status" TEXT NOT NULL DEFAULT 'open',
-    "invoiceDate" DATETIME NOT NULL,
-    "paidAt" DATETIME,
+    "invoiceDate" TIMESTAMP(3) NOT NULL,
+    "paidAt" TIMESTAMP(3),
     "planName" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -349,8 +349,8 @@ CREATE TABLE "PaymentMethod" (
     "expMonth" INTEGER NOT NULL,
     "expYear" INTEGER NOT NULL,
     "isDefault" BOOLEAN NOT NULL DEFAULT false,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -362,7 +362,7 @@ CREATE TABLE "CreditLedger" (
     "type" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "referenceId" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -374,8 +374,8 @@ CREATE TABLE "RewardLedger" (
     "rewardType" TEXT NOT NULL,
     "points" INTEGER NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'pending',
-    "awardedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "awardedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -386,8 +386,8 @@ CREATE TABLE "Invite" (
     "inviteCode" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "pointsAwarded" INTEGER NOT NULL DEFAULT 0,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "registeredAt" DATETIME
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "registeredAt" TIMESTAMP(3)
 );
 
 -- CreateTable
@@ -399,8 +399,8 @@ CREATE TABLE "Secret" (
     "type" TEXT NOT NULL,
     "encryptedValue" TEXT NOT NULL,
     "scope" TEXT NOT NULL DEFAULT '["read"]',
-    "lastUsedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "lastUsedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -412,9 +412,9 @@ CREATE TABLE "ApiKey" (
     "prefix" TEXT NOT NULL,
     "hash" TEXT NOT NULL,
     "permission" TEXT NOT NULL,
-    "expiresAt" DATETIME,
-    "lastUsedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "expiresAt" TIMESTAMP(3),
+    "lastUsedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -425,8 +425,8 @@ CREATE TABLE "UserPreference" (
     "language" TEXT NOT NULL DEFAULT 'zh-CN',
     "defaultWorkspaceId" TEXT,
     "notificationSettings" TEXT NOT NULL DEFAULT '{}',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- CreateTable
@@ -434,9 +434,9 @@ CREATE TABLE "PasswordResetToken" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "userId" TEXT NOT NULL,
     "token" TEXT NOT NULL,
-    "expiresAt" DATETIME NOT NULL,
-    "usedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "usedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -451,13 +451,13 @@ CREATE TABLE "IndustryPackInstallation" (
     "installedCapabilities" TEXT NOT NULL DEFAULT '[]',
     "resolvedDependencies" TEXT NOT NULL DEFAULT '[]',
     "manifest" JSONB NOT NULL,
-    "installedAt" DATETIME,
+    "installedAt" TIMESTAMP(3),
     "installedBy" TEXT NOT NULL DEFAULT 'system',
-    "uninstalledAt" DATETIME,
+    "uninstalledAt" TIMESTAMP(3),
     "uninstalledBy" TEXT,
     "errorMessage" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL
 );
 
 -- RedefineTables
@@ -477,9 +477,9 @@ CREATE TABLE "new_Connector" (
     "config" JSONB,
     "rateLimit" INTEGER NOT NULL DEFAULT 100,
     "rateLimitUsed" INTEGER NOT NULL DEFAULT 0,
-    "rateLimitResetAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "rateLimitResetAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "Connector_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 INSERT INTO "new_Connector" ("category", "createdAt", "description", "iconEmoji", "id", "lastSync", "name", "permissions", "status", "updatedAt", "usedByAgents", "workspaceId") SELECT "category", "createdAt", "description", "iconEmoji", "id", "lastSync", "name", "permissions", "status", "updatedAt", "usedByAgents", "workspaceId" FROM "Connector";
@@ -506,22 +506,22 @@ CREATE TABLE "new_HarnessProposal" (
     "rollbackPlan" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "reviewedBy" TEXT,
-    "reviewedAt" DATETIME,
+    "reviewedAt" TIMESTAMP(3),
     "approvedBy" TEXT,
-    "approvedAt" DATETIME,
+    "approvedAt" TIMESTAMP(3),
     "rejectedBy" TEXT,
-    "rejectedAt" DATETIME,
+    "rejectedAt" TIMESTAMP(3),
     "rolledBackBy" TEXT,
-    "rolledBackAt" DATETIME,
-    "canaryStartedAt" DATETIME,
+    "rolledBackAt" TIMESTAMP(3),
+    "canaryStartedAt" TIMESTAMP(3),
     "canaryWindowHours" INTEGER NOT NULL DEFAULT 24,
     "canaryMetrics" JSONB,
-    "activatedAt" DATETIME,
-    "canaryCompletedAt" DATETIME,
+    "activatedAt" TIMESTAMP(3),
+    "canaryCompletedAt" TIMESTAMP(3),
     "canaryRollbackReason" TEXT,
     "previousSnapshot" JSONB,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "HarnessProposal_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 INSERT INTO "new_HarnessProposal" ("affectedAgents", "approvedAt", "approvedBy", "canaryCompletedAt", "canaryRollbackReason", "canaryStartedAt", "createdAt", "estimatedImpact", "evidence", "id", "previousSnapshot", "problemStatement", "proposalId", "proposedChange", "rejectedAt", "rejectedBy", "requiresHumanApproval", "reviewedAt", "reviewedBy", "rollbackPlan", "rolledBackAt", "rolledBackBy", "status", "triggerReason", "triggeredBy", "updatedAt", "workspaceId") SELECT "affectedAgents", "approvedAt", "approvedBy", "canaryCompletedAt", "canaryRollbackReason", "canaryStartedAt", "createdAt", "estimatedImpact", "evidence", "id", "previousSnapshot", "problemStatement", "proposalId", "proposedChange", "rejectedAt", "rejectedBy", "requiresHumanApproval", "reviewedAt", "reviewedBy", "rollbackPlan", "rolledBackAt", "rolledBackBy", "status", "triggerReason", "triggeredBy", "updatedAt", "workspaceId" FROM "HarnessProposal";
@@ -549,19 +549,19 @@ CREATE TABLE "new_WorkflowRun" (
     "outputContext" JSONB,
     "envelopeSnapshot" JSONB,
     "errorMessage" TEXT,
-    "startedAt" DATETIME,
-    "completedAt" DATETIME,
+    "startedAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
     "durationMs" INTEGER,
     "agentId" TEXT,
     "sessionId" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
     "trigger" TEXT NOT NULL DEFAULT 'manual',
     "input" TEXT NOT NULL DEFAULT '{}',
     "output" TEXT,
     "error" TEXT,
     "parentRunId" TEXT,
-    "finishedAt" DATETIME,
+    "finishedAt" TIMESTAMP(3),
     CONSTRAINT "WorkflowRun_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "WorkflowRun_workflowId_fkey" FOREIGN KEY ("workflowId") REFERENCES "Workflow" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
@@ -579,7 +579,7 @@ CREATE TABLE "new_Workspace" (
     "plan" TEXT NOT NULL DEFAULT 'free',
     "automationLevel" TEXT NOT NULL DEFAULT 'L2',
     "status" TEXT NOT NULL DEFAULT 'active',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 INSERT INTO "new_Workspace" ("createdAt", "id", "name", "plan") SELECT "createdAt", "id", "name", "plan" FROM "Workspace";
 DROP TABLE "Workspace";
@@ -591,8 +591,8 @@ CREATE TABLE "new_WorkspaceSettings" (
     "workflowEngine" TEXT NOT NULL DEFAULT 'local',
     "webhookUrl" TEXT,
     "evalWindowHours" INTEGER NOT NULL DEFAULT 24,
-    "updatedAt" DATETIME NOT NULL,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "WorkspaceSettings_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 INSERT INTO "new_WorkspaceSettings" ("createdAt", "defaultModel", "taskProviderMap", "updatedAt", "workflowEngine", "workspaceId") SELECT "createdAt", "defaultModel", "taskProviderMap", "updatedAt", "workflowEngine", "workspaceId" FROM "WorkspaceSettings";

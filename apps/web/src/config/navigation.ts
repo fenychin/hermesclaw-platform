@@ -23,6 +23,7 @@ import {
   Users,
   Gift,
   Bot,
+  Boxes,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -116,6 +117,9 @@ export const knowledgeNav: NavItem[] = [
 export const settingsNav: NavItem[] = [
   { href: "/settings/team", label: "团队与权限", icon: Users, description: "成员、角色与访问控制" },
   { href: "/settings/harness", label: "Harness 审批", icon: ShieldCheck, description: "动态 Harness 升级提案审批中心" },
+  { href: "/settings/capabilities", label: "Capability × Runtime", icon: Plug, description: "Capability 绑定状态与 Runtime 健康度（available/partial/unavailable/unbound 四态展示）" },
+  { href: "/settings/runtime", label: "Runtime 实例", icon: Boxes, description: "活跃 Runtime 实例状态与高风险操作审批入口" },
+  { href: "/settings/runtime-approvals", label: "Runtime 审批", icon: ClipboardCheck, description: "Hermes/OpenClaw 高风险操作审批与回滚追踪" },
   { href: "/industry-packs", label: "行业包管理", icon: PackageOpen, description: "行业包生命周期管理与版本回滚" },
 ];
 
