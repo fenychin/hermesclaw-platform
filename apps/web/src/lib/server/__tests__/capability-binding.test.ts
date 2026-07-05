@@ -199,7 +199,99 @@ describe("Capability Binding Tests", () => {
   })
 
   // ==========================================================
-  // 2. 绑定存在但 runtime 不可用
+  // 2. M5 新增：已知能力缺口（partial）
+  // ==========================================================
+
+  describe("resolveCapabilityBinding — M5 能力缺口（partial）", () => {
+    it("hermes.memory 应返回 partial 而非 available，携带具体原因说明", async () => {
+      // 模拟数据库中存在绑定记录
+      mockRuntimeBindingFindFirst.mockResolvedValueOnce({
+        bindingId: "bind-hermes-memory",
+        capabilityKey: "hermes.memory",
+        workspaceId: "ws-1",
+        providerVersion: "1.0.0",
+        routingPolicy: { runtimeId: "rt-active" },
+        createdAt: new Date("2026-01-01"),
+      })
+
+      // RuntimePoolManager 返回健康快照（runtime 是健康的，但此能力方法未实现）
+      mockPoolManager.setSnapshot("ws-1", "hermes.memory", {
+        runtimeId: "rt-active",
+        workspaceId: "ws-1",
+        runtimeHealthStatus: "healthy",
+        activeLeaseCount: 1,
+        lastHeartbeatAt: new Date(),
+        isDraining: false,
+      })
+
+      const resolution = await resolveCapabilityBinding(
+        "hermes.memory",
+        "ws-1",
+        { runtimePoolManager: mockPoolManager as any }
+      )
+
+      expect(resolution.capabilityEffectiveStatus).toBe("partial")
+      expect(resolution.reason).toBeDefined()
+      expect(resolution.reason).toContain("memory")
+      expect(resolution.runtimeHealthStatus).toBe("healthy") // runtime 是健康的
+      expect(resolution.boundRuntimeId).toBe("rt-active")
+    })
+
+    it("hermes.skill 应返回 partial 而非 available", async () => {
+      mockRuntimeBindingFindFirst.mockResolvedValueOnce({
+        bindingId: "bind-hermes-skill",
+        capabilityKey: "hermes.skill",
+        workspaceId: "ws-1",
+        providerVersion: "1.0.0",
+        routingPolicy: { runtimeId: "rt-active" },
+        createdAt: new Date("2026-01-01"),
+      })
+
+      mockPoolManager.setSnapshot("ws-1", "hermes.skill", {
+        runtimeId: "rt-active",
+        workspaceId: "ws-1",
+        runtimeHealthStatus: "healthy",
+        activeLeaseCount: 1,
+        lastHeartbeatAt: new Date(),
+        isDraining: false,
+      })
+
+      const resolution = await resolveCapabilityBinding(
+        "hermes.skill",
+        "ws-1",
+        { runtimePoolManager: mockPoolManager as any }
+      )
+
+      expect(resolution.capabilityEffectiveStatus).toBe("partial")
+      expect(resolution.reason).toContain("skill")
+    })
+
+    it("partial 状态的能力在 cron 健康检查中不应被降级", async () => {
+      // 核心验证：partial ≠ unavailable，cron 健康检查应排除 partial
+      mockRuntimeBindingFindFirst.mockResolvedValueOnce({
+        bindingId: "bind-hermes-memory-2",
+        capabilityKey: "hermes.memory",
+        workspaceId: "ws-1",
+        providerVersion: "1.0.0",
+        routingPolicy: { runtimeId: "rt-active" },
+        createdAt: new Date("2026-01-01"),
+      })
+
+      const resolution = await resolveCapabilityBinding(
+        "hermes.memory",
+        "ws-1",
+        { runtimePoolManager: mockPoolManager as any }
+      )
+
+      // 核心断言：partial 不是 unavailable，cron 代码中不应将 partial 视为降级信号
+      expect(resolution.capabilityEffectiveStatus).not.toBe("unavailable")
+      expect(resolution.capabilityEffectiveStatus).not.toBe("unbound")
+      expect(resolution.capabilityEffectiveStatus).toBe("partial")
+    })
+  })
+
+  // ==========================================================
+  // 3. 绑定存在但 runtime 不可用
   // ==========================================================
 
   describe("resolveCapabilityBinding — runtime 不可用（健壮性）", () => {

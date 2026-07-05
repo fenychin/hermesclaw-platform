@@ -62,6 +62,9 @@ model Workspace {
   runtimeBindings      RuntimeBinding[]
   runtimeHeartbeats    RuntimeHeartbeat[]
   runtimeIncidents     RuntimeIncident[]
+  cognitiveSessions    HermesCognitiveSession[]
+  deliverySessions     OpenClawDeliverySession[]
+  workflowSessions     WorkflowSession[]
 }
 
 // ============================================================
@@ -1593,8 +1596,8 @@ model PasswordResetToken {
 // ============================================================
 
 model RuntimePool {
-  id           String   @id @default(cuid())
-  poolId       String   @unique
+  id           String    @id @default(cuid())
+  poolId       String    @unique
   providerType String
   version      String
   maxInstances Int
@@ -1602,7 +1605,7 @@ model RuntimePool {
   memoryLimit  Int
   workspaceId  String
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 
   instances RuntimeInstance[]
 
@@ -1610,8 +1613,8 @@ model RuntimePool {
 }
 
 model RuntimeInstance {
-  id              String    @id @default(cuid())
-  runtimeId       String    @unique
+  id              String      @id @default(cuid())
+  runtimeId       String      @unique
   poolId          String
   pool            RuntimePool @relation(fields: [poolId], references: [poolId], onDelete: Cascade)
   workspaceId     String
@@ -1631,8 +1634,8 @@ model RuntimeInstance {
 }
 
 model RuntimeLease {
-  id            String    @id @default(cuid())
-  leaseId       String    @unique
+  id            String          @id @default(cuid())
+  leaseId       String          @unique
   runtimeId     String
   runtime       RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
   workspaceId   String
@@ -1640,27 +1643,29 @@ model RuntimeLease {
   taskId        String
   workflowRunId String
   leaseMode     String
-  grantedAt     DateTime  @default(now())
+  grantedAt     DateTime        @default(now())
   expiresAt     DateTime
-  status        String    @default("granted") // granted | queued | rejected | expired
+  status        String          @default("granted") // granted | queued | rejected | expired
   reason        String?
-  createdAt     DateTime  @default(now())
+  sessionId     String? // M4: 关联 HermesCognitiveSession.cognitiveSessionId（可空，回填时为 null）
+  createdAt     DateTime        @default(now())
 
   @@index([workspaceId])
   @@index([runtimeId])
   @@index([status])
   @@index([workspaceId, status])
+  @@index([sessionId])
 }
 
 model RuntimeBinding {
-  id              String   @id @default(cuid())
-  bindingId       String   @unique
+  id              String    @id @default(cuid())
+  bindingId       String    @unique
   capabilityKey   String
   providerVersion String
   workspaceId     String
   workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  routingPolicy   Json     @default(dbgenerated("'{}'"))
-  createdAt       DateTime @default(now())
+  routingPolicy   Json      @default(dbgenerated("'{}'"))
+  createdAt       DateTime  @default(now())
 
   @@index([workspaceId])
   @@index([capabilityKey])
@@ -1668,18 +1673,18 @@ model RuntimeBinding {
 }
 
 model RuntimeHeartbeat {
-  id           String   @id @default(cuid())
-  heartbeatId  String   @unique
-  runtimeId    String
-  runtime      RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
-  workspaceId  String
-  workspace    Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  cpuPct       Float
-  memoryMb     Int
-  fdCount      Int      @default(0)
-  queueDepth     Int      @default(0)
-  status       String
-  recordedAt   DateTime @default(now())
+  id          String          @id @default(cuid())
+  heartbeatId String          @unique
+  runtimeId   String
+  runtime     RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  cpuPct      Float
+  memoryMb    Int
+  fdCount     Int             @default(0)
+  queueDepth  Int             @default(0)
+  status      String
+  recordedAt  DateTime        @default(now())
 
   @@index([workspaceId])
   @@index([runtimeId])
@@ -1688,15 +1693,15 @@ model RuntimeHeartbeat {
 }
 
 model RuntimeIncident {
-  id          String    @id @default(cuid())
-  incidentId  String    @unique
+  id          String          @id @default(cuid())
+  incidentId  String          @unique
   runtimeId   String
   runtime     RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
   workspaceId String
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   severity    String
   reason      String
-  openedAt    DateTime  @default(now())
+  openedAt    DateTime        @default(now())
   resolvedAt  DateTime?
 
   @@index([workspaceId])
@@ -1981,7 +1986,7 @@ model LiveBrowserSession {
 // 关联：bodyJson.sources 可对应 SearchEvidenceRecord.resultSnippets 的子集，
 //      但两者是独立的快照 —— 用户可修改或删除报告而不影响原因搜索证据。
 model SearchReport {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   ownerUserId String
@@ -1990,14 +1995,207 @@ model SearchReport {
   /// 完整的 SearchReportBody JSON（含 chapters/insights/sources）
   bodyJson    String
   /// 来源 URL 列表（JSON array，从 body.sources 提取冗余存）
-  sourceUrls  String   @default("[]")
+  sourceUrls  String    @default("[]")
   /// 关联 SearchTask（可空：LLM 直接输出的报告可无 taskId）
   taskId      String?
   /// 关联 ConversationMessage（可空：从收藏创建的来源消息）
   messageId   String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([workspaceId, ownerUserId, createdAt])
   @@index([workspaceId])
 }
+
+// ============================================================
+// M4 Session Triad — 三表拆分（AGENTS.md §3.6 + CLAUDE.md §12.2）
+//
+// 设计原则（冻结）：
+//   1. HermesCognitiveSession：只保存认知上下文，不保存渠道信息
+//   2. OpenClawDeliverySession：只保存执行通道与设备上下文，不保存认知上下文
+//   3. WorkflowSession：业务级封装，串联认知与投递，不直接持有两者的上下文
+//
+// 迁移阶段：M4（双写适配 + 存量回填 + 一致性校验）
+// 参照文档：docs/m0-session-migration-plan.md + docs/m4-current-usage-audit.md
+// ============================================================
+
+// ============================================================
+// HermesCognitiveSession — Hermes 认知会话
+// 对应 AGENTS.md 三域原则中的 Hermes Control Kernel
+//
+// 字段来源：
+//   - OrchestrationSession 的认知类字段（完整映射见 m4-current-usage-audit.md §2.1）
+//   - M0 方案新增字段：memoryRefs, policySnapshotVersion, runtimeLeaseId
+//   - sessionId → cognitiveSessionId（重命名以区分域）
+//
+// 不包含：
+//   - workflowRunId（由 WorkflowSession 唯一持有，本表通过 WorkflowSession 间接关联）
+//   - 渠道/设备信息（属于 OpenClawDeliverySession）
+// ============================================================
+model HermesCognitiveSession {
+  id                 String    @id @default(cuid())
+  cognitiveSessionId String    @unique // 业务主键（对应旧 OrchestrationSession.sessionId）
+  workspaceId        String
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // ── 编排核心字段（来自 OrchestrationSession） ──
+  orchestratorAgentId String? // 主导 Agent（可空：非编排型认知会话可能无编排者）
+  subAgentIds         String  @default("[]") // JSON 数组：参与协同的 Sub-Agent ID 列表
+  mode                String? // sequential | parallel | conditional | human-in-loop
+  goal                String? // 会话目标
+  inputContext        Json    @default(dbgenerated("'{}'")) // 输入上下文快照
+  mergedOutput        Json? // 合并输出结果
+
+  // ── 状态机 ──
+  status    String    @default("initializing") // initializing | active | paused | completed | failed | cancelled
+  startedAt DateTime  @default(now())
+  endedAt   DateTime? // 结束时间（completed/failed/cancelled 时写入）
+
+  // ── 认知特性字段 ──
+  memoryRefs              Json? // 引用的 Memory ID 列表（JSON 数组）
+  policySnapshotVersion   String? // 策略快照版本（治理留痕）
+  contextSnapshot         Json? // 认知上下文快照（策略、记忆引用、意图）
+  failureReason           String? // 失败原因
+  humanInterventionReason String? // 人工介入原因
+
+  // ── 关联 ──
+  agentId        String? // 主导 Agent ID（可空，兼容非 Agent 绑定场景）
+  userId         String? // 发起用户 ID
+  runtimeLeaseId String? // 关联 RuntimeLease（可空：回填时为 null，后续由 invoke 流程写入）
+  createdBy      String  @default("system") // 创建者
+
+  // ── Prisma 反向关系 ──
+  workflowSession WorkflowSession[] // 一个认知会话可关联多个 WorkflowSession
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, agentId])
+  @@index([runtimeLeaseId])
+}
+
+// ============================================================
+// OpenClawDeliverySession — OpenClaw 投递会话
+// 对应 AGENTS.md 三域原则中的 OpenClaw Execution Runtime
+//
+// 字段来源：
+//   - LiveBrowserSession 的投递类字段（完整映射见 m4-current-usage-audit.md §2.2）
+//   - M0 方案新增字段：runtimeId, channelType, connectorIds, channelId, deviceId
+//   - sessionId → deliverySessionId（重命名以区分域）
+//   - 浏览器特有字段归入 channelMetadata JSON 列
+//
+// 不包含：
+//   - workflowRunId / taskId（属于 WorkflowSession，本阶段从 LiveBrowserSession 回填后移除）
+//   - 认知目标/策略/记忆（属于 HermesCognitiveSession）
+// ============================================================
+model OpenClawDeliverySession {
+  id                String    @id @default(cuid())
+  deliverySessionId String    @unique // 业务主键（对应旧 LiveBrowserSession.sessionId）
+  workspaceId       String
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // ── 通道与设备上下文 ──
+  channelType String  @default("browser") // browser | whatsapp | email | api | ...（扩展枚举）
+  channelId   String? // 渠道标识（如 WhatsApp Business Account ID、email address）
+  deviceId    String? // 设备标识（本地/移动端节点）
+
+  // ── 连接器 ──
+  connectorIds String @default("[]") // JSON 数组：已授权连接器 ID 列表
+
+  // ── Runtime 关联 ──
+  runtimeId String? // 持有该会话的 RuntimeInstance ID
+  leaseId   String? // 关联 RuntimeLease
+
+  // ── 在线/心跳 ──
+  presenceStatus  String    @default("online") // online | offline | away
+  lastHeartbeatAt DateTime? // 最后心跳时间
+  lastDeliveredAt DateTime? // 最后投递时间（语义：最后一次向该通道发送消息的时间）
+
+  // ── 状态机 ──
+  status   String    @default("opening") // opening | active | closing | closed
+  openedAt DateTime  @default(now())
+  closedAt DateTime? // 关闭时间
+
+  // ── 关联用户 ──
+  userId String? // 发起用户 ID
+
+  // ── 渠道特有元数据（JSON，解决 LiveBrowserSession 浏览器特有字段的通用化问题） ──
+  // 写入前必须通过 @hermesclaw/event-contracts 的 ChannelMetadataSchema 校验
+  // 禁止存放凭据（token/secret/credential）与用户可识别敏感信息明文
+  channelMetadata              Json? // 渠道特有元数据（discriminated union by channelType）
+  channelMetadataSchemaVersion String? // 写入时使用的 schema 版本（标记，用于未来结构变更兼容）
+
+  // ── 关联 WorkflowSession ──
+  workflowSessionId String? // 反向引用 WorkflowSession（可空：独立投递会话可能无 workflow）
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, channelType])
+  @@index([workspaceId, channelType, status])
+  @@index([runtimeId])
+  @@index([leaseId])
+  @@index([workflowSessionId])
+}
+
+// ============================================================
+// WorkflowSession — 业务级工作流会话
+// 串联 HermesCognitiveSession 与 OpenClawDeliverySession
+//
+// 设计原则：
+//   - 不直接持有认知上下文或渠道细节，仅持有 ID 引用
+//   - workflowRunId 为唯一索引（与 WorkflowRun 1:1，但职责不同）
+//   - 一对多关系：一个 WorkflowSession 可关联多个 OpenClawDeliverySession
+//
+// 与现有实体的区别：
+//   - WorkflowRun：记录执行轨迹（steps/nodes/events）
+//   - WorkflowSession：记录会话边界（哪个认知会话、哪些投递通道、起止时间）
+// ============================================================
+model WorkflowSession {
+  id                String    @id @default(cuid())
+  workflowSessionId String    @unique // 业务主键
+  workspaceId       String
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // ── 核心关联 ──
+  workflowRunId      String                  @unique // WorkflowRun.runId（1:1 关系）
+  cognitiveSessionId String? // 关联 HermesCognitiveSession.cognitiveSessionId
+  cognitiveSession   HermesCognitiveSession? @relation(fields: [cognitiveSessionId], references: [cognitiveSessionId])
+
+  // ── 关联投递会话（一对多，JSON 数组） ──
+  deliverySessionIds String @default("[]") // JSON 数组：["delivery_sess_1", "delivery_sess_2"]
+
+  // ── 业务上下文 ──
+  taskId     String? // 触发该 Workflow 的任务 ID
+  industryId String? // 行业包 ID
+  agentId    String? // 主导 Agent ID（冗余简化查询）
+
+  // ── 状态机 ──
+  status      String    @default("pending") // pending | running | waiting | completed | failed | cancelled
+  startedAt   DateTime? // 开始时间
+  completedAt DateTime? // 完成时间
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, cognitiveSessionId])
+  @@index([workspaceId, agentId])
+  @@index([taskId])
+  @@index([industryId])
+}
+
+// ============================================================
+// RuntimeLease 补字段（M4 阶段追加）
+//
+// 新增 sessionId 可空字段，用于 HermesCognitiveSession ↔ RuntimeLease 关联。
+// M0 方案设想了这个链路，但 M2/M3 的 RuntimeLease 尚未包含。
+// 注意：这不是独立的 migration，将在 add_session_triad migration 中一并执行。
+// ============================================================
+// ALTER TABLE "RuntimeLease" ADD COLUMN "sessionId" TEXT;
+// CREATE INDEX "RuntimeLease_sessionId_idx" ON "RuntimeLease"("sessionId");

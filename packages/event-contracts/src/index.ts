@@ -393,5 +393,25 @@ export type {
 // 注：AuditAction 同时是 const value 与 type alias，在 ESM 下命名空间分开、不冲突
 export { AuditAction, AUDIT_REQUIRED_ACTIONS } from "./audit-action"
 
+// M4 Channel Metadata discriminated union（投递会话渠道特有元数据）
+export {
+  CHANNEL_METADATA_SCHEMA_VERSION,
+  ChannelMetadataSchemaVersionSchema,
+  ChannelMetadataSchema,
+  BrowserChannelMetadataSchema,
+  TelegramChannelMetadataSchema,
+  SlackChannelMetadataSchema,
+  FeishuChannelMetadataSchema,
+  WecomChannelMetadataSchema,
+  DeviceChannelMetadataSchema,
+  EmailChannelMetadataSchema,
+  WhatsAppChannelMetadataSchema,
+  GenericChannelMetadataSchema,
+  getMetadataSchemaForChannel,
+  validateChannelMetadata,
+  validateChannelMetadataWithVersion,
+} from "./channel-metadata"
+export type { ChannelMetadata } from "./channel-metadata"
+
 
 

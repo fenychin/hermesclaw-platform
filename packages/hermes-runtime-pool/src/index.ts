@@ -30,3 +30,8 @@ export { HeartbeatMonitor } from "./heartbeat-monitor"
 export type { HeartbeatRecord, HeartbeatMonitorOptions } from "./heartbeat-monitor"
 export { RuntimePoolManager } from "./runtime-pool-manager"
 export type { RuntimePoolManagerOptions } from "./runtime-pool-manager"
+
+// M5 新增：真实 ProcessProvisioner
+export { ProcessProvisioner } from "./process-provisioner"
+export type { ProcessProvisionerOptions, SecretsProvider } from "./process-provisioner"
+

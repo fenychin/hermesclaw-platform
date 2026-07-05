@@ -45,6 +45,8 @@ export async function GET(request: Request) {
         bindingHealthStats.checked++
 
         // 如果 runtime 不可用或未绑定，标记 capability 为 degraded
+        // 注意：capabilityEffectiveStatus === "partial" 是有意设计的已知能力缺口
+        // （如 hermes.memory / hermes.skill 在 M5 阶段仅占位），不应降级告警
         if (
           resolution.capabilityEffectiveStatus === 'unavailable' ||
           resolution.capabilityEffectiveStatus === 'unbound'

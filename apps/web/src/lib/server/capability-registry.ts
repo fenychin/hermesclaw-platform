@@ -592,11 +592,25 @@ export interface CapabilityBindingResolution {
    */
   runtimeHealthStatus: "healthy" | "degraded" | "unavailable" | "unknown" | null
   /**
-   * 该 capability 对此 workspace 是否可用。
-   * - true：已绑定且 runtime 健康（healthy 或 degraded 仍可服务）
-   * - false：未绑定 或 runtime 不可用
+   * 该 capability 对此 workspace 的可用性。
+   *
+   * - "available"：已绑定 + runtime 健康 + 能力就绪，可正常调用
+   * - "partial"：已绑定 + runtime 健康 + 但具体能力方法（如 memory/skill）
+   *   在当前版本中未实现（底层 SDK/agent 版本不支持该工具集），
+   *   调用方预期收到 NOT_SUPPORTED 状态
+   * - "unavailable"：已绑定但 runtime 不可用（崩溃/超时）
+   * - "unbound"：未绑定
+   *
+   * M5 新增 "partial" 状态，用于 hermes.memory / hermes.skill 能力键。
    */
-  capabilityEffectiveStatus: "available" | "unavailable" | "unbound"
+  capabilityEffectiveStatus: "available" | "partial" | "unavailable" | "unbound"
+  /**
+   * 当 capabilityEffectiveStatus 为 "partial" 或 "unavailable" 时，
+   * 提供人类可读的原因说明。
+   *
+   * M5 阶段：hermes.memory / hermes.skill 固定携带说明原因。
+   */
+  reason?: string
   /** 活跃租约数量（仅已绑定时有效）。 */
   activeLeaseCount: number | null
   /** 最近一次心跳时间。 */
@@ -677,6 +691,34 @@ export async function bindRuntimeToCapability(
 }
 
 /**
+ * 判断指定 capabilityKey 是否为已知的能力缺口（M5 阶段）。
+ *
+ * hermes mcp serve 当前版本未暴露 memory 读写和通用 skill 执行 MCP 工具，
+ * 即使 runtime 健康 + 绑定存在，这些能力在此阶段也只能返回 partial 状态。
+ *
+ * 当 Hermes 侧未来版本补齐这些 MCP 工具后，只需从此集合中移除对应 capabilityKey
+ * 即可自动恢复为正常健康检查逻辑。
+ */
+function isPartialCapability(capabilityKey: string): boolean {
+  const PARTIAL_CAPABILITIES = new Set([
+    "hermes.memory",
+    "hermes.skill",
+  ])
+  return PARTIAL_CAPABILITIES.has(capabilityKey)
+}
+
+/** 返回指定 partial capability 的原因说明。 */
+function getPartialCapabilityReason(capabilityKey: string): string {
+  if (capabilityKey === "hermes.memory") {
+    return `当前 hermes mcp serve 版本未暴露 memory 读写 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
+  }
+  if (capabilityKey === "hermes.skill") {
+    return `当前 hermes mcp serve 版本未暴露通用 skill 执行 MCP 工具，此能力计划在 M5b 里程碑中通过反向 MCP client 集成补齐`
+  }
+  return `capability ${capabilityKey} 当前不可用，原因待确认`
+}
+
+/**
  * 解析 capability 的当前绑定状态。
  *
  * 综合两个数据源：
@@ -721,6 +763,7 @@ export async function resolveCapabilityBinding(
       providerVersion: null,
       runtimeHealthStatus: null,
       capabilityEffectiveStatus: "unbound",
+      reason: `capability ${capabilityKey} 尚未绑定到任何 runtime 实例`,
       activeLeaseCount: null,
       lastHeartbeatAt: null,
     }
@@ -736,9 +779,27 @@ export async function resolveCapabilityBinding(
     snapshot = await poolManager.getBindingSnapshot(workspaceId, capabilityKey)
   }
 
-  // 5. 综合判断
+  // 5. M5：检查是否为已知能力缺口的 capability（memory / skill 在当前 hermes mcp serve 中未实现）
+  if (isPartialCapability(capabilityKey)) {
+    const reason = getPartialCapabilityReason(capabilityKey)
+    return {
+      capabilityKey,
+      workspaceId,
+      boundRuntimeId,
+      boundAt: binding.createdAt,
+      providerVersion: binding.providerVersion,
+      runtimeHealthStatus: snapshot?.runtimeHealthStatus ?? "unknown",
+      capabilityEffectiveStatus: "partial",
+      reason,
+      activeLeaseCount: snapshot?.activeLeaseCount ?? null,
+      lastHeartbeatAt: snapshot?.lastHeartbeatAt ?? null,
+    }
+  }
+
+  // 6. 综合判断
   let runtimeHealthStatus: "healthy" | "degraded" | "unavailable" | "unknown" = "unknown"
-  let capabilityEffectiveStatus: "available" | "unavailable" | "unbound" = "unavailable"
+  let capabilityEffectiveStatus: "available" | "partial" | "unavailable" | "unbound" = "unavailable"
+  let reason: string | undefined
 
   if (snapshot) {
     // runtime 在 RuntimePoolManager 中有记录
@@ -747,6 +808,7 @@ export async function resolveCapabilityBinding(
       capabilityEffectiveStatus = "available"
     } else if (runtimeHealthStatus === "unavailable") {
       capabilityEffectiveStatus = "unavailable"
+      reason = `runtime ${boundRuntimeId} 不可用 (status: ${runtimeHealthStatus})`
       // 写入审计日志：runtime 不可用但绑定记录尚存
       await activeWriteAuditLog({
         actor: "system",
@@ -760,12 +822,14 @@ export async function resolveCapabilityBinding(
     } else {
       // unknown 状态：runtime 存在但无心跳数据
       capabilityEffectiveStatus = "unavailable"
+      reason = `runtime ${boundRuntimeId} 存在但无心跳数据`
     }
   } else {
     // RuntimePoolManager 中没有此 runtime 的任何记录
     // 绑定存在但 runtime 不存在（可能已被回收但绑定未清理）
     runtimeHealthStatus = "unavailable"
     capabilityEffectiveStatus = "unavailable"
+    reason = `runtime ${boundRuntimeId ?? "unknown"} 在 RuntimePoolManager 中无记录，可能已被回收`
 
     await activeWriteAuditLog({
       actor: "system",
@@ -786,6 +850,7 @@ export async function resolveCapabilityBinding(
     providerVersion: binding.providerVersion,
     runtimeHealthStatus,
     capabilityEffectiveStatus,
+    reason,
     activeLeaseCount: snapshot?.activeLeaseCount ?? null,
     lastHeartbeatAt: snapshot?.lastHeartbeatAt ?? null,
   }

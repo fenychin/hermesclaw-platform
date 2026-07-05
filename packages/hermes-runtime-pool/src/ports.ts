@@ -41,6 +41,17 @@ export interface ResourceProfile {
   timeoutSec: number
   /** 该实例最大并发会话数。 */
   maxSessions: number
+  /**
+   * M5 扩展：关联的工作区 ID（可选，用于真实进程/容器隔离）。
+   * 仅 ProcessProvisioner 使用，MockProvisioner 忽略此字段。
+   * 非 M1-M4 固化字段，M5 阶段新增，不影响已有契约兼容性。
+   */
+  workspaceId?: string
+  /**
+   * M5 扩展：关联的能力键（可选，用于日志与监控）。
+   * 仅 ProcessProvisioner 使用，MockProvisioner 忽略此字段。
+   */
+  capabilityKey?: string
 }
 
 // ============================================================

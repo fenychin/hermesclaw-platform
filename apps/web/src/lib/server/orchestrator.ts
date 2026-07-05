@@ -212,6 +212,48 @@ export async function createOrchestrationSession(
     }
   })
 
+  // 4a. [M4 双写] 同步写入 HermesCognitiveSession（新表优先，失败抛错；旧表旁路）
+  try {
+    const { writeCognitiveSessionDual } = await import("@/lib/server/session-migration-adapter")
+    await writeCognitiveSessionDual({
+      cognitiveSessionId: sessionId,
+      workspaceId: input.workspaceId,
+      orchestratorAgentId: input.orchestratorAgentId,
+      subAgentIds: input.subAgentIds,
+      mode: input.mode,
+      goal: input.goal,
+      inputContext: input.inputContext,
+      status: 'initializing',
+      createdBy: input.createdBy,
+    })
+  } catch (err) {
+    logger.error("[M4] HermesCognitiveSession 双写失败，新表优先已抛异常阻塞", {
+      sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    throw err // 新表是真相源，写入失败必须阻塞
+  }
+
+  // 4b. [M4 双写] 同步写入 WorkflowSession（新表优先）
+  if (input.workflowRunId) {
+    try {
+      const { writeWorkflowSessionDual } = await import("@/lib/server/session-migration-adapter")
+      await writeWorkflowSessionDual({
+        workflowSessionId: `wfsess_${input.workflowRunId}`,
+        workspaceId: input.workspaceId,
+        workflowRunId: input.workflowRunId,
+        cognitiveSessionId: sessionId,
+        status: 'pending',
+      })
+    } catch (err) {
+      logger.error("[M4] WorkflowSession 双写失败，新表优先已抛异常阻塞", {
+        workflowRunId: input.workflowRunId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      throw err
+    }
+  }
+
   // 5. 若 workflowRunId 传入，更新 WorkflowRun.sessionId = session.sessionId
   if (input.workflowRunId) {
     try {
