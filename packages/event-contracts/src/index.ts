@@ -372,6 +372,8 @@ export {
   RuntimeInvokeStatusSchema,
   RuntimeHealthStatusSchema,
   RuntimeIncidentSeveritySchema,
+  RuntimeIncidentTypeSchema,
+  RuntimeIncidentStatusSchema,
   RUNTIME_POOL_CONTRACT_VERSION,
 } from "./runtime-pool"
 export type {
@@ -387,6 +389,8 @@ export type {
   RuntimeInvokeStatus,
   RuntimeHealthStatus,
   RuntimeIncidentSeverity,
+  RuntimeIncidentType,
+  RuntimeIncidentStatus,
 } from "./runtime-pool"
 
 // AuditAction 枚举（CLAUDE.md §8.1 必须留痕的审计动作集合）

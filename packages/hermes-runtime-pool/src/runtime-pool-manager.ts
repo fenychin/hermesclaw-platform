@@ -1216,6 +1216,9 @@ export class RuntimePoolManager {
       const incident: RuntimeIncident = {
         incidentId: `incident-terminate-failed-${runtimeId}-${Date.now()}`,
         runtimeId,
+        workspaceId: "unknown", // runtime 可被多个 workspace 共享，补偿阶段无法精准定位
+        type: "fallback_failed",
+        status: "escalated",
         severity: "high",
         reason: `手动终止实例失败，已触发补偿: ${error}`,
         openedAt: new Date().toISOString(),
@@ -1473,6 +1476,9 @@ export class RuntimePoolManager {
         const incident: RuntimeIncident = {
           incidentId: `incident-orphan-${lease.runtimeId}-${Date.now()}`,
           runtimeId: lease.runtimeId,
+          workspaceId: lease.workspaceId,
+          type: "heartbeat_timeout",
+          status: "escalated",
           severity: "medium",
           reason: `孤儿租约检测: runtime ${lease.runtimeId} 在进程重启后不可达，` +
             `关联租约 ${lease.leaseId} 已标记为 expired (workspace: ${lease.workspaceId})`,
@@ -1550,6 +1556,9 @@ export class RuntimePoolManager {
     const incident: RuntimeIncident = {
       incidentId: `incident-${runtimeId}-${Date.now()}`,
       runtimeId,
+      workspaceId: "unknown", // 简化：心跳超时场景无法精准定位 workspaceId（可能跨 workspace）
+      type: "heartbeat_timeout",
+      status: "open",
       severity: "high",
       reason,
       openedAt: new Date().toISOString(),

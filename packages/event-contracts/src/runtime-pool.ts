@@ -236,22 +236,70 @@ export type RuntimeIncidentSeverity = z.infer<
   typeof RuntimeIncidentSeveritySchema
 >
 
+/** 事件分类（M9 扩展）。 */
+export const RuntimeIncidentTypeSchema = z.enum([
+  "heartbeat_timeout",
+  "process_crash",
+  "health_check_failed",
+  "fallback_failed",
+  "resource_boundary",
+  "manual",
+])
+export type RuntimeIncidentType = z.infer<typeof RuntimeIncidentTypeSchema>
+
+/** Incident 状态（M9 扩展）。 */
+export const RuntimeIncidentStatusSchema = z.enum([
+  "open",
+  "auto_resolved",
+  "escalated",
+  "resolved",
+  "false_positive",
+])
+export type RuntimeIncidentStatus = z.infer<typeof RuntimeIncidentStatusSchema>
+
 /**
  * RuntimeIncident —— Runtime 实例异常事件。
+ *
+ * M9 扩展：在原始契约基础上新增 type/status/alarm/fallback/关联上下文等字段，
+ * 用于支持 incident 持久化、报警触发、fallback 切换记录与解决追踪。
  */
 export const RuntimeIncidentSchema = z.object({
   /** 事件唯一 ID。 */
   incidentId: IdSchema,
   /** 关联运行时实例 ID。 */
   runtimeId: IdSchema,
+  /** 关联 workspaceId。 */
+  workspaceId: IdSchema,
+  /** 事件分类。 */
+  type: RuntimeIncidentTypeSchema,
   /** 严重等级。 */
   severity: RuntimeIncidentSeveritySchema,
-  /** 事件原因。 */
+  /** 事件原因（业务语言）。 */
   reason: z.string().min(1),
+  /** 事件状态。 */
+  status: RuntimeIncidentStatusSchema.default("open"),
+  /** 报警通道：email | sms | webhook | none。 */
+  alarmChannel: z.string().optional(),
+  /** 报警发送时间。 */
+  alarmSentAt: TimestampSchema.optional(),
+  /** Fallback 切换策略：same_provider_retry | switch_provider | escalate。 */
+  fallbackStrategy: z.string().optional(),
+  /** 切换到的 provider ID。 */
+  fallbackProviderId: IdSchema.optional(),
+  /** 切换结果快照。 */
+  switchResult: z.record(z.string(), z.unknown()).optional(),
+  /** 关联租约 ID。 */
+  relatedLeaseId: IdSchema.optional(),
+  /** 关联审批检查点 ID（resource_boundary 场景）。 */
+  relatedCheckpointId: IdSchema.optional(),
+  /** 解决人（system | user | runtime）。 */
+  resolvedBy: z.string().optional(),
+  /** 解决方案描述。 */
+  resolution: z.string().optional(),
+  /** 解决时间。 */
+  resolvedAt: TimestampSchema.optional(),
   /** 开启时刻（ISO-8601）。 */
   openedAt: TimestampSchema,
-  /** 关闭时刻（可选）。 */
-  resolvedAt: TimestampSchema.optional(),
   /** 契约版本。 */
   version: VersionSchema,
 }).refine(
