@@ -17,17 +17,6 @@ CREATE TABLE "WorkspaceSettings" (
 );
 
 -- CreateTable
-CREATE TABLE "WorkspaceMember" (
-    "workspaceId" TEXT NOT NULL,
-    "userId" TEXT NOT NULL,
-    "role" TEXT NOT NULL DEFAULT 'MEMBER',
-
-    PRIMARY KEY ("workspaceId", "userId"),
-    CONSTRAINT "WorkspaceMember_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT "WorkspaceMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
-);
-
--- CreateTable
 CREATE TABLE "User" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "name" TEXT,
@@ -37,6 +26,17 @@ CREATE TABLE "User" (
     "image" TEXT,
     "role" TEXT NOT NULL DEFAULT 'member',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- CreateTable
+CREATE TABLE "WorkspaceMember" (
+    "workspaceId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "role" TEXT NOT NULL DEFAULT 'MEMBER',
+
+    PRIMARY KEY ("workspaceId", "userId"),
+    CONSTRAINT "WorkspaceMember_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "WorkspaceMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -208,11 +208,11 @@ CREATE TABLE "HarnessProposal" (
     "triggeredBy" TEXT NOT NULL,
     "triggerReason" TEXT NOT NULL,
     "problemStatement" TEXT NOT NULL,
-    "evidence" JSONB NOT NULL DEFAULT [],
+    "evidence" JSONB NOT NULL DEFAULT '[]'::jsonb,
     "proposedChange" JSONB NOT NULL,
     "requiresHumanApproval" BOOLEAN NOT NULL DEFAULT true,
     "estimatedImpact" TEXT NOT NULL,
-    "affectedAgents" JSONB NOT NULL DEFAULT [],
+    "affectedAgents" JSONB NOT NULL DEFAULT '[]'::jsonb,
     "rollbackPlan" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "reviewedBy" TEXT,
