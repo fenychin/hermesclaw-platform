@@ -95,6 +95,8 @@ export const AuditAction = {
   CAPABILITY_HEALTH_DEGRADED: "capability.health.degraded",
   CAPABILITY_WARNING: "capability.warning",
   CAPABILITY_YANKED: "capability.yanked",
+  CAPABILITY_BOUND: "capability.bound",
+  CAPABILITY_BINDING_NOT_FOUND: "capability.binding.not_found",
 
   // ─── 智能体 ────────────────────────────────────────
   AGENT_CREATE: "agent.create",

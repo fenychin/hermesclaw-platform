@@ -9,6 +9,7 @@ import type {
   CapabilityStatus,
   HealthStatus
 } from "@hermesclaw/event-contracts"
+import type { RuntimePoolManager, RuntimeBindingSnapshot } from "@hermesclaw/hermes-runtime-pool"
 
 // 健康度计算阈值（顶层常量，不得内联）
 export const HEALTH_SUCCESS_RATE_HEALTHY = 0.95     // 成功率 >= 95% → healthy
@@ -545,9 +546,280 @@ export async function yankCapability(
   }
 }
 
+// ============================================================
+// M3 新增：Capability ↔ Runtime 绑定
+// ============================================================
+
 /**
- * 列出 workspace 下的能力（分页 + 过滤）
+ * 路由策略 —— 描述一个 capability 应绑定到哪个 runtime 实例。
+ *
+ * 当前 MVP 阶段 routingPolicy 格式：
+ *   { "runtimeId": "mock-rt-1" }
+ *
+ * M5+ 阶段扩展为包含亲和性规则、负载均衡权重等字段。
  */
+export interface RoutingPolicy {
+  /** 目标 runtime 实例 ID。 */
+  runtimeId: string
+}
+
+/**
+ * Capability 绑定解析结果。
+ *
+ * 三种语义状态（必须严格区分，不能重叠）：
+ * - **已绑定 + runtime 健康**：boundRuntimeId 非空 + runtimeHealthStatus = healthy/degraded
+ * - **已绑定 + runtime 不可用**：boundRuntimeId 非空 + runtimeHealthStatus = unavailable
+ *   （例如 runtime 已被 M2 回收但绑定记录未清理）
+ * - **未绑定**：boundRuntimeId = null + runtimeHealthStatus = null
+ *   （该 capability 尚未通过 bindRuntimeToCapability 建立绑定）
+ */
+export interface CapabilityBindingResolution {
+  /** 能力键。 */
+  capabilityKey: string
+  /** 工作区 ID。 */
+  workspaceId: string
+  /** 绑定的 runtime 实例 ID（null 表示"未绑定"）。 */
+  boundRuntimeId: string | null
+  /** 绑定记录的创建时间（null 表示"未绑定"）。 */
+  boundAt: Date | null
+  /** 当前绑定的 provider 版本。 */
+  providerVersion: string | null
+  /**
+   * Runtime 实例的健康状态。
+   * - null：未绑定（没有 RuntimeBinding 记录）
+   * - "unknown"：已绑定但 RuntimePoolManager 从未收到此 runtime 的心跳
+   * - "healthy" / "degraded" / "unavailable"：来自 RuntimePoolManager 查询
+   */
+  runtimeHealthStatus: "healthy" | "degraded" | "unavailable" | "unknown" | null
+  /**
+   * 该 capability 对此 workspace 是否可用。
+   * - true：已绑定且 runtime 健康（healthy 或 degraded 仍可服务）
+   * - false：未绑定 或 runtime 不可用
+   */
+  capabilityEffectiveStatus: "available" | "unavailable" | "unbound"
+  /** 活跃租约数量（仅已绑定时有效）。 */
+  activeLeaseCount: number | null
+  /** 最近一次心跳时间。 */
+  lastHeartbeatAt: Date | null
+}
+
+/**
+ * 将一个 capability 绑定到指定的 runtime 实例。
+ *
+ * 本函数将绑定关系持久化到数据库 RuntimeBinding 表（M0 已定义），
+ * 但绑定的 runtime 实时健康状态由 RuntimePoolManager 运行时查询获得。
+ * 两者分属不同存储层：
+ * - RuntimeBinding 记录（数据库）：绑定关系的持久化真相源
+ * - runtime 健康状态（内存态 RuntimePoolManager）：绑定的实时有效性
+ *
+ * @param capabilityKey - 能力键
+ * @param workspaceId - 工作区 ID
+ * @param routingPolicy - 路由策略（至少包含 runtimeId 字段）
+ * @param deps - 可选依赖注入（含 runtimePoolManager）
+ * @returns 新创建的 RuntimeBinding 记录
+ */
+export async function bindRuntimeToCapability(
+  capabilityKey: string,
+  workspaceId: string,
+  routingPolicy: RoutingPolicy,
+  deps?: RegistryDeps & { runtimePoolManager?: RuntimePoolManager }
+): Promise<{ bindingId: string; capabilityKey: string; workspaceId: string; runtimeId: string; createdAt: Date }> {
+  const activePrisma = deps?.prisma || prisma
+  const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
+
+  // 1. 校验 capability 存在且处于 active 状态
+  const capability = await activePrisma.capabilityVersion.findFirst({
+    where: {
+      capabilityId: capabilityKey,
+      workspaceId,
+      status: { in: ["active", "deprecated"] } // deprecated 仍允许绑定（降级警告）
+    }
+  })
+  if (!capability) {
+    throw new CapabilityNotFoundError(capabilityKey)
+  }
+
+  // 2. 删除同 capability 的旧绑定（一个 capability 同时只能绑定一个 runtime）
+  await activePrisma.runtimeBinding.deleteMany({
+    where: { capabilityKey, workspaceId }
+  })
+
+  // 3. 写入新绑定记录
+  const bindingId = `bind-${capabilityKey}-${Date.now()}`
+  const created = await activePrisma.runtimeBinding.create({
+    data: {
+      bindingId,
+      capabilityKey,
+      providerVersion: capability.version,
+      workspaceId,
+      routingPolicy: routingPolicy as unknown as Prisma.InputJsonValue,
+    }
+  })
+
+  // 4. 写入审计日志
+  await activeWriteAuditLog({
+    actor: "system",
+    action: "capability.bound",
+    targetType: "runtime-binding",
+    targetId: bindingId,
+    detail: `绑定了 capability ${capabilityKey} → runtime ${routingPolicy.runtimeId} (workspace: ${workspaceId})`,
+    riskLevel: "low",
+    workspaceId,
+  })
+
+  return {
+    bindingId: created.bindingId,
+    capabilityKey: created.capabilityKey,
+    workspaceId: created.workspaceId,
+    runtimeId: routingPolicy.runtimeId,
+    createdAt: created.createdAt,
+  }
+}
+
+/**
+ * 解析 capability 的当前绑定状态。
+ *
+ * 综合两个数据源：
+ * 1. **Prisma RuntimeBinding 表（数据库持久化）**：绑定关系是否存在
+ * 2. **RuntimePoolManager.getBindingSnapshot（内存态运行时查询）**：runtime 实时健康
+ *
+ * ## 跨存储层一致性说明
+ *
+ * 当前 M2 的 RuntimePoolManager 是内存态实现（进程重启后数据丢失），而
+ * RuntimeBinding 是 Prisma 持久化记录。这意味着：
+ * - 进程重启后，RuntimeBinding 记录仍在，但 RuntimePoolManager 中的租约/心跳
+ *   数据全部丢失 → resolveCapabilityBinding 会返回 runtimeHealthStatus: "unknown"
+ * - 这是 M2→M3 过渡期的已知限制，不是 bug。M6 阶段 RuntimePoolManager 切换
+ *   Prisma 持久化后，两个数据源的一致性将由数据库事务保证。
+ *
+ * @param capabilityKey - 能力键
+ * @param workspaceId - 工作区 ID
+ * @param deps - 可选依赖注入（含 runtimePoolManager）
+ * @returns 绑定解析结果
+ */
+export async function resolveCapabilityBinding(
+  capabilityKey: string,
+  workspaceId: string,
+  deps?: RegistryDeps & { runtimePoolManager?: RuntimePoolManager }
+): Promise<CapabilityBindingResolution> {
+  const activePrisma = deps?.prisma || prisma
+  const activeWriteAuditLog = deps?.writeAuditLog || writeAuditLog
+  const poolManager = deps?.runtimePoolManager
+
+  // 1. 查询数据库中的绑定记录
+  const binding = await activePrisma.runtimeBinding.findFirst({
+    where: { capabilityKey, workspaceId }
+  })
+
+  // 2. 未绑定：返回明确的"unbound"语义
+  if (!binding) {
+    return {
+      capabilityKey,
+      workspaceId,
+      boundRuntimeId: null,
+      boundAt: null,
+      providerVersion: null,
+      runtimeHealthStatus: null,
+      capabilityEffectiveStatus: "unbound",
+      activeLeaseCount: null,
+      lastHeartbeatAt: null,
+    }
+  }
+
+  // 3. 从 routingPolicy 中提取 runtimeId
+  const policy = binding.routingPolicy as Record<string, unknown> | null
+  const boundRuntimeId = (policy?.runtimeId as string) ?? null
+
+  // 4. 查询 RuntimePoolManager 获取实时健康状态
+  let snapshot: RuntimeBindingSnapshot | null = null
+  if (poolManager && boundRuntimeId) {
+    snapshot = await poolManager.getBindingSnapshot(workspaceId, capabilityKey)
+  }
+
+  // 5. 综合判断
+  let runtimeHealthStatus: "healthy" | "degraded" | "unavailable" | "unknown" = "unknown"
+  let capabilityEffectiveStatus: "available" | "unavailable" | "unbound" = "unavailable"
+
+  if (snapshot) {
+    // runtime 在 RuntimePoolManager 中有记录
+    runtimeHealthStatus = snapshot.runtimeHealthStatus
+    if (runtimeHealthStatus === "healthy" || runtimeHealthStatus === "degraded") {
+      capabilityEffectiveStatus = "available"
+    } else if (runtimeHealthStatus === "unavailable") {
+      capabilityEffectiveStatus = "unavailable"
+      // 写入审计日志：runtime 不可用但绑定记录尚存
+      await activeWriteAuditLog({
+        actor: "system",
+        action: "capability.binding.not_found",
+        targetType: "runtime-binding",
+        targetId: binding.bindingId,
+        detail: `capability ${capabilityKey} 的绑定 runtime ${boundRuntimeId} 不可用 (status: ${runtimeHealthStatus})`,
+        riskLevel: "medium",
+        workspaceId,
+      })
+    } else {
+      // unknown 状态：runtime 存在但无心跳数据
+      capabilityEffectiveStatus = "unavailable"
+    }
+  } else {
+    // RuntimePoolManager 中没有此 runtime 的任何记录
+    // 绑定存在但 runtime 不存在（可能已被回收但绑定未清理）
+    runtimeHealthStatus = "unavailable"
+    capabilityEffectiveStatus = "unavailable"
+
+    await activeWriteAuditLog({
+      actor: "system",
+      action: "capability.binding.not_found",
+      targetType: "runtime-binding",
+      targetId: binding.bindingId,
+      detail: `capability ${capabilityKey} 的绑定记录存在但 RuntimePoolManager 查询不到 runtime ${boundRuntimeId ?? "unknown"}，可能已被回收`,
+      riskLevel: "medium",
+      workspaceId,
+    })
+  }
+
+  return {
+    capabilityKey,
+    workspaceId,
+    boundRuntimeId,
+    boundAt: binding.createdAt,
+    providerVersion: binding.providerVersion,
+    runtimeHealthStatus,
+    capabilityEffectiveStatus,
+    activeLeaseCount: snapshot?.activeLeaseCount ?? null,
+    lastHeartbeatAt: snapshot?.lastHeartbeatAt ?? null,
+  }
+}
+
+/**
+ * 查找指定 workspace 中所有存在 RuntimeBinding 的 capability。
+ *
+ * @param workspaceId - 工作区 ID
+ * @param deps - 可选依赖注入
+ * @returns 绑定记录列表
+ */
+export async function listBoundCapabilities(
+  workspaceId: string,
+  deps?: RegistryDeps
+): Promise<Array<{ capabilityKey: string; bindingId: string; runtimeId: string | null }>> {
+  const activePrisma = deps?.prisma || prisma
+  const bindings = await activePrisma.runtimeBinding.findMany({
+    where: { workspaceId }
+  })
+
+  return bindings.map((b) => {
+    const policy = b.routingPolicy as Record<string, unknown> | null
+    return {
+      capabilityKey: b.capabilityKey,
+      bindingId: b.bindingId,
+      runtimeId: (policy?.runtimeId as string) ?? null,
+    }
+  })
+}
+
+// ============================================================
+// 原有函数继续
+// ============================================================
 export async function listCapabilities(
   workspaceId: string,
   options?: {
