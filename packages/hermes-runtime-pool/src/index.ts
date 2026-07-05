@@ -35,3 +35,21 @@ export type { RuntimePoolManagerOptions } from "./runtime-pool-manager"
 export { ProcessProvisioner } from "./process-provisioner"
 export type { ProcessProvisionerOptions, SecretsProvider } from "./process-provisioner"
 
+// M9 新增：Runtime Incident 监控与 Fallback 路由
+export {
+  RuntimeIncidentMonitor,
+  IncidentClassification,
+  AlarmChannel,
+  FallbackStrategy,
+  decideFallback,
+  decideAlarm,
+} from "./runtime-incident-monitor"
+export type {
+  IncidentRepositoryPort,
+  AlarmDispatcherPort,
+  FallbackDecisionInput,
+  FallbackDecision,
+  CreateIncidentInput,
+  UpdateIncidentInput,
+} from "./runtime-incident-monitor"
+

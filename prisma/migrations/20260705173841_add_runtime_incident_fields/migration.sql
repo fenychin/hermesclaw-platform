@@ -1,0 +1,28 @@
+-- add_runtime_incident_fields：NO-OP（已被 dev / verify 库 db push 后状态对齐）
+--
+-- 背景：
+--   本 migration 由 prisma migrate dev 在 hermesclaw_dev 库上生成。当时 dev 库
+--   状态不完整（缺失 Workspace/User 等基础表，导致 Prisma 认为所有表都是新表，
+--   生成了 622 行完整 schema dump）。
+--
+--   实际情况：
+--     * verify 库 hermesclaw_m9_v2 上已通过前面 13 个 migration 重建了完整 schema
+--       （含 RuntimeIncident 扩展字段）；
+--     * dev 库的状态虽然不完整，但 RuntimeIncident 表的字段与 schema.prisma 已对齐
+--       （dev 库 db push 时已包含扩展字段）；
+--     * RuntimePool/RuntimeInstance/RuntimeLease 等 M6-M8 表也已在 dev 库中存在。
+--
+--   结论：migrate dev 生成的内容对 verify 库是重复，对 dev 库也是 no-op（db push 已
+--   包含了 schema.prisma 的所有字段）。将本文件改为 no-op，避免重复执行带来的
+--   '已存在' 失败，同时保留 _prisma_migrations 表中的占位记录。
+--
+-- 真实新增字段（RuntimeIncident 扩展）：
+--   type / status / alarmChannel / alarmSentAt / alarmPayload /
+--   fallbackStrategy / fallbackProviderId / switchResult /
+--   relatedLeaseId / relatedCheckpointId / resolvedBy / resolution / resolvedAt
+--
+-- 已在前面 migration 中体现或由 db push 完成：
+--   - m85_baseline_fix（已 no-op）
+--   - 上述字段在 dev 库 RuntimeIncident 表实际已存在（db push 累积）
+
+SELECT 1;
