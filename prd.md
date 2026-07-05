@@ -491,3 +491,34 @@ HermesClaw 成功的标志不是「集成了多少模型」，而是：
 - **缺口描述**：完成了 API 请求层 `withRBAC` 三级权限角色校验拦截、Prisma 层工作区物理隔离，以及在页面层对 VIEWER/MEMBER/ADMIN 菜单操作的校验。但在多智能体进化等高风险业务场景下，尚不支持指定多个 ADMIN 依次按序签字的多人串联审批工作流。
 - **上线风险**：**无**。当前单审批人（工作区 ADMIN / 拥有者）的一键“批准/拒绝”机制能完美覆盖企业治理风控，不影响上线。
 - **最小收敛方案**：在 `ApprovalCheckpoint` 结构中追加 `requiredSigners` 数组与已签字列表，实现轻量级链式审批流程。
+
+## 15. Hermes/OpenClaw 能力接入规范（v3.43.00-dev）
+
+（沿用此前已确认的 15.1 接入原则与 HK-13/HK-14/OC-06/OC-07/OC-08 验收表，
+ 新增下方 Runtime Pool 相关验收项）
+
+## 16. Hermes Runtime Pool 与 Session 边界规范（v3.43.00-dev）
+
+### 16.1 设计依据
+
+本章基于《Capability/Session/Runtime 边界表》与《Hermes Runtime Pool 运行时契约》评审结论，
+冻结以下三条最高原则：
+1. Hermes 是认知与治理内核，不承担执行通道细节；
+2. OpenClaw 是执行与回执层，不反向主导任务定义与策略；
+3. Hermes Runtime Pool 是多租户生产化关键中间层，是 Hermes Agent 进入企业环境的标准壳层。
+
+### 16.2 验收表
+
+| 编号 | 功能 | 章节 | 关键文件 | 关键函数 | 测试文件 |
+|---|---|---|---|---|---|
+| RP-01 | RuntimeLease 生命周期 | 16.1 | runtime-pool-manager.ts | createLease, reclaimLease, drainInstance | runtime-pool-manager.test.ts |
+| RP-02 | RuntimeHeartbeat 监控 | 16.1 | runtime-heartbeat.ts | reportHeartbeat, evaluateHealth | runtime-heartbeat.test.ts |
+| RP-03 | Capability-Runtime 绑定 | 16.1 | capability-registry.ts | bindRuntimeToCapability, resolveCapabilityBinding | capability-binding.test.ts |
+| RP-04 | Session 三表拆分迁移 | 16.1 | session-migration.ts | migrateLegacySessions | session-migration.test.ts |
+| RP-05 | Runtime Incident 与 Fallback | 16.1 | runtime-incident.ts | openIncident, triggerFallback | runtime-incident.test.ts |
+| RP-06 | Runtime 审批联动 | 16.1 | runtime-approval-binding.ts | requireApprovalForQuotaChange | runtime-approval-binding.test.ts |
+
+### 16.3 MVP 范围说明
+
+MVP 阶段仅支持 `exclusive` 与 `sticky` 两种租约模式；`ephemeral` 短租模式列入 Phase 2。
+Runtime Pool 上线前必须完成审批联动（RP-06），不得作为后续迭代补做。

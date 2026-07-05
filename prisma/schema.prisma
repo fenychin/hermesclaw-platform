@@ -56,6 +56,12 @@ model Workspace {
   searchTasks          SearchTask[]
   searchReports        SearchReport[]
   browserProfiles      BrowserProfile[]
+  runtimePools         RuntimePool[]
+  runtimeInstances     RuntimeInstance[]
+  runtimeLeases        RuntimeLease[]
+  runtimeBindings      RuntimeBinding[]
+  runtimeHeartbeats    RuntimeHeartbeat[]
+  runtimeIncidents     RuntimeIncident[]
 }
 
 // ============================================================
@@ -1578,6 +1584,125 @@ model PasswordResetToken {
 
   @@index([userId])
   @@index([token])
+}
+
+// ============================================================
+// Hermes Runtime Pool —— 多租户生产化 Runtime 生命周期管理
+// 对应 event-contracts RuntimePool / RuntimeInstance / RuntimeLease /
+// RuntimeBinding / RuntimeHeartbeat / RuntimeIncident
+// ============================================================
+
+model RuntimePool {
+  id           String   @id @default(cuid())
+  poolId       String   @unique
+  providerType String
+  version      String
+  maxInstances Int
+  cpuLimit     Float
+  memoryLimit  Int
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+
+  instances RuntimeInstance[]
+
+  @@index([workspaceId])
+}
+
+model RuntimeInstance {
+  id              String    @id @default(cuid())
+  runtimeId       String    @unique
+  poolId          String
+  pool            RuntimePool @relation(fields: [poolId], references: [poolId], onDelete: Cascade)
+  workspaceId     String
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  status          String      @default("starting") // starting | healthy | degraded | draining | dead
+  containerId     String?
+  startedAt       DateTime    @default(now())
+  lastHeartbeatAt DateTime    @default(now())
+
+  leases     RuntimeLease[]
+  heartbeats RuntimeHeartbeat[]
+  incidents  RuntimeIncident[]
+
+  @@index([workspaceId])
+  @@index([poolId])
+  @@index([status])
+}
+
+model RuntimeLease {
+  id            String    @id @default(cuid())
+  leaseId       String    @unique
+  runtimeId     String
+  runtime       RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
+  workspaceId   String
+  workspace     Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  taskId        String
+  workflowRunId String
+  leaseMode     String
+  grantedAt     DateTime  @default(now())
+  expiresAt     DateTime
+  status        String    @default("granted") // granted | queued | rejected | expired
+  reason        String?
+  createdAt     DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([runtimeId])
+  @@index([status])
+  @@index([workspaceId, status])
+}
+
+model RuntimeBinding {
+  id              String   @id @default(cuid())
+  bindingId       String   @unique
+  capabilityKey   String
+  providerVersion String
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  routingPolicy   Json     @default(dbgenerated("'{}'"))
+  createdAt       DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([capabilityKey])
+  @@index([workspaceId, capabilityKey])
+}
+
+model RuntimeHeartbeat {
+  id           String   @id @default(cuid())
+  heartbeatId  String   @unique
+  runtimeId    String
+  runtime      RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
+  workspaceId  String
+  workspace    Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  cpuPct       Float
+  memoryMb     Int
+  fdCount      Int      @default(0)
+  queueDepth     Int      @default(0)
+  status       String
+  recordedAt   DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([runtimeId])
+  @@index([recordedAt])
+  @@index([status, recordedAt])
+}
+
+model RuntimeIncident {
+  id          String    @id @default(cuid())
+  incidentId  String    @unique
+  runtimeId   String
+  runtime     RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  severity    String
+  reason      String
+  openedAt    DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([workspaceId])
+  @@index([runtimeId])
+  @@index([severity])
+  @@index([openedAt])
 }
 
 // ============================================================
