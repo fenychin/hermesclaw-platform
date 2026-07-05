@@ -108,6 +108,7 @@ export interface LeaseFilter {
   runtimeId?: string
   capabilityKey?: string
   status?: string
+  leaseMode?: string  // M6 扩展：支持按 leaseMode 过滤（如 sticky/exclusive）
 }
 
 /**
@@ -122,8 +123,13 @@ export interface LeaseStorePort {
   /**
    * 保存一条租约记录（新建或更新）。
    * 幂等性：若 leaseId 已存在则覆盖更新。
+   *
+   * @param lease - 租约记录
+   * @param capabilityKey - M6 扩展：关联的能力键（可选），用于持久化 Store 的
+   *   capability-aware 查询（hasActiveExclusiveLease / findActiveStickyLease）。
+   *   内存态 Store 忽略此参数。
    */
-  saveLease(lease: RuntimeLease): Promise<void>
+  saveLease(lease: RuntimeLease, capabilityKey?: string): Promise<void>
 
   /** 按 leaseId 获取单条租约。 */
   getLease(leaseId: string): Promise<RuntimeLease | undefined>
@@ -213,4 +219,87 @@ export interface RuntimeBindingSnapshot {
   lastHeartbeatAt: Date | null
   /** 是否处于优雅排空中。 */
   isDraining: boolean
+}
+
+// ============================================================
+// RuntimeApprovalPort（M7 新增，审批前置拦截）
+// ============================================================
+
+/**
+ * Hermes 侧需要审批的高风险操作类型。
+ *
+ * 这些操作会触发事前阻塞审批流程：操作参数先创建审批检查点（status=pending），
+ * 审批通过后由 executeGrantedAction 真正执行。正常的 createLease / reclaim 等
+ * 自动化路径不受影响。
+ */
+export type HighRiskOperationType =
+  | "runtime.cross_tenant_isolation_exception"
+  | "runtime.global_quota_increase"
+  | "runtime.force_preempt_exclusive_lease"
+  | "runtime.manual_terminate_healthy_runtime"
+
+/**
+ * RuntimeApprovalPort —— 审批桥接端口。
+ *
+ * RuntimePoolManager 通过此端口向外部审批系统发起审批请求。
+ * 审批系统（如 apps/web 的 runtime-approval-binding.ts）实现此接口，
+ * 通过 DI（构造函数注入）接入 RuntimePoolManager。
+ *
+ * 设计约束（CLAUDE.md §12.1）：
+ * - RuntimePoolManager 不依赖 apps/web 的 approval.ts
+ * - 审批流程通过此端口解耦
+ * - 正常 createLease / 自动 reclaim 路径不受影响
+ */
+export interface RuntimeApprovalPort {
+  /**
+   * 发起一个审批请求。
+   *
+   * 调用此方法后，底层 Runtime 操作不会立即执行，而是先创建审批检查点。
+   * 调用方必须等待审批通过后，通过 executeGrantedAction(checkpointId) 触发执行。
+   *
+   * @returns 包含 checkpointId 和 status="pending" 的结果
+   */
+  requestApproval(params: {
+    operationType: string
+    workspaceId: string
+    requestedBy: string
+    payload: Record<string, unknown>
+  }): Promise<{ checkpointId: string; status: "pending" }>
+}
+
+/**
+ * RuntimeApprovalRequestResult —— 高风险操作的审批请求结果。
+ *
+ * 由四个高风险方法返回。调用方通过 checkpointId 跟踪审批状态，
+ * 审批通过后调用 executeGrantedAction(checkpointId) 真正执行底层操作。
+ */
+export interface RuntimeApprovalRequestResult {
+  /** 审批检查点 ID（用于后续查询和决策）。 */
+  checkpointId: string
+  /** 审批状态（始终为 pending，等待审批人决策）。 */
+  status: "pending"
+  /** 操作类型。 */
+  operationType: HighRiskOperationType
+  /** 工作区 ID。 */
+  workspaceId: string
+  /** 发起者。 */
+  requestedBy: string
+  /** 发起时间（ISO-8601）。 */
+  requestedAt: string
+}
+
+/**
+ * executeGrantedAction 的返回结果。
+ */
+export interface ApprovedActionExecutionResult {
+  /** 执行是否成功。 */
+  success: boolean
+  /** 操作类型。 */
+  operationType: HighRiskOperationType
+  /** 执行结果（成功时）。 */
+  result?: Record<string, unknown>
+  /** 错误信息（失败时）。 */
+  error?: string
+  /** 是否已触发补偿。 */
+  compensated?: boolean
 }

@@ -1,0 +1,440 @@
+/**
+ * OpenClaw Gateway CLI Bridge — M6b 阶段 + M7 安全加固
+ *
+ * 与真实 OpenClaw Gateway (2026.6.11) 建立通信，
+ * 通过 openclaw CLI 子进程调用实现 health check、status query 和 Channel 管理。
+ *
+ * ## 为什么是 CLI Bridge 而不是 WebSocket 直连
+ *
+ * OpenClaw Gateway 的 WebSocket 协议使用 connect.challenge 握手，
+ * 该握手需要客户端持有 Gateway token 或运行在已认证的上下文中。
+ * openclaw CLI 作为官方客户端已实现完整握手协议和 token 管理，
+ * 在当前阶段（M6b）通过 CLI 桥接是务实的方案：
+ *   - 避免在 HermesClaw 中重复实现 OpenClaw 的 token 存储和握手逻辑
+ *   - token 安全由 openclaw CLI 自身的加密存储管理
+ *   - M7+ 若需要长连接事件推送，可升级为 WebSocket 直连
+ *
+ * ## 与 M5 Hermes Adapter 的协议差异（已确认）
+ *
+ * | 维度       | Hermes Agent (M5)              | OpenClaw Gateway (M6b)         |
+ * |-----------|-------------------------------|--------------------------------|
+ * | 传输层     | child_process.spawn + stdio    | child_process.spawnSync (CLI)  |
+ * | 消息格式   | MCP JSON-RPC 2.0               | openclaw CLI args + stdout     |
+ * | 握手机制   | MCP initialize/initialized      | CLI 自身的 config/state 管理   |
+ * | 进程模型   | 每 workspace+runtimeId 一进程   | 单 Gateway 进程 + 多 Agent      |
+ * | 凭据注入   | 环境变量 (SecretsProvider)      | child_process.spawn + env 注入 |
+ * | 管理方式   | stdio MCP client 直接调用       | CLI 子进程调用                  |
+ *
+ * ## 凭据安全（M7 前置任务 2 加固）
+ *
+ * - **禁止** Token 等敏感信息以命令行参数明文形式出现（此前为 execSync + 字符串拼接）
+ * - 统一使用 child_process.spawnSync + 参数数组 + 环境变量注入
+ * - 所有凭据相关环境变量通过 options.env 传入，不拼接到命令字符串中
+ * - Token 值不会出现在子进程 argv 中（进程列表中不可见）
+ * - 与 M5 的 SecretsProvider 模式对齐：凭据只出现在进程环境变量中
+ *
+ * ## 设计约束
+ *
+ * - 此模块属于 apps/web 集成层
+ * - 不允许使用 openclaw 本地凭据存储的硬编码路径（配置文件路径可配置）
+ * - 连接失败时明确降级，抛出结构化错误（GatewayUnreachableError）
+ *
+ * @module apps/web
+ */
+
+import { spawnSync, type SpawnSyncOptions } from "node:child_process"
+
+// ============================================================
+// 错误类型
+// ============================================================
+
+export class GatewayUnreachableError extends Error {
+  constructor(reason: string) {
+    super(`OpenClaw Gateway 不可达: ${reason}`)
+    this.name = "GatewayUnreachableError"
+  }
+}
+
+export class GatewayCommandError extends Error {
+  constructor(command: string, stderr: string) {
+    super(`openclaw ${command} 执行失败: ${stderr}`)
+    this.name = "GatewayCommandError"
+  }
+}
+
+// ============================================================
+// 类型定义
+// ============================================================
+
+export interface GatewayClientConfig {
+  /** openclaw CLI 可执行文件路径（默认 "openclaw"，从 PATH 查找） */
+  cliPath?: string
+  /** 命令超时（毫秒），默认 15000 */
+  timeoutMs?: number
+}
+
+export interface GatewayHealth {
+  ok: boolean
+  ts: number
+  durationMs: number
+  eventLoop?: { degraded: boolean; utilization: number; reasons: string[] }
+  plugins?: { loaded: string[]; errors: string[] }
+  channels?: Record<string, unknown>
+  agents?: Array<{ agentId: string; isDefault: boolean }>
+}
+
+export interface GatewayStatus {
+  runtimeVersion: string
+  channelSummary: Array<{ channel: string; status: string }>
+  tasks: {
+    total: number; active: number; terminal: number; failures: number
+    byStatus: Record<string, number>
+  }
+  sessions: { count: number; recent?: Array<Record<string, unknown>> }
+  eventLoop: { degraded: boolean; utilization: number }
+}
+
+/**
+ * Gateway 客户端状态。
+ *
+ * ⚠️ "connected" 不表示 WebSocket 长连接存在。
+ * 它仅表示"最近一次 CLI health 调用成功"——每次 RPC 都是独立的
+ * spawnSync 子进程，不存在跨请求复用的网络连接。
+ */
+export type GatewayClientState = "disconnected" | "connected" | "degraded" | "error"
+
+// ============================================================
+// GatewayClient
+//
+// ⚠️ 整体架构：CLI Bridge 模式（非 WebSocket RPC）
+//
+// 本模块所有"RPC"调用（health / status / channels / mcp / devices）
+// 均通过 child_process.spawnSync 启动独立的 openclaw CLI 子进程完成。
+// 不存在 WebSocket 长连接，不存在 connect.challenge 握手，
+// 不存在事件推送订阅。class 命名中的 "Gateway" 指"与 OpenClaw Gateway
+// 通信的客户端"，通信介质是 CLI 子进程而非网络套接字。
+//
+// M7+ 如需 WebSocket 直连，需完全重新实现此模块的传输层。
+// ============================================================
+
+export class GatewayClient {
+  private readonly cliPath: string
+  private readonly timeoutMs: number
+  private state: GatewayClientState = "disconnected"
+  private lastError: string | null = null
+
+  constructor(config: GatewayClientConfig = {}) {
+    this.cliPath = config.cliPath ?? "openclaw"
+    this.timeoutMs = config.timeoutMs ?? 15000
+  }
+
+  // ============================================================
+  // 连接管理
+  // ============================================================
+
+  /**
+   * 验证 Gateway 可连通性（CLI bridge：一次性 health check，非长连接握手）。
+   *
+   * 实际执行：spawnSync openclaw gateway call health --json。
+   * state="connected" 仅语义标记，不代表 WebSocket 连接存在。
+   *
+   * @returns true 表示 CLI 调用成功且 Gateway 返回 ok=true
+   */
+  async connect(): Promise<boolean> {
+    try {
+      const health = await this.health()
+      if (health.ok) {
+        this.state = "connected"
+        this.lastError = null
+        return true
+      }
+      this.state = "degraded"
+      this.lastError = "Gateway 返回 ok=false"
+      return false
+    } catch (err) {
+      this.state = "error"
+      this.lastError = err instanceof Error ? err.message : String(err)
+      return false
+    }
+  }
+
+  /** 断开连接（CLI bridge 模式下为空操作，无长连接需要关闭）。 */
+  disconnect(): void {
+    this.state = "disconnected"
+  }
+
+  /** 获取当前状态。 */
+  getState(): GatewayClientState {
+    return this.state
+  }
+
+  /** 是否已连接（Gateway 可达且健康）。 */
+  isConnected(): boolean {
+    return this.state === "connected"
+  }
+
+  /** 获取最后一次错误信息。 */
+  getLastError(): string | null {
+    return this.lastError
+  }
+
+  // ============================================================
+  // CLI Bridge RPC（非 WebSocket RPC）
+  //
+  // ⚠️ 所有以下方法均通过 spawnSync 执行独立的 CLI 子进程。
+  // 每次调用启动一个新的 openclaw 进程 → 读取 stdout → 解析 JSON。
+  // 不存在跨请求复用的网络连接、会话状态或事件流。
+  //
+  // 命名中的 "RPC" / "call" 指的是逻辑上的"远程调用"语义，
+  // 传输层为 CLI 子进程而非 WebSocket。
+  // ============================================================
+
+  /**
+   * 通过 CLI 子进程调用 Gateway 方法。
+   *
+   * ⚠️ 当前实现：spawnSync openclaw gateway call <method> --json
+   * 非 WebSocket RPC。每次调用是独立进程，无连接复用。
+   *
+   * @param method - 方法名（"health" 或 "status"）
+   * @returns 解析后的 JSON 响应
+   */
+  async call<T = unknown>(method: string): Promise<T> {
+    const output = this.execOpenClaw(
+      ["gateway", "call", method, "--json", "--timeout", `${Math.floor(this.timeoutMs * 0.8)}`],
+      { trim: true }
+    )
+
+    // 从 CLI 输出中提取 JSON（openclaw 输出包含 ANSI 颜色码和日志行）
+    const jsonMatch = output.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) {
+      throw new GatewayUnreachableError(
+        `无法解析 ${method} 响应 JSON（原始输出前 200 字符: ${output.slice(0, 200)}）`
+      )
+    }
+
+    try {
+      return JSON.parse(jsonMatch[0]) as T
+    } catch {
+      throw new GatewayUnreachableError(
+        `${method} 响应 JSON 解析失败: ${jsonMatch[0].slice(0, 200)}`
+      )
+    }
+  }
+
+  /**
+   * 检查 Gateway 健康状态（CLI bridge：spawnSync health check）。
+   */
+  async health(): Promise<GatewayHealth> {
+    return this.call<GatewayHealth>("health")
+  }
+
+  /**
+   * 获取 Gateway 完整状态（CLI bridge：spawnSync status query）。
+   */
+  async status(): Promise<GatewayStatus> {
+    return this.call<GatewayStatus>("status")
+  }
+
+  // ============================================================
+  // Channel 管理（通过独立 CLI 命令）
+  // ============================================================
+
+  /**
+   * 列出已配置的 Channel。
+   *
+   * 对应命令: openclaw channels list
+   */
+  async listChannels(): Promise<string> {
+    return this.execOpenClaw(["channels", "list"], { ignoreError: true })
+  }
+
+  /**
+   * 添加 Channel 账户。
+   *
+   * ## 凭据安全
+   *
+   * 使用 child_process.spawn + 环境变量注入（OPENCLAW_CHANNEL_TOKEN），
+   * 而不是命令行参数 --token <value>。避免 Token 出现在进程列表中。
+   *
+   * 对应命令: openclaw channels add --channel {channel} --token <via env>
+   */
+  async addChannel(channel: string, token: string): Promise<string> {
+    // 通过环境变量注入 token（不可见于进程列表、不出现于 argv）
+    return this.execOpenClaw(
+      ["channels", "add", "--channel", channel],
+      {
+        trim: true,
+        env: {
+          ...process.env,
+          OPENCLAW_CHANNEL_TOKEN: token,
+        },
+      }
+    )
+  }
+
+  /**
+   * 删除 Channel 配置。
+   *
+   * 对应命令: openclaw channels remove --channel {channel}
+   */
+  async removeChannel(channel: string): Promise<string> {
+    return this.execOpenClaw(["channels", "remove", "--channel", channel], { ignoreError: true })
+  }
+
+  // ============================================================
+  // MCP 管理（通过独立 CLI 命令）
+  // ============================================================
+
+  /**
+   * 列出已配置的 MCP Server。
+   *
+   * 对应命令: openclaw mcp list
+   */
+  async listMCPServers(): Promise<string> {
+    return this.execOpenClaw(["mcp", "list"], { ignoreError: true })
+  }
+
+  /**
+   * 查看 MCP Server 状态。
+   *
+   * 对应命令: openclaw mcp status
+   */
+  async mcpStatus(): Promise<string> {
+    return this.execOpenClaw(["mcp", "status"], { ignoreError: true })
+  }
+
+  // ============================================================
+  // Device 管理（通过独立 CLI 命令）
+  // ============================================================
+
+  /**
+   * 列出已配对和待审批的设备。
+   *
+   * 对应命令: openclaw devices list
+   */
+  async listDevices(): Promise<string> {
+    return this.execOpenClaw(["devices", "list"], { ignoreError: true })
+  }
+
+  // ============================================================
+  // 事件监听（当前不支持长连接，待 M7+ WebSocket 直连实现）
+  // ============================================================
+
+  /**
+   * 注册 Gateway 事件处理器。
+   *
+   * **当前不支持**：CLI bridge 模式无法维持长连接事件推送。
+   * 事件监听将在 M7+ 阶段实现 WebSocket 直连后启用。
+   *
+   * @deprecated M7+ WebSocket 直连实现
+   */
+  onGatewayEvent(_event: string, _handler: (event: string, payload: unknown) => void): void {
+    console.warn("[GatewayClient] CLI bridge 模式不支持事件监听，onGatewayEvent 为空操作")
+  }
+
+  /**
+   * 移除事件处理器。
+   *
+   * @deprecated M7+ WebSocket 直连实现
+   */
+  offGatewayEvent(_event: string, _handler: (event: string, payload: unknown) => void): void {
+    // CLI bridge 模式下无事件监听，空操作
+  }
+
+  // ============================================================
+  // 内部方法
+  // ============================================================
+
+  /**
+   * 执行 openclaw CLI 命令并返回 stdout。
+   *
+   * M7 安全加固：使用 spawnSync + 参数数组替代 execSync + 字符串拼接。
+   * - 凭据通过 env 注入，不出现在子进程 argv 中
+   * - 命令参数通过数组传递，避免 shell 注入
+   * - 内部有安全断言：禁止 '--token' / '--secret' 等凭据参数通过 args 数组明文传入
+   *
+   * @param args - CLI 参数数组（不包含 "openclaw" 前缀），例如 ["gateway", "call", "health", "--json"]
+   * @param options - 额外选项
+   * @returns stdout 输出
+   * @throws GatewayUnreachableError 或 GatewayCommandError
+   */
+  private execOpenClaw(
+    args: string[],
+    options: { trim?: boolean; ignoreError?: boolean; env?: Record<string, string> } = {}
+  ): string {
+    // ── 安全断言：禁止凭据相关参数明文出现在 argv 中 ──
+    const FORBIDDEN_ARG_PREFIXES = ["--token", "--secret", "--password", "--api-key", "--key"]
+    for (const arg of args) {
+      const lower = arg.toLowerCase()
+      for (const prefix of FORBIDDEN_ARG_PREFIXES) {
+        if (lower.startsWith(prefix)) {
+          throw new Error(
+            `[GatewayClient] 安全拒绝：凭据参数 "${arg}" 禁止明文出现在命令行参数中。` +
+            `请通过 options.env 注入凭据（与 M5 SecretsProvider 模式对齐）。`
+          )
+        }
+      }
+    }
+
+    const spawnOptions: SpawnSyncOptions = {
+      encoding: "utf-8",
+      timeout: this.timeoutMs,
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+      // shell: false（默认）— 不经过 shell，防止参数注入
+    }
+
+    if (options.env) {
+      spawnOptions.env = { ...process.env, ...options.env }
+    }
+
+    try {
+      const result = spawnSync(this.cliPath, args, spawnOptions)
+
+      if (result.error) {
+        const msg = result.error.message
+        if (msg.includes("ETIMEDOUT") || msg.includes("killed") || result.signal === "SIGTERM") {
+          throw new GatewayUnreachableError(`命令超时 (${this.timeoutMs}ms): openclaw ${args.join(" ")}`)
+        }
+        throw new GatewayUnreachableError(`命令执行异常: ${msg}`)
+      }
+
+      if (result.status !== 0) {
+        const stderr = (result.stderr ?? "").toString()
+        if (options.ignoreError) {
+          const stdout = (result.stdout ?? "").toString()
+          return options.trim ? (stdout || stderr).trim() : (stdout || stderr)
+        }
+        throw new GatewayCommandError(args.join(" "), stderr)
+      }
+
+      const text = (result.stdout ?? "").toString()
+      return options.trim ? text.trim() : text
+    } catch (err) {
+      // 已经是我们的错误类型，直接抛出
+      if (err instanceof GatewayUnreachableError || err instanceof GatewayCommandError) {
+        throw err
+      }
+      // spawnSync 抛出的异常（极少见，但防御性处理）
+      const message = err instanceof Error ? err.message : String(err)
+      if (options.ignoreError) {
+        return message
+      }
+      throw new GatewayUnreachableError(`命令执行异常: ${message}`)
+    }
+  }
+}
+
+// ============================================================
+// 工厂函数
+// ============================================================
+
+/**
+ * 创建 Gateway CLI Bridge 实例。
+ *
+ * @param config - 可选配置
+ * @returns GatewayClient 实例（CLI bridge 模式）
+ */
+export function createGatewayClient(config?: Partial<GatewayClientConfig>): GatewayClient {
+  return new GatewayClient(config)
+}

@@ -1,0 +1,95 @@
+# ──────────────────────────────────────────────────────────────────
+# OpenClaw Gateway 独立部署契约（dev/prod 共享）
+#
+# 设计原则：
+#   - 本地开发与生产部署使用同一份 docker-compose.yml
+#   - 通过 docker-compose.override.yml 做环境差异（端口映射、volume 路径、调试标志）
+#   - OPENCLAW_IMAGE 锁定到具体 digest 不仅是 tag，确保镜像 byte-level 一致
+#   - .env 文件不被提交，模板见 .env.example
+#
+# 与 apps/web Dockerfile (docker/Dockerfile) 的分工：
+#   - 本 compose：独立运行 OpenClaw Gateway，适用于调试、e2e 验证、独立部署
+#   - apps/web compose：Next.js + OpenClaw 同进程部署，开箱即用
+#   - 两者使用同一 OPENCLAW_IMAGE 锁定，无需双倍维护
+# ──────────────────────────────────────────────────────────────────
+
+# 关键：版本号必须在 CI 阶段被验证
+# 这两个变量是整个 M6b 部署契约的核心——它们的字符串值就是镜像里跑的版本
+ARG OPENCLAW_VERSION=2026.6.11
+ARG OPENCLAW_IMAGE_TAG=2026.6.11-e085fa1
+
+services:
+  # ── OpenClaw Gateway 单服务容器 ──
+  # 本地调试时启动此服务，Next.js Web 进程通过 OPENCLAW_GATEWAY_URL=ws://openclaw-gateway:18789 接入
+  openclaw-gateway:
+    image: ghcr.io/openclaw/gateway:${OPENCLAW_IMAGE_TAG}
+    container_name: hermesclaw-openclaw-gateway
+    restart: unless-stopped
+    expose:
+      - "18789"   # Gateway WebSocket 仅在内部网络上可达
+    environment:
+      # ── 版本固化（运行时校验入口点在 entrypoint.sh） ──
+      OPENCLAW_VERSION: ${OPENCLAW_VERSION}
+      OPENCLAW_IMAGE_TAG: ${OPENCLAW_IMAGE_TAG}
+
+      # ── Gateway 认证（M6b 风险点：token 必须经 env 注入） ──
+      OPENCLAW_GATEWAY_AUTH: ${OPENCLAW_GATEWAY_AUTH:-token}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置}
+      OPENCLAW_GATEWAY_BIND: ${OPENCLAW_GATEWAY_BIND:-loopback}
+
+      # ── Channel 凭据（Telegram/WhatsApp 等）──
+      # 通过 env 注入 openclaw config；禁止用 --token 命令行参数（明文暴露）
+      OPENCLAW_TELEGRAM_TOKEN: ${OPENCLAW_TELEGRAM_TOKEN:-}
+      OPENCLAW_WHATSAPP_PHONE: ${OPENCLAW_WHATSAPP_PHONE:-}
+
+      # ── 健康上报 ──
+      HEALTH_MONITOR_INTERVAL: 300
+
+    volumes:
+      - openclaw_state:/root/.openclaw
+      - openclaw_logs:/var/log/openclaw
+
+    healthcheck:
+      # 官方health端点（端口固定 18789 + 内部回环）
+      test: ["CMD-SHELL", "openclaw gateway call health --json --timeout 5000 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+    # 暴露 :18789 仅供 docker-compose 网络内部访问
+    # 生产环境通过 docker-compose.override.yml 或 reverse proxy 控制对外暴露
+    networks:
+      - hermesclaw
+
+  # ── 调试用 Postgres（同 apps/web compose 保持一致 schema） ──
+  # 在隔离的 e2e 验证场景下需要 DB 配合
+  postgres:
+    image: postgres:15-bookworm
+    container_name: hermesclaw-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: hermesclaw
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - hermesclaw
+    # 仅暴露给本地调试，prod 通过 override 关闭
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  openclaw_state:
+  openclaw_logs:
+  pgdata:
+
+networks:
+  hermesclaw:
+    driver: bridge
