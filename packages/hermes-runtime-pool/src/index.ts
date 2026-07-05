@@ -53,3 +53,16 @@ export type {
   UpdateIncidentInput,
 } from "./runtime-incident-monitor"
 
+// M9 新增：独立 Fallback Provider Router（任务 3 验收）
+export {
+  routeFallback,
+  buildIncidentFromFallback,
+  buildApprovalPayloadFromFallback,
+} from "./fallback-provider-router"
+export type {
+  ProviderCandidate,
+  FallbackRouterInput,
+  FallbackRouterOutput,
+  FallbackExecutionResult,
+} from "./fallback-provider-router"
+
