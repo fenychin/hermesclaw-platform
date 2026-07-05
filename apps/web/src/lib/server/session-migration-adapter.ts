@@ -1,0 +1,699 @@
+/**
+ * Session Migration Adapter — M4 双写过渡适配层
+ *
+ * ## 职责
+ *
+ * 本适配器是新三表（HermesCognitiveSession / OpenClawDeliverySession /
+ * WorkflowSession）与旧 store（OrchestrationSession / LiveBrowserSession /
+ * WorkflowRun.sessionId）之间的桥接层。
+ *
+ * ## 双写策略（AGENTS.md §12.2 + m0-session-migration-plan.md §3）
+ *
+ * - **写路径**：新代码路径同时写入新三表和旧 store。任一侧写入失败不阻塞另一侧；
+ *   新表写入成功是最高优先级（因为新表是未来的真相源）。
+ * - **读路径**：优先从新表读取，新表无记录时降级读旧 store（fallback 命中记录日志）。
+ * - **不一致日志**：所有双写不一致的情况必须记录到 AuditLog + logger.warn。
+ *
+ * ## 边界约束
+ *
+ * - 本文件属于 apps/web 集成层，禁止 import hermes-kernel 或 openclaw-adapter
+ *   的内部实现。
+ * - 本文件通过 prisma v2 client 读写 DB，不直接操作前端 Zustand store。
+ * - 本阶段不删除旧表字段、不修改 orchestrator.ts 的核心逻辑（只在调用点接入）。
+ *
+ * ## 迁移阶段
+ *
+ * M4：本文件上线 → 双写开始 → 回填脚本 → 一致性校验 → 切换读路径 → 旧字段废弃
+ *
+ * @module session-migration-adapter
+ */
+
+import { prisma } from "@/lib/prisma"
+import { writeAuditLog } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
+import {
+  validateChannelMetadataWithVersion,
+  CHANNEL_METADATA_SCHEMA_VERSION,
+} from "@hermesclaw/event-contracts"
+
+// ============================================================
+// 类型定义
+// ============================================================
+
+/** 三表中的认知会话写入参数。 */
+export interface CognitiveSessionInput {
+  cognitiveSessionId: string // 旧 OrchestrationSession.sessionId → 新 cognitiveSessionId
+  workspaceId: string
+  orchestratorAgentId?: string
+  subAgentIds?: string[]
+  mode?: string
+  goal?: string
+  inputContext?: Record<string, unknown>
+  status?: string
+  agentId?: string
+  userId?: string
+  runtimeLeaseId?: string
+  memoryRefs?: string[]
+  policySnapshotVersion?: string
+  contextSnapshot?: Record<string, unknown>
+  createdBy?: string
+}
+
+/** 三表中的投递会话写入参数。 */
+export interface DeliverySessionInput {
+  deliverySessionId: string // 旧 LiveBrowserSession.sessionId → 新 deliverySessionId
+  workspaceId: string
+  channelType?: string
+  channelId?: string
+  deviceId?: string
+  connectorIds?: string[]
+  runtimeId?: string
+  leaseId?: string
+  status?: string
+  userId?: string
+  /** 渠道特有元数据 —— 写入前必须通过 validateChannelMetadataWithVersion 校验 */
+  channelMetadata?: Record<string, unknown>
+  /** 写入时使用的 metadata schema 版本（默认 CHANNEL_METADATA_SCHEMA_VERSION） */
+  channelMetadataSchemaVersion?: string
+  workflowSessionId?: string
+}
+
+/** 三表中的工作流会话写入参数。 */
+export interface WorkflowSessionInput {
+  workflowSessionId: string // 新生成的业务主键
+  workspaceId: string
+  workflowRunId: string // WorkflowRun.runId
+  cognitiveSessionId?: string
+  deliverySessionIds?: string[]
+  taskId?: string
+  industryId?: string
+  agentId?: string
+  status?: string
+}
+
+// ============================================================
+// 内部配置常量
+// ============================================================
+
+/** 当旧 store 写入失败时，是否继续（true = 不抛异常，仅记日志）。始终为 true。 */
+const OLD_STORE_WRITE_FAILURE_NON_BLOCKING = true
+
+/** 新表写入失败时最大重试次数。 */
+const MAX_NEW_TABLE_RETRIES = 2
+
+// ============================================================
+// 辅助：不一致日志记录
+// ============================================================
+
+async function logInconsistency(params: {
+  actor: string
+  action: string
+  targetType: string
+  targetId: string
+  detail: string
+  workspaceId: string
+  riskLevel?: "low" | "medium" | "high" | "critical"
+}) {
+  logger.warn(`[SessionMigration][INCONSISTENCY] ${params.detail}`, {
+    service: "session-migration-adapter",
+    action: params.action,
+    targetType: params.targetType,
+    targetId: params.targetId,
+    workspaceId: params.workspaceId,
+  })
+
+  try {
+    await writeAuditLog({
+      actor: params.actor,
+      action: `session.migration.${params.action}`,
+      targetType: params.targetType,
+      targetId: params.targetId,
+      detail: params.detail,
+      riskLevel: params.riskLevel || "medium",
+      workspaceId: params.workspaceId,
+      triggeredBy: "system",
+    })
+  } catch {
+    // 审计日志写入失败不阻断主流程
+    logger.error("[SessionMigration] 审计日志写入失败", {
+      service: "session-migration-adapter",
+      targetId: params.targetId,
+    })
+  }
+}
+
+// ============================================================
+// 读路径：readSessionWithFallback
+// ============================================================
+
+export interface SessionReadResult {
+  source: "new_table" | "old_store_fallback"
+  cognitiveSession?: Awaited<ReturnType<typeof prisma.hermesCognitiveSession.findUnique>>
+  deliverySession?: Awaited<ReturnType<typeof prisma.openClawDeliverySession.findUnique>>
+  workflowSession?: Awaited<ReturnType<typeof prisma.workflowSession.findUnique>>
+  /** 旧 OrchestrationSession 的完整记录（fallback 时返回） */
+  legacyOrchestration?: Awaited<ReturnType<typeof prisma.orchestrationSession.findUnique>>
+}
+
+/**
+ * 读取认知会话：优先新表，降级旧 store。
+ *
+ * @param cognitiveSessionId - 认知会话 ID（同旧的 sessionId）
+ * @param workspaceId - 租户隔离（必须）
+ * @returns 包含 source 标记和实际数据的读取结果
+ */
+export async function readCognitiveSessionWithFallback(
+  cognitiveSessionId: string,
+  workspaceId: string,
+): Promise<SessionReadResult> {
+  // 1. 优先读新表
+  const fromNew = await prisma.hermesCognitiveSession.findFirst({
+    where: { cognitiveSessionId, workspaceId },
+  })
+
+  if (fromNew) {
+    return { source: "new_table", cognitiveSession: fromNew }
+  }
+
+  // 2. 降级读旧表
+  const fromLegacy = await prisma.orchestrationSession.findFirst({
+    where: { sessionId: cognitiveSessionId, workspaceId },
+  })
+
+  if (fromLegacy) {
+    logger.info("[SessionMigration][FALLBACK] 认知会话从旧表命中", {
+      service: "session-migration-adapter",
+      action: "session.migration.fallback-read",
+      cognitiveSessionId,
+      workspaceId,
+    })
+
+    // 异步记录 fallback 命中（供统计）
+    void logInconsistency({
+      actor: "system",
+      action: "fallback-read.cognitive",
+      targetType: "hermes_cognitive_session",
+      targetId: cognitiveSessionId,
+      detail: `cognitiveSessionId=${cognitiveSessionId} 从旧 OrchestrationSession 降级读取，尚未回填`,
+      workspaceId,
+      riskLevel: "low",
+    }).catch(() => {})
+
+    return {
+      source: "old_store_fallback",
+      legacyOrchestration: fromLegacy,
+    }
+  }
+
+  return { source: "old_store_fallback" }
+}
+
+/**
+ * 读取投递会话：优先新表，降级旧 LiveBrowserSession。
+ */
+export async function readDeliverySessionWithFallback(
+  deliverySessionId: string,
+  workspaceId: string,
+): Promise<SessionReadResult> {
+  // 1. 优先读新表
+  const fromNew = await prisma.openClawDeliverySession.findFirst({
+    where: { deliverySessionId, workspaceId },
+  })
+
+  if (fromNew) {
+    return { source: "new_table", deliverySession: fromNew }
+  }
+
+  // 2. 降级读旧 LiveBrowserSession
+  const fromLegacy = await prisma.liveBrowserSession.findFirst({
+    where: { sessionId: deliverySessionId, workspaceId },
+  })
+
+  if (fromLegacy) {
+    logger.info("[SessionMigration][FALLBACK] 投递会话从旧表命中", {
+      service: "session-migration-adapter",
+      deliverySessionId,
+      workspaceId,
+    })
+
+    void logInconsistency({
+      actor: "system",
+      action: "fallback-read.delivery",
+      targetType: "openclaw_delivery_session",
+      targetId: deliverySessionId,
+      detail: `deliverySessionId=${deliverySessionId} 从旧 LiveBrowserSession 降级读取，尚未回填`,
+      workspaceId,
+      riskLevel: "low",
+    }).catch(() => {})
+
+    return { source: "old_store_fallback" }
+  }
+
+  return { source: "old_store_fallback" }
+}
+
+/**
+ * 读取工作流会话：优先新表查询。
+ * 无旧 store fallback（WorkflowSession 是新概念，无旧表对应）。
+ */
+export async function readWorkflowSession(
+  workflowRunId: string,
+  workspaceId: string,
+): Promise<SessionReadResult> {
+  const fromNew = await prisma.workflowSession.findFirst({
+    where: { workflowRunId, workspaceId },
+  })
+
+  if (fromNew) {
+    return { source: "new_table", workflowSession: fromNew }
+  }
+
+  return { source: "old_store_fallback" }
+}
+
+// ============================================================
+// 写路径：writeSessionDual（三表各自双写）
+// ============================================================
+
+/**
+ * 双写认知会话：同时写入 HermesCognitiveSession（新）和 OrchestrationSession（旧）。
+ *
+ * **故障策略**：
+ * - 新表写入优先，失败后重试 MAX_NEW_TABLE_RETRIES 次，仍失败则抛异常
+ * - 旧表写入失败不阻塞返回（新表成功 = 写入成功），但记录不一致日志
+ * - 旧表写入在 catch 中静默：唯一目的是保持双写窗口期内旧代码仍可读
+ */
+export async function writeCognitiveSessionDual(
+  input: CognitiveSessionInput,
+): Promise<{ cognitiveSession: Awaited<ReturnType<typeof prisma.hermesCognitiveSession.create>> }> {
+  // 1. 写入新表（优先，带重试）
+  let cognitiveSession: Awaited<ReturnType<typeof prisma.hermesCognitiveSession.create>> | null = null
+  let lastError: unknown = null
+
+  for (let attempt = 0; attempt <= MAX_NEW_TABLE_RETRIES; attempt++) {
+    try {
+      cognitiveSession = await prisma.hermesCognitiveSession.upsert({
+        where: { cognitiveSessionId: input.cognitiveSessionId },
+        create: {
+          cognitiveSessionId: input.cognitiveSessionId,
+          workspaceId: input.workspaceId,
+          orchestratorAgentId: input.orchestratorAgentId,
+          subAgentIds: JSON.stringify(input.subAgentIds ?? []),
+          mode: input.mode,
+          goal: input.goal,
+          inputContext: (input.inputContext ?? {}) as any,
+          status: input.status ?? "initializing",
+          agentId: input.agentId,
+          userId: input.userId,
+          runtimeLeaseId: input.runtimeLeaseId,
+          memoryRefs: input.memoryRefs as any,
+          policySnapshotVersion: input.policySnapshotVersion,
+          contextSnapshot: input.contextSnapshot as any,
+          createdBy: input.createdBy ?? "system",
+        },
+        update: {
+          // 已有记录则更新状态和可覆盖字段
+          status: input.status ?? "active",
+          goal: input.goal,
+          inputContext: (input.inputContext ?? {}) as any,
+          memoryRefs: input.memoryRefs as any,
+          policySnapshotVersion: input.policySnapshotVersion,
+          contextSnapshot: input.contextSnapshot as any,
+        },
+      })
+      lastError = null
+      break
+    } catch (err) {
+      lastError = err
+      if (attempt < MAX_NEW_TABLE_RETRIES) {
+        const delayMs = Math.pow(2, attempt) * 100 // 100ms, 200ms
+        await new Promise((r) => setTimeout(r, delayMs))
+      }
+    }
+  }
+
+  if (!cognitiveSession || lastError) {
+    const errMsg = lastError instanceof Error ? lastError.message : String(lastError)
+    logger.error("[SessionMigration] 新表 HermesCognitiveSession 写入失败（重试耗尽）", {
+      service: "session-migration-adapter",
+      cognitiveSessionId: input.cognitiveSessionId,
+      workspaceId: input.workspaceId,
+      error: errMsg,
+    })
+    throw new Error(`HermesCognitiveSession 写入失败: ${errMsg}`)
+  }
+
+  // 2. 写入旧表（非阻塞）
+  if (OLD_STORE_WRITE_FAILURE_NON_BLOCKING) {
+    try {
+      const existing = await prisma.orchestrationSession.findUnique({
+        where: { sessionId: input.cognitiveSessionId },
+      })
+
+      if (existing) {
+        await prisma.orchestrationSession.update({
+          where: { sessionId: input.cognitiveSessionId },
+          data: {
+            status: mapCognitiveStatusToOrchStatus(input.status ?? "initializing"),
+            goal: input.goal ?? existing.goal,
+            inputContext: (input.inputContext ?? existing.inputContext) as any,
+          },
+        })
+      } else {
+        // 新 session 创建到旧表（保持双写）
+        await prisma.orchestrationSession.create({
+          data: {
+            sessionId: input.cognitiveSessionId,
+            workspaceId: input.workspaceId,
+            workflowRunId: "", // 旧表必填，新架构中由 WorkflowSession 管理
+            orchestratorAgentId: input.orchestratorAgentId ?? "system",
+            subAgentIds: JSON.stringify(input.subAgentIds ?? []),
+            mode: input.mode ?? "sequential",
+            status: mapCognitiveStatusToOrchStatus(input.status ?? "initializing"),
+            goal: input.goal ?? "",
+            inputContext: (input.inputContext ?? {}) as any,
+            createdBy: input.createdBy ?? "system",
+          },
+        })
+      }
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err)
+      await logInconsistency({
+        actor: "system",
+        action: "dual-write.cognitive.old-store-failed",
+        targetType: "orchestration_session",
+        targetId: input.cognitiveSessionId,
+        detail: `新表 HermesCognitiveSession 写入成功，但旧表 OrchestrationSession 写入失败: ${errMsg}`,
+        workspaceId: input.workspaceId,
+        riskLevel: "high",
+      })
+    }
+  }
+
+  return { cognitiveSession }
+}
+
+/**
+ * 双写投递会话：同时写入 OpenClawDeliverySession（新）和 LiveBrowserSession（旧）。
+ */
+export async function writeDeliverySessionDual(
+  input: DeliverySessionInput,
+): Promise<{ deliverySession: Awaited<ReturnType<typeof prisma.openClawDeliverySession.create>> }> {
+  // 0. 渠道元数据校验（写入前必须先过 Zod discriminated union）
+  let validatedMetadata: unknown = undefined
+  let schemaVersion: string | undefined = undefined
+  if (input.channelMetadata) {
+    const result = validateChannelMetadataWithVersion(
+      input.channelMetadata,
+      input.channelType ?? "browser",
+      input.channelMetadataSchemaVersion,
+    )
+    validatedMetadata = result.metadata
+    schemaVersion = result.schemaVersion
+  }
+
+  // 1. 写入新表（优先，带重试）
+  let deliverySession: Awaited<ReturnType<typeof prisma.openClawDeliverySession.create>> | null = null
+  let lastError: unknown = null
+
+  for (let attempt = 0; attempt <= MAX_NEW_TABLE_RETRIES; attempt++) {
+    try {
+      deliverySession = await prisma.openClawDeliverySession.upsert({
+        where: { deliverySessionId: input.deliverySessionId },
+        create: {
+          deliverySessionId: input.deliverySessionId,
+          workspaceId: input.workspaceId,
+          channelType: input.channelType ?? "browser",
+          channelId: input.channelId,
+          deviceId: input.deviceId,
+          connectorIds: JSON.stringify(input.connectorIds ?? []),
+          runtimeId: input.runtimeId,
+          leaseId: input.leaseId,
+          status: input.status ?? "opening",
+          userId: input.userId,
+          channelMetadata: validatedMetadata as any,
+          channelMetadataSchemaVersion: schemaVersion,
+          workflowSessionId: input.workflowSessionId,
+        },
+        update: {
+          status: input.status ?? "active",
+          channelMetadata: validatedMetadata as any,
+          channelMetadataSchemaVersion: schemaVersion,
+          runtimeId: input.runtimeId,
+          leaseId: input.leaseId,
+          lastHeartbeatAt: new Date(),
+        },
+      })
+      lastError = null
+      break
+    } catch (err) {
+      lastError = err
+      if (attempt < MAX_NEW_TABLE_RETRIES) {
+        const delayMs = Math.pow(2, attempt) * 100
+        await new Promise((r) => setTimeout(r, delayMs))
+      }
+    }
+  }
+
+  if (!deliverySession || lastError) {
+    const errMsg = lastError instanceof Error ? lastError.message : String(lastError)
+    logger.error("[SessionMigration] 新表 OpenClawDeliverySession 写入失败（重试耗尽）", {
+      service: "session-migration-adapter",
+      deliverySessionId: input.deliverySessionId,
+      workspaceId: input.workspaceId,
+      error: errMsg,
+    })
+    throw new Error(`OpenClawDeliverySession 写入失败: ${errMsg}`)
+  }
+
+  // 2. 写入旧表（非阻塞）
+  if (OLD_STORE_WRITE_FAILURE_NON_BLOCKING) {
+    try {
+      const existing = await prisma.liveBrowserSession.findUnique({
+        where: { sessionId: input.deliverySessionId },
+      })
+
+      if (!existing) {
+        // 注意：LiveBrowserSession 需要 profileId 必填字段，新投递会话可能没有
+        // 这里只在存在的旧记录上更新，不创建新的旧记录（新渠道类型如 whatsapp 没有 LiveBrowserSession 等效表）
+        const channelType = input.channelType ?? "browser"
+        if (channelType === "browser" && input.channelMetadata) {
+          const meta = input.channelMetadata as Record<string, unknown>
+          const profileId = meta.profileId as string | undefined
+          if (profileId) {
+            await prisma.liveBrowserSession.create({
+              data: {
+                sessionId: input.deliverySessionId,
+                profileId,
+                workspaceId: input.workspaceId,
+                userId: input.userId ?? "system",
+                status: mapDeliveryStatusToLiveStatus(input.status ?? "opening"),
+                startedAt: new Date(),
+                expiresAt: new Date(Date.now() + 30 * 60 * 1000), // 默认 30min
+              },
+            })
+          }
+        }
+      } else {
+        await prisma.liveBrowserSession.update({
+          where: { sessionId: input.deliverySessionId },
+          data: {
+            status: mapDeliveryStatusToLiveStatus(input.status ?? "active"),
+            lastHeartbeatAt: new Date(),
+          },
+        })
+      }
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err)
+      await logInconsistency({
+        actor: "system",
+        action: "dual-write.delivery.old-store-failed",
+        targetType: "live_browser_session",
+        targetId: input.deliverySessionId,
+        detail: `新表 OpenClawDeliverySession 写入成功，但旧表 LiveBrowserSession 写入失败: ${errMsg}`,
+        workspaceId: input.workspaceId,
+        riskLevel: "high",
+      })
+    }
+  }
+
+  return { deliverySession }
+}
+
+/**
+ * 双写工作流会话：同时写入 WorkflowSession（新）和 WorkflowRun.sessionId（旧）。
+ *
+ * WorkflowSession 是新概念，唯一"旧"写入点是 WorkflowRun.sessionId 字段。
+ */
+export async function writeWorkflowSessionDual(
+  input: WorkflowSessionInput,
+): Promise<{ workflowSession: Awaited<ReturnType<typeof prisma.workflowSession.create>> }> {
+  // 1. 写入新表（优先，带重试）
+  let workflowSession: Awaited<ReturnType<typeof prisma.workflowSession.create>> | null = null
+  let lastError: unknown = null
+
+  for (let attempt = 0; attempt <= MAX_NEW_TABLE_RETRIES; attempt++) {
+    try {
+      workflowSession = await prisma.workflowSession.upsert({
+        where: { workflowRunId: input.workflowRunId },
+        create: {
+          workflowSessionId: input.workflowSessionId,
+          workspaceId: input.workspaceId,
+          workflowRunId: input.workflowRunId,
+          cognitiveSessionId: input.cognitiveSessionId,
+          deliverySessionIds: JSON.stringify(input.deliverySessionIds ?? []),
+          taskId: input.taskId,
+          industryId: input.industryId,
+          agentId: input.agentId,
+          status: input.status ?? "pending",
+          startedAt: input.status === "running" ? new Date() : undefined,
+        },
+        update: {
+          status: input.status ?? "running",
+          cognitiveSessionId: input.cognitiveSessionId,
+          deliverySessionIds: JSON.stringify(input.deliverySessionIds ?? []),
+          completedAt: input.status === "completed" || input.status === "failed" ? new Date() : undefined,
+        },
+      })
+      lastError = null
+      break
+    } catch (err) {
+      lastError = err
+      if (attempt < MAX_NEW_TABLE_RETRIES) {
+        const delayMs = Math.pow(2, attempt) * 100
+        await new Promise((r) => setTimeout(r, delayMs))
+      }
+    }
+  }
+
+  if (!workflowSession || lastError) {
+    const errMsg = lastError instanceof Error ? lastError.message : String(lastError)
+    logger.error("[SessionMigration] 新表 WorkflowSession 写入失败（重试耗尽）", {
+      service: "session-migration-adapter",
+      workflowSessionId: input.workflowSessionId,
+      workspaceId: input.workspaceId,
+      error: errMsg,
+    })
+    throw new Error(`WorkflowSession 写入失败: ${errMsg}`)
+  }
+
+  // 2. 写入旧 WorkflowRun.sessionId（非阻塞）
+  if (OLD_STORE_WRITE_FAILURE_NON_BLOCKING) {
+    try {
+      await prisma.workflowRun.update({
+        where: { runId: input.workflowRunId },
+        data: { sessionId: input.cognitiveSessionId }, // 旧字段指向 cognitiveSessionId
+      })
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err)
+      await logInconsistency({
+        actor: "system",
+        action: "dual-write.workflow.old-store-failed",
+        targetType: "workflow_run",
+        targetId: input.workflowRunId,
+        detail: `新表 WorkflowSession 写入成功，但旧 WorkflowRun.sessionId 更新失败: ${errMsg}`,
+        workspaceId: input.workspaceId,
+        riskLevel: "high",
+      })
+    }
+  }
+
+  return { workflowSession }
+}
+
+// ============================================================
+// 批量读：用于回填和校验脚本
+// ============================================================
+
+/**
+ * 获取指定 workspace 下的全部旧 OrchestrationSession 记录。
+ * 供回填脚本使用。
+ */
+export async function listLegacyOrchestrationSessions(workspaceId: string) {
+  return prisma.orchestrationSession.findMany({
+    where: { workspaceId },
+    include: { subAgentTasks: false },
+    orderBy: { createdAt: "asc" },
+  })
+}
+
+/**
+ * 获取指定 workspace 下的全部旧 LiveBrowserSession 记录。
+ * 供回填脚本使用。
+ */
+export async function listLegacyLiveBrowserSessions(workspaceId: string) {
+  return prisma.liveBrowserSession.findMany({
+    where: { workspaceId },
+    orderBy: { createdAt: "asc" },
+  })
+}
+
+/**
+ * 获取指定 workspace 下的全部 WorkflowRun 记录。
+ * 供回填脚本使用（为每条 WorkflowRun 创建 WorkflowSession）。
+ */
+export async function listWorkflowRunsForBackfill(workspaceId: string) {
+  return prisma.workflowRun.findMany({
+    where: { workspaceId },
+    orderBy: { createdAt: "asc" },
+  })
+}
+
+// ============================================================
+// 统计辅助
+// ============================================================
+
+/**
+ * 获取双写期间的流量统计（新表 vs 旧表的记录数对比）。
+ */
+export async function getMigrationStats(workspaceId: string) {
+  const [newCognitive, oldOrch, newDelivery, oldLive, newWorkflow, oldWorkflowRuns] =
+    await Promise.all([
+      prisma.hermesCognitiveSession.count({ where: { workspaceId } }),
+      prisma.orchestrationSession.count({ where: { workspaceId } }),
+      prisma.openClawDeliverySession.count({ where: { workspaceId } }),
+      prisma.liveBrowserSession.count({ where: { workspaceId } }),
+      prisma.workflowSession.count({ where: { workspaceId } }),
+      prisma.workflowRun.count({ where: { workspaceId } }),
+    ])
+
+  return {
+    cognitive: { newTable: newCognitive, oldTable: oldOrch, diff: newCognitive - oldOrch },
+    delivery: { newTable: newDelivery, oldTable: oldLive, diff: newDelivery - oldLive },
+    workflow: { newTable: newWorkflow, oldWorkflowRuns },
+  }
+}
+
+// ============================================================
+// 内部辅助函数
+// ============================================================
+
+/**
+ * 将 HermesCognitiveSession 状态映射到旧 OrchestrationSession 状态。
+ * 处理语义差异（如新表有 "paused" 但旧表没有）。
+ */
+function mapCognitiveStatusToOrchStatus(cognitiveStatus: string): string {
+  const map: Record<string, string> = {
+    initializing: "initializing",
+    active: "running",
+    running: "running",
+    paused: "waiting-human", // 旧表无 paused，映射为 waiting-human
+    completed: "completed",
+    failed: "failed",
+    cancelled: "cancelled",
+  }
+  return map[cognitiveStatus] || "initializing"
+}
+
+/**
+ * 将 OpenClawDeliverySession 状态映射到旧 LiveBrowserSession 状态。
+ */
+function mapDeliveryStatusToLiveStatus(deliveryStatus: string): string {
+  const map: Record<string, string> = {
+    opening: "starting",
+    active: "running",
+    closing: "stopping",
+    closed: "stopped",
+  }
+  return map[deliveryStatus] || "starting"
+}

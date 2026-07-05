@@ -96,6 +96,34 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           },
         })
 
+        // [M4 双写] 同步写入 OpenClawDeliverySession（新表优先，失败抛错）
+        try {
+          const { writeDeliverySessionDual } = await import(
+            "@/lib/server/session-migration-adapter"
+          )
+          const channelMeta = {
+            channelType: "browser" as const,
+            profileId: profile.profileId,
+            engineStack: input.engineStack ?? "playwright-stealth+patchright",
+            proxyUrl: input.proxyUrl ?? undefined,
+            browserSessionId: session.sessionId,
+          }
+          await writeDeliverySessionDual({
+            deliverySessionId: sessionId,
+            workspaceId: ctx.workspaceId,
+            channelType: "browser",
+            status: "opening",
+            userId: ctx.userId!,
+            channelMetadata: channelMeta,
+          })
+        } catch (err) {
+          logger.error("[M4] OpenClawDeliverySession 双写失败，新表优先已抛异常阻塞", {
+            deliverySessionId: sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          })
+          throw err // 新表是真相源，写入失败必须阻塞
+        }
+
         await updateAuditEntry({
           auditId: entry.auditId,
           status: "success",

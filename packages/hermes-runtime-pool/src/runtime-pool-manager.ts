@@ -328,6 +328,8 @@ export class RuntimePoolManager {
         memoryMb: request.resourceProfile.memoryMb,
         timeoutSec: request.resourceProfile.timeoutSec,
         maxSessions: request.resourceProfile.maxSessions,
+        workspaceId: request.workspaceId,
+        capabilityKey: request.capabilityKey,
       }
 
       let runtimeId: string
