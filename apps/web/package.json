@@ -27,6 +27,7 @@
     "@base-ui/react": "^1.5.0",
     "@hermesclaw/event-contracts": "workspace:*",
     "@hermesclaw/hermes-kernel": "workspace:*",
+    "@hermesclaw/hermes-runtime-pool": "workspace:*",
     "@hermesclaw/industry-pack-sdk": "workspace:*",
     "@hermesclaw/openclaw-adapter": "workspace:*",
     "@hermesclaw/shared-types": "workspace:*",

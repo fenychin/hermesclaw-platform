@@ -374,7 +374,9 @@ export class PrismaLeaseStore implements LeaseStorePort {
       create: {
         incidentId: incident.incidentId,
         runtimeId: incident.runtimeId,
-        workspaceId: "", // incident 可能跨 workspace
+        workspaceId: incident.workspaceId ?? "", // incident 可能跨 workspace
+        type: (incident.type as any) ?? "manual",
+        status: (incident.status as any) ?? "open",
         severity: incident.severity,
         reason: incident.reason,
         openedAt: new Date(incident.openedAt),
@@ -403,8 +405,11 @@ export class PrismaLeaseStore implements LeaseStorePort {
     return rows.map((r) => ({
       incidentId: r.incidentId,
       runtimeId: r.runtimeId,
+      workspaceId: r.workspaceId,
+      type: (r.type ?? "manual") as RuntimeIncident["type"],
       severity: r.severity as RuntimeIncident["severity"],
       reason: r.reason,
+      status: (r.status ?? "open") as RuntimeIncident["status"],
       openedAt: r.openedAt.toISOString(),
       resolvedAt: r.resolvedAt?.toISOString(),
       version: RUNTIME_POOL_CONTRACT_VERSION,
