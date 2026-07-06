@@ -1,46 +1,91 @@
 version: "3.9"
 
+# ─── M10 Task 2 docker-compose.yml ─────────────────────────────────────────
+#
+# HermesClaw 本地沙盒 / Canary 部署的唯一天花板文件。
+# 与本文件并列的 openclaw-gateway/docker-compose.yml 为 M6b 遗留的独立
+# 调试 compose（不参与生产），不与本文件合并。
+#
+# 服务拓扑：postgres + app（双进程同容器：Next.js + OpenClaw Gateway）
+#
+# 硬约束（M10 Task 1 决议）：
+#   - 不新增 hermes-agent 服务（M5 adapters 当前为 L2 级完成度，未接入生产）
+#   - 不拆 openclaw-gateway 独立容器（M6b 决议 = 双进程同容器）
+#   - 不使用 latest tag
+#
+# OpenClaw 认证方式：
+#   - 仅使用环境变量 OPENCLAW_GATEWAY_TOKEN，不执行 openclaw config set
+#   - 原因：双来源（env + config）会导致静默失败（OpenClaw issue #9028）
+#   - env token 由 Docker Secret / env_file 注入，不从命令行参数传入
+#
+# Hermes Agent Adapters 完成度标注：
+#   - ProcessProvisioner / mcp-client / session-adapter / memory-adapter /
+#     skill-invoke 当前均为 L2 级（沙盒/单元测试验证），未接入生产 chat 路径
+#   - hermesClient 走 HTTP + Mock 路径（dev 默认 mock，prod 可选真实 HTTP）
+#   - 相关风险点见 docs/m10-task1-architecture-status-report.md
+# ────────────────────────────────────────────────────────────────────────────
+
 services:
-  # ── PostgreSQL 15 ──
+  # ── PostgreSQL 15 ───────────────────────────────────────────────────────
   postgres:
     image: postgres:15-bookworm
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: hermesclaw
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  # ── HermesClaw Web (Next.js + OpenClaw Gateway) ──
+  # ── HermesClaw Web（Next.js + OpenClaw Gateway 双进程）────────────────
+  # M6b 决议：同容器运行，与本地 dev 拓扑一致。
+  #
+  # OpenClaw Gateway 以 token 模式运行（--auth token），认证凭据仅通过
+  # OPENCLAW_GATEWAY_TOKEN 环境变量注入，不写入 config 文件。
+  #
+  # 数据库迁移：prisma migrate deploy（非 db push）——使用 Task 0
+  # 修复后的完整 16 个 migration chain。
   app:
     build:
       context: ..
       dockerfile: docker/Dockerfile
     restart: unless-stopped
     ports:
-      - "3000:3000"
-      - "18789:18789"   # OpenClaw Gateway WebSocket
+      - "${APP_PORT:-3000}:3000"
+      - "${GATEWAY_WS_PORT:-18789}:18789"   # OpenClaw Gateway WebSocket
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/hermesclaw
-      AUTH_SECRET: ${AUTH_SECRET:-hermesclaw-production-secret-change-me}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
-      OPENCLAW_GATEWAY_URL: ws://127.0.0.1:18789
-      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:-}
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/hermesclaw
+
+      # ── 应用认证 ──
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}
       CRON_SECRET: ${CRON_SECRET:-}
+
+      # ── LLM Provider ──
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+      # ── OAuth（Google）──
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
+      # ── OpenClaw Gateway 认证（仅 env 注入，不写 config）──
+      # OPENCLAW_GATEWAY_TOKEN 被 OpenClaw CLI 原生读取（credentials.ts:94），
+      # 仅通过 env 单一来源注入。不做 openclaw config set 双写。
+      OPENCLAW_GATEWAY_URL: ws://127.0.0.1:18789
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置（生成方式：openssl rand -hex 32）}
+
     volumes:
       - openclaw_state:/root/.openclaw
 

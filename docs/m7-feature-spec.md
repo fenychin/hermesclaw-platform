@@ -274,3 +274,26 @@ OpenClaw 镜像升级决策属于 OpenClaw Execution Runtime 域，但审批联�
 - [docs/m6b-environment-spec.md](docs/m6b-environment-spec.md) — M6b 环境规格（含 OpenClaw 版本锁定）
 - [docker/openclaw-gateway/docker-compose.yml](docker/openclaw-gateway/docker-compose.yml) — 部署契约核心
 - [scripts/openclaw-container-e2e-check.ts](scripts/openclaw-container-e2e-check.ts) — 容器化 e2e 验证脚本
+
+---
+
+## 追溯性说明（M10 关闭时 Audit 1 标准复核，2026-07-06）
+
+> 复核方法：按 L1/L2/L3 标准（m5-closure-report.md §4），先查本文件性质再评措辞
+> 复核人：Claude（M10 实现工程师）
+> 性质：M10 收尾前交付的措辞复核
+
+### 本文件性质
+
+**m7-feature-spec.md 是一份 `feature-spec`（特性规格），不是 `closure-report`（关闭报告）**。它定义 M7 的审批联动接口、流程规范、实施里程碑，但第 8 节明确写了：
+
+> - [ ] M7.1 实际实现 `requestApproval()` 与 AuditLog 联动的具体代码（本文档仅定义接口）
+> - [ ] M7.2 设计 OpenClaw 镜像升级的 GitHub PR 模板和 CI 自动检查脚本
+
+这四个未勾选的待办项说明**作者自己承认这份文档是规格层面（L1 代码 + L1 规格），不是已完成的生产集成（L3）**。
+
+### 复核结论
+
+**无 L2/L3 措辞混淆**。本文件作为 feature-spec 的定位清晰——它说的是"应该怎样做"，而非"已经怎样做"。第 8 节未勾选待办清单本身就是最诚实的完成度声明。
+
+唯一的措辞建议：第 11 行 "M6b 阶段实现了 OpenClaw Gateway 2026.6.11 的本地接入和容器化部署" 中的 "实现了" 指的是 M6b 的交付物（code exists + tests pass = L2），在 feature-spec 语境下可以接受——这是引用前置阶段的结论，而非本阶段自评。

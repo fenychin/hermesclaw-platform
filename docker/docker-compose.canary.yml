@@ -1,0 +1,52 @@
+# ─── M10 Canary Docker Compose Override ────────────────────────────────────
+#
+# 与 docker/docker-compose.yml 合并使用。
+# 为本阶段 Canary 评估提供独立的 canary profile 配置。
+#
+# 使用方式:
+#   docker compose -f docker/docker-compose.yml \
+#                  -f docker/docker-compose.canary.yml up -d
+#
+# 或在 .env 中设置 COMPOSE_PROFILES=canary。
+# ───────────────────────────────────────────────────────────────────────────
+
+services:
+  app:
+    environment:
+      # ── Canary 调度开关 ──
+      # 是否启用 canary cron 自动评估（/api/harness/cron）
+      CANARY_EVALUATION_ENABLED: "${CANARY_EVALUATION_ENABLED:-true}"
+
+      # ── Canary 默认观察窗口（毫秒）──
+      # AGENTS.md §3.5：所有阈值从 @hermesclaw/hermes-kernel DEFAULT_CANARY_THRESHOLDS 派生
+      CANARY_OBSERVATION_WINDOW_MS: "${CANARY_OBSERVATION_WINDOW_MS:-86400000}"
+
+      # ── Canary 默认流量百分比（1-100）──
+      CANARY_TRAFFIC_PERCENT: "${CANARY_TRAFFIC_PERCENT:-10}"
+
+      # ── Canary 指标阈值（覆盖 kernel 默认值）──
+      # 晋级需满足: errorRate < promoteErrorRate && successRate > promoteSuccessRate
+      CANARY_PROMOTE_SUCCESS_RATE: "${CANARY_PROMOTE_SUCCESS_RATE:-0.90}"
+      CANARY_PROMOTE_ERROR_RATE: "${CANARY_PROMOTE_ERROR_RATE:-0.05}"
+      # 回滚红线: errorRate > abortErrorRate 则立即回滚
+      CANARY_ABORT_ERROR_RATE: "${CANARY_ABORT_ERROR_RATE:-0.15}"
+
+      # ── Canary Incident 联动 ──
+      # 当 canary evaluateCanaryHealth 触发 abortCanary 时，同时写入 RuntimeIncident
+      # (通过 startIncidentScheduler + prisma-incident-repository.ts)
+      CANARY_INCIDENT_INTEGRATION_ENABLED: "${CANARY_INCIDENT_INTEGRATION_ENABLED:-true}"
+
+      # ── Cron Secret（/api/harness/cron 路由鉴权）──
+      CRON_SECRET: "${CRON_SECRET:?CRON_SECRET 必须设置}"
+
+    # 启用 canary profile 时额外暴露健康检查端口
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -f -H 'Authorization: Bearer ${CRON_SECRET}' http://localhost:3000/api/harness/cron || exit 1",
+        ]
+      interval: 60s
+      timeout: 10s
+      retries: 2
+      start_period: 30s

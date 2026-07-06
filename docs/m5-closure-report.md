@@ -129,3 +129,122 @@ hermes-runtime-pool: 2 test files, 42 tests passed
 ### 延后任务
 
 7. 前端 CapabilityPanel 组件增加 `"partial"`（黄色/警示色）状态展示
+
+---
+
+## 追溯性说明（M10 启动时审计追加，2026-07-06）
+
+> 撰写人：Claude（M10 实现工程师）
+> 触发：M10 Task 1 启动前，针对 hermes-agent 容器化方案做独立审计
+> 性质：**追溯性事实订正**——明确区分"代码逻辑已实现并通过单元测试"与"已在生产环境真实验证"两个完成度级别
+
+### 1. 审计背景
+
+M5 关闭报告的措辞存在"代码逻辑实现"与"生产环境验证"的混淆，需要在 M10 启动前明确分开。审计问题：
+
+1. **ProcessProvisioner 在生产代码中是否被实例化？** → 否
+2. **M5 adapters（session-adapter / skill-invoke / memory-adapter / mcp-client）在 Next.js 请求路径中是否被调用？** → 否
+3. **真实 chat 请求走 hermesClient HTTP+Mock，还是走 spawn + MCP？** → HTTP+Mock（且仅当 engine='hermes' 时才走 hermesClient.runWorkflow）
+
+### 2. 审计方法
+
+```bash
+$ find apps/web/src -type f \( -name "*.ts" -o -name "*.tsx" \) -not -path "*__tests__*" \
+    -exec grep -l "adapters/hermes/mcp-client\|adapters/hermes/session-adapter\|adapters/hermes/memory-adapter\|adapters/hermes/skill-invoke" {} \;
+# 输出：(空)
+
+$ grep -rn "new ProcessProvisioner" apps/web/src/ packages/hermes-runtime-pool/src/
+packages/hermes-runtime-pool/src/__tests__/process-provisioner.test.ts:36:    const p = new ProcessProvisioner({
+# (5 次实例化全部在单元测试)
+```
+
+### 3. 审计结论
+
+#### 3.1 ProcessProvisioner（hermes-runtime-pool 包）
+
+| 完成度维度 | 真实状态 | 证据 |
+|----------|---------|------|
+| 代码逻辑实现 | ✅ 已实现 | [process-provisioner.ts](packages/hermes-runtime-pool/src/process-provisioner.ts) 596 行 |
+| 单元测试通过 | ✅ 7/7 通过 | [process-provisioner.test.ts](packages/hermes-runtime-pool/src/__tests__/process-provisioner.test.ts) |
+| 端到端沙盒验证 | ✅ 24/26 通过 | [m5-e2e-sandbox-check.ts](scripts/m5-e2e-sandbox-check.ts)（ts 脚本，独立进程） |
+| 故障场景沙盒验证 | ✅ 3/3 通过 | [m5-fault-scenario-check.ts](scripts/m5-fault-scenario-check.ts)（ts 脚本） |
+| **生产代码路径集成** | **❌ 未集成** | `apps/web/src/lib/server/` 中 0 处 `new ProcessProvisioner()`；仅单元测试 5 次实例化 |
+| **Docker 镜像内可用** | **❌ 不可用** | [docker/Dockerfile](docker/Dockerfile) 无 hermes 安装步骤 |
+
+#### 3.2 M5 Adapters（apps/web/src/lib/server/adapters/hermes/）
+
+| 文件 | 真实生产调用方 | 验证状态 |
+|------|--------------|----------|
+| [mcp-client.ts](apps/web/src/lib/server/adapters/hermes/mcp-client.ts) | 无 | 沙盒脚本级验证 |
+| [session-adapter.ts](apps/web/src/lib/server/adapters/hermes/session-adapter.ts) | 无 | 沙盒脚本级验证 |
+| [memory-adapter.ts](apps/web/src/lib/server/adapters/hermes/memory-adapter.ts) | 无 | 沙盒脚本级验证（NOT_SUPPORTED 占位） |
+| [skill-invoke.ts](apps/web/src/lib/server/adapters/hermes/skill-invoke.ts) | 无 | 沙盒脚本级验证（NOT_SUPPORTED 占位） |
+
+**所有 M5 adapter 文件在 `apps/web/src/` 生产代码路径中 0 次 import / 0 次调用**。
+
+#### 3.3 hermesClient（HTTP + Mock 客户端）
+
+| 方法 | 生产代码调用方 |
+|------|--------------|
+| `runWorkflow` | [scheduler.ts:106](apps/web/src/lib/server/workflow/scheduler.ts#L106) —— 但**仅当 engine='hermes' 时**触发，默认是 local |
+| `evaluateHarness` | 无 |
+| `writeMemory` / `readMemory` | 无 |
+| `createSession` / `closeSession` | 无 |
+| `assemblePrompt` | 无 |
+| `reportToolCalls` | 无 |
+| `submitEvaluationReport` | 无 |
+| `healthCheck` | 无 |
+
+**真实 chat 请求路径**：`/api/chat` → `createSseResponse` (hermes-kernel) → `executeChatStream` → `loadGovernance` + `loadIndustryPrompt` + `selectModel` + **`openChatStream`（直连 DeepSeek/Anthropic HTTP）**——与 `hermesClient` 无关。
+
+#### 3.4 与 M5 关闭报告原文的关系
+
+| M5 报告原文措辞 | 真实完成度 |
+|--------------|---------|
+| 第 12 行 "首次接入真实 Hermes Agent v0.17.0 (2026.6.19)" | **沙盒级接入**——m5-e2e-sandbox-check.ts 独立 tsx 脚本 |
+| 第 31 行 process-provisioner.test.ts "7 个用例" | ✅ 单元测试通过 |
+| 第 49-62 行闭环链路图 "spawn('hermes', ...) → MCP initialize → 10 个工具" | ✅ **沙盒脚本中实现**——但 Next.js 请求路径未接入 |
+| 第 80-89 行 E2E 24/26 通过 | ✅ **沙盒脚本级**（非 vitest、非 Next.js 集成测试）|
+| 第 110 行 G.规则 9 "3 个故障场景真实运行验证" | ✅ 沙盒脚本级 |
+
+**关键订正**：M5 报告的"接入"指的是**沙盒脚本级进程管理验证**，**不是 Next.js 生产路径集成**。这与 M5 关闭报告自身的"M6 前置检查项"第 118 行明确写"Next.js 进程中完成 `openHermesSession` → `sendMessage` → `closeHermesSession` 全链路"一致——这条任务在 M6 之后仍未完成。
+
+### 4. 完成度分级定义
+
+为避免后续关闭报告再次出现"代码逻辑已实现"与"生产环境验证"的混淆，**强制使用以下三个完成度级别**：
+
+| 级别 | 名称 | 判定标准 |
+|-----|------|----------|
+| **L1** | 代码逻辑实现 | 文件存在 + 类型正确 + 编译通过 |
+| **L2** | 单元测试通过 | vitest 单测 + tsx 沙盒脚本验证通过 |
+| **L3** | 生产环境真实验证 | 至少一次 Next.js 实际请求路径触发 + DB 持久化落库 + 真实外部依赖（LLM Provider / spawn 子进程 / WebSocket）有响应 |
+
+**M5 adapters 与 ProcessProvisioner 当前所处级别**：**L2**（沙盒脚本验证）
+
+**未达到 L3**——M5 报告原文措辞未明确区分 L2/L3，需在 M10 关闭报告附录中如实说明。
+
+### 5. 对 M10 决策的影响
+
+**M10 Task 1 的 hermes-agent 容器化决策**（方案 X vs 方案 Y）依赖两个事实：
+
+1. **生产代码路径是否调用 M5 adapters？** → **否**——M5 adapters 是 L2 级（沙盒验证），未达 L3 级（生产集成）
+2. **真实 chat 请求走哪条路径？** → HTTP + Mock（dev 默认）+ 直连 LLM Provider（prod）
+
+**结论**：M10 阶段**不应**为了兑现 M5 关闭报告的"首次接入真实 Hermes"措辞而强行集成 spawn 路径。这会导致：
+
+- 增加 hermes-agent 镜像构建 + Docker 网络配置 + ProcessProvisioner 实例化代码（约 300-500 行新增代码）
+- 但实际生产代码仍走 HTTP + Mock / 直连 LLM Provider，**hermes-agent 容器永远不会被调用**
+- 这违背 §4 性能优化方法论（无收益的复杂度添加）
+
+**推荐方案 X**：M10 阶段**保持 M5 当前状态**——hermes-agent 不容器化，ProcessProvisioner 仍是 L2 级（沙盒验证），M5b（Memory/Skill MCP server）仍是后续里程碑。
+
+### 6. 引用
+
+- [m5-closure-report.md](docs/m5-closure-report.md) — 本文件（M5 关闭报告原文）
+- [process-provisioner.ts](packages/hermes-runtime-pool/src/process-provisioner.ts) — 596 行实现，仅测试调用
+- [m5-e2e-sandbox-check.ts](scripts/m5-e2e-sandbox-check.ts) — 沙盒脚本（独立 tsx 进程）
+- [m5-fault-scenario-check.ts](scripts/m5-fault-scenario-check.ts) — 故障场景沙盒脚本
+- [docker/Dockerfile](docker/Dockerfile) — 无 hermes 安装步骤
+- [apps/web/src/app/api/chat/route.ts](apps/web/src/app/api/chat/route.ts) — 真实 chat 路径（直连 LLM HTTP）
+- [packages/hermes-kernel/src/handlers/chat-handler.ts](packages/hermes-kernel/src/handlers/chat-handler.ts) — `createSseResponse` / `executeChatStream`（不调 M5 adapters）
+- [apps/web/src/lib/server/workflow/scheduler.ts](apps/web/src/lib/server/workflow/scheduler.ts) — 唯一 hermesClient.runWorkflow 调用（默认 engine=local）

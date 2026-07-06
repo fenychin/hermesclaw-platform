@@ -164,3 +164,22 @@ docker compose logs -f app           # 查看日志
 2. 生产环境应从 `docker-compose.override.yml` 或 `.env.production` 注入真实凭据，不提交到 git
 3. 首次启动时 `prisma db push --accept-data-loss` 会自动将 schema 同步到 PostgreSQL
 4. Gateway 状态存储在 `/root/.openclaw`（通过 volume 持久化），重启不丢失 Channel/MCP/Agent 配置
+
+---
+
+## 追溯性说明（M10 关闭时 Audit 1 标准复核，2026-07-06）
+
+> 复核方法：按 L1/L2/L3 标准（m5-closure-report.md §4）审查措辞
+> 复核人：Claude（M10 实现工程师）
+
+### 复核结论
+
+M6b 报告**没有** M5 报告"沙盒级验证 ≡ 生产完成"的措辞混淆。风险表 E 和已知缺陷表是 L2/L3 区分的好范例。三点可改进项：
+
+| 条款 | 原措辞 | 等级 |
+|------|--------|------|
+| §A "实现…对接" | 易被误读为 L3（实为沙盒 tsx 脚本级 L2） | 🟡 |
+| §D 闭环链路图 | 未标注"沙盒级验证"（E 项风险表已补充） | 🟡 |
+| §H "完整的 Docker 部署方案" | `--auth none` + `db push` 说明非 production-ready | 🟡 |
+
+总体：L2/L3 区分良好，优于 M5 报告措辞。
