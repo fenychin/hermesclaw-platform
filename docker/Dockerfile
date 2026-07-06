@@ -70,6 +70,33 @@ COPY --from=builder /build/prisma prisma
 # 公共资源
 COPY --from=builder /build/apps/web/public apps/web/public
 
+# COPY 验证脚本（容器内迁移后校验使用）
+COPY scripts/m10-verify-tables.js scripts/m10-verify-tables.js
+
+# ── Hermes Agent Adapters 完成度（L2 级）──
+# ProcessProvisioner / mcp-client / session-adapter / memory-adapter /
+# skill-invoke 当前为 L2 级完成度（沙盒/单元测试验证），未接入生产 chat
+# 路径。hermesClient 走 HTTP + Mock（dev 默认 mock，prod 可选真实 HTTP）。
+# 详见 docs/m10-task1-architecture-status-report.md + docs/m5-closure-report.md
+# 追溯性说明。
+#
+# ── OpenClaw Gateway 认证方式 ──
+# --auth token 模式：仅使用 OPENCLAW_GATEWAY_TOKEN 环境变量注入，
+# 不执行 openclaw config set 双写（避免 OpenClaw issue #9028 双来源
+# 不一致导致的静默认证失败）。
+# OPENCLAW_GATEWAY_TOKEN 由 docker-compose env_file 注入，Gateway 进程
+# 从环境变量直接读取（process.env.OPENCLAW_GATEWAY_TOKEN）。
+#
+# ── prisma migrate deploy（非 db push）──
+# 使用 Task 0 修复后的完整 16 migration chain。
+# 容器首次启动自动建表，后续启动检验 migration 幂等性。
+
+# ── 容器内迁移验证（m10-verify-tables.js）──
+# 在 migrate deploy 之后、app 启动之前执行。
+# 核对 pg_tables 业务表数量 = schema.prisma model 数量。
+# 不得仅依赖 "migrate deploy 零报错"，必须额外核对实际建表数量。
+# 校验失败时容器启动中止（set -e），避免在残废数据库上运行应用。
+
 # 环境变量（部署时覆盖）
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -78,11 +105,17 @@ ENV OPENCLAW_GATEWAY_URL=ws://127.0.0.1:18789
 
 EXPOSE 3000
 
-# 启动：先迁移数据库，再启动 Next.js + OpenClaw Gateway
+# 启动流程：
+#   1. prisma migrate deploy（使用 Task 0 修复后的完整 16 migration chain）
+#   2. m10-verify-tables.js — 核对表数量 = 80（set -e，失败时终止）
+#   3. OpenClaw Gateway 以 token 模式启动（--auth token）
+#      OPENCLAW_GATEWAY_TOKEN 仅通过 env 注入，不执行 openclaw config set
+#   4. Next.js 生产启动
 CMD ["sh", "-c", "\
-  cd apps/web && npx prisma db push --schema=../../prisma/schema.prisma --accept-data-loss && \
-  cd /app && \
-  openclaw gateway run --port 18789 --force --allow-unconfigured --auth none & \
+  set -e && \
+  cd apps/web && npx prisma migrate deploy --schema=../../prisma/schema.prisma && \
+  cd /app && node scripts/m10-verify-tables.js && \
+  openclaw gateway run --port 18789 --force --allow-unconfigured --auth token & \
   sleep 5 && \
   cd apps/web && node node_modules/.bin/next start -p 3000 \
 "]
