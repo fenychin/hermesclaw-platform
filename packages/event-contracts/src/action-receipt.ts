@@ -6,6 +6,16 @@ import {
   VersionSchema,
 } from "./shared"
 
+/**
+ * ActionReceipt 契约 —— v0.2（M11.2 治理升级）
+ *
+ * 当前实现（写入侧完整性）：
+ *   - 写入时 receiptHash 自动生成（receipt-store.ts:38-50，SHA-256 前 16 字符）
+ *   - findMissingReceipts 检测（仅测试使用）
+ *
+ * 读后核验路径（防止 receipt 篡改后被重哈希对齐）—— M12 议题。
+ */
+
 /** ActionReceipt 独立契约版本。 */
 export const ACTION_RECEIPT_VERSION = "1.0.0"
 
@@ -48,6 +58,11 @@ export type LlmResponse = z.infer<typeof LlmResponseSchema>
  *
  * 依据 AGENTS §3.4：所有对外写操作的连接器必须返回清晰的 receipt 或错误码；
  * 不可逆写操作必须声明 compensationStrategy；无回执的写操作默认视为高风险。
+ *
+ * M11.2 治理字段（v0.2 契约，与 ConnectorLease.traceId 对齐）：
+ *   - traceId：端到端追踪 ID（路由层生成；贯穿 ConnectorLease → connector.execute → ActionReceipt → AuditLog）
+ *     当前实现：写入时 receiptHash 自动生成（receipt-store.ts:38-50 SHA-256 前 16 字符）+
+ *     findMissingReceipts 检测（仅测试使用）。读后核验路径（防止 receipt 篡改后被重哈希对齐）M12 议题。
  */
 export const ActionReceiptSchema = z.object({
   /** 回执唯一 ID。 */
@@ -78,6 +93,8 @@ export const ActionReceiptSchema = z.object({
   durationMs: z.number().int().nonnegative().optional(),
   /** 补偿策略（不可逆写操作必须声明，AGENTS §3.4）。 */
   compensationStrategy: z.string().optional(),
+  /** M11.2 治理字段：端到端追踪 ID（与 ConnectorLease.traceId / AuditLog.traceId 对齐；optional 与 Prisma schema 一致）。 */
+  traceId: z.string().optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })

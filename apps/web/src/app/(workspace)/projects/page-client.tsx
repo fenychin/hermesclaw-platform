@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, FolderKanban } from "lucide-react";
+import { Plus, FolderKanban, LayoutGrid, Columns3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageTransition } from "@/components/common/PageTransition";
 import { EmptyState } from "@/components/common/empty-state";
@@ -12,7 +12,10 @@ import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 
 import { ProjectCard } from "./_components/project-card";
+import { ProjectKanbanCard } from "./_components/project-kanban-card";
+import { ProjectDetailDrawer } from "./_components/project-detail-drawer";
 import { NewProjectDialog } from "./_components/new-project-dialog";
+import type { MockProject } from "./_data/mock-projects";
 
 /** 分类筛选维度 */
 const FILTER_CATEGORIES = [
@@ -23,6 +26,14 @@ const FILTER_CATEGORIES = [
   { key: "product-line", label: "产品线" },
 ] as const;
 
+/** 看板列定义：按 WorkflowRun 状态语义映射 project.status */
+const KANBAN_COLUMNS = [
+  { key: "processing", label: "进行中", status: "processing" },
+  { key: "on-hold", label: "待审批", status: "on-hold" },
+  { key: "completed", label: "已完成", status: "completed" },
+  { key: "failed", label: "失败", status: "failed" },
+] as const;
+
 /**
  * 项目空间一级大盘页面（对接真实 API）
  */
@@ -30,6 +41,14 @@ export default function ProjectsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string>("all");
+  const [viewMode, setViewMode] = useState<"card" | "kanban">("card");
+  const [detailProject, setDetailProject] = useState<MockProject | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const handleOpenDetail = useCallback((project: MockProject) => {
+    setDetailProject(project);
+    setDrawerOpen(true);
+  }, []);
 
   // 1. 获取真实项目列表 (包括 active 和 archived)
   const { data: projectData, isLoading, refetch } = useQuery({
@@ -126,22 +145,56 @@ export default function ProjectsPage() {
           }
         />
 
-        {/* 分类筛选栏 */}
-        <div className="flex items-center gap-1.5 pb-4">
-          {FILTER_CATEGORIES.map((cat) => (
+        {/* 分类筛选栏 + 视图切换控件 */}
+        <div className="flex items-center justify-between gap-2 pb-4">
+          <div className="flex items-center gap-1.5">
+            {FILTER_CATEGORIES.map((cat) => (
+              <button
+                key={cat.key}
+                onClick={() => setActiveFilter(cat.key)}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
+                  activeFilter === cat.key
+                    ? "bg-primary/15 text-primary border border-primary/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-accent border border-transparent"
+                )}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Segmented Control：卡片 | 看板 */}
+          <div className="flex items-center rounded-lg border border-border bg-card/50 p-0.5 shrink-0">
             <button
-              key={cat.key}
-              onClick={() => setActiveFilter(cat.key)}
+              type="button"
+              onClick={() => setViewMode("card")}
+              title="卡片视图"
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
-                activeFilter === cat.key
-                  ? "bg-primary/15 text-primary border border-primary/30"
-                  : "text-muted-foreground hover:text-foreground hover:bg-accent border border-transparent"
+                "flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
+                viewMode === "card"
+                  ? "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
               )}
             >
-              {cat.label}
+              <LayoutGrid className="size-3.5" />
+              卡片
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setViewMode("kanban")}
+              title="看板视图"
+              className={cn(
+                "flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
+                viewMode === "kanban"
+                  ? "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+              )}
+            >
+              <Columns3 className="size-3.5" />
+              看板
+            </button>
+          </div>
         </div>
 
         {/* 主内容区 */}
@@ -168,42 +221,55 @@ export default function ProjectsPage() {
                 }}
               />
             </div>
-          ) : (
+          ) : viewMode === "card" ? (
+            /* 卡片视图 */
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filteredProjects.map((project: any) => {
-                // 做一下属性的适配，防止 ProjectCard 内部解析出错
-                const adaptedProject = {
-                  id: project.id,
-                  name: project.name,
-                  description: project.description || project.productLine || "",
-                  status: project.status === "active" ? "processing" : project.status === "completed" ? "completed" : "on-hold",
-                  agents: (() => {
-                    const activeAgents = project.activeAgents 
-                      ? (typeof project.activeAgents === "string" ? JSON.parse(project.activeAgents) : project.activeAgents)
-                      : ["Quincy", "Leon"];
-                    const colors = ["bg-primary text-white", "bg-brand-blue text-white", "bg-success text-white"];
-                    return activeAgents.map((name: string, index: number) => ({
-                      id: `agent-${index}`,
-                      name,
-                      avatarColor: colors[index % colors.length],
-                    }));
-                  })(),
-                  updatedAt: project.updatedAt || new Date().toISOString(),
-                  industry: project.tags?.includes("foreign-trade") ? "foreign-trade" : "other",
-                  type: project.type || "customer",
-                  relatedClient: project.relatedClient,
-                  country: project.country,
-                  productLine: project.productLine,
-                  tags: project.tags || [],
-                };
-
+                const adaptedProject = adaptProject(project);
                 return (
                   <ProjectCard
                     key={project.id}
                     project={adaptedProject as any}
-                    onUpdate={handleUpdateProject}
-                    onDelete={handleDeleteProject}
+                    onOpenDetail={handleOpenDetail}
                   />
+                );
+              })}
+            </div>
+          ) : (
+            /* 看板视图：按 WorkflowRun 状态语义分列展示同一批项目数据 */
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 min-h-[400px]">
+              {KANBAN_COLUMNS.map((col) => {
+                const colProjects = filteredProjects
+                  .map((p: any) => adaptProject(p))
+                  .filter((p: MockProject) => p.status === col.status);
+
+                return (
+                  <div
+                    key={col.key}
+                    className="flex flex-col gap-2 bg-accent/10 border border-border/40 rounded-xl p-2.5 min-h-[200px]"
+                  >
+                    <div className="flex items-center justify-between px-1 py-1">
+                      <span className="text-xs font-semibold text-foreground">{col.label}</span>
+                      <span className="text-[10px] text-hint bg-card border border-border rounded-full px-1.5 py-0.5">
+                        {colProjects.length}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-2 flex-1">
+                      {colProjects.length === 0 ? (
+                        <div className="flex items-center justify-center h-20 text-[10px] text-hint italic">
+                          暂无项目
+                        </div>
+                      ) : (
+                        colProjects.map((p) => (
+                          <ProjectKanbanCard
+                            key={p.id}
+                            project={p}
+                            onOpenDetail={handleOpenDetail}
+                          />
+                        ))
+                      )}
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -216,7 +282,67 @@ export default function ProjectsPage() {
           onOpenChange={setDialogOpen}
           onCreate={handleCreateProject}
         />
+
+        {/* 任务详情抽屉（卡片视图与看板视图共用） */}
+        <ProjectDetailDrawer
+          project={detailProject}
+          open={drawerOpen}
+          onOpenChange={setDrawerOpen}
+          onUpdate={handleUpdateProject}
+          onDelete={handleDeleteProject}
+        />
       </div>
     </PageTransition>
   );
+}
+
+/**
+ * 将后端 project 对象适配为 MockProject 形态（卡片/看板视图共用）。
+ * 同一数据源 → 视图切换时数据保持一致。
+ */
+function adaptProject(project: any): MockProject {
+  return {
+    id: project.id,
+    name: project.name,
+    description: project.description || project.productLine || "",
+    status:
+      (project.status === "active"
+        ? "processing"
+        : project.status === "completed"
+          ? "completed"
+          : project.status === "on-hold"
+            ? "on-hold"
+            : project.status === "failed"
+              ? "failed"
+              : "on-hold") as MockProject["status"],
+    agents: (() => {
+      const activeAgents = project.activeAgents
+        ? (typeof project.activeAgents === "string" ? JSON.parse(project.activeAgents) : project.activeAgents)
+        : ["Quincy", "Leon"];
+      const colors = ["bg-primary text-white", "bg-brand-blue text-white", "bg-success text-white"];
+      return activeAgents.map((name: string, index: number) => ({
+        id: `agent-${index}`,
+        name,
+        avatarColor: colors[index % colors.length],
+      }));
+    })(),
+    updatedAt: project.updatedAt || new Date().toISOString(),
+    industry: project.tags?.includes("foreign-trade") ? "foreign-trade" : "other",
+    type: project.type || "customer",
+    relatedClient: project.relatedClient,
+    country: project.country,
+    productLine: project.productLine,
+    tags: project.tags || [],
+    // 透传后端可能提供的扩展字段（riskLevel / automationLevel / 待审批标记 / 工作流计数 / workflowRunIds）
+    // 注意：connectorId 已不再透传——抽屉使用 /api/projects/[id]/receipts 聚合查询
+    ...({
+      riskLevel: project.riskLevel,
+      automationLevel: project.automationLevel,
+      pendingApproval: project.pendingApproval,
+      hasPendingApproval: project.hasPendingApproval,
+      pendingTaskId: project.pendingTaskId,
+      workflowRunCount: project.workflowRunCount,
+      workflowRunIds: project.workflowRunIds,
+    } as any),
+  } as MockProject;
 }

@@ -1,11 +1,39 @@
 /**
- * Email 连接器 — 统一入口（AGENTS.md §4.3 受控工具接入）
+ * Email Connector — 同步路径（IMAP 收信 + SMTP 发信）— 临时复用 email-connector 命名
+ * ========================================================================
+ *
+ * @deprecated_renaming_pending
+ *   ⚠️ 本文件与 `apps/web/src/lib/server/connectors/email-connector.ts`
+ *   （send 路径：纯 SMTP outbound + ActionReceipt）同名不同实现，
+ *   当前是为了避免重复拆分子目录而临时复用 `email/email-connector.ts` 命名。
+ *
+ *   命名冲突 & 业务边界如下：
+ *
+ *   | 文件路径                                                | 路径 | 实现                                | 路由                |
+ *   |---------------------------------------------------------|------|-------------------------------------|---------------------|
+ *   | connectors/email-connector.ts（同名，不在本目录）        | send | SMTP 原生 + 速率限制 + ActionReceipt | /api/connectors/email/send |
+ *   | connectors/email/email-connector.ts（本文件）            | sync | IMAPFlow + nodemailer（ToolRegistry） | /api/connectors/email/sync |
+ *
+ *   二者命名冲突，但业务不同、错误类不同、依赖不同，重写合并成本极高。
+ *   本文件实现 ToolRegistry 接口（IMAP 收信 + SMTP 发信），用于询盘邮件自动同步；
+ *   另一文件实现 send 路径（手动 + Agent 触发的批量外发）。
+ *
+ *   ⚠️ 外部 import 必须明确指定相对路径：
+ *     - sync 业务 → `import from "@/lib/server/connectors/email/email-connector"`（本文件）
+ *     - send 业务 → `import from "@/lib/server/connectors/email-connector"`（另一文件）
+ *
+ *   TODO(M11+)：本文件重命名为 `email-sync-connector.ts`，消除命名冲突。
+ *   届时 /api/connectors/email/sync/route.ts:5 的 import 路径需同步更新。
+ *
+ * @see connectors/email-connector.ts                 ← send 路径（同级文件，**不在 email/ 子目录**）
+ * @see /api/connectors/email/sync/route.ts          ← sync 路径唯一调用方
+ * @see AGENTS.md §4.3 受控工具接入
  *
  * —— 实现 ToolRegistry 接口，注册为 'email-imap-smtp' 工具。
  *    组合 IMAP（收信）+ SMTP（发信）能力，供 Route Handler 调用。
  *    凭证全量从环境变量注入，零硬编码。
  *
- * —— 本文件只做“如何发邮件/解析邮件”等纯 I/O 操作；
+ * —— 本文件只做"如何发邮件/解析邮件"等纯 I/O 操作；
  *    不关心谁触发、riskLevel/automationLevel 或者是运行日志记录。
  */
 import type { ImapFlow } from "imapflow"

@@ -1,0 +1,436 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  Plug,
+  Plus,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/common/page-header";
+
+// ============================================================
+// 渠道类型与元数据（对齐 ChannelConfigAdapter ChannelType）
+// ============================================================
+
+type ChannelType =
+  | "telegram" | "whatsapp" | "discord" | "slack" | "signal"
+  | "imessage" | "googlechat" | "irc" | "msteams" | "matrix"
+  | "line" | "zalo" | "sms" | "email" | "webhook"
+  | "feishu" | "wecom";
+
+type ChannelHealth = "healthy" | "degraded" | "down" | "unconfigured" | "unknown";
+
+interface ChannelStatus {
+  channel: string;
+  name?: string;
+  health: ChannelHealth;
+  lastHeartbeat?: string;
+  connectedSince?: string;
+  error?: string;
+}
+
+/** 渠道中文标签 */
+const CHANNEL_LABELS: Record<ChannelType, string> = {
+  telegram: "Telegram",
+  whatsapp: "WhatsApp",
+  discord: "Discord",
+  slack: "Slack",
+  signal: "Signal",
+  imessage: "iMessage",
+  googlechat: "Google Chat",
+  irc: "IRC",
+  msteams: "Microsoft Teams",
+  matrix: "Matrix",
+  line: "LINE",
+  zalo: "Zalo",
+  sms: "SMS",
+  email: "Email",
+  webhook: "Webhook",
+  feishu: "飞书",
+  wecom: "企业微信",
+};
+
+/** 主流渠道分组（飞书 / 企业微信 单独分组） */
+const MAINSTREAM_CHANNELS: ChannelType[] = [
+  "telegram", "whatsapp", "discord", "slack", "signal",
+  "imessage", "googlechat", "irc", "msteams", "matrix",
+  "line", "zalo", "sms", "email", "webhook",
+];
+const DOMESTIC_CHANNELS: ChannelType[] = ["feishu", "wecom"];
+
+/** 健康状态徽章 */
+function HealthBadge({ health }: { health: ChannelHealth }) {
+  const meta: Record<ChannelHealth, { label: string; className: string; icon: React.ComponentType<{ className?: string }> }> = {
+    healthy: { label: "健康", className: "bg-success/10 text-success border-success/20", icon: CheckCircle2 },
+    degraded: { label: "降级", className: "bg-warning/10 text-warning border-warning/20", icon: AlertCircle },
+    down: { label: "离线", className: "bg-danger/10 text-danger border-danger/20", icon: XCircle },
+    unconfigured: { label: "未配置", className: "bg-muted/50 text-muted-foreground border-border", icon: Plug },
+    unknown: { label: "未知", className: "bg-muted/50 text-muted-foreground border-border", icon: AlertCircle },
+  };
+  const m = meta[health] ?? meta.unknown;
+  const Icon = m.icon;
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium", m.className)}>
+      <Icon className="size-2.5" />
+      {m.label}
+    </span>
+  );
+}
+
+// ============================================================
+// 添加渠道表单
+// ============================================================
+
+function AddChannelDialog({
+  open,
+  onOpenChange,
+  onSubmit,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onSubmit: (body: { channel: ChannelType; name?: string; token?: string; accountId?: string }) => Promise<void>;
+}) {
+  const [channel, setChannel] = useState<ChannelType>("telegram");
+  const [name, setName] = useState("");
+  const [token, setToken] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token.trim()) {
+      toast.error("请填写凭据 token");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        channel,
+        name: name.trim() || undefined,
+        token: token.trim(),
+        accountId: accountId.trim() || undefined,
+      });
+      setName("");
+      setToken("");
+      setAccountId("");
+      onOpenChange(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <h3 className="text-sm font-semibold text-foreground">添加渠道</h3>
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          {/* 渠道类型 */}
+          <div>
+            <label className="block text-xs font-medium text-foreground mb-1.5">
+              渠道类型 <span className="text-danger">*</span>
+            </label>
+            <select
+              value={channel}
+              onChange={(e) => setChannel(e.target.value as ChannelType)}
+              className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+            >
+              <optgroup label="主流渠道">
+                {MAINSTREAM_CHANNELS.map((c) => (
+                  <option key={c} value={c}>{CHANNEL_LABELS[c]}</option>
+                ))}
+              </optgroup>
+              <optgroup label="国内协作">
+                {DOMESTIC_CHANNELS.map((c) => (
+                  <option key={c} value={c}>{CHANNEL_LABELS[c]}</option>
+                ))}
+              </optgroup>
+            </select>
+          </div>
+
+          {/* 显示名（可选） */}
+          <div>
+            <label className="block text-xs font-medium text-foreground mb-1.5">
+              显示名 <span className="text-hint">（可选）</span>
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={100}
+              placeholder="如：客服专用 Telegram"
+              className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+            />
+          </div>
+
+          {/* 凭据 token（password，不回显） */}
+          <div>
+            <label className="block text-xs font-medium text-foreground mb-1.5">
+              凭据 Token <span className="text-danger">*</span>
+            </label>
+            <input
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              autoComplete="new-password"
+              placeholder="••••••••••••"
+              className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none font-mono"
+            />
+            <p className="text-[10px] text-hint mt-1">凭据通过 SecretRef 机制管理，不持久化明文。</p>
+          </div>
+
+          {/* 账户 ID（可选） */}
+          <div>
+            <label className="block text-xs font-medium text-foreground mb-1.5">
+              账户 ID <span className="text-hint">（可选，多账户场景区分）</span>
+            </label>
+            <input
+              type="text"
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              maxLength={100}
+              placeholder="如：bot_001"
+              className="w-full h-9 px-3 bg-card border border-border rounded-lg text-sm text-foreground placeholder:text-hint focus:border-primary/60 focus:ring-1 focus:ring-primary/20 outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={submitting}
+              className="h-8 text-xs"
+            >
+              取消
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={submitting || !token.trim()}
+              className="h-8 text-xs bg-primary hover:bg-primary/90 text-white"
+            >
+              {submitting ? (
+                <><Loader2 className="size-3.5 animate-spin mr-1" />提交中</>
+              ) : (
+                <>添加渠道</>
+              )}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// 渠道卡片
+// ============================================================
+
+function ChannelCard({ status }: { status: ChannelStatus }) {
+  const channelType = status.channel as ChannelType;
+  const label = CHANNEL_LABELS[channelType] ?? status.channel;
+  const isDomestic = DOMESTIC_CHANNELS.includes(channelType);
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-4 flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+            <Plug className="size-4 text-primary" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground truncate">{label}</p>
+            {status.name && (
+              <p className="text-[10px] text-hint truncate">{status.name}</p>
+            )}
+          </div>
+        </div>
+        <HealthBadge health={status.health} />
+      </div>
+
+      {status.lastHeartbeat && (
+        <p className="text-[10px] text-hint">
+          最近心跳：{new Date(status.lastHeartbeat).toLocaleString()}
+        </p>
+      )}
+      {status.error && (
+        <p className="text-[10px] text-danger leading-relaxed border-t border-border pt-2">
+          {status.error}
+        </p>
+      )}
+
+      {/* 飞书 / 企业微信：生产密钥管理为约定接口形态 */}
+      {isDomestic && (
+        <p className="text-[10px] text-hint leading-relaxed border-t border-border pt-2 mt-1">
+          生产密钥管理为约定接口形态
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// 渠道配置页主体
+// ============================================================
+
+export default function ChannelsPage() {
+  const queryClient = useQueryClient();
+  const [addOpen, setAddOpen] = useState(false);
+
+  // 列表查询：GET /api/openclaw/channels
+  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+    queryKey: ["openclaw-channels"],
+    queryFn: async (): Promise<ChannelStatus[]> => {
+      const res = await fetch("/api/openclaw/channels");
+      if (!res.ok) throw new Error("获取渠道列表失败");
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error?.message ?? "获取渠道列表失败");
+      return (json.data?.channels || []) as ChannelStatus[];
+    },
+    retry: 1,
+  });
+
+  // 添加渠道：POST /api/openclaw/channels
+  const addMutation = useMutation({
+    mutationFn: async (body: { channel: ChannelType; name?: string; token?: string; accountId?: string }) => {
+      const res = await fetch("/api/openclaw/channels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error?.message ?? "添加渠道失败");
+      }
+      return json;
+    },
+    onSuccess: () => {
+      toast.success("渠道添加成功");
+      queryClient.invalidateQueries({ queryKey: ["openclaw-channels"] });
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "添加渠道失败");
+    },
+  });
+
+  const channels: ChannelStatus[] = data ?? [];
+
+  // 按分组归类：已配置渠道中，飞书/wecom 单独分组
+  const mainstreamConfigured = channels.filter((c) => !DOMESTIC_CHANNELS.includes(c.channel as ChannelType));
+  const domesticConfigured = channels.filter((c) => DOMESTIC_CHANNELS.includes(c.channel as ChannelType));
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="渠道"
+        description="管理 OpenClaw 投递渠道配置与连接健康状态。凭据通过 SecretRef 机制管理，不持久化明文。"
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isLoading || isRefetching}
+              className="h-9 text-xs"
+            >
+              <RefreshCw className={cn("size-3.5 mr-1", isRefetching && "animate-spin")} />
+              刷新
+            </Button>
+            <Button
+              onClick={() => setAddOpen(true)}
+              size="sm"
+              className="h-9 text-xs bg-primary hover:bg-primary/90 text-white"
+            >
+              <Plus className="size-3.5 mr-1" />
+              添加渠道
+            </Button>
+          </div>
+        }
+      />
+
+      {/* 加载中 */}
+      {isLoading && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-24 bg-card border border-border rounded-xl animate-pulse" />
+          ))}
+        </div>
+      )}
+
+      {/* 加载失败 */}
+      {isError && !isLoading && (
+        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
+          <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm text-danger">渠道列表加载失败</p>
+            <p className="text-xs text-hint mt-1">请检查 OpenClaw Gateway 是否在线后重试。</p>
+          </div>
+        </div>
+      )}
+
+      {/* 空状态 */}
+      {!isLoading && !isError && channels.length === 0 && (
+        <div className="flex flex-col items-center justify-center py-12 border border-dashed border-border rounded-2xl">
+          <Plug className="size-8 text-hint mb-2" />
+          <p className="text-sm text-muted-foreground">暂无已配置渠道</p>
+          <p className="text-xs text-hint mt-1">点击右上角"添加渠道"开始配置。</p>
+        </div>
+      )}
+
+      {/* 主流渠道列表 */}
+      {!isLoading && !isError && mainstreamConfigured.length > 0 && (
+        <div>
+          <h3 className="text-xs font-semibold text-foreground mb-3">主流渠道</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {mainstreamConfigured.map((c, i) => (
+              <ChannelCard key={`${c.channel}-${i}`} status={c} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 飞书 / 企业微信分组 */}
+      {!isLoading && !isError && domesticConfigured.length > 0 && (
+        <div>
+          <h3 className="text-xs font-semibold text-foreground mb-3">国内协作</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {domesticConfigured.map((c, i) => (
+              <ChannelCard key={`${c.channel}-${i}`} status={c} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 添加渠道弹窗 */}
+      <AddChannelDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        onSubmit={async (body) => {
+          await addMutation.mutateAsync(body);
+        }}
+      />
+    </div>
+  );
+}

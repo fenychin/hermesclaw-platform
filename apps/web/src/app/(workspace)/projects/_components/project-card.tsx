@@ -1,17 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Settings, MapPin, User, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import type { MockProject } from "../_data/mock-projects";
-import { ProjectSettingsDialog } from "./project-settings-dialog";
 
 interface ProjectCardProps {
   project: MockProject;
-  onUpdate: (id: string, updated: Partial<MockProject>) => void;
-  onDelete: (id: string) => void;
+  /** ⚙️ 触发详情抽屉（由父组件托管抽屉状态） */
+  onOpenDetail?: (project: MockProject) => void;
+  onUpdate?: (id: string, updated: Partial<MockProject>) => void;
+  onDelete?: (id: string) => void;
   className?: string;
 }
 
@@ -77,26 +77,23 @@ function getStatusBadge(status: MockProject["status"]) {
  */
 export function ProjectCard({
   project,
-  onUpdate,
-  onDelete,
+  onOpenDetail,
   className,
 }: ProjectCardProps) {
   const router = useRouter();
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const handleNavigate = () => {
     router.push(`/projects/${project.id}`);
   };
 
   return (
-    <>
-      <div
-        onClick={handleNavigate}
-        className={cn(
-          "bg-card rounded-card border border-border p-5 hover:border-primary/40 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] group",
-          className
-        )}
-      >
+    <div
+      onClick={handleNavigate}
+      className={cn(
+        "bg-card rounded-card border border-border p-5 hover:border-primary/40 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] group",
+        className
+      )}
+    >
         {/* 顶部：项目名称 + 右上角状态 Badge */}
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-foreground font-medium text-base group-hover:text-primary transition-colors line-clamp-1">
@@ -175,27 +172,17 @@ export function ProjectCard({
             </span>
             <button
               onClick={(e) => {
-                e.stopPropagation(); // 阻止路由跳转
-                setSettingsOpen(true);
+                e.stopPropagation(); // 阻止路由跳转，触发详情抽屉
+                onOpenDetail?.(project);
               }}
               type="button"
               className="text-hint hover:text-primary p-1 hover:bg-accent rounded-lg transition-colors shrink-0"
-              title="项目设置"
+              title="项目详情"
             >
               <Settings className="size-3.5" />
             </button>
           </div>
         </div>
       </div>
-
-      {/* 空间设置 Dialog */}
-      <ProjectSettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        project={project}
-        onUpdate={(updatedFields) => onUpdate(project.id, updatedFields)}
-        onDelete={onDelete}
-      />
-    </>
   );
 }

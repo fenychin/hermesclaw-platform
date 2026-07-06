@@ -26,7 +26,7 @@ import {
 } from "@hermesclaw/event-contracts"
 import {
   createExecutionEvent,
-  emitBusEvent,
+  emitEvent,
 } from "@hermesclaw/openclaw-adapter"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
@@ -540,9 +540,9 @@ export async function submitSandbox(
     },
   })
 
-  // 通过 OpenClaw 执行总线发射事件链
+  // 通过 OpenClaw SSE 通道发射事件链（localSsePublisher → /api/openclaw/events SSE）
   // started
-  emitBusEvent(
+  emitEvent(
     createExecutionEvent({
       taskId,
       workflowRunId: runId,
@@ -665,7 +665,7 @@ export async function submitSandbox(
   }
 
   // 发射 completed
-  emitBusEvent(
+  emitEvent(
     createExecutionEvent({
       taskId,
       workflowRunId: runId,

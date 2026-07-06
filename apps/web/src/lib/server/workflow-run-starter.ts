@@ -228,7 +228,9 @@ export async function resumeWorkflowRun(
     workflowRunId,
   });
 
-  // 4. 写入 ExecutionEvent（approval.verified）
+  // 4. 写入 ExecutionEvent（approval.resolved：审批已通过、WorkflowRun 恢复执行）
+  // 修正：原使用 approval.verified 不在 EventTypeSchema（packages/event-contracts/src/shared.ts:81-84）枚举内
+  // 语义对齐：approval.verified（审计域 AuditAction）→ approval.resolved（事件域 EventType，放行）
   try {
     await (prisma as any).executionEvent?.create?.({
       data: {
@@ -236,8 +238,8 @@ export async function resumeWorkflowRun(
         taskId: opts.taskId ?? null,
         workflowRunId,
         runtimeId: "hermes-approval-gate",
-        eventType: "approval.verified",
-        status: "running",
+        eventType: "approval.resolved",
+        status: "started",
         timestamp: new Date(),
         payload: JSON.stringify({
           approvedBy: opts.approvedBy,

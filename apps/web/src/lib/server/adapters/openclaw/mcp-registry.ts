@@ -1,5 +1,5 @@
 /**
- * MCP Registry Adapter — M6b 阶段
+ * MCP Registry Adapter — M6b 阶段 + M11.2 #7 调用契约修正
  *
  * 对接 OpenClaw Gateway 的 MCP Server 注册表能力，
  * 替换此前完全无实现的 MCP 状态查询。
@@ -13,11 +13,21 @@
  *
  * ## 对应 OpenClaw CLI 命令
  *
- * - openclaw mcp list → GatewayClient.call("mcp/list")
- * - openclaw mcp show <name> → GatewayClient.call("mcp/show", {name})
- * - openclaw mcp status → GatewayClient.call("mcp/status")
- * - openclaw mcp add → GatewayClient.call("mcp/add", {...})
- * - openclaw mcp probe → GatewayClient.call("mcp/probe")
+ * - openclaw mcp list → GatewayClient.listMCPServers()
+ * - openclaw mcp show --name {name} → GatewayClient.showMCPServer(name)
+ * - openclaw mcp status → GatewayClient.mcpStatus()
+ * - openclaw mcp add → GatewayClient.addMCPServer(...)
+ * - openclaw mcp unset --name {name} → GatewayClient.removeMCPServer(name)
+ * - openclaw mcp probe --name {name} → GatewayClient.probeMCPServer(name)
+ *
+ * ## M11.2 #7 调用契约修正
+ *
+ * 此前 6 个方法均通过 `gateway.call("mcp/xxx", params, timeout)` 双参/三参调用，
+ * 但 `GatewayClient.call` 是单参签名（`call(method: string)`），导致
+ * TS2554 错误（4 处：mcp/show / mcp/add / mcp/unset / mcp/probe）。
+ *
+ * 修复策略：复用 GatewayClient 已有的具体 CLI 桥接方法（与 M11.2 #6
+ * DevicePairingAdapter 修复模式完全对齐），不扩展 GatewayClient.call 签名。
  *
  * @module apps/web
  */
@@ -99,8 +109,11 @@ export class MCPRegistryAdapter {
    */
   async listServers(): Promise<MCPServerConfig[]> {
     try {
-      const result = await this.gateway.call<{ servers?: Array<Record<string, unknown>> }>("mcp/list")
-      const servers = result?.servers ?? []
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp list`）。
+      // 返回 stdout 字符串，由适配器解析为 JSON（与 mcp/unset 写入端语义对齐）。
+      const stdout = await this.gateway.listMCPServers()
+      const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
+      const servers = parsed?.servers ?? []
 
       return servers.map((s) => ({
         name: (s.name as string) ?? "unknown",
@@ -124,7 +137,9 @@ export class MCPRegistryAdapter {
    */
   async getServer(name: string): Promise<MCPServerConfig | null> {
     try {
-      const result = await this.gateway.call<Record<string, unknown>>("mcp/show", { name })
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp show --name <name>`）。
+      const stdout = await this.gateway.showMCPServer(name)
+      const result = this.parseMCPJsonResponse(stdout) as Record<string, unknown> | null
       if (!result || !result.name) return null
 
       return {
@@ -152,8 +167,10 @@ export class MCPRegistryAdapter {
    */
   async listServerStatus(): Promise<MCPServerStatus[]> {
     try {
-      const result = await this.gateway.call<{ servers?: Array<Record<string, unknown>> }>("mcp/status")
-      const servers = result?.servers ?? []
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp status`）。
+      const stdout = await this.gateway.mcpStatus()
+      const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
+      const servers = parsed?.servers ?? []
 
       return servers.map((s) => ({
         name: (s.name as string) ?? "unknown",
@@ -182,25 +199,31 @@ export class MCPRegistryAdapter {
    */
   async addServer(config: MCPServerConfig, secrets?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
     try {
-      // 合并 secrets 中的环境变量
-      const env = { ...config.env }
-      if (secrets) {
-        for (const [key, value] of Object.entries(secrets)) {
-          env[key] = value
-        }
+      // 合并 secrets 中的环境变量。
+      // 注意：仅当 config.env 或 secrets 有非空内容时才构造 env 对象，
+      // 避免把空对象 {} 传给 addMCPServer 触发 env 注入逻辑。
+      let env: Record<string, string> | undefined
+      if (config.env && Object.keys(config.env).length > 0) {
+        env = { ...config.env }
+      }
+      if (secrets && Object.keys(secrets).length > 0) {
+        env = { ...(env ?? {}), ...secrets }
       }
 
-      await this.gateway.call("mcp/add", {
-        name: config.name,
-        transport: config.transport,
-        command: config.command,
-        args: config.args,
-        url: config.url,
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp add ...`）。
+      // env 通过 GatewayClient.addMCPServer 的 options.env 注入（OPENCLAW_MCP_SERVER_ENV），
+      // 不出现在 argv 中（避免进程列表泄露）。
+      await this.gateway.addMCPServer(
+        config.name,
+        config.transport,
+        config.command,
+        config.args,
+        config.url,
         env,
-        includeTools: config.includeTools,
-        excludeTools: config.excludeTools,
-        autoStart: config.autoStart,
-      })
+        config.includeTools,
+        config.excludeTools,
+        config.autoStart
+      )
       return { ok: true }
     } catch (err) {
       return {
@@ -215,7 +238,8 @@ export class MCPRegistryAdapter {
    */
   async removeServer(name: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      await this.gateway.call("mcp/unset", { name })
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp unset --name <name>`）。
+      await this.gateway.removeMCPServer(name)
       return { ok: true }
     } catch (err) {
       return {
@@ -237,10 +261,13 @@ export class MCPRegistryAdapter {
    */
   async probeServer(name: string): Promise<MCPServerCapabilities | null> {
     try {
-      const result = await this.gateway.call<{
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp probe --name <name>`），
+      // 使用 30000ms 超时（M11.2 #7 保留原调用方语义）。
+      const stdout = await this.gateway.probeMCPServer(name, 30000)
+      const result = this.parseMCPJsonResponse(stdout) as {
         tools?: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>
         resources?: Array<{ uri: string; name: string; description?: string }>
-      }>("mcp/probe", { name }, 30000)
+      } | null
 
       return {
         name,
@@ -249,6 +276,29 @@ export class MCPRegistryAdapter {
       }
     } catch (err) {
       console.error(`[MCPRegistryAdapter] probeServer(${name}) 失败:`, err instanceof Error ? err.message : String(err))
+      return null
+    }
+  }
+
+  // ============================================================
+  // 内部辅助
+  // ============================================================
+
+  /**
+   * 解析 GatewayClient CLI 桥接方法返回的 stdout 字符串为 JSON。
+   *
+   * openclaw CLI 输出包含 ANSI 颜色码和日志行，需从 stdout 中提取
+   * JSON 顶层对象（与 GatewayClient.call 内部一致的正则提取策略）。
+   *
+   * @returns 解析后的对象；解析失败返回 null（调用方按"无数据"处理）。
+   */
+  private parseMCPJsonResponse(stdout: string): unknown {
+    if (!stdout) return null
+    const jsonMatch = stdout.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) return null
+    try {
+      return JSON.parse(jsonMatch[0])
+    } catch {
       return null
     }
   }

@@ -198,7 +198,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       }
     })
 
-    it("device_event 应映射为 session.created 事件（不触发 persistReceipt）", async () => {
+    it("device_event 不再被强制映射为 session.created（M7+ 真实事件流补齐）", async () => {
       const gateway = new MockGatewayClient()
       const adapter = await createAdapter(gateway)
 
@@ -208,6 +208,7 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
 
       adapter.start()
 
+      // device_event 不应再触发任何虚构的 session.created ExecutionEvent
       gateway._fire("device_event", {
         deviceId: "device-003",
         deviceName: "iPhone 15",
@@ -217,11 +218,9 @@ describe("M6b ExecutionEventAdapter 集成验证（前置任务1）", () => {
       await new Promise((r) => setTimeout(r, 500))
       adapter.stop()
 
-      expect(captured.length).toBeGreaterThanOrEqual(1)
-      if (captured.length > 0) {
-        expect(captured[0].eventType).toBe("session.created")
-        expect(captured[0].status).toBe("started")
-      }
+      // 关键断言：device_event → 0 个 ExecutionEvent 发出
+      // 防止设备配对被错误地标成 session 生命周期事件
+      expect(captured).toHaveLength(0)
     })
 
     it("execution_event(started) 应映射为 run.started 事件", async () => {

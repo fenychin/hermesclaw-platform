@@ -1,27 +1,27 @@
 /**
  * Channel Config Adapter — M6b 阶段
  *
- * 将 OpenClaw Gateway 的 Channel 管理能力封装为适配器，
- * 替换此前硬编码在 openclaw-gateway-connector.ts 中的 fetch 直连模式。
+ * 将 OpenClaw Gateway 的 Channel 管理能力封装为适配器。
  *
  * ## 职责
  *
- * - 渠道配置：通过 Gateway WebSocket RPC 查询/添加/删除 Channel
+ * - 渠道配置：通过 Gateway CLI 桥接查询/添加/删除 Channel
  * - 消息发送：将 Hermes 的任务负载转换为 Channel 消息，通过 Gateway 投递
  * - 状态查询：查询每个渠道的健康状态和在线状态
  * - 故障隔离：单个渠道配置失败不影响其他渠道（每个渠道独立 try/catch）
  *
- * ## 与 openclaw-gateway-connector.ts 的关系
+ * ## 传输模式
  *
- * 旧的 openclaw-gateway-connector.ts 通过 HTTP POST 直接 fetch 到
- * OPENCLAW_GATEWAY_BASE_URL/channels/{channel}/send，不经过 WebSocket RPC。
- * 本 Adapter 替代该路径，统一通过 GatewayClient（WebSocket RPC）通信。
+ * GatewayClient 是 **CLI Bridge** 模式（每次调用 spawnSync 一个独立
+ * openclaw 子进程），不是 WebSocket RPC。本 Adapter 通过 GatewayClient
+ * 暴露的具体方法（addChannel / removeChannel / listChannels / sendMessage）
+ * 与 Gateway 通信，而不是通过泛型 RPC。
  *
  * ## 凭据管理
  *
  * Channel 凭据（如 Telegram Bot Token）通过项目 SecretRef 机制管理：
  * 1. 当调用 addChannel 时，凭据从 Prisma secrets 表解密获取
- * 2. 注入到 Gateway RPC 调用的 params 中
+ * 2. 注入到 Gateway CLI 子进程的环境变量中（不出现于 argv，避免进程列表泄露）
  * 3. 禁止从 .openclaw.json 或本地 keychain 读取 — 对齐 M5 阶段 Hermes 凭据处理原则
  *
  * @module apps/web
@@ -38,16 +38,17 @@ export type ChannelType =
   | "telegram" | "whatsapp" | "discord" | "slack" | "signal"
   | "imessage" | "googlechat" | "irc" | "msteams" | "matrix"
   | "line" | "zalo" | "sms" | "email" | "webhook"
+  | "feishu" | "wecom"
 
 /** Channel 配置（精简，对齐 openclaw channels add 参数）。 */
 export interface ChannelConfig {
   /** 渠道类型。 */
   channel: ChannelType
-  /** 账户显示名。 */
+  /** 账户显示名（仅用于本地展示，CLI 版本不消费）。 */
   name?: string
   /** Bot Token 或凭据。 */
   token?: string
-  /** 账户 ID（多账户场景下区分）。 */
+  /** 账户 ID（多账户场景下区分 — CLI 版本暂不消费，仅作为入参透传以便上层记录）。 */
   accountId?: string
 }
 
@@ -89,6 +90,15 @@ export interface SendMessageOutput {
   sentAt: string
 }
 
+/** 单行 `channels list` 输出解析后的形态。 */
+interface ChannelListLine {
+  channel?: string
+  name?: string
+  health?: string
+  lastHeartbeat?: string
+  connectedSince?: string
+}
+
 // ============================================================
 // ChannelConfigAdapter
 // ============================================================
@@ -105,7 +115,10 @@ export class ChannelConfigAdapter {
   // ============================================================
 
   /**
-   * 通过 Gateway RPC 配置一个新渠道。
+   * 通过 Gateway CLI 桥接配置一个新渠道。
+   *
+   * 注意：CLI 版本仅支持 `channel + token`，不接受额外的 `name`/`accountId` 参数。
+   * 详细名/账户 ID 仅在本地日志中保留，不下发到 Gateway。
    *
    * @param config - 渠道配置
    * @param secrets - 凭据注入（来自 Prisma secrets 表解密后的值）
@@ -113,12 +126,10 @@ export class ChannelConfigAdapter {
   async addChannel(config: ChannelConfig, secrets?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
     try {
       const token = config.token ?? secrets?.[`${config.channel}_token`] ?? secrets?.OPENCLAW_CHANNEL_TOKEN
-      await this.gateway.call("channels/add", {
-        channel: config.channel,
-        name: config.name,
-        token,
-        account: config.accountId,
-      })
+      if (!token) {
+        return { ok: false, error: `渠道 ${config.channel} 缺少凭据（token）` }
+      }
+      await this.gateway.addChannel(config.channel, token)
       return { ok: true }
     } catch (err) {
       return {
@@ -131,22 +142,13 @@ export class ChannelConfigAdapter {
   /**
    * 查询所有已配置渠道的状态。
    *
-   * 每个渠道独立查询，一个失败不影响其他。
-   * 这是"多渠道路由"基本健壮性要求的实现。
+   * 通过 `channels list` 获取原始 CLI 输出并解析为 ChannelStatus[]。
+   * 解析失败返回单条带 error 的占位记录（不抛出）。
    */
   async listChannels(): Promise<ChannelStatus[]> {
+    let raw: string
     try {
-      const status = await this.gateway.call<{ channels?: Record<string, unknown> }>("status")
-      const channelSummary = (status as Record<string, unknown>)?.channelSummary as Array<Record<string, unknown>> ?? []
-
-      return channelSummary.map((c) => ({
-        channel: (c.channel as string) ?? "unknown",
-        name: c.name as string | undefined,
-        health: (c.health as ChannelHealth) ?? "unknown",
-        lastHeartbeat: c.lastHeartbeat as string | undefined,
-        connectedSince: c.connectedSince as string | undefined,
-        error: c.error as string | undefined,
-      }))
+      raw = await this.gateway.listChannels()
     } catch (err) {
       return [{
         channel: "all",
@@ -154,6 +156,38 @@ export class ChannelConfigAdapter {
         error: `查询渠道状态失败: ${err instanceof Error ? err.message : String(err)}`,
       }]
     }
+
+    const lines = raw
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+
+    if (lines.length === 0) {
+      return []
+    }
+
+    const parsed: ChannelStatus[] = []
+    for (const line of lines) {
+      const obj = parseChannelListLine(line)
+      if (!obj) continue
+      parsed.push({
+        channel: obj.channel ?? "unknown",
+        name: obj.name,
+        health: (obj.health as ChannelHealth) ?? "unknown",
+        lastHeartbeat: obj.lastHeartbeat,
+        connectedSince: obj.connectedSince,
+      })
+    }
+
+    if (parsed.length === 0) {
+      // CLI 输出非空但全部解析失败 → 返回带 error 的占位
+      return [{
+        channel: "all",
+        health: "unknown",
+        error: `无法解析渠道列表输出（前 200 字符: ${raw.slice(0, 200)}）`,
+      }]
+    }
+    return parsed
   }
 
   /**
@@ -163,7 +197,6 @@ export class ChannelConfigAdapter {
    */
   async getChannelHealth(channel: ChannelType): Promise<ChannelStatus> {
     try {
-      // 通过 status 查询该渠道（RPC 中没有专门的单渠道查询方法）
       const all = await this.listChannels()
       const found = all.find((c) => c.channel === channel)
       return found ?? { channel, health: "unconfigured" }
@@ -180,11 +213,11 @@ export class ChannelConfigAdapter {
    * 删除一个渠道配置。
    *
    * @param channel - 渠道名
-   * @param accountId - 账户 ID（多账户场景）
+   * @param _accountId - 账户 ID（CLI 版本暂不支持多账户，仅签名层保留）
    */
-  async removeChannel(channel: ChannelType, accountId?: string): Promise<{ ok: boolean; error?: string }> {
+  async removeChannel(channel: ChannelType, _accountId?: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      await this.gateway.call("channels/remove", { channel, account: accountId })
+      await this.gateway.removeChannel(channel)
       return { ok: true }
     } catch (err) {
       return {
@@ -201,33 +234,29 @@ export class ChannelConfigAdapter {
   /**
    * 通过 Gateway 发送消息到指定渠道。
    *
-   * 这是 M6b 阶段替换"Mock 消息发送"的核心方法。
-   * 与旧的 openclaw-gateway-connector.ts 相比：
-   * - 旧：HTTP POST → OPENCLAW_GATEWAY_BASE_URL/channels/{channel}/send
-   * - 新：WebSocket RPC → GatewayClient.call("channels/send", {...})
+   * 内部委托给 GatewayClient.sendMessage（spawnSync 独立 CLI 子进程）。
+   * 凭据（若提供）通过环境变量注入而非 argv，避免进程列表泄露。
    *
    * @param input - 消息发送输入
    * @returns 发送结果
    */
   async sendMessage(input: SendMessageInput): Promise<SendMessageOutput> {
     try {
-      const result = await this.gateway.call<{ messageId?: string; ok?: boolean; error?: string }>(
-        "channels/send",
-        {
-          channel: input.channel,
-          target: input.target,
-          message: input.body,
-          subject: input.subject,
-          idempotencyKey: input.idempotencyKey ?? `idem-${Date.now()}`,
-          metadata: input.metadata,
-        },
-        30000 // Channel 消息发送给更长超时
+      const token = input.metadata?.token as string | undefined
+      const output = await this.gateway.sendMessage(
+        input.channel,
+        input.target,
+        input.body,
+        input.subject,
+        token
       )
 
+      // CLI 输出包含 message id（格式：`ok <id>` 或 JSON）。简单解析首段非空 token 作为 messageId。
+      const messageId = parseMessageId(output)
+
       return {
-        ok: result.ok !== false,
-        messageId: result.messageId,
-        error: result.error,
+        ok: true,
+        messageId,
         channel: input.channel,
         sentAt: new Date().toISOString(),
       }
@@ -254,4 +283,49 @@ export class ChannelConfigAdapter {
  */
 export function createChannelConfigAdapter(gateway: GatewayClient): ChannelConfigAdapter {
   return new ChannelConfigAdapter(gateway)
+}
+
+// ============================================================
+// 内部辅助
+// ============================================================
+
+/**
+ * 解析单行 `channels list` 输出。
+ *
+ * 支持两种格式：
+ * 1) JSON 行：`{"channel":"telegram","name":"bot1","health":"healthy"}`
+ * 2) 空格分隔：`telegram bot1 healthy`
+ *
+ * 返回 null 表示该行无法解析（注释、空行）。
+ */
+function parseChannelListLine(line: string): ChannelListLine | null {
+  if (line.startsWith("//") || line.startsWith("#")) return null
+  if (line.startsWith("{")) {
+    try {
+      return JSON.parse(line) as ChannelListLine
+    } catch {
+      return null
+    }
+  }
+  const parts = line.split(/\s+/)
+  if (parts.length < 1) return null
+  const [channel, name, health] = parts
+  return { channel, name, health }
+}
+
+/** 从 `channels send` 输出提取 messageId（粗略解析：取首段非空 token 或 JSON.messageId）。 */
+function parseMessageId(output: string): string | undefined {
+  const trimmed = output.trim()
+  if (!trimmed) return undefined
+  if (trimmed.startsWith("{")) {
+    try {
+      const obj = JSON.parse(trimmed) as { messageId?: string; id?: string }
+      return obj.messageId ?? obj.id
+    } catch {
+      /* fallthrough */
+    }
+  }
+  // 兜底：取首段空白分隔 token
+  const first = trimmed.split(/\s+/)[0]
+  return first ?? undefined
 }

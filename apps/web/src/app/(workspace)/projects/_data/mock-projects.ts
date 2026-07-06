@@ -14,7 +14,7 @@ export interface MockProject {
   id: string;
   name: string;
   description: string;
-  status: "processing" | "completed" | "on-hold"; // 进行中 / 已完成 / 搁置
+  status: "processing" | "completed" | "on-hold" | "failed"; // 进行中 / 已完成 / 搁置 / 失败（看板列映射）
   agents: MockAgent[];
   updatedAt: string;
   industry: "foreign-trade" | "other"; // 行业类型

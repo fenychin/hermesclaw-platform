@@ -5,7 +5,9 @@
  * - 注册到 BrowserRuntimeDeps.captchaHandoff.onHandoff
  * - 收到 L1/L2 全部失败时：
  *   1. 写 search.handoff.requested 审计日志（action + workflowRunId 顶层字段）
- *   2. 推送 ExecutionEvent（tool.call.progress, stage=captcha-handoff-requested）
+ *   2. 推送 ExecutionEvent（run.progress, stage=captcha-handoff-requested）
+ *      —— M11.2 修正：原 tool.call.progress 不在 EventTypeSchema 合法枚举内，
+ *         改用 run.progress（同样是 progress 状态信号，跨阶段可见）
  *   3. 同步生成 ApprovalCheckpoint（decision=pending, 24h 过期）
  *   4. 在 SearchTask 上写 executionStatus=handoff_pending + lastFailureReason
  *   5. 等待 10s 短窗口（前端可在此期间打开接管弹窗并 resolve）
@@ -88,7 +90,7 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
           taskId: task.taskId,
           workflowRunId: task.workflowRunId,
           runtimeId: "openclaw-browser-runtime",
-          eventType: "tool.call.progress",
+          eventType: "run.progress",
           status: "progress",
           timestamp: new Date().toISOString(),
           payload: {

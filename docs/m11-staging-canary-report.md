@@ -840,6 +840,121 @@ code: 42P01
 
 ---
 
+### C.9 OpenClaw / Hermes 原生能力归属确认（15 项逐项核实 / 2026-07-07）
+
+> **本节定位**：针对用户提供的 15 项 OpenClaw + Hermes 原生能力清单，逐项核实归属层、契约定义、真实状态（L0/L1/L2/L3），不写代码，仅做归属确认。
+> **方法论**：每条 contract.md 引用均经 grep 核实存在性 + 章节编号核实；代码层证据独立于契约引用，基于 grep 调用链 + 文件存在性证明。
+
+#### C.9.1 修正后的 15 项汇总表
+
+| # | 能力 | 归属层 | 契约证据强度 | 契约引用（已 grep 核实） | 真实状态 |
+|---|---|---|---|---|---|
+| 1 | Session 会话循环 | Hermes | 强 | §3.1+§4.3+§6.3.2 | L1（代码占位） |
+| 2 | Memory 检索/写入 | Hermes | 强 | §3.1 第 5 行+§3.2 第 8 行 | L3（自建）+L1（Hermes 原生占位） |
+| 3 | Skills 调用 | Hermes+Industry Pack | **弱** | §3.1/§3.2 无专门条目，仅 AGENTS.md §2.1 原则性表述 | L3（自建 workflow+intel）+L1（Hermes 原生占位） |
+| 4 | Model Picker | Hermes | 强 | §3.1 第 4 行 | L3（简化实现，未接 Hermes 400+ Catalog） |
+| 5 | Cron 任务（用户级） | Hermes（推导） | **未定义** | §3.1/§3.2 无条目 | L3（系统级）+L0（用户级） |
+| 6 | Kanban 多 Agent 协作 | Hermes | 强 | §3.1+§4.1+§4.3+§10.4 | L3（后端）+L0（前端 Kanban UI） |
+| 7 | 多渠道消息 | OpenClaw | 强 | §3.1 第 6/7 行+§4.1+§4.3 | L3（通用后端）+L2（私有 IM）+L0（前端） |
+| 8 | ExecutionEvent 流 | OpenClaw | 强 | §3.2 第 3 行+§4.3+§5 | L3（契约+Intel SSE）+L2（通用 Adapter）+L1（真实 WebSocket） |
+| 9 | ActionReceipt 回执 | OpenClaw | 强 | AGENTS.md §3.4+§3.2 第 4 行 | **L3（最完整，3 个真实 callsite）** |
+| 10 | Device / Node 配对 | OpenClaw | 中 | §4.1 第 4 行（§3.1 无条目） | L2（Adapter）+L0（API/前端/测试） |
+| 11 | MCP Server Registry | OpenClaw+Hermes | **未定义** | §3.1/§3.2 无专门条目 | L2（两个 Adapter）+L0（API/前端/打通） |
+| 12 | Gateway Session 路由 | OpenClaw | 强 | §3.1 第 7 行（实际名称"Session Delivery Routing"） | L2（CLI Bridge） |
+| 13 | Connector Tools | OpenClaw | 强 | §3.1 第 6 行 | L3（email/http/openclaw-gateway）+两套并行风险 |
+| 14 | Supermemory session-level ingest | Hermes | **未定义** | §10.3 明确 0% 实现 | L0（0% 实现） |
+| 15 | MCP Server 暴露（stdio） | Hermes Runtime Pool | 中 | §6.1（Hermes Runtime Pool 目标） | L2（Runtime Pool + MCP stdio 客户端） |
+
+#### C.9.2 关键发现
+
+**契约完整度分级**：
+- **契约最完整**：ActionReceipt（L3 最完整，3 个真实 callsite + 测试 + 审计 + traceId 透传）
+- **契约最弱**：Skills 调用 / Cron 任务（用户级）/ MCP Server Registry —— contract.md §3.1/§3.2 均无专门条目，仅依赖 AGENTS.md 原则性表述
+
+**两套并行实现需统一**：
+1. **多渠道消息**：`adapters/openclaw/channel-config.ts`（16 种渠道类型）vs `connectors/email-connector.ts` / `http-connector.ts` —— 需统一到 Connector Mapping 契约下
+2. **MCP 概念**：`adapters/openclaw/mcp-registry.ts`（OpenClaw 层，管理外部 MCP Server）vs `adapters/hermes/mcp-client.ts`（Hermes 层，stdio 与 Hermes Agent 通信）—— 两者是不同概念，但均使用"MCP"一词易混淆
+
+**"Adapter 已实现但无业务调用方"模式**（需 M12 关注）：
+- Device Pairing Adapter（L2，无 API/前端/测试）
+- ExecutionEvent Adapter（L2，有测试但无业务调用方）
+- MCPRegistryAdapter（L2，无 API/前端/测试/与 Capability Registry 打通）
+
+**Intel SSE 流 ≠ 标准 ExecutionEvent 流**：
+- Intel SSE 流（`/api/v1/stream/industry-intel`）承载 `intel.*` 事件族，10 个前端文件消费
+- 标准 ExecutionEvent 事件族（`run.* / session.* / tool.*`）无生产 SSE 流
+- 两者传输机制可复用，但事件类型不可混用
+
+#### C.9.3 章节编号修正记录附录（方法论严谨性依据）
+
+> 本附录记录本次核实过程中发现的 contract.md 章节编号引用错误及修正过程，作为核实方法论严谨性的依据。所有修正均经 grep + read 双重确认。
+
+| 原标注 | 修正后 | 涉及能力 | 错误模式 | 修正轮次 |
+|---|---|---|---|---|
+| §4.1（Session 分层定义表） | §4.3（Session 边界规则） | Session / 多渠道消息 / Kanban | 表格数据（§4.1）与文字规则（§4.3）混淆 | Kanban 轮首次发现，多渠道轮重复出现 |
+| §4.4 | §5（Runtime 边界表） | Kanban / ExecutionEvent / ActionReceipt | §4 只到 §4.3，不存在 §4.4 子章节 | Kanban 轮首次发现，ExecutionEvent 轮重复，ActionReceipt 轮已规避 |
+| §6.2 | §7.2（内部 Adapter Port） | 多渠道消息 / ActionReceipt | §6 是 Hermes Runtime Pool，§7 才是 API 边界 | 多渠道轮首次发现 |
+| §9.2 | §8 第 4 条（实施顺序建议） | ExecutionEvent | §9 是架构结论，无二级编号 | ExecutionEvent 轮发现 |
+| §3.2 第 4 行 | §3.2 第 3 行（ExecutionEvent） | ExecutionEvent | 行号错位（第 4 行是 ActionReceipt） | ExecutionEvent 轮发现 |
+| §4.3（Hermes Runtime Pool 目标） | §6.1（目标） | MCP Server Registry | §4.3 是 Session 边界规则，§6.1 才是 Runtime Pool 目标 | MCP Registry 轮发现 |
+
+**错误模式总结**：
+1. **§4.x 与 §5 混淆**：把 §5 Runtime 边界表的内容误标为 §4.4（连续两轮出现）
+2. **§4.1 与 §4.3 混淆**：把 §4.3 文字规则误标为 §4.1 表格数据（连续三轮出现）
+3. **行号错位**：§3.2 表格中 ExecutionEvent（第 3 行）与 ActionReceipt（第 4 行）混淆
+4. **子章节过度细分**：把 §8 实施顺序建议的第 4 条误标为 §9.2
+
+**方法论改进**：后续引用 contract.md 时，应先执行 `grep -n "^## |^### "` 获取完整章节结构，再定位具体引用位置。
+
+#### C.9.4 contract.md 完整章节结构（核实基准）
+
+```
+§1 文档目的
+§2 设计原则
+§3 Capability 边界表
+  §3.1 一级能力边界（9 行）
+  §3.2 二级能力归属明细（10 行）
+  §3.3 ConnectorLease 路由契约
+§4 Session 边界表
+  §4.1 Session 分层定义
+  §4.2 Session 映射关系
+  §4.3 Session 边界规则
+§5 Runtime 边界表
+§6 Hermes Runtime Pool 运行时契约
+  §6.1 目标
+  §6.2 运行时对象模型
+  §6.3 输入契约
+  §6.4 输出契约
+  §6.5 生命周期契约
+  §6.6 隔离与资源管控契约
+  §6.7 审批与治理契约
+  §6.8 回滚与降级契约
+  §6.9 可观测性与前端投影要求
+§7 API 边界建议
+  §7.1 对前端暴露的平台 API
+  §7.2 内部 Adapter Port
+§8 实施顺序建议
+§9 架构结论
+§10 M11 数据模型收敛附录
+  §10.1-10.6
+```
+
+#### C.9.5 代码层证据方法论
+
+本次核实中，代码层证据独立于契约引用是否准确而成立。核心方法：
+
+1. **文件存在性证明**：使用 Glob 工具确认文件路径
+2. **调用链证明**：使用 Grep 工具搜索函数名/路由路径，确认真实调用方
+3. **"已编写测试通过"与"已接入生产调用链"的区分**：grep 函数名后，若仅命中 adapter 自身 + 测试文件，则判定为 L2；若命中业务代码（API route / Service / Scheduler），则判定为 L3
+4. **前端消费入口验证**：grep `/api/...` 路径在前端代码中的调用，区分"后端 L3 + 前端 L0"的分层状态
+
+典型案例：
+- ActionReceipt：grep `storeReceipt` 命中 10 个文件，含 3 个真实连接器 callsite → L3
+- ExecutionEventAdapter：grep `ExecutionEventAdapter` 仅命中 3 个文件（adapter + 2 测试），无业务调用方 → L2
+- DevicePairingAdapter：grep `DevicePairingAdapter` 仅命中 1 个文件（adapter 自身） → L2（更弱）
+
+---
+
 ## D. 关键交付物
 
 | # | 交付物 | 路径 | 状态 |
@@ -851,6 +966,7 @@ code: 42P01
 | D.5 | 更新后部署检查清单 | `docs/pre-deploy-checklist.md` | ✅ 已更新 |
 | D.6 | 本地 PG 管道验证报告 | 见 C.1.3 | ✅ 80/80 通过 |
 | D.7 | MVP 能力审计报告 | 见 C.4 | ✅ 5 项完成审计 |
+| D.8 | 15 项 OpenClaw/Hermes 原生能力归属确认 | 见 C.9 | ✅ 15 项逐项核实完成 |
 
 ---
 
@@ -863,6 +979,9 @@ code: 42P01
 | E.1.1 | `apps/web/.env.local` 中 DATABASE_URL 硬编码 | 🟡 中 | 配置隐患 | 若 ECS 部署时忘记覆盖，migration 会应用到错误数据库。根治方案：生产环境 DATABASE_URL 仅由 `env/production.env` 注入 |
 | E.1.2 | Runtime 审批联动（RP-06）此前未实现 | 🟡 中 | 代码差距 | 已在本阶段补全（C.4.5），需 ECS 部署后执行验证步骤确认端到端工作 |
 | E.1.3 | Docker 本地不可用 | 🟢 低 | 环境限制 | 阶段 A 改用了本地 PG。ECS 为 Linux 环境，Docker 工作正常 |
+| E.1.4 | 两套并行实现需统一（多渠道消息 + MCP 概念） | 🟡 中 | 架构隐患 | `adapters/openclaw/channel-config.ts`（16 种渠道）vs `connectors/email-connector.ts`；`mcp-registry.ts` vs `mcp-client.ts` —— 需统一到 Connector Mapping 契约下，详见 C.9.2 |
+| E.1.5 | "Adapter 已实现但无业务调用方"模式（3 项） | 🟡 中 | 代码差距 | DevicePairingAdapter / ExecutionEventAdapter / MCPRegistryAdapter 均为 L2，需 M12 补通 API 路由 + 前端入口 + 测试覆盖，详见 C.9.2 |
+| E.1.6 | 契约缺失（3 项能力无 contract.md 专门条目） | 🟡 中 | 契约差距 | Skills 调用 / Cron 任务（用户级）/ MCP Server Registry 在 contract.md §3.1/§3.2 均无专门条目，仅依赖 AGENTS.md 原则性表述，详见 C.9.1 |
 
 ### E.2 已知遗留风险（非本阶段新发现）
 

@@ -28,14 +28,14 @@ interface MockProject {
   id: string;
   name: string;
   description: string;
-  status: "processing" | "completed" | "on-hold";
+  status: "processing" | "completed" | "on-hold" | "failed";
 }
 
 interface ProjectSettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project: MockProject;
-  onUpdate: (project: { name: string; description: string; status?: "processing" | "completed" | "on-hold" }) => void;
+  onUpdate: (project: { name: string; description: string; status?: "processing" | "completed" | "on-hold" | "failed" }) => void;
   onDelete: (id: string) => void;
 }
 
@@ -253,6 +253,7 @@ export function ProjectSettingsDialog({
                   <option value="processing">🟢 进行中 (激活跟进)</option>
                   <option value="completed">⚪ 已完成 (封存归档)</option>
                   <option value="on-hold">🟡 搁置 (挂起暂停)</option>
+                  <option value="failed">🔴 失败 (异常终止)</option>
                 </select>
               </div>
 

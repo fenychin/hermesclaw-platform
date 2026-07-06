@@ -5,8 +5,9 @@
  *
  * 职责：
  * - 接收 input.url + input.body，发起真实 HTTP POST
+ * - 入参在路由层使用 HttpConnectorInputSchema（M11.2 #1）进行 zod 校验，未通过则返回 400
  * - 构造 ConnectorLease（含 traceId / approvalSnapshotId / policySnapshotVersion 治理字段）
- * - 调用 executeHttpConnector → 内部调用 storeReceipt 写入 ActionReceipt 表
+ * - 调用 executeHttpConnector → 内部调用 storeReceipt 写入 ActionReceipt
  * - 返回完整 ActionReceipt（含真实 HTTP response）
  *
  * 治理约定（AGENTS.md §3.5）：
@@ -18,7 +19,12 @@ import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { executeHttpConnector } from "@/lib/server/connectors/http-connector";
-import type { ConnectorLease } from "@hermesclaw/event-contracts";
+import {
+  HttpConnectorInputSchema,
+  type HttpConnectorInput,
+  type ConnectorLease,
+} from "@hermesclaw/event-contracts";
+import { ZodError } from "zod";
 import crypto from "crypto";
 
 export const POST = withRBAC(async (req: Request, ctx: any) => {
@@ -32,29 +38,46 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
 
   // 解析请求体
   const body = await req.json().catch(() => ({}));
+
+  // M11.2 #1：在解构前用 HttpConnectorInputSchema（zod）校验 input 字段。
+  // —— 不通过：返回 400 + 业务语言描述，不泄露内部错误码。
+  // —— 兼容旧调用：调用方可能传 { input: {...} } 或直接传 { url, body, ... } 顶层字段。
+  //    为避免破坏现有调用方，从 body 中提取 input 字段后再合并。
+  const rawBody = body as Record<string, unknown>;
+  const nestedInput = (rawBody.input as Record<string, unknown> | undefined) ?? {};
+  let input: HttpConnectorInput;
+  try {
+    input = HttpConnectorInputSchema.parse({
+      category: "http",
+      connectorId: id,
+      ...nestedInput,
+    });
+  } catch (err) {
+    if (err instanceof ZodError) {
+      // 业务语言翻译（CLAUDE.md §14.2 / §14.4）
+      const issue = err.issues?.[0]?.message ?? "input 字段不合法";
+      return ApiResponse.apiError(
+        `请求参数校验失败：${issue}。请确认包含合法的 url 字段。`,
+        400,
+        "INVALID_CONNECTOR_INPUT",
+      );
+    }
+    throw err;
+  }
+
   const {
-    input,
     taskId,
     workflowRunId,
     idempotencyKey,
     traceId: traceIdInput,
     policySnapshotVersion = "1.0.0",
   } = body as {
-    input?: Record<string, unknown>;
     taskId?: string;
     workflowRunId?: string;
     idempotencyKey?: string;
     traceId?: string;
     policySnapshotVersion?: string;
   };
-
-  // 校验 input.url（executeHttpConnector 强制要求）
-  if (!input || typeof input.url !== "string" || input.url.length === 0) {
-    return ApiResponse.apiError(
-      "input.url 必填（HTTP Connector 需要目标 URL）",
-      400,
-    );
-  }
 
   // 查找连接器（确认存在 + 租户隔离）
   const connector = await prisma.connector.findUnique({
@@ -95,6 +118,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
     idempotencyKey || `idem-${crypto.randomUUID()}`;
 
   // 执行真实 HTTP POST（内部会：预执行审计 → fetch → storeReceipt → 返回 receipt）
+  // —— 将 zod 校验后的 input 透传给 executeHttpConnector（其内部也使用 HttpConnectorInputSchema 做二次校验）
   const receipt = await executeHttpConnector(
     lease,
     input,
