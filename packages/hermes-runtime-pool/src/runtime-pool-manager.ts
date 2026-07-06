@@ -415,10 +415,40 @@ export class RuntimePoolManager {
         }
       }
 
-      // 4. 检查目标 instance 是否处于 draining
+      // 4. RP-06：配额审批门禁检查
+      // 若 approvalPort 提供了 checkLeaseQuota，且判定需要审批，则返回 pending_approval
+      if (this.approvalPort?.checkLeaseQuota) {
+        const quotaCheck = await this.approvalPort.checkLeaseQuota(request)
+        if (quotaCheck.needsApproval) {
+          const pendingLease: RuntimeLease = {
+            leaseId: `lease-pending-${Date.now()}`,
+            runtimeId: "",
+            workspaceId: request.workspaceId,
+            leaseMode: request.leaseMode,
+            grantedAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + request.resourceProfile.timeoutSec * 1000).toISOString(),
+            providerVersion: "0.0.0",
+            status: "pending_approval",
+            reason: quotaCheck.reason || "超出工作区并发租约配额，等待审批",
+            version: RUNTIME_POOL_CONTRACT_VERSION,
+          }
+          await this.auditLog.write({
+            actor: "system",
+            action: "runtime.lease.pending_approval",
+            targetType: "runtime-lease",
+            targetId: pendingLease.leaseId,
+            detail: `createLease 需审批: capability=${request.capabilityKey}, mode=${request.leaseMode}, checkpointId=${quotaCheck.checkpointId || "N/A"}`,
+            workspaceId: request.workspaceId,
+            riskLevel: "medium",
+          })
+          return pendingLease
+        }
+      }
+
+      // 5. 检查目标 instance 是否处于 draining
       // （新 provision 前无需检查，但分配现有实例时需要——此处为新 provision 路径，跳过）
 
-      // 5. 无可复用实例，调用 Provisioner 创建新实例
+      // 6. 无可复用实例，调用 Provisioner 创建新实例
       const spec: ResourceProfile = {
         cpu: request.resourceProfile.cpu,
         memoryMb: request.resourceProfile.memoryMb,
@@ -460,7 +490,7 @@ export class RuntimePoolManager {
         return rejected
       }
 
-      // 6. 构建租约对象
+      // 7. 构建租约对象
       const now = new Date()
       const expiresAt = new Date(now.getTime() + request.resourceProfile.timeoutSec * 1000)
       const leaseId = `lease-${runtimeId}-${Date.now()}`
@@ -477,11 +507,11 @@ export class RuntimePoolManager {
         version: RUNTIME_POOL_CONTRACT_VERSION,
       }
 
-      // 7. 保存状态
+      // 8. 保存状态
       await this.leaseStore.saveLease(lease, request.capabilityKey)
       this.capabilityMap.set(runtimeId, request.capabilityKey)
 
-      // 8. 审计日志
+      // 9. 审计日志
       await this.auditLog.write({
         actor: "system",
         action: "runtime.lease.granted",

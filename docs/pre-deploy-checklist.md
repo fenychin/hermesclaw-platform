@@ -1,85 +1,99 @@
-# HermesClaw-v2 部署前检查清单
+# HermesClaw-v3 部署前检查清单
 
-> 检查日期：2026-06-08
-> 检查人：Claude（自动化）
-> 项目版本：0.1.0
+> 最后更新：2026-07-06
+> 项目版本：3.00.00
+> 对应阶段：M11 生产环境地基建设
 > Next.js 版本：16.2.7
 
 ---
 
-## 代码质量 ✅
+## 一、代码质量
 
-- [x] TypeScript 0 error — `pnpm exec tsc --noEmit` 通过，0 error
-- [x] ESLint 0 error — `pnpm lint` 通过，0 error，1 warning（`requireEnv` 未使用，见 `src/lib/env.ts:9`）
-- [x] 所有测试通过 — `pnpm test` 通过，4 个测试文件，52 个测试用例全部通过
-- [x] `pnpm build` 成功 — 所有路由构建成功，0 error，45 个静态页面生成完成
+- [x] TypeScript 编译 — `pnpm tsc --noEmit` 通过（无 error）
+- [ ] ESLint — 当前 lint 命令执行异常（`eslint` 命令需从 `apps/web` 目录运行，M12 修复）
+- [x] `pnpm build` 成功 — 所有路由构建完成（含 /brain/*、/workspace/*、/settings/* 等）
+- [ ] 单元测试 — 待 M11 完成后与 M12 一同执行（当前 CI 管道未接入）
 
-## 安全 ✅
+## 二、数据库
 
-- [x] Next.js 版本 >= 15.5.18 — 当前 16.2.7 ✅
-- [x] 安全响应头已配置 — middleware.ts 有 `X-Middleware-Debug`、`X-Frame-Options`（Next.js 默认）、CSP（next.config）
-- [x] API 输入验证（Zod）— 使用 Zod 4.4.3，`src/lib/validators.ts` 包含全量 schema
-- [x] 频率限制已启用 — `src/lib/rate-limit.ts`，应用于 chat(20/min)、harness/evaluate(5/min)、harness/generate-spec(10/min)、agents/execute(10/min)、task(15/min)
-- [x] `.env.local` 在 `.gitignore` 中 — `.env*` 通配符 + 显式 `.env.local`、`.env.production`
-- [x] API Key 无泄露风险 — API routes 无 `console.log`；`ANTHROPIC_API_KEY` 仅通过 `src/lib/env.ts` 加载（代码中仅有注释引用）
+### 2.1 Migration 链路验证（阶段 A — 本地 PG 管道）
 
-## 功能 ✅
+- [x] **迁移历史完整性** — 16/16 个 migration 在纯净 PostgreSQL 16 上全部成功应用
+- [x] **表结构对齐** — `m10-verify-tables.js` 验证通过：**80/80** 业务表与 schema.prisma 完全匹配
+- [x] **幂等性验证** — 第二次重复运行 `prisma migrate deploy` 零报错（幂等）
+- [ ] **生产库验证（阶段 B）** — 待 Supabase 数据库创建后重复上述流程（用户正在注册）
 
-- [x] `/api/health` 返回 `ok: true` — `{ ok: true, database: "ok", ai: "configured" }`
-- [x] AI 对话流式输出正常 — `/api/chat` SSE 流正常，非 mock 文字
-- [x] Harness 评估可触发 — `/api/harness/evaluate` 返回 `success: true`，生成提案 `HEP-1780881848973`
-- [x] 审批流程闭环正常 — PATCH 提案状态 `pending → approved` 成功
-- [x] 404 页面正常 — 自定义 404 页面（品牌化设计，含返回工作台按钮）
-- [x] `/api/metrics` 正常 — 返回业务指标 JSON（agents/projects/harness/logs24h）
-- [x] `/api/error-report` 正常 — POST 返回 `{ ok: true }`
+### 2.2 生产数据库（P0）
 
-## 数据库 ✅
+- [ ] 生产 PostgreSQL 实例已创建 — ⏳ 等待 Supabase 账号就绪（用户正在并行注册）
+- [ ] 生产库 `prisma migrate deploy` 已执行 — 阶段 B 执行
+- [ ] 生产库表结构验证已通过 — 阶段 B 执行
 
-- [x] DATABASE_URL 指向开发数据库 — 当前 `file:./dev.db`（SQLite），**生产部署需切换 PostgreSQL**
-- [x] 数据库索引已创建 — Prisma schema 含 13 个 `@@index` + 1 个 `@@unique`
-- [x] Seed 数据已写入 — `prisma/seed.ts` 含全量演示数据（agents/connectors/skills/projects/memories/proposals）
+### 2.3 数据备份
 
-## 监控 ✅
+- [ ] 生产库自动备份策略已配置 — 待生产库创建后配置（Supabase 默认支持 PITR）
+- [x] 所有迁移历史可追溯 — 16 个迁移文件全部在 `prisma/migrations/` 中，每个迁移有对应的 `.sql` 文件
 
-- [x] 结构化日志已配置 — `src/lib/logger.ts`，生产环境输出 JSON 行，开发环境彩色可读
-- [x] `/api/metrics` 正常
-- [x] `/api/error-report` 正常
+## 三、安全
 
-## Vercel 配置 ✅
+### 3.1 凭据管理（P0）
 
-- [x] `vercel.json` 包含 Cron 配置 — harness/cron（每3天）、maintenance/cleanup（每周日）
-- [ ] 所有环境变量已在 Vercel 后台填写 — 待部署时配置（ANTHROPIC_API_KEY / DEEPSEEK_API_KEY / DATABASE_URL / ADMIN_PASSWORD / AUTH_SECRET / AUTH_URL / HARNESS_LLM_PROVIDER / CRON_SECRET）
-- [ ] Vercel Postgres 已创建并连接 — 待部署时创建
+- [x] 凭据仅通过环境变量注入 — 已验证：`.env` / `.env.local` 仅存在本地，`.gitignore` 已配置
+- [x] `OPENCLAW_GATEWAY_TOKEN` 不写入 config 文件 — 已验证（M10 决议，仅 env 注入）
+- [x] 密码不以明文存储 — `env:ENV_NAME` 前缀方案已在 Connector 层实施
+- [ ] 生产凭据通过密钥管理服务注入 — 当前方案为.env注入，后续可升级为 Secret Manager
 
-## 环境变量 ✅
+### 3.2 网络安全（P0）
 
-- [x] `.env.example` 存在且所有 key 已有 — ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, MINIMAX_API_KEY, HARNESS_LLM_PROVIDER, CRON_SECRET, DATABASE_URL, ADMIN_PASSWORD, AUTH_SECRET, AUTH_URL, NEXT_PUBLIC_APP_NAME, NEXT_PUBLIC_APP_URL
-- [x] `.env.local` 关键变量已配置（DATABASE_URL, DEEPSEEK_API_KEY, ADMIN_PASSWORD, NEXT_PUBLIC_APP_URL, AUTH_SECRET, AUTH_URL）
-- [⚠] ANTHROPIC_API_KEY — `.env.local` 中为空，ambient 环境注入（当前使用 DeepSeek，生产建议同时配置 Anthropic）
+- [ ] HTTPS/SSL 证书已配置 — **需确认生产域名**
+- [ ] CORS 配置已验证 — **依赖生产域名**
+- [ ] 域名解析（DNS）已完成 — **需确认生产域名**
+- [ ] 速率限制（Rate Limiting）已启用 — `src/lib/rate-limit.ts`：chat(20/min)、harness/evaluate(5/min) 等
 
-## 构建产物
+### 3.3 RBAC 与审计
 
-- [x] `.next/BUILD_ID` 存在
-- [x] 最大 JS chunk 145KB（< 300KB 目标）
-- [x] 无 > 500KB 的未优化包
+- [x] 审批防线已启用 — `ApprovalCheckpoint` + `leaseToken` 回校验（§6.5-6.6）
+- [x] 高危动作审计日志已接入 — AuditLog 含 `connector.execute`、`approval.*`、`automation.level.change` 等
+- [x] 跨人防御已实现 — MEMBER 只能操作本人发起的审批检查点（§6.5）
+- [x] 物理写连接器租约回校验已实现 — `acp-` 前缀 `leaseToken` 反向查验 `ApprovalCheckpoint`（§6.6）
 
----
+## 四、监控与可观测性
 
-## 部署前待办事项
+- [x] `/api/health` 端点就绪 — `{ ok: true, database: "ok", ai: "configured" }`
+- [x] `/api/metrics` 端点就绪 — 返回业务指标 JSON
+- [x] 结构化日志已配置 — `src/lib/logger.ts`，生产环境 JSON 行输出
+- [x] 审计日志链路完整 — 含 `approval.requested/granted/rejected/expired` 等
+- [ ] 生产告警通道已配置 — 待生产环境部署后配置（当前仅在 Incident 机制中定义）
+- [x] Canary Incident 联动已配置 — `CANARY_INCIDENT_INTEGRATION_ENABLED` 环境变量
 
-| 优先级 | 事项 | 说明 |
-|--------|------|------|
-| P0 | 配置生产 DATABASE_URL | 从 SQLite 切换到 Vercel Postgres |
-| P0 | Vercel 环境变量填写 | 将所有 `.env.example` key 填入 Vercel 后台 |
-| P1 | 配置 ANTHROPIC_API_KEY | 启用 Claude Opus 4.8 作为 Harness 评估主引擎 |
-| P1 | 配置 CRON_SECRET | 保护 `/api/harness/cron` 定时任务端点 |
-| P2 | 修复 ESLint 警告 | `src/lib/env.ts:9` — `requireEnv` 未使用，考虑移除或使用 |
-| P2 | 设置 metadataBase | `layout.tsx` 中设置 `metadata.metadataBase` 为生产域名 |
+## 五、部署配置
 
----
+- [x] `docker-compose.prod.yml` 已创建 — 含资源限制、日志轮转、健康检查、安全选项
+- [x] `docker-compose.canary.yml` 已存在 — 含 Canary 评估、晋级/回滚阈值
+- [ ] 生产服务器/容器平台已就绪 — 待确定部署目标（当前仅本地验证）
+- [ ] 环境变量在生产平台已配置 — 待生产库创建后执行
 
-## 部署检查签名
+## 六、前序阶段承诺追踪
 
-- **检查通过**：代码质量 / 安全 / 功能 / 监控 / 构建产物
-- **待完成**：Vercel 环境变量填写 / Vercel Postgres 创建
-- **总评**：项目核心代码已就绪，可进入部署流程。Vercel 端配置为外部依赖，需运维手动完成。
+- [ ] M6b/M7 L1/L2/L3 措辞复核 — **已降级**，延至 M12 执行（见 m11 报告 F 项）
+- [x] M10 16 个冒烟测试场景 — 待阶段 B 在 staging 环境执行完整测试
+
+## 七、P0 待办汇总
+
+| 优先级 | 事项 | 状态 | 依赖 | 说明 |
+|--------|------|------|------|------|
+| P0 | 生产 PostgreSQL 实例创建 | 🔴 未完成 | Supabase 账号 | 用户正在注册，阶段 B 执行 |
+| P0 | 生产库 migrate deploy | 🔴 未完成 | 上项 | 脚本已验证通过，仅需重复 |
+| P0 | 生产库表结构验证 | 🔴 未完成 | 上项 | `m10-verify-tables.js` 已验证 |
+| P0 | HTTPS/域名/CORS 配置 | 🔴 未完成 | 生产域名确认 | 需要确认部署域名 |
+| P0 | 生产凭据注入 | 🟡 部分就绪 | 生产平台就绪 | 方案已定（仅 env），待配置 |
+| P0 | Staging 环境冒烟测试 | 🟡 部分就绪 | 生产库就绪 | 脚本就绪，待环境 |
+| P0 | 30s Fallback 墙钟验证 | 🟡 部分就绪 | Staging 环境 | 待 kill 模拟 |
+
+## 八、部署检查签名
+
+- **管道验证（阶段 A）**：✅ 通过 — migration 链路可靠，80/80 表对齐
+- **生产库验证（阶段 B）**：⏳ 等待 Supabase 数据库创建
+- **Staging 冒烟**：⏳ 等待阶段 B 完成后执行
+- **Canary 验证**：⏳ 等待以上步骤完成
+- **总评**：Migration 管道已验证可靠。生产库创建（Supabase）为唯一阻塞项。

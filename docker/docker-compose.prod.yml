@@ -1,0 +1,143 @@
+# ─── M11 docker-compose.prod.yml ────────────────────────────────────────────
+#
+# HermesClaw 生产部署配置。与 docker-compose.yml（本地沙盒）的区别：
+#   - 无默认密码回退（所有 :? 必填变量）
+#   - 资源限制（CPU / Memory）
+#   - 日志轮转（max-size / max-file）
+#   - 应用级健康检查
+#   - 独立网络（不暴露不必要的端口）
+#   - 只读根文件系统 + 安全选项（app 服务）
+#
+# 使用方式：
+#   docker compose -f docker/docker-compose.prod.yml up -d
+#   叠加 Canary：
+#   docker compose -f docker/docker-compose.prod.yml \
+#                  -f docker/docker-compose.canary.yml up -d
+#
+# 数据库：
+#   - 生产环境使用托管 PostgreSQL（如 Supabase），DATABASE_URL 由 .env 注入
+#   - Staging 环境可复用本文件的 postgres 服务（适合独立部署）
+# ────────────────────────────────────────────────────────────────────────────
+
+services:
+  # ── PostgreSQL 15（staging/自托管时使用，生产用托管服务则禁用此项）──
+  postgres:
+    image: postgres:15-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 必须设置}
+      POSTGRES_DB: hermesclaw
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+        reservations:
+          cpus: "0.5"
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ── HermesClaw Web（Next.js + OpenClaw Gateway 双进程）────────────────
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+      - "${GATEWAY_WS_PORT:-18789}:18789"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+
+      # ── 数据库 ──
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL 必须设置}
+
+      # ── 应用认证 ──
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
+
+      # ── LLM Provider ──
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+      # ── OAuth（Google）──
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
+      # ── OpenClaw Gateway 认证（仅 env 注入，不写 config）──
+      OPENCLAW_GATEWAY_URL: ws://127.0.0.1:18789
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置}
+
+      # ── Canary 配置（可选，由 docker-compose.canary.yml 叠加）──
+
+      # ── 域名 / HTTPS（用于 CORS 和回调 URL）──
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      AUTH_URL: ${AUTH_URL:-http://localhost:3000/api/auth}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000/api/auth}
+
+    volumes:
+      - openclaw_state:/root/.openclaw
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 2G
+        reservations:
+          cpus: "1.0"
+          memory: 512M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+    security_opt:
+      - no-new-privileges:true
+
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/apps/web/.next
+
+volumes:
+  pgdata:
+    labels:
+      - "hermesclaw.volume=pgdata"
+      - "hermesclaw.environment=production"
+  openclaw_state:
+    labels:
+      - "hermesclaw.volume=openclaw_state"
+      - "hermesclaw.environment=production"
+
+networks:
+  default:
+    name: hermesclaw_prod
+    driver: bridge
