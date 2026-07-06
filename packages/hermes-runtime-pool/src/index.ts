@@ -20,6 +20,10 @@ export type {
   LeaseFilter,
   AuditEntry,
   RuntimeBindingSnapshot,
+  RuntimeApprovalPort,
+  HighRiskOperationType,
+  RuntimeApprovalRequestResult,
+  ApprovedActionExecutionResult,
 } from "./ports"
 
 // 实现类

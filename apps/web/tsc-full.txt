@@ -1,0 +1,116 @@
+[WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
+scripts/test-compile-manifest.ts(17,40): error TS2339: Property 'agents' does not exist on type 'IndustryPackManifest'.
+scripts/test-run-workflow.ts(41,43): error TS2304: Cannot find name 'prisma'.
+scripts/verify-runtime-incident-prisma.ts(55,9): error TS2322: Type '{ incidentId: string; runtimeId: string; workspaceId: string; severity: string; reason: string; }' is not assignable to type '(Without<RuntimeIncidentCreateInput, RuntimeIncidentUncheckedCreateInput> & RuntimeIncidentUncheckedCreateInput) | (Without<...> & RuntimeIncidentCreateInput)'.
+  Type '{ incidentId: string; runtimeId: string; workspaceId: string; severity: string; reason: string; }' is not assignable to type 'Without<RuntimeIncidentCreateInput, RuntimeIncidentUncheckedCreateInput> & RuntimeIncidentUncheckedCreateInput'.
+    Property 'type' is missing in type '{ incidentId: string; runtimeId: string; workspaceId: string; severity: string; reason: string; }' but required in type 'RuntimeIncidentUncheckedCreateInput'.
+src/app/(workspace)/settings/runtime/page.tsx(231,31): error TS2339: Property 'leaseId' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(243,40): error TS2339: Property 'leaseId' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(270,31): error TS2339: Property 'leaseMode' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(282,29): error TS2339: Property 'openIncidentCount' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(284,36): error TS2339: Property 'openIncidentCount' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(290,28): error TS2339: Property 'cpuPct' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(290,56): error TS2339: Property 'memoryMb' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(297,35): error TS2339: Property 'cpuPct' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(297,65): error TS2339: Property 'cpuPct' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(305,35): error TS2339: Property 'memoryMb' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(305,67): error TS2339: Property 'memoryMb' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(311,35): error TS2339: Property 'queueDepth' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(317,35): error TS2339: Property 'fdCount' does not exist on type 'RuntimeInstanceStatus'.
+src/app/(workspace)/settings/runtime/page.tsx(336,42): error TS2339: Property 'expiresAt' does not exist on type 'RuntimeInstanceStatus'.
+src/app/api/chat/route.ts(371,5): error TS2353: Object literal may only specify known properties, and 'promptKey' does not exist in type 'ChatHandlerDeps'.
+src/app/api/connectors/[id]/leases/route.ts(120,9): error TS2322: Type '"high_risk_connector_lease"' is not assignable to type '"risk.level.high" | "risk.level.critical" | "automation.level.l3_l4" | "irreversible.action" | "eval.proposal.generated" | "canary.activation" | "manual.escalation"'.
+src/app/api/connectors/[id]/leases/route.ts(166,7): error TS2322: Type 'string | null' is not assignable to type 'string | undefined'.
+  Type 'null' is not assignable to type 'string | undefined'.
+src/app/api/harness/proposals/[id]/route.ts(35,59): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'LogContext | undefined'.
+src/app/api/industry-packs/[packId]/agents/[agentId]/harness-proposals/[proposalId]/decide/route.ts(83,31): error TS2339: Property 'workflowRunId' does not exist on type '{ proposalId: string; workspaceId: string; status: HarnessProposalStatus; triggerReason: string | null; id: string; createdAt: Date; updatedAt: Date; ... 36 more ...; newHarnessVersion: string | null; }'.
+src/app/api/industry-packs/[packId]/agents/[agentId]/harness-proposals/[proposalId]/decide/route.ts(113,31): error TS2339: Property 'workflowRunId' does not exist on type '{ proposalId: string; workspaceId: string; status: HarnessProposalStatus; triggerReason: string | null; id: string; createdAt: Date; updatedAt: Date; ... 36 more ...; newHarnessVersion: string | null; }'.
+src/app/api/runtime/approvals/[id]/decide/route.ts(21,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'resolveRuntimeApproval'.
+src/app/api/runtime/approvals/[id]/decide/route.ts(22,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'executeApprovedRuntimeAction'.
+src/app/api/runtime/approvals/[id]/decide/route.ts(23,3): error TS2724: '"@/lib/server/runtime-approval-binding"' has no exported member named 'getRuntimeApprovalRequest'. Did you mean 'runtimeApprovalPort'?
+src/app/api/runtime/approvals/[id]/decide/route.ts(106,26): error TS7006: Parameter 'r' implicitly has an 'any' type.
+src/app/api/runtime/approvals/[id]/decide/route.ts(112,21): error TS7006: Parameter 'err' implicitly has an 'any' type.
+src/app/api/runtime/approvals/route.ts(19,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'listRuntimeApprovalsByWorkspace'.
+src/app/api/runtime/approvals/route.ts(20,8): error TS2724: '"@/lib/server/runtime-approval-binding"' has no exported member named 'RuntimeApprovalRequest'. Did you mean 'runtimeApprovalPort'?
+src/app/api/runtime/approvals/route.ts(65,41): error TS7006: Parameter 'r' implicitly has an 'any' type.
+src/app/api/runtime/instances/[id]/terminate/route.ts(16,10): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'RuntimeRiskyOperation'.
+src/app/api/runtime/instances/[id]/terminate/route.ts(16,33): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'requestRuntimeApproval'.
+src/app/api/runtime/instances/route.ts(70,22): error TS2353: Object literal may only specify known properties, and 'lastProgressAt' does not exist in type 'RuntimeHeartbeatOrderByWithRelationInput | RuntimeHeartbeatOrderByWithRelationInput[]'.
+src/app/api/search/_lib/dispatch-core.ts(453,53): error TS2352: Conversion of type 'null' to type 'InputJsonValue' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/app/api/search/_lib/dispatch-core.ts(458,46): error TS2352: Conversion of type 'null' to type 'InputJsonValue' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/app/api/search/_lib/dispatch-core.ts(476,10): error TS2352: Conversion of type 'null' to type 'InputJsonValue' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+src/app/api/search/reports/route.ts(116,11): error TS2322: Type 'string | undefined' is not assignable to type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/components/pages/new/search-popover.tsx(40,80): error TS2353: Object literal may only specify known properties, and 'premium' does not exist in type '{ key: string; label: string; icon: ForwardRefExoticComponent<Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>>; description: string; enabled?: boolean | undefined; }'.
+src/components/pages/new/search-popover.tsx(172,16): error TS2339: Property 'premium' does not exist on type '{ key: string; label: string; icon: ForwardRefExoticComponent<Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>>; description: string; enabled?: boolean | undefined; }'.
+src/lib/server/adapters/hermes/session-adapter.ts(426,3): error TS2304: Cannot find name 'logger'.
+src/lib/server/adapters/hermes/session-adapter.ts(447,5): error TS2304: Cannot find name 'logger'.
+src/lib/server/adapters/hermes/session-adapter.ts(457,3): error TS2304: Cannot find name 'logger'.
+src/lib/server/adapters/openclaw/channel-config.ts(116,47): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/channel-config.ts(187,50): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/channel-config.ts(216,9): error TS2554: Expected 1 arguments, but got 3.
+src/lib/server/adapters/openclaw/device-pairing.ts(150,9): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/device-pairing.ts(178,50): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/device-pairing.ts(193,49): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/device-pairing.ts(208,49): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/device-pairing.ts(230,84): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/device-pairing.ts(245,49): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/mcp-registry.ts(127,83): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/mcp-registry.ts(193,42): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/mcp-registry.ts(218,44): error TS2554: Expected 1 arguments, but got 2.
+src/lib/server/adapters/openclaw/mcp-registry.ts(243,23): error TS2554: Expected 1 arguments, but got 3.
+src/lib/server/agent-runtime/skill-executor.ts(1724,38): error TS2345: Argument of type '{ triggerReason: string | null; title: string; problemStatement: string | null; proposalType: string; } | null' is not assignable to parameter of type '{ proposalType: string; title: string; problemStatement: string; triggerReason: string; } | null | undefined'.
+  Type '{ triggerReason: string | null; title: string; problemStatement: string | null; proposalType: string; }' is not assignable to type '{ proposalType: string; title: string; problemStatement: string; triggerReason: string; }'.
+    Types of property 'problemStatement' are incompatible.
+      Type 'string | null' is not assignable to type 'string'.
+        Type 'null' is not assignable to type 'string'.
+src/lib/server/connectors/github-connector.ts(94,9): error TS2353: Object literal may only specify known properties, and 'actionType' does not exist in type '(Without<ActionReceiptCreateInput, ActionReceiptUncheckedCreateInput> & ActionReceiptUncheckedCreateInput) | (Without<...> & ActionReceiptCreateInput)'.
+src/lib/server/harness/orchestrator.ts(323,5): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/lib/server/harness/orchestrator.ts(324,5): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/lib/server/harness/orchestrator.ts(335,5): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/lib/server/openclaw-approval-gate.ts(50,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'RuntimeRiskyOperation'.
+src/lib/server/openclaw-approval-gate.ts(51,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'requestRuntimeApproval'.
+src/lib/server/openclaw-approval-gate.ts(52,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'resolveRuntimeApproval'.
+src/lib/server/openclaw-approval-gate.ts(53,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'executeApprovedRuntimeAction'.
+src/lib/server/openclaw-approval-gate.ts(54,3): error TS2305: Module '"@/lib/server/runtime-approval-binding"' has no exported member 'getExecutionDomain'.
+src/lib/server/openclaw-approval-gate.ts(57,3): error TS2724: '"@/lib/server/runtime-approval-binding"' has no exported member named 'RuntimeApprovalRequest'. Did you mean 'runtimeApprovalPort'?
+src/lib/server/openclaw-approval-gate.ts(58,3): error TS2724: '"@/lib/server/runtime-approval-binding"' has no exported member named 'RuntimeApprovalExecutor'. Did you mean 'runtimeApprovalPort'?
+src/lib/server/openclaw-approval-gate.ts(59,3): error TS2724: '"@/lib/server/runtime-approval-binding"' has no exported member named 'RuntimeApprovalCompensator'. Did you mean 'runtimeApprovalPort'?
+src/lib/server/prisma-incident-repository.ts(17,3): error TS2459: Module '"@hermesclaw/hermes-runtime-pool"' declares 'RuntimeIncident' locally, but it is not exported.
+src/lib/server/prisma-incident-repository.ts(48,34): error TS1361: 'AlarmChannel' cannot be used as a value because it was imported using 'import type'.
+src/lib/server/proposal-engine.ts(176,5): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/lib/server/proposal-engine.ts(177,5): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/lib/server/proposal-engine.ts(184,5): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+src/lib/server/runtime-approval-binding.ts(10,15): error TS2459: Module '"@hermesclaw/hermes-runtime-pool"' declares 'RuntimeApprovalPort' locally, but it is not exported.
+src/lib/server/runtime-approval-binding.ts(21,25): error TS7006: Parameter 'params' implicitly has an 'any' type.
+src/lib/server/runtime-approval-binding.ts(26,9): error TS2561: Object literal may only specify known properties, but 'requestedBy' does not exist in type '(Without<ApprovalCheckpointCreateInput, ApprovalCheckpointUncheckedCreateInput> & ApprovalCheckpointUncheckedCreateInput) | (Without<...> & ApprovalCheckpointCreateInput)'. Did you mean to write 'requestedAt'?
+src/lib/server/runtime-approval-binding.ts(54,11): error TS2561: Object literal may only specify known properties, but 'requestedBy' does not exist in type '(Without<ApprovalCheckpointCreateInput, ApprovalCheckpointUncheckedCreateInput> & ApprovalCheckpointUncheckedCreateInput) | (Without<...> & ApprovalCheckpointCreateInput)'. Did you mean to write 'requestedAt'?
+src/lib/server/search/captcha-handoff-impl.ts(21,15): error TS2305: Module '"@hermesclaw/openclaw-adapter"' has no exported member 'HandoffEvidence'.
+src/lib/server/search/captcha-handoff-impl.ts(21,32): error TS2305: Module '"@hermesclaw/openclaw-adapter"' has no exported member 'HandoffResult'.
+src/lib/server/search/captcha-handoff-impl.ts(91,11): error TS2322: Type '"tool.call.progress"' is not assignable to type '"approval.requested" | "approval.expired" | "approval.rejected" | "run.created" | "run.started" | "run.progress" | "run.completed" | "run.failed" | "run.cancelled" | "session.created" | ... 9 more ... | "artifact.deleted"'.
+src/lib/server/search/execute-search-task.ts(39,8): error TS2307: Cannot find module '@hermesclaw/eventcontracts-shim' or its corresponding type declarations.
+src/lib/server/search/execute-search-task.ts(139,11): error TS2322: Type '"tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.progress"' is not assignable to type '"approval.requested" | "approval.expired" | "approval.rejected" | "run.created" | "run.started" | "run.progress" | "run.completed" | "run.failed" | "run.cancelled" | "session.created" | ... 9 more ... | "artifact.deleted"'.
+  Type '"tool.call.progress"' is not assignable to type '"approval.requested" | "approval.expired" | "approval.rejected" | "run.created" | "run.started" | "run.progress" | "run.completed" | "run.failed" | "run.cancelled" | "session.created" | ... 9 more ... | "artifact.deleted"'.
+src/lib/server/session-migration-adapter.ts(132,7): error TS2322: Type '"low" | "medium" | "high" | "critical"' is not assignable to type 'AuditRiskLevel | undefined'.
+  Type '"critical"' is not assignable to type 'AuditRiskLevel | undefined'.
+tests/e2e/marketing.spec.ts(10,30): error TS2307: Cannot find module '@playwright/test' or its corresponding type declarations.
+tests/e2e/marketing.spec.ts(15,28): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(19,54): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(23,45): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(28,63): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(36,72): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(47,51): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(66,64): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(75,52): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(87,61): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(97,69): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(99,56): error TS7006: Parameter 'route' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(116,68): error TS7031: Binding element 'page' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(117,56): error TS7006: Parameter 'route' implicitly has an 'any' type.
+tests/e2e/marketing.spec.ts(134,62): error TS7031: Binding element 'page' implicitly has an 'any' type.

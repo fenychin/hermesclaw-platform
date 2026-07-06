@@ -9,7 +9,11 @@
  * 回滚路径：任意子步骤失败均写降级日志，不阻断主状态更新
  */
 import { withRBAC } from "@/lib/server/api-handler";
-import { saveExecutionSummaryToMemory, storeExecutionSummary } from "@/lib/server/execution-summary-store";
+import {
+  saveExecutionSummaryToMemory,
+  storeExecutionSummary,
+  computeExecutionSummaryAggregates,
+} from "@/lib/server/execution-summary-store";
 import { writeAuditLog } from "@/lib/server/audit";
 import type { RouteContext } from "@/lib/server/api-handler";
 
@@ -43,7 +47,9 @@ export const POST = withRBAC(
     });
 
     // 2. 写入 ExecutionSummary（治理数据，独立于 Memory）
+    // M11 任务3.2：eventCount / receiptHashes 真实从 StepRun / ActionReceipt 计算
     const summaryId = `sum-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const aggregates = await computeExecutionSummaryAggregates(ctx.workspaceId, id);
     await storeExecutionSummary({
       summaryId,
       taskId: taskId || id,
@@ -52,7 +58,8 @@ export const POST = withRBAC(
       finalStatus: "completed",
       startedAt: run.startedAt || run.createdAt,
       completedAt: new Date(),
-      eventCount: 0,
+      eventCount: aggregates.eventCount,
+      receiptHashes: aggregates.receiptHashes,
       version: "1.0.0",
     });
 

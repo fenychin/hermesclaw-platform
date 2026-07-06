@@ -18,7 +18,7 @@ import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { dispatchEnvelope } from "@/lib/server/workflow/runtime-engine"
-import { storeExecutionSummary } from "@/lib/server/execution-summary-store"
+import { storeExecutionSummary, computeExecutionSummaryAggregates } from "@/lib/server/execution-summary-store"
 import { mapAutomationToAuditRisk } from "@/types"
 import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
 import { TaskEnvelopeSchema } from "@hermesclaw/event-contracts"
@@ -403,6 +403,11 @@ export async function dispatchTaskFromChat(
       detail: `WorkflowRun 派生失败: ${runErr instanceof Error ? runErr.message : "未知错误"}`,
     })
     // P2 治理闭环：派生失败也写 ExecutionSummary 留痕（finalStatus=failed）
+    // M11 任务3.2：派生失败时 workflowRunId 还不存在，aggregates 会返回 0/[]，这是预期行为
+    const failedAggregates = await computeExecutionSummaryAggregates(
+      workspaceId,
+      envelope.workflowRunId,
+    )
     await storeExecutionSummary({
       summaryId: `es-${envelope.taskId}`,
       taskId: envelope.taskId,
@@ -411,7 +416,8 @@ export async function dispatchTaskFromChat(
       finalStatus: "failed",
       startedAt: dispatchStartedAt,
       completedAt: new Date(),
-      eventCount: 0,
+      eventCount: failedAggregates.eventCount,
+      receiptHashes: failedAggregates.receiptHashes,
       error: runErr instanceof Error ? runErr.message : String(runErr),
     })
     // Task 已创建，但 WorkflowRun 失败；返回失败状态，前端可重试或展示
@@ -428,6 +434,11 @@ export async function dispatchTaskFromChat(
 
   // P2 治理闭环：成功派生也写 ExecutionSummary（finalStatus=completed 表示派发成功，
   // 异步执行结果由 executeWorkflowRun 自己再补一次终态汇总）
+  // M11 任务3.2：派发成功时 runResult.runId 已存在，aggregates 真实计算
+  const successAggregates = await computeExecutionSummaryAggregates(
+    workspaceId,
+    runResult.runId,
+  )
   await storeExecutionSummary({
     summaryId: `es-${runResult.runId}`,
     taskId: envelope.taskId,
@@ -436,7 +447,8 @@ export async function dispatchTaskFromChat(
     finalStatus: "completed",
     startedAt: dispatchStartedAt,
     completedAt: new Date(),
-    eventCount: 0,
+    eventCount: successAggregates.eventCount,
+    receiptHashes: successAggregates.receiptHashes,
   })
 
   return {

@@ -762,7 +762,7 @@ export async function executeWorkflowRun(
 
       // [Hermes 闭环] 完成后自动写入 ExecutionSummary + Memory，确保结果可查
       try {
-        const { storeExecutionSummary, saveExecutionSummaryToMemory } = await import("../execution-summary-store")
+        const { storeExecutionSummary, saveExecutionSummaryToMemory, computeExecutionSummaryAggregates } = await import("../execution-summary-store")
         const taskId = (run.inputContext as any)?.taskId || (run.envelopeSnapshot as any)?.taskId || undefined
         const summaryText = finalSteps
           .filter(s => s.status === 'completed' && s.outputData)
@@ -770,6 +770,10 @@ export async function executeWorkflowRun(
           .join("；")
 
         const summaryId = `sum-${runId}-${Date.now()}`
+        // M11 任务3.2：eventCount / receiptHashes 真实计算
+        // 注意：此处 finalSteps 来自内存刚执行的步骤（保证为最新），
+        //   receiptHashes 来自 DB ActionReceipt（保证跨进程一致）
+        const aggregates = await computeExecutionSummaryAggregates(workspaceId, runId)
         await storeExecutionSummary({
           summaryId,
           taskId: taskId || runId,
@@ -778,7 +782,8 @@ export async function executeWorkflowRun(
           finalStatus: "completed",
           startedAt: run.startedAt || run.createdAt,
           completedAt: new Date(),
-          eventCount: finalSteps.length,
+          eventCount: aggregates.eventCount,
+          receiptHashes: aggregates.receiptHashes,
           version: "1.0.0",
         })
 
