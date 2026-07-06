@@ -248,7 +248,7 @@ export type HighRiskOperationType =
  * 设计约束（CLAUDE.md §12.1）：
  * - RuntimePoolManager 不依赖 apps/web 的 approval.ts
  * - 审批流程通过此端口解耦
- * - 正常 createLease / 自动 reclaim 路径不受影响
+ * - 正常 createLease / 自动 reclaim 路径：若提供 quotaCheck，超额请求进入 pending_approval
  */
 export interface RuntimeApprovalPort {
   /**
@@ -265,6 +265,20 @@ export interface RuntimeApprovalPort {
     requestedBy: string
     payload: Record<string, unknown>
   }): Promise<{ checkpointId: string; status: "pending" }>
+
+  /**
+   * RP-06：检查 createLease 是否需要审批门禁。
+   *
+   * 当 workspace 的并发租约数超过配额时，返回 { needsApproval: true, checkpointId }
+   * 触发审批流程，createLease 进入 pending_approval 状态。
+   *
+   * @returns needsApproval=false 直接放行；needsApproval=true 附带 checkpointId 等待审批
+   */
+  checkLeaseQuota?(request: RuntimeLeaseRequest): Promise<{
+    needsApproval: boolean
+    checkpointId?: string
+    reason?: string
+  }>
 }
 
 /**

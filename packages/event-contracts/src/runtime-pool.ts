@@ -68,6 +68,7 @@ export const RuntimeLeaseStatusSchema = z.enum([
   "queued",
   "rejected",
   "expired",
+  "pending_approval",
 ])
 export type RuntimeLeaseStatus = z.infer<typeof RuntimeLeaseStatusSchema>
 
