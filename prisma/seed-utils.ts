@@ -24,7 +24,7 @@ export function createSeedPrisma(opts?: {
   const connectionString =
     opts?.databaseUrl ??
     process.env['DATABASE_URL'] ??
-    'postgresql://localhost:5432/hermesclaw_dev'
+    'postgresql://postgres:postgres@localhost:5432/hermesclaw'
   const pool = new Pool({ connectionString, max: 2 })
   const adapter = new PrismaPg(pool)
 
