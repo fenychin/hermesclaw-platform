@@ -1,0 +1,1 @@
+tests/e2e/marketing.spec.ts(134,62): error TS7031: Binding element 'page' implicitly has an 'any' type.

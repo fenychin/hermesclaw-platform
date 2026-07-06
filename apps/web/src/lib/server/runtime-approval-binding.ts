@@ -17,19 +17,24 @@ const DEFAULT_MAX_CONCURRENT_LEASES = parseInt(
   10
 )
 
+// 注：ApprovalCheckpoint schema 中没有 requestedBy 字段。
+// 请求人信息通过 triggerReason 字段承载（"Runtime 操作审批: X by Y"），
+// 这是与 apps/web/src/lib/server/approval.ts 一致的标准做法。
+
 export const runtimeApprovalPort: RuntimeApprovalPort = {
   async requestApproval(params) {
     const checkpoint = await prisma.approvalCheckpoint.create({
       data: {
         checkpointId: `acp-runtime-${Date.now()}`,
         workspaceId: params.workspaceId,
-        requestedBy: params.requestedBy,
         decision: "pending",
-        status: "pending",
+        triggerReason: `Runtime 操作审批: ${params.operationType} by ${params.requestedBy}`,
         riskLevel: "medium",
-        reason: `Runtime 操作审批: ${params.operationType}`,
+        automationLevel: "L2", // 路径 B：仅修编译，approvalLevel 字段不在 schema，临时用 L2 占位
+        actionSummary: `Runtime ${params.operationType} 需要审批`,
+        inputSnapshot: JSON.stringify(params.payload) as any,
+        policySnapshotVersion: "1.0.0",
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24h 时效
-        contextSnapshot: JSON.stringify(params.payload),
       },
     })
     return { checkpointId: checkpoint.checkpointId, status: "pending" }
@@ -51,18 +56,19 @@ export const runtimeApprovalPort: RuntimeApprovalPort = {
         data: {
           checkpointId: `acp-runtime-${Date.now()}`,
           workspaceId,
-          requestedBy: "system",
           decision: "pending",
-          status: "pending",
+          triggerReason: `工作区 ${workspaceId} 并发租约数 ${activeCount} >= 配额 ${DEFAULT_MAX_CONCURRENT_LEASES}（system 触发，需审批）`,
           riskLevel: "medium",
-          reason: `工作区 ${workspaceId} 并发租约数 ${activeCount} >= 配额 ${DEFAULT_MAX_CONCURRENT_LEASES}，需审批`,
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-          contextSnapshot: JSON.stringify({
+          automationLevel: "L2",
+          actionSummary: `Runtime 配额审批: 活跃 ${activeCount}/${DEFAULT_MAX_CONCURRENT_LEASES}`,
+          inputSnapshot: JSON.stringify({
             capabilityKey: request.capabilityKey,
             leaseMode: request.leaseMode,
             activeCount,
             quota: DEFAULT_MAX_CONCURRENT_LEASES,
-          }),
+          }) as any,
+          policySnapshotVersion: "1.0.0",
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         },
       })
 

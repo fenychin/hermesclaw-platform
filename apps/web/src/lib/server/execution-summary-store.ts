@@ -23,6 +23,52 @@ export interface StoreExecutionSummaryInput {
   version?: string
 }
 
+/**
+ * M11 任务3.2：真实计算 ExecutionSummary 的 eventCount / receiptHashes
+ *
+ * 数据源：
+ *  - eventCount：StepRun.runId = workflowRunId 的步骤数（每步对应一个 ExecutionEvent）
+ *  - receiptHashes：ActionReceipt.workflowRunId 的 receiptHash 列（去重 + 过滤 null）
+ *
+ * 设计决策（写在注释里供后续 review）：
+ *  - 真实"事件"在不同域有不同含义，但 M6/M9 阶段统一用 StepRun 行数作为近似
+ *    （每个 StepRun 关联一个 ExecutionEvent broadcast，详见 runtime-engine.ts）
+ *  - 不去查 ExecutionEvent 真实表（不存在 EventTable），StepRun 是当前唯一可信的事件载体
+ *  - receiptHashes 用 receiptHash 列（M11.1 已确保 ActionReceipt 含此列），
+ *    不是 receiptId，便于跨任务聚合验证
+ *
+ * 失败策略：单边查不到时返回 0 / []（不抛错），summary 写入照常进行。
+ */
+export async function computeExecutionSummaryAggregates(
+  workspaceId: string,
+  workflowRunId: string,
+): Promise<{ eventCount: number; receiptHashes: string[] }> {
+  try {
+    const [stepCount, receipts] = await Promise.all([
+      prisma.stepRun.count({ where: { runId: workflowRunId } }),
+      prisma.actionReceipt.findMany({
+        where: { workspaceId, workflowRunId },
+        select: { receiptHash: true },
+      }),
+    ])
+    const receiptHashes = Array.from(
+      new Set(
+        receipts
+          .map((r) => r.receiptHash)
+          .filter((h): h is string => typeof h === "string" && h.length > 0),
+      ),
+    )
+    return { eventCount: stepCount, receiptHashes }
+  } catch (err) {
+    // 真实计算失败时降级返回空值，但不影响 summary 写入主流程
+    console.warn(
+      "[computeExecutionSummaryAggregates] 真实计算失败，返回空值：",
+      { workspaceId, workflowRunId, err: err instanceof Error ? err.message : err },
+    )
+    return { eventCount: 0, receiptHashes: [] }
+  }
+}
+
 export async function storeExecutionSummary(input: StoreExecutionSummaryInput): Promise<void> {
   const summary = ExecutionSummarySchema.parse({
     summaryId: input.summaryId,

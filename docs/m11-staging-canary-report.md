@@ -688,6 +688,156 @@ $ pnpm exec vitest run src/test/e2e/mvp-routes-smoke.test.ts
 - **M11.1 后续动作（建议）**：在 runtime-engine.ts 或 heartbeat-scheduler.ts 显式调用
   `startIncidentScheduler(repo, alarm)`，将 incident 监控从"声明"升级为"运行"。此项作为 M11.2 议题。
 
+### C.8.8 独立复核验证（2026-07-06 22:10 CST / 任务发起方要求"先诊断再改"）
+
+> **本节定位**：用户任务要求"严禁在诊断完成前就直接写 migration，必须先有证据证明问题的真实表现"。
+> 本节记录本次独立复核中**实际执行**的全部诊断与验证脚本的真实输出，不依赖任何历史报告声明。
+> 复核时间：2026-07-06 14:07–14:14 UTC（22:07–22:14 CST）。
+
+#### C.8.8.1 任务1 诊断步骤真实执行
+
+**步骤 A：定位 RuntimeIncident 写入路径**
+
+代码路径（实际 grep 验证）：
+
+```
+runtime-incident-monitor.ts:openIncident()
+  → repo.createIncident({ workspaceId, runtimeId, type, severity, reason, ... })
+    → prisma-incident-repository.ts:createIncident()
+      → prisma.runtimeIncident.create({
+          data: { incidentId, workspaceId, runtimeId, type, severity, reason, status: "open",
+                  relatedLeaseId, relatedCheckpointId }
+        })
+```
+
+`updateIncident` 路径同样写入 `alarmChannel / alarmSentAt / fallbackStrategy / fallbackProviderId / switchResult / resolvedBy / resolution / resolvedAt`。
+
+**步骤 B：调用方搜索（确认是否被业务代码触发）**
+
+对 `createPrismaIncidentRepository | startIncidentScheduler | runtime-incident-scheduler | prisma-incident-repository | RuntimeIncidentMonitor` 在 `apps/` 与 `packages/` 下执行 grep，结果：
+
+| 出现位置 | 性质 |
+|---|---|
+| `apps/web/src/lib/server/prisma-incident-repository.ts` | 定义本身 |
+| `apps/web/src/lib/server/runtime-incident-scheduler.ts` | 定义本身（`startIncidentScheduler` 调用 `new RuntimeIncidentMonitor({ repo, alarm })`） |
+| `apps/web/tsc-full.txt` line 82-83 | TS 编译错误日志：`RuntimeIncident` 未从 `@hermesclaw/hermes-runtime-pool` 导出；`AlarmChannel` 用 `import type` 引入却被当值使用 |
+| `packages/hermes-runtime-pool/src/__tests__/runtime-incident-monitor.test.ts` | 单元测试 |
+| `packages/hermes-runtime-pool/src/index.ts` | 包导出 |
+| `docker/docker-compose.canary.yml` | 部署配置 |
+| `docs/m11-staging-canary-report.md` | 本报告 |
+| `prisma/migrations/20260706140000_m11_incident_field_recovery/migration.sql` | migration 注释 |
+
+**结论**：除定义文件、单元测试、包导出外，**无任何业务代码 import** `createPrismaIncidentRepository` 或 `startIncidentScheduler`。`prisma-incident-repository.ts` 本身存在 TS 编译错误，进一步证实这条路径从未被运行时触发。M9/M10 "Incident 兜底"是声明性承诺，不是运行时事实。
+
+**步骤 C：实际触发一次写入调用**
+
+运行 `node apps/web/scripts/diagnose-runtime-incident.cjs`，真实输出：
+
+| 检查项 | 真实结果 |
+|---|---|
+| 步骤 1 DB 列结构 | 20 列（id / incidentId / runtimeId / workspaceId / severity / reason / openedAt / resolvedAt / type / status / alarmChannel / alarmSentAt / alarmPayload / fallbackStrategy / fallbackProviderId / switchResult / relatedLeaseId / relatedCheckpointId / resolvedBy / resolution） |
+| 步骤 2 缺失字段列表 | `[]`（0 缺失） |
+| 步骤 3 直接 SQL INSERT | 失败，但**不是 schema 缺字段**，而是诊断脚本自身 bug：RETURNING 子句中 `incidentId / alarmChannel / resolution` 未加双引号，PG 折叠为小写后无法匹配实际 camelCase 列名（错误码 42703：`字段 "incidentid" 不存在`） |
+
+**重要发现**：诊断脚本本身的 INSERT 失败长期被误读为"DB 缺字段"，实际上是脚本 SQL 标识符引用错误。但**步骤 1 的 information_schema 查询是可信的**：DB 实际有 20 列，包含全部 12 个用户列出字段。这与 migration `20260706140000_m11_incident_field_recovery` 已应用的事实一致。
+
+**步骤 D：_prisma_migrations 表状态**
+
+直接 SQL 查询 `SELECT ... FROM "_prisma_migrations" WHERE "migrationName" LIKE '%incident%'`：
+
+```
+error: 关系 "_prisma_migrations" 不存在
+code: 42P01
+```
+
+**结论**：dev 库不存在 `_prisma_migrations` 追踪表（dev 历史遗留）。migration SQL 是通过 `apply-m11-incident-migration.cjs` 直接 `client.query(sql)` 应用的，未走 `prisma migrate deploy`。生产部署仍需按 C.6 初版方式在干净 _prisma_migrations 上执行 `prisma migrate deploy`。
+
+**步骤 E：RuntimeIncident 表行数**
+
+`SELECT COUNT(*) FROM "RuntimeIncident"` → `0`
+
+**结论**：生产从未记录过任何 incident，与"孤儿代码"论断一致。
+
+#### C.8.8.2 任务1 migration 后真实写入验证
+
+**SQL 层**（`node apps/web/scripts/verify-incident-after-migration.cjs`）：
+
+| 测试 | 真实输出 |
+|---|---|
+| INSERT 全部 13 个治理字段 | ✅ 成功，RETURNING 显示 `type='heartbeat_timeout' / status='open' / alarmChannel='webhook' / fallbackStrategy='switch_provider' / switchResult={success:true,newRuntimeId:'rt-fallback'} / resolvedBy='system' / resolution='M11 verification: switch provider succeeded'` |
+| SELECT WHERE status=open | ✅ 返回完整字段 |
+| UPDATE status: open → auto_resolved | ✅ `resolvedBy='runtime' / resolution='M11 verification: auto-recovered' / resolvedAt=2026-07-06T14:08:15.648Z` |
+| EXPLAIN | ✅ `Index Only Scan using "RuntimeIncident_workspaceId_severity_status_idx"` |
+
+**Prisma 层**（`pnpm --filter @hermesclaw/web exec tsx scripts/verify-runtime-incident-prisma.ts`）：
+
+| 测试 | 真实输出 |
+|---|---|
+| 测试 1 create（不带 type/status） | ✅ 正确报错 `Argument 'type' is missing`（Prisma 类型层强制 type 必填） |
+| 测试 2 create（带 type/status） | ✅ 成功 `incidentId='diag-inc-prisma-1783346949832-with-type'` |
+| 测试 3 findMany where: { status: 'open' } | ✅ 命中 1 条 |
+
+**前后对比**：
+- 修复前（基于 C.8.1 历史记录）：DB 8 列、缺 12 字段、PG 42703、Prisma P2022。**注意：此"前"状态在本次复核中无法直接复现，因 migration 已先于本次会话应用**。
+- 修复后（本次真实执行）：DB 20 列、0 缺失、SQL INSERT/SELECT/UPDATE/EXPLAIN 全部成功、Prisma create(带 type) + findMany(where status) 全部成功。
+
+#### C.8.8.3 任务2 真实执行
+
+| 步骤 | 真实结果 |
+|---|---|
+| schema 现状 | `routingPolicy Json @default(dbgenerated("'{}'"))`（NOT NULL + 默认值；用户任务描述的 `Json?` 与 DB 实际 NOT NULL 不符，故未改为可空） |
+| DB 列状态 | `routingPolicy jsonb NOT NULL DEFAULT '{}'::jsonb`（与 schema 完全一致） |
+| `pnpm exec prisma generate` | ✅ `Generated Prisma Client (7.8.0) to .\src\generated\prisma-v2 in 1.85s` |
+| generated 类型 | `routingPolicy: runtime.JsonValue`（line 164 of RuntimeBinding.ts） |
+| 端到端验证 | ✅ create + findUnique + update 全部通过；嵌套 JSON `riskGate.minApproval='L3'` 正确读回 |
+
+#### C.8.8.4 任务3.1 真实执行
+
+| 检查项 | 真实结果 |
+|---|---|
+| receipt-store.ts 是否实现 response 存储 | ✅ line 65: `response: input.response as any`；line 46: response 参与 receiptHash 计算 |
+| 生产 callsite | 4 处（execution-event-adapter.ts:108 / http-connector.ts:151 / email-connector.ts:525 / openclaw-gateway-connector.ts:192） |
+| 端到端验证 | ✅ 含嵌套 JSONB 的 response（`body.serverLatencyMs=234`）真实落库并读回 |
+
+#### C.8.8.5 任务3.2 真实执行
+
+| 检查项 | 真实结果 |
+|---|---|
+| `computeExecutionSummaryAggregates` 实现 | ✅ execution-summary-store.ts:42，eventCount 来自 `prisma.stepRun.count({where:{runId}})`，receiptHashes 来自 `prisma.actionReceipt.findMany` 去重 + 过滤 null |
+| 4 个 callsite | ✅ runtime-engine.ts:776 / task-dispatch-service.ts:407（失败路径）/ task-dispatch-service.ts:438（成功路径）/ api/workflow-runs/[id]/complete/route.ts:52 |
+| 残留 `eventCount: 0` | ✅ 仅在 computeExecutionSummaryAggregates 内部 catch 块（line 68）作为降级返回值，符合设计 |
+| 端到端验证 | ✅ 4 StepRun + 4 ActionReceipt（1 null + 1 重复 + 2 unique） → `eventCount=4, receiptHashes=['hash-diag-aaaa1111','hash-diag-bbbb2222']`；空 runId 降级 → `eventCount=0, receiptHashes=[]` |
+
+#### C.8.8.6 任务4 文档登记核实
+
+`hermesclaw_capability_session_runtime_contract.md` §10 已完整覆盖：
+
+| 子节 | 内容 | 状态 |
+|---|---|---|
+| 10.1 | 第一级治理字段（10 字段，已激活 + 端到端验证） | ✅ 已存在 |
+| 10.2 | 第二级 ZERO 字段（6 字段，M12 议题，本阶段不激活） | ✅ 已存在 |
+| 10.3 | 第三级 ZERO 字段（5 字段，Supermemory session-level ingest 0% 实现） | ✅ 已存在，明确记录"MemoryAccessLog 全表未使用，这是产品状态的真实描述，不是'部分实现'" |
+| 10.4 | OrchestrationSession + SubAgentTask 为 MVP 唯一权威实现；HermesCognitiveSession 架构去留列入 M12 议题 | ✅ 已存在 |
+| 10.5 | 严禁事项（不删表 / 不补 ZERO 字段 / 不做破坏性变更） | ✅ 已存在 |
+| 10.6 | M11.1 修复证据索引 | ✅ 已存在 |
+
+#### C.8.8.7 独立复核总结
+
+| 任务 | 用户要求 | 本次真实执行结果 |
+|---|---|---|
+| 1 诊断 | 先诊断不要直接改，附真实证据 | ✅ 步骤 A-E 全部执行，证据见 C.8.8.1 |
+| 1 migration | 编写 migration 补 12 字段 | ✅ migration `20260706140000_m11_incident_field_recovery` 已存在并已应用（本次会话前）；本次未写新 migration（无必要） |
+| 1 验证 | 补字段后重新触发写入 | ✅ SQL + Prisma 双层验证通过，证据见 C.8.8.2 |
+| 2 routingPolicy | schema 同步 + prisma generate | ✅ prisma generate 1.85s 成功；端到端验证通过 |
+| 3.1 ActionReceipt.response | 补充实际存储逻辑 | ✅ receipt-store.ts 已实现；4 callsite 已透传；端到端验证通过 |
+| 3.2 eventCount / receiptHashes | 补充真实计算逻辑 | ✅ computeExecutionSummaryAggregates 已实现；4 callsite 已接入；fixture 验证 eventCount=4 / receiptHashes=2 |
+| 4 文档登记 | 不动代码 | ✅ contract.md §10 已完整登记全部三级字段 + 权威实现声明 + 严禁事项 |
+
+**与 C.8 历史记录的差异说明**：
+1. C.8.1 历史记录的"DB 仅 8 列 / 缺 12 字段"是修复前状态，本次复核无法直接复现（migration 已先应用）；但 migration 文件存在性、DB 当前 20 列状态、SQL/Prisma 写入成功均为本次真实验证。
+2. C.8.6 证据索引中"1 诊断 | DB 仅 8 列 / 缺 12 字段 / PG 42703"应理解为"修复前历史证据"；本次独立复核的实际诊断输出为"DB 20 列 / 0 缺失 / 脚本 RETURNING bug 导致 42703"。
+3. 本次复核新发现：`_prisma_migrations` 表在 dev 库不存在，生产部署必须用 `prisma migrate deploy` 在干净追踪表上执行。
+
 ---
 
 ## D. 关键交付物

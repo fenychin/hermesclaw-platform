@@ -24,12 +24,56 @@ export async function POST(request: Request) {
 
     const industryId = agent?.industryId ?? ctx.industryId ?? undefined;
 
+    // M4 路径：MVP 阶段以 OrchestrationSession 为唯一权威 Session 实现。
+    // OrchestrationSession 必须字段：workflowRunId / orchestratorAgentId / goal / workspaceId。
+    // 当前 POST 接口仅传 agentId + workspaceId，对缺失字段生成 MVP 阶段默认值：
+    //   - workflowRunId：MVP 阶段允许单 session 内自包含一个 run，用 sessionId 关联
+    //   - orchestratorAgentId：MVP 阶段由 agentId 兼任（前端尚未分离 orchestrator/sub-agent）
+    //   - goal：MVP 阶段从 body.goal 或 industryId 派生；为空时回退到 industryId 默认文案
+    const sessionId = crypto.randomUUID();
+    const goalFromBody: string | undefined =
+      typeof body.goal === "string" && body.goal.trim().length > 0
+        ? body.goal.trim()
+        : undefined;
+    const goal = goalFromBody ?? `MVP session for industry ${industryId ?? "default"}`;
+
+    const sessionRecord = await prisma.orchestrationSession.create({
+      data: {
+        sessionId,
+        workspaceId,
+        // workflowRunId 在 MVP 路径下使用 sessionId 占位，避免 NOT NULL 报错。
+        // 后续接入 WorkflowRun 链路时由 orchestrator.ts 顶层逻辑注入真实 workflowRunId。
+        workflowRunId: `wfrun-mvp-${sessionId}`,
+        orchestratorAgentId: agentId,
+        subAgentIds: "[]",
+        mode: "sequential",
+        status: "initializing",
+        goal,
+        inputContext: JSON.parse(JSON.stringify({
+          industryId,
+          createdBy: ctx.userId ?? "anonymous",
+          source: "/api/sessions POST",
+        })),
+        createdBy: ctx.userId ?? "anonymous",
+      },
+      select: {
+        sessionId: true,
+        workspaceId: true,
+        orchestratorAgentId: true,
+        goal: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
     const sessionContext = {
-      sessionId: crypto.randomUUID(),
-      workspaceId,
+      sessionId: sessionRecord.sessionId,
+      workspaceId: sessionRecord.workspaceId,
       agentId,
       industryId,
-      createdAt: new Date().toISOString()
+      goal: sessionRecord.goal,
+      status: sessionRecord.status,
+      createdAt: sessionRecord.createdAt.toISOString(),
     };
 
     // 双重结构返回，完美兼容 { success, data: context } 与直接 context 结构两种读取假定
