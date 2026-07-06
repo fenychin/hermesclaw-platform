@@ -85,6 +85,8 @@ export interface SendEmailInput {
   leaseToken?: string        // ConnectorLease token（高风险批量发送时必传）
   injectUnsubscribeLink?: boolean  // 营销邮件注入退订链接
   unsubscribeUrl?: string
+  // M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；用于跨实体追溯）
+  traceId?: string
 }
 
 export interface SendEmailResult {
@@ -533,6 +535,8 @@ export async function sendEmail(
         compensationStrategy: receipt.compensationStrategy,
         version: receipt.version,
         workspaceId: input.workspaceId,
+        // M11.1 发现#3：端到端 traceId 透传到 ActionReceipt
+        traceId: input.traceId,
       })
     } catch (storeErr) {
       console.error("[email-connector] ActionReceipt 存库失败：", storeErr)
@@ -555,7 +559,8 @@ export async function sendEmail(
         detail: 'Rejected batch email sending: Missing required leaseToken.',
         riskLevel: 'high',
         workspaceId: input.workspaceId,
-        workflowRunId: input.workflowRunId
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId
       })
       throw new LeaseTokenValidationError('Batch sending requires a valid ConnectorLease leaseToken')
     }
@@ -575,7 +580,8 @@ export async function sendEmail(
           detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} not found or not approved.`,
           riskLevel: 'high',
           workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId
         })
         throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
       }
@@ -588,7 +594,8 @@ export async function sendEmail(
           detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} has expired.`,
           riskLevel: 'high',
           workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId
         })
         throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
       }
@@ -601,11 +608,12 @@ export async function sendEmail(
           detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} workspace mismatch.`,
           riskLevel: 'high',
           workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId
+          workflowRunId: input.workflowRunId,
+          traceId: input.traceId
         })
         throw new LeaseTokenValidationError('ConnectorLease does not match connector or workspace')
       }
-      // 写入审计对账日志 (AGENTS.md §3.5)
+      // 写入审计对账日志 (AGENTS.md §3.5；M11.1：透传 traceId 建立"审批-租约-物理执行"链条)
       await activeWriteAuditLog({
         actor: input.agentId || 'system',
         action: 'approval.verified',
@@ -614,7 +622,8 @@ export async function sendEmail(
         detail: `Verified and consumed approval checkpoint token ${input.leaseToken} for batch email sending.`,
         riskLevel: 'low',
         workspaceId: input.workspaceId,
-        workflowRunId: input.workflowRunId
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId
       })
     } else {
       await activeWriteAuditLog({
@@ -625,7 +634,8 @@ export async function sendEmail(
         detail: 'Rejected batch email sending: Invalid leaseToken format.',
         riskLevel: 'high',
         workspaceId: input.workspaceId,
-        workflowRunId: input.workflowRunId
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId
       })
       throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
     }
@@ -749,6 +759,7 @@ export async function sendEmail(
 
     // 8. 预执行审计（AGENTS.md §3.5 连接器预执行审计约定）
     //    在 net.socket.write() 发送前必须预先注册 connector.execute 预审计事件
+    //    M11.1 发现#3：透传 traceId 以建立"lease→connector.execute→AuditLog"可追溯链
     const connectorAudit = await createAuditEntry({
       actor: input.agentId || 'system',
       action: 'connector.execute',
@@ -757,7 +768,8 @@ export async function sendEmail(
       detail: `Email connector executing SMTP send to ${input.to.length} recipient(s)`,
       riskLevel: input.to.length > 10 ? 'high' : 'medium',
       workspaceId: input.workspaceId,
-      workflowRunId: input.workflowRunId
+      workflowRunId: input.workflowRunId,
+      traceId: input.traceId
     })
 
     // 9. SMTP 发送及退避重试循环
@@ -825,7 +837,7 @@ export async function sendEmail(
         latencyMs
       }, { prisma: activePrisma }).catch(err => console.error('[sendEmail] telemetry failed:', err))
 
-      // 13. 写入 AuditLog
+      // 13. 写入 AuditLog（M11.1：透传 traceId 以贯通"lease→email.sent→AuditLog"链）
       await activeWriteAuditLog({
         actor: input.agentId || 'system',
         action: 'email.sent',
@@ -834,7 +846,8 @@ export async function sendEmail(
         detail: `Email sent successfully to ${input.to.map(t => t.address).join(', ')}. Subject: ${finalSubject}`,
         riskLevel: 'low',
         workspaceId: input.workspaceId,
-        workflowRunId: input.workflowRunId
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId
       })
 
       await storeEmailReceipt(true, latencyMs, messageId)
@@ -884,7 +897,8 @@ export async function sendEmail(
         detail: `Email send failed after ${retryCount} attempts. Error: ${lastError?.message || 'SMTP fail'}`,
         riskLevel: 'medium',
         workspaceId: input.workspaceId,
-        workflowRunId: input.workflowRunId
+        workflowRunId: input.workflowRunId,
+        traceId: input.traceId
       })
 
       await storeEmailReceipt(false, latencyMs, undefined, lastError)

@@ -1294,6 +1294,8 @@ model ActionReceipt {
   compensationStrategy String?
   version              String   @default("1.0.0")
   workspaceId          String
+  // M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId / AuditLog.traceId 对齐）
+  traceId              String?
 
   createdAt DateTime @default(now())
 
@@ -1301,6 +1303,7 @@ model ActionReceipt {
   @@index([workspaceId, workflowRunId])
   @@index([workspaceId, connectorId, createdAt])
   @@index([idempotencyKey])
+  @@index([traceId])
 }
 
 // ============================================================

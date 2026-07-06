@@ -1016,6 +1016,7 @@ export const ActionReceiptScalarFieldEnum = {
   compensationStrategy: 'compensationStrategy',
   version: 'version',
   workspaceId: 'workspaceId',
+  traceId: 'traceId',
   createdAt: 'createdAt'
 } as const
 

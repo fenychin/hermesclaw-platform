@@ -30,6 +30,8 @@ export interface StoreReceiptInput {
   compensationStrategy?: string
   version?: string
   workspaceId: string
+  // M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId / AuditLog.traceId 对齐）
+  traceId?: string
 }
 
 /** 生成回执哈希（SHA-256），用于不可篡改验证 */
@@ -68,6 +70,8 @@ export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
       compensationStrategy: input.compensationStrategy ?? null,
       version: input.version ?? "1.0.0",
       workspaceId: input.workspaceId,
+      // M11.1 发现#3：端到端 traceId 透传到 ActionReceipt
+      traceId: input.traceId ?? null,
     },
   })
 }

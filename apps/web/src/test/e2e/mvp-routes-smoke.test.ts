@@ -43,6 +43,18 @@ beforeAll(async () => {
     return
   }
 
+  // 0. 创建 User（幂等）—— 满足 WorkspaceMember.userId 外键约束
+  await prisma.user.upsert({
+    where: { id: TEST_USER_ID },
+    update: {},
+    create: {
+      id: TEST_USER_ID,
+      email: `m11-e2e-${TEST_USER_ID}@hermesclaw.test`,
+      name: "M11.1 E2E User",
+      role: "admin",
+    },
+  })
+
   // 1. 创建 workspace（幂等）
   await prisma.workspace.upsert({
     where: { id: TEST_WORKSPACE },
