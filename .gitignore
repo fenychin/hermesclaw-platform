@@ -55,10 +55,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Prisma client 为生成代码，不入库；装包时由 postinstall (prisma generate) 自动重建
-/src/generated/
-**/src/generated/
-
 # monorepo 包构建产物（由 pnpm build 自动重建）
 packages/*/dist/
 apps/*/.next/
