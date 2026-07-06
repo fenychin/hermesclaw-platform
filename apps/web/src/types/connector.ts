@@ -17,7 +17,7 @@ export type ConnectorSource = 'builtin' | 'industry-pack' | 'custom'
 export type ConnectorHealth = 'active' | 'degraded' | 'disabled' | 'error'
 
 /** ConnectorLease 租用状态 */
-export type LeaseStatus = 'active' | 'expired' | 'revoked' | 'none'
+export type LeaseStatus = 'active' | 'pending_approval' | 'expired' | 'revoked' | 'none'
 
 /** ConnectorLease — 连接器使用租约（Hermes 授予 Runtime 在限定窗口内使用某连接器） */
 export interface ConnectorLease {
@@ -36,6 +36,13 @@ export interface ConnectorLease {
   status: LeaseStatus
   /** 契约版本 */
   version: string
+  // M11.1 发现#3：治理字段（v0.2 契约）
+  /** 端到端 traceId（与 AuditLog.traceId 联动） */
+  traceId?: string
+  /** 关联 ApprovalCheckpoint.checkpointId（高风险场景使用） */
+  approvalSnapshotId?: string
+  /** 策略快照版本 */
+  policySnapshotVersion?: string
 }
 
 export type { AutomationLevel }

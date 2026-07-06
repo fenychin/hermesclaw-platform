@@ -633,6 +633,8 @@ model AuditLog {
   triggeredBy     String    @default("user") // user | system | cron
   status          String    @default("pending") // pending | success | failed（预记录模式）
   workflowRunId   String?
+  // M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；用于跨实体追溯）
+  traceId         String?
   createdAt       DateTime  @default(now())
 
   @@index([workspaceId])
@@ -641,6 +643,7 @@ model AuditLog {
   @@index([workspaceId, action, createdAt])
   @@index([workspaceId, createdAt])
   @@index([workflowRunId])
+  @@index([workspaceId, traceId])
 }
 
 // ============================================================
@@ -1370,14 +1373,20 @@ model ConnectorLease {
   expiresAt    DateTime
   scope        String   @default("[]") // JSON 数组，如 ["read","send","write"]
   maxRiskLevel String   @default("medium") // low | medium | high | critical
-  status       String   @default("active") // active | expired | revoked
+  status       String   @default("active") // active | pending_approval | expired | revoked
   version      String   @default("1.0.0")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  // M11.1 发现#3：治理字段补齐（与 RuntimeLeaseRequest §6.3.1 对齐）
+  traceId               String? // 端到端追踪 ID（路由层生成；AuditLog.traceId 同步写入）
+  approvalSnapshotId    String? // 关联 ApprovalCheckpoint.checkpointId（高风险场景使用）
+  policySnapshotVersion String? // 策略快照版本
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   @@index([workspaceId, connectorId])
   @@index([workspaceId, taskId])
   @@index([status])
+  @@index([traceId])
+  @@index([approvalSnapshotId])
 }
 
 // ============================================================

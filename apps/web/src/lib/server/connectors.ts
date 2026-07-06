@@ -285,6 +285,12 @@ export async function acquireLease(params: {
   scope?: string[]
   maxRiskLevel?: string
   ttlMinutes?: number
+  // M11.1 发现#3：治理字段（端到端追溯 + 审批联动）
+  traceId?: string
+  approvalSnapshotId?: string
+  policySnapshotVersion?: string
+  // M11.1 发现#3：审批中状态支持（high/critical 风险等级时由路由层写入）
+  status?: "active" | "pending_approval" | "expired" | "revoked"
 }): Promise<ConnectorLease> {
   const {
     workspaceId,
@@ -294,6 +300,10 @@ export async function acquireLease(params: {
     scope = ["read"],
     maxRiskLevel = "medium",
     ttlMinutes = 60,
+    traceId = null,
+    approvalSnapshotId = null,
+    policySnapshotVersion = null,
+    status = "active",
   } = params;
 
   const leaseId = `lease_${randomUUID().slice(0, 16)}`;
@@ -308,10 +318,13 @@ export async function acquireLease(params: {
       runtimeId,
       scope: JSON.stringify(scope),
       maxRiskLevel,
-      status: "active",
+      status,
       grantedAt: new Date(),
       expiresAt,
       version: "1.0.0",
+      traceId,
+      approvalSnapshotId,
+      policySnapshotVersion,
     },
   });
 
@@ -405,6 +418,10 @@ function mapLeaseRow(row: any): ConnectorLease {
     maxRiskLevel: row.maxRiskLevel as ConnectorLease["maxRiskLevel"],
     status: row.status as ConnectorLease["status"],
     version: row.version,
+    // M11.1 发现#3：治理字段透传
+    traceId: row.traceId ?? undefined,
+    approvalSnapshotId: row.approvalSnapshotId ?? undefined,
+    policySnapshotVersion: row.policySnapshotVersion ?? undefined,
   };
 }
 

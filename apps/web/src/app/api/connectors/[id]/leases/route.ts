@@ -6,6 +6,11 @@
  * GET    — 获取当前活跃租约或租约历史（VIEWER）
  * POST   — 申请租约（ADMIN，需二次确认）
  * DELETE — 吊销所有活跃租约（ADMIN，需二次确认）
+ *
+ * M11.1 发现#3 治理字段（v0.2 契约）：
+ *   - traceId：路由层生成（缺省时），写入 ConnectorLease.traceId 与 AuditLog.traceId
+ *   - approvalSnapshotId：高风险场景创建 ApprovalCheckpoint 后回填
+ *   - policySnapshotVersion：策略快照版本（缺省 "1.0.0"）
  */
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
@@ -17,6 +22,11 @@ import {
   releaseLease,
 } from "@/lib/server/connectors";
 import { writeAuditLog } from "@/lib/server/audit";
+import { createApprovalCheckpoint } from "@/lib/server/approval";
+import crypto from "crypto";
+
+// 高风险阈值：maxRiskLevel 在这两个值时进入审批中流程
+const HIGH_RISK_LEVELS = new Set(["high", "critical"]);
 
 /** GET — 获取租约（?history=true 获取历史列表，默认返回当前活跃租约） */
 export const GET = withRBAC(async (req: Request, ctx: any) => {
@@ -73,7 +83,17 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
     maxRiskLevel = "medium",
     ttlMinutes = 60,
     confirm = false,
+    // M11.1 新增治理字段（v0.2 契约）
+    traceId: traceIdInput,
+    approvalSnapshotId: approvalSnapshotIdInput,
+    policySnapshotVersion = "1.0.0",
   } = body;
+
+  // 统一 traceId：客户端未传则路由层生成（端到端可查）
+  const traceId =
+    typeof traceIdInput === "string" && traceIdInput.length > 0
+      ? traceIdInput
+      : `trace_${crypto.randomUUID()}`;
 
   // 高风险作用域需二次确认
   const hasWriteScope = (scope as string[]).some((s) =>
@@ -86,6 +106,53 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
     );
   }
 
+  // M11.1 高风险走审批联动：maxRiskLevel 为 high/critical 时创建 ApprovalCheckpoint
+  // 租约先以 status=pending_approval 写入；审批通过后由 approval.ts 联动 update 为 active
+  const isHighRisk = HIGH_RISK_LEVELS.has(maxRiskLevel);
+  let resolvedApprovalSnapshotId: string | null = approvalSnapshotIdInput ?? null;
+  let resolvedStatus: "active" | "pending_approval" = "active";
+
+  if (isHighRisk) {
+    try {
+      const checkpoint = await createApprovalCheckpoint({
+        workspaceId,
+        taskId: taskId ?? undefined,
+        triggerReason: "high_risk_connector_lease",
+        riskLevel: maxRiskLevel as any,
+        automationLevel: "L3",
+        actionSummary: `ConnectorLease acquire for ${id} (scope=${(scope as string[]).join(",")}, ttl=${ttlMinutes}m)`,
+        inputSnapshot: {
+          connectorId: id,
+          scope,
+          ttlMinutes,
+          runtimeId: runtimeId ?? undefined,
+          traceId,
+        },
+        policySnapshotVersion,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        creator: actor,
+      });
+      resolvedApprovalSnapshotId = checkpoint.checkpointId;
+      resolvedStatus = "pending_approval";
+    } catch (approvalErr) {
+      // 审批创建失败 → 写审计 + 返回 500（不允许无审批的高风险租约）
+      await writeAuditLog({
+        actor,
+        action: "connector.lease.approval_failed",
+        targetType: "Connector",
+        targetId: id,
+        workspaceId,
+        riskLevel: "high",
+        traceId,
+        detail: `高风险租约审批创建失败：${approvalErr instanceof Error ? approvalErr.message : "未知错误"}`,
+      });
+      return ApiResponse.apiError(
+        approvalErr instanceof Error ? approvalErr.message : "审批创建失败",
+        500,
+      );
+    }
+  }
+
   try {
     const lease = await acquireLease({
       workspaceId,
@@ -95,9 +162,13 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       scope: scope as string[],
       maxRiskLevel: maxRiskLevel as string,
       ttlMinutes: ttlMinutes as number,
+      traceId,
+      approvalSnapshotId: resolvedApprovalSnapshotId,
+      policySnapshotVersion,
+      status: resolvedStatus,
     });
 
-    // 审计日志
+    // 审计日志（成功）— 写入 traceId 顶层字段
     const scopeStr = (scope as string[]).join(",");
     const ttlStr = `${ttlMinutes}min`;
     await writeAuditLog({
@@ -106,7 +177,8 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       targetId: id,
       targetType: "Connector",
       workspaceId,
-      detail: `租约 ${lease.leaseId} 已颁发（作用域: ${scopeStr}，风险: ${maxRiskLevel}，TTL: ${ttlStr}）`,
+      traceId,
+      detail: `租约 ${lease.leaseId} 已颁发（作用域: ${scopeStr}，风险: ${maxRiskLevel}，TTL: ${ttlStr}，状态: ${resolvedStatus}）`,
       contextSnapshot: {
         leaseId: lease.leaseId,
         scope,
@@ -114,18 +186,21 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
         ttlMinutes,
         taskId: taskId || null,
         expiresAt: lease.expiresAt,
+        approvalSnapshotId: resolvedApprovalSnapshotId,
+        policySnapshotVersion,
       },
     });
 
-    return ApiResponse.ok({ lease });
+    return ApiResponse.ok({ lease, auditTraceId: traceId });
   } catch (error) {
-    // 审计日志（失败）
+    // 审计日志（失败）— 仍带 traceId 以便查询失败链路
     await writeAuditLog({
       action: "connector.lease.acquired",
       actor,
       targetId: id,
       targetType: "Connector",
       workspaceId,
+      traceId,
       detail: error instanceof Error ? error.message : "租约申请失败",
     });
 
@@ -170,6 +245,7 @@ export const DELETE = withRBAC(async (req: Request, ctx: any) => {
         targetId: id,
         targetType: "Connector",
         workspaceId,
+        traceId: lease.traceId ?? undefined,
         detail: `租约 ${leaseId} 已吊销`,
         contextSnapshot: { leaseId },
       });

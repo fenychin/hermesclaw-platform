@@ -62,6 +62,8 @@ export interface WriteAuditLogInput {
   contextSnapshot?: Record<string, unknown>
   /** 关联的工作流运行 ID */
   workflowRunId?: string
+  /** M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；用于跨实体追溯） */
+  traceId?: string
 }
 
 // ==============================
@@ -139,6 +141,10 @@ export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
     if (input.workflowRunId && !rawSnap.workflowRunId) {
       rawSnap.workflowRunId = input.workflowRunId
     }
+    // M11.1：traceId 同时落入顶层字段（便于 AuditLog.traceId 索引查询）和 contextSnapshot（向后兼容）
+    if (input.traceId && !rawSnap.traceId) {
+      rawSnap.traceId = input.traceId
+    }
     await prisma.auditLog.create({
       data: {
         actor: input.actor,
@@ -151,6 +157,7 @@ export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
         status: "success", // 旧接口无预记录概念，直接标记 success
         contextSnapshot: Object.keys(rawSnap).length > 0 ? rawSnap : null,
         workflowRunId: input.workflowRunId ?? null,
+        traceId: input.traceId ?? null,
       },
     })
   } catch (error) {
