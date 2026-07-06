@@ -371,6 +371,9 @@ export async function decideApprovalCheckpoint(
         }
       }
 
+      // M11.1 发现#3：联动激活 pending_approval 状态的 ConnectorLease
+      await activateConnectorLeaseByApproval(checkpointId, decidedBy, activeDeps);
+
       return mapDbToCheckpoint(updatedRecord);
     } else {
       // 还有人未签名 → 记录当前签名，保持 pending 状态
@@ -440,7 +443,62 @@ export async function decideApprovalCheckpoint(
       }
     }
 
+    // M11.1 发现#3：联动激活 pending_approval 状态的 ConnectorLease
+    await activateConnectorLeaseByApproval(checkpointId, decidedBy, activeDeps);
+
     return mapDbToCheckpoint(updatedRecord);
+  }
+}
+
+/**
+ * M11.1 发现#3：审批通过后激活关联的 pending_approval ConnectorLease
+ *
+ * - 仅作用于 approvalSnapshotId === checkpointId 且 status === 'pending_approval' 的 lease
+ * - 写一条 connector.lease.activated 审计，traceId 透传 ConnectorLease.traceId
+ * - 0 个命中是合法的（审批流可能与 ConnectorLease 无关）
+ */
+async function activateConnectorLeaseByApproval(
+  checkpointId: string,
+  decidedBy: string,
+  deps: ApprovalDeps,
+): Promise<void> {
+  const pendingLeases = await prisma.connectorLease.findMany({
+    where: {
+      approvalSnapshotId: checkpointId,
+      status: 'pending_approval',
+    },
+    select: {
+      leaseId: true,
+      traceId: true,
+      workspaceId: true,
+    },
+  });
+
+  if (pendingLeases.length === 0) return;
+
+  await prisma.connectorLease.updateMany({
+    where: {
+      approvalSnapshotId: checkpointId,
+      status: 'pending_approval',
+    },
+    data: { status: 'active' },
+  });
+
+  for (const lease of pendingLeases) {
+    await deps.writeAuditLog({
+      actor: decidedBy,
+      action: 'connector.lease.activated',
+      targetType: 'ConnectorLease',
+      targetId: lease.leaseId,
+      workspaceId: lease.workspaceId,
+      traceId: lease.traceId ?? undefined,
+      detail: `审批 ${checkpointId} 通过后，租约 ${lease.leaseId} 从 pending_approval 激活为 active`,
+      contextSnapshot: {
+        approvalSnapshotId: checkpointId,
+        leaseId: lease.leaseId,
+        traceId: lease.traceId ?? null,
+      },
+    });
   }
 }
 

@@ -37,6 +37,7 @@ export type AuditLogMinAggregateOutputType = {
   triggeredBy: string | null
   status: string | null
   workflowRunId: string | null
+  traceId: string | null
   createdAt: Date | null
 }
 
@@ -53,6 +54,7 @@ export type AuditLogMaxAggregateOutputType = {
   triggeredBy: string | null
   status: string | null
   workflowRunId: string | null
+  traceId: string | null
   createdAt: Date | null
 }
 
@@ -70,6 +72,7 @@ export type AuditLogCountAggregateOutputType = {
   triggeredBy: number
   status: number
   workflowRunId: number
+  traceId: number
   createdAt: number
   _all: number
 }
@@ -88,6 +91,7 @@ export type AuditLogMinAggregateInputType = {
   triggeredBy?: true
   status?: true
   workflowRunId?: true
+  traceId?: true
   createdAt?: true
 }
 
@@ -104,6 +108,7 @@ export type AuditLogMaxAggregateInputType = {
   triggeredBy?: true
   status?: true
   workflowRunId?: true
+  traceId?: true
   createdAt?: true
 }
 
@@ -121,6 +126,7 @@ export type AuditLogCountAggregateInputType = {
   triggeredBy?: true
   status?: true
   workflowRunId?: true
+  traceId?: true
   createdAt?: true
   _all?: true
 }
@@ -211,6 +217,7 @@ export type AuditLogGroupByOutputType = {
   triggeredBy: string
   status: string
   workflowRunId: string | null
+  traceId: string | null
   createdAt: Date
   _count: AuditLogCountAggregateOutputType | null
   _min: AuditLogMinAggregateOutputType | null
@@ -249,6 +256,7 @@ export type AuditLogWhereInput = {
   triggeredBy?: Prisma.StringFilter<"AuditLog"> | string
   status?: Prisma.StringFilter<"AuditLog"> | string
   workflowRunId?: Prisma.StringNullableFilter<"AuditLog"> | string | null
+  traceId?: Prisma.StringNullableFilter<"AuditLog"> | string | null
   createdAt?: Prisma.DateTimeFilter<"AuditLog"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
 }
@@ -267,6 +275,7 @@ export type AuditLogOrderByWithRelationInput = {
   triggeredBy?: Prisma.SortOrder
   status?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
 }
@@ -288,6 +297,7 @@ export type AuditLogWhereUniqueInput = Prisma.AtLeast<{
   triggeredBy?: Prisma.StringFilter<"AuditLog"> | string
   status?: Prisma.StringFilter<"AuditLog"> | string
   workflowRunId?: Prisma.StringNullableFilter<"AuditLog"> | string | null
+  traceId?: Prisma.StringNullableFilter<"AuditLog"> | string | null
   createdAt?: Prisma.DateTimeFilter<"AuditLog"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
 }, "id">
@@ -306,6 +316,7 @@ export type AuditLogOrderByWithAggregationInput = {
   triggeredBy?: Prisma.SortOrder
   status?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.AuditLogCountOrderByAggregateInput
   _max?: Prisma.AuditLogMaxOrderByAggregateInput
@@ -329,6 +340,7 @@ export type AuditLogScalarWhereWithAggregatesInput = {
   triggeredBy?: Prisma.StringWithAggregatesFilter<"AuditLog"> | string
   status?: Prisma.StringWithAggregatesFilter<"AuditLog"> | string
   workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"AuditLog"> | string | null
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"AuditLog"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"AuditLog"> | Date | string
 }
 
@@ -345,6 +357,7 @@ export type AuditLogCreateInput = {
   triggeredBy?: string
   status?: string
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutAuditLogsInput
 }
@@ -363,6 +376,7 @@ export type AuditLogUncheckedCreateInput = {
   triggeredBy?: string
   status?: string
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -379,6 +393,7 @@ export type AuditLogUpdateInput = {
   triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAuditLogsNestedInput
 }
@@ -397,6 +412,7 @@ export type AuditLogUncheckedUpdateInput = {
   triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -414,6 +430,7 @@ export type AuditLogCreateManyInput = {
   triggeredBy?: string
   status?: string
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -430,6 +447,7 @@ export type AuditLogUpdateManyMutationInput = {
   triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -447,6 +465,7 @@ export type AuditLogUncheckedUpdateManyInput = {
   triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -474,6 +493,7 @@ export type AuditLogCountOrderByAggregateInput = {
   triggeredBy?: Prisma.SortOrder
   status?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -490,6 +510,7 @@ export type AuditLogMaxOrderByAggregateInput = {
   triggeredBy?: Prisma.SortOrder
   status?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -506,6 +527,7 @@ export type AuditLogMinOrderByAggregateInput = {
   triggeredBy?: Prisma.SortOrder
   status?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -564,6 +586,7 @@ export type AuditLogCreateWithoutWorkspaceInput = {
   triggeredBy?: string
   status?: string
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -580,6 +603,7 @@ export type AuditLogUncheckedCreateWithoutWorkspaceInput = {
   triggeredBy?: string
   status?: string
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -626,6 +650,7 @@ export type AuditLogScalarWhereInput = {
   triggeredBy?: Prisma.StringFilter<"AuditLog"> | string
   status?: Prisma.StringFilter<"AuditLog"> | string
   workflowRunId?: Prisma.StringNullableFilter<"AuditLog"> | string | null
+  traceId?: Prisma.StringNullableFilter<"AuditLog"> | string | null
   createdAt?: Prisma.DateTimeFilter<"AuditLog"> | Date | string
 }
 
@@ -642,6 +667,7 @@ export type AuditLogCreateManyWorkspaceInput = {
   triggeredBy?: string
   status?: string
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -658,6 +684,7 @@ export type AuditLogUpdateWithoutWorkspaceInput = {
   triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -674,6 +701,7 @@ export type AuditLogUncheckedUpdateWithoutWorkspaceInput = {
   triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -690,6 +718,7 @@ export type AuditLogUncheckedUpdateManyWithoutWorkspaceInput = {
   triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -709,6 +738,7 @@ export type AuditLogSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   triggeredBy?: boolean
   status?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["auditLog"]>
@@ -727,6 +757,7 @@ export type AuditLogSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   triggeredBy?: boolean
   status?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["auditLog"]>
@@ -745,6 +776,7 @@ export type AuditLogSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   triggeredBy?: boolean
   status?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["auditLog"]>
@@ -763,10 +795,11 @@ export type AuditLogSelectScalar = {
   triggeredBy?: boolean
   status?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
 }
 
-export type AuditLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "actor" | "action" | "targetType" | "targetId" | "detail" | "riskLevel" | "contextSnapshot" | "automationLevel" | "triggeredBy" | "status" | "workflowRunId" | "createdAt", ExtArgs["result"]["auditLog"]>
+export type AuditLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "actor" | "action" | "targetType" | "targetId" | "detail" | "riskLevel" | "contextSnapshot" | "automationLevel" | "triggeredBy" | "status" | "workflowRunId" | "traceId" | "createdAt", ExtArgs["result"]["auditLog"]>
 export type AuditLogInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
 }
@@ -796,6 +829,7 @@ export type $AuditLogPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     triggeredBy: string
     status: string
     workflowRunId: string | null
+    traceId: string | null
     createdAt: Date
   }, ExtArgs["result"]["auditLog"]>
   composites: {}
@@ -1234,6 +1268,7 @@ export interface AuditLogFieldRefs {
   readonly triggeredBy: Prisma.FieldRef<"AuditLog", 'String'>
   readonly status: Prisma.FieldRef<"AuditLog", 'String'>
   readonly workflowRunId: Prisma.FieldRef<"AuditLog", 'String'>
+  readonly traceId: Prisma.FieldRef<"AuditLog", 'String'>
   readonly createdAt: Prisma.FieldRef<"AuditLog", 'DateTime'>
 }
     

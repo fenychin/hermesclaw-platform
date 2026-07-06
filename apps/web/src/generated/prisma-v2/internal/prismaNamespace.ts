@@ -6853,6 +6853,7 @@ export const AuditLogScalarFieldEnum = {
   triggeredBy: 'triggeredBy',
   status: 'status',
   workflowRunId: 'workflowRunId',
+  traceId: 'traceId',
   createdAt: 'createdAt'
 } as const
 
@@ -7370,6 +7371,9 @@ export const ConnectorLeaseScalarFieldEnum = {
   maxRiskLevel: 'maxRiskLevel',
   status: 'status',
   version: 'version',
+  traceId: 'traceId',
+  approvalSnapshotId: 'approvalSnapshotId',
+  policySnapshotVersion: 'policySnapshotVersion',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

@@ -37,6 +37,9 @@ export type ConnectorLeaseMinAggregateOutputType = {
   maxRiskLevel: string | null
   status: string | null
   version: string | null
+  traceId: string | null
+  approvalSnapshotId: string | null
+  policySnapshotVersion: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -54,6 +57,9 @@ export type ConnectorLeaseMaxAggregateOutputType = {
   maxRiskLevel: string | null
   status: string | null
   version: string | null
+  traceId: string | null
+  approvalSnapshotId: string | null
+  policySnapshotVersion: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -71,6 +77,9 @@ export type ConnectorLeaseCountAggregateOutputType = {
   maxRiskLevel: number
   status: number
   version: number
+  traceId: number
+  approvalSnapshotId: number
+  policySnapshotVersion: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -90,6 +99,9 @@ export type ConnectorLeaseMinAggregateInputType = {
   maxRiskLevel?: true
   status?: true
   version?: true
+  traceId?: true
+  approvalSnapshotId?: true
+  policySnapshotVersion?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -107,6 +119,9 @@ export type ConnectorLeaseMaxAggregateInputType = {
   maxRiskLevel?: true
   status?: true
   version?: true
+  traceId?: true
+  approvalSnapshotId?: true
+  policySnapshotVersion?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -124,6 +139,9 @@ export type ConnectorLeaseCountAggregateInputType = {
   maxRiskLevel?: true
   status?: true
   version?: true
+  traceId?: true
+  approvalSnapshotId?: true
+  policySnapshotVersion?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -214,6 +232,9 @@ export type ConnectorLeaseGroupByOutputType = {
   maxRiskLevel: string
   status: string
   version: string
+  traceId: string | null
+  approvalSnapshotId: string | null
+  policySnapshotVersion: string | null
   createdAt: Date
   updatedAt: Date
   _count: ConnectorLeaseCountAggregateOutputType | null
@@ -252,6 +273,9 @@ export type ConnectorLeaseWhereInput = {
   maxRiskLevel?: Prisma.StringFilter<"ConnectorLease"> | string
   status?: Prisma.StringFilter<"ConnectorLease"> | string
   version?: Prisma.StringFilter<"ConnectorLease"> | string
+  traceId?: Prisma.StringNullableFilter<"ConnectorLease"> | string | null
+  approvalSnapshotId?: Prisma.StringNullableFilter<"ConnectorLease"> | string | null
+  policySnapshotVersion?: Prisma.StringNullableFilter<"ConnectorLease"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ConnectorLease"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ConnectorLease"> | Date | string
 }
@@ -269,6 +293,9 @@ export type ConnectorLeaseOrderByWithRelationInput = {
   maxRiskLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  approvalSnapshotId?: Prisma.SortOrderInput | Prisma.SortOrder
+  policySnapshotVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -289,6 +316,9 @@ export type ConnectorLeaseWhereUniqueInput = Prisma.AtLeast<{
   maxRiskLevel?: Prisma.StringFilter<"ConnectorLease"> | string
   status?: Prisma.StringFilter<"ConnectorLease"> | string
   version?: Prisma.StringFilter<"ConnectorLease"> | string
+  traceId?: Prisma.StringNullableFilter<"ConnectorLease"> | string | null
+  approvalSnapshotId?: Prisma.StringNullableFilter<"ConnectorLease"> | string | null
+  policySnapshotVersion?: Prisma.StringNullableFilter<"ConnectorLease"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ConnectorLease"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ConnectorLease"> | Date | string
 }, "id" | "leaseId">
@@ -306,6 +336,9 @@ export type ConnectorLeaseOrderByWithAggregationInput = {
   maxRiskLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  approvalSnapshotId?: Prisma.SortOrderInput | Prisma.SortOrder
+  policySnapshotVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.ConnectorLeaseCountOrderByAggregateInput
@@ -329,6 +362,9 @@ export type ConnectorLeaseScalarWhereWithAggregatesInput = {
   maxRiskLevel?: Prisma.StringWithAggregatesFilter<"ConnectorLease"> | string
   status?: Prisma.StringWithAggregatesFilter<"ConnectorLease"> | string
   version?: Prisma.StringWithAggregatesFilter<"ConnectorLease"> | string
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"ConnectorLease"> | string | null
+  approvalSnapshotId?: Prisma.StringNullableWithAggregatesFilter<"ConnectorLease"> | string | null
+  policySnapshotVersion?: Prisma.StringNullableWithAggregatesFilter<"ConnectorLease"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ConnectorLease"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ConnectorLease"> | Date | string
 }
@@ -346,6 +382,9 @@ export type ConnectorLeaseCreateInput = {
   maxRiskLevel?: string
   status?: string
   version?: string
+  traceId?: string | null
+  approvalSnapshotId?: string | null
+  policySnapshotVersion?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -363,6 +402,9 @@ export type ConnectorLeaseUncheckedCreateInput = {
   maxRiskLevel?: string
   status?: string
   version?: string
+  traceId?: string | null
+  approvalSnapshotId?: string | null
+  policySnapshotVersion?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -380,6 +422,9 @@ export type ConnectorLeaseUpdateInput = {
   maxRiskLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvalSnapshotId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -397,6 +442,9 @@ export type ConnectorLeaseUncheckedUpdateInput = {
   maxRiskLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvalSnapshotId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -414,6 +462,9 @@ export type ConnectorLeaseCreateManyInput = {
   maxRiskLevel?: string
   status?: string
   version?: string
+  traceId?: string | null
+  approvalSnapshotId?: string | null
+  policySnapshotVersion?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -431,6 +482,9 @@ export type ConnectorLeaseUpdateManyMutationInput = {
   maxRiskLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvalSnapshotId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -448,6 +502,9 @@ export type ConnectorLeaseUncheckedUpdateManyInput = {
   maxRiskLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvalSnapshotId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  policySnapshotVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -465,6 +522,9 @@ export type ConnectorLeaseCountOrderByAggregateInput = {
   maxRiskLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  approvalSnapshotId?: Prisma.SortOrder
+  policySnapshotVersion?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -482,6 +542,9 @@ export type ConnectorLeaseMaxOrderByAggregateInput = {
   maxRiskLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  approvalSnapshotId?: Prisma.SortOrder
+  policySnapshotVersion?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -499,6 +562,9 @@ export type ConnectorLeaseMinOrderByAggregateInput = {
   maxRiskLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  approvalSnapshotId?: Prisma.SortOrder
+  policySnapshotVersion?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -518,6 +584,9 @@ export type ConnectorLeaseSelect<ExtArgs extends runtime.Types.Extensions.Intern
   maxRiskLevel?: boolean
   status?: boolean
   version?: boolean
+  traceId?: boolean
+  approvalSnapshotId?: boolean
+  policySnapshotVersion?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["connectorLease"]>
@@ -535,6 +604,9 @@ export type ConnectorLeaseSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   maxRiskLevel?: boolean
   status?: boolean
   version?: boolean
+  traceId?: boolean
+  approvalSnapshotId?: boolean
+  policySnapshotVersion?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["connectorLease"]>
@@ -552,6 +624,9 @@ export type ConnectorLeaseSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   maxRiskLevel?: boolean
   status?: boolean
   version?: boolean
+  traceId?: boolean
+  approvalSnapshotId?: boolean
+  policySnapshotVersion?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["connectorLease"]>
@@ -569,11 +644,14 @@ export type ConnectorLeaseSelectScalar = {
   maxRiskLevel?: boolean
   status?: boolean
   version?: boolean
+  traceId?: boolean
+  approvalSnapshotId?: boolean
+  policySnapshotVersion?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ConnectorLeaseOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "leaseId" | "workspaceId" | "connectorId" | "taskId" | "runtimeId" | "grantedAt" | "expiresAt" | "scope" | "maxRiskLevel" | "status" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["connectorLease"]>
+export type ConnectorLeaseOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "leaseId" | "workspaceId" | "connectorId" | "taskId" | "runtimeId" | "grantedAt" | "expiresAt" | "scope" | "maxRiskLevel" | "status" | "version" | "traceId" | "approvalSnapshotId" | "policySnapshotVersion" | "createdAt" | "updatedAt", ExtArgs["result"]["connectorLease"]>
 
 export type $ConnectorLeasePayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ConnectorLease"
@@ -591,6 +669,9 @@ export type $ConnectorLeasePayload<ExtArgs extends runtime.Types.Extensions.Inte
     maxRiskLevel: string
     status: string
     version: string
+    traceId: string | null
+    approvalSnapshotId: string | null
+    policySnapshotVersion: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["connectorLease"]>
@@ -1028,6 +1109,9 @@ export interface ConnectorLeaseFieldRefs {
   readonly maxRiskLevel: Prisma.FieldRef<"ConnectorLease", 'String'>
   readonly status: Prisma.FieldRef<"ConnectorLease", 'String'>
   readonly version: Prisma.FieldRef<"ConnectorLease", 'String'>
+  readonly traceId: Prisma.FieldRef<"ConnectorLease", 'String'>
+  readonly approvalSnapshotId: Prisma.FieldRef<"ConnectorLease", 'String'>
+  readonly policySnapshotVersion: Prisma.FieldRef<"ConnectorLease", 'String'>
   readonly createdAt: Prisma.FieldRef<"ConnectorLease", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"ConnectorLease", 'DateTime'>
 }
