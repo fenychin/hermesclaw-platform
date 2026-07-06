@@ -1,6 +1,10 @@
 /**
  * ExecutionEvent 真实流替换（ExecutionEventAdapter）
  *
+ * @deprecated M12+ 议题：本 adapter 设计意图是替换 mock 真实流，从未在生产路径激活；
+ *   待 OpenClaw Gateway WebSocket 直连落地（M7+）后重写。当前阶段仅保留 dev/test 行为
+ *   以验证映射语义，生产模式立即抛错以避免被误激活。
+ *
  * M6b 阶段核心模块：将 Gateway WebSocket 真实事件流映射为项目既有的
  * ExecutionEvent 契约格式，替换 Mock ExecutionEvent 生成逻辑。
  *
@@ -28,11 +32,21 @@ export class ExecutionEventAdapter {
 
   start(): void {
     if (this.started) return
+
+    // 生产模式禁用：本 Adapter 从未在生产路径激活，避免被误激活。
+    // 待 OpenClaw Gateway WebSocket 直连落地（M7+）后重写。
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "ExecutionEventAdapter 在生产模式禁用，等待 WebSocket 直连落地（M7+）",
+      )
+    }
+
     this.started = true
 
     this.gateway.onGatewayEvent("execution_event", (_e, p) => this.handleExec(p as any))
     this.gateway.onGatewayEvent("channel_event", (_e, p) => this.handleChannel(p as any))
-    this.gateway.onGatewayEvent("device_event", (_e, p) => this.handleDevice(p as any))
+    // device_event 暂未实装对应业务路径：不在 ExecutionEvent 链路中伪造 session.created。
+    // 设备配对/审批的真实事件流将在 M7+ 与 OpenClaw WebSocket 直连一并提供。
   }
 
   stop(): void {
@@ -60,16 +74,6 @@ export class ExecutionEventAdapter {
     )
     emitEvent(evt)
     void this.persistReceipt(evt, payload)
-  }
-
-  // —— Device 事件映射 ——
-  private handleDevice(payload?: Record<string, unknown>): void {
-    if (!payload) return
-    const evt = this.toExecutionEvent(payload, {
-      eventType: "session.created" as ExecutionEvent["eventType"],
-      status: "started" as const,
-    })
-    emitEvent(evt)
   }
 
   // —— 构造 ExecutionEvent ——
@@ -105,6 +109,20 @@ export class ExecutionEventAdapter {
   private async persistReceipt(evt: ExecutionEvent, payload?: Record<string, unknown>): Promise<void> {
     if (evt.status !== "completed" && evt.status !== "failed") return
     try {
+      // M11.2 #4：透传 traceId（与 ConnectorLease.traceId / AuditLog.traceId 对齐）
+      // 优先从 payload.traceId 读取，其次从 envelope.metadata.traceId，最后用 crypto.randomUUID()
+      const payloadTraceId = typeof payload?.["traceId"] === "string" ? (payload["traceId"] as string) : undefined
+      let envelopeTraceId: string | undefined
+      if (payload && typeof payload["envelope"] === "object" && payload["envelope"] !== null) {
+        const env = payload["envelope"] as Record<string, unknown>
+        if (typeof env["metadata"] === "object" && env["metadata"] !== null) {
+          const meta = env["metadata"] as Record<string, unknown>
+          if (typeof meta["traceId"] === "string") {
+            envelopeTraceId = meta["traceId"]
+          }
+        }
+      }
+      const traceId: string = payloadTraceId ?? envelopeTraceId ?? `evt-${crypto.randomUUID()}`
       await storeReceipt({
         receiptId: `rcpt-${evt.eventId}`,
         taskId: evt.taskId,
@@ -116,6 +134,7 @@ export class ExecutionEventAdapter {
         response: evt.payload,
         errorCode: evt.status === "failed" ? (payload?.error as string) : undefined,
         workspaceId: (payload?.workspaceId as string) ?? "default",
+        traceId,
         version: EXECUTION_EVENT_VERSION,
       })
       void writeAuditLog({

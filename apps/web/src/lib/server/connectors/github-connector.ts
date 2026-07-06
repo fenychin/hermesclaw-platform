@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { exec } from "child_process";
 import { promisify } from "util";
+import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { storeReceipt } from "@/lib/server/receipt-store";
+import type { ConnectorLease } from "@hermesclaw/event-contracts";
+import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
 
 const execAsync = promisify(exec);
 
@@ -12,6 +16,16 @@ export interface GitHubFetchRepoInput {
   repoName: string;
   branch?: string;
   path?: string;
+  /**
+   * M11.2 #3：连接器执行租约（AGENTS §3.4 契约）。
+   * 传入后将透传 taskId / workflowRunId / idempotencyKey / traceId 到 ActionReceipt。
+   * 不传则用占位值（旧调用方保持向后兼容；M11.3+ 全量迁移为 ConnectorLease 路径）。
+   */
+  lease?: ConnectorLease;
+  /** M11.2 #3：与 lease 等价的 idempotencyKey（chat 路由等非 lease 调用方使用）。 */
+  idempotencyKey?: string;
+  /** M11.2 #3：调用方指定的 workflowRunId（chat 路由等非 lease 调用方使用）。 */
+  workflowRunId?: string;
 }
 
 /** 解析 GitHub URL 得到 owner, repo, branch, path */
@@ -42,7 +56,7 @@ export function parseGitHubUrl(url: string) {
 
 /** 调用真实 GitHub API 拉取内容 */
 export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
-  const { connectorId, workspaceId, repoOwner, repoName, branch = "main", path = "" } = input;
+  const { connectorId, workspaceId, repoOwner, repoName, branch = "main", path = "", lease, idempotencyKey, workflowRunId } = input;
 
   // 1. 尝试从 DB 读取已配置的真实 GitHub token
   const connector = await prisma.connector.findFirst({
@@ -84,21 +98,32 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
 
   const data = await res.json();
 
-  // 3. 记录物理执行 ActionReceipt
+  // 3. 记录物理执行 ActionReceipt（M11.2 #3：改走 storeReceipt，遵守 AGENTS §3.4 全字段契约）
   try {
-    await prisma.actionReceipt.create({
-      data: {
-        id: `rcpt-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        connectorId: connector?.id || connectorId,
-        workspaceId,
-        actionType: "github.fetch_contents",
-        outcome: "success",
-        executedAt: new Date(),
-        version: "1.0",
-      },
+    const effectiveTaskId = lease?.taskId ?? `task-github-${crypto.randomUUID()}`;
+    const effectiveWorkflowRunId = workflowRunId ?? `run-github-${Date.now()}`;
+    const effectiveIdempotencyKey = idempotencyKey ?? `idem-github-${crypto.randomUUID()}`;
+    // 优先级：lease.connectorId（最优先，AGENTS §3.4）> DB connector.id > input.connectorId > fallback
+    const effectiveConnectorId = lease?.connectorId ?? connector?.id ?? connectorId ?? "github-connector";
+    const effectiveTraceId = lease?.traceId ?? undefined;
+    await storeReceipt({
+      receiptId: `rcpt-github-${crypto.randomUUID()}`,
+      taskId: effectiveTaskId,
+      workflowRunId: effectiveWorkflowRunId,
+      connectorId: effectiveConnectorId,
+      idempotencyKey: effectiveIdempotencyKey,
+      outcome: "success",
+      executedAt: new Date().toISOString(),
+      response: data,
+      workspaceId,
+      traceId: effectiveTraceId,
+      compensationStrategy:
+        "This action performed a read-only GitHub API request. No compensation required (read-only).",
+      version: ACTION_RECEIPT_VERSION,
     });
-  } catch {
+  } catch (err) {
     // 降级，不安全阻断主流程
+    console.warn("[github-connector] ActionReceipt 存库失败：", err);
   }
 
   return data;

@@ -40,7 +40,7 @@ const DEV_BYPASS_ROUTES = [
   "/api/v1/audit",
   "/api/tasks/dispatch",
   // ActionReceipt 持久化验证：允许开发环境免认证调用 connector execute 流程
-  "/api/connectors/",
+  "/api/connectors",
 ];
 
 function isDevAuthBypassEnabled(): boolean {

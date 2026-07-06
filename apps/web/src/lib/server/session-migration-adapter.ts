@@ -31,6 +31,8 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import { emitEvent } from "@hermesclaw/openclaw-adapter"
+import { EXECUTION_EVENT_VERSION } from "@hermesclaw/event-contracts"
 import {
   validateChannelMetadataWithVersion,
   CHANNEL_METADATA_SCHEMA_VERSION,
@@ -390,6 +392,15 @@ export async function writeCognitiveSessionDual(
     }
   }
 
+  // 3. 发射 session.created 事件（M11.2 / Capability #2 真实 producer）
+  emitSessionEvent({
+    eventType: "session.created",
+    sessionId: input.cognitiveSessionId,
+    workspaceId: input.workspaceId,
+    source: "cognitive",
+    userId: input.userId,
+  })
+
   return { cognitiveSession }
 }
 
@@ -516,6 +527,15 @@ export async function writeDeliverySessionDual(
       })
     }
   }
+
+  // 3. 发射 session.created 事件（M11.2 / Capability #2 真实 producer）
+  emitSessionEvent({
+    eventType: "session.created",
+    sessionId: input.deliverySessionId,
+    workspaceId: input.workspaceId,
+    source: "delivery",
+    userId: input.userId,
+  })
 
   return { deliverySession }
 }
@@ -696,4 +716,62 @@ function mapDeliveryStatusToLiveStatus(deliveryStatus: string): string {
     closed: "stopped",
   }
   return map[deliveryStatus] || "starting"
+}
+
+// ============================================================
+// Session 生命周期事件发射（M11.2 / Capability #2 真实 producer）
+// ============================================================
+
+/**
+ * SessionPayloadSchema（packages/event-contracts/src/shared.ts）的真实 producer。
+ *
+ * - writeCognitiveSessionDual / writeDeliverySessionDual 创建成功 → emit `session.created`
+ * - updateDeliverySession 在 sessions-service 内调用本函数 → emit `session.ended` / `session.expired`
+ *
+ * 走的是 @hermesclaw/openclaw-adapter 的 emitEvent → localSsePublisher
+ * （CLAUDE.md §3.2：apps/web 集成层可调用 openclaw-adapter 公共 API）。
+ */
+export function emitSessionEvent(params: {
+  eventType: "session.created" | "session.resumed" | "session.ended" | "session.expired"
+  sessionId: string
+  workspaceId: string
+  source: "cognitive" | "delivery"
+  userId?: string
+  expiresAt?: string
+}): void {
+  const { eventType, sessionId, workspaceId, source, userId, expiresAt } = params
+
+  try {
+    emitEvent({
+      eventId: `evt-${crypto.randomUUID()}`,
+      taskId: sessionId,
+      workflowRunId: sessionId,
+      runtimeId: "openclaw-runtime",
+      eventType,
+      status: eventType === "session.created" || eventType === "session.resumed"
+        ? "started"
+        : eventType === "session.ended"
+          ? "completed"
+          : "failed",
+      timestamp: new Date().toISOString(),
+      payload: {
+        sessionId,
+        source: source === "cognitive" ? "api" : "api", // SessionPayloadSchema.source: web/mobile/api/cron
+        userId,
+        expiresAt,
+        // 业务诊断字段：标注此事件来自 session-migration-adapter 的双写链路
+        _origin: "session-migration-adapter",
+        _sessionKind: source,
+      },
+      version: EXECUTION_EVENT_VERSION,
+    })
+  } catch (err) {
+    // 事件发射失败不阻塞双写主流程（事件是可观测性副产物）
+    logger.warn("[SessionMigration] SessionEvent 发射失败（非阻塞）", {
+      service: "session-migration-adapter",
+      sessionId,
+      eventType,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
 }

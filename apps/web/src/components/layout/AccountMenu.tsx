@@ -6,19 +6,20 @@ import { useRouter } from "next/navigation";
 import { useUser } from "@/hooks/use-user";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { 
-  Settings, 
-  Globe, 
-  BookOpen, 
-  LogOut, 
+import {
+  Settings,
+  Globe,
+  BookOpen,
+  LogOut,
   LogIn,
-  ChevronRight, 
-  ExternalLink, 
-  Check, 
+  ChevronRight,
+  ExternalLink,
+  Check,
   ArrowLeft,
   Sparkles,
   User,
-  Gift
+  Gift,
+  Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,7 @@ const translations = {
     subPoints: "订阅积分",
     dailyPoints: "每日奖励积分",
     profile: "账户设置",
+    workspaceSettings: "工作区设置",
     rewards: "推荐奖励",
     language: "语言",
     docs: "文档",
@@ -58,6 +60,7 @@ const translations = {
     subPoints: "Sub. Points",
     dailyPoints: "Daily Reward",
     profile: "Account Profile",
+    workspaceSettings: "Workspace Settings",
     rewards: "Rewards",
     language: "Language",
     docs: "Documentation",
@@ -79,6 +82,7 @@ const translations = {
     subPoints: "訂閱積分",
     dailyPoints: "每日獎勵積分",
     profile: "帳戶設定",
+    workspaceSettings: "工作區設定",
     rewards: "推薦獎勵",
     language: "語言",
     docs: "文檔",
@@ -276,6 +280,18 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
           >
             <Settings className="size-4 text-[#B3B3B3]" />
             <span className="flex-1 text-left">{t.profile}</span>
+          </button>
+
+          {/* 工作区设置（渠道配置入口） */}
+          <button
+            onClick={() => {
+              closeMenu();
+              router.push("/settings/channels");
+            }}
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+          >
+            <Building2 className="size-4 text-[#B3B3B3]" />
+            <span className="flex-1 text-left">{t.workspaceSettings}</span>
           </button>
 
           {/* 推荐奖励 */}

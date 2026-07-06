@@ -1,28 +1,89 @@
 import crypto from "crypto"
-import { ActionReceiptSchema, type ActionReceipt } from "@hermesclaw/event-contracts"
-import { ConnectorLeaseSchema, type ConnectorLease } from "@hermesclaw/event-contracts"
+import {
+  ActionReceiptSchema,
+  type ActionReceipt,
+} from "@hermesclaw/event-contracts"
+import {
+  ConnectorLeaseSchema,
+  HttpConnectorInputSchema,
+  type ConnectorLease,
+  type HttpConnectorInput,
+} from "@hermesclaw/event-contracts"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { actorFromSession } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"
 import { storeReceipt } from "../receipt-store"
+import { ZodError } from "zod"
 
 /**
  * 执行真实的 HTTP POST 交互，并返回 ActionReceipt。
- * 
+ *
  * 遵守 AGENTS.md §3.4 契约与 §6 治理要求：
- * - 验证租约合法性
+ * - 验证租约合法性（ConnectorLeaseSchema.parse）
+ * - 入参 zod 校验（HttpConnectorInputSchema — M11.2 #1）
  * - 对外写操作必须产生回执 (ActionReceipt)
  * - 声明明确的补偿策略 (compensationStrategy)
  * - 操作执行前记录 AuditLog (action: 'connector.execute')
  */
 export async function executeHttpConnector(
   lease: ConnectorLease,
-  input: Record<string, unknown>,
+  input: HttpConnectorInput | Record<string, unknown>,
   workflowRunId: string,
   idempotencyKey: string
 ): Promise<ActionReceipt> {
   // 1. 强校验 ConnectorLease 契约
   ConnectorLeaseSchema.parse(lease);
+
+  // 1.1 入参 zod 校验（M11.2 #1 — 最小集：仅 http-connector 强制 schema 校验）
+  // —— 已通过路由层 HttpConnectorInputSchema 校验的入参，此处为二次校验（防御性）；
+  // —— 若调用方未走路由（如 execution-bus.ts），由此处兜底校验。
+  // —— 兼容：若 input 不是 HttpConnectorInput 形状（无 category 字段），直接降级为旧 Record 路径。
+  let resolvedInput: HttpConnectorInput;
+  if (
+    typeof input === "object" &&
+    input !== null &&
+    (input as { category?: unknown }).category === "http"
+  ) {
+    try {
+      resolvedInput = HttpConnectorInputSchema.parse(input);
+    } catch (err) {
+      if (err instanceof ZodError) {
+        const issue = err.issues?.[0]?.message ?? "input 字段不合法";
+        throw new Error(`[http-connector] 入参校验失败：${issue}`);
+      }
+      throw err;
+    }
+  } else {
+    // 向后兼容：保留旧 Record<string, unknown> 路径（如 execution-bus.ts 直接调用）
+    // —— 这里仅做 url 必填校验，不强制其他 schema 字段
+    const fallbackUrl =
+      typeof input === "object" && input !== null
+        ? (input as { url?: unknown }).url
+        : undefined;
+    if (typeof fallbackUrl !== "string" || fallbackUrl.length === 0) {
+      throw new Error(
+        "[http-connector] input.url is required. " +
+          "For IM/messaging channels, use executeOpenClawGateway() instead of executeHttpConnector()."
+      );
+    }
+    resolvedInput = {
+      category: "http",
+      connectorId:
+        (typeof input === "object" && input !== null
+          ? (input as { connectorId?: unknown }).connectorId
+          : undefined) as string,
+      url: fallbackUrl,
+      body:
+        (typeof input === "object" && input !== null
+          ? ((input as { body?: unknown }).body as Record<string, unknown>)
+          : undefined) || {},
+    };
+  }
+
+  // 2. 提取输入参数
+  // TD-SPRINT-C-001: 移除 httpbin 兜底；IM/消息类通道请改用 executeOpenClawGateway()
+  const url = resolvedInput.url;
+  const body = (resolvedInput.body as Record<string, unknown>) || {};
 
   // 1.5 高危租约校验（AGENTS.md §3.5 高危租约校验约定）
   if (lease.leaseId.startsWith('acp-')) {
@@ -52,17 +113,6 @@ export async function executeHttpConnector(
       traceId: lease.traceId ?? undefined,
     });
   }
-
-  // 2. 提取输入参数
-  // TD-SPRINT-C-001: 移除 httpbin 兜底；IM/消息类通道请改用 executeOpenClawGateway()
-  const url = input.url as string;
-  if (!url) {
-    throw new Error(
-      "[http-connector] input.url is required. " +
-      "For IM/messaging channels, use executeOpenClawGateway() instead of executeHttpConnector()."
-    );
-  }
-  const body = (input.body as Record<string, unknown>) || {};
 
   // 3. 预执行审计（AGENTS.md §3.5 连接器预执行审计约定）
   const actor = await actorFromSession();

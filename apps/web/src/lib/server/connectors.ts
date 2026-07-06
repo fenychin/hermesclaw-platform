@@ -103,7 +103,44 @@ interface ConnectorStats {
   lastReceiptAt?: string;
 }
 
-/** 根据 category + source 推导所需自动化等级（仅作为 DB 无显式配置时的 fallback） */
+/**
+ * 根据 category + source 推导所需自动化等级（仅作为 DB 无显式配置时的 fallback）
+ *
+ * ----------------------------------------------------------------------
+ * 等级推导规则（M11.2 #5：未文档化，现补齐）
+ * ----------------------------------------------------------------------
+ * 等级是 **推导值**（非字面量），由以下三个变量联合决定：
+ *
+ *   1. **DB 字段 `connector.requiredAutomationLevel`**（Hermes 真相源，CLAUDE.md §4.2）
+ *      —— DB 中若已显式配置（非默认 L1 或非空），以 DB 为准（见下方 `resolveAutomationLevel`）。
+ *      —— 此函数仅在 DB 无显式配置时被调用作为 fallback。
+ *
+ *   2. **`category` + `source` 启发式**（本函数核心逻辑）
+ *      —— 见下方规则表。
+ *
+ *   3. **`ConnectorLease.maxRiskLevel`**（运行时约束）
+ *      —— 租约创建时由调用方决定（routes、UI、AgentPolicy 等）。
+ *      —— 实际执行时，租约的 maxRiskLevel 与本函数推导的 L 等级联动：
+ *          L1/L2 → lease.maxRiskLevel 允许 low/medium
+ *          L3/L4 → lease.maxRiskLevel 允许 high/critical，且需审批链（AGENTS.md §5.2）。
+ *
+ * 启发式规则表（category × source）：
+ *
+ *   | category        | source     | 推导 L | 业务含义                       |
+ *   |-----------------|------------|--------|--------------------------------|
+ *   | email / api     | builtin    | L3     | 内置高危连接器（默认需审批）   |
+ *   | email / api     | 其他       | L2     | 自托管高风险操作（半自动）     |
+ *   | erp / crm       | 任意       | L2     | 写操作（半自动）               |
+ *   | 其他            | 任意       | L1     | 默认仅建议级                   |
+ *
+ * **重要**：本函数仅作为 fallback 使用。**生产环境的真实 L 等级以 DB 字段为准**
+ * （resolveAutomationLevel 优先返回 DB 值）。任何重写本函数的尝试必须同步更新
+ * CLAUDE.md §6.2 的等级推导章节，保持单源真相。
+ *
+ * @see resolveAutomationLevel  上层封装：DB 优先 + 本函数 fallback
+ * @see CLAUDE.md §6.2          等级治理章节
+ * @see AGENTS.md §5.2          L 等级与 Automation 分离
+ */
 function inferRequiredAutomationLevel(
   category: string,
   source: string,

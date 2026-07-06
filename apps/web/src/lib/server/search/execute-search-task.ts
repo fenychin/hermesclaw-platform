@@ -12,6 +12,11 @@
  * - 高危门禁：approvalStatus=pending 时拒绝执行（已在 BrowserRuntime 内置，但入口加双保险）
  * - 失败安全：runtime 抛错不阻断 dispatch 主流程（已通过 dispatch 落库），仅 console.error + 审计
  *
+ * M11.2 修复：
+ * - BrowserRuntime 内部 BrowserRuntimeEvent 类型允许 "tool.call.progress"，
+ *   但 ExecutionEventSchema.EventTypeSchema 不接受。emitEvent 边界做一次映射：
+ *   tool.call.progress → run.progress（同一 process 状态的合法等价）。
+ *
  * 三域边界：apps/web 集成层（不侵入 OpenClaw 与 Hermes 核心）
  */
 
@@ -37,6 +42,7 @@ import type {
   SearchExecutionSummary,
   SearchTaskEnvelope,
 } from "@hermesclaw/eventcontracts-shim"
+import type { ExecutionEvent } from "@hermesclaw/event-contracts"
 import crypto from "crypto"
 import { createRealCaptchaHandoff } from "./captcha-handoff-impl"
 
@@ -131,16 +137,26 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
     evidencePackBuilder,
     emitEvent: (event) => {
       try {
+        // M11.2 映射：BrowserRuntime 内部 "tool.call.progress" 不在 EventTypeSchema 合法枚举内，
+        // 边界处降级为 "run.progress"（合法等价）。
+        const eventType: ExecutionEvent["eventType"] =
+          event.eventType === "tool.call.progress" ? "run.progress" : event.eventType
+        // M11.2 修正：ExecutionEvent 类型不含 error 字段，
+        // 将 BrowserRuntime 内部 error 合并进 payload 传递。
+        const { error: rawError, ...safeEvent } = event
+        const payload: Record<string, unknown> = { ...safeEvent.payload }
+        if (rawError !== undefined) {
+          payload.error = rawError
+        }
         emitEvent({
           eventId: `evt-${crypto.randomUUID()}`,
-          taskId: event.taskId,
-          workflowRunId: event.workflowRunId,
-          runtimeId: event.runtimeId,
-          eventType: event.eventType,
-          status: event.status,
+          taskId: safeEvent.taskId,
+          workflowRunId: safeEvent.workflowRunId,
+          runtimeId: safeEvent.runtimeId,
+          eventType,
+          status: safeEvent.status,
           timestamp: new Date().toISOString(),
-          payload: event.payload,
-          error: event.error,
+          payload,
           version: "1.0.0",
         })
       } catch (err) {

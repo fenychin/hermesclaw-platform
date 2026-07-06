@@ -18,6 +18,9 @@ import {
   Shield,
   Zap,
   XCircle,
+  Tag,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
@@ -294,6 +297,78 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
 }
 
 // ============================================================
+// 技能标签只读展示（数据来源于 agent.bindSkills / agent.tags，无新增 API）
+// ============================================================
+function SkillTagsSection({ agent }: { agent: Agent }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // 数据来源于卡片本身已有的 skill 标签字段（bindSkills 与卡片 tags 同源）
+  const skillTags: string[] = (() => {
+    const raw = (agent as any).bindSkills ?? (agent as any).tags;
+    if (Array.isArray(raw)) return raw.filter((s) => typeof s === "string" && s.trim());
+    return [];
+  })();
+
+  if (skillTags.length === 0) {
+    return (
+      <EmptyState
+        icon={Tag}
+        title="暂无技能标签"
+        description="该智能体尚未绑定任何技能。可在「技能绑定」Tab 中为智能体关联技能。"
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-foreground text-sm font-semibold">
+          已绑定技能标签 ({skillTags.length})
+        </h3>
+        <span className="text-hint text-[10px]">点击标签展开技能 ID</span>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {skillTags.map((skillId) => {
+          const isExpanded = expandedId === skillId;
+          return (
+            <div key={skillId} className="flex flex-col w-full">
+              <button
+                type="button"
+                onClick={() => setExpandedId(isExpanded ? null : skillId)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors border self-start",
+                  isExpanded
+                    ? "bg-primary/15 text-primary border-primary/30"
+                    : "bg-muted/50 text-muted-foreground border-border hover:bg-accent hover:text-foreground",
+                )}
+              >
+                {isExpanded ? (
+                  <ChevronDown className="size-3" />
+                ) : (
+                  <ChevronRight className="size-3" />
+                )}
+                <Tag className="size-3" />
+                {skillId}
+              </button>
+              {isExpanded && (
+                <div className="mt-1.5 ml-1 bg-card border border-border rounded-lg p-2.5 text-xs text-muted-foreground leading-relaxed">
+                  <p className="text-hint text-[10px] mb-0.5 font-semibold">技能 ID</p>
+                  <code className="text-foreground font-mono text-[11px] break-all">{skillId}</code>
+                  <p className="text-hint text-[10px] mt-1.5 italic">
+                    后端暂无技能描述字段，此处仅展示技能 ID 本身，不编造描述文案。
+                  </p>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
 // 详情页面主体
 // ============================================================
 export default function AgentDetailPage() {
@@ -512,6 +587,7 @@ export default function AgentDetailPage() {
         <Tabs defaultValue="overview">
           <TabsList variant="line" className="mb-5">
             <TabsTrigger value="overview"><Bot className="size-4" />概览</TabsTrigger>
+            <TabsTrigger value="skill-tags"><Tag className="size-4" />技能</TabsTrigger>
             <TabsTrigger value="skills"><Puzzle className="size-4" />技能绑定</TabsTrigger>
             <TabsTrigger value="connectors"><Plug className="size-4" />连接器</TabsTrigger>
             <TabsTrigger value="memory"><Brain className="size-4" />记忆权限</TabsTrigger>
@@ -552,6 +628,11 @@ export default function AgentDetailPage() {
               <p className="text-muted-foreground text-sm leading-relaxed">{levelMeta.desc}</p>
               <p className="text-hint text-xs mt-2">适用场景：{levelMeta.examples}</p>
             </div>
+          </TabsContent>
+
+          {/* 技能标签（只读，数据来源于 agent.bindSkills） */}
+          <TabsContent value="skill-tags">
+            <SkillTagsSection agent={agent} />
           </TabsContent>
 
           {/* 技能绑定（增强版：显示版本/来源 + 绑定选择器） */}

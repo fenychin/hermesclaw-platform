@@ -281,6 +281,40 @@ export class GatewayClient {
     return this.execOpenClaw(["channels", "remove", "--channel", channel], { ignoreError: true })
   }
 
+  /**
+   * 发送消息到已配置的渠道。
+   *
+   * ## 凭据安全
+   *
+   * 凭据通过环境变量注入（OPENCLAW_CHANNEL_TOKEN 等），
+   * 不出现在命令行参数中（避免进程列表泄露）。
+   *
+   * 对应命令: openclaw channels send --channel {channel} --target {target}
+   *          --body {body}  [--subject {subject}]
+   */
+  async sendMessage(
+    channel: string,
+    target: string,
+    body: string,
+    subject?: string,
+    token?: string
+  ): Promise<string> {
+    const args = [
+      "channels", "send",
+      "--channel", channel,
+      "--target", target,
+      "--body", body,
+    ]
+    if (subject) {
+      args.push("--subject", subject)
+    }
+    const env: Record<string, string> = {}
+    if (token) {
+      env.OPENCLAW_CHANNEL_TOKEN = token
+    }
+    return this.execOpenClaw(args, { trim: true, env })
+  }
+
   // ============================================================
   // MCP 管理（通过独立 CLI 命令）
   // ============================================================
@@ -303,6 +337,85 @@ export class GatewayClient {
     return this.execOpenClaw(["mcp", "status"], { ignoreError: true })
   }
 
+  /**
+   * 查看单个 MCP Server 的详细配置。
+   *
+   * 对应命令: openclaw mcp show --name {name}
+   */
+  async showMCPServer(name: string): Promise<string> {
+    return this.execOpenClaw(["mcp", "show", "--name", name], { trim: true })
+  }
+
+  /**
+   * 添加或更新一个 MCP Server 配置。
+   *
+   * ## 凭据安全
+   *
+   * 环境变量通过 `options.env` 注入（OPENCLAW_MCP_SERVER_ENV），以
+   * `JSON.stringify(env)` 字符串形式传递（避免 `--env key=value` 形式 argv 暴露）。
+   * `args` 数组走 spawnSync 子进程参数数组，不走 shell。
+   *
+   * 对应命令: openclaw mcp add --name {name} --transport {transport}
+   *          [--command {command}] [--args <a> <b> ...] [--url {url}]
+   *          [--include-tools <t1> <t2> ...] [--exclude-tools <t1> ...]
+   *          [--auto-start]
+   */
+  async addMCPServer(
+    name: string,
+    transport: "stdio" | "sse" | "streamableHttp",
+    command?: string,
+    args?: string[],
+    url?: string,
+    env?: Record<string, string>,
+    includeTools?: string[],
+    excludeTools?: string[],
+    autoStart?: boolean
+  ): Promise<string> {
+    const cliArgs: string[] = ["mcp", "add", "--name", name, "--transport", transport]
+    if (command) cliArgs.push("--command", command)
+    if (args && args.length > 0) {
+      cliArgs.push("--args", ...args)
+    }
+    if (url) cliArgs.push("--url", url)
+    if (includeTools && includeTools.length > 0) {
+      cliArgs.push("--include-tools", ...includeTools)
+    }
+    if (excludeTools && excludeTools.length > 0) {
+      cliArgs.push("--exclude-tools", ...excludeTools)
+    }
+    if (autoStart === true) cliArgs.push("--auto-start")
+
+    const envVars: Record<string, string> = {}
+    if (env && Object.keys(env).length > 0) {
+      // 环境变量以 JSON 字符串形式注入（避免 argv 暴露）
+      envVars.OPENCLAW_MCP_SERVER_ENV = JSON.stringify(env)
+    }
+    return this.execOpenClaw(cliArgs, { trim: true, env: envVars })
+  }
+
+  /**
+   * 删除一个 MCP Server 配置。
+   *
+   * 对应命令: openclaw mcp unset --name {name}
+   */
+  async removeMCPServer(name: string): Promise<string> {
+    return this.execOpenClaw(["mcp", "unset", "--name", name], { trim: true })
+  }
+
+  /**
+   * 探测 MCP Server 的连接性与能力。
+   *
+   * 探测是耗时操作，默认 30000ms。调用方可传入更长的 timeout。
+   *
+   * 对应命令: openclaw mcp probe --name {name}
+   */
+  async probeMCPServer(name: string, probeTimeoutMs: number = 30000): Promise<string> {
+    return this.execOpenClaw(["mcp", "probe", "--name", name], {
+      trim: true,
+      timeoutMs: probeTimeoutMs,
+    })
+  }
+
   // ============================================================
   // Device 管理（通过独立 CLI 命令）
   // ============================================================
@@ -316,6 +429,113 @@ export class GatewayClient {
     return this.execOpenClaw(["devices", "list"], { ignoreError: true })
   }
 
+  /**
+   * 发起设备配对请求。
+   *
+   * ## 凭据安全
+   *
+   * 配对 Token（如有）通过环境变量 `OPENCLAW_DEVICE_PAIR_TOKEN` 注入，
+   * 不出现在命令行参数中（避免进程列表泄露）。
+   *
+   * 对应命令: openclaw devices pair --device {deviceName} --role {role} [--timeout {sec}]
+   */
+  async pairDevice(
+    deviceName: string,
+    role?: string,
+    pairToken?: string,
+    approvalTimeoutSec?: number
+  ): Promise<string> {
+    const args = ["devices", "pair", "--device", deviceName]
+    const resolvedRole = role ?? "mobile"
+    args.push("--role", resolvedRole)
+    if (approvalTimeoutSec !== undefined) {
+      args.push("--timeout", `${approvalTimeoutSec}`)
+    }
+    const env: Record<string, string> = {}
+    if (pairToken) {
+      env.OPENCLAW_DEVICE_PAIR_TOKEN = pairToken
+    }
+    return this.execOpenClaw(args, { trim: true, env })
+  }
+
+  /**
+   * 审批一个待审批的设备配对请求。
+   *
+   * ## 凭据安全
+   *
+   * 审批 Token 通过环境变量 `OPENCLAW_DEVICE_APPROVE_TOKEN` 注入，
+   * 不出现在命令行参数中。
+   *
+   * 对应命令: openclaw devices approve --device {deviceId}
+   */
+  async approveDevice(deviceId: string, approveToken?: string): Promise<string> {
+    const args = ["devices", "approve", "--device", deviceId]
+    const env: Record<string, string> = {}
+    if (approveToken) {
+      env.OPENCLAW_DEVICE_APPROVE_TOKEN = approveToken
+    }
+    return this.execOpenClaw(args, { trim: true, env })
+  }
+
+  /**
+   * 拒绝一个待审批的设备配对请求。
+   *
+   * 对应命令: openclaw devices reject --device {deviceId} [--reason {reason}]
+   */
+  async rejectDevice(deviceId: string, reason?: string): Promise<string> {
+    const args = ["devices", "reject", "--device", deviceId]
+    if (reason) {
+      args.push("--reason", reason)
+    }
+    return this.execOpenClaw(args, { trim: true })
+  }
+
+  /**
+   * 移除一个已配对的设备。
+   *
+   * 对应命令: openclaw devices remove --device {deviceId}
+   */
+  async removeDevice(deviceId: string): Promise<string> {
+    return this.execOpenClaw(["devices", "remove", "--device", deviceId], { trim: true })
+  }
+
+  /**
+   * 为设备轮换 Token。
+   *
+   * ## 凭据安全
+   *
+   * 旧 Token 通过环境变量 `OPENCLAW_DEVICE_PAIR_TOKEN` 注入（用于鉴权轮换操作），
+   * 不出现在命令行参数中。
+   *
+   * 对应命令: openclaw devices rotate-token --device {deviceId} --role {role}
+   */
+  async rotateDeviceToken(
+    deviceId: string,
+    role?: string,
+    pairToken?: string
+  ): Promise<string> {
+    const args = ["devices", "rotate-token", "--device", deviceId]
+    const resolvedRole = role ?? "mobile"
+    args.push("--role", resolvedRole)
+    const env: Record<string, string> = {}
+    if (pairToken) {
+      env.OPENCLAW_DEVICE_PAIR_TOKEN = pairToken
+    }
+    return this.execOpenClaw(args, { trim: true, env })
+  }
+
+  /**
+   * 吊销设备 Token。
+   *
+   * 对应命令: openclaw devices revoke-token --device {deviceId} --role {role}
+   */
+  async revokeDeviceToken(deviceId: string, role?: string): Promise<string> {
+    const args = ["devices", "revoke-token", "--device", deviceId]
+    const resolvedRole = role ?? "mobile"
+    args.push("--role", resolvedRole)
+    return this.execOpenClaw(args, { trim: true })
+  }
+
   // ============================================================
   // 事件监听（当前不支持长连接，待 M7+ WebSocket 直连实现）
   // ============================================================
@@ -326,19 +546,39 @@ export class GatewayClient {
    * **当前不支持**：CLI bridge 模式无法维持长连接事件推送。
    * 事件监听将在 M7+ 阶段实现 WebSocket 直连后启用。
    *
+   * ## 模式行为差异（M11.2 强化）
+   *
+   * - **production 模式**：直接抛 `Error`，防止代码误用（以为已注册监听器但实际不工作）
+   * - **dev / test 模式**：保留原 console.warn 行为，方便开发期发现问题而不直接 500
+   *
+   * 长期方案：M7+ 实现 WebSocket 直连时，本方法将真正注册监听器到 Gateway 长连接。
+   *
    * @deprecated M7+ WebSocket 直连实现
    */
   onGatewayEvent(_event: string, _handler: (event: string, payload: unknown) => void): void {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "onGatewayEvent 在当前 CLI bridge 模式下不可用，请用 SSE polling 或升级到 WebSocket 直连",
+      )
+    }
     console.warn("[GatewayClient] CLI bridge 模式不支持事件监听，onGatewayEvent 为空操作")
   }
 
   /**
    * 移除事件处理器。
    *
+   * - **production 模式**：直接抛 `Error`
+   * - **dev / test 模式**：静默空操作
+   *
    * @deprecated M7+ WebSocket 直连实现
    */
   offGatewayEvent(_event: string, _handler: (event: string, payload: unknown) => void): void {
-    // CLI bridge 模式下无事件监听，空操作
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "offGatewayEvent 在当前 CLI bridge 模式下不可用，请用 SSE polling 或升级到 WebSocket 直连",
+      )
+    }
+    // CLI bridge 模式下无事件监听，dev/test 模式静默空操作
   }
 
   // ============================================================
@@ -360,7 +600,7 @@ export class GatewayClient {
    */
   private execOpenClaw(
     args: string[],
-    options: { trim?: boolean; ignoreError?: boolean; env?: Record<string, string> } = {}
+    options: { trim?: boolean; ignoreError?: boolean; env?: Record<string, string>; timeoutMs?: number } = {}
   ): string {
     // ── 安全断言：禁止凭据相关参数明文出现在 argv 中 ──
     const FORBIDDEN_ARG_PREFIXES = ["--token", "--secret", "--password", "--api-key", "--key"]
@@ -378,7 +618,7 @@ export class GatewayClient {
 
     const spawnOptions: SpawnSyncOptions = {
       encoding: "utf-8",
-      timeout: this.timeoutMs,
+      timeout: options.timeoutMs ?? this.timeoutMs,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       // shell: false（默认）— 不经过 shell，防止参数注入

@@ -101,8 +101,26 @@ export {
   ConnectorLeaseSchema,
   LeaseStatusSchema,
   CONNECTOR_LEASE_VERSION,
+  // M11.2 #1: ConnectorExecuteInput discriminated union（按 category 分支）
+  ConnectorCategorySchema,
+  HttpConnectorInputSchema,
+  ImConnectorInputSchema,
+  ScraperConnectorInputSchema,
+  CodeExecutorInputSchema,
+  ConnectorExecuteInputSchema,
+  GenericConnectorInputSchema,
 } from "./connector-lease"
-export type { ConnectorLease, LeaseStatus } from "./connector-lease"
+export type {
+  ConnectorLease,
+  LeaseStatus,
+  ConnectorCategory,
+  HttpConnectorInput,
+  ImConnectorInput,
+  ScraperConnectorInput,
+  CodeExecutorInput,
+  ConnectorExecuteInput,
+  GenericConnectorInput,
+} from "./connector-lease"
 
 // HumanApprovalCheckpoint
 export {

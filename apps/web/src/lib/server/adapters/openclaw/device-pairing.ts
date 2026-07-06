@@ -76,6 +76,8 @@ export interface PairDeviceResult {
   ok: boolean
   deviceId?: string
   qrCode?: string
+  /** CLI 标准输出原始内容（用于调试与未来扩展解析）。 */
+  stdout?: string
   error?: string
 }
 
@@ -145,19 +147,20 @@ export class DevicePairingAdapter {
    */
   async pairDevice(input: PairDeviceInput): Promise<PairDeviceResult> {
     try {
-      const result = await this.gateway.call<{ deviceId?: string; qrCode?: string }>(
-        "devices/pair",
-        {
-          deviceName: input.deviceName,
-          role: input.role ?? "mobile",
-          approvalTimeoutSec: input.approvalTimeoutSec ?? 300,
-        }
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw devices pair`）。
+      // 凭据（pairToken）若未来扩展可通过 options.env 注入（OPENCLAW_DEVICE_PAIR_TOKEN）；
+      // 当前签名不消费凭据，保持与 GatewayClient 已有方法一致。
+      // CLI 当前未实现 QR Code 生成（待 sandbox 加入），但保留 stdout 以便未来扩展解析。
+      const stdout = await this.gateway.pairDevice(
+        input.deviceName,
+        input.role,
+        undefined,
+        input.approvalTimeoutSec
       )
 
       return {
         ok: true,
-        deviceId: result?.deviceId,
-        qrCode: result?.qrCode,
+        stdout: stdout || undefined,
       }
     } catch (err) {
       return {
@@ -175,7 +178,7 @@ export class DevicePairingAdapter {
    */
   async approveDevice(deviceId: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      await this.gateway.call("devices/approve", { deviceId })
+      await this.gateway.approveDevice(deviceId)
       return { ok: true }
     } catch (err) {
       return {
@@ -190,7 +193,7 @@ export class DevicePairingAdapter {
    */
   async rejectDevice(deviceId: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      await this.gateway.call("devices/reject", { deviceId })
+      await this.gateway.rejectDevice(deviceId)
       return { ok: true }
     } catch (err) {
       return {
@@ -205,7 +208,7 @@ export class DevicePairingAdapter {
    */
   async removeDevice(deviceId: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      await this.gateway.call("devices/remove", { deviceId })
+      await this.gateway.removeDevice(deviceId)
       return { ok: true }
     } catch (err) {
       return {
@@ -227,8 +230,11 @@ export class DevicePairingAdapter {
    */
   async rotateToken(deviceId: string, role?: string): Promise<{ ok: boolean; token?: string; error?: string }> {
     try {
-      const result = await this.gateway.call<{ token?: string }>("devices/rotate", { deviceId, role })
-      return { ok: true, token: result?.token }
+      // 通过专用 CLI 桥接方法（spawnSync `openclaw devices rotate-token`）。
+      // 凭据通过 options.env 注入（OPENCLAW_DEVICE_PAIR_TOKEN），
+      // 不出现在 argv 中避免进程列表泄露。
+      const stdout = await this.gateway.rotateDeviceToken(deviceId, role)
+      return { ok: true, token: stdout || undefined }
     } catch (err) {
       return {
         ok: false,
@@ -242,7 +248,7 @@ export class DevicePairingAdapter {
    */
   async revokeToken(deviceId: string, role?: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      await this.gateway.call("devices/revoke", { deviceId, role })
+      await this.gateway.revokeDeviceToken(deviceId, role)
       return { ok: true }
     } catch (err) {
       return {

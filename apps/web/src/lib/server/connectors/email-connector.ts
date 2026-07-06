@@ -1,3 +1,33 @@
+/**
+ * Email Connector — 发信路径（SMTP outbound）
+ * ========================================================================
+ *
+ * @fileoverview
+ *   本文件是"邮件发送（send）"路径的连接器实现。
+ *   业务用途：外贸批量发信（事务性邮件、营销邮件、询盘回复）。
+ *
+ * @deprecated_no_rename
+ *   本文件与 `apps/web/src/lib/server/connectors/email/email-connector.ts`
+ *   （sync 路径：IMAP 收信 + SMTP 发信）同名不同实现，业务边界如下：
+ *
+ *   | 文件路径                                      | 路径 | 实现           | 路由             |
+ *   |-----------------------------------------------|------|----------------|------------------|
+ *   | connectors/email-connector.ts（本文件）        | send | SMTP 原生 + 速率限制 + ActionReceipt | POST /api/connectors/email/send |
+ *   | connectors/email/email-connector.ts           | sync | IMAPFlow + nodemailer            | POST /api/connectors/email/sync |
+ *
+ *   二者命名冲突，但业务不同、错误类不同、依赖不同，重写合并成本极高（CLAUDE §3.2 目录边界）。
+ *   此处保留两套实现，但在两个文件头都加 JSDoc 互相指明，避免误 import。
+ *
+ *   ⚠️ 外部 import 必须明确指定相对路径：
+ *     - send 业务 → `import from "@/lib/server/connectors/email-connector"`（本文件）
+ *     - sync 业务 → `import from "@/lib/server/connectors/email/email-connector"`（另一文件）
+ *
+ *   TODO(M11+)：将 sync 文件重命名为 `email-sync-connector.ts` 以消除歧义。
+ *
+ * @see connectors/email/email-connector.ts  ← sync 路径
+ * @see /api/connectors/email/send/route.ts  ← send 路径唯一调用方
+ * @see AGENTS.md §3.4 / §6                   ← 契约与治理约定
+ */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"

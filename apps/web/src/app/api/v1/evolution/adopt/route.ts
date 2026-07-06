@@ -20,7 +20,7 @@ import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } f
 import { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 import {
   createExecutionEvent,
-  emitBusEvent,
+  emitEvent,
 } from "@hermesclaw/openclaw-adapter"
 import { z } from "zod"
 
@@ -104,7 +104,8 @@ export async function POST(request: Request) {
     const derivedTaskId = taskId ?? `task-${proposalId}`
     const derivedRunId = workflowRunId ?? `run-proposal-${Date.now()}`
 
-    emitBusEvent(
+    // 通过 OpenClaw SSE 通道发射（localSsePublisher → /api/openclaw/events SSE）
+    emitEvent(
       createExecutionEvent({
         taskId: derivedTaskId,
         workflowRunId: derivedRunId,
@@ -178,7 +179,7 @@ export async function POST(request: Request) {
     })
 
     // ─── 发射 ExecutionEvent：proposal.adopted（已完成） ──────────────────
-    emitBusEvent(
+    emitEvent(
       createExecutionEvent({
         taskId: derivedTaskId,
         workflowRunId: derivedRunId,

@@ -1,55 +1,40 @@
+/**
+ * @deprecated 此路由已被废弃 —— 实际消费方已迁移至 WebSocket。
+ *
+ * 历史：
+ * - 旧版 /api/execution-events/[taskId] SSE 路由（仅在仓库内零订阅方）
+ * - 实际消费方：apps/web/src/hooks/useExecutionEvents.ts:14
+ *   `new WebSocket(`${wsUrl}/ws/tasks/${taskId}/events`)`
+ *
+ * 为避免生产构建期引用风险，保留路由文件，但 GET 直接返回 HTTP 410 Gone，
+ * 引导客户端使用正确的 WebSocket 端点。
+ *
+ * 治理：
+ * - CLAUDE.md §3.2（目录边界）：API 路由不允许删除（生产构建期引用风险）
+ * - CLAUDE.md §14.4（错误与拒绝信息规范）：明确告知客户端下一步操作
+ */
 import { NextRequest } from "next/server"
-import { subscribeExecutionEvents, createExecutionEvent } from "@hermesclaw/openclaw-adapter"
-import { ExecutionEventSchema } from "@hermesclaw/event-contracts"
-import { prisma } from "@/lib/prisma"
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ taskId: string }> }) {
-  const { taskId } = await params
-  
-  let workflowRun = null
-  try {
-    workflowRun = await prisma.workflowRun.findFirst({
-      where: {
-        envelopeSnapshot: {
-          path: ['taskId'],
-          equals: taskId
-        }
-      },
-      select: {
-        id: true,
-        runId: true
-      }
-    })
-  } catch (err) {
-    console.error(`[execution-events] Failed to query workflowRun for taskId ${taskId}:`, err)
-  }
+export const runtime = "nodejs"
 
-  const resolvedWorkflowRunId = workflowRun?.runId ?? workflowRun?.id ?? `pending-${taskId}`
-  const workflowRunResolved = !!(workflowRun?.runId ?? workflowRun?.id)
-  
-  const encoder = new TextEncoder(); let unsubscribe: (() => void) | null = null
-  const stream = new ReadableStream({
-    start(controller) {
-      const created = ExecutionEventSchema.parse(createExecutionEvent({
-        taskId,
-        workflowRunId: resolvedWorkflowRunId,
-        runtimeId: "openclaw-runtime",
-        eventType: "run.created",
-        status: "started",
-        payload: {
-          message: "SSE connected",
-          workflowRunResolved
-        }
-      }))
-      controller.enqueue(encoder.encode(`data: ${JSON.stringify(created)}\n\n`))
-      unsubscribe = subscribeExecutionEvents(taskId, (event: any) => {
-        try {
-          const validated = ExecutionEventSchema.parse(event); controller.enqueue(encoder.encode(`data: ${JSON.stringify(validated)}\n\n`))
-          if (validated.eventType === "run.completed" || validated.eventType === "run.failed" || validated.eventType === "run.cancelled") { if (unsubscribe) { unsubscribe(); unsubscribe = null } controller.close() }
-        } catch {}
-      })
-    },
-    cancel() { if (unsubscribe) { unsubscribe(); unsubscribe = null } },
+export async function GET(
+  _request: NextRequest,
+  _ctx: { params: Promise<{ taskId: string }> },
+): Promise<Response> {
+  // HTTP 410 Gone：语义明确，客户端可据此停止重试。
+  const body = JSON.stringify({
+    error: "execution_events_endpoint_migrated",
+    message: "此端点已迁移至 WebSocket",
+    reason: "执行事件流已统一走 /ws/tasks/[taskId]/events WebSocket 通道",
+    nextStep: "请改用 WebSocket 连接 ws://<host>/ws/tasks/{taskId}/events",
+    deprecatedSince: "M11.2",
+    seeAlso: "apps/web/src/hooks/useExecutionEvents.ts",
   })
-  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" } })
+  return new Response(body, {
+    status: 410,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  })
 }

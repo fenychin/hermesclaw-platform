@@ -523,8 +523,26 @@ export function useChat() {
     [isStreamingRef, persistConversation]
   );
 
+  const addAssistantMessage = useCallback(
+    async (content: string, userContent?: string) => {
+      const assistantMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+      if (userContent) {
+        void persistConversation(userContent, content);
+      }
+      return assistantMessage;
+    },
+    [persistConversation],
+  );
+
   return {
     messages,
+    setMessages,
     isStreaming,
     streamingContent,
     error,
@@ -533,6 +551,7 @@ export function useChat() {
     stopStreaming,
     clearMessages,
     loadConversation,
+    addAssistantMessage,
     /** 当前持久化对话 ID（用于跨页面关联，如创建项目时链接对话） */
     conversationId,
     /** 本地待回放对话积压数（>0 表示有未同步的历史记录） */

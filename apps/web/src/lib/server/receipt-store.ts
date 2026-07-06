@@ -7,6 +7,11 @@
  * - 存储连接器执行回执（ActionReceiptSchema → DB）
  * - 按 taskId / workflowRunId / connectorId 查询回执链
  * - 验证回执完整性（高危写操作必须有 receipt）
+ *
+ * M11.2 治理说明（v0.2 契约）：
+ *   - 当前实现：写入时 receiptHash 自动生成（receipt-store.ts:38-50 SHA-256 前 16 字符）+
+ *     findMissingReceipts 检测（仅测试使用）。
+ *   - 读后核验路径（防止 receipt 篡改后被重哈希对齐）M12 议题。
  */
 import { prisma } from "@/lib/prisma"
 import { createHash } from "crypto"
@@ -178,6 +183,8 @@ function mapRow(row: any): ActionReceiptContract {
     retryable: row.retryable ?? undefined,
     durationMs: row.durationMs ?? undefined,
     compensationStrategy: row.compensationStrategy ?? undefined,
+    // M11.2 治理字段：读出 traceId（与写入侧 storeReceipt 透传对齐）
+    traceId: row.traceId ?? undefined,
     version: row.version,
   }
 }
