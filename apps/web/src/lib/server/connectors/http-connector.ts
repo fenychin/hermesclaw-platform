@@ -39,7 +39,7 @@ export async function executeHttpConnector(
     if (checkpoint.workspaceId !== lease.workspaceId) {
       throw new Error(`[http-connector] ConnectorLease does not match workspace: ${lease.leaseId}`);
     }
-    // 写入对账审计日志
+    // 写入对账审计日志（M11.1：透传 traceId 以建立"审批-租约-物理执行"可追溯链条）
     await writeAuditLog({
       actor: lease.runtimeId || 'system',
       action: 'approval.verified',
@@ -48,7 +48,8 @@ export async function executeHttpConnector(
       detail: `Verified and consumed approval checkpoint token ${lease.leaseId} for HTTP Connector POST execution.`,
       riskLevel: 'low',
       workspaceId: lease.workspaceId,
-      workflowRunId: workflowRunId
+      workflowRunId: workflowRunId,
+      traceId: lease.traceId ?? undefined,
     });
   }
 
@@ -77,6 +78,8 @@ export async function executeHttpConnector(
     riskLevel: auditRiskLevel,
     workspaceId: lease.workspaceId,
     workflowRunId,
+    // M11.1 发现#3：透传 traceId 以建立"lease→connector.execute→AuditLog"可追溯链
+    traceId: lease.traceId ?? undefined,
   });
 
   // 4. 执行真实 HTTP POST 交互
@@ -143,7 +146,7 @@ export async function executeHttpConnector(
     version: "1.0.0",
   };
 
-  // 5.5 存入数据库 (P0 四层日志链贯通)
+  // 5.5 存入数据库 (P0 四层日志链贯通；M11.1：透传 traceId 以贯通"lease→receipt"链)
   try {
     await storeReceipt({
       receiptId: receipt.receiptId,
@@ -157,7 +160,8 @@ export async function executeHttpConnector(
       errorCode: receipt.errorCode,
       compensationStrategy: receipt.compensationStrategy,
       version: receipt.version,
-      workspaceId: lease.workspaceId
+      workspaceId: lease.workspaceId,
+      traceId: lease.traceId ?? undefined,
     })
   } catch (storeErr) {
     console.error("[http-connector] ActionReceipt 存库失败：", storeErr)

@@ -32,6 +32,8 @@ export interface AuditInput {
   contextSnapshot?: Record<string, unknown>;
   /** AGENTS.md §v3.28 四层日志链顶层关联约定：必须作为顶层字段传递，不得仅隐藏在 contextSnapshot 中 */
   workflowRunId?: string;
+  /** M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；贯穿 lease→approval→AuditLog） */
+  traceId?: string;
 }
 
 export interface ApprovalDeps {

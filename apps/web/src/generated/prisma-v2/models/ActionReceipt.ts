@@ -51,6 +51,7 @@ export type ActionReceiptMinAggregateOutputType = {
   compensationStrategy: string | null
   version: string | null
   workspaceId: string | null
+  traceId: string | null
   createdAt: Date | null
 }
 
@@ -71,6 +72,7 @@ export type ActionReceiptMaxAggregateOutputType = {
   compensationStrategy: string | null
   version: string | null
   workspaceId: string | null
+  traceId: string | null
   createdAt: Date | null
 }
 
@@ -92,6 +94,7 @@ export type ActionReceiptCountAggregateOutputType = {
   compensationStrategy: number
   version: number
   workspaceId: number
+  traceId: number
   createdAt: number
   _all: number
 }
@@ -122,6 +125,7 @@ export type ActionReceiptMinAggregateInputType = {
   compensationStrategy?: true
   version?: true
   workspaceId?: true
+  traceId?: true
   createdAt?: true
 }
 
@@ -142,6 +146,7 @@ export type ActionReceiptMaxAggregateInputType = {
   compensationStrategy?: true
   version?: true
   workspaceId?: true
+  traceId?: true
   createdAt?: true
 }
 
@@ -163,6 +168,7 @@ export type ActionReceiptCountAggregateInputType = {
   compensationStrategy?: true
   version?: true
   workspaceId?: true
+  traceId?: true
   createdAt?: true
   _all?: true
 }
@@ -271,6 +277,7 @@ export type ActionReceiptGroupByOutputType = {
   compensationStrategy: string | null
   version: string
   workspaceId: string
+  traceId: string | null
   createdAt: Date
   _count: ActionReceiptCountAggregateOutputType | null
   _avg: ActionReceiptAvgAggregateOutputType | null
@@ -315,6 +322,7 @@ export type ActionReceiptWhereInput = {
   compensationStrategy?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
   version?: Prisma.StringFilter<"ActionReceipt"> | string
   workspaceId?: Prisma.StringFilter<"ActionReceipt"> | string
+  traceId?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ActionReceipt"> | Date | string
 }
 
@@ -336,6 +344,7 @@ export type ActionReceiptOrderByWithRelationInput = {
   compensationStrategy?: Prisma.SortOrderInput | Prisma.SortOrder
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -360,6 +369,7 @@ export type ActionReceiptWhereUniqueInput = Prisma.AtLeast<{
   compensationStrategy?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
   version?: Prisma.StringFilter<"ActionReceipt"> | string
   workspaceId?: Prisma.StringFilter<"ActionReceipt"> | string
+  traceId?: Prisma.StringNullableFilter<"ActionReceipt"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ActionReceipt"> | Date | string
 }, "id" | "receiptId">
 
@@ -381,6 +391,7 @@ export type ActionReceiptOrderByWithAggregationInput = {
   compensationStrategy?: Prisma.SortOrderInput | Prisma.SortOrder
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.ActionReceiptCountOrderByAggregateInput
   _avg?: Prisma.ActionReceiptAvgOrderByAggregateInput
@@ -410,6 +421,7 @@ export type ActionReceiptScalarWhereWithAggregatesInput = {
   compensationStrategy?: Prisma.StringNullableWithAggregatesFilter<"ActionReceipt"> | string | null
   version?: Prisma.StringWithAggregatesFilter<"ActionReceipt"> | string
   workspaceId?: Prisma.StringWithAggregatesFilter<"ActionReceipt"> | string
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"ActionReceipt"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ActionReceipt"> | Date | string
 }
 
@@ -431,6 +443,7 @@ export type ActionReceiptCreateInput = {
   compensationStrategy?: string | null
   version?: string
   workspaceId: string
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -452,6 +465,7 @@ export type ActionReceiptUncheckedCreateInput = {
   compensationStrategy?: string | null
   version?: string
   workspaceId: string
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -473,6 +487,7 @@ export type ActionReceiptUpdateInput = {
   compensationStrategy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -494,6 +509,7 @@ export type ActionReceiptUncheckedUpdateInput = {
   compensationStrategy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -515,6 +531,7 @@ export type ActionReceiptCreateManyInput = {
   compensationStrategy?: string | null
   version?: string
   workspaceId: string
+  traceId?: string | null
   createdAt?: Date | string
 }
 
@@ -536,6 +553,7 @@ export type ActionReceiptUpdateManyMutationInput = {
   compensationStrategy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -557,6 +575,7 @@ export type ActionReceiptUncheckedUpdateManyInput = {
   compensationStrategy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -578,6 +597,7 @@ export type ActionReceiptCountOrderByAggregateInput = {
   compensationStrategy?: Prisma.SortOrder
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -602,6 +622,7 @@ export type ActionReceiptMaxOrderByAggregateInput = {
   compensationStrategy?: Prisma.SortOrder
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -622,6 +643,7 @@ export type ActionReceiptMinOrderByAggregateInput = {
   compensationStrategy?: Prisma.SortOrder
   version?: Prisma.SortOrder
   workspaceId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -649,6 +671,7 @@ export type ActionReceiptSelect<ExtArgs extends runtime.Types.Extensions.Interna
   compensationStrategy?: boolean
   version?: boolean
   workspaceId?: boolean
+  traceId?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["actionReceipt"]>
 
@@ -670,6 +693,7 @@ export type ActionReceiptSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   compensationStrategy?: boolean
   version?: boolean
   workspaceId?: boolean
+  traceId?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["actionReceipt"]>
 
@@ -691,6 +715,7 @@ export type ActionReceiptSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   compensationStrategy?: boolean
   version?: boolean
   workspaceId?: boolean
+  traceId?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["actionReceipt"]>
 
@@ -712,10 +737,11 @@ export type ActionReceiptSelectScalar = {
   compensationStrategy?: boolean
   version?: boolean
   workspaceId?: boolean
+  traceId?: boolean
   createdAt?: boolean
 }
 
-export type ActionReceiptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "receiptId" | "receiptHash" | "taskId" | "workflowRunId" | "connectorId" | "idempotencyKey" | "outcome" | "executedAt" | "response" | "errorCode" | "failureReason" | "retryable" | "durationMs" | "compensationStrategy" | "version" | "workspaceId" | "createdAt", ExtArgs["result"]["actionReceipt"]>
+export type ActionReceiptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "receiptId" | "receiptHash" | "taskId" | "workflowRunId" | "connectorId" | "idempotencyKey" | "outcome" | "executedAt" | "response" | "errorCode" | "failureReason" | "retryable" | "durationMs" | "compensationStrategy" | "version" | "workspaceId" | "traceId" | "createdAt", ExtArgs["result"]["actionReceipt"]>
 
 export type $ActionReceiptPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "ActionReceipt"
@@ -738,6 +764,7 @@ export type $ActionReceiptPayload<ExtArgs extends runtime.Types.Extensions.Inter
     compensationStrategy: string | null
     version: string
     workspaceId: string
+    traceId: string | null
     createdAt: Date
   }, ExtArgs["result"]["actionReceipt"]>
   composites: {}
@@ -1179,6 +1206,7 @@ export interface ActionReceiptFieldRefs {
   readonly compensationStrategy: Prisma.FieldRef<"ActionReceipt", 'String'>
   readonly version: Prisma.FieldRef<"ActionReceipt", 'String'>
   readonly workspaceId: Prisma.FieldRef<"ActionReceipt", 'String'>
+  readonly traceId: Prisma.FieldRef<"ActionReceipt", 'String'>
   readonly createdAt: Prisma.FieldRef<"ActionReceipt", 'DateTime'>
 }
     

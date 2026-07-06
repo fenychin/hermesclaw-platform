@@ -27,7 +27,7 @@
 ### 3.1 一级能力边界
 
 | Capability 域 | 所属层 | 真相源 | 主要职责 | 禁止越界 | 前端可见投影 | 审计事件 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- |---|---|---|
 | Intent Parsing | Hermes Control Kernel | Hermes | 将用户/系统输入转换为 TaskEnvelope | OpenClaw 直接定义 Task | Task 草稿、风险级别、automationLevel | `workflow.generate`, `task.dispatch`[file:33] |
 | Workflow Orchestration | Hermes Control Kernel | Hermes | 生成/执行 WorkflowRun、StepRun、SubAgentTask | 前端手写执行 DAG 绕开 Hermes | workflow 图、当前步骤、失败节点 | `workflow.run.started/completed/failed`[file:33] |
 | Policy & Approval | Hermes Control Kernel | Hermes | L1-L4 自动化边界、审批点、proposal/canary/rollback | OpenClaw 自行跳过审批执行高风险动作 | approval 状态、riskLevel、rollback 状态 | `approval.requested/granted/rejected`, `automation.level.change`[file:33] |
@@ -41,7 +41,7 @@
 ### 3.2 二级能力归属明细
 
 | 能力 | 推荐实现载体 | 所属域 | 写权限 | 读权限 | 审批点 | 回滚路径 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- |---|---|---|
 | `TaskEnvelope` | `packages/event-contracts` | Hermes | Hermes only | 全域只读 | 创建高风险 task 前 | 取消 task / 重新生成 snapshot |
 | `WorkflowRun` / `StepRun` | `workflowruntime-engine.ts` | Hermes | Hermes only | 前端、OpenClaw 只读 | L3/L4 step | run cancel / resume / rollback[ file:33 ] |
 | `ExecutionEvent` | OpenClaw Runtime / Adapter | OpenClaw | OpenClaw only | Hermes/前端只读 | 无；但高风险动作前必须先有审批状态 | 事件标记 failed + compensation |
@@ -60,7 +60,7 @@
 #### 3.3.1 路径
 
 | Method | 路径 | 用途 | RBAC |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | GET    | `/api/connectors/[id]/leases`           | 获取当前活跃租约（默认）；`?history=true` 拉历史列表 | VIEWER |
 | POST   | `/api/connectors/[id]/leases`           | 申请新租约（高风险场景联动 ApprovalCheckpoint） | ADMIN |
 | DELETE | `/api/connectors/[id]/leases`           | 吊销租约（`?confirm=true` 二次确认；可选 `?leaseId=xxx` 单租约） | ADMIN |
@@ -68,7 +68,7 @@
 #### 3.3.2 POST 请求体（route.ts 实际接收）
 
 | 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `taskId` | string | 否 | 关联任务 ID（路由层不强制） |
 | `runtimeId` | string | 否 | 默认 `openclaw-runtime` |
 | `scope` | string[] | 否 | 默认 `["read"]`；含 `write/send/create/modify/delete` 时需 `confirm=true` |
@@ -122,7 +122,7 @@
 ### 4.1 Session 分层定义
 
 | Session 类型 | 定义 | 真相源 | 生命周期 | 持久化位置 | 是否多租户隔离 | 前端是否直接可编辑 |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- |---|---|---|
 | UI Session | 前端当前页面/面板/流式状态的投影缓存 | HermesClaw Web Store | 页面打开到页面销毁 | 浏览器内存 / Web store | 否，属用户会话态 | 是，但仅影响 UI |
 | Hermes Cognitive Session | Hermes Agent 的认知会话，承载 prompt、memory、tool context、summary/compression | Hermes Runtime | 从 task/session 创建到显式关闭或超时回收 | 租户专属 Hermes runtime 存储 | 是 | 否 |
 | OpenClaw Delivery Session | 面向 channel/device/thread 的投递与执行会话 | OpenClaw Runtime | 从 run 创建到执行结束/重试完成 | OpenClaw runtime state / connector state | 是 | 否 |
@@ -134,7 +134,7 @@
 ### 4.2 Session 映射关系
 
 | 上游对象 | 下游对象 | 映射关系 | 说明 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | UI Session | Workflow Session | 1:N | 一个页面会触发多个 workflow run |
 | Workflow Session | Hermes Cognitive Session | 1:1 或 1:N | 复杂 workflow 可拆成多个 Hermes 会话 |
 | Workflow Session | OpenClaw Delivery Session | 1:N | 一个 workflow 可能投递到多个 channel / connector |
@@ -153,7 +153,7 @@
 ## 5. Runtime 边界表
 
 | Runtime 组件 | 所属层 | 核心职责 | 输入 | 输出 | 禁止行为 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- |---|---|
 | Hermes Runtime Instance | 外部 Provider Runtime | 单租户认知执行：prompt、memory、skills、MCP/stdIO | Session open, tool request, memory query | Cognitive result, interim state, session summary | 直接写 HermesClaw 主库业务对象 |
 | Hermes Runtime Pool Manager | HermesClaw Runtime Governance | 创建/回收/隔离 Hermes 实例，分配资源与租约 | RuntimeLeaseRequest | RuntimeLease, health, reclaim event | 直接决策业务工作流 |
 | OpenClaw Runtime Instance | 外部 Execution Runtime | 渠道、连接器、设备动作执行 | Delivery request | ExecutionEvent, ActionReceipt, ExecutionSummary | 定义 task/policy |
@@ -170,7 +170,7 @@ Hermes Runtime Pool 的目标不是替代 Hermes Agent，而是把 Hermes Agent 
 ### 6.2 运行时对象模型
 
 | 对象 | 说明 | 主键 | 关键字段 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `RuntimePool` | 某类 Hermes runtime 的资源池定义 | `poolId` | `providerType`, `version`, `maxInstances`, `cpuLimit`, `memoryLimit` |
 | `RuntimeInstance` | 一个真实运行中的 Hermes 进程/容器实例 | `runtimeId` | `poolId`, `workspaceId`, `status`, `pid/containerId`, `startedAt`, `lastHeartbeatAt` |
 | `RuntimeLease` | 某个 workflow/task 对 runtime 的独占或共享租约 | `leaseId` | `runtimeId`, `workspaceId`, `taskId`, `workflowRunId`, `expiresAt`, `leaseMode` |
@@ -183,7 +183,7 @@ Hermes Runtime Pool 的目标不是替代 Hermes Agent，而是把 Hermes Agent 
 #### 6.3.1 RuntimeLeaseRequest
 
 | 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `workspaceId` | string | 是 | 租户/工作区隔离主键 |
 | `taskId` | string | 是 | 触发该 runtime 的任务 |
 | `workflowRunId` | string | 是 | 所属工作流运行 |
@@ -198,7 +198,7 @@ Hermes Runtime Pool 的目标不是替代 Hermes Agent，而是把 Hermes Agent 
 #### 6.3.2 RuntimeInvokeRequest
 
 | 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `leaseId` | string | 是 | 先租后调 |
 | `sessionAction` | enum | 是 | `open`, `resume`, `invoke`, `flush`, `close` |
 | `sessionId` | string | 否 | 已有 Hermes Cognitive Session ID |
@@ -252,7 +252,7 @@ Hermes Runtime Pool 的目标不是替代 Hermes Agent，而是把 Hermes Agent 
 ### 6.5 生命周期契约
 
 | 阶段 | 触发条件 | Runtime Pool 行为 | 审计点 | 失败处理 |
-|---|---|---|---|---|
+| --- | --- | --- | --- |---|
 | Provisioning | 收到 `RuntimeLeaseRequest` | 选择可用 pool，拉起或复用实例 | `runtime.lease.requested`（建议新增） | queue / reject |
 | Binding | capability 与版本解析完成 | 生成 binding 与 lease | `capability.bound`（建议新增） | fallback / reject |
 | Session Open | `sessionAction=open` | 创建 Hermes Cognitive Session | `runtime.session.opened`（建议新增） | 重试或回收实例 |
@@ -277,7 +277,7 @@ Hermes Runtime Pool 的目标不是替代 Hermes Agent，而是把 Hermes Agent 
 ### 6.7 审批与治理契约
 
 | 场景 | 是否需要审批 | 审批主体 | 规则 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 仅查询型 memory/session 调用 | 否 | — | 低风险，走 L1/L2 |
 | 调用高权限本地 skill / MCP 写操作 | 是 | Workspace Approver | 绑定 `approvalSnapshotId` |
 | 变更 runtime pool 配额/镜像版本 | 是 | Platform Admin | 需形成 proposal + canary |
@@ -358,3 +358,80 @@ HermesClaw 若要真正站在 Hermes Agent、OpenClaw 与 LLM Provider 三方能
 - Hermes 是认知与治理内核，不能承担执行通道细节。  
 - OpenClaw 是执行与回执层，不能反向主导任务定义与策略。  
 - Hermes Runtime Pool 是多租户生产化的关键中间层，它必须成为 Hermes Agent 进入企业环境的标准壳层，而不是一个临时脚本启动器。[web:13][web:27][file:33]
+
+## 10. M11 数据模型收敛附录（M12 预留 / 当前状态冻结）
+
+> **附录定位**：本节不是产品愿景，也不是架构冻结结论。M11 三方比对审计
+> （schema.prisma ↔ event-contracts ↔ DB）发现历史 M9 阶段对 RuntimeIncident
+> 治理字段未完整迁移到生产 DB，本附录如实记录"哪些字段当前已激活 / 哪些
+> 字段当前为零实现 / M12 议题"。
+
+### 10.1 第一级治理字段（已激活 + 已端到端验证）
+
+| 字段 | 所属对象 | 状态 | 证据 |
+| --- | --- | --- | --- |
+| `RuntimeIncident.type` | RuntimeIncident | ✅ 已激活 | 20260706140000_m11_incident_field_recovery migration；SQL INSERT + Prisma create + findMany where.status 三层验证通过 |
+| `RuntimeIncident.status` | RuntimeIncident | ✅ 已激活 | 同上，复合索引 `RuntimeIncident_workspaceId_severity_status_idx` EXPLAIN 命中 |
+| `RuntimeIncident.alarmChannel` / `alarmSentAt` / `alarmPayload` | RuntimeIncident | ✅ 已激活 | SQL 真实 INSERT 成功 |
+| `RuntimeIncident.fallbackStrategy` / `fallbackProviderId` / `switchResult` | RuntimeIncident | ✅ 已激活 | SQL 真实 INSERT 成功（含 JSONB 字段） |
+| `RuntimeIncident.relatedLeaseId` / `relatedCheckpointId` | RuntimeIncident | ✅ 已激活 | schema 与 DB 对齐 |
+| `RuntimeIncident.resolvedBy` / `resolution` | RuntimeIncident | ✅ 已激活 | 完整闭环 INSERT + UPDATE status: open → auto_resolved 验证通过 |
+| `RuntimeBinding.routingPolicy` | RuntimeBinding | ✅ 已激活 | schema 已是 `Json @default(dbgenerated("'{}'"))`；prisma generate 1.72s；端到端 create + findUnique + update 验证通过 |
+| `ActionReceipt.response` | ActionReceipt | ✅ 已激活 | 三个真实 callsite（execution-event-adapter / email-connector / http-connector）已传 `response: evt.payload` / `receipt.response`；含嵌套 JSON 端到端验证通过 |
+| `ExecutionSummary.eventCount` | ExecutionSummary | ✅ 已激活 | 新增 `computeExecutionSummaryAggregates(workspaceId, workflowRunId)` 工具函数，从 `StepRun.runId = X` 真实计数；4 步骤 fixture 验证 eventCount=4 |
+| `ExecutionSummary.receiptHashes` | ExecutionSummary | ✅ 已激活 | 同一工具函数从 `ActionReceipt.workflowRunId = X` 去重 + 过滤 null；4 receipt（1 null + 1 重复 + 2 unique）验证 receiptHashes 正确为 2 |
+
+### 10.2 第二级治理字段（当前 0% 实现 / M12 议题 / 本阶段不激活）
+
+| 字段 | 所属对象 | 状态 | 备注 |
+| --- | --- | --- | --- |
+| `HermesCognitiveSession.runtimeLeaseId` | HermesCognitiveSession | 🟡 字段已声明，**0% 写入路径** | 仅在 M4 Session Triad migration 阶段预留；当前所有 callsite 创建 `HermesCognitiveSession` 时未传 `runtimeLeaseId`；M12 议题 |
+| `HermesCognitiveSession.contextSnapshot` | HermesCognitiveSession | 🟡 字段已声明，**0% 写入路径** | 全部用例下写入时为 `undefined`；M12 议题 |
+| `HermesCognitiveSession.memoryRefs` | HermesCognitiveSession | 🟡 字段已声明，**0% 写入路径** | 全部用例下写入时为 `undefined`；M12 议题 |
+| `HermesCognitiveSession.policySnapshotVersion` | HermesCognitiveSession | 🟡 字段已声明，**0% 写入路径** | 同上 |
+| `WorkflowSession.cognitiveSessionId`（关联）| WorkflowSession | 🟡 字段已声明，**0% 写入路径** | WorkflowSession 创建时未传该字段；M12 议题 |
+| `WorkflowSession.deliverySessionIds`（关联）| WorkflowSession | 🟡 字段已声明，**0% 写入路径** | 同上；当前为 `"[]"` 默认值 |
+
+### 10.3 第三级治理字段（Supermemory session-level ingest / 当前 0% 实现）
+
+| 字段 | 所属对象 | 状态 | 备注 |
+| --- | --- | --- | --- |
+| `MemoryAccessLog.query` | MemoryAccessLog | 🟡 Schema 已声明，**0% 写入路径** | 全表未使用，无任何 `prisma.memoryAccessLog.create` 调用；这是产品状态的真实描述，不是"部分实现" |
+| `MemoryAccessLog.hit` | MemoryAccessLog | 🟡 同上 | 召回命中 / 未命中的统计功能当前完全未启用 |
+| `MemoryAccessLog.recalledCount` | MemoryAccessLog | 🟡 同上 | 召回条数统计未启用 |
+| `MemoryAccessLog.sourceTaskId` / `sourceStep` | MemoryAccessLog | 🟡 同上 | 召回溯源链路未启用 |
+| `Supermemory` (session-level ingest) | (未建模) | ⚫ 当前 **0% 实现** | 第三方 Supermemory 集成未在任何 `packages/` / `apps/web/src/lib/server/memory/` 路径下落地 |
+
+### 10.4 Session 能力权威实现声明
+
+**MVP 阶段（截至 2026-07-06）**：
+
+- ✅ **OrchestrationSession + SubAgentTask** 是 Hermes 控制面 Session 能力的**唯一权威实现**。
+  - 已有真实业务路径（`task-dispatch-service.ts:dispatchTask` → `envelopeToWorkflowRun`）写入 OrchestrationSession + SubAgentTask。
+  - 字段真实使用：mode、status、goal、inputContext、mergedOutput、subAgentTasks[].output。
+- ⚠️ `HermesCognitiveSession` / `OpenClawDeliverySession` / `WorkflowSession` 三表为 **M4 Session Triad 阶段预留**，**当前 MVP 阶段为 M12 议题，本阶段不做任何表结构变更**。
+- ⚠️ 三表的字段在第二级 / 第三级 ZERO 字段表（10.2 / 10.3）已分别标注当前真实状态。
+- ⚠️ M12 议题：HermesCognitiveSession 架构去留问题（保留 / 移除 / 改造为只读缓存），届时需做：
+  1. 三表真实数据量审计（每张表 0 行 / 有 X 行的占比）
+  2. 业务路径依赖审计（哪些代码 import 这三表）
+  3. 决定保留并接通 / 移除并清理 migration
+
+### 10.5 严禁事项（M11 阶段冻结）
+
+- ❌ 严禁在 M11 / M11.1 阶段给 HermesCognitiveSession / OpenClawDeliverySession / WorkflowSession 三表加任何新的真实写入路径（包括但不限于：runtimeLeaseId、contextSnapshot、memoryRefs、policySnapshotVersion 字段填充）。
+- ❌ 严禁把第二级 / 第三级 ZERO 字段的实现"顺手"补在本阶段任何 PR 中。
+- ❌ 严禁删除 `HermesCognitiveSession` / `OpenClawDeliverySession` / `WorkflowSession` / `MemoryAccessLog` 任一表，本阶段只做新增和文档登记，不做破坏性变更。
+- ❌ 严禁在 OrchestrationSession / SubAgentTask 之外声称"我们有 Session 能力"。
+
+### 10.6 M11.1 修复证据索引
+
+| 任务 | 证据文件 | 关键指标 |
+|---|---|---|
+| 1 诊断 | `apps/web/scripts/diagnose-runtime-incident.cjs` | DB 仅 8 列 / 缺 12 字段 / `PG 42703` |
+| 1 Prisma 层验证 | `apps/web/scripts/verify-runtime-incident-prisma.ts` | `P2022 The column does not exist` |
+| 1 migration | `prisma/migrations/20260706140000_m11_incident_field_recovery/migration.sql` | 12 列 + 3 索引 |
+| 1 migration 应用 | `apps/web/scripts/apply-m11-incident-migration.cjs` | DB 列数 8 → 20 |
+| 1 migration 后验证 | `apps/web/scripts/verify-incident-after-migration.cjs` | INSERT + SELECT + UPDATE + EXPLAIN 全部通过 |
+| 2 routingPolicy | `apps/web/scripts/verify-runtime-binding-routing-policy.ts` | create + findUnique + update JSONB 闭环 |
+| 3.1 response | `apps/web/scripts/verify-action-receipt-response.ts` | 含嵌套 JSON 的 response 真实落库 |
+| 3.2 eventCount | `apps/web/scripts/verify-execution-summary-aggregates.ts` | eventCount=4, receiptHashes 去重=2, 降级 0/[] |

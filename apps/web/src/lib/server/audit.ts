@@ -87,6 +87,8 @@ export interface CreateAuditEntryInput {
   triggeredBy?: TriggeredBy
   /** 关联的工作流运行 ID */
   workflowRunId?: string
+  /** M11.1 发现#3：端到端 traceId（与 ConnectorLease.traceId 对齐；用于跨实体追溯） */
+  traceId?: string
 }
 
 /** createAuditEntry() 返回值 */
@@ -215,6 +217,10 @@ export async function createAuditEntry(
     if (input.workflowRunId && !rawSnap.workflowRunId) {
       rawSnap.workflowRunId = input.workflowRunId
     }
+    // M11.1：traceId 同时落入顶层字段（便于 AuditLog.traceId 索引查询）和 contextSnapshot（向后兼容）
+    if (input.traceId && !rawSnap.traceId) {
+      rawSnap.traceId = input.traceId
+    }
     const record = await prisma.auditLog.create({
       data: {
         actor: input.actor,
@@ -229,6 +235,7 @@ export async function createAuditEntry(
         triggeredBy: input.triggeredBy ?? "user",
         status: "pending",
         workflowRunId: input.workflowRunId ?? null,
+        traceId: input.traceId ?? null,
       },
     })
     return { auditId: record.id, ok: true }

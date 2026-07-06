@@ -88,6 +88,8 @@ export async function executeOpenClawGateway(
     riskLevel: auditRiskLevel,
     workspaceId: lease.workspaceId,
     workflowRunId,
+    // M11.1 发现#3：透传 traceId 以建立"lease→connector.execute→AuditLog"可追溯链
+    traceId: lease.traceId ?? undefined,
     contextSnapshot: {
       channel: input.channel,
       endpoint,
@@ -185,7 +187,7 @@ export async function executeOpenClawGateway(
     version: "1.0.0",
   }
 
-  // 6.5 存入数据库 (P0 四层日志链贯通)
+  // 6.5 存入数据库 (P0 四层日志链贯通；M11.1：透传 traceId 以贯通"lease→receipt"链)
   try {
     await storeReceipt({
       receiptId: receipt.receiptId,
@@ -199,7 +201,8 @@ export async function executeOpenClawGateway(
       errorCode: receipt.errorCode,
       compensationStrategy: receipt.compensationStrategy,
       version: receipt.version,
-      workspaceId: lease.workspaceId
+      workspaceId: lease.workspaceId,
+      traceId: lease.traceId ?? undefined,
     })
   } catch (storeErr) {
     console.error("[openclaw-gateway-connector] ActionReceipt 存库失败：", storeErr)
