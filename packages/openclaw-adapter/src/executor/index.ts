@@ -302,8 +302,8 @@ export function createOpenClawAdapter(
 }
 
 
-// Skill Executor — 技能测试执行
-export { executeSkillTest } from "./skill-executor"
+// Skill Config Validator — 技能配置校验（P1-2 重命名：原 executeSkillTest → validateSkillConfig）
+export { validateSkillConfig, executeSkillTest } from "./skill-executor"
 export type {
   SkillRecord,
   SkillTestInput,

@@ -1,14 +1,16 @@
 /**
  * /api/openclaw/channels
  *
- * - GET   列出已配置的渠道（包装 ChannelConfigAdapter.listChannels）
- * - POST  添加一个新渠道（包装 ChannelConfigAdapter.addChannel）
+ * - GET   列出已配置的渠道（包装 ChannelConfigAdapter.listChannels）VIEWER
+ * - POST  添加一个新渠道（包装 ChannelConfigAdapter.addChannel）ADMIN
+ *
+ * P2-1（2026-07-07）：补 RBAC 包装，符合 AGENTS.md §6.1 租户边界要求。
  *
  * 响应格式遵循 CLAUDE.md §14.2 业务语言翻译：错误信息不应暴露内部术语，
  * 用户只看到「添加渠道失败」+ 「下一步可以做什么」。
  */
 
-import { NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
 import { z } from "zod"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
 import {
@@ -16,6 +18,8 @@ import {
   type ChannelType,
   type ChannelConfig,
 } from "@/lib/server/adapters/openclaw/channel-config"
+import { withRBAC } from "@/lib/server/api-handler"
+import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
 
@@ -41,7 +45,7 @@ const AddChannelBodySchema = z.object({
 // GET /api/openclaw/channels
 // ------------------------------------------------------------
 
-export async function GET(): Promise<Response> {
+export const GET = withRBAC(async (_req: Request, _ctx: WorkspaceContext): Promise<Response> => {
   try {
     const gateway = createGatewayClient()
     const adapter = createChannelConfigAdapter(gateway)
@@ -67,13 +71,13 @@ export async function GET(): Promise<Response> {
       { status: 500 }
     )
   }
-}
+}, "VIEWER")
 
 // ------------------------------------------------------------
 // POST /api/openclaw/channels
 // ------------------------------------------------------------
 
-export async function POST(req: NextRequest): Promise<Response> {
+export const POST = withRBAC(async (req: Request, _ctx: WorkspaceContext): Promise<Response> => {
   let raw: unknown
   try {
     raw = await req.json()
@@ -146,7 +150,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       { status: 500 }
     )
   }
-}
+}, "ADMIN")
 
 // 仅占位：导出 ChannelType 让消费方了解支持范围（不影响运行）
 export type { ChannelType }

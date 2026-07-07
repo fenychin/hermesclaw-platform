@@ -41,7 +41,7 @@ export const FreezeConfirmDialog = memo(function FreezeConfirmDialog({
             <Shield className={frozen ? "size-5 text-amber-500" : "size-5 text-brand"} />
             {frozen ? "冻结此记忆" : "解冻此记忆"}
           </DialogTitle>
-          <DialogDescription className="text-left">
+          <DialogDescription className="text-left" render={<div />}>
             {frozen ? (
               <div className="space-y-2">
                 <p className="text-sm text-foreground">

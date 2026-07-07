@@ -4,14 +4,18 @@
  * 发送消息到指定渠道（包装 ChannelConfigAdapter.sendMessage）。
  * 仅作为消息发送的 HTTP 入口；具体落地由 ChannelConfigAdapter 决定
  * （CLI 桥接 vs 私有 IM API）。
+ *
+ * P2-1（2026-07-07）：补 RBAC 包装（MEMBER），符合 AGENTS.md §6.1 租户边界要求。
  */
 
-import { NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
 import { z } from "zod"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
 import {
   createChannelConfigAdapter,
 } from "@/lib/server/adapters/openclaw/channel-config"
+import { withRBAC } from "@/lib/server/api-handler"
+import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
 
@@ -31,7 +35,7 @@ const SendMessageBodySchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 })
 
-export async function POST(req: NextRequest): Promise<Response> {
+export const POST = withRBAC(async (req: Request, _ctx: WorkspaceContext): Promise<Response> => {
   let raw: unknown
   try {
     raw = await req.json()
@@ -100,4 +104,4 @@ export async function POST(req: NextRequest): Promise<Response> {
       { status: 500 }
     )
   }
-}
+}, "MEMBER")

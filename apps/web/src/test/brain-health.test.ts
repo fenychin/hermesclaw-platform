@@ -115,7 +115,7 @@ describe("智慧大脑 (Brain) 模块健康度测试", () => {
   });
 
   describe("getSkillsWithStats - 技能统计与富化", () => {
-    it("能从日志中过滤并计算技能的调用频次与成功率", async () => {
+    it("能从 StepRun 中按 capabilityId 精确计算技能的调用频次与成功率", async () => {
       const mockPrisma = {
         skill: {
           findMany: vi.fn().mockResolvedValue([
@@ -139,12 +139,15 @@ describe("智慧大脑 (Brain) 模块健康度测试", () => {
           ]),
           count: vi.fn().mockResolvedValue(1),
         },
-        agentLog: {
-          findMany: vi.fn().mockResolvedValue([
-            { taskName: "Execute CustomSkill", status: "success" },
-            { taskName: "Execute CustomSkill", status: "failed" },
-            { taskName: "OtherTask", status: "success" },
-          ]),
+        stepRun: {
+          // P0-1 修复：统计源从 AgentLog.substring 切换到 StepRun.groupBy
+          // totalStats（无 status 过滤）返回总调用数；successStats（status=completed）返回成功数
+          groupBy: vi.fn().mockImplementation((args: any) => {
+            if (args.where?.status === "completed") {
+              return Promise.resolve([{ capabilityId: "skill-1", _count: { id: 1 } }]);
+            }
+            return Promise.resolve([{ capabilityId: "skill-1", _count: { id: 2 } }]);
+          }),
         },
       } as unknown as typeof prisma;
 
@@ -154,7 +157,7 @@ describe("智慧大脑 (Brain) 模块健康度测试", () => {
       expect(skills[0].stats?.successRate).toBe(0.5); // 1 success out of 2 calls
     });
 
-    it("在没有对应日志时，调用量为 0，成功率为 0", async () => {
+    it("在没有对应 StepRun 记录时，调用量为 0，成功率为 0", async () => {
       const mockPrisma = {
         skill: {
           findMany: vi.fn().mockResolvedValue([
@@ -178,8 +181,8 @@ describe("智慧大脑 (Brain) 模块健康度测试", () => {
           ]),
           count: vi.fn().mockResolvedValue(1),
         },
-        agentLog: {
-          findMany: vi.fn().mockResolvedValue([]),
+        stepRun: {
+          groupBy: vi.fn().mockResolvedValue([]),
         },
       } as unknown as typeof prisma;
 
@@ -187,6 +190,52 @@ describe("智慧大脑 (Brain) 模块健康度测试", () => {
       expect(skills.length).toBe(1);
       expect(skills[0].stats?.callCount).toBe(0);
       expect(skills[0].stats?.successRate).toBe(0.0);
+    });
+
+    it("仅统计 nodeType='skill-call' 的 StepRun，排除 connector-call", async () => {
+      // 验证 P0-1 修复的关键约束：capabilityId 字段在 skill-call 与 connector-call 共用，
+      // 必须通过 nodeType 过滤排除连接器调用，否则技能统计会被连接器调用污染
+      const groupBySpy = vi.fn().mockImplementation((args: any) => {
+        // 验证 where 子句确实包含 nodeType: 'skill-call'
+        expect(args.where?.nodeType).toBe("skill-call");
+        if (args.where?.status === "completed") {
+          return Promise.resolve([{ capabilityId: "skill-1", _count: { id: 1 } }]);
+        }
+        return Promise.resolve([{ capabilityId: "skill-1", _count: { id: 1 } }]);
+      });
+      const mockPrisma = {
+        skill: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: "skill-1",
+              workspaceId: "default",
+              name: "SkillOnly",
+              description: "Skill Only",
+              version: "v1.0.0",
+              category: "custom",
+              source: "CUSTOM",
+              status: "active",
+              inputSchema: "{}",
+              outputSchema: "{}",
+              usedByAgents: "[]",
+              scenarios: "[]",
+              automationLevel: "L2",
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+          ]),
+          count: vi.fn().mockResolvedValue(1),
+        },
+        stepRun: {
+          groupBy: groupBySpy,
+        },
+      } as unknown as typeof prisma;
+
+      const skills = await getSkillsWithStats("default", { prisma: mockPrisma });
+      expect(skills[0].stats?.callCount).toBe(1);
+      expect(skills[0].stats?.successRate).toBe(1.0);
+      // groupBy 被调用两次（totalStats + successStats），且都带 nodeType='skill-call'
+      expect(groupBySpy).toHaveBeenCalledTimes(2);
     });
   });
 

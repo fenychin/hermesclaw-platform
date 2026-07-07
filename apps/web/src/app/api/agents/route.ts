@@ -13,14 +13,57 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     const whereClause: any = { workspaceId: ctx.workspaceId }; if (status) whereClause.status = status
 
     // 按 skillId 过滤：通过 SkillBinding 关联表查找已绑定该技能的 Agent
+    let pendingProposalCount = 0
+    let unapprovedAgentCount = 0
     if (skillId) {
       const bindings = await prisma.skillBinding.findMany({
         where: { skillId, workspaceId: ctx.workspaceId },
         select: { agentId: true },
       })
       const agentIds = bindings.map((b: { agentId: string }) => b.agentId)
+
+      // P0-5 修复（2026-07-07）：返回三种绑定状态数据供前端区分展示。
+      // 设计依据：AGENTS.md §4.1 SkillBinding 是 Harness Runtime 治理对象；
+      //           §4.2 SkillBinding 是可进化对象（可经提案审批生效）；
+      //           §5.4 所有提案须经审批与灰度机制生效。
+      // 三种状态：
+      //   1. 已正式绑定（agents）：SkillBinding 表记录，走完审批闭环
+      //   2. 待审批（pendingProposalCount）：HarnessProposal status=pending + proposalType=skill_binding
+      //   3. 已挂载未走审批（unapprovedAgentCount）：Agent.bindSkills JSON 引用但 SkillBinding 表为空
+      //      （P0-2 关闭绕过路径后此情况应减少，但历史数据可能存在）
+      const [pendingProposals, allAgentsWithBindSkills] = await Promise.all([
+        prisma.harnessProposal.count({
+          where: {
+            targetSkillId: skillId,
+            workspaceId: ctx.workspaceId,
+            status: 'pending',
+            proposalType: 'skill_binding',
+          },
+        }),
+        prisma.agent.findMany({
+          where: { workspaceId: ctx.workspaceId },
+          select: { id: true, bindSkills: true },
+        }),
+      ])
+      pendingProposalCount = pendingProposals
+      // 找出 bindSkills JSON 引用此 skill 但不在 SkillBinding 表中的 Agent
+      const boundAgentIdSet = new Set(agentIds)
+      unapprovedAgentCount = allAgentsWithBindSkills.filter((a: any) => {
+        try {
+          const bindSkills = JSON.parse(a.bindSkills || '[]')
+          if (!Array.isArray(bindSkills)) return false
+          return bindSkills.includes(skillId) && !boundAgentIdSet.has(a.id)
+        } catch {
+          return false
+        }
+      }).length
+
       if (agentIds.length === 0) {
-        return ApiResponse.ok({ agents: [] })
+        return ApiResponse.ok({
+          agents: [],
+          pendingProposalCount,
+          unapprovedAgentCount,
+        })
       }
       whereClause.id = { in: agentIds }
     }
@@ -34,7 +77,11 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
       try { connectorCount = JSON.parse(agent.bindConnectors || '[]').length } catch {}
       return { ...serializeAgent(agent as unknown as Record<string, unknown>), tags, skillCount, connectorCount, taskCount: completedCountMap.get(agent.id) || 0, lastActiveAt: agent.lastActive }
     })
-    return ApiResponse.ok({ agents: data })
+    // P0-5：skillId 查询时返回三种绑定状态数据
+    return ApiResponse.ok({
+      agents: data,
+      ...(skillId ? { pendingProposalCount, unapprovedAgentCount } : {}),
+    })
   } catch (error) { logger.error('GET /api/agents: 失败', { error: error instanceof Error ? error.message : '未知错误' }); return ApiResponse.apiError("服务器内部错误", 500) }
 }, 'VIEWER')
 

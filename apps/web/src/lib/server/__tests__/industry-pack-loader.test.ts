@@ -53,6 +53,8 @@ const mockUpdate = vi.fn()
 const mockCount = vi.fn()
 const mockFindUnique = vi.fn()
 const mockUpdateMany = vi.fn().mockResolvedValue({ count: 1 })
+const mockUpsert = vi.fn().mockResolvedValue({ id: "agent-1" })
+const mockSkillBindingUpsert = vi.fn().mockResolvedValue({ id: "binding-1" })
 
 vi.mock("@/lib/prisma", () => {
   const mockPrisma = {
@@ -81,6 +83,18 @@ vi.mock("@/lib/prisma", () => {
     },
     capabilityVersion: {
       findUnique: (...args: any[]) => mockFindUnique(...args),
+    },
+    agent: {
+      findUnique: (...args: any[]) => mockFindUnique(...args),
+      findMany: (...args: any[]) => mockFindMany(...args),
+      create: (...args: any[]) => mockCreate(...args),
+      update: (...args: any[]) => mockUpdate(...args),
+      upsert: (...args: any[]) => mockUpsert(...args),
+      delete: (...args: any[]) => Promise.resolve({ id: "agent-1" }),
+      deleteMany: (...args: any[]) => Promise.resolve({ count: 1 }),
+    },
+    skillBinding: {
+      upsert: (...args: any[]) => mockSkillBindingUpsert(...args),
     }
   }
   return { prisma: mockPrisma }
@@ -182,6 +196,8 @@ describe("Industry Pack Loader Service Tests", () => {
     mockGetSystemVersion.mockReturnValue("1.0.0")
     mockCreate.mockImplementation((args: any) => Promise.resolve({ id: "inst-1", ...args.data }))
     mockUpdate.mockImplementation((args: any) => Promise.resolve({ id: args.where?.id || "inst-1", ...args.data }))
+    mockUpsert.mockResolvedValue({ id: "agent-1" })
+    mockSkillBindingUpsert.mockResolvedValue({ id: "binding-1" })
   })
 
   describe("installPack", () => {
@@ -421,6 +437,107 @@ describe("Industry Pack Loader Service Tests", () => {
       expect(satisfiesSemver("0.9.0", ">=1.0.0")).toBe(false)
       expect(satisfiesSemver("1.0.0", "1.0.0")).toBe(true)
       expect(satisfiesSemver("1.0.1", "1.0.0")).toBe(false)
+    })
+  })
+
+  describe("P0-3: 行业包安装补齐 SkillBinding 创建", () => {
+    // P0-3 修复（2026-07-07）：验证行业包安装 Agent 时同步创建 SkillBinding 记录，
+    // 修复前仅写 Agent.bindSkills JSON 字段，SkillBinding 表为空，
+    // 导致 SkillDetailPanel「已绑定智能体」永远显示「暂未绑定至任何智能体」。
+    // 设计依据：AGENTS.md §4.1 SkillBinding 是 Harness Runtime 治理对象；
+    //           §3.2.1 行业包安装本身已是治理门禁流程，安装时创建 SkillBinding 不违反治理意图。
+    const manifestWithAgentAndBindSkills = {
+      ...validManifest,
+      agents: [
+        {
+          id: "agent-1",
+          name: "Test Agent",
+          role: "assistant",
+          description: "Test Agent for P0-3",
+          bindSkills: ["skill-1"], // 引用 validManifest.capabilities[0].id
+          automationLevel: "L2"
+        }
+      ]
+    }
+
+    it("installPack 安装 Agent 时同步创建 SkillBinding 记录（双写 bindSkills JSON + SkillBinding 表）", async () => {
+      mockFindFirst.mockResolvedValueOnce(null) // 无已安装记录
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" }) // 创建安装记录
+      mockFindMany.mockResolvedValue([]) // 无同名冲突 Agent
+      mockFindUnique.mockResolvedValue(null) // Skill/Agent 不存在，创建
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(manifestWithAgentAndBindSkills as any, "ws-1", "admin", testDeps)
+
+      // 验证 skillBinding.upsert 被调用，且 agentId/skillId 正确
+      expect(mockSkillBindingUpsert).toHaveBeenCalled()
+      const upsertCall = mockSkillBindingUpsert.mock.calls[0][0]
+      // skillId 应被 scoped 化：ws-1:skill-1（因为 skill-1 在 packSkillIds 中）
+      expect(upsertCall.where.agentId_skillId.agentId).toBe("ws-1:agent-1")
+      expect(upsertCall.where.agentId_skillId.skillId).toBe("ws-1:skill-1")
+      expect(upsertCall.create.workspaceId).toBe("ws-1")
+      expect(upsertCall.create.agentId).toBe("ws-1:agent-1")
+      expect(upsertCall.create.skillId).toBe("ws-1:skill-1")
+    })
+
+    it("installPack 无 agents 字段时不创建任何 SkillBinding（避免空触发）", async () => {
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindMany.mockResolvedValue([])
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(validManifest as any, "ws-1", "admin", testDeps)
+
+      // 无 agents → 无 SkillBinding 创建
+      expect(mockSkillBindingUpsert).not.toHaveBeenCalled()
+    })
+
+    it("installPack Agent 无 bindSkills 时不创建任何 SkillBinding", async () => {
+      const manifestWithAgentNoBindSkills = {
+        ...validManifest,
+        agents: [
+          {
+            id: "agent-1",
+            name: "Test Agent No Skills",
+            role: "assistant",
+            description: "Test Agent without bindSkills",
+            // 无 bindSkills 字段
+            automationLevel: "L2"
+          }
+        ]
+      }
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindMany.mockResolvedValue([])
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(manifestWithAgentNoBindSkills as any, "ws-1", "admin", testDeps)
+
+      // Agent 无 bindSkills → 无 SkillBinding 创建
+      expect(mockSkillBindingUpsert).not.toHaveBeenCalled()
+    })
+
+    it("installPack 重装（Agent 已存在）时使用 upsert 更新 SkillBinding（幂等，不抛唯一约束错误）", async () => {
+      // 验证 @@unique([agentId, skillId]) 约束下的幂等性
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindMany.mockResolvedValue([])
+      // Agent 已存在 → 走 update 分支
+      mockFindUnique.mockImplementation((args: any) => {
+        if (args.where?.id === "ws-1:agent-1") return Promise.resolve({ id: "ws-1:agent-1" })
+        return Promise.resolve(null) // Skill 不存在，创建
+      })
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(manifestWithAgentAndBindSkills as any, "ws-1", "admin", testDeps)
+
+      // 即使 Agent 已存在（update 分支），SkillBinding 仍应通过 upsert 创建/更新
+      expect(mockSkillBindingUpsert).toHaveBeenCalled()
+      const upsertCall = mockSkillBindingUpsert.mock.calls[0][0]
+      expect(upsertCall.where.agentId_skillId.agentId).toBe("ws-1:agent-1")
+      expect(upsertCall.where.agentId_skillId.skillId).toBe("ws-1:skill-1")
     })
   })
 })

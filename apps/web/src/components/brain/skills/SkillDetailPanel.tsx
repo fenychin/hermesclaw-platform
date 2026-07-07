@@ -7,6 +7,8 @@ import {
   Loader2,
   CheckCircle2,
   AlertTriangle,
+  AlertCircle,
+  Clock,
   Eye,
   Edit3,
   Trash2,
@@ -233,6 +235,20 @@ export function SkillDetailPanel({
   // 绑定 Agent 信息
   const [boundAgents, setBoundAgents] = useState<{ id: string; name: string }[] | null>(null);
   const [loadingBoundAgents, setLoadingBoundAgents] = useState(false);
+  // P0-5：三种绑定状态数据（待审批 / 已挂载未走审批 / 真正未绑定）
+  const [pendingProposalCount, setPendingProposalCount] = useState(0);
+  const [unapprovedAgentCount, setUnapprovedAgentCount] = useState(0);
+
+  // P1-3：连接器实时租约状态
+  type ConnectorStatus = {
+    id: string;
+    label: string;
+    required: boolean;
+    type: "connector" | "skill";
+    status: "active" | "expired" | "revoked" | "unknown" | "not-configured";
+  };
+  const [connectorStatuses, setConnectorStatuses] = useState<ConnectorStatus[] | null>(null);
+  const [loadingConnectors, setLoadingConnectors] = useState(false);
 
   // SKILL.md 一键复制状态
   const [copiedMd, setCopiedMd] = useState(false);
@@ -313,13 +329,48 @@ export function SkillDetailPanel({
         const res = await apiClient.getAgents({ skillId: skill.id });
         const agents = (res.agents as Array<{ id: string; name: string }>) || [];
         setBoundAgents(agents.map((a) => ({ id: a.id, name: a.name })));
+        // P0-5：接收三种绑定状态数据
+        setPendingProposalCount(res.pendingProposalCount ?? 0);
+        setUnapprovedAgentCount(res.unapprovedAgentCount ?? 0);
       } catch {
         setBoundAgents([]);
+        setPendingProposalCount(0);
+        setUnapprovedAgentCount(0);
       } finally {
         setLoadingBoundAgents(false);
       }
     };
     loadBoundAgents();
+  }, [skill.id, mode]);
+
+  // P1-3：拉取连接器实时租约状态（仅在 view 模式下加载）
+  useEffect(() => {
+    if (mode !== "view") {
+      setConnectorStatuses(null);
+      return;
+    }
+    let cancelled = false;
+    const loadConnectors = async () => {
+      setLoadingConnectors(true);
+      try {
+        const res = await apiClient.getSkillConnectors(skill.id);
+        if (!cancelled) {
+          setConnectorStatuses(res.dependencies ?? []);
+        }
+      } catch {
+        if (!cancelled) {
+          setConnectorStatuses([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingConnectors(false);
+        }
+      }
+    };
+    loadConnectors();
+    return () => {
+      cancelled = true;
+    };
   }, [skill.id, mode]);
 
   // 拉取 CapabilityRegistry 状态
@@ -375,7 +426,7 @@ export function SkillDetailPanel({
     }
   }, [skill.id, editName, editDescription, editVersion, editCategory, onSkillUpdated]);
 
-  // 测试技能
+  // 配置校验（P1-1：原"测试技能"重定义为"配置校验"，明确不调 LLM）
   const handleTest = useCallback(async () => {
     setTesting(true);
     setTestResultPayload(null);
@@ -383,7 +434,7 @@ export function SkillDetailPanel({
       const result = await apiClient.testSkill(skill.id);
       setTestResultPayload(result);
       setTestModalOpen(true);
-      toast.success("测试执行完毕");
+      toast.success("配置校验完成");
     } catch (err: unknown) {
       const apiErr = err as { status?: number; message?: string };
       if (apiErr.status === 409 && skill.automationLevel === "L3") {
@@ -395,7 +446,7 @@ export function SkillDetailPanel({
             const retryResult = await apiClient.testSkill(skill.id, true);
             setTestResultPayload(retryResult);
             setTestModalOpen(true);
-            toast.success("测试已确认执行完毕");
+            toast.success("配置校验已确认完成");
           } catch (retryErr: unknown) {
             const retryApiErr = retryErr as { message?: string };
             setTestResultPayload({ success: false, message: retryApiErr.message ?? "确认后测试请求失败" });
@@ -775,20 +826,126 @@ export function SkillDetailPanel({
               加载中…
             </div>
           ) : boundAgents && boundAgents.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {boundAgents.map((agent) => (
-                <span
-                  key={agent.id}
-                  className="inline-flex items-center gap-1 bg-accent/60 text-foreground rounded-md px-2.5 py-1 text-xs border border-border/40"
-                >
-                  {agent.name}
-                </span>
-              ))}
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                {boundAgents.map((agent) => (
+                  <span
+                    key={agent.id}
+                    className="inline-flex items-center gap-1 bg-accent/60 text-foreground rounded-md px-2.5 py-1 text-xs border border-border/40"
+                  >
+                    {agent.name}
+                  </span>
+                ))}
+              </div>
+              {/* P0-5：附加状态提示（待审批 / 已挂载未走审批） */}
+              {pendingProposalCount > 0 && (
+                <p className="text-amber-500 dark:text-amber-400 text-[11px] flex items-center gap-1">
+                  <Clock className="size-3" />
+                  {pendingProposalCount} 个智能体待审批绑定
+                </p>
+              )}
+              {unapprovedAgentCount > 0 && (
+                <p className="text-orange-500 dark:text-orange-400 text-[11px] flex items-center gap-1">
+                  <AlertCircle className="size-3" />
+                  {unapprovedAgentCount} 个智能体已挂载（未走审批，建议补审批或解绑）
+                </p>
+              )}
             </div>
+          ) : pendingProposalCount > 0 ? (
+            <p className="text-amber-500 dark:text-amber-400 text-xs italic flex items-center gap-1.5">
+              <Clock className="size-3.5" />
+              {pendingProposalCount} 个智能体待审批绑定
+              {unapprovedAgentCount > 0 && (
+                <span className="text-orange-500 dark:text-orange-400 ml-2 flex items-center gap-1">
+                  <AlertCircle className="size-3" />
+                  另有 {unapprovedAgentCount} 个已挂载未走审批
+                </span>
+              )}
+            </p>
+          ) : unapprovedAgentCount > 0 ? (
+            <p className="text-orange-500 dark:text-orange-400 text-xs italic flex items-center gap-1.5">
+              <AlertCircle className="size-3.5" />
+              {unapprovedAgentCount} 个智能体已挂载（未走审批，建议补审批或解绑）
+            </p>
           ) : (
             <p className="text-muted-foreground/70 text-xs italic">
               暂未绑定至任何智能体
             </p>
+          )}
+        </div>
+      )}
+
+      {/* P1-3：连接器实时租约状态 */}
+      {mode === "view" && (
+        <div className="space-y-2">
+          <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5">
+            <Activity className="size-3.5" />
+            连接器实时状态
+          </h3>
+          {loadingConnectors ? (
+            <div className="flex items-center gap-2 text-muted-foreground text-xs">
+              <Loader2 className="size-3 animate-spin" />
+              加载中…
+            </div>
+          ) : connectorStatuses === null ? (
+            <p className="text-muted-foreground/70 text-xs italic">未加载</p>
+          ) : connectorStatuses.length === 0 ? (
+            <p className="text-muted-foreground/70 text-xs italic">
+              该技能未声明连接器依赖（manifest 中无 dependencies 字段）
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {connectorStatuses.map((dep) => {
+                const isOk = dep.status === "active";
+                const isWarn = dep.status === "expired" || dep.status === "unknown";
+                const isErr = dep.status === "revoked" || dep.status === "not-configured";
+                return (
+                  <div
+                    key={`${dep.type}-${dep.id}`}
+                    className="flex items-center justify-between gap-2 bg-accent/40 border border-border/40 rounded-md px-2.5 py-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={cn(
+                          "shrink-0",
+                          isOk && "text-success",
+                          isWarn && "text-amber-500 dark:text-amber-400",
+                          isErr && "text-danger"
+                        )}
+                      >
+                        {isOk ? (
+                          <CheckCircle2 className="size-3.5" />
+                        ) : isErr ? (
+                          <AlertCircle className="size-3.5" />
+                        ) : (
+                          <AlertTriangle className="size-3.5" />
+                        )}
+                      </span>
+                      <span className="text-foreground text-xs truncate">{dep.label}</span>
+                      {dep.required && (
+                        <span className="shrink-0 text-[10px] text-muted-foreground bg-accent/60 rounded px-1 py-0.5">
+                          必需
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 text-[11px] font-medium",
+                        isOk && "text-success",
+                        isWarn && "text-amber-500 dark:text-amber-400",
+                        isErr && "text-danger"
+                      )}
+                    >
+                      {dep.status === "active" && "已就绪"}
+                      {dep.status === "expired" && "租约过期"}
+                      {dep.status === "revoked" && "已撤销"}
+                      {dep.status === "unknown" && "未知"}
+                      {dep.status === "not-configured" && "未配置"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       )}
@@ -900,7 +1057,7 @@ export function SkillDetailPanel({
           ) : (
             <Play className="size-4" />
           )}
-          {testing ? "测试中…" : "测试技能"}
+          {testing ? "校验中…" : "配置校验"}
         </button>
       </div>
 

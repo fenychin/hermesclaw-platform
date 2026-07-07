@@ -955,6 +955,65 @@ code: 42P01
 
 ---
 
+### C.10 P0/P1 修复阶段：技能生态双写一致性与治理闭环（2026-07-07）
+
+**触发原因**：C.9 审查发现两个核心 Bug 与一个统计口径问题：
+- Bug 1：`PATCH /api/agents/[id]` 允许 `bindSkills` 字段直传，绕过 HarnessProposal + ApprovalCheckpoint 审批闭环
+- Bug 2：行业包安装 Agent 时仅写 `Agent.bindSkills` JSON 字段，`SkillBinding` 表为空，导致前端「已绑定智能体」永远显示「暂未绑定」
+- 统计口径：`skills.ts` 基于 `AgentLog.taskName` substring 匹配，19 种写入格式 + 无索引 + 种子数据 0 命中，callCount 恒为 0
+
+#### C.10.1 AGENTS.md §5.3 治理文档对齐
+
+将评估输入清单中的 `AgentLog` 明确标注为「不作为技能精确统计源」，`StepRun.capabilityId` 升级为唯一精确统计源：
+```
+- `WorkflowRun / WorkflowNodeRun / StepRun`（结构化运行记录；技能调用量与成功率精确统计以 `StepRun.capabilityId` 为准）
+- `AgentLog / AuditLog`（执行行为与风险审计；不作为技能精确统计源）
+```
+
+#### C.10.2 P0 阶段（6 项，全部完成）
+
+| 编号 | 修复项 | 核心文件 | 关键变更 |
+|------|--------|----------|----------|
+| P0-1 | StepRun.groupBy 替代 substring | `lib/server/skills.ts` | 改用 `stepRun.groupBy({ where: { nodeType: "skill-call" } })`，callCount 从恒 0 变为真实值 |
+| P0-2 | 关闭 bindSkills 绕过路径 | `lib/server/validators.ts` + `agent-mutations.ts` | 从 `AgentUpdateSchema` 移除 `bindSkills`，加 `.strict()`，patchAgent 循环剔除 |
+| P0-3 | 行业包安装补 SkillBinding | `lib/server/industry-pack-loader.ts` | installPack + rollbackPack 双路径补 `skillBinding.upsert`，scoped ID（`ws-1:skill-1`） |
+| P0-4 | 同步 Skill.usedByAgents | `lib/server/harness-proposal-service.ts` | applyProposalChangesIfAny 审批通过后从 SkillBinding 表重建反向索引 |
+| P0-5 | 前端三态展示 | `components/brain/skills/SkillDetailPanel.tsx` | 「已绑定 / 待审批 / 已挂载未走审批 / 真正未绑定」四态区分 |
+| P0-6 | P0 E2E 测试 | `__tests__/p0-6-e2e-gap.test.ts` | 4 测试验证 StepRun 统计切换正确性 |
+
+#### C.10.3 P1 阶段（4 项，全部完成）
+
+| 编号 | 修复项 | 核心文件 | 关键变更 |
+|------|--------|----------|----------|
+| P1-1 | 测试按钮重定义 | `api/skills/[id]/test/route.ts` + `SkillDetailPanel.tsx` | 「测试技能」→「配置校验」，明确不调 LLM，仅校验配置完整性 |
+| P1-2 | skill-executor 重命名 | `packages/openclaw-adapter/src/executor/skill-executor.ts` | `executeSkillTest` → `validateSkillConfig`，消除与 `workflow/skill-executor.ts`（L3 真源）的命名歧义 |
+| P1-3 | ConnectorLease 实时状态 | `api/skills/[id]/connectors/route.ts` + `SkillDetailPanel.tsx` + `quote-gen.yaml` | manifest 声明 `dependencies`，新 API 查询 Connector+ConnectorLease，前端展示 5 种状态（active/expired/revoked/unknown/not-configured） |
+| P1-4 | P1 测试用例 | `__tests__/p1-4-e2e-verify.test.ts` | 9 测试覆盖：StepRun failed 仍计入 callCount、bindSkills 拒绝、Agent 删除 Cascade、SkillBinding 唯一约束 |
+
+#### C.10.4 测试验证
+
+| 测试套件 | 通过/总数 | 说明 |
+|----------|-----------|------|
+| P0-6 E2E 漏检断点 | 4/4 ✅ | StepRun 统计切换正确性 |
+| P1-4 E2E 验证 | 9/9 ✅ | 4 个修复点的端到端回归 |
+| agent-update-schema | 4/4 ✅ | bindSkills 绕过关闭 |
+| industry-pack-loader | 21/21 ✅ | 行业包安装补 SkillBinding |
+| harness-proposal-service | 4/4 ✅ | Skill.usedByAgents 同步 |
+| **合计** | **42/42 ✅** | 无回归 |
+
+#### C.10.5 治理合规性验证
+
+| AGENTS.md 条款 | 合规状态 |
+|----------------|----------|
+| §4.1 SkillBinding 是 Harness Runtime 治理对象 | ✅ 行业包安装 + 审批通过后双写 |
+| §4.2 可进化对象边界（SkillBinding 可被提案修改） | ✅ patchAgent 不再直写 bindSkills |
+| §5.1 进化闭环（执行→反馈→评估→提案→审批→灰度） | ✅ SkillBinding 变更走 HarnessProposal 审批 |
+| §5.3 评估输入（StepRun 为统计源） | ✅ §5.3 文档已对齐 |
+| §5.4 提案输出（SkillBinding 调整须审批） | ✅ bindSkills 绕过路径已关闭 |
+| §6.5 跨人防御 | ✅ SkillBinding 变更仅审批通过后生效 |
+
+---
+
 ## D. 关键交付物
 
 | # | 交付物 | 路径 | 状态 |
@@ -967,6 +1026,7 @@ code: 42P01
 | D.6 | 本地 PG 管道验证报告 | 见 C.1.3 | ✅ 80/80 通过 |
 | D.7 | MVP 能力审计报告 | 见 C.4 | ✅ 5 项完成审计 |
 | D.8 | 15 项 OpenClaw/Hermes 原生能力归属确认 | 见 C.9 | ✅ 15 项逐项核实完成 |
+| D.9 | P0/P1 修复：技能生态双写一致性 + 治理闭环 | 见 C.10 | ✅ 10 项修复完成，42/42 测试通过 |
 
 ---
 

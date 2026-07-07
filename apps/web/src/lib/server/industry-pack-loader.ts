@@ -635,6 +635,31 @@ export async function installPack(
             }
           })
         }
+
+        // P0-3 修复（2026-07-07）：行业包安装 Agent 时补齐 SkillBinding 记录。
+        // 设计依据：AGENTS.md §4.1 SkillBinding 是 Harness Runtime 治理对象；
+        //           §3.2.1 行业包安装本身已是治理门禁流程，安装时创建 SkillBinding 不违反治理意图。
+        // 修复前：仅写 Agent.bindSkills JSON 字段，SkillBinding 表为空，
+        //         导致 SkillDetailPanel「已绑定智能体」永远显示「暂未绑定至任何智能体」。
+        // 修复后：bindSkills JSON 与 SkillBinding 表双写，保持数据一致性。
+        // 使用 upsert（而非 create）利用 @@unique([agentId, skillId]) 约束实现幂等：
+        // 重装或升级时不会因唯一约束冲突而失败。
+        for (const skillId of boundSkills) {
+          await activePrisma.skillBinding.upsert({
+            where: {
+              agentId_skillId: { agentId: scopedAgentId, skillId }
+            },
+            update: {
+              workspaceId,
+              updatedAt: new Date()
+            },
+            create: {
+              workspaceId,
+              agentId: scopedAgentId,
+              skillId
+            }
+          })
+        }
       }
     }
 
@@ -1330,6 +1355,15 @@ export async function rollbackPack(
       return `${prefix}${id}`
     }
 
+    // P0-3 修复（2026-07-07）：从 targetManifest 构建 packSkillIds 集合，
+    // 用于 rollback 路径中 SkillBinding 的 skillId scoped 化（与主安装路径一致）。
+    const targetManifestForSkills = targetInst.manifest as any
+    const targetCapabilities = (targetManifestForSkills?.capabilities || []) as any[]
+    const packSkillIds = new Set<string>()
+    for (const cap of targetCapabilities) {
+      if (cap.type === 'skill' && cap.id) packSkillIds.add(cap.id)
+    }
+
     // 删除当前版本的 Agent
     const currentManifest = currentInst.manifest as any
     const currentAgents = currentManifest?.agents || []
@@ -1398,6 +1432,39 @@ export async function rollbackPack(
               templateId: agent.templateId || agent.id
             }
           })
+
+          // P0-3 修复（2026-07-07）：rollback 恢复路径同步补齐 SkillBinding 记录。
+          // 与主安装路径（installPack）保持对称：Agent 恢复时 SkillBinding 也需恢复。
+          // bindSkills 来自 targetManifest，需做与主路径相同的 ID 规整（去 skill- 前缀 + scoped 化）。
+          const rollbackBoundSkills = (agent.bindSkills || []).map((s: string) => {
+            const rawSkillId = s.startsWith('skill-') ? s : `skill-${s}`
+            const cleanSkillId = rawSkillId.replace(/^skill-/, '')
+            if (packSkillIds.has(cleanSkillId) || packSkillIds.has(rawSkillId)) {
+              return toScopedId(rawSkillId)
+            }
+            return rawSkillId
+          })
+          for (const skillId of rollbackBoundSkills) {
+            try {
+              await activePrisma.skillBinding.upsert({
+                where: {
+                  agentId_skillId: { agentId: scopedAgentId, skillId }
+                },
+                update: {
+                  workspaceId,
+                  updatedAt: new Date()
+                },
+                create: {
+                  workspaceId,
+                  agentId: scopedAgentId,
+                  skillId
+                }
+              })
+            } catch (bindErr) {
+              // SkillBinding 恢复失败不应阻断整个 rollback 流程（rollback 已在 try/catch 内）
+              console.error(`[rollbackPack] 恢复 SkillBinding (${scopedAgentId} → ${skillId}) 失败:`, bindErr)
+            }
+          }
         } catch (err) {
           console.error(`[rollbackPack] 恢复 Agent ${scopedAgentId} 失败:`, err)
         }

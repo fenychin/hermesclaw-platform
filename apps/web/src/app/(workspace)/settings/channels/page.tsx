@@ -12,6 +12,9 @@ import {
   XCircle,
   RefreshCw,
   X,
+  Monitor,
+  Activity,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -36,6 +39,11 @@ interface ChannelStatus {
   lastHeartbeat?: string;
   connectedSince?: string;
   error?: string;
+  // P3-1: 设备/会话状态扩展
+  deviceStatus?: string;
+  deviceOnline?: boolean;
+  activeSessions?: number;
+  lastDeliveryAt?: string;
 }
 
 /** 渠道中文标签 */
@@ -270,6 +278,38 @@ function ChannelCard({ status }: { status: ChannelStatus }) {
         <HealthBadge health={status.health} />
       </div>
 
+      {/* P3-2: 设备/会话状态行 */}
+      {(status.deviceOnline !== undefined ||
+        status.activeSessions !== undefined ||
+        status.lastDeliveryAt) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+          {status.deviceOnline !== undefined && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1",
+                status.deviceOnline ? "text-success" : "text-hint"
+              )}
+              title={status.deviceStatus ? `设备状态: ${status.deviceStatus}` : undefined}
+            >
+              <Monitor className="size-2.5" />
+              {status.deviceOnline ? "设备在线" : "设备离线"}
+            </span>
+          )}
+          {status.activeSessions !== undefined && status.activeSessions > 0 && (
+            <span className="inline-flex items-center gap-1 text-foreground/70">
+              <Activity className="size-2.5" />
+              {status.activeSessions} 个活跃会话
+            </span>
+          )}
+          {status.lastDeliveryAt && (
+            <span className="inline-flex items-center gap-1 text-hint">
+              <Clock className="size-2.5" />
+              最近投递 {formatRelativeTime(status.lastDeliveryAt)}
+            </span>
+          )}
+        </div>
+      )}
+
       {status.lastHeartbeat && (
         <p className="text-[10px] text-hint">
           最近心跳：{new Date(status.lastHeartbeat).toLocaleString()}
@@ -291,6 +331,25 @@ function ChannelCard({ status }: { status: ChannelStatus }) {
   );
 }
 
+/** P3-2: 相对时间格式化（与 mcp-servers 页面一致） */
+function formatRelativeTime(dateStr?: string): string {
+  if (!dateStr) return "—";
+  try {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 60) return `${diffSec} 秒前`;
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} 分钟前`;
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return `${diffHour} 小时前`;
+    return date.toLocaleDateString("zh-CN");
+  } catch {
+    return "—";
+  }
+}
+
 // ============================================================
 // 渠道配置页主体
 // ============================================================
@@ -310,6 +369,24 @@ export default function ChannelsPage() {
       return (json.data?.channels || []) as ChannelStatus[];
     },
     retry: 1,
+  });
+
+  // P3-2: 会话统计查询：GET /api/openclaw/channels/sessions
+  // 用于页面顶部展示总会话数与最近会话列表（失败静默降级，不阻断主列表渲染）
+  const { data: sessionsData } = useQuery({
+    queryKey: ["openclaw-channels-sessions"],
+    queryFn: async (): Promise<{ totalSessions: number; recentSessions: Array<{ channel?: string; status?: string; lastActivityAt?: string }> }> => {
+      const res = await fetch("/api/openclaw/channels/sessions");
+      if (!res.ok) throw new Error("获取会话统计失败");
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error?.message ?? "获取会话统计失败");
+      return {
+        totalSessions: json.data?.totalSessions ?? 0,
+        recentSessions: json.data?.recentSessions ?? [],
+      };
+    },
+    retry: 0,
+    // 失败不重试，不显示错误（静默降级，仅丢失页面顶部会话摘要）
   });
 
   // 添加渠道：POST /api/openclaw/channels
@@ -382,6 +459,48 @@ export default function ChannelsPage() {
           </div>
         }
       />
+
+      {/* P3-2: 会话统计摘要（仅在有数据且非 Gateway 不可达时显示） */}
+      {sessionsData && !isGatewayDown && sessionsData.totalSessions >= 0 && (
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-card/50 px-4 py-2.5">
+          <Activity className="size-4 text-primary shrink-0" />
+          <div className="flex items-center gap-1">
+            <span className="text-xs text-muted-foreground">总会话数</span>
+            <span className="text-sm font-semibold text-foreground">
+              {sessionsData.totalSessions}
+            </span>
+          </div>
+          {sessionsData.recentSessions.length > 0 && (
+            <>
+              <span className="text-border">|</span>
+              <span className="text-xs text-muted-foreground">
+                最近 {sessionsData.recentSessions.length} 条：
+              </span>
+              <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+                {sessionsData.recentSessions.slice(0, 5).map((s, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-0.5 text-[10px] bg-muted/40 rounded px-1.5 py-0.5"
+                    title={s.lastActivityAt ? `最近活动: ${s.lastActivityAt}` : undefined}
+                  >
+                    {s.channel ?? "unknown"}
+                    {s.status && (
+                      <span
+                        className={cn(
+                          "rounded px-0.5",
+                          s.status === "active" ? "text-success" : "text-hint"
+                        )}
+                      >
+                        {s.status}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* 加载中 */}
       {isLoading && (
