@@ -44,7 +44,11 @@ export async function patchAgent(id: string, workspaceId: string, body: any) {
   try {
     const data: Record<string, unknown> = {}
     for (const k of ["name", "role", "description", "status", "memoryPermission", "automationLevel"] as const) if (body[k] !== undefined) data[k] = body[k]
-    for (const k of ["category", "bindSkills", "bindConnectors", "canDo", "cannotDo"] as const) if (body[k] !== undefined) data[k] = stringifyJsonField(body[k])
+    // P0-2 修复（2026-07-07）：从 patchAgent 移除 bindSkills 的直接写入。
+    // bindSkills 变更必须走 PATCH /api/agents/[id]/skill-bindings 提案审批流程，
+    // 由 harness-proposal-service.ts:applyProposalChangesIfAny 在审批通过后双写。
+    // bindConnectors 暂保留（不在本次 P0-2 范围；ConnectorPolicy 治理边界另议）。
+    for (const k of ["category", "bindConnectors", "canDo", "cannotDo"] as const) if (body[k] !== undefined) data[k] = stringifyJsonField(body[k])
     const agent = await prisma.agent.update({ where: { id }, data })
     if (body.status !== undefined && body.status !== existing.status) void writeAgentLog({ agentId: id, source: "agent", taskName: `状态变更: ${existing.status} → ${body.status}`, status: body.status === "error" ? "error" : "success", duration: "0ms", detail: "手动触发状态变更" })
     if (isBoundaryChange) void writeAuditLog({ actor: await actorFromSession(), action: "update.agent.boundary", targetType: "agent", targetId: id, detail: existing.name, riskLevel: "high", workspaceId })

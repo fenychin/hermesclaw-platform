@@ -1,14 +1,18 @@
 /**
  * /api/openclaw/channels/[channel]
  *
- * - GET    查询单渠道健康状态
- * - DELETE 删除一个渠道
+ * - GET    查询单渠道健康状态（VIEWER）
+ * - DELETE 删除一个渠道（ADMIN）
+ *
+ * P2-1（2026-07-07）：补 RBAC 包装，符合 AGENTS.md §6.1 租户边界要求。
  */
 
-import { NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
 import { z } from "zod"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
 import { createChannelConfigAdapter, type ChannelType } from "@/lib/server/adapters/openclaw/channel-config"
+import { withRBAC } from "@/lib/server/api-handler"
+import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
 
@@ -40,11 +44,14 @@ function parseChannel(channel: string):
   return { ok: true, value: parsed.data as ChannelType }
 }
 
-export async function GET(
-  _req: NextRequest,
-  ctx: { params: Promise<Params> }
-): Promise<Response> {
-  const { channel } = await ctx.params
+type RouteCtx = { params: Promise<Params> }
+
+export const GET = withRBAC<RouteCtx>(async (
+  _req: Request,
+  _ctx: WorkspaceContext,
+  routeCtx: RouteCtx,
+): Promise<Response> => {
+  const { channel } = await routeCtx.params
   const check = parseChannel(channel)
   if (!check.ok) {
     return NextResponse.json({ ok: false, error: check.error }, { status: 400 })
@@ -72,13 +79,14 @@ export async function GET(
       { status: 500 }
     )
   }
-}
+}, "VIEWER")
 
-export async function DELETE(
-  _req: NextRequest,
-  ctx: { params: Promise<Params> }
-): Promise<Response> {
-  const { channel } = await ctx.params
+export const DELETE = withRBAC<RouteCtx>(async (
+  _req: Request,
+  _ctx: WorkspaceContext,
+  routeCtx: RouteCtx,
+): Promise<Response> => {
+  const { channel } = await routeCtx.params
   const check = parseChannel(channel)
   if (!check.ok) {
     return NextResponse.json({ ok: false, error: check.error }, { status: 400 })
@@ -120,4 +128,4 @@ export async function DELETE(
       { status: 500 }
     )
   }
-}
+}, "ADMIN")

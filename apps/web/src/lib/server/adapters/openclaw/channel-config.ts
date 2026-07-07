@@ -63,6 +63,15 @@ export interface ChannelStatus {
   lastHeartbeat?: string
   connectedSince?: string
   error?: string
+  // ─── P3-1（2026-07-07）：设备/会话状态扩展 ──────────────────────────
+  /** 设备状态字符串（来自 Gateway status.channelSummary，如 "online"/"offline"）。 */
+  deviceStatus?: string
+  /** 设备是否在线（基于 deviceStatus 推导：online/connected 视为 true）。 */
+  deviceOnline?: boolean
+  /** 该渠道的活跃会话数（来自 Gateway status.sessions.recent 聚合，无数据时 undefined）。 */
+  activeSessions?: number
+  /** 最近一次消息投递时间（来自会话最近活动时间戳，无数据时 undefined）。 */
+  lastDeliveryAt?: string
 }
 
 /** 消息发送输入。 */
@@ -144,6 +153,9 @@ export class ChannelConfigAdapter {
    *
    * 通过 `channels list --json` 获取 JSON 输出并解析为 ChannelStatus[]。
    * 解析失败返回单条带 error 的占位记录（不抛出）。
+   *
+   * P3-1（2026-07-07）：并行查询 `gateway.status()` 获取设备/会话状态，
+   * 合并到每个 ChannelStatus 中（status 查询失败不阻断主流程，仅丢失扩展字段）。
    */
   async listChannels(): Promise<ChannelStatus[]> {
     let raw: string
@@ -167,6 +179,7 @@ export class ChannelConfigAdapter {
       }]
     }
 
+    let parsedChannels: ChannelStatus[]
     try {
       const data = JSON.parse(jsonMatch[0]) as { chat?: Record<string, unknown> }
       const chat = data.chat
@@ -174,10 +187,10 @@ export class ChannelConfigAdapter {
         return [] // 无已配置渠道
       }
 
-      const parsed: ChannelStatus[] = []
+      parsedChannels = []
       for (const [channelKey, detail] of Object.entries(chat)) {
         const detailObj = detail as Record<string, unknown> | null | undefined
-        parsed.push({
+        parsedChannels.push({
           channel: channelKey,
           name: typeof detailObj?.name === "string" ? detailObj.name : undefined,
           health: (typeof detailObj?.health === "string" ? detailObj.health : "unknown") as ChannelHealth,
@@ -185,7 +198,6 @@ export class ChannelConfigAdapter {
           connectedSince: typeof detailObj?.connectedSince === "string" ? detailObj.connectedSince : undefined,
         })
       }
-      return parsed
     } catch {
       return [{
         channel: "all",
@@ -193,6 +205,56 @@ export class ChannelConfigAdapter {
         error: `JSON 解析失败（前 200 字符: ${raw.slice(0, 200)}）`,
       }]
     }
+
+    // ─── P3-1: 合并设备/会话状态 ───────────────────────────────────────
+    // 并行查询 Gateway status 获取 channelSummary（设备状态）与 sessions（会话计数）
+    // 查询失败不阻断主流程，仅丢失扩展字段（deviceStatus/deviceOnline/activeSessions/lastDeliveryAt）
+    try {
+      const gwStatus = await this.gateway.status()
+
+      // 1. 合并 channelSummary → deviceStatus / deviceOnline
+      const statusMap = new Map(
+        (gwStatus.channelSummary ?? []).map((s) => [s.channel, s.status])
+      )
+      for (const ch of parsedChannels) {
+        const devStatus = statusMap.get(ch.channel)
+        if (devStatus) {
+          ch.deviceStatus = devStatus
+          ch.deviceOnline = devStatus === "online" || devStatus === "connected"
+        }
+      }
+
+      // 2. 聚合 sessions.recent → 每个渠道的 activeSessions 与 lastDeliveryAt
+      //    GatewayStatus.sessions.recent 是一个扁平数组，每项可能包含 channel 字段
+      const recentSessions = gwStatus.sessions?.recent ?? []
+      const sessionByChannel = new Map<string, { count: number; lastAt?: string }>()
+      for (const sess of recentSessions) {
+        const sessChannel = typeof sess["channel"] === "string" ? sess["channel"] : undefined
+        if (!sessChannel) continue
+        const entry = sessionByChannel.get(sessChannel) ?? { count: 0 }
+        entry.count += 1
+        // 尝试从会话项提取时间戳字段（兼容 ts/timestamp/lastActivityAt 多种命名）
+        const ts =
+          (typeof sess["ts"] === "string" ? sess["ts"] : undefined) ??
+          (typeof sess["timestamp"] === "string" ? sess["timestamp"] : undefined) ??
+          (typeof sess["lastActivityAt"] === "string" ? sess["lastActivityAt"] : undefined)
+        if (ts && (!entry.lastAt || ts > entry.lastAt)) {
+          entry.lastAt = ts
+        }
+        sessionByChannel.set(sessChannel, entry)
+      }
+      for (const ch of parsedChannels) {
+        const entry = sessionByChannel.get(ch.channel)
+        if (entry) {
+          ch.activeSessions = entry.count
+          ch.lastDeliveryAt = entry.lastAt
+        }
+      }
+    } catch {
+      // status 查询失败：保留基础字段，扩展字段保持 undefined（故障隔离）
+    }
+
+    return parsedChannels
   }
 
   /**

@@ -14,6 +14,21 @@ outputContract:
   - quotationDraft    # 正式报价单（Markdown 表格）
   - negotiationPlan   # 谈判让步节奏
   - riskWarnings      # 汇率/合规风险
+# P1-3（2026-07-07）：结构化声明技能依赖的连接器，供技能详情页展示实时租约状态。
+# 字段对应 Connector 表的 id 或 type，运行时通过 /api/skills/[id]/connectors 查询实时租约。
+dependencies:
+  - connectorId: exchange-rate-api
+    label: 汇率数据 API
+    required: true
+  - connectorId: prisma-product-db
+    label: 产品数据库（Prisma Product 表）
+    required: true
+  - skillId: ft-quotation-pdf
+    label: ft-quotation-pdf 技能（PDF 报价单生成）
+    required: false
+  - skillId: ft-cost-accounting
+    label: ft-cost-accounting 技能（成本核算支撑）
+    required: false
 evolution:
   autoUpgrade: true
   upgradeThreshold: 3

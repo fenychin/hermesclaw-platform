@@ -418,8 +418,8 @@ Harness Runtime 至少由以下对象组成：
 
 评估引擎至少读取以下数据：
 
-- `WorkflowRun / WorkflowNodeRun`  
-- `AgentLog / AuditLog`  
+- `WorkflowRun / WorkflowNodeRun / StepRun`（结构化运行记录；技能调用量与成功率精确统计以 `StepRun.capabilityId` 为准 —— CLAUDE.md §8.2）
+- `AgentLog / AuditLog`（执行行为与风险审计；不作为技能精确统计源）
 - `Connector success rate`  
 - `Human correction events`  
 - `Memory miss events`  

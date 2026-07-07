@@ -1,16 +1,21 @@
 /**
- * Skill Executor — 技能执行（OpenClaw Execution Runtime 域）
+ * Skill Config Validator — 技能配置校验（OpenClaw Execution Runtime 域）
+ *
+ * P1-2 重命名（2026-07-07）：原 executeSkillTest → validateSkillConfig
+ * 消除与 apps/web/src/lib/server/workflow/skill-executor.ts（L3 真源）的命名歧义。
+ * 此模块仅做配置校验（解析 JSON schema + status='active' 检查），不调 LLM。
+ * L3 真实技能执行由 workflow/skill-executor.ts 的 executeSkillNode 负责。
  *
  * 职责（CLAUDE.md §5）：
  * 1. 接收已校验的 Skill 数据（不直接读 DB）；
- * 2. 在受控环境下执行技能（v0.x 阶段为配置校验 + 输入/输出 schema 解析，
- *    真实模型调用通过 deps.runModel 注入；不在此包内实现 LLM 路由）；
+ * 2. 解析 inputSchema / outputSchema / scenarios 字段，校验配置完整性；
  * 3. 通过 deps 输出 ExecutionEvent / Receipt（依赖注入，不耦合 prisma）。
  *
  * 边界：
  * - 不读写数据库（由调用方注入数据）；
  * - 不调用 LLM Provider（由 runModel deps 注入）；
- * - 不做 L1-L4 决策（由 Hermes Kernel 在外层完成）。
+ * - 不做 L1-L4 决策（由 Hermes Kernel 在外层完成）；
+ * - 不执行真实技能调用（仅配置校验，真实执行走 workflow/skill-executor.ts）。
  */
 
 import type { ExecutionEvent } from '@hermesclaw/event-contracts'
@@ -74,13 +79,16 @@ const defaultParseJsonField = (raw: unknown, fallback: unknown): unknown => {
 }
 
 /**
- * 执行技能"测试运行"。
+ * 校验技能配置完整性。
  *
- * 当前阶段实现：解析 inputSchema / outputSchema / scenarios 字段，
- * 校验技能配置完整性（status === "active"），返回 testSummary。
- * 真实调用 LLM 的版本由 Hermes Kernel 编排后注入 runModel deps（未来扩展）。
+ * P1-2 重命名（2026-07-07）：原 executeSkillTest → validateSkillConfig
+ * 此函数仅做配置校验（解析 JSON schema + status='active' 检查），不调 LLM。
+ * 真实技能执行由 workflow/skill-executor.ts 的 executeSkillNode 负责。
+ *
+ * 实现：解析 inputSchema / outputSchema / scenarios 字段，
+ * 校验技能配置完整性（status === "active"），返回校验结果。
  */
-export async function executeSkillTest(
+export async function validateSkillConfig(
   input: SkillTestInput,
   deps: SkillExecutorDeps = {},
 ): Promise<SkillTestResult> {
@@ -115,7 +123,7 @@ export async function executeSkillTest(
       status: result.passed ? 'completed' : 'failed',
       timestamp: ts,
       payload: {
-        message: `Skill 测试 ${result.passed ? '通过' : '失败'}: ${skill.name}`,
+        message: `Skill 配置校验 ${result.passed ? '通过' : '失败'}: ${skill.name}`,
         ...(result as unknown as Record<string, unknown>),
       },
       version: '1.0.0',
@@ -124,3 +132,9 @@ export async function executeSkillTest(
 
   return result
 }
+
+/**
+ * @deprecated 已重命名为 validateSkillConfig（P1-2，2026-07-07）。
+ * 保留别名仅用于向后兼容，新代码应直接使用 validateSkillConfig。
+ */
+export const executeSkillTest = validateSkillConfig

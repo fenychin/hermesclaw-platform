@@ -3,14 +3,24 @@
  *
  * 职责：
  * 1. 查询当前工作空间内的技能（支持分页与 source 过滤）；
- * 2. 依据 AgentLog 对技能进行动态调用量与成功率的统计分析；
+ * 2. 依据 StepRun（结构化运行记录）对技能进行动态调用量与成功率的统计分析；
  * 3. 创建 / 更新 / 删除 / 安装 技能（注册到工作空间）；
  * 4. 避免在 API Route 中直接承载重度计算与分析逻辑，保持接口单一职责。
  *
  * 注：技能"测试运行"的执行逻辑位于 packages/openclaw-adapter（Execution Runtime 域）。
+ *
+ * 统计口径设计依据（P0-1 修复，2026-07-07）：
+ *   - 历史实现基于 AgentLog.taskName 的 substring 匹配，存在 19 种不同写入格式、
+ *     无索引、无外键约束，且 taskName 与 Skill.name 无结构对应关系。
+ *     即便项目自带种子数据（seed-logs.ts）也无法通过 substring 匹配命中任何技能，
+ *     callCount 恒为 0，successRate 恒为 0.0。
+ *   - CLAUDE.md §8.2 明确将"结构化运行记录"归给 WorkflowRun / NodeRun / StepRun，
+ *     AgentLog 仅承担"执行行为与风险记录"，本就不该用于精确技能统计。
+ *   - 新引擎 runtime-engine.ts 在创建 StepRun 时已持久化结构化的 capabilityId 字段
+ *     （nodeType='skill-call' 时填充 skillId），是天然的精确统计源。
+ *   - 因此本函数改用 StepRun.groupBy 按 capabilityId 精确统计，弃用 substring 匹配。
  */
 import { prisma } from "@/lib/prisma";
-import { isErrorStatus } from "@/lib/server/harness-eval";
 import { serializeSkill } from "@/lib/api-utils";
 import type { Skill } from "@/types";
 
@@ -66,28 +76,53 @@ export async function querySkills(
     deps.prisma.skill.count({ where }),
   ]);
 
-  // 限制日志拉取数量（take: 200），防止在大日志集下内存与 CPU 爆满
-  const logs = await deps.prisma.agentLog.findMany({
-    where: { workspaceId: params.workspaceId },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-    select: { taskName: true, status: true },
-  });
+  // 按 StepRun（结构化运行记录）精确统计技能调用量与成功率
+  // 设计依据：见文件头注释。capabilityId 字段在 runtime-engine.ts 创建 StepRun 时
+  // 从 node.config.capabilityId || node.config.skillId 填充，对应当前 skill.id。
+  // 过滤 nodeType='skill-call' 以排除 connector-call（capabilityId 字段共用）。
+  const skillIds = skills.map((s) => s.id);
+
+  const [totalStats, successStats] = await Promise.all([
+    deps.prisma.stepRun.groupBy({
+      by: ["capabilityId"],
+      where: {
+        workspaceId: params.workspaceId,
+        nodeType: "skill-call",
+        capabilityId: { in: skillIds },
+      },
+      _count: { id: true },
+    }),
+    deps.prisma.stepRun.groupBy({
+      by: ["capabilityId"],
+      where: {
+        workspaceId: params.workspaceId,
+        nodeType: "skill-call",
+        status: "completed",
+        capabilityId: { in: skillIds },
+      },
+      _count: { id: true },
+    }),
+  ]);
+
+  const callCountMap = new Map<string, number>();
+  for (const r of totalStats) {
+    if (r.capabilityId) callCountMap.set(r.capabilityId, r._count.id);
+  }
+  const successCountMap = new Map<string, number>();
+  for (const r of successStats) {
+    if (r.capabilityId) successCountMap.set(r.capabilityId, r._count.id);
+  }
 
   const enriched = skills.map((s) => {
     const serialized = serializeSkill(s as unknown as Record<string, unknown>);
-    const matchedLogs = logs.filter((l) => l.taskName.includes(s.name));
-    const callCount = matchedLogs.length;
-    const successCount = matchedLogs.filter((l) => !isErrorStatus(l.status)).length;
-
-    const finalCallCount = callCount;
-    const finalSuccessRate = callCount > 0 ? successCount / callCount : 0.0;
-
+    const callCount = callCountMap.get(s.id) ?? 0;
+    const successCount = successCountMap.get(s.id) ?? 0;
+    const successRate = callCount > 0 ? successCount / callCount : 0.0;
     return {
       ...serialized,
       stats: {
-        callCount: finalCallCount,
-        successRate: Math.round(finalSuccessRate * 100) / 100,
+        callCount,
+        successRate: Math.round(successRate * 100) / 100,
       },
     };
   });

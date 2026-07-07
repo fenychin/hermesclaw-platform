@@ -34,7 +34,13 @@ export const AgentUpdateSchema = z.object({
   status: z.enum(["running", "idle", "error", "paused"]).optional(),
   source: z.enum(["builtin", "custom", "industry"]).optional(),
   category: z.array(z.string()).optional(),
-  bindSkills: z.array(z.string()).optional(),
+  // P0-2 修复（2026-07-07）：移除 bindSkills 字段，关闭绕过审批闭环的后门。
+  // 技能绑定变更必须走 PATCH /api/agents/[id]/skill-bindings → HarnessProposal → ApprovalCheckpoint
+  // 审批通过后由 harness-proposal-service.ts:applyProposalChangesIfAny 双写 Agent.bindSkills + SkillBinding。
+  // 设计依据：AGENTS.md §4.1（SkillBinding 是 Harness Runtime 治理对象）、
+  //           §4.2（SkillBinding 是可进化对象）、§5.4（所有提案须经审批与灰度机制生效）。
+  // 配合 .strict() 模式：调用方误传 bindSkills 会被以 "unrecognized_keys" 拒绝，
+  // 而非静默剥离（Zod 默认 strip 模式会放过未知字段，无法形成拦截）。
   bindConnectors: z.array(z.string()).optional(),
   memoryPermission: z.enum(["read", "read-write", "none"]).optional(),
   harnessVersion: z.string().max(20).optional(),
@@ -46,7 +52,7 @@ export const AgentUpdateSchema = z.object({
   // 二次确认字段（AGENTS.md §4.5 高危操作门禁）
   confirm: z.boolean().optional(),
   reason: z.string().max(500).optional(),
-});
+}).strict();
 
 /** Agent 执行请求 */
 export const AgentExecuteSchema = z.object({

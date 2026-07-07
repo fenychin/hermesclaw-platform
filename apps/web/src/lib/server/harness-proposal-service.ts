@@ -88,7 +88,13 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
 
 /**
  * 激活/应用提案修改
- * 如果是技能绑定变更 (skill_binding)，则把变更同步写入 Agent.bindSkills 以及 SkillBinding 关系表
+ * 如果是技能绑定变更 (skill_binding)，则把变更同步写入 Agent.bindSkills、SkillBinding 关系表、Skill.usedByAgents
+ *
+ * P0-4 修复（2026-07-07）：补齐 Skill.usedByAgents 正向同步。
+ * 修复前：仅更新 Agent.bindSkills + SkillBinding 表，Skill.usedByAgents 永远为空。
+ *         但 rollback.ts:447-491 在回滚时会更新 Skill.usedByAgents，形成正反向不对称。
+ * 修复后：以 SkillBinding 表为真相源，对受影响的 skillId 重建 usedByAgents，
+ *         与 rollback.ts 保持对称。正反向路径均同步 usedByAgents。
  */
 export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
   const proposal = await tx.harnessProposal.findUnique({
@@ -112,7 +118,16 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
       })
 
       // 2. 更新 SkillBinding 关系表
-      // 先删除现有的所有绑定
+      // 先删除现有的所有绑定，收集受影响的 skillId（旧绑定 + 新绑定的并集）
+      const existingBindings = await tx.skillBinding.findMany({
+        where: { agentId },
+        select: { skillId: true }
+      })
+      const affectedSkillIds = new Set<string>([
+        ...existingBindings.map((b: any) => b.skillId),
+        ...skillBindings as string[]
+      ])
+
       await tx.skillBinding.deleteMany({
         where: { agentId }
       })
@@ -123,6 +138,25 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
             workspaceId: proposal.workspaceId,
             agentId,
             skillId
+          }
+        })
+      }
+
+      // 3. P0-4 修复：同步 Skill.usedByAgents
+      // 以 SkillBinding 表为真相源，对每个受影响的 skillId 重建 usedByAgents。
+      // 这种方式天然对称：不关心增删差异，直接反查 SkillBinding 表重建 JSON 数组。
+      // 与 rollback.ts:447-491 的增量追加/移除模式不同（rollback 基于快照对比），
+      // 这里基于"重建后的 SkillBinding 表为真相源"，更适合提案应用场景。
+      for (const skillId of affectedSkillIds) {
+        const allBindings = await tx.skillBinding.findMany({
+          where: { skillId },
+          select: { agentId: true }
+        })
+        const usedByAgents = allBindings.map((b: any) => b.agentId)
+        await tx.skill.update({
+          where: { id: skillId },
+          data: {
+            usedByAgents: JSON.stringify(usedByAgents)
           }
         })
       }

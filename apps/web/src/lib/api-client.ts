@@ -73,7 +73,7 @@ export const apiClient = {
   // ---- 智能体 ----
   getAgents: (params?: { skillId?: string }) => {
     const query = params?.skillId ? `?skillId=${encodeURIComponent(params.skillId)}` : ""
-    return apiFetch<{ agents: unknown[] }>(`/api/agents${query}`)
+    return apiFetch<{ agents: unknown[]; pendingProposalCount?: number; unapprovedAgentCount?: number }>(`/api/agents${query}`)
   },
 
   getAgent: (id: string) =>
@@ -284,6 +284,22 @@ export const apiClient = {
     apiFetch<{ success?: boolean; message?: string }>(`/api/skills/${id}/test${confirm ? '?confirm=true' : ''}`, {
       method: "POST",
     }),
+
+  // P1-3：按 skillId 查询关联连接器实时租约状态
+  getSkillConnectors: (skillId: string) =>
+    apiFetch<{
+      skillId: string
+      dependencies: Array<{
+        id: string
+        label: string
+        required: boolean
+        type: "connector" | "skill"
+        status: "active" | "expired" | "revoked" | "unknown" | "not-configured"
+        leaseExpiresAt?: string | null
+        lastUsedAt?: string | null
+      }>
+      summary: { total: number; active: number; expired: number; notConfigured: number }
+    }>(`/api/skills/${skillId}/connectors`),
 
   // ---- 连接器 ----
   /** 获取连接器列表（基于 openclaw-adapter 的 HTTP 客户端） */
