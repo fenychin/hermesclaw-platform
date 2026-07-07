@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip";
 import {
   Puzzle,
   FolderPlus,
@@ -18,10 +19,12 @@ import {
   Bot,
   Settings,
   Sparkles,
+  Info,
 } from "lucide-react";
 import type { Message } from "@/hooks/useChat";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { ReasoningTracePanel } from "@/components/reasoning-trace-panel";
+import { DeliveryReportCard } from "@/components/pages/new/delivery-report-card";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
 // SEARCH-P2-#102：研究报告 artifact 渲染
@@ -266,14 +269,103 @@ export function ConversationArea({
                       {msg.content || "…"}
                     </div>
                   </div>
+                ) : msg.contentType === "delivery-report" ? (
+                  // 【交付报告子类型】后端显式打标为 delivery-report 时，使用专用卡片渲染
+                  // 不替换四层结构，是并行的消息子类型
+                  <div className="w-full min-w-0 relative group/ai">
+                    <DeliveryReportCard
+                      content={msg.content}
+                      references={msg.trace?.steps?.flatMap((s: any) =>
+                        (s.dataSources || []).map((ds: any) => ({
+                          type: ds.type,
+                          label: ds.label,
+                          excerpt: ds.excerpt,
+                        })),
+                      )}
+                    />
+                    {/* 第四层：技术溯源信息（traceId），hover 才显示 */}
+                    {msg.trace?.traceId && (
+                      <TooltipProvider delay={200}>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <button
+                                type="button"
+                                aria-label="查看技术溯源信息"
+                                data-testid="trace-id-trigger"
+                                className="absolute top-0 right-0 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-help"
+                              />
+                            }
+                          >
+                            <Info className="size-3" />
+                          </TooltipTrigger>
+                          <TooltipContent side="left" align="start">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
+                              <span className="font-mono text-[11px]">{msg.trace.traceId}</span>
+                              {msg.trace.agentId && (
+                                <>
+                                  <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
+                                  <span className="font-mono text-[11px]">{msg.trace.agentId}</span>
+                                </>
+                              )}
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+                  </div>
                 ) : (
                   // AI 消息：全宽、无边框、纯 Markdown
+                  // 【改造核心 1】DOM 顺序：答案正文 → traceId Tooltip → ReasoningTracePanel
+                  // 先结果后论证：答案必须在最上方，trace 折叠区在答案之下
                   <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words relative group/ai">
-                    {msg.trace && <ReasoningTracePanel trace={msg.trace} />}
-                    {msg.content ? (
-                      <MarkdownRenderer content={msg.content} />
-                    ) : (
-                      <div className="text-slate-400 animate-pulse">…</div>
+                    {/* 第一层：最终答案正文（默认展开，视觉权重最高） */}
+                    <div data-testid="ai-message-content" className="relative">
+                      {msg.content ? (
+                        <MarkdownRenderer content={msg.content} />
+                      ) : (
+                        <div className="text-slate-400 animate-pulse">…</div>
+                      )}
+
+                      {/* 第四层：技术溯源信息（traceId），hover 才显示，不占视觉空间 */}
+                      {msg.trace?.traceId && (
+                        <TooltipProvider delay={200}>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <button
+                                  type="button"
+                                  aria-label="查看技术溯源信息"
+                                  data-testid="trace-id-trigger"
+                                  className="absolute top-0 right-0 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-help"
+                                />
+                              }
+                            >
+                              <Info className="size-3" />
+                            </TooltipTrigger>
+                            <TooltipContent side="left" align="start">
+                              <div className="flex flex-col gap-0.5">
+                                <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
+                                <span className="font-mono text-[11px]">{msg.trace.traceId}</span>
+                                {msg.trace.agentId && (
+                                  <>
+                                    <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
+                                    <span className="font-mono text-[11px]">{msg.trace.agentId}</span>
+                                  </>
+                                )}
+                              </div>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      )}
+                    </div>
+
+                    {/* 第二/三层：ReasoningTracePanel（折叠态，DOM 位于答案之下） */}
+                    {msg.trace && (
+                      <div data-testid="ai-message-trace" className="mt-1">
+                        <ReasoningTracePanel trace={msg.trace} />
+                      </div>
                     )}
 
                     {/* 智能体自进化配置卡片 (AI-first 拦截) */}
@@ -320,7 +412,8 @@ export function ConversationArea({
             );
           })}
 
-          {/* 流式输出中的 AI 消息（全宽 + 光标） */}
+          {/* 流式输出中的 AI 消息（正文流式渲染 + 光标） */}
+          {/* DOM 顺序：答案正文在上，trace 骨架态在下 */}
           {isStreaming && (streamingContent || currentTrace) && (
             <motion.div
               key="streaming-bubble"
@@ -329,14 +422,24 @@ export function ConversationArea({
               className="flex justify-start"
             >
               <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words">
-                {currentTrace && <ReasoningTracePanel trace={currentTrace} />}
+                {/* 第一层：流式答案正文（正文流式输出模式） */}
+                {/* 使用 MarkdownRenderer 实时渲染，避免流结束后整版突现造成视觉冲击 */}
+                {/* normalizeMarkdown 会在渲染前闭合未配对语法，半成品符号不会裸露 */}
                 {streamingContent ? (
-                  <>
+                  <div data-testid="streaming-content" className="relative">
                     <MarkdownRenderer content={streamingContent} />
+                    {/* 光标动画放在 MarkdownRenderer 之外，避免被 markdown 解析干扰 */}
                     <span className="inline-block w-0.5 h-4 bg-primary animate-pulse ml-0.5 align-text-bottom" />
-                  </>
+                  </div>
                 ) : (
                   <div className="text-slate-400 animate-pulse">思考中…</div>
+                )}
+
+                {/* 第二/三层：trace 骨架态 —— 流式过程中不渲染分组徽章，避免半截数据闪烁 */}
+                {currentTrace && (
+                  <div data-testid="streaming-trace-skeleton">
+                    <ReasoningTracePanel trace={currentTrace} streaming />
+                  </div>
                 )}
               </div>
             </motion.div>
