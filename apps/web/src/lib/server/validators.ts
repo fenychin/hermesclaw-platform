@@ -229,7 +229,7 @@ export const TaskExecuteSchema = z.object({
 });
 
 // ==============================
-// 技能（"沉淀为技能"功能）
+// 技能（"沉淀为技能"功能 + SKILL.md 自建技能）
 // ==============================
 
 export const SkillCreateSchema = z.object({
