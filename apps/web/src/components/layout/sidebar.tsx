@@ -12,7 +12,9 @@ import { useUser } from "@/hooks/use-user";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
+import { SidebarAgents } from "./sidebar-agents";
 import { SidebarKnowledge } from "./sidebar-knowledge";
+import { SidebarWorkbench } from "./sidebar-workbench";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
 import { AccountMenu } from "./AccountMenu";
@@ -145,6 +147,26 @@ export function Sidebar() {
           if (item.href === "/recent") {
             return (
               <SidebarRecent
+                key={item.href}
+                collapsed={sidebarCollapsed}
+                isActive={isActive(item.href)}
+              />
+            );
+          }
+          // "智能体"使用下拉折叠面板（SidebarAgents）
+          if (item.href === "/workspace/agents") {
+            return (
+              <SidebarAgents
+                key={item.href}
+                collapsed={sidebarCollapsed}
+                isActive={isActive(item.href)}
+              />
+            );
+          }
+          // "工作台"使用下拉折叠面板（SidebarWorkbench）
+          if (item.href === "/foreign-trade") {
+            return (
+              <SidebarWorkbench
                 key={item.href}
                 collapsed={sidebarCollapsed}
                 isActive={isActive(item.href)}

@@ -417,3 +417,13 @@ export type OpenClawDeliverySession = Prisma.OpenClawDeliverySessionModel
  * 
  */
 export type WorkflowSession = Prisma.WorkflowSessionModel
+/**
+ * Model UserSchedule
+ * 
+ */
+export type UserSchedule = Prisma.UserScheduleModel
+/**
+ * Model LearnedSkillDraft
+ * 
+ */
+export type LearnedSkillDraft = Prisma.LearnedSkillDraftModel

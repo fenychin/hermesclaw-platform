@@ -444,6 +444,17 @@ export default function IndustryPacksPage() {
     message: string;
   } | null>(null);
 
+  // 卸载二次确认状态
+  const [uninstallConfirm, setUninstallConfirm] = useState<{
+    packId: string;
+    packName: string;
+    version: string;
+    agentCount: number;
+    workflowCount: number;
+    skillCount: number;
+    connectorCount: number;
+  } | null>(null);
+
   /** 拉取已安装列表 */
   const fetchInstallations = useCallback(async () => {
     try {
@@ -546,29 +557,50 @@ export default function IndustryPacksPage() {
     }
   };
 
-  /** 卸载行业包 */
+  /** 卸载行业包 —— 展示影响面后二次确认 */
   const handleUninstall = async (packId: string, version: string) => {
-    const confirmed = confirm(
-      `确认卸载「${packId}」行业包？系统将以 Graceful Deprecation 方式废弃所有已注册能力，不会物理删除数据。`
-    );
-    if (!confirmed) return;
-    setOperatingPackId(packId);
+    const pkg = installations.find((i) => i.packId === packId)
+    const manifest = pkg?.manifest
+    const caps = Array.isArray(manifest?.capabilities) ? manifest.capabilities : []
+    const agents = Array.isArray(manifest?.agents) ? manifest.agents : []
+
+    setUninstallConfirm({
+      packId,
+      packName: pkg?.packName ?? packId,
+      version,
+      agentCount: agents.length,
+      workflowCount: caps.filter((c: any) => c.type === "workflow").length,
+      skillCount: caps.filter((c: any) => c.type === "skill").length,
+      connectorCount: caps.filter((c: any) => c.type === "connector").length,
+    })
+  }
+
+  /** 确认卸载（二次确认后调用） */
+  const handleConfirmUninstall = async () => {
+    if (!uninstallConfirm) return
+    const { packId, version } = uninstallConfirm
+    setUninstallConfirm(null)
+    setOperatingPackId(packId)
     try {
       const res = await fetch(`/api/industry-packs/${packId}/${version}`, {
         method: "DELETE",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "卸载失败");
-      showToast("success", `行业包 ${packId} 已通过 Graceful Deprecation 方式卸载`);
-      await fetchInstallations();
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || "卸载失败")
+      showToast("success", `行业包 ${packId} 已通过 Graceful Deprecation 方式卸载`)
+      await fetchInstallations()
     } catch (err: unknown) {
-      showToast(
-        "error",
-        `卸载失败：${err instanceof Error ? err.message : "未知错误"}`
-      );
+      showToast("error", `卸载失败：${err instanceof Error ? err.message : "未知错误"}`)
     } finally {
-      setOperatingPackId(null);
+      setOperatingPackId(null)
     }
+  }
+
+  /** 取消卸载 */
+  const handleCancelUninstall = () => {
+    setUninstallConfirm(null)
   };
 
   return (
@@ -708,6 +740,66 @@ export default function IndustryPacksPage() {
                 className="w-full py-2 rounded-xl text-xs font-medium text-muted-foreground hover:bg-accent transition-colors"
               >
                 稍后手动处理
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 卸载二次确认弹窗 —— Graceful Deprecation 影响面 */}
+      {uninstallConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-card border border-border rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 space-y-4">
+            <div className="flex items-center gap-2 text-danger">
+              <AlertTriangle className="size-5" />
+              <h3 className="font-bold text-sm">确认卸载行业包</h3>
+            </div>
+            <p className="text-sm text-foreground">
+              你即将卸载 <span className="font-mono font-bold text-warning">{uninstallConfirm.packName}</span>
+              （v{uninstallConfirm.version}），该系统将以 <strong>Graceful Deprecation</strong> 方式废弃所有已注册能力，不会物理删除数据。
+            </p>
+
+            {/* 影响面统计 */}
+            <div className="bg-warning/5 border border-warning/20 rounded-xl p-3 space-y-2">
+              <p className="text-[11px] font-semibold text-warning">Graceful Deprecation 影响面</p>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="flex items-center justify-between bg-accent/30 rounded-lg px-2.5 py-1.5">
+                  <span className="text-muted-foreground">智能体</span>
+                  <span className="font-mono font-bold text-foreground">{uninstallConfirm.agentCount}</span>
+                </div>
+                <div className="flex items-center justify-between bg-accent/30 rounded-lg px-2.5 py-1.5">
+                  <span className="text-muted-foreground">工作流</span>
+                  <span className="font-mono font-bold text-foreground">{uninstallConfirm.workflowCount}</span>
+                </div>
+                <div className="flex items-center justify-between bg-accent/30 rounded-lg px-2.5 py-1.5">
+                  <span className="text-muted-foreground">技能</span>
+                  <span className="font-mono font-bold text-foreground">{uninstallConfirm.skillCount}</span>
+                </div>
+                <div className="flex items-center justify-between bg-accent/30 rounded-lg px-2.5 py-1.5">
+                  <span className="text-muted-foreground">连接器</span>
+                  <span className="font-mono font-bold text-foreground">{uninstallConfirm.connectorCount}</span>
+                </div>
+              </div>
+              <p className="text-[10px] text-warning/80">
+                以上组件将被标记为 deprecated，但不会物理删除。已安装的包可通过重新安装恢复。
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCancelUninstall}
+                className="flex-1 py-2 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-accent/40 transition-colors"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmUninstall}
+                disabled={operatingPackId === uninstallConfirm.packId}
+                className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-danger hover:bg-danger/90 transition-colors disabled:opacity-50"
+              >
+                {operatingPackId === uninstallConfirm.packId ? "卸载中..." : "确认卸载"}
               </button>
             </div>
           </div>

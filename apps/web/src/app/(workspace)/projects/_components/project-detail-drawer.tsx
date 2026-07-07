@@ -24,6 +24,9 @@ import {
   ChevronRight,
   Shield,
   Zap,
+  Activity,
+  Code2,
+  Network,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -40,6 +43,19 @@ interface Receipt {
   retryable?: boolean | null;
   durationMs?: number | null;
   executedAt?: string;
+}
+
+/** 类 ExecutionEvent 结构（对齐 GET /api/projects/[id]/events） */
+interface ProjectEvent {
+  eventId: string;
+  taskId: string;
+  workflowRunId: string;
+  runtimeId: string;
+  eventType: string;
+  status: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+  version: string;
 }
 
 interface ProjectDetailDrawerProps {
@@ -80,6 +96,10 @@ export function ProjectDetailDrawer({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
+  /** 执行记录 Tab 内子 Tab：receipts | events */
+  const [execSubTab, setExecSubTab] = useState<"receipts" | "events" | "orchestration">("receipts");
+  /** 事件流 payload 展开状态 */
+  const [expandedPayloads, setExpandedPayloads] = useState<Set<string>>(new Set());
 
   // 项目级回执聚合查询：基于 /api/projects/[id]/receipts
   // 后端按 project.id → workflowRuns → ActionReceipt 聚合，天然支持多 connector
@@ -98,7 +118,29 @@ export function ProjectDetailDrawer({
     retry: 1,
   });
 
+  // 项目级事件流查询：基于 /api/projects/[id]/events
+  const {
+    data: eventsData,
+    isLoading: eventsLoading,
+    isError: eventsError,
+  } = useQuery({
+    queryKey: ["project-events", projectId],
+    queryFn: async (): Promise<{
+      events: ProjectEvent[];
+      workflowRunCount: number;
+      hasStandardEvents: boolean;
+    }> => {
+      const res = await fetch(`/api/projects/${projectId}/events?limit=50`);
+      if (!res.ok) throw new Error("加载事件流失败");
+      const body = await res.json();
+      return body.data ?? body;
+    },
+    enabled: expanded && execSubTab === "events" && !!projectId,
+    retry: 1,
+  });
+
   const receipts = receiptsData ?? [];
+  const eventsResult = eventsData ?? { events: [], workflowRunCount: 0, hasStandardEvents: false };
 
   const copyHash = async (hash: string) => {
     try {
@@ -108,6 +150,15 @@ export function ProjectDetailDrawer({
     } catch {
       /* 剪贴板不可用时静默失败 */
     }
+  };
+
+  const togglePayload = (eventId: string) => {
+    setExpandedPayloads((prev) => {
+      const next = new Set(prev);
+      if (next.has(eventId)) next.delete(eventId);
+      else next.add(eventId);
+      return next;
+    });
   };
 
   if (!project) return null;
@@ -254,7 +305,7 @@ export function ProjectDetailDrawer({
               </div>
             </TabsContent>
 
-            {/* 执行记录 Tab：默认折叠摘要，展开后加载回执 */}
+            {/* 执行记录 Tab：默认折叠摘要，展开后显示子 Tab（回执 / 事件流） */}
             <TabsContent value="exec" className="flex-1 overflow-y-auto p-5 m-0">
               {/* 摘要（始终展示） */}
               <div className="bg-card border border-border rounded-xl p-3 mb-3">
@@ -279,97 +330,288 @@ export function ProjectDetailDrawer({
                 </p>
               </div>
 
-              {/* 展开详情：回执列表 */}
+              {/* 展开详情：子 Tab（回执 / 事件流） */}
               {expanded && (
-                <div className="space-y-2">
-                  {!projectId ? (
-                    <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
-                      <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-sm text-muted-foreground">执行数据暂不可用</p>
-                        <p className="text-xs text-hint mt-1">
-                          缺少项目 ID，无法查询关联工作流回执。
-                        </p>
-                      </div>
+                <div className="space-y-3">
+                  {/* 子 Tab 切换 */}
+                  <div className="flex gap-1 border-b border-border pb-2">
+                    <button
+                      type="button"
+                      onClick={() => setExecSubTab("receipts")}
+                      className={cn(
+                        "px-3 py-1.5 text-xs font-medium rounded-t-lg transition-colors border-b-2 -mb-[9px]",
+                        execSubTab === "receipts"
+                          ? "text-brand border-brand"
+                          : "text-muted-foreground border-transparent hover:text-foreground",
+                      )}
+                    >
+                      <Shield className="size-3 inline mr-1 -mt-px" />
+                      执行回执
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExecSubTab("events")}
+                      className={cn(
+                        "px-3 py-1.5 text-xs font-medium rounded-t-lg transition-colors border-b-2 -mb-[9px]",
+                        execSubTab === "events"
+                          ? "text-brand border-brand"
+                          : "text-muted-foreground border-transparent hover:text-foreground",
+                      )}
+                    >
+                      <Activity className="size-3 inline mr-1 -mt-px" />
+                      实时事件流
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExecSubTab("orchestration")}
+                      className={cn(
+                        "px-3 py-1.5 text-xs font-medium rounded-t-lg transition-colors border-b-2 -mb-[9px]",
+                        execSubTab === "orchestration"
+                          ? "text-brand border-brand"
+                          : "text-muted-foreground border-transparent hover:text-foreground",
+                      )}
+                    >
+                      <Network className="size-3 inline mr-1 -mt-px" />
+                      编排会话
+                    </button>
+                  </div>
+
+                  {/* 回执子 Tab */}
+                  {execSubTab === "receipts" && (
+                    <div className="space-y-2">
+                      {!projectId ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                          <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+                          <div>
+                            <p className="text-sm text-muted-foreground">执行数据暂不可用</p>
+                            <p className="text-xs text-hint mt-1">
+                              缺少项目 ID，无法查询关联工作流回执。
+                            </p>
+                          </div>
+                        </div>
+                      ) : receiptsLoading ? (
+                        <div className="flex items-center justify-center py-6 gap-2 text-xs text-hint">
+                          <Loader2 className="size-4 animate-spin" />
+                          正在加载执行回执…
+                        </div>
+                      ) : receiptsError ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
+                          <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
+                          <div>
+                            <p className="text-sm text-danger">执行回执加载失败</p>
+                            <p className="text-xs text-hint mt-1">请稍后重试，或检查连接器状态。</p>
+                          </div>
+                        </div>
+                      ) : receipts.length === 0 ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                          <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+                          <p className="text-sm text-muted-foreground">暂无执行回执记录</p>
+                        </div>
+                      ) : (
+                        receipts.map((r, i) => (
+                          <div
+                            key={`${r.receiptHash}-${i}`}
+                            className="bg-card border border-border rounded-xl p-3 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-[10px] text-hint font-mono shrink-0">HASH</span>
+                                <code className="text-xs text-foreground font-mono truncate">
+                                  {truncateHash(r.receiptHash)}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() => copyHash(r.receiptHash)}
+                                  className="text-hint hover:text-primary shrink-0"
+                                  title="复制完整哈希"
+                                >
+                                  {copiedHash === r.receiptHash ? (
+                                    <Check className="size-3 text-success" />
+                                  ) : (
+                                    <Copy className="size-3" />
+                                  )}
+                                </button>
+                              </div>
+                              <span
+                                className={cn(
+                                  "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                                  r.outcome === "success"
+                                    ? "bg-success/10 text-success"
+                                    : "bg-danger/10 text-danger",
+                                )}
+                              >
+                                {r.outcome === "success" ? "成功" : "失败"}
+                              </span>
+                            </div>
+
+                            {r.taskId && (
+                              <div className="flex items-center gap-2 text-[10px] text-hint">
+                                <span className="font-mono">task: {r.taskId.slice(0, 12)}…</span>
+                                {r.durationMs != null && (
+                                  <span className="font-mono">{(r.durationMs / 1000).toFixed(2)}s</span>
+                                )}
+                              </div>
+                            )}
+
+                            {r.outcome === "failure" && r.failureReason && (
+                              <p className="text-xs text-danger leading-relaxed border-t border-border pt-2">
+                                {r.failureReason}
+                              </p>
+                            )}
+
+                            {r.outcome === "failure" && (
+                              <div className="flex items-center gap-1 text-[10px] text-hint">
+                                <Shield className="size-3" />
+                                可重试：{r.retryable ? "是" : "否"}
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
                     </div>
-                  ) : receiptsLoading ? (
-                    <div className="flex items-center justify-center py-6 gap-2 text-xs text-hint">
-                      <Loader2 className="size-4 animate-spin" />
-                      正在加载执行回执…
-                    </div>
-                  ) : receiptsError ? (
-                    <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
-                      <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-sm text-danger">执行回执加载失败</p>
-                        <p className="text-xs text-hint mt-1">请稍后重试，或检查连接器状态。</p>
-                      </div>
-                    </div>
-                  ) : receipts.length === 0 ? (
-                    <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
-                      <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
-                      <p className="text-sm text-muted-foreground">暂无执行回执记录</p>
-                    </div>
-                  ) : (
-                    receipts.map((r, i) => (
-                      <div
-                        key={`${r.receiptHash}-${i}`}
-                        className="bg-card border border-border rounded-xl p-3 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[10px] text-hint font-mono shrink-0">HASH</span>
-                            <code className="text-xs text-foreground font-mono truncate">
-                              {truncateHash(r.receiptHash)}
-                            </code>
+                  )}
+
+                  {/* 事件流子 Tab */}
+                  {execSubTab === "events" && (
+                    <div className="space-y-2">
+                      {!projectId ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                          <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+                          <p className="text-sm text-muted-foreground">执行数据暂不可用</p>
+                        </div>
+                      ) : eventsLoading ? (
+                        <div className="flex items-center justify-center py-6 gap-2 text-xs text-hint">
+                          <Loader2 className="size-4 animate-spin" />
+                          正在加载事件流…
+                        </div>
+                      ) : eventsError ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
+                          <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
+                          <div>
+                            <p className="text-sm text-danger">事件流加载失败</p>
+                            <p className="text-xs text-hint mt-1">请稍后重试，或检查工作流运行状态。</p>
+                          </div>
+                        </div>
+                      ) : !eventsResult.hasStandardEvents ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-4">
+                          <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" />
+                          <div>
+                            <p className="text-sm text-warning font-medium">该项目暂未产生标准执行事件</p>
+                            <p className="text-xs text-hint mt-1">
+                              当前项目关联的工作流尚未产生 StepRun 执行步骤记录。执行工作流后将自动生成事件。
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        eventsResult.events.map((evt) => (
+                          <div
+                            key={evt.eventId}
+                            className="bg-card border border-border rounded-xl overflow-hidden"
+                          >
+                            {/* 事件摘要行 */}
                             <button
                               type="button"
-                              onClick={() => copyHash(r.receiptHash)}
-                              className="text-hint hover:text-primary shrink-0"
-                              title="复制完整哈希"
+                              onClick={() => togglePayload(evt.eventId)}
+                              className="w-full flex items-center justify-between gap-2 p-3 text-left hover:bg-accent/30 transition-colors"
                             >
-                              {copiedHash === r.receiptHash ? (
-                                <Check className="size-3 text-success" />
-                              ) : (
-                                <Copy className="size-3" />
-                              )}
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={cn(
+                                    "size-1.5 rounded-full shrink-0",
+                                    evt.status === "completed"
+                                      ? "bg-success"
+                                      : evt.status === "failed"
+                                        ? "bg-danger"
+                                        : evt.status === "running"
+                                          ? "bg-brand animate-pulse"
+                                          : "bg-warning",
+                                  )}
+                                />
+                                <code className="text-xs text-foreground font-mono truncate">
+                                  {evt.eventType}
+                                </code>
+                                <span
+                                  className={cn(
+                                    "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                                    evt.status === "completed"
+                                      ? "bg-success/10 text-success"
+                                      : evt.status === "failed"
+                                        ? "bg-danger/10 text-danger"
+                                        : evt.status === "running"
+                                          ? "bg-brand/10 text-brand"
+                                          : "bg-warning/10 text-warning",
+                                  )}
+                                >
+                                  {evt.status}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-[10px] text-hint">
+                                  {formatRelativeTime(evt.timestamp)}
+                                </span>
+                                {expandedPayloads.has(evt.eventId) ? (
+                                  <ChevronDown className="size-3 text-muted-foreground" />
+                                ) : (
+                                  <ChevronRight className="size-3 text-muted-foreground" />
+                                )}
+                              </div>
                             </button>
-                          </div>
-                          <span
-                            className={cn(
-                              "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
-                              r.outcome === "success"
-                                ? "bg-success/10 text-success"
-                                : "bg-danger/10 text-danger",
-                            )}
-                          >
-                            {r.outcome === "success" ? "成功" : "失败"}
-                          </span>
-                        </div>
 
-                        {r.taskId && (
-                          <div className="flex items-center gap-2 text-[10px] text-hint">
-                            <span className="font-mono">task: {r.taskId.slice(0, 12)}…</span>
-                            {r.durationMs != null && (
-                              <span className="font-mono">{(r.durationMs / 1000).toFixed(2)}s</span>
+                            {/* 展开的 payload */}
+                            {expandedPayloads.has(evt.eventId) && (
+                              <div className="border-t border-border px-3 py-2 bg-muted/20">
+                                <div className="flex items-center gap-1.5 mb-1.5">
+                                  <Code2 className="size-3 text-hint" />
+                                  <span className="text-[10px] text-hint font-semibold uppercase tracking-wide">
+                                    Payload
+                                  </span>
+                                </div>
+                                <pre className="text-[10px] text-muted-foreground font-mono whitespace-pre-wrap break-all max-h-48 overflow-y-auto bg-card rounded-lg p-2 border border-border">
+                                  {JSON.stringify(evt.payload, null, 2)}
+                                </pre>
+                                <div className="flex items-center gap-3 mt-1.5 text-[10px] text-hint">
+                                  <span>eventId: {evt.eventId.slice(0, 12)}…</span>
+                                  <span>runId: {evt.workflowRunId.slice(0, 12)}…</span>
+                                </div>
+                              </div>
                             )}
                           </div>
-                        )}
+                        ))
+                      )}
+                    </div>
+                  )}
 
-                        {r.outcome === "failure" && r.failureReason && (
-                          <p className="text-xs text-danger leading-relaxed border-t border-border pt-2">
-                            {r.failureReason}
+                  {/* 编排会话子 Tab */}
+                  {execSubTab === "orchestration" && (
+                    <div className="space-y-2">
+                      {/* 待新增 API 路由提示 */}
+                      <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-4">
+                        <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-sm text-warning font-medium">
+                            待新增 GET 路由
                           </p>
-                        )}
-
-                        {r.outcome === "failure" && (
-                          <div className="flex items-center gap-1 text-[10px] text-hint">
-                            <Shield className="size-3" />
-                            可重试：{r.retryable ? "是" : "否"}
-                          </div>
-                        )}
+                          <p className="text-xs text-hint mt-1">
+                            编排会话数据需通过 <code className="bg-accent/40 px-1 rounded font-mono">GET /api/projects/[id]/orchestration-sessions</code> 查询。
+                            当前 OrchestrationSession 有 <code className="bg-accent/40 px-1 rounded font-mono">workflowRunId</code> 字段，可通过项目关联的 workflowRuns 进行关联查询。
+                          </p>
+                        </div>
                       </div>
-                    ))
+
+                      {/* 暂无编排会话 */}
+                      <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-4">
+                        <AlertCircle className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+                        <p className="text-sm text-muted-foreground">
+                          该项目未使用多智能体编排
+                        </p>
+                      </div>
+
+                      {/* 数据源说明 */}
+                      <div className="text-[10px] text-muted-foreground/60 italic pt-2">
+                        数据源：OrchestrationSession / SubAgentTask（orchestrator.ts）。
+                        Sub-Agent 并发执行状态支持 sequential / parallel / conditional / human-in-loop 四种模式可视化。
+                      </div>
+                    </div>
                   )}
                 </div>
               )}

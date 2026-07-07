@@ -130,7 +130,9 @@ export const ModelName = {
   SearchReport: 'SearchReport',
   HermesCognitiveSession: 'HermesCognitiveSession',
   OpenClawDeliverySession: 'OpenClawDeliverySession',
-  WorkflowSession: 'WorkflowSession'
+  WorkflowSession: 'WorkflowSession',
+  UserSchedule: 'UserSchedule',
+  LearnedSkillDraft: 'LearnedSkillDraft'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -1724,6 +1726,44 @@ export const WorkflowSessionScalarFieldEnum = {
 } as const
 
 export type WorkflowSessionScalarFieldEnum = (typeof WorkflowSessionScalarFieldEnum)[keyof typeof WorkflowSessionScalarFieldEnum]
+
+
+export const UserScheduleScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  name: 'name',
+  cronExpression: 'cronExpression',
+  targetWorkflowTemplateId: 'targetWorkflowTemplateId',
+  enabled: 'enabled',
+  lastRunAt: 'lastRunAt',
+  nextRunAt: 'nextRunAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type UserScheduleScalarFieldEnum = (typeof UserScheduleScalarFieldEnum)[keyof typeof UserScheduleScalarFieldEnum]
+
+
+export const LearnedSkillDraftScalarFieldEnum = {
+  id: 'id',
+  skillDraftId: 'skillDraftId',
+  workspaceId: 'workspaceId',
+  sourceWorkflowRunId: 'sourceWorkflowRunId',
+  sourceSkillId: 'sourceSkillId',
+  proposedBy: 'proposedBy',
+  trigger: 'trigger',
+  draftContent: 'draftContent',
+  rationale: 'rationale',
+  status: 'status',
+  approvalCheckpointId: 'approvalCheckpointId',
+  reviewedBy: 'reviewedBy',
+  reviewedAt: 'reviewedAt',
+  rejectedReason: 'rejectedReason',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type LearnedSkillDraftScalarFieldEnum = (typeof LearnedSkillDraftScalarFieldEnum)[keyof typeof LearnedSkillDraftScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -21,6 +21,15 @@ import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
 import { PackUpgradeModal } from "@/components/common/pack-upgrade-modal";
+import { useRuntimeInstances } from "@/hooks/use-runtime-approvals";
+import { useWorkspaceData } from "@/hooks/use-workspace";
+import {
+  Server,
+  Heart,
+  AlertTriangle as AlertTriangleIcon,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 
 
 // 动态懒加载 Recharts 图表，防止 SSR 报错并提升性能
@@ -409,7 +418,8 @@ export default function DashboardClient({
         {/* ═══════════════ 主内容区结束 ═══════════════ */}
         </div>
 
-
+        {/* Runtime 健康看板 */}
+        <RuntimeHealthSection />
 
         {/* ═══════════════ 双栏容器结束 ═══════════════ */}
         </div>
@@ -446,4 +456,219 @@ function KpiColumn({
       </div>
     </div>
   );
+}
+
+// ============================================================
+// Runtime 健康看板组件
+// ============================================================
+
+/** 健康度颜色映射 */
+const HEALTH_STYLE: Record<string, { bg: string; text: string; border: string; icon: React.ElementType }> = {
+  healthy: {
+    bg: "bg-success/10",
+    text: "text-success",
+    border: "border-success/30",
+    icon: Heart,
+  },
+  degraded: {
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
+    icon: AlertTriangleIcon,
+  },
+  blocked: {
+    bg: "bg-danger/10",
+    text: "text-danger",
+    border: "border-danger/30",
+    icon: AlertTriangleIcon,
+  },
+  draining: {
+    bg: "bg-info/10",
+    text: "text-info",
+    border: "border-info/30",
+    icon: WifiOff,
+  },
+  dead: {
+    bg: "bg-danger/10",
+    text: "text-danger",
+    border: "border-danger/30",
+    icon: AlertTriangleIcon,
+  },
+  unavailable: {
+    bg: "bg-danger/10",
+    text: "text-danger",
+    border: "border-danger/30",
+    icon: AlertTriangleIcon,
+  },
+  unknown: {
+    bg: "bg-muted/30",
+    text: "text-muted-foreground",
+    border: "border-border",
+    icon: Wifi,
+  },
+}
+
+function RuntimeHealthSection() {
+  const { workspace } = useWorkspaceData()
+  const workspaceId = workspace?.id ?? "default"
+  const { instances, isLoading, error, refresh } = useRuntimeInstances(workspaceId, {
+    autoRefresh: true,
+    refreshIntervalMs: 15000,
+  })
+
+  const needsAttention = (status: string) =>
+    ["degraded", "blocked", "dead", "unavailable"].includes(status)
+
+  const anomalyCount = instances.filter((i) => needsAttention(i.runtimeHealthStatus)).length
+
+  return (
+    <div className="space-y-4 mt-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Server className="size-4 text-primary" />
+          <h3 className="text-sm font-bold text-hint uppercase tracking-wider">
+            Runtime 健康看板
+          </h3>
+          {anomalyCount > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-danger/10 border border-danger/20 px-2 py-0.5 text-[10px] font-bold text-danger animate-pulse">
+              <AlertTriangleIcon className="size-3" />
+              {anomalyCount} 异常
+            </span>
+          )}
+        </div>
+        <button
+          onClick={refresh}
+          disabled={isLoading}
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <RefreshIcon className={cn("size-3", isLoading && "animate-spin")} />
+          刷新
+        </button>
+      </div>
+
+      {error && (
+        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+          Runtime 数据加载失败：{error}
+          <button onClick={refresh} className="ml-3 underline text-xs">
+            重试
+          </button>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-28 bg-accent/30 rounded-xl animate-pulse border border-border/40"
+            />
+          ))}
+        </div>
+      ) : instances.length === 0 ? (
+        <div className="border border-dashed border-border rounded-2xl p-8 text-center bg-card/10">
+          <Server className="size-8 text-muted-foreground opacity-50 mb-2 mx-auto" />
+          <p className="text-sm text-muted-foreground">暂无活跃 Runtime 实例</p>
+          <p className="text-xs text-hint mt-1">
+            当前工作区未检测到运行中的 Hermes 或 OpenClaw 实例
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {instances.map((inst) => {
+            const health = inst.runtimeHealthStatus ?? "unknown"
+            const style = HEALTH_STYLE[health] ?? HEALTH_STYLE.unknown
+            const Icon = style.icon
+            const isAnomaly = needsAttention(health)
+
+            return (
+              <div
+                key={inst.runtimeId}
+                className={cn(
+                  "bg-card/40 border rounded-xl p-4 space-y-3 transition-all",
+                  isAnomaly
+                    ? "border-warning/40 bg-warning/5 hover:border-warning/60"
+                    : "border-border hover:border-primary/20",
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-bold text-xs text-foreground truncate">
+                        {inst.runtimeId}
+                      </span>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-accent/40 text-muted-foreground font-mono uppercase">
+                        {inst.executionDomain ?? "—"}
+                      </span>
+                    </div>
+                    {inst.capabilityKey && (
+                      <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                        {inst.capabilityKey}
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className={cn(
+                      "flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0",
+                      style.bg,
+                      style.text,
+                      style.border,
+                    )}
+                  >
+                    <Icon className="size-3" />
+                    {health}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-[10px]">
+                  <div className="text-center">
+                    <div className="text-muted-foreground mb-0.5">CPU</div>
+                    <div className={cn("font-mono font-bold", inst.cpuPct != null && inst.cpuPct > 80 ? "text-danger" : "text-foreground")}>
+                      {inst.cpuPct != null ? `${inst.cpuPct.toFixed(0)}%` : "—"}
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-muted-foreground mb-0.5">内存</div>
+                    <div className={cn("font-mono font-bold", inst.memoryMb != null && inst.memoryMb > 512 ? "text-warning" : "text-foreground")}>
+                      {inst.memoryMb != null ? `${inst.memoryMb.toFixed(0)} MB` : "—"}
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-muted-foreground mb-0.5">队列</div>
+                    <div className={cn("font-mono font-bold", inst.queueDepth != null && inst.queueDepth > 10 ? "text-warning" : "text-foreground")}>
+                      {inst.queueDepth ?? "—"}
+                    </div>
+                  </div>
+                </div>
+
+                {isAnomaly && inst.openIncidentCount != null && inst.openIncidentCount > 0 && (
+                  <div className="flex items-center gap-1.5 text-[10px] text-danger bg-danger/5 rounded-lg px-2 py-1.5 border border-danger/20">
+                    <AlertTriangleIcon className="size-3 shrink-0" />
+                    <span>
+                      {inst.openIncidentCount} 个未解决事件
+                    </span>
+                    <a
+                      href={`/settings/incidents?runtimeId=${inst.runtimeId}`}
+                      className="text-danger underline hover:opacity-80 ml-auto shrink-0"
+                    >
+                      查看详情
+                    </a>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[10px] text-muted-foreground border-t border-border/30 pt-2">
+                  <span>租约: {inst.leaseMode ?? "—"}</span>
+                  <span>
+                    心跳:{" "}
+                    {inst.lastHeartbeatAt
+                      ? new Date(inst.lastHeartbeatAt).toLocaleTimeString()
+                      : "—"}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
 }

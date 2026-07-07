@@ -28,9 +28,12 @@ import type {
   NodeExecutionResult,
 } from './dag-types'
 
-// @deprecated 此文件依赖旧 openclawClient — 规划迁移至 @hermesclaw/openclaw-adapter
-// 待迁移：将 openclawClient.executeTask(envelope) 替换为 createOpenClawAdapter(config).dispatch(envelope)
-// 当前旧适配器文件仍可用，但新功能应使用 @hermesclaw/openclaw-adapter
+// 子任务3 修复（2026-07-07）：取消误标记的 @deprecated 状态。
+// 经核实，本模块是 skill 节点 L3 唯一真实执行路径（AGENTS.md §4.5.1），
+// 承载 selectModel() 策略路由 + ctx.industryId 注入 + L3 HarnessProposal 门禁 + L4 禁止 +
+// ToolGrant 双签校验 + confidence 阈值校验等生产治理逻辑，从未真正被废弃。
+// 迁移至 @hermesclaw/openclaw-adapter 属于 P2+ 工作项，本次仅在注释中澄清现状，
+// 不变更 openclawClient 调用契约，避免引入无关风险。
 import { openclawClient } from '@/lib/server/adapters/openclaw/client'
 import type { TaskEnvelope } from '@hermesclaw/event-contracts'
 import type { ActionReceipt, LlmResponse } from '@hermesclaw/event-contracts'
@@ -393,6 +396,84 @@ export async function executeSkillNode(
   logger.info(
     `[skill-executor] 技能 ${skill.name} 执行完成（${duration}，结果状态：${receipt.outcome}，风险等级：${effectiveRiskLevel}）`,
   )
+
+  // ============================================================
+  // 子任务3 修复（v3.43.00-dev）：Skill 自学习触发点
+  // ============================================================
+  //
+  // 触发条件（满足任一即生成 LearnedSkillDraft）：
+  //   1. Feature flag SKILL_AUTOLEARN_ENABLED=true（默认 false，回滚路径）
+  //   2. 执行失败（receipt.outcome === 'failure'）
+  //   3. 置信度低于阈值（confidence < CONFIDENCE_THRESHOLD）
+  //
+  // 设计原则：
+  //   - 自学习触发是"附加行为"，绝不阻断主链路返回
+  //   - 失败时仅写 logger.warn，不抛错
+  //   - 写 LearnedSkillDraft 表 + 关联 ApprovalCheckpoint（acp- 前缀）
+  //   - 复用 MemoryService.recordSkillDraftTrigger 升级版
+  //
+  // 治理依据：
+  //   - AGENTS.md §4.2：SkillBinding 是可进化对象，但须经审批
+  //   - AGENTS.md §5.1：进化闭环 = 执行 → 反馈 → 评估 → 提案 → 审批
+  //   - AGENTS.md §6.5：审批检查点生命周期与 AuditLog 强关联
+  if (process.env.SKILL_AUTOLEARN_ENABLED === 'true') {
+    const shouldGenerateDraft =
+      receipt.outcome === 'failure' ||
+      (confidence !== undefined && confidence < CONFIDENCE_THRESHOLD)
+
+    if (shouldGenerateDraft) {
+      try {
+        const { MemoryService } = await import('@/lib/server/memory-service')
+        const triggerReason =
+          receipt.outcome === 'failure'
+            ? `技能执行失败：${receipt.errorCode || '未知错误'}`
+            : `置信度 ${(confidence! * 100).toFixed(0)}% 低于阈值 ${CONFIDENCE_THRESHOLD * 100}%`
+
+        const draftId = await MemoryService.recordSkillDraftTrigger({
+          workspaceId,
+          sourceSkillId: skillId,
+          trigger: triggerReason,
+          proposedContent: JSON.stringify({
+            skillName: skill.name,
+            skillVersion: skill.version,
+            failureContext: {
+              taskId: envelope.taskId,
+              runId: ctx.runId,
+              duration,
+              confidence,
+              warnings,
+              errorCode: receipt.errorCode,
+            },
+            suggestion: '基于执行反馈优化 SKILL.md 提示词或参数配置',
+          }, null, 2),
+          rationale: `技能「${skill.name}」在 workflow ${ctx.workflowId} 执行中触发自学习条件，需人工审批后升级`,
+          proposedBy: 'agent',
+          actor: currentAgentId,
+          sourceWorkflowRunId: ctx.runId,
+        })
+
+        // 将 draftId 附带到 _meta，便于上游追溯
+        if (output._meta) {
+          (output._meta as Record<string, unknown>).learnedSkillDraftId = draftId
+        }
+
+        logger.info(
+          `[skill-executor] 自学习触发成功：生成 LearnedSkillDraft ${draftId}（trigger: ${triggerReason}）`,
+          { skillId, workflowRunId: ctx.runId },
+        )
+      } catch (err) {
+        // 自学习失败不阻断主链路，仅记录 warning
+        logger.warn(
+          `[skill-executor] 自学习触发失败，不阻断主链路返回`,
+          {
+            skillId,
+            workflowRunId: ctx.runId,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        )
+      }
+    }
+  }
 
   return {
     status: receipt.outcome === 'success' ? 'completed' : 'failed',

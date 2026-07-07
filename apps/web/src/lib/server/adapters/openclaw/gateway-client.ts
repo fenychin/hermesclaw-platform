@@ -69,7 +69,11 @@ export class GatewayCommandError extends Error {
 export interface GatewayClientConfig {
   /** openclaw CLI 可执行文件路径（默认 "openclaw"，从 PATH 查找） */
   cliPath?: string
-  /** 命令超时（毫秒），默认 15000 */
+  /** node 可执行文件路径（绕过 .cmd，直接调用 node.exe） */
+  cliNode?: string
+  /** openclaw JS 入口模块路径（与 cliNode 配合使用） */
+  cliModule?: string
+  /** 命令超时（毫秒），默认 30000 */
   timeoutMs?: number
 }
 
@@ -119,13 +123,23 @@ export type GatewayClientState = "disconnected" | "connected" | "degraded" | "er
 
 export class GatewayClient {
   private readonly cliPath: string
+  private readonly cliNode: string | null
+  private readonly cliModule: string | null
   private readonly timeoutMs: number
   private state: GatewayClientState = "disconnected"
   private lastError: string | null = null
 
   constructor(config: GatewayClientConfig = {}) {
-    this.cliPath = config.cliPath ?? "openclaw"
-    this.timeoutMs = config.timeoutMs ?? 15000
+    // 优先级：显式配置 > 环境变量 OPENCLAW_CLI_PATH > 默认 "openclaw"
+    // Windows 上 Node.js spawnSync 不带 shell:true 时不会自动查找 .cmd 文件，
+    // 需通过环境变量指定完整路径（如 C:\nvm4w\nodejs\openclaw.cmd）
+    this.cliPath = config.cliPath ?? process.env.OPENCLAW_CLI_PATH ?? "openclaw"
+    // 可选：指定 node 可执行文件路径 + JS 入口模块路径，绕过 .cmd 文件
+    // 当 OPENCLAW_CLI_NODE 设置时，spawn(node.exe, [module, ...args]) 调用
+    this.cliNode = config.cliNode ?? process.env.OPENCLAW_CLI_NODE ?? null
+    this.cliModule = config.cliModule ?? process.env.OPENCLAW_CLI_MODULE ?? null
+    // CLI 首次启动需初始化 SQLite 状态库（约 8-10s），默认 30s 容错
+    this.timeoutMs = config.timeoutMs ?? 30000
   }
 
   // ============================================================
@@ -240,12 +254,13 @@ export class GatewayClient {
   // ============================================================
 
   /**
-   * 列出已配置的 Channel。
+   * 列出已配置的 Channel（JSON 格式）。
    *
-   * 对应命令: openclaw channels list
+   * 对应命令: openclaw channels list --json
+   * 注意：冷启动时 CLI 初始化 SQLite 状态库约需 30-40s，超时设为 60s
    */
   async listChannels(): Promise<string> {
-    return this.execOpenClaw(["channels", "list"], { ignoreError: true })
+    return this.execOpenClaw(["channels", "list", "--json"], { ignoreError: true, timeoutMs: 60000 })
   }
 
   /**
@@ -616,20 +631,30 @@ export class GatewayClient {
       }
     }
 
+    // 始终显式传递 env：继承父进程环境变量 + 调用方额外注入
+    // 这确保 OPENCLAW_STATE_DIR / OPENCLAW_CLI_NODE 等配置被子进程继承
     const spawnOptions: SpawnSyncOptions = {
       encoding: "utf-8",
       timeout: options.timeoutMs ?? this.timeoutMs,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
-      // shell: false（默认）— 不经过 shell，防止参数注入
+      env: { ...process.env, ...options.env },
+      // 当 cliNode + cliModule 存在时，直接调用 node.exe，不需要 shell
+      // 否则 Windows 上 .cmd/.bat 文件需通过 shell 调用（Node.js 官方要求）
+      ...(this.cliNode && this.cliModule
+        ? {}
+        : process.platform === "win32" && /\.(cmd|bat)$/i.test(this.cliPath)
+          ? { shell: true }
+          : {}),
     }
 
-    if (options.env) {
-      spawnOptions.env = { ...process.env, ...options.env }
-    }
+    // 当 cliNode + cliModule 存在时，spawn(node.exe, [module, ...args])
+    // 绕过 .cmd 文件，直接调用 Node.js 运行 JS 入口模块
+    const finalCliPath = (this.cliNode && this.cliModule) ? this.cliNode : this.cliPath
+    const finalArgs = (this.cliNode && this.cliModule) ? [this.cliModule, ...args] : args
 
     try {
-      const result = spawnSync(this.cliPath, args, spawnOptions)
+      const result = spawnSync(finalCliPath, finalArgs, spawnOptions)
 
       if (result.error) {
         const msg = result.error.message

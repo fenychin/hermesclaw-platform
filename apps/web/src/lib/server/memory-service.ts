@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "./audit"
 import { withTraceStep } from "./reasoning-trace"
+import { logger } from "@/lib/logger"
 import type { ReasoningTrace } from "@hermesclaw/event-contracts"
 import { SKILL_DRAFT_VERSION } from "@hermesclaw/event-contracts"
 
@@ -243,7 +244,7 @@ export class MemoryService {
   static async searchMemory(
     workspaceId: string,
     query: string,
-    opts?: { topK?: number; trace?: ReasoningTrace },
+    opts?: { topK?: number; trace?: ReasoningTrace; sourceTaskId?: string; sourceStep?: string },
   ) {
     const trace = opts?.trace
     const rawTopK = opts?.topK ?? 20
@@ -258,7 +259,12 @@ export class MemoryService {
         inputs: { query, topK },
       },
       async (step) => {
-        // 简单实现基于内容的搜索
+        // 子任务2 修复:contains 匹配 → 字段权重评分 → 时效衰减 → take(topK)
+        // Feature flag MEMORY_USE_RELEVANCE_RANK(默认 false)控制是否启用权重排序
+        const useRelevanceRank = process.env.MEMORY_USE_RELEVANCE_RANK === 'true'
+
+        // 阶段1:contains 匹配(放宽 take 上限,留给排序阶段裁剪)
+        const candidateTake = useRelevanceRank ? Math.min(topK * 5, 100) : topK
         const memories = await prisma.memory.findMany({
           where: {
             workspaceId,
@@ -268,12 +274,53 @@ export class MemoryService {
               { summary: { contains: query } },
             ],
           },
-          take: topK,
+          take: candidateTake,
         })
 
+        // 阶段2:权重评分排序(仅当 Feature flag 开启时)
+        let rankedMemories = memories
+        if (useRelevanceRank && memories.length > 1) {
+          rankedMemories = memories
+            .map(m => {
+              let score = 0
+              // 字段权重:content 2x / summary 1x
+              if (m.content?.includes(query)) score += 2
+              if (m.summary?.includes(query)) score += 1
+              // 时效衰减:30 天内加分,超过 90 天减分
+              const ageDays = m.createdAt
+                ? (Date.now() - new Date(m.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+                : 999
+              if (ageDays < 30) score += 0.5
+              else if (ageDays > 90) score -= 0.3
+              return { memory: m, score }
+            })
+            .sort((a, b) => b.score - a.score)
+            .slice(0, topK)
+            .map(item => item.memory)
+        }
+
+        // 阶段3:记录 MemoryAccessLog(子任务2 修复:recordAccess callsite 从 0 → 1)
+        // 静默但记录:失败不阻断主链路,但写 logger.warn 带 workspaceId 和 query 摘要
+        try {
+          await MemoryService.recordAccess(workspaceId, {
+            query,
+            hit: rankedMemories.length > 0,
+            recalledCount: rankedMemories.length,
+            sourceTaskId: opts?.sourceTaskId,
+            sourceStep: opts?.sourceStep,
+          })
+        } catch (err) {
+          logger.warn('[MemoryService] recordAccess 失败,不阻断检索主链路', {
+            service: 'memory-service',
+            workspaceId,
+            queryExcerpt: query.slice(0, 50),
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+
         step._pendingUpdate = {
-          outputs: { recalledCount: memories.length, appliedTopK: topK },
-          dataSources: memories.slice(0, 5).map(m => ({
+          outputs: { recalledCount: rankedMemories.length, appliedTopK: topK, useRelevanceRank },
+          dataSources: rankedMemories.slice(0, 5).map(m => ({
             type: 'memory' as const,
             id: m.id,
             label: m.summary ?? m.type,
@@ -281,7 +328,7 @@ export class MemoryService {
           })),
         }
 
-        return memories
+        return rankedMemories
       }
     )
   }
@@ -820,22 +867,32 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
   }
 
   // ============================================================
-  // M11.2 #10：Skill 自学习触发点
+  // 子任务3 修复（v3.43.00-dev）：Skill 自学习触发点升级为 LearnedSkillDraft 表
   // ============================================================
 
   /**
-   * 记录一次 Skill 自学习触发（M11.2 #10 最小实现）。
+   * 记录一次 Skill 自学习触发（子任务3 升级版）。
    *
-   * 用途：当 Agent 基于记忆召回发现某 Skill 反复失败 / 用户多次拒绝 / 评估报告
-   *       标记不足时，调用此方法生成一份 SkillDraft 等待用户审批。
+   * 用途：当 skill-executor.ts 检测到置信度不足 / 失败信号 / 高频触发时，
+   *       调用此方法生成一份 LearnedSkillDraft 等待用户审批。
    *
-   * 实现策略：
-   * - 当前阶段：仅写一条 type="skill_draft" 的 Memory 记录（带版本化字段）+ 审计日志。
-   *   不直接创建 SkillDraft 实体（Prisma 无对应 model），下游消费者可读取该 Memory
-   *   并按 SKILL_DRAFT_VERSION 契约反序列化。
-   * - M12 阶段：新增 SkillDraft 模型与升级工作流。
+   * 实现策略（升级后）：
+   * - 写入 LearnedSkillDraft 表（Prisma 模型已就绪），status='pending_review'
+   * - 同时创建关联的 ApprovalCheckpoint（acp- 前缀），复用现有审批体系
+   * - 写审计日志 skill.draft.trigger + approval.requested
+   * - 返回 skillDraftId（前缀 sld-）
    *
-   * @returns 生成后的 Memory ID（同时是 draftId 候选）
+   * 与 SkillDraft 契约对齐（packages/event-contracts/src/skill-draft.ts v0.1.0）：
+   *   - skillDraftId ↔ SkillDraft.draftId
+   *   - draftContent ↔ SkillDraft.proposedContent
+   *   - status: pending_review ↔ SkillDraft.status: draft
+   *
+   * 治理依据：
+   *   - AGENTS.md §3.1.1：能力注册必须可装载、可停用、可升级、可回滚
+   *   - AGENTS.md §4.2：SkillBinding 是可进化对象，但须经审批
+   *   - AGENTS.md §6.5：审批检查点生命周期与 AuditLog 强关联
+   *
+   * @returns 生成后的 skillDraftId（前缀 sld-）
    */
   static async recordSkillDraftTrigger(input: {
     workspaceId: string
@@ -845,6 +902,10 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
     rationale: string
     proposedBy?: "user" | "agent" | "system"
     actor?: string
+    /** 触发此 draft 的工作流运行 ID（用于追溯调用链） */
+    sourceWorkflowRunId?: string
+    /** 可选：自定义 approvalCheckpointId（默认自动生成 acp- 前缀） */
+    approvalCheckpointId?: string
   }): Promise<string> {
     const {
       workspaceId,
@@ -854,47 +915,91 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
       rationale,
       proposedBy = "agent",
       actor = "system",
+      sourceWorkflowRunId,
+      approvalCheckpointId,
     } = input
 
-    const summary = `SkillDraft[${sourceSkillId}] ${trigger.slice(0, 80)}`
+    // 子任务3 修复：写 LearnedSkillDraft 表（不再写 Memory 表）
+    const skillDraftId = `sld-${crypto.randomUUID()}`
+    const resolvedAcpId = approvalCheckpointId ?? `acp-${crypto.randomUUID()}`
 
-    const memory = await prisma.memory.create({
-      data: {
-        id: crypto.randomUUID(),
+    // 1. 创建关联的 ApprovalCheckpoint（复用现有审批体系，§6.5）
+    //    此处仅创建 checkpoint 记录，approve/reject 由独立 API 处理
+    //    使用 resolvedAcpId 作为 checkpointId，确保 LearnedSkillDraft.approvalCheckpointId
+    //    与 ApprovalCheckpoint.checkpointId 一致（避免两表 ID 不匹配）
+    try {
+      const { createApprovalCheckpoint } = await import("@/lib/server/approval")
+      await createApprovalCheckpoint({
+        checkpointId: resolvedAcpId, // 传入自定义 ID，确保两表一致
         workspaceId,
-        type: "skill_draft",
-        content: proposedContent,
-        summary,
-        source: `skill-draft:${sourceSkillId}`,
-        relatedProject: null,
-        relatedAgent: null,
-        confidence: 0.6,
-        frozen: false,
-        tags: JSON.stringify([
-          "skill_draft",
-          `source:${sourceSkillId}`,
-          `proposedBy:${proposedBy}`,
-          `version:${SKILL_DRAFT_VERSION}`,
-        ]),
-        projectId: null,
-        version: 1,
-        status: "active",
+        taskId: null,
+        workflowRunId: sourceWorkflowRunId ?? null,
+        proposalId: null,
+        triggerReason: "skill_draft_review",
+        riskLevel: "medium",
+        automationLevel: "L2", // 自学习产物默认 L2，需人工审批
+        actionSummary: `Skill 自学习草稿审批：${trigger.slice(0, 60)}`,
+        inputSnapshot: {
+          skillDraftId,
+          sourceSkillId,
+          trigger,
+          rationale,
+          proposedBy,
+        },
+        policySnapshotVersion: SKILL_DRAFT_VERSION,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 天有效期
+        creator: actor,
+      } as any, {
+        writeAuditLog: async (auditInput) => {
+          await writeAuditLog(auditInput)
+        },
+      })
+    } catch (err) {
+      // ApprovalCheckpoint 创建失败不阻断 draft 生成，但记录 warning
+      logger.warn("[MemoryService] LearnedSkillDraft 关联 ApprovalCheckpoint 创建失败，draft 将以无审批点状态创建", {
+        service: 'memory-service',
+        workspaceId,
+        skillDraftId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+
+    // 2. 写 LearnedSkillDraft 表
+    const draft = await prisma.learnedSkillDraft.create({
+      data: {
+        skillDraftId,
+        workspaceId,
+        sourceWorkflowRunId: sourceWorkflowRunId ?? null,
+        sourceSkillId,
+        proposedBy: proposedBy as "user" | "agent" | "system",
+        trigger,
+        draftContent: proposedContent,
+        rationale,
+        status: "pending_review",
+        approvalCheckpointId: resolvedAcpId,
       },
-      select: { id: true },
+      select: { skillDraftId: true, id: true },
     })
 
+    // 3. 写审计日志（skill.draft.trigger）
     await writeAuditLog({
       actor,
       action: "skill.draft.trigger",
-      targetType: "memory",
-      targetId: memory.id,
-      detail: rationale,
+      targetType: "learned_skill_draft",
+      targetId: draft.skillDraftId,
+      detail: `${trigger} | ${rationale.slice(0, 80)}`,
       riskLevel: "medium",
       workspaceId,
+      workflowRunId: sourceWorkflowRunId,
     }).catch((err: unknown) => {
-      console.error("[MemoryService] Failed to write audit log for skill draft:", err)
+      logger.warn("[MemoryService] Failed to write audit log for LearnedSkillDraft", {
+        service: 'memory-service',
+        workspaceId,
+        skillDraftId: draft.skillDraftId,
+        error: err instanceof Error ? err.message : String(err),
+      })
     })
 
-    return memory.id
+    return draft.skillDraftId
   }
 }

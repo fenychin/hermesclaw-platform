@@ -195,43 +195,108 @@ export async function createOrchestrationSession(
     throw new Error('Orchestrator agent must be L3+ automation level')
   }
 
-  // 4. 创建 OrchestrationSession 记录
+  // 4. 创建 Session 记录（新表优先 → 旧表旁路）
+  //
+  // 修复说明（子任务1）：原实现先直接 prisma.orchestrationSession.create（旧表优先），
+  // 再调用 writeCognitiveSessionDual（双写），导致旧表被写入两次且顺序违反契约。
+  // 现统一为：通过 writeCognitiveSessionDual 作为唯一写入路径，新表 HermesCognitiveSession
+  // 为真相源，旧表 OrchestrationSession 由双写适配器内部旁路处理。
+  //
+  // Feature flag SESSION_ADAPTER_USE_RUNTIME_POOL（默认 false）：
+  // - false：走 writeCognitiveSessionDual（双写模式，新表优先，旧表旁路）
+  // - true：走 openHermesSession（Runtime Pool + MCP stdio，符合 §3.6 完整契约）
+  //   观察期 7 天后根据双写失败计数器决定是否切换为 true。
   const sessionId = input.sessionId || `sess_${cuid()}`
-  const session = await prisma.orchestrationSession.create({
-    data: {
-      sessionId,
-      workspaceId: input.workspaceId,
-      workflowRunId: input.workflowRunId,
-      orchestratorAgentId: input.orchestratorAgentId,
-      subAgentIds: JSON.stringify(input.subAgentIds),
-      mode: input.mode,
-      status: 'initializing',
-      goal: input.goal,
-      inputContext: (input.inputContext || {}) as any,
-      createdBy: input.createdBy || 'system'
-    }
-  })
+  const useRuntimePool = process.env.SESSION_ADAPTER_USE_RUNTIME_POOL === 'true'
+  let session: { sessionId: string; workspaceId: string; status: string; [k: string]: unknown }
 
-  // 4a. [M4 双写] 同步写入 HermesCognitiveSession（新表优先，失败抛错；旧表旁路）
-  try {
-    const { writeCognitiveSessionDual } = await import("@/lib/server/session-migration-adapter")
-    await writeCognitiveSessionDual({
-      cognitiveSessionId: sessionId,
-      workspaceId: input.workspaceId,
-      orchestratorAgentId: input.orchestratorAgentId,
-      subAgentIds: input.subAgentIds,
-      mode: input.mode,
-      goal: input.goal,
-      inputContext: input.inputContext,
-      status: 'initializing',
-      createdBy: input.createdBy,
-    })
-  } catch (err) {
-    logger.error("[M4] HermesCognitiveSession 双写失败，新表优先已抛异常阻塞", {
-      sessionId,
-      error: err instanceof Error ? err.message : String(err),
-    })
-    throw err // 新表是真相源，写入失败必须阻塞
+  if (useRuntimePool) {
+    // 路径B：走 Runtime Pool + MCP stdio（符合 §3.6 完整契约）
+    // 注意：openHermesSession 内部会调用 writeCognitiveSessionDual 完成双写
+    try {
+      const { openHermesSession } = await import("@/lib/server/adapters/hermes/session-adapter")
+      const { createRuntimePoolManager } = await import("@/lib/server/runtime-pool/factory")
+      const { ProcessProvisioner } = await import("@hermesclaw/hermes-runtime-pool")
+
+      const pool = createRuntimePoolManager()
+      const provisioner = new ProcessProvisioner()
+      const handle = await openHermesSession(
+        {
+          taskId: `task-${randomUUID()}`,
+          workflowRunId: input.workflowRunId,
+          workspaceId: input.workspaceId,
+          industryId: '', // orchestrator 层暂无 industryId，由下游 skill-executor 注入
+          agentId: input.orchestratorAgentId,
+          actionType: 'orchestration.session.create',
+          input: input.inputContext ?? {},
+          automationLevel: 'L3',
+          riskLevel: 'low',
+          idempotencyKey: `idem-${randomUUID()}`,
+          callbackTarget: 'local-orchestrator',
+          policySnapshotVersion: '1.0',
+          version: '1.0.0',
+        } as any,
+        {
+          createLease: (req: any) => pool.createLease(req),
+          reclaimLease: (leaseId: string) => pool.reclaimLease(leaseId),
+          getChildProcess: (runtimeId: string) => provisioner.getChildProcess(runtimeId),
+        }
+      )
+      session = {
+        sessionId: handle.sessionId,
+        workspaceId: handle.workspaceId,
+        status: 'initializing',
+        leaseId: handle.lease.leaseId,
+      }
+    } catch (err) {
+      logger.error("[orchestrator] openHermesSession 失败，回退到双写模式", {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      // 回退到双写模式（Feature flag 观察期内的容错策略）
+      const { writeCognitiveSessionDual } = await import("@/lib/server/session-migration-adapter")
+      const result = await writeCognitiveSessionDual({
+        cognitiveSessionId: sessionId,
+        workspaceId: input.workspaceId,
+        orchestratorAgentId: input.orchestratorAgentId,
+        subAgentIds: input.subAgentIds,
+        mode: input.mode,
+        goal: input.goal,
+        inputContext: input.inputContext,
+        status: 'initializing',
+        createdBy: input.createdBy,
+      })
+      session = result.cognitiveSession as any
+    }
+  } else {
+    // 路径A：双写模式（新表优先 → 旧表旁路，过渡期默认路径）
+    try {
+      const { writeCognitiveSessionDual } = await import("@/lib/server/session-migration-adapter")
+      const result = await writeCognitiveSessionDual({
+        cognitiveSessionId: sessionId,
+        workspaceId: input.workspaceId,
+        orchestratorAgentId: input.orchestratorAgentId,
+        subAgentIds: input.subAgentIds,
+        mode: input.mode,
+        goal: input.goal,
+        inputContext: input.inputContext,
+        status: 'initializing',
+        createdBy: input.createdBy,
+      })
+      // 字段映射：HermesCognitiveSession.cognitiveSessionId → 返回值的 sessionId
+      // 保持与旧 OrchestrationSession 返回结构兼容，避免下游消费者断裂
+      const cognitive = result.cognitiveSession as any
+      session = {
+        ...cognitive,
+        sessionId: cognitive.cognitiveSessionId ?? sessionId,
+      }
+    } catch (err) {
+      logger.error("[orchestrator] writeCognitiveSessionDual 失败，新表优先已抛异常阻塞", {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      throw err // 新表是真相源，写入失败必须阻塞
+    }
   }
 
   // 4b. [M4 双写] 同步写入 WorkflowSession（新表优先）

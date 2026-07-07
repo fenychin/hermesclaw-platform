@@ -104,6 +104,66 @@ const OLD_STORE_WRITE_FAILURE_NON_BLOCKING = true
 const MAX_NEW_TABLE_RETRIES = 2
 
 // ============================================================
+// 双写失败计数器（子任务1 补充要求1）
+//
+// 观察期内每日检查此计数器是否为 0，而不是等 7 天后一次性做一致性校验。
+// 计数器为内存计数（进程级），配合每日 cron /api/cron/session-dualwrite-check
+// 轮询 getDualWriteFailureStats() 并写入 AuditLog。
+// ============================================================
+
+interface DualWriteFailureEntry {
+  workspaceId: string
+  targetType: 'orchestration_session' | 'live_browser_session' | 'workflow_run'
+  targetId: string
+  error: string
+  occurredAt: Date
+}
+
+const dualWriteFailures: DualWriteFailureEntry[] = []
+
+/**
+ * 记录一次双写失败（仅内存，不持久化；持久化由 logInconsistency 的 AuditLog 负责）。
+ */
+function recordDualWriteFailure(entry: Omit<DualWriteFailureEntry, 'occurredAt'>) {
+  dualWriteFailures.push({ ...entry, occurredAt: new Date() })
+  // 补充要求1：额外触发 logger.warn，避免静默丢失
+  logger.warn(
+    `[SessionMigration][DUAL_WRITE_FAILURE] ${entry.targetType} 旧表写入失败`,
+    {
+      service: 'session-migration-adapter',
+      workspaceId: entry.workspaceId,
+      targetType: entry.targetType,
+      targetId: entry.targetId,
+      error: entry.error,
+    }
+  )
+}
+
+/**
+ * 获取双写失败统计（供每日 cron 检查）。
+ *
+ * @param since 仅统计此时间之后的失败（默认最近 24h）
+ * @returns 按 workspaceId 分组的失败计数
+ */
+export function getDualWriteFailureStats(since?: Date): Record<string, number> {
+  const threshold = since ?? new Date(Date.now() - 24 * 60 * 60 * 1000)
+  const stats: Record<string, number> = {}
+  for (const entry of dualWriteFailures) {
+    if (entry.occurredAt >= threshold) {
+      stats[entry.workspaceId] = (stats[entry.workspaceId] ?? 0) + 1
+    }
+  }
+  return stats
+}
+
+/**
+ * 清空双写失败记录（每日 cron 检查后调用，防止内存无限增长）。
+ */
+export function clearDualWriteFailures() {
+  dualWriteFailures.length = 0
+}
+
+// ============================================================
 // 辅助：不一致日志记录
 // ============================================================
 
@@ -389,6 +449,13 @@ export async function writeCognitiveSessionDual(
         workspaceId: input.workspaceId,
         riskLevel: "high",
       })
+      // 补充要求1：记录到双写失败计数器 + logger.warn
+      recordDualWriteFailure({
+        workspaceId: input.workspaceId,
+        targetType: "orchestration_session",
+        targetId: input.cognitiveSessionId,
+        error: errMsg,
+      })
     }
   }
 
@@ -525,6 +592,13 @@ export async function writeDeliverySessionDual(
         workspaceId: input.workspaceId,
         riskLevel: "high",
       })
+      // 补充要求1：记录到双写失败计数器 + logger.warn
+      recordDualWriteFailure({
+        workspaceId: input.workspaceId,
+        targetType: "live_browser_session",
+        targetId: input.deliverySessionId,
+        error: errMsg,
+      })
     }
   }
 
@@ -614,6 +688,13 @@ export async function writeWorkflowSessionDual(
         detail: `新表 WorkflowSession 写入成功，但旧 WorkflowRun.sessionId 更新失败: ${errMsg}`,
         workspaceId: input.workspaceId,
         riskLevel: "high",
+      })
+      // 补充要求1：记录到双写失败计数器 + logger.warn
+      recordDualWriteFailure({
+        workspaceId: input.workspaceId,
+        targetType: "workflow_run",
+        targetId: input.workflowRunId,
+        error: errMsg,
       })
     }
   }

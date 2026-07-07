@@ -58,6 +58,25 @@ vi.mock('@/lib/prisma', () => {
         return updated
       }),
     },
+    // 子任务1 回归:补齐 HermesCognitiveSession 新表 mock,
+    // writeCognitiveSessionDual 内部会调用 upsert(新表优先)
+    hermesCognitiveSession: {
+      upsert: vi.fn(async ({ where, create }: any) => {
+        const id = where.cognitiveSessionId
+        const row = { ...create, cognitiveSessionId: id }
+        sessionStore.set(`cognitive:${id}`, row)
+        return row
+      }),
+      findFirst: vi.fn(async () => null),
+    },
+    workflowSession: {
+      upsert: vi.fn(async ({ where, create }: any) => {
+        const id = where?.workflowSessionId
+        const row = { ...create, workflowSessionId: id }
+        sessionStore.set(`workflow:${id}`, row)
+        return row
+      }),
+    },
     subAgentTask: {
       create: vi.fn(async ({ data }) => {
         taskStore.set(data.taskId, { ...data })
@@ -167,7 +186,12 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
   })
 
   // 1. createOrchestrationSession 成功
+  // 子任务1 修复后:不再直接调用 orchestrationSession.create,
+  // 而是通过 writeCognitiveSessionDual 走新表优先路径
   it('createOrchestrationSession 成功：所有 Sub-Agent 存在且 active', async () => {
+    // 清除 beforeEach 中初始化 sess-123 的 create 调用记录
+    vi.mocked(prisma.orchestrationSession.create).mockClear()
+
     const session = await createOrchestrationSession({
       workflowRunId,
       workspaceId,
@@ -178,7 +202,10 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       sessionId: 'sess-123'
     })
 
-    expect(prisma.orchestrationSession.create).toHaveBeenCalled()
+    // 修复后:createOrchestrationSession 内部不再直接调用旧表 create
+    expect(prisma.orchestrationSession.create).not.toHaveBeenCalled()
+    // 新表 upsert 应被调用(writeCognitiveSessionDual 内部)
+    expect(prisma.hermesCognitiveSession.upsert).toHaveBeenCalled()
     expect(session.sessionId).toBe('sess-123')
   })
 
@@ -334,7 +361,8 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       orchestratorAgentId,
       subAgentIds,
       mode: 'sequential',
-      goal: 'pipelined task'
+      goal: 'pipelined task',
+      sessionId: 'sess-seq'
     }, {
       writeAuditLog: vi.fn(),
       callSubAgent: mockCallSubAgent
@@ -385,7 +413,8 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       orchestratorAgentId,
       subAgentIds,
       mode: 'parallel',
-      goal: 'parallel tasks'
+      goal: 'parallel tasks',
+      sessionId: 'sess-par'
     }, {
       writeAuditLog: vi.fn(),
       callSubAgent: mockCallSubAgent
@@ -438,7 +467,8 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       subAgentIds: subIds,
       mode: 'parallel',
       goal: 'testing majority merge',
-      inputContext: { mergeStrategy: 'majority' }
+      inputContext: { mergeStrategy: 'majority' },
+      sessionId: 'sess-merge-majority'
     }, {
       writeAuditLog: vi.fn(),
       callSubAgent: mockCallMajority
@@ -482,7 +512,8 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       subAgentIds: subIds,
       mode: 'parallel',
       goal: 'testing append merge',
-      inputContext: { mergeStrategy: 'append' }
+      inputContext: { mergeStrategy: 'append' },
+      sessionId: 'sess-merge-append'
     }, {
       writeAuditLog: vi.fn(),
       callSubAgent: mockCallAppend
@@ -530,7 +561,8 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       subAgentIds: subIds,
       mode: 'parallel',
       goal: 'testing first-wins merge',
-      inputContext: { mergeStrategy: 'first-wins' }
+      inputContext: { mergeStrategy: 'first-wins' },
+      sessionId: 'sess-merge-first-wins'
     }, {
       writeAuditLog: vi.fn(),
       callSubAgent: mockCallFirstWins
@@ -538,7 +570,7 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
 
     expect(prisma.orchestrationSession.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { sessionId: 'sess-merge-fw' },
+        where: { sessionId: 'sess-merge-first-wins' },
         data: expect.objectContaining({
           mergedOutput: expect.objectContaining({ winner: 'yes' })
         })
@@ -572,7 +604,8 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       orchestratorAgentId,
       subAgentIds,
       mode: 'human-in-loop',
-      goal: 'test hil'
+      goal: 'test hil',
+      sessionId: 'sess-hil'
     }, {
       writeAuditLog: vi.fn(),
       callSubAgent: mockCallSubAgent
@@ -699,6 +732,7 @@ describe('Multi-Agent Orchestrator 单元测试', () => {
       subAgentIds,
       mode: 'sequential',
       goal: 'timeout task',
+      sessionId: 'sess-timeout',
       sessionTimeoutMs: 1000
     }, {
       writeAuditLog: vi.fn(),

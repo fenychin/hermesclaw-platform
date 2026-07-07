@@ -41,6 +41,8 @@ const DEV_BYPASS_ROUTES = [
   "/api/tasks/dispatch",
   // ActionReceipt 持久化验证：允许开发环境免认证调用 connector execute 流程
   "/api/connectors",
+  // OpenClaw 渠道管理：允许开发环境免认证测试（生产环境由 Gateway token 保护）
+  "/api/openclaw",
 ];
 
 function isDevAuthBypassEnabled(): boolean {
