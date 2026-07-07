@@ -8,6 +8,7 @@ import crypto from "crypto"
 import { writeAuditLog } from "./audit"
 import { withTraceStep } from "./reasoning-trace"
 import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import { SKILL_DRAFT_VERSION } from "@hermesclaw/event-contracts"
 
 export interface CreateMemoryInput {
   type: string
@@ -233,18 +234,28 @@ export class MemoryService {
 
   /**
    * 搜索记忆
+   *
+   * @param workspaceId 当前 workspace
+   * @param query 关键词
+   * @param opts.topK 返回上限，默认 20，合法范围 1-100。
+   *                   topK=0 视为非法，回退到 20。
    */
   static async searchMemory(
     workspaceId: string,
     query: string,
-    trace?: ReasoningTrace
+    opts?: { topK?: number; trace?: ReasoningTrace },
   ) {
+    const trace = opts?.trace
+    const rawTopK = opts?.topK ?? 20
+    const topK = Number.isFinite(rawTopK) && rawTopK >= 1 && rawTopK <= 100
+      ? Math.floor(rawTopK)
+      : 20
     return withTraceStep(
       trace,
       {
         type: 'memory.recall',
         label: '调取相关记忆',
-        inputs: { query },
+        inputs: { query, topK },
       },
       async (step) => {
         // 简单实现基于内容的搜索
@@ -257,11 +268,11 @@ export class MemoryService {
               { summary: { contains: query } },
             ],
           },
-          take: 20,
+          take: topK,
         })
 
         step._pendingUpdate = {
-          outputs: { recalledCount: memories.length },
+          outputs: { recalledCount: memories.length, appliedTopK: topK },
           dataSources: memories.slice(0, 5).map(m => ({
             type: 'memory' as const,
             id: m.id,
@@ -806,5 +817,84 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
     if (memory.workspaceId !== workspaceId) throw new Error("Unauthorized workspace access")
 
     return memory
+  }
+
+  // ============================================================
+  // M11.2 #10：Skill 自学习触发点
+  // ============================================================
+
+  /**
+   * 记录一次 Skill 自学习触发（M11.2 #10 最小实现）。
+   *
+   * 用途：当 Agent 基于记忆召回发现某 Skill 反复失败 / 用户多次拒绝 / 评估报告
+   *       标记不足时，调用此方法生成一份 SkillDraft 等待用户审批。
+   *
+   * 实现策略：
+   * - 当前阶段：仅写一条 type="skill_draft" 的 Memory 记录（带版本化字段）+ 审计日志。
+   *   不直接创建 SkillDraft 实体（Prisma 无对应 model），下游消费者可读取该 Memory
+   *   并按 SKILL_DRAFT_VERSION 契约反序列化。
+   * - M12 阶段：新增 SkillDraft 模型与升级工作流。
+   *
+   * @returns 生成后的 Memory ID（同时是 draftId 候选）
+   */
+  static async recordSkillDraftTrigger(input: {
+    workspaceId: string
+    sourceSkillId: string
+    trigger: string
+    proposedContent: string
+    rationale: string
+    proposedBy?: "user" | "agent" | "system"
+    actor?: string
+  }): Promise<string> {
+    const {
+      workspaceId,
+      sourceSkillId,
+      trigger,
+      proposedContent,
+      rationale,
+      proposedBy = "agent",
+      actor = "system",
+    } = input
+
+    const summary = `SkillDraft[${sourceSkillId}] ${trigger.slice(0, 80)}`
+
+    const memory = await prisma.memory.create({
+      data: {
+        id: crypto.randomUUID(),
+        workspaceId,
+        type: "skill_draft",
+        content: proposedContent,
+        summary,
+        source: `skill-draft:${sourceSkillId}`,
+        relatedProject: null,
+        relatedAgent: null,
+        confidence: 0.6,
+        frozen: false,
+        tags: JSON.stringify([
+          "skill_draft",
+          `source:${sourceSkillId}`,
+          `proposedBy:${proposedBy}`,
+          `version:${SKILL_DRAFT_VERSION}`,
+        ]),
+        projectId: null,
+        version: 1,
+        status: "active",
+      },
+      select: { id: true },
+    })
+
+    await writeAuditLog({
+      actor,
+      action: "skill.draft.trigger",
+      targetType: "memory",
+      targetId: memory.id,
+      detail: rationale,
+      riskLevel: "medium",
+      workspaceId,
+    }).catch((err: unknown) => {
+      console.error("[MemoryService] Failed to write audit log for skill draft:", err)
+    })
+
+    return memory.id
   }
 }

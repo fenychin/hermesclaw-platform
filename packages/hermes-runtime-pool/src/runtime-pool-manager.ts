@@ -15,7 +15,14 @@
  * - **sticky**：若 workspace 已有同 capability 的 sticky 租约且未过期，直接复用
  *   并延长 expiresAt，不重复 provision。这减少了频繁创建/销毁实例的开销。
  *
- * - **ephemeral**：MVP 阶段不支持，返回 status: "rejected" 并说明原因。
+ * - **ephemeral**：MVP 阶段不支持。
+ *   - 当前实现：`createLease` 中显式返回 `status: "rejected"`，
+ *     leaseId 形如 `lease-ephemeral-rejected-${timestamp}`,
+ *     reason: `"ephemeral 模式暂未在 MVP 阶段支持，请使用 exclusive 或 sticky 模式"`。
+ *     该 rejected 路径会写入 auditLog（保留治理留痕）。
+ *   - M12 待办：spawn 一次性 Hermes Agent（短生命周期）+ 5min TTL + auto-reclaim，
+ *     接入 RuntimeApprovalPort（高风险审批前置于 CapabilityBinding 阶段）。
+ *     现已在 runtime-pool-manager.ts:308 实现 rejection 路径，等待 M12 接入。
  *
  * ## 并发安全（MVP 阶段）
  *

@@ -370,6 +370,19 @@ export type {
   SearchReportBody,
 } from "./search"
 
+// M11.2 #10: SkillDraft（Skill 自学习产出契约）
+export {
+  SkillDraftSchema,
+  SkillDraftProposedBySchema,
+  SkillDraftStatusSchema,
+  SKILL_DRAFT_VERSION,
+} from "./skill-draft"
+export type {
+  SkillDraft,
+  SkillDraftProposedBy,
+  SkillDraftStatus,
+} from "./skill-draft"
+
 // Runtime Pool
 export {
   RuntimeLeaseRequestSchema,

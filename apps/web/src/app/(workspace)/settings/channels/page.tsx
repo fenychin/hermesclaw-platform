@@ -335,7 +335,20 @@ export default function ChannelsPage() {
     },
   });
 
-  const channels: ChannelStatus[] = data ?? [];
+  const rawChannels: ChannelStatus[] = data ?? [];
+
+  // 识别 Gateway 不可达的错误占位项：
+  // 后端 ChannelConfigAdapter 在 spawnSync openclaw 失败时返回
+  // [{channel:"all", health:"unknown", error:"..."}] 作为占位，
+  // 此项不在 ChannelType 白名单中且带 error 字段 → 视为 Gateway 不可达
+  const KNOWN_CHANNEL_TYPES = new Set<string>(Object.keys(CHANNEL_LABELS));
+  const gatewayErrorItem = rawChannels.find(
+    (c) => c.error && !KNOWN_CHANNEL_TYPES.has(c.channel),
+  );
+  const isGatewayDown = !isLoading && !isError && !!gatewayErrorItem;
+
+  // 过滤后仅保留合法 ChannelType 的渠道（剔除 "all" 等占位项）
+  const channels = rawChannels.filter((c) => KNOWN_CHANNEL_TYPES.has(c.channel));
 
   // 按分组归类：已配置渠道中，飞书/wecom 单独分组
   const mainstreamConfigured = channels.filter((c) => !DOMESTIC_CHANNELS.includes(c.channel as ChannelType));
@@ -390,8 +403,37 @@ export default function ChannelsPage() {
         </div>
       )}
 
-      {/* 空状态 */}
-      {!isLoading && !isError && channels.length === 0 && (
+      {/* Gateway 不可达：后端返回了 error 占位项（channel="all" + error 字段） */}
+      {isGatewayDown && (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-4">
+            <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-warning">OpenClaw Gateway 不可达</p>
+              <p className="text-xs text-hint mt-1 leading-relaxed">
+                渠道状态查询依赖 OpenClaw Gateway CLI（<code className="px-1 py-0.5 rounded bg-muted/60 text-[10px] font-mono">openclaw</code>），
+                当前环境未安装或不在 PATH 中。下方仍可配置渠道，但状态查询暂不可用。
+              </p>
+              {gatewayErrorItem?.error && (
+                <p className="text-[10px] text-hint mt-2 font-mono break-all opacity-70">
+                  {gatewayErrorItem.error}
+                </p>
+              )}
+            </div>
+          </div>
+          {/* Gateway 不可达时仍展示已配置的合法渠道（若有） */}
+          {channels.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-8 border border-dashed border-border rounded-2xl">
+              <Plug className="size-8 text-hint mb-2" />
+              <p className="text-sm text-muted-foreground">暂无已配置渠道</p>
+              <p className="text-xs text-hint mt-1">Gateway 恢复后可点击"添加渠道"开始配置。</p>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* 空状态（仅在非 Gateway 错误时显示） */}
+      {!isLoading && !isError && !isGatewayDown && channels.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12 border border-dashed border-border rounded-2xl">
           <Plug className="size-8 text-hint mb-2" />
           <p className="text-sm text-muted-foreground">暂无已配置渠道</p>

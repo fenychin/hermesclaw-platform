@@ -12,8 +12,8 @@ import type { ModelProvider } from "../../types/chat"
 
 // ---- 类型 ----
 
-/** LLM Provider 标识 */
-export type LlmProvider = "anthropic" | "deepseek"
+/** LLM Provider 标识（M11.2 #11 扩展 openai/gemini 占位） */
+export type LlmProvider = "anthropic" | "deepseek" | "openai" | "gemini"
 
 // 校验 LlmProvider 必须可被赋值给 ModelProvider (Assignable)
 const _assert: LlmProvider extends ModelProvider ? true : never = true
@@ -23,6 +23,18 @@ export interface LlmProviderSelection {
   provider: LlmProvider
   /** 使用的模型 ID */
   model: string
+}
+
+/** Provider 元数据（供 /api/models 路由展示） */
+export interface LlmProviderMeta {
+  id: LlmProvider
+  displayName: string
+  available: boolean
+  /** 最大上下文窗口（tokens）；占位 Provider 返回 0 */
+  maxContextWindow: number
+  defaultModel: string
+  /** 实施状态：active=已有真实调用，stub=占位（抛出"not yet implemented"） */
+  status: "active" | "stub"
 }
 
 /** DeepSeek JSON 模式调用参数 */
@@ -62,7 +74,47 @@ const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
  */
 export function isProviderAvailable(provider: LlmProvider): boolean {
   if (provider === "anthropic") return Boolean(process.env.ANTHROPIC_API_KEY?.trim())
-  return Boolean(process.env.DEEPSEEK_API_KEY?.trim())
+  if (provider === "deepseek") return Boolean(process.env.DEEPSEEK_API_KEY?.trim())
+  // M11.2 #11: openai / gemini 占位——返回 env 配置状态即可，实际调用路径尚未接入。
+  if (provider === "openai") return Boolean(process.env.OPENAI_API_KEY?.trim())
+  if (provider === "gemini") return Boolean(process.env.GEMINI_API_KEY?.trim())
+  return false
+}
+
+/** 各 Provider 默认模型 ID 映射 */
+const DEFAULT_MODEL: Record<LlmProvider, string> = {
+  anthropic: DEFAULT_ANTHROPIC_MODEL,
+  deepseek: DEFAULT_DEEPSEEK_MODEL,
+  openai: "gpt-4o-mini",
+  gemini: "gemini-1.5-flash",
+}
+
+/** 各 Provider 最大上下文窗口（tokens，估算）。openai/gemini 占位值参考文档。 */
+const MAX_CONTEXT: Record<LlmProvider, number> = {
+  anthropic: 200_000,
+  deepseek: 64_000,
+  openai: 128_000,
+  gemini: 1_000_000,
+}
+
+/**
+ * 返回所有 Provider 元数据列表（供 /api/models 路由展示）。
+ *
+ * 不抛异常；openai/gemini 标记为 stub（status="stub"），调用方应据此降级。
+ */
+export function listLlmProviders(): LlmProviderMeta[] {
+  return (["anthropic", "deepseek", "openai", "gemini"] as LlmProvider[]).map((id) => ({
+    id,
+    displayName:
+      id === "anthropic" ? "Anthropic Claude"
+      : id === "deepseek" ? "DeepSeek"
+      : id === "openai" ? "OpenAI"
+      : "Google Gemini",
+    available: isProviderAvailable(id),
+    maxContextWindow: MAX_CONTEXT[id],
+    defaultModel: DEFAULT_MODEL[id],
+    status: id === "anthropic" || id === "deepseek" ? "active" : "stub",
+  }))
 }
 
 /**
@@ -121,13 +173,23 @@ export interface CallLlmTextOptions {
 /**
  * 通用 LLM 非流式文本调用 —— 按 Provider 分派。
  * 消除路由层内联的 callLlmText / callDeepSeekText 重复代码。
+ *
+ * M11.2 #11：openai/gemini 为 stub 占位，调用即抛"not yet implemented"。
+ *            调用方应先通过 listLlmProviders() 检查 status。
  */
 export async function callLlmText(options: CallLlmTextOptions): Promise<string> {
   const { provider, model, systemPrompt, userPrompt, maxTokens = 2048, signal } = options
   if (provider === "anthropic") {
     return callAnthropicText({ systemPrompt, userPrompt, model, maxTokens })
   }
-  return callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  if (provider === "deepseek") {
+    return callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  }
+  // M11.2 stub providers
+  throw new Error(
+    `Provider "${provider}" 尚未实现 callLlmText 调用路径（M11.2 占位）。` +
+    `请使用 listLlmProviders() 检查 status=active 的 Provider 后重试。`,
+  )
 }
 
 /** DeepSeek 纯文本调用参数 */
