@@ -463,7 +463,9 @@ export const ModelName = {
   SearchReport: 'SearchReport',
   HermesCognitiveSession: 'HermesCognitiveSession',
   OpenClawDeliverySession: 'OpenClawDeliverySession',
-  WorkflowSession: 'WorkflowSession'
+  WorkflowSession: 'WorkflowSession',
+  UserSchedule: 'UserSchedule',
+  LearnedSkillDraft: 'LearnedSkillDraft'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -479,7 +481,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "learnedSkillDraft"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -6403,6 +6405,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    UserSchedule: {
+      payload: Prisma.$UserSchedulePayload<ExtArgs>
+      fields: Prisma.UserScheduleFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.UserScheduleFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.UserScheduleFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>
+        }
+        findFirst: {
+          args: Prisma.UserScheduleFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.UserScheduleFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>
+        }
+        findMany: {
+          args: Prisma.UserScheduleFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>[]
+        }
+        create: {
+          args: Prisma.UserScheduleCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>
+        }
+        createMany: {
+          args: Prisma.UserScheduleCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.UserScheduleCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>[]
+        }
+        delete: {
+          args: Prisma.UserScheduleDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>
+        }
+        update: {
+          args: Prisma.UserScheduleUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>
+        }
+        deleteMany: {
+          args: Prisma.UserScheduleDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.UserScheduleUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.UserScheduleUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>[]
+        }
+        upsert: {
+          args: Prisma.UserScheduleUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UserSchedulePayload>
+        }
+        aggregate: {
+          args: Prisma.UserScheduleAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateUserSchedule>
+        }
+        groupBy: {
+          args: Prisma.UserScheduleGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.UserScheduleGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.UserScheduleCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.UserScheduleCountAggregateOutputType> | number
+        }
+      }
+    }
+    LearnedSkillDraft: {
+      payload: Prisma.$LearnedSkillDraftPayload<ExtArgs>
+      fields: Prisma.LearnedSkillDraftFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.LearnedSkillDraftFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.LearnedSkillDraftFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>
+        }
+        findFirst: {
+          args: Prisma.LearnedSkillDraftFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.LearnedSkillDraftFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>
+        }
+        findMany: {
+          args: Prisma.LearnedSkillDraftFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>[]
+        }
+        create: {
+          args: Prisma.LearnedSkillDraftCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>
+        }
+        createMany: {
+          args: Prisma.LearnedSkillDraftCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.LearnedSkillDraftCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>[]
+        }
+        delete: {
+          args: Prisma.LearnedSkillDraftDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>
+        }
+        update: {
+          args: Prisma.LearnedSkillDraftUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>
+        }
+        deleteMany: {
+          args: Prisma.LearnedSkillDraftDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.LearnedSkillDraftUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.LearnedSkillDraftUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>[]
+        }
+        upsert: {
+          args: Prisma.LearnedSkillDraftUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LearnedSkillDraftPayload>
+        }
+        aggregate: {
+          args: Prisma.LearnedSkillDraftAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateLearnedSkillDraft>
+        }
+        groupBy: {
+          args: Prisma.LearnedSkillDraftGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LearnedSkillDraftGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.LearnedSkillDraftCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LearnedSkillDraftCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -8019,6 +8169,44 @@ export const WorkflowSessionScalarFieldEnum = {
 export type WorkflowSessionScalarFieldEnum = (typeof WorkflowSessionScalarFieldEnum)[keyof typeof WorkflowSessionScalarFieldEnum]
 
 
+export const UserScheduleScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  name: 'name',
+  cronExpression: 'cronExpression',
+  targetWorkflowTemplateId: 'targetWorkflowTemplateId',
+  enabled: 'enabled',
+  lastRunAt: 'lastRunAt',
+  nextRunAt: 'nextRunAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type UserScheduleScalarFieldEnum = (typeof UserScheduleScalarFieldEnum)[keyof typeof UserScheduleScalarFieldEnum]
+
+
+export const LearnedSkillDraftScalarFieldEnum = {
+  id: 'id',
+  skillDraftId: 'skillDraftId',
+  workspaceId: 'workspaceId',
+  sourceWorkflowRunId: 'sourceWorkflowRunId',
+  sourceSkillId: 'sourceSkillId',
+  proposedBy: 'proposedBy',
+  trigger: 'trigger',
+  draftContent: 'draftContent',
+  rationale: 'rationale',
+  status: 'status',
+  approvalCheckpointId: 'approvalCheckpointId',
+  reviewedBy: 'reviewedBy',
+  reviewedAt: 'reviewedAt',
+  rejectedReason: 'rejectedReason',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type LearnedSkillDraftScalarFieldEnum = (typeof LearnedSkillDraftScalarFieldEnum)[keyof typeof LearnedSkillDraftScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -8203,6 +8391,34 @@ export type EnumRuntimeCompensationStatusFieldRefInput<$PrismaModel> = FieldRefI
  * Reference to a field of type 'RuntimeCompensationStatus[]'
  */
 export type ListEnumRuntimeCompensationStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'RuntimeCompensationStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'LearnedSkillDraftProposedBy'
+ */
+export type EnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'LearnedSkillDraftProposedBy'>
+    
+
+
+/**
+ * Reference to a field of type 'LearnedSkillDraftProposedBy[]'
+ */
+export type ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'LearnedSkillDraftProposedBy[]'>
+    
+
+
+/**
+ * Reference to a field of type 'LearnedSkillDraftStatus'
+ */
+export type EnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'LearnedSkillDraftStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'LearnedSkillDraftStatus[]'
+ */
+export type ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'LearnedSkillDraftStatus[]'>
     
 
 /**
@@ -8395,6 +8611,8 @@ export type GlobalOmitConfig = {
   hermesCognitiveSession?: Prisma.HermesCognitiveSessionOmit
   openClawDeliverySession?: Prisma.OpenClawDeliverySessionOmit
   workflowSession?: Prisma.WorkflowSessionOmit
+  userSchedule?: Prisma.UserScheduleOmit
+  learnedSkillDraft?: Prisma.LearnedSkillDraftOmit
 }
 
 /* Types for Logging */

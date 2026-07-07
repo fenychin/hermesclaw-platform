@@ -142,7 +142,7 @@ export class ChannelConfigAdapter {
   /**
    * 查询所有已配置渠道的状态。
    *
-   * 通过 `channels list` 获取原始 CLI 输出并解析为 ChannelStatus[]。
+   * 通过 `channels list --json` 获取 JSON 输出并解析为 ChannelStatus[]。
    * 解析失败返回单条带 error 的占位记录（不抛出）。
    */
   async listChannels(): Promise<ChannelStatus[]> {
@@ -157,37 +157,42 @@ export class ChannelConfigAdapter {
       }]
     }
 
-    const lines = raw
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-
-    if (lines.length === 0) {
-      return []
-    }
-
-    const parsed: ChannelStatus[] = []
-    for (const line of lines) {
-      const obj = parseChannelListLine(line)
-      if (!obj) continue
-      parsed.push({
-        channel: obj.channel ?? "unknown",
-        name: obj.name,
-        health: (obj.health as ChannelHealth) ?? "unknown",
-        lastHeartbeat: obj.lastHeartbeat,
-        connectedSince: obj.connectedSince,
-      })
-    }
-
-    if (parsed.length === 0) {
-      // CLI 输出非空但全部解析失败 → 返回带 error 的占位
+    // 尝试从 CLI 输出中提取 JSON（输出可能包含 ANSI 和日志行）
+    const jsonMatch = raw.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) {
       return [{
         channel: "all",
         health: "unknown",
-        error: `无法解析渠道列表输出（前 200 字符: ${raw.slice(0, 200)}）`,
+        error: `无法解析渠道列表 JSON（前 200 字符: ${raw.slice(0, 200)}）`,
       }]
     }
-    return parsed
+
+    try {
+      const data = JSON.parse(jsonMatch[0]) as { chat?: Record<string, unknown> }
+      const chat = data.chat
+      if (!chat || Object.keys(chat).length === 0) {
+        return [] // 无已配置渠道
+      }
+
+      const parsed: ChannelStatus[] = []
+      for (const [channelKey, detail] of Object.entries(chat)) {
+        const detailObj = detail as Record<string, unknown> | null | undefined
+        parsed.push({
+          channel: channelKey,
+          name: typeof detailObj?.name === "string" ? detailObj.name : undefined,
+          health: (typeof detailObj?.health === "string" ? detailObj.health : "unknown") as ChannelHealth,
+          lastHeartbeat: typeof detailObj?.lastHeartbeat === "string" ? detailObj.lastHeartbeat : undefined,
+          connectedSince: typeof detailObj?.connectedSince === "string" ? detailObj.connectedSince : undefined,
+        })
+      }
+      return parsed
+    } catch {
+      return [{
+        channel: "all",
+        health: "unknown",
+        error: `JSON 解析失败（前 200 字符: ${raw.slice(0, 200)}）`,
+      }]
+    }
   }
 
   /**

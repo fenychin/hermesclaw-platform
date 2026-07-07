@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plug,
@@ -1662,6 +1663,18 @@ export default function ConnectorsPage() {
             }}
           />
         )}
+
+        {/* 两套并行实现风险提示 */}
+        <div className="mt-8 border-t border-border pt-4">
+          <p className="text-[11px] text-hint/60 leading-relaxed">
+            部分连接器配置与渠道设置存在重叠（channels 体系 vs connectors 体系），统一迁移计划见 M12。
+            当前页面展示的是 Connector 模型数据，渠道状态请前往
+            <Link href="/settings/channels" className="text-brand/70 hover:text-brand underline mx-1">
+              工作区设置 → 渠道
+            </Link>
+            查看。
+          </p>
+        </div>
       </div>
     </PageTransition>
   );

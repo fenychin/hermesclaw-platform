@@ -45,6 +45,8 @@ const SYSTEM_ITEMS = [
   { label: "连接器授权", href: "/settings/system?section=connectors", icon: Plug },
   { label: "渠道", href: "/settings/channels", icon: MessageSquare },
   { label: "行业包管理", href: "/industry-packs", icon: PackageOpen },
+  { label: "能力注册", href: "/settings/capabilities", icon: Cpu },
+  { label: "Harness 治理", href: "/settings/harness-governance", icon: ShieldCheck },
   { label: "Harness 审批", href: "/settings/harness", icon: GitBranch },
   { label: "自动化等级", href: "/settings/automation", icon: ShieldCheck },
   // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）

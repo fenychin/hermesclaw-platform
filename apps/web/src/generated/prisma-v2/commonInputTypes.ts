@@ -426,6 +426,40 @@ export type EnumRuntimeCompensationStatusWithAggregatesFilter<$PrismaModel = nev
   _max?: Prisma.NestedEnumRuntimeCompensationStatusFilter<$PrismaModel>
 }
 
+export type EnumLearnedSkillDraftProposedByFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftProposedBy | Prisma.EnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftProposedByFilter<$PrismaModel> | $Enums.LearnedSkillDraftProposedBy
+}
+
+export type EnumLearnedSkillDraftStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftStatus | Prisma.EnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftStatusFilter<$PrismaModel> | $Enums.LearnedSkillDraftStatus
+}
+
+export type EnumLearnedSkillDraftProposedByWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftProposedBy | Prisma.EnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftProposedByWithAggregatesFilter<$PrismaModel> | $Enums.LearnedSkillDraftProposedBy
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumLearnedSkillDraftProposedByFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumLearnedSkillDraftProposedByFilter<$PrismaModel>
+}
+
+export type EnumLearnedSkillDraftStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftStatus | Prisma.EnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftStatusWithAggregatesFilter<$PrismaModel> | $Enums.LearnedSkillDraftStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumLearnedSkillDraftStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumLearnedSkillDraftStatusFilter<$PrismaModel>
+}
+
 export type NestedStringFilter<$PrismaModel = never> = {
   equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
   in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
@@ -773,6 +807,40 @@ export type NestedEnumRuntimeCompensationStatusWithAggregatesFilter<$PrismaModel
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumRuntimeCompensationStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumRuntimeCompensationStatusFilter<$PrismaModel>
+}
+
+export type NestedEnumLearnedSkillDraftProposedByFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftProposedBy | Prisma.EnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftProposedByFilter<$PrismaModel> | $Enums.LearnedSkillDraftProposedBy
+}
+
+export type NestedEnumLearnedSkillDraftStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftStatus | Prisma.EnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftStatusFilter<$PrismaModel> | $Enums.LearnedSkillDraftStatus
+}
+
+export type NestedEnumLearnedSkillDraftProposedByWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftProposedBy | Prisma.EnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftProposedBy[] | Prisma.ListEnumLearnedSkillDraftProposedByFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftProposedByWithAggregatesFilter<$PrismaModel> | $Enums.LearnedSkillDraftProposedBy
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumLearnedSkillDraftProposedByFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumLearnedSkillDraftProposedByFilter<$PrismaModel>
+}
+
+export type NestedEnumLearnedSkillDraftStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.LearnedSkillDraftStatus | Prisma.EnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.LearnedSkillDraftStatus[] | Prisma.ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumLearnedSkillDraftStatusWithAggregatesFilter<$PrismaModel> | $Enums.LearnedSkillDraftStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumLearnedSkillDraftStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumLearnedSkillDraftStatusFilter<$PrismaModel>
 }
 
 

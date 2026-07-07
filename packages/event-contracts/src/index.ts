@@ -383,6 +383,21 @@ export type {
   SkillDraftStatus,
 } from "./skill-draft"
 
+// Memory Revision（子任务2 契约化）
+export {
+  MEMORY_REVISION_VERSION,
+  MemoryRevisionEditedBySchema,
+  MemoryRevisionCreateInputSchema,
+  MemoryRevisionSchema,
+  MemoryRevisionRollbackInputSchema,
+} from "./memory-revision"
+export type {
+  MemoryRevision,
+  MemoryRevisionCreateInput,
+  MemoryRevisionRollbackInput,
+  MemoryRevisionEditedBy,
+} from "./memory-revision"
+
 // Runtime Pool
 export {
   RuntimeLeaseRequestSchema,

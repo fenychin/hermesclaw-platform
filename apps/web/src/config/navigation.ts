@@ -24,6 +24,12 @@ import {
   Gift,
   Bot,
   Boxes,
+  // 智能体子导航图标
+  Columns2,
+  Cpu,
+  // 工作台子导航图标
+  Timer,
+  ListTodo,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -105,6 +111,12 @@ export const brainNav: NavItem[] = [
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },
 ];
 
+/** 智能体二级导航 */
+export const agentsNav: NavItem[] = [
+  { href: "/workspace/agents", label: "智能体列表", icon: Cpu, description: "管理、创建与监控自演化数字员工" },
+  { href: "/workspace/agents/kanban", label: "多 Agent 协同看板", icon: Columns2, description: "多 Agent 编排会话、任务分派与进度追踪" },
+];
+
 /** 资料库二级导航 */
 export const knowledgeNav: NavItem[] = [
   { href: "/files", label: "文件中心", icon: FileText, description: "企业内容供给链与结构化解析" },
@@ -121,5 +133,11 @@ export const settingsNav: NavItem[] = [
   { href: "/settings/runtime", label: "Runtime 实例", icon: Boxes, description: "活跃 Runtime 实例状态与高风险操作审批入口" },
   { href: "/settings/runtime-approvals", label: "Runtime 审批", icon: ClipboardCheck, description: "Hermes/OpenClaw 高风险操作审批与回滚追踪" },
   { href: "/industry-packs", label: "行业包管理", icon: PackageOpen, description: "行业包生命周期管理与版本回滚" },
+];
+
+/** 工作台二级导航（P1 任务7：定时任务管理入口） */
+export const workbenchNav: NavItem[] = [
+  { href: "/foreign-trade", label: "行业工作台", icon: ListTodo, description: "行业工作台、专属工作流与动态大盘" },
+  { href: "/foreign-trade/schedules", label: "定时任务", icon: Timer, description: "用户级定时任务管理，创建与管理 Cron 调度" },
 ];
 

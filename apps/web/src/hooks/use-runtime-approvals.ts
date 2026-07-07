@@ -49,6 +49,14 @@ export interface RuntimeInstanceStatus {
   isDraining: boolean
   activeLeaseCount: number
   executionDomain: "hermes" | "openclaw" | null
+  cpuPct?: number | null
+  memoryMb?: number | null
+  queueDepth?: number | null
+  fdCount?: number | null
+  leaseMode?: string | null
+  openIncidentCount?: number | null
+  grantedAt?: string | null
+  expiresAt?: string | null
 }
 
 export type RuntimeApprovalStatus =

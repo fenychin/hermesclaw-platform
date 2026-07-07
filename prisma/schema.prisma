@@ -49,6 +49,7 @@ model Workspace {
   workflowNodeRuns     WorkflowNodeRun[]
   stepRuns             StepRun[]
   tasks                Task[]
+  userSchedules        UserSchedule[]
   reports              Report[]
   settings             WorkspaceSettings?
   skillBindings        SkillBinding[]
@@ -65,6 +66,7 @@ model Workspace {
   cognitiveSessions    HermesCognitiveSession[]
   deliverySessions     OpenClawDeliverySession[]
   workflowSessions     WorkflowSession[]
+  learnedSkillDrafts   LearnedSkillDraft[]
 }
 
 // ============================================================
@@ -2324,3 +2326,116 @@ model WorkflowSession {
 // ============================================================
 // ALTER TABLE "RuntimeLease" ADD COLUMN "sessionId" TEXT;
 // CREATE INDEX "RuntimeLease_sessionId_idx" ON "RuntimeLease"("sessionId");
+
+// ============================================================
+// UserSchedule — 用户级定时任务（P1 任务7）
+// 对应 AGENTS.md §5.4 提案输出中的 Cron 定时任务管理
+//
+// 字段设计：
+//  - id: 主键（cuid）
+//  - workspaceId: 租户隔离
+//  - name: 任务名称
+//  - cronExpression: 标准 5 字段 cron 表达式
+//  - targetWorkflowTemplateId: 关联的 Workflow 模板 ID（可空，允许纯通知类任务）
+//  - enabled: 启用/停用开关
+//  - lastRunAt: 上次执行时间
+//  - nextRunAt: 下次计划执行时间
+//  - createdAt/updatedAt: 审计时间戳
+//
+// 安全约束：
+//  - 写操作必须 RBAC MEMBER 以上 + workspaceId 归属校验
+//  - 启用/停用必须二次确认（checkConfirmValue）
+//  - 关联高风险 workflow（L3/L4）时前端必须弹出确认框
+// ============================================================
+model UserSchedule {
+  id                      String    @id @default(cuid())
+  workspaceId             String
+  workspace               Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name                    String
+  cronExpression          String
+  targetWorkflowTemplateId String?
+  enabled                 Boolean   @default(true)
+  lastRunAt               DateTime?
+  nextRunAt               DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([workspaceId, enabled])
+}
+
+// ============================================================
+// LearnedSkillDraft — Skill 自学习产出草稿（子任务3 v3.43.00-dev）
+//
+// 用途：当 skill-executor.ts 执行完成且检测到置信度不足 / 失败信号 / 高频触发
+//       时，生成一份 SkillDraft 等待用户审批。审批通过后才升级到 Skill 资产库。
+//
+// 与 SkillDraft 契约对齐（packages/event-contracts/src/skill-draft.ts v0.1.0）：
+//   - skillDraftId ↔ SkillDraft.draftId
+//   - sourceSkillId ↔ SkillDraft.sourceSkillId
+//   - workspaceId ↔ SkillDraft.workspaceId
+//   - proposedBy ↔ SkillDraft.proposedBy
+//   - trigger ↔ SkillDraft.trigger
+//   - draftContent ↔ SkillDraft.proposedContent
+//   - rationale ↔ SkillDraft.rationale
+//   - status ↔ SkillDraft.status（pending_review 对应 draft，approved/rejected 对应同名）
+//
+// 治理依据：
+//   - AGENTS.md §3.1.1：能力注册必须可装载、可停用、可升级、可回滚
+//   - AGENTS.md §4.2：SkillBinding 是可进化对象，但须经审批与灰度
+//   - AGENTS.md §6.4：approve/reject 必须校验 workspaceId 归属（403 Forbidden）
+//   - AGENTS.md §6.5：审批检查点生命周期与 AuditLog 强关联
+//
+// 审批模式：复用 ApprovalCheckpoint（acp- 前缀租约），不新建审批体系
+// ============================================================
+
+enum LearnedSkillDraftStatus {
+  pending_review // 待人工审批（初始状态）
+  approved // 审批通过，待升级到 Skill 资产库
+  rejected // 审批拒绝，保留为历史记录
+}
+
+enum LearnedSkillDraftProposedBy {
+  user // 用户主动提议
+  agent // Agent 基于执行反馈自动生成
+  system // 系统基于评估报告触发
+}
+
+model LearnedSkillDraft {
+  id                    String                    @id @default(cuid())
+  /// 业务唯一 ID，前缀 sld-（skill learned draft），便于审计日志追溯
+  skillDraftId          String                    @unique
+  workspaceId           String
+  /// 触发此 draft 的工作流运行 ID（用于追溯调用链）
+  sourceWorkflowRunId   String?
+  /// 被升级的源 Skill ID（若为新建技能则为 "__new__"）
+  sourceSkillId         String
+  /// 触发主体
+  proposedBy            LearnedSkillDraftProposedBy @default(agent)
+  /// 触发原因描述（如"置信度 0.45 低于阈值 0.7"、"连续失败 5 次"）
+  trigger               String
+  /// 提议的 Skill 内容（YAML 或 JSON 字符串，对应 SkillDraft.proposedContent）
+  draftContent          String                    @db.Text
+  /// 提议理由
+  rationale             String
+  /// 当前状态
+  status                LearnedSkillDraftStatus   @default(pending_review)
+  /// 关联的 ApprovalCheckpoint.checkpointId（acp- 前缀，复用审批体系）
+  approvalCheckpointId  String?
+  /// 审批人（approve/reject 操作者）
+  reviewedBy            String?
+  /// 审批时间
+  reviewedAt            DateTime?
+  /// 拒绝原因（reject 时填写）
+  rejectedReason        String?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  workspace             Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([sourceSkillId])
+  @@index([sourceWorkflowRunId])
+  @@index([approvalCheckpointId])
+}
+

@@ -53,3 +53,21 @@ export const RuntimeCompensationStatus = {
 } as const
 
 export type RuntimeCompensationStatus = (typeof RuntimeCompensationStatus)[keyof typeof RuntimeCompensationStatus]
+
+
+export const LearnedSkillDraftStatus = {
+  pending_review: 'pending_review',
+  approved: 'approved',
+  rejected: 'rejected'
+} as const
+
+export type LearnedSkillDraftStatus = (typeof LearnedSkillDraftStatus)[keyof typeof LearnedSkillDraftStatus]
+
+
+export const LearnedSkillDraftProposedBy = {
+  user: 'user',
+  agent: 'agent',
+  system: 'system'
+} as const
+
+export type LearnedSkillDraftProposedBy = (typeof LearnedSkillDraftProposedBy)[keyof typeof LearnedSkillDraftProposedBy]

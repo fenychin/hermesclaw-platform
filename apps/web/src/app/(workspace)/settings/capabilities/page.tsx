@@ -1,92 +1,115 @@
 /**
- * /settings/capabilities —— Capability × Runtime 绑定状态页面
+ * /settings/capabilities —— 能力注册页
  *
- * M8 任务 1：展示所有已注册 Capability 及其绑定的 Runtime 状态
- *
- * 关键设计：
- * - Capability 三态（available 绿色 / partial 黄色 / unavailable 红色 / unbound 灰）
- * - partial 状态必须显示具体 reason（如"memory 能力暂未支持"），不可只显示 partial
- * - 绑定的 runtimeId / health / 最近心跳作为"执行证据"
- * - 每个状态卡包含 AuditTracePanel 入口（满足 AGENTS.md "必须展示结果如何产生"）
+ * 数据源：GET /api/capabilities（capability-registry.ts）
+ * 展示：capabilityKey、版本、状态（registered/yanked/degraded）、health 趋势
+ * 高风险操作（yank/deprecate）本次仅展示入口按钮但先禁用
  *
  * @module apps/web
  */
 
 "use client"
 
-import { useState } from "react"
-import { useWorkspaceData } from "@/hooks/use-workspace"
-import { useCapabilityStatus } from "@/hooks/use-runtime-approvals"
-import { AuditTracePanel } from "@/components/m8/AuditTracePanel"
+import { useState, useEffect, useCallback } from "react"
 import {
   CircleCheck,
   CircleAlert,
-  CircleDashed,
   CircleX,
   RefreshCw,
   Plug,
-  ShieldHalf,
   Activity,
-  Power,
+  Trash2,
+  Archive,
+  Shield,
+  TriangleAlert,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-type EffectiveStatus = "available" | "partial" | "unavailable" | "unbound"
+/** 后端 /api/capabilities 返回的能力条目 */
+interface CapabilityItem {
+  capabilityId: string
+  capabilityType: string
+  version: string
+  status: string // "registered" | "yanked" | "degraded"
+  healthStatus?: string
+  displayName?: string
+  description?: string
+  tags?: string[]
+  publishedBy?: string
+  publishedAt?: string
+}
+
+type RegistryStatus = "registered" | "yanked" | "degraded" | "all"
 
 const STATUS_META: Record<
-  EffectiveStatus,
-  { label: string; color: string; icon: any; description: string }
+  Exclude<RegistryStatus, "all">,
+  { label: string; color: string; icon: React.ElementType; description: string }
 > = {
-  available: {
-    label: "可用",
+  registered: {
+    label: "已注册",
     color: "bg-success/15 text-success border-success/30",
     icon: CircleCheck,
-    description: "capability 已绑定且 runtime 健康，可正常调用",
+    description: "能力已注册，可正常调用",
   },
-  partial: {
-    label: "部分可用",
-    color: "bg-warning/15 text-warning border-warning/30",
-    icon: ShieldHalf,
-    description: "runtime 健康但 capability 部分方法未实现（降级警告）",
-  },
-  unavailable: {
-    label: "不可用",
+  yanked: {
+    label: "已下线",
     color: "bg-danger/15 text-danger border-danger/30",
     icon: CircleX,
-    description: "runtime 不可用或绑定失效",
+    description: "能力已被强制下线，调用将被阻断",
   },
-  unbound: {
-    label: "未绑定",
-    color: "bg-muted text-muted-foreground border-border",
-    icon: CircleDashed,
-    description: "capability 尚未绑定到任何 runtime 实例",
+  degraded: {
+    label: "已降级",
+    color: "bg-warning/15 text-warning border-warning/30",
+    icon: TriangleAlert,
+    description: "能力健康度下降，部分功能可能不可用",
   },
 }
 
-const HEALTH_COLOR: Record<string, string> = {
+const HEALTH_TREND_COLOR: Record<string, string> = {
   healthy: "text-success",
   degraded: "text-warning",
-  unavailable: "text-danger",
+  unhealthy: "text-danger",
   unknown: "text-muted-foreground",
 }
 
 export default function CapabilitiesPage() {
-  const { workspace } = useWorkspaceData()
-  const workspaceId = workspace?.id ?? "default"
+  const [capabilities, setCapabilities] = useState<CapabilityItem[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<RegistryStatus>("all")
 
-  const { capabilities, isLoading, error, refresh } = useCapabilityStatus(workspaceId)
-  const [statusFilter, setStatusFilter] = useState<"all" | EffectiveStatus>("all")
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true)
+      setError(null)
+    }
+    try {
+      const res = await fetch("/api/capabilities?pageSize=100")
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const body = await res.json()
+      const caps: CapabilityItem[] = body.data?.capabilities ?? body.capabilities ?? []
+      setCapabilities(caps)
+      setIsLoading(false)
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setError(msg)
+      setIsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
 
   const filtered = capabilities.filter((c) =>
-    statusFilter === "all" ? true : c.capabilityEffectiveStatus === statusFilter,
+    statusFilter === "all" ? true : c.status === statusFilter,
   )
 
   const stats = {
     total: capabilities.length,
-    available: capabilities.filter((c) => c.capabilityEffectiveStatus === "available").length,
-    partial: capabilities.filter((c) => c.capabilityEffectiveStatus === "partial").length,
-    unavailable: capabilities.filter((c) => c.capabilityEffectiveStatus === "unavailable").length,
-    unbound: capabilities.filter((c) => c.capabilityEffectiveStatus === "unbound").length,
+    registered: capabilities.filter((c) => c.status === "registered").length,
+    yanked: capabilities.filter((c) => c.status === "yanked").length,
+    degraded: capabilities.filter((c) => c.status === "degraded").length,
   }
 
   return (
@@ -96,14 +119,14 @@ export default function CapabilitiesPage() {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Plug className="size-6 text-primary" />
-            Capability × Runtime 绑定
+            能力注册
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            系统已注册的能力及其关联 Runtime 实例健康状态
+            系统已注册的能力组件及其当前状态与健康趋势
           </p>
         </div>
         <button
-          onClick={refresh}
+          onClick={() => fetchData(false)}
           disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
@@ -114,10 +137,10 @@ export default function CapabilitiesPage() {
       {/* 统计卡片 */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { key: "available", label: "可用", color: "text-success" },
-          { key: "partial", label: "部分可用", color: "text-warning" },
-          { key: "unavailable", label: "不可用", color: "text-danger" },
-          { key: "unbound", label: "未绑定", color: "text-muted-foreground" },
+          { key: "total", label: "全部", color: "text-foreground" },
+          { key: "registered", label: "已注册", color: "text-success" },
+          { key: "degraded", label: "已降级", color: "text-warning" },
+          { key: "yanked", label: "已下线", color: "text-danger" },
         ].map((s) => (
           <div
             key={s.key}
@@ -135,10 +158,9 @@ export default function CapabilitiesPage() {
       <div className="flex items-center gap-2 border-b border-border/60 pb-3">
         {([
           { v: "all", l: "全部" },
-          { v: "available", l: "可用" },
-          { v: "partial", l: "部分可用" },
-          { v: "unavailable", l: "不可用" },
-          { v: "unbound", l: "未绑定" },
+          { v: "registered", l: "已注册" },
+          { v: "degraded", l: "已降级" },
+          { v: "yanked", l: "已下线" },
         ] as const).map((t) => (
           <button
             key={t.v}
@@ -159,7 +181,7 @@ export default function CapabilitiesPage() {
       {error && (
         <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
           加载失败：{error}
-          <button onClick={refresh} className="ml-3 underline">
+          <button onClick={() => fetchData(false)} className="ml-3 underline">
             重试
           </button>
         </div>
@@ -177,7 +199,7 @@ export default function CapabilitiesPage() {
       ) : filtered.length === 0 ? (
         <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">
           <Activity className="size-10 text-muted-foreground opacity-50 mb-3 mx-auto" />
-          <h3 className="text-sm font-semibold">暂无 Capability 记录</h3>
+          <h3 className="text-sm font-semibold">暂无能力记录</h3>
           <p className="text-xs text-muted-foreground mt-1">
             {statusFilter === "all"
               ? "当前工作区未注册任何 capability"
@@ -187,36 +209,34 @@ export default function CapabilitiesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((cap) => {
-            const status = cap.capabilityEffectiveStatus
-            const meta = STATUS_META[status]
+            const status = cap.status as Exclude<RegistryStatus, "all">
+            const meta = STATUS_META[status] ?? STATUS_META.registered
             const Icon = meta.icon
+            const isDegradedOrYanked = status === "degraded" || status === "yanked"
             return (
               <div
-                key={`${cap.workspaceId}:${cap.capabilityKey}`}
-                data-testid={`capability-card-${cap.capabilityKey}`}
+                key={cap.capabilityId}
                 className={cn(
                   "bg-card/40 border border-border rounded-xl p-4 space-y-3",
                   "hover:border-primary/30 hover:shadow-sm transition-all",
+                  isDegradedOrYanked && "border-warning/20",
                 )}
               >
-                {/* 顶部：capability key + 状态徽章 */}
+                {/* 顶部：capabilityKey + 版本 + 状态徽章 */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-bold text-sm text-foreground truncate">
-                        {cap.capabilityKey}
+                        {cap.capabilityId}
                       </span>
-                      {cap.version && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent/40 text-muted-foreground">
-                          v{cap.version}
-                        </span>
-                      )}
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent/40 text-muted-foreground font-mono">
+                        v{cap.version}
+                      </span>
                     </div>
-                    {cap.capabilityType && (
-                      <div className="text-[10px] text-muted-foreground mt-0.5">
-                        类型: {cap.capabilityType}
-                      </div>
-                    )}
+                    <div className="text-[10px] text-muted-foreground mt-0.5">
+                      类型: {cap.capabilityType}
+                      {cap.displayName && ` · ${cap.displayName}`}
+                    </div>
                   </div>
                   <div
                     className={cn(
@@ -229,56 +249,67 @@ export default function CapabilitiesPage() {
                   </div>
                 </div>
 
-                {/* 状态描述（必须有 partial reason 等） */}
-                {cap.reason && (
+                {/* 描述 */}
+                {cap.description && (
                   <div className="text-[11px] text-muted-foreground bg-accent/20 rounded-lg px-2.5 py-1.5">
-                    {cap.reason}
+                    {cap.description}
                   </div>
                 )}
 
-                {/* 绑定 Runtime 信息 */}
-                {status !== "unbound" ? (
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div>
-                      <span className="text-muted-foreground">runtimeId:</span>
-                      <div className="font-mono text-foreground truncate">
-                        {cap.boundRuntimeId ?? "—"}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">健康:</span>
-                      <div
-                        className={cn(
-                          "font-mono font-bold",
-                          HEALTH_COLOR[cap.runtimeHealthStatus ?? "unknown"],
-                        )}
-                      >
-                        {cap.runtimeHealthStatus ?? "unknown"}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">活跃租约:</span>
-                      <div className="font-mono text-foreground">
-                        {cap.activeLeaseCount ?? "—"}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">最近心跳:</span>
-                      <div className="font-mono text-foreground">
-                        {cap.lastHeartbeatAt
-                          ? new Date(cap.lastHeartbeatAt).toLocaleTimeString()
-                          : "—"}
-                      </div>
+                {/* 健康趋势 */}
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <span className="text-muted-foreground">健康趋势:</span>
+                    <div
+                      className={cn(
+                        "font-mono font-bold",
+                        HEALTH_TREND_COLOR[cap.healthStatus ?? "unknown"],
+                      )}
+                    >
+                      {cap.healthStatus ?? "unknown"}
                     </div>
                   </div>
-                ) : (
-                  <div className="text-[11px] text-muted-foreground italic">
-                    该 capability 未绑定到任何 runtime 实例，调用前需先建立绑定。
+                  <div>
+                    <span className="text-muted-foreground">发布者:</span>
+                    <div className="font-mono text-foreground truncate">
+                      {cap.publishedBy ?? "—"}
+                    </div>
                   </div>
-                )}
+                  {cap.publishedAt && (
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground">发布时间:</span>
+                      <span className="text-foreground ml-1">
+                        {new Date(cap.publishedAt).toLocaleString("zh-CN")}
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-                {/* 审计追溯入口（任务 5） */}
-                <AuditTracePanel targetId={cap.capabilityKey} workspaceId={cap.workspaceId} />
+                {/* 高风险操作按钮（禁用） */}
+                <div className="flex items-center gap-2 pt-2 border-t border-border/30">
+                  <button
+                    type="button"
+                    disabled
+                    title="需 ADMIN 权限，下一批次接入操作能力"
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground bg-muted/30 border border-border/30 cursor-not-allowed opacity-60"
+                  >
+                    <Archive className="size-3" />
+                    Deprecate
+                  </button>
+                  <button
+                    type="button"
+                    disabled
+                    title="需 ADMIN 权限，下一批次接入操作能力"
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground bg-muted/30 border border-border/30 cursor-not-allowed opacity-60"
+                  >
+                    <Trash2 className="size-3" />
+                    Yank
+                  </button>
+                  <span className="text-[10px] text-hint ml-auto flex items-center gap-1">
+                    <Shield className="size-3" />
+                    需 ADMIN 权限，下一批次接入操作能力
+                  </span>
+                </div>
               </div>
             )
           })}
@@ -287,7 +318,7 @@ export default function CapabilitiesPage() {
 
       {/* 数据源说明 */}
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
-        数据源：DB 持久化（RuntimeLease + RuntimeBinding + RuntimeHeartbeat）。M8 演示期间 PoolManager 内存态数据未注入到 apps/web，故 activeLeaseCount/lastHeartbeatAt 可能为占位值。
+        数据源：Capability Registry（capability-registry.ts）→ GET /api/capabilities。Yank / Deprecate 操作需 ADMIN 权限，下一批次接入。
       </div>
     </div>
   )
