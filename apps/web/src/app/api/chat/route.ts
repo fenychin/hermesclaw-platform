@@ -11,6 +11,7 @@ import { createTrace, addTraceStep, completeTraceStep } from "@/lib/server/reaso
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createSseResponse } from "@hermesclaw/hermes-kernel";
+import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { prisma } from "@/lib/prisma";
 import { parseGitHubUrl, fetchGitHubRepoContents, fetchExternalUrl, searchDuckDuckGo, fetchGitHubRawFallback } from "@/lib/server/connectors/github-connector";
 // SEARCH-P2-#101：chat composer URL 嗅探 → 自动派发 /api/search/dispatch
@@ -416,6 +417,11 @@ export async function POST(req: NextRequest) {
         summary += `  - 异常频发任务：${sortedErrorTasks || "无"}\n`;
       }
       return summary;
+    },
+    // 内容类型检测：流结束后判定是否为"交付报告"，
+    // 由 chat-handler.ts 调用，返回 "delivery-report" 让前端切换渲染组件
+    detectContentType: (content: string) => {
+      return isDeliveryReportContent(content) ? "delivery-report" : null;
     },
     SSE_DONE: "data: [DONE]\n\n",
   });

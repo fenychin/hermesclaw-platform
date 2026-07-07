@@ -90,6 +90,13 @@ export interface ChatHandlerDeps {
 
   /** 获取系统日志统计摘要（可选，用于日志分析） */
   loadLogsSummary?: (workspaceId: string) => Promise<string>;
+
+  /**
+   * 内容类型检测（可选，用于流结束后判定内容形态）
+   * 返回 "delivery-report" 表示交付报告，返回 null/undefined 表示普通问答
+   * 由调用方（apps/web route.ts）注入 isDeliveryReportContent 实现
+   */
+  detectContentType?: (content: string) => string | null;
 }
 
 // ==============================
@@ -261,6 +268,9 @@ export async function executeChatStream(
   // 推送初始 trace
   enqueue(`data: ${JSON.stringify({ type: "trace", trace })}\n\n`);
 
+  // 累积完整内容用于流结束后的内容类型检测（交付报告判定）
+  let fullContent = "";
+
   try {
     await deps.openStream(
       {
@@ -276,14 +286,25 @@ export async function executeChatStream(
             `data: ${JSON.stringify({ reasoning: text })}\n\n`,
           );
         } else {
+          fullContent += text;
           enqueue(`data: ${JSON.stringify({ text })}\n\n`);
         }
       },
     );
 
-    // 8. 完成流 → 更新 trace + DONE + 成功日志
+    // 8. 完成流 → 更新 trace + 检测内容类型 + DONE + 成功日志
     deps.completeTraceStep(genStep, { status: "passed" });
     enqueue(`data: ${JSON.stringify({ type: "trace", trace })}\n\n`);
+
+    // 内容类型检测：流结束后判定是否为"交付报告"，
+    // 若是则推送 contentType 事件让前端切换到 delivery-report-card 渲染
+    if (deps.detectContentType && fullContent) {
+      const contentType = deps.detectContentType(fullContent);
+      if (contentType) {
+        enqueue(`data: ${JSON.stringify({ type: "contentType", contentType })}\n\n`);
+      }
+    }
+
     enqueue(deps.SSE_DONE);
     controller.close();
 

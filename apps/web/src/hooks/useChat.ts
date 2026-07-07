@@ -13,12 +13,16 @@ import {
   getFlushFailures,
 } from "@/lib/server/pending-conversations";
 
+export type MessageContentType = "default" | "delivery-report";
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
   trace?: any; // To store the reasoning trace object directly for display
+  /** 内容类型标记：由后端 SSE { type: "contentType" } 事件显式打标，前端只读取不做猜测 */
+  contentType?: MessageContentType;
 }
 
 /**
@@ -57,6 +61,16 @@ export function useChat() {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  // PERF: 节流 currentTrace 更新，避免 reasoning 事件密集触发 setState 导致
+  // "Maximum update depth exceeded" 错误。
+  // 策略：trace 对象用 ref 持有最新值（同步可见），setState 用 RAF 节流到每帧最多一次。
+  const traceRef = useRef<any>(null);
+  const rafScheduledRef = useRef(false);
+  const flushTraceState = useCallback(() => {
+    rafScheduledRef.current = false;
+    setCurrentTrace(traceRef.current);
+  }, []);
 
   // PERF: 同理，用 ref 持有 isStreaming 避免 sendMessage 在流式开始/结束时重建
   const isStreamingRef = useRef(isStreaming);
@@ -190,7 +204,7 @@ export function useChat() {
 
       let fullContent = "";
       let traceObj: any = undefined;
-
+      let contentType: MessageContentType | undefined = undefined;
       const finalContent = content.trim();
 
       try {
@@ -249,7 +263,7 @@ export function useChat() {
         // 复用共享 SSE 解析器（替换手写 ReadableStream 读取）
         await parseSSEStream(reader, {
           onData: (json) => {
-            const parsed = json as { text?: string; type?: string; trace?: any; reasoning?: string; error?: unknown };
+            const parsed = json as { text?: string; type?: string; trace?: any; reasoning?: string; error?: unknown; contentType?: string };
             if (parsed.text) {
               fullContent += parsed.text;
               setStreamingContent(fullContent);
@@ -261,7 +275,13 @@ export function useChat() {
                 const lastStep = newTrace.steps[newTrace.steps.length - 1];
                 lastStep.reasoning = (lastStep.reasoning || "") + parsed.reasoning;
                 traceObj = newTrace;
-                setCurrentTrace(newTrace);
+                // 节流 setCurrentTrace：用 RAF 合并同一帧内的多次更新，避免密集 reasoning 事件
+                // 触发 "Maximum update depth exceeded"
+                traceRef.current = newTrace;
+                if (!rafScheduledRef.current && typeof window !== "undefined") {
+                  rafScheduledRef.current = true;
+                  window.requestAnimationFrame(flushTraceState);
+                }
               }
             } else if (parsed.type === "trace" && parsed.trace) {
               const newTrace = parsed.trace;
@@ -276,7 +296,18 @@ export function useChat() {
                 });
               }
               traceObj = newTrace;
-              setCurrentTrace(traceObj);
+              // 节流：trace 事件通常较低频，但仍走节流路径保持一致性
+              traceRef.current = newTrace;
+              if (!rafScheduledRef.current && typeof window !== "undefined") {
+                rafScheduledRef.current = true;
+                window.requestAnimationFrame(flushTraceState);
+              } else if (typeof window === "undefined") {
+                // SSR/测试环境无 RAF，直接同步更新
+                setCurrentTrace(newTrace);
+              }
+            } else if (parsed.type === "contentType" && parsed.contentType) {
+              // 后端显式打标：流结束后判定为交付报告等特殊内容类型
+              contentType = parsed.contentType as MessageContentType;
             } else if (parsed.error) {
               const errMsg = typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);
               setError(errMsg);
@@ -291,7 +322,11 @@ export function useChat() {
           content: fullContent,
           timestamp: new Date(),
           trace: traceObj,
+          contentType,
         };
+        // 流式结束：取消可能挂起的 RAF，清空 trace 节流状态
+        rafScheduledRef.current = false;
+        traceRef.current = null;
         setMessages((prev) => [...prev, assistantMessage]);
         setStreamingContent("");
         setCurrentTrace(null);
@@ -310,7 +345,11 @@ export function useChat() {
             content: fullContent,
             timestamp: new Date(),
             trace: traceObj,
+            contentType,
           };
+          // 取消挂起的 RAF，避免 abort 后仍触发 setCurrentTrace
+          rafScheduledRef.current = false;
+          traceRef.current = null;
           setMessages((prev) => [...prev, partialMessage]);
           setStreamingContent("");
           setCurrentTrace(null);
@@ -321,7 +360,7 @@ export function useChat() {
         abortControllerRef.current = null;
       }
     },
-    [persistConversation],
+    [persistConversation, flushTraceState],
   );
 
   const stopStreaming = useCallback(() => {
@@ -332,6 +371,9 @@ export function useChat() {
     setMessages([]);
     messagesRef.current = [];
     isStreamingRef.current = false;
+    // 清空 trace 节流状态，取消挂起的 RAF
+    rafScheduledRef.current = false;
+    traceRef.current = null;
     setStreamingContent("");
     setCurrentTrace(null);
     setError(null);
