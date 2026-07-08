@@ -58,7 +58,7 @@ async function resolveSession(): Promise<ResolvedSession | null> {
 }
 
 function isDevAuthBypassEnabled(): boolean {
-  return process.env.NODE_ENV === "development" || process.env.DEV_BYPASS_AUTH === "true";
+  return process.env.NODE_ENV === "development" && process.env.DEV_BYPASS_AUTH === "true";
 }
 
 // ==============================

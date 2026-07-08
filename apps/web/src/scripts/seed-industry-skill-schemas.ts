@@ -4,11 +4,15 @@
  */
 import { PrismaClient } from "../generated/prisma-v2/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-// @ts-ignore
+// @ts-expect-error pg 驱动无类型声明
 import { Pool } from "pg";
 
+const connectionString = process.env["DATABASE_URL"];
+if (!connectionString) {
+  throw new Error("DATABASE_URL is required");
+}
 const pool = new Pool({
-  connectionString: process.env["DATABASE_URL"] ?? "postgresql://postgres:postgres@localhost:5432/hermesclaw",
+  connectionString,
   max: 3,
 });
 const adapter = new PrismaPg(pool);

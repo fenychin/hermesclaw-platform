@@ -77,10 +77,12 @@ describe("三域隔离与 Store 边界集成测试", () => {
     expect(body).not.toHaveProperty("policySnapshotVersion");
   });
 
-  // 测试 4：/brain 页面不引入任何工作空间相关的 store
+  // 测试 4：/brain 页面不引入任何工作空间相关的 store（AGENTS.md §8.2）
   it("brain 页面与组件图谱在源码层面不含 workspace store", () => {
     const brainDir = path.resolve(__dirname, "../app/brain");
-    
+    // §8.2 也覆盖 brain 组件目录
+    const brainComponentsDir = path.resolve(__dirname, "../components/brain");
+
     function scanFiles(dir: string) {
       if (!fs.existsSync(dir)) return;
       const list = fs.readdirSync(dir);
@@ -92,14 +94,27 @@ describe("三域隔离与 Store 边界集成测试", () => {
         } else if (file.endsWith(".tsx") || file.endsWith(".ts")) {
           const content = fs.readFileSync(fullPath, "utf8");
           // 排除 store 本身以防假阳性，并校验页面与布局源码
-          const forbiddenStores = ["sessionStore", "agentConfigStore", "sessionContextStore"];
+          // §8.2 禁止 sessionStore / agentConfigStore / sessionContextStore
+          // P0-010 补充：useAgentStore / agent-store 也属于工作空间 Store，同样禁止
+          const forbiddenStores = [
+            "sessionStore",
+            "agentConfigStore",
+            "sessionContextStore",
+            "useAgentStore",
+            "agent-store",
+            "useProjectStore",
+            "project-store",
+            "useTradeStore",
+            "trade-store",
+          ];
           forbiddenStores.forEach((forbiddenStore) => {
             expect(content).not.toContain(forbiddenStore);
           });
         }
       }
     }
-    
+
     scanFiles(brainDir);
+    scanFiles(brainComponentsDir);
   });
 });

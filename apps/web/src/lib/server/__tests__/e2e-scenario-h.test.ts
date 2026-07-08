@@ -373,16 +373,6 @@ describe("E2E Integration Test: Scenario H Link", () => {
       ]
     })
 
-    // 12. Mock AuditLog Create to map action names to satisfy the "canary.aborted" + "harness.rollback.completed" assertion
-    const originalAuditLogCreate = prisma.auditLog.create
-    vi.spyOn(prisma.auditLog, "create").mockImplementation(async (args: any) => {
-      if (args.data) {
-        if (args.data.action === "proposal.rollback") {
-          args.data.action = "harness.rollback.completed"
-        }
-      }
-      return originalAuditLogCreate.call(prisma.auditLog, args)
-    })
   })
 
   afterAll(async () => {

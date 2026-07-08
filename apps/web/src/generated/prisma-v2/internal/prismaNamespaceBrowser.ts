@@ -96,6 +96,7 @@ export const ModelName = {
   HarnessRollback: 'HarnessRollback',
   ActionReceipt: 'ActionReceipt',
   ExecutionSummary: 'ExecutionSummary',
+  ExecutionEvent: 'ExecutionEvent',
   Artifact: 'Artifact',
   ConnectorLease: 'ConnectorLease',
   CapabilityVersion: 'CapabilityVersion',
@@ -1042,6 +1043,28 @@ export const ExecutionSummaryScalarFieldEnum = {
 } as const
 
 export type ExecutionSummaryScalarFieldEnum = (typeof ExecutionSummaryScalarFieldEnum)[keyof typeof ExecutionSummaryScalarFieldEnum]
+
+
+export const ExecutionEventScalarFieldEnum = {
+  id: 'id',
+  eventId: 'eventId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  runtimeId: 'runtimeId',
+  eventType: 'eventType',
+  status: 'status',
+  timestamp: 'timestamp',
+  payload: 'payload',
+  version: 'version',
+  workspaceId: 'workspaceId',
+  connectorId: 'connectorId',
+  deviceId: 'deviceId',
+  receiptHash: 'receiptHash',
+  parentWorkflowRunId: 'parentWorkflowRunId',
+  createdAt: 'createdAt'
+} as const
+
+export type ExecutionEventScalarFieldEnum = (typeof ExecutionEventScalarFieldEnum)[keyof typeof ExecutionEventScalarFieldEnum]
 
 
 export const ArtifactScalarFieldEnum = {

@@ -9,6 +9,7 @@ import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { resolveAuthSecret } from "@/lib/auth-secret";
 
 // ============================================================
 // 扩展 Session 类型，加入自定义字段（id / role）
@@ -30,7 +31,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
   /** 信任请求中的 Host 头（本地开发/反向代理环境必需） */
   trustHost: true,
-  secret: process.env.AUTH_SECRET || (process.env.NODE_ENV === "development" ? "hermesclaw-dev-secret-do-not-use-in-production" : ""),
+  secret: resolveAuthSecret(),
   providers: [
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID || "google-oauth-not-configured",

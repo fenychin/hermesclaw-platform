@@ -6,6 +6,7 @@
  */
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
+import crypto from 'node:crypto'
 import {
   mockAgents,
   mockConnectors,
@@ -96,7 +97,8 @@ async function main() {
 
   // ---- 默认管理员账户 ----
   console.log('→ 创建默认管理员账户...')
-  const hashedPassword = await bcrypt.hash('hermesclaw2026', 12)
+  const rawAdminPassword = process.env.ADMIN_PASSWORD ?? crypto.randomBytes(16).toString('hex')
+  const hashedPassword = await bcrypt.hash(rawAdminPassword, 12)
   await prisma.user.upsert({
     where: { email: 'admin@hermesclaw.ai' },
     update: { password: hashedPassword },
@@ -320,7 +322,11 @@ async function main() {
   })
 
   console.log('\n✅ 种子数据填充完成！')
-  console.log('   - 用户：admin@hermesclaw.ai（密码：hermesclaw2026）')
+  if (process.env.ADMIN_PASSWORD) {
+    console.log('   - 用户：admin@hermesclaw.ai（密码来自 ADMIN_PASSWORD 环境变量）')
+  } else {
+    console.log(`   - 用户：admin@hermesclaw.ai（随机密码：${rawAdminPassword}，请立即更换）`)
+  }
   console.log(`   - 智能体：${mockAgents.length} 条`)
   console.log(`   - 技能：${mockSkills.length} 条通用 + ${foreignTradeSkillTemplates.length} 条外贸模板`)
   console.log(`   - 连接器：${mockConnectors.length} 条`)

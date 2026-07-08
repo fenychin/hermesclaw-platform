@@ -172,13 +172,13 @@ export async function executeRollback(
   if (!snapshot) {
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
-      action: 'proposal.rollback',
+      action: 'harness.rollback.failed',
       targetType: 'canary',
       targetId: canaryId,
       detail: `快照不存在，无法回滚。快照ID: ${snapshotId}`,
       riskLevel: 'high',
       workspaceId,
-      contextSnapshot: { rollbackId: undefined, snapshotId, trigger: triggerType }
+      contextSnapshot: { rollbackId: undefined, snapshotId, trigger: triggerType, reason: 'snapshot_missing' }
     })
     throw new SnapshotMissingForRollbackError(snapshotId)
   }
@@ -575,10 +575,10 @@ export async function executeRollback(
       }
     })
 
-    // 9. 写入 AuditLog 审计日志（使用 proposal.rollback 对齐 AGENTS.md §6.2）
+    // 9. 写入 AuditLog 审计日志（AGENTS.md §4.5.1）
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
-      action: 'proposal.rollback',
+      action: 'harness.rollback.completed',
       targetType: 'canary',
       targetId: canaryId,
       detail: `Rollback completed for canary ${canaryId} (agent: ${agentId}, trigger: ${triggerType}, restored fields: ${restoredFields.length})`,
@@ -629,18 +629,20 @@ export async function executeRollback(
       })
      }
 
-    try {
-      await activeDeps.writeAuditLog({
-        actor: triggeredBy,
-        action: 'proposal.rollback',
-        targetType: 'canary',
-        targetId: canaryId,
-        detail: `Rollback failed for canary ${canaryId}. Error: ${errorMessage}`,
-        riskLevel: 'high',
-        workspaceId,
-        contextSnapshot: { rollbackId, snapshotId, trigger: triggerType }
-      })
-     } catch (auditError) {
+    // snapshot_missing 路径已在上方单独记录 harness.rollback.failed，避免重复审计
+    if (!(error instanceof SnapshotMissingForRollbackError)) {
+      try {
+        await activeDeps.writeAuditLog({
+          actor: triggeredBy,
+          action: 'harness.rollback.failed',
+          targetType: 'canary',
+          targetId: canaryId,
+          detail: `Rollback failed for canary ${canaryId}. Error: ${errorMessage}`,
+          riskLevel: 'high',
+          workspaceId,
+          contextSnapshot: { rollbackId, snapshotId, trigger: triggerType }
+        })
+       } catch (auditError) {
       logger.error("[executeRollback] Failed to write failure audit log", {
         service: 'rollback',
         action: 'rollback.audit.failed',
@@ -651,6 +653,7 @@ export async function executeRollback(
         errorStack: auditError instanceof Error ? auditError.stack : undefined
       })
      }
+    }
 
     throw error
   }

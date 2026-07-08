@@ -12,7 +12,7 @@
  * 不要在模块顶层（import 阶段）调用，否则会导致 build 阶段失败。
  */
 export function verifyRequiredEnv(): string[] {
-  const missing: string[] = [];
+  const errors: string[] = [];
   const required = [
     // 核心 API
     "ANTHROPIC_API_KEY",
@@ -32,10 +32,27 @@ export function verifyRequiredEnv(): string[] {
 
   for (const key of required) {
     if (!process.env[key] || process.env[key]!.trim() === "") {
-      missing.push(key);
+      errors.push(`${key} is required`);
     }
   }
-  return missing;
+
+  // 生产环境安全门禁：开发/测试开关禁止启用
+  if (process.env.NODE_ENV === "production") {
+    if (process.env.DEV_BYPASS_AUTH === "true") {
+      errors.push("DEV_BYPASS_AUTH must not be enabled in production");
+    }
+    if (process.env.HERMES_USE_MOCK === "true") {
+      errors.push("HERMES_USE_MOCK must not be enabled in production");
+    }
+    if (process.env.OPENCLAW_USE_MOCK === "true") {
+      errors.push("OPENCLAW_USE_MOCK must not be enabled in production");
+    }
+    if (process.env.DISABLE_TURNSTILE === "true") {
+      errors.push("DISABLE_TURNSTILE must not be enabled in production");
+    }
+  }
+
+  return errors;
 }
 
 export const env = {

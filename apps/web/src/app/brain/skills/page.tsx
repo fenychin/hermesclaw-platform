@@ -20,7 +20,6 @@ import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
 import { SkillDetailPanel } from "@/components/brain/skills/SkillDetailPanel";
 import { CreateSkillModal } from "@/components/brain/skills/CreateSkillModal";
-import { useAgentStore } from "@/stores/agent-store";
 import { useSkillStore } from "@/stores/skill-store";
 import { apiClient } from "@/lib/api-client";
 import type { Skill, SkillSource } from "@/types";
@@ -78,7 +77,6 @@ const SOURCE_TABS: { key: SkillSource | "ALL"; label: string }[] = [
 export default function SkillsPage() {
   const skills = useSkillStore((s) => s.skills);
   const loadSkills = useSkillStore((s) => s.loadSkills);
-  const loadAgents = useAgentStore((s) => s.loadAgents);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
@@ -96,8 +94,7 @@ export default function SkillsPage() {
 
   useEffect(() => {
     loadSkills();
-    loadAgents();
-  }, [loadSkills, loadAgents]);
+  }, [loadSkills]);
 
   // 过滤后的技能列表
   const filteredSkills = useMemo(() => {

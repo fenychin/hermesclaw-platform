@@ -13,8 +13,10 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient() {
-  const connectionString =
-    process.env["DATABASE_URL"] ?? "postgresql://localhost:5432/hermesclaw_dev";
+  const connectionString = process.env["DATABASE_URL"];
+  if (!connectionString) {
+    throw new Error("DATABASE_URL is required");
+  }
   const pool = new Pool({ connectionString, max: 10 });
   const adapter = new PrismaPg(pool);
   return new PrismaClient({

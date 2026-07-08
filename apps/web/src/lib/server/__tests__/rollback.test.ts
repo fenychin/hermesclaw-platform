@@ -262,8 +262,9 @@ describe("Harness Rollback Service Tests", () => {
 
       expect(mockWriteAuditLog).toHaveBeenCalledWith(
         expect.objectContaining({
-          action: "proposal.rollback",
-          detail: expect.stringContaining("快照不存在，无法回滚")
+          action: "harness.rollback.failed",
+          detail: expect.stringContaining("快照不存在，无法回滚"),
+          contextSnapshot: expect.objectContaining({ reason: "snapshot_missing" })
         })
       )
     })
@@ -298,6 +299,15 @@ describe("Harness Rollback Service Tests", () => {
         expect.objectContaining({
           where: { rollbackId: expect.any(String) },
           data: { status: "failed", errorMessage: expect.stringContaining("Agent not found") }
+        })
+      )
+
+      // 验证写入了失败审计日志（AGENTS.md §4.5.1）
+      expect(mockWriteAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "harness.rollback.failed",
+          actor: "admin",
+          detail: expect.stringContaining("Agent not found")
         })
       )
     })
@@ -465,10 +475,10 @@ describe("Harness Rollback Service Tests", () => {
         })
       )
 
-      // 验证写入了审计日志
+      // 验证写入了审计日志（AGENTS.md §4.5.1）
       expect(mockWriteAuditLog).toHaveBeenCalledWith(
         expect.objectContaining({
-          action: "proposal.rollback",
+          action: "harness.rollback.completed",
           actor: "cron"
         })
       )

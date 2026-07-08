@@ -429,6 +429,7 @@ export const ModelName = {
   HarnessRollback: 'HarnessRollback',
   ActionReceipt: 'ActionReceipt',
   ExecutionSummary: 'ExecutionSummary',
+  ExecutionEvent: 'ExecutionEvent',
   Artifact: 'Artifact',
   ConnectorLease: 'ConnectorLease',
   CapabilityVersion: 'CapabilityVersion',
@@ -481,7 +482,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "learnedSkillDraft"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "learnedSkillDraft"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -3812,6 +3813,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ExecutionSummaryCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ExecutionSummaryCountAggregateOutputType> | number
+        }
+      }
+    }
+    ExecutionEvent: {
+      payload: Prisma.$ExecutionEventPayload<ExtArgs>
+      fields: Prisma.ExecutionEventFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ExecutionEventFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ExecutionEventFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>
+        }
+        findFirst: {
+          args: Prisma.ExecutionEventFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ExecutionEventFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>
+        }
+        findMany: {
+          args: Prisma.ExecutionEventFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>[]
+        }
+        create: {
+          args: Prisma.ExecutionEventCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>
+        }
+        createMany: {
+          args: Prisma.ExecutionEventCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ExecutionEventCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>[]
+        }
+        delete: {
+          args: Prisma.ExecutionEventDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>
+        }
+        update: {
+          args: Prisma.ExecutionEventUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>
+        }
+        deleteMany: {
+          args: Prisma.ExecutionEventDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ExecutionEventUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ExecutionEventUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>[]
+        }
+        upsert: {
+          args: Prisma.ExecutionEventUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ExecutionEventPayload>
+        }
+        aggregate: {
+          args: Prisma.ExecutionEventAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateExecutionEvent>
+        }
+        groupBy: {
+          args: Prisma.ExecutionEventGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ExecutionEventGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ExecutionEventCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ExecutionEventCountAggregateOutputType> | number
         }
       }
     }
@@ -7485,6 +7560,28 @@ export const ExecutionSummaryScalarFieldEnum = {
 export type ExecutionSummaryScalarFieldEnum = (typeof ExecutionSummaryScalarFieldEnum)[keyof typeof ExecutionSummaryScalarFieldEnum]
 
 
+export const ExecutionEventScalarFieldEnum = {
+  id: 'id',
+  eventId: 'eventId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  runtimeId: 'runtimeId',
+  eventType: 'eventType',
+  status: 'status',
+  timestamp: 'timestamp',
+  payload: 'payload',
+  version: 'version',
+  workspaceId: 'workspaceId',
+  connectorId: 'connectorId',
+  deviceId: 'deviceId',
+  receiptHash: 'receiptHash',
+  parentWorkflowRunId: 'parentWorkflowRunId',
+  createdAt: 'createdAt'
+} as const
+
+export type ExecutionEventScalarFieldEnum = (typeof ExecutionEventScalarFieldEnum)[keyof typeof ExecutionEventScalarFieldEnum]
+
+
 export const ArtifactScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -8576,6 +8673,7 @@ export type GlobalOmitConfig = {
   harnessRollback?: Prisma.HarnessRollbackOmit
   actionReceipt?: Prisma.ActionReceiptOmit
   executionSummary?: Prisma.ExecutionSummaryOmit
+  executionEvent?: Prisma.ExecutionEventOmit
   artifact?: Prisma.ArtifactOmit
   connectorLease?: Prisma.ConnectorLeaseOmit
   capabilityVersion?: Prisma.CapabilityVersionOmit

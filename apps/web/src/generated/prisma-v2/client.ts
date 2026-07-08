@@ -267,6 +267,11 @@ export type ActionReceipt = Prisma.ActionReceiptModel
  */
 export type ExecutionSummary = Prisma.ExecutionSummaryModel
 /**
+ * Model ExecutionEvent
+ * 
+ */
+export type ExecutionEvent = Prisma.ExecutionEventModel
+/**
  * Model Artifact
  * 
  */
