@@ -13,6 +13,7 @@ import { resolveAutomationLevel } from "@/types"
 import type { RiskLevel, AutomationLevel } from "@/types"
 import type { TaskEnvelope } from "@hermesclaw/event-contracts"
 import { withTraceStep } from "./reasoning-trace"
+import { logger } from "@/lib/logger"
 import type { ReasoningTrace } from "@hermesclaw/event-contracts"
 import { HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "./approval"
 
@@ -220,7 +221,7 @@ export async function validateTaskAutomationLevel(
           creator: actor,
         })
       } catch (err) {
-        console.error("[validateTaskAutomationLevel] Failed to create approval checkpoint:", err)
+        logger.error("[validateTaskAutomationLevel] Failed to create approval checkpoint", { error: err instanceof Error ? err.message : String(err) })
       }
     }
 

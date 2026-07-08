@@ -28,6 +28,7 @@ export interface AgentLog {
 }
 
 import type { AuditEvent } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
 
 export interface ConnectorResult {
   connectorId: string
@@ -308,7 +309,7 @@ export async function evaluateHarnessRun(
         },
       } as unknown);
     } catch (proposalError) {
-      console.error("[evaluateHarnessRun] 联动生成升级提案失败", proposalError);
+      logger.error("[evaluateHarnessRun] 联动生成升级提案失败", { error: proposalError instanceof Error ? proposalError.message : String(proposalError) });
       await deps.writeAuditLog({
         actor: "system",
         action: "EvalProposalFailed",

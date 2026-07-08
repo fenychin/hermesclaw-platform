@@ -37,7 +37,10 @@ export function CommandTicker() {
         setFlowTicks(p => [...p.slice(-299), e])
       })
     })
-    const u2 = intelEventBus.on("signal", (e) => setSignals(p => [e, ...p].slice(0, 50)))
+    const u2 = intelEventBus.on("signal", (e) => {
+      // PERF(L3): startTransition 标记为低优先级，与 flow.tick 保持一致
+      React.startTransition(() => setSignals(p => [e, ...p].slice(0, 50)))
+    })
     return () => { u1(); u2() }
   }, [])
   const agentHeartbeats = useIndustryIntelStore((s) => s.agentHeartbeats)

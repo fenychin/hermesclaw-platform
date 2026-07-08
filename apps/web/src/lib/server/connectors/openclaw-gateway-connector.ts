@@ -9,6 +9,7 @@ import { ActionReceiptSchema, type ActionReceipt } from "@hermesclaw/event-contr
 import { ConnectorLeaseSchema, type ConnectorLease } from "@hermesclaw/event-contracts"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { actorFromSession } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
 import type { AuditRiskLevel } from "@/types"
 import { storeReceipt } from "../receipt-store"
 
@@ -205,7 +206,7 @@ export async function executeOpenClawGateway(
       traceId: lease.traceId ?? undefined,
     })
   } catch (storeErr) {
-    console.error("[openclaw-gateway-connector] ActionReceipt 存库失败：", storeErr)
+    logger.error("[openclaw-gateway-connector] ActionReceipt 存库失败", { error: storeErr instanceof Error ? storeErr.message : String(storeErr) })
   }
 
   return ActionReceiptSchema.parse(receipt)

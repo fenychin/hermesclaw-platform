@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import { isIP } from "node:net"
 import {
   ActionReceiptSchema,
   type ActionReceipt,
@@ -14,6 +15,53 @@ import { actorFromSession } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"
 import { storeReceipt } from "../receipt-store"
 import { ZodError } from "zod"
+import { logger } from "@/lib/logger"
+
+// ─── SSRF 防护：内网 IP 黑名单 ──────────────────────────────────────────
+const SSRF_BLOCKED_CIDRS = [
+  { prefix: "127.", label: "loopback" },
+  { prefix: "10.", label: "private-class-a" },
+  { prefix: "0.", label: "zero-network" },
+  { prefix: "169.254.", label: "link-local" },
+  { prefix: "100.64.", label: "cgnat" },
+]
+
+const SSRF_BLOCKED_HOSTNAMES = new Set([
+  "localhost",
+  "metadata.google.internal",
+  "169.254.169.254",
+])
+
+function isPrivateIPv4(hostname: string): boolean {
+  if (SSRF_BLOCKED_HOSTNAMES.has(hostname.toLowerCase())) return true
+  if (isIP(hostname) !== 4) return false
+  for (const cidr of SSRF_BLOCKED_CIDRS) {
+    if (hostname.startsWith(cidr.prefix)) return true
+  }
+  // 172.16.0.0/12
+  const ip = isIP(hostname)
+  if (ip === 4) {
+    const parts = hostname.split(".").map(Number)
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true
+    if (parts[0] === 192 && parts[1] === 168) return true
+  }
+  return false
+}
+
+function validateUrlForSSRF(rawUrl: string): void {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    throw new Error("[http-connector] SSRF blocked: invalid URL format")
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`[http-connector] SSRF blocked: unsupported protocol "${parsed.protocol}"`)
+  }
+  if (isPrivateIPv4(parsed.hostname)) {
+    throw new Error(`[http-connector] SSRF blocked: target is internal/private IP (${parsed.hostname})`)
+  }
+}
 
 /**
  * 执行真实的 HTTP POST 交互，并返回 ActionReceipt。
@@ -132,6 +180,9 @@ export async function executeHttpConnector(
     traceId: lease.traceId ?? undefined,
   });
 
+  // 3.5 SSRF 防护：校验目标 URL 非内网地址
+  validateUrlForSSRF(url);
+
   // 4. 执行真实 HTTP POST 交互
   let outcome: "success" | "failure" = "success";
   let responseData: Record<string, unknown> = {};
@@ -214,7 +265,7 @@ export async function executeHttpConnector(
       traceId: lease.traceId ?? undefined,
     })
   } catch (storeErr) {
-    console.error("[http-connector] ActionReceipt 存库失败：", storeErr)
+    logger.error("[http-connector] ActionReceipt 存库失败", { error: storeErr instanceof Error ? storeErr.message : String(storeErr) })
   }
 
   // 6. 强校验 ActionReceipt 并返回

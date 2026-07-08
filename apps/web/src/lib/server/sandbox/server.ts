@@ -37,7 +37,24 @@ import {
 
 const PORT = parseInt(process.env.INTEL_SANDBOX_PORT ?? "3001", 10)
 const HEARTBEAT_INTERVAL_MS = 30_000
+const CORS_ORIGIN = process.env.INTEL_SANDBOX_CORS_ORIGIN ?? ""
 const encoder = new TextEncoder()
+
+// ─── CORS 校验 ─────────────────────────────────────────────────────────
+
+function getAllowedOrigin(req: IncomingMessage): string | null {
+  const origin = req.headers["origin"]
+  if (!origin) return null
+  // 开发环境：允许 localhost
+  if (process.env.NODE_ENV !== "production") {
+    if (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")) {
+      return origin
+    }
+  }
+  // 生产环境：精确匹配配置的 CORS 域名
+  if (CORS_ORIGIN && origin === CORS_ORIGIN) return origin
+  return null
+}
 
 // ─── SSE 连接管理 ──────────────────────────────────────────────────────
 
@@ -99,19 +116,25 @@ function handleHealth(_req: IncomingMessage, res: ServerResponse): void {
   )
 }
 
-function handleStream(_req: IncomingMessage, res: ServerResponse): void {
+function handleStream(req: IncomingMessage, res: ServerResponse): void {
   const connectionId = `sse-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const isMock = isIntelMockRunning()
 
-  res.writeHead(200, {
+  // 安全：校验 Origin 头，拒绝跨域非授权请求
+  const allowedOrigin = getAllowedOrigin(req)
+  const headers: Record<string, string> = {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache, no-transform",
     Connection: "keep-alive",
     "X-Accel-Buffering": "no",
-    "Access-Control-Allow-Origin": "*",
     // v3.43: 数据源模式标识 — 前端据此显示 MOCK DATA badge
     "X-Intel-Data-Mode": isMock ? "mock" : "real",
-  })
+  }
+  if (allowedOrigin) {
+    headers["Access-Control-Allow-Origin"] = allowedOrigin
+  }
+
+  res.writeHead(200, headers)
 
   // 连接确认
   res.write(`:ok ${connectionId}\n\n`)
@@ -143,10 +166,23 @@ function handleStream(_req: IncomingMessage, res: ServerResponse): void {
   addSseConnection(connectionId, streamController)
 
   // 客户端断开时清理
-  _req.on("close", () => {
+  req.on("close", () => {
     removeSseConnection(connectionId)
     logger.info("[Sandbox SSE] 客户端断开", { connectionId })
   })
+}
+
+function handleOptions(req: IncomingMessage, res: ServerResponse): void {
+  const allowedOrigin = getAllowedOrigin(req)
+  const headers: Record<string, string> = {
+    "Allow": "GET, OPTIONS",
+    "Cache-Control": "max-age=86400",
+  }
+  if (allowedOrigin) {
+    headers["Access-Control-Allow-Origin"] = allowedOrigin
+  }
+  res.writeHead(204, headers)
+  res.end()
 }
 
 function handleNotFound(_req: IncomingMessage, res: ServerResponse): void {
@@ -183,6 +219,12 @@ export function startSandbox(): void {
   // 3. 启动 HTTP 服务
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", `http://localhost:${PORT}`)
+
+    // OPTIONS 预检请求
+    if (req.method === "OPTIONS") {
+      handleOptions(req, res)
+      return
+    }
 
     switch (url.pathname) {
       case "/health":

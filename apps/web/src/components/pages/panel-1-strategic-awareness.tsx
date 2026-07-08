@@ -169,7 +169,8 @@ export function Panel1StrategicAwareness() {
   // PERF(v3.42.05): 独立订阅事件总线——只监听 signal 事件，不与 Panel2/P3 耦合
   const [signals, setSignals] = useState<IntelSignalDetected[]>([])
   useEffect(() => intelEventBus.on("signal", (e) => {
-    setSignals((prev) => [e as IntelSignalDetected, ...prev].slice(0, 50))
+    // PERF(L3): startTransition 标记为低优先级，避免 signal 批量到达时阻塞 hotWords useMemo 重算
+    React.startTransition(() => setSignals((prev) => [e as IntelSignalDetected, ...prev].slice(0, 50)))
   }), [])
 
   const radar = snapshot?.radarSection?.dimensions ?? PLACEHOLDER_RADAR

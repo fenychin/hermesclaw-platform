@@ -18,7 +18,7 @@
  */
 "use client"
 
-import { useEffect, useRef, useCallback, useState } from "react"
+import { useEffect, useRef, useCallback, useState, startTransition } from "react"
 import { subscribeIntelSSE } from "@/services/api/industry-intel-api"
 import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 import type {
@@ -108,7 +108,8 @@ export function useIntelStream({
         const buf = flowTicksRef.current
         buf.push(tick)
         if (buf.length > MAX_FLOW_TICKS) flowTicksRef.current = buf.slice(-MAX_FLOW_TICKS)
-        setFlowTickVersion((v) => v + 1)
+        // PERF(L3): startTransition 标记为低优先级，避免高频 flow tick 阻塞用户交互
+        startTransition(() => setFlowTickVersion((v) => v + 1))
       },
 
       onSignalDetected: (event) => {
@@ -117,13 +118,15 @@ export function useIntelStream({
         const buf = signalsRef.current
         buf.unshift(signal)
         if (buf.length > MAX_SIGNALS) signalsRef.current = buf.slice(0, MAX_SIGNALS)
-        setSignalVersion((v) => v + 1)
+        // PERF(L3): startTransition 标记为低优先级
+        startTransition(() => setSignalVersion((v) => v + 1))
       },
 
       onAlertTactical: (event) => {
         if (!mountedRef.current) return
         const alert = event as unknown as IntelAlertTactical
-        setLatestAlert(alert)
+        // PERF(L3): startTransition 标记为低优先级（store 更新保持同步以即时反映威胁等级）
+        startTransition(() => setLatestAlert(alert))
         storeRef.current.getState().addAlert({
           id: `alert-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           eventType: "intel.alert.tactical",
@@ -202,7 +205,8 @@ export function useIntelStream({
           const buf = flowTicksRef.current
           buf.push(tick)
           if (buf.length > MAX_FLOW_TICKS) flowTicksRef.current = buf.slice(-MAX_FLOW_TICKS)
-          setFlowTickVersion((v) => v + 1)
+          // PERF(L3): startTransition 标记为低优先级，避免高频 flow tick 阻塞用户交互
+          startTransition(() => setFlowTickVersion((v) => v + 1))
         },
         onSignalDetected: (event) => {
           if (!mountedRef.current) return
@@ -210,12 +214,14 @@ export function useIntelStream({
           const buf = signalsRef.current
           buf.unshift(sig)
           if (buf.length > MAX_SIGNALS) signalsRef.current = buf.slice(0, MAX_SIGNALS)
-          setSignalVersion((v) => v + 1)
+          // PERF(L3): startTransition 标记为低优先级
+          startTransition(() => setSignalVersion((v) => v + 1))
         },
         onAlertTactical: (event) => {
           if (!mountedRef.current) return
           const alert = event as unknown as IntelAlertTactical
-          setLatestAlert(alert)
+          // PERF(L3): startTransition 标记为低优先级（store 更新保持同步以即时反映威胁等级）
+          startTransition(() => setLatestAlert(alert))
           store.getState().addAlert({
             id: `alert-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             eventType: "intel.alert.tactical",
