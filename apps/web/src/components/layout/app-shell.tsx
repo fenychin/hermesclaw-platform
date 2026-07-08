@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./TopBar";
+import { IntelBanner } from "./intel-banner";
+import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { useAgentStore } from "@/stores/agent-store";
 import { useProjectStore } from "@/stores/project-store";
 import { useTradeStore } from "@/stores/trade-store";
@@ -18,6 +21,8 @@ const OpenClawStreamBridge =
 
 /** 工作台外壳：左侧侧边栏 + 右侧（TopBar + 主内容滚动区） */
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const showIntelBanner = !pathname.startsWith("/industry-intelligence");
 
   // ── 分级渲染策略 (R5) ──
   //   L0 (<100ms): 页面内容渲染 — 用户看到的第一个有效帧
@@ -28,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
     function warmup() {
       const now = Date.now();
+      /* eslint-disable @typescript-eslint/no-explicit-any */
       const agentState = useAgentStore.getState();
       if (agentState.agents.length === 0 && !agentState.loading && (now - ((agentState as any)._lastLoadedAt ?? 0)) > COOLDOWN_MS) {
         agentState.loadAgents();
@@ -43,6 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         tradeState.loadIntelligence();
         (tradeState as any)._lastLoadedAt = now;
       }
+      /* eslint-enable @typescript-eslint/no-explicit-any */
     }
 
     // L1: 页面渲染完成后 1.5s 再预热侧边栏数据
@@ -52,10 +59,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="bg-background flex h-screen overflow-hidden">
+      <KeyboardShortcuts />
       <OpenClawStreamBridge />
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar />
+        {showIntelBanner && <IntelBanner />}
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>

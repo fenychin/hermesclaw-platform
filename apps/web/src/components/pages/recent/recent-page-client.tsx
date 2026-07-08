@@ -32,6 +32,7 @@ import {
   type RecentRecordEnriched,
   type TimeFilter,
 } from "@/hooks/use-recent-records";
+import { ScheduleStatusGroup } from "@/components/layout/schedule-status-group";
 import type { RecentRecordItem } from "@/lib/api-client";
 
 // ============================================================
@@ -239,6 +240,14 @@ export function RecentPageClient() {
     <div className="flex flex-col h-full p-6">
       {/* 页头 */}
       <PageHeader title="最近" description="继续你的工作" />
+
+      {/* 定时任务状态卡片（⏰ 分组） */}
+      <div className="mb-4">
+        <ScheduleStatusGroup
+          href="/foreign-trade/schedules"
+          label="定时任务"
+        />
+      </div>
 
       {/* 第一行：类型筛选 Tabs */}
       <div className="flex items-center gap-1 mb-3 overflow-x-auto">
@@ -456,11 +465,13 @@ export function RecentPageClient() {
                                   className="text-xs bg-background border border-border rounded px-1.5 py-0.5 text-foreground focus:outline-none"
                                 >
                                   <option value="">选择项目...</option>
-                                  {projectsData?.map((p: any) => (
-                                    <option key={p.id} value={p.id}>
-                                      {p.title || p.name}
-                                    </option>
-                                  ))}
+                                  {projectsData?.map(
+                                    (p: { id: string; title?: string; name?: string }) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.title || p.name}
+                                      </option>
+                                    ),
+                                  )}
                                 </select>
                               ) : (
                                 <button

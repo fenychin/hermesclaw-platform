@@ -4,15 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
->import { PanelLeftClose, PanelLeftOpen, X, Bell } from "lucide-react";
-import Link from "next/link";
+import { PanelLeftClose, PanelLeftOpen, X, Bell } from "lucide-react";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { mainNav, bottomNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
-import { useUser } from "@/hooks/use-user";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
+import { CommandPaletteTrigger } from "@/components/command-palette";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
 import { AccountMenu } from "./AccountMenu";
@@ -24,17 +24,14 @@ export function Sidebar() {
   const mobileSidebarOpen = useUiStore((s) => s.mobileSidebarOpen);
   const setMobileSidebarOpen = useUiStore((s) => s.setMobileSidebarOpen);
 
-  // Zustand 全局状态 —— 使用精准 selector，避免用户 store 任意字段变更触发整栏重渲染
-  const points = useUser((s) => s.points);
-  const subscriptionPoints = useUser((s) => s.subscriptionPoints);
-  const plan = useUser((s) => s.plan);
-
-  // 积分计算进度百分比 (最高 100%)
-  const totalPointsLimit = subscriptionPoints + 100;
-  const progressPercent = Math.min(100, Math.round((points / totalPointsLimit) * 100));
-
   /** 响应式检测：< 1024px 为移动端 */
   const [isMobile, setIsMobile] = useState(false);
+
+  /** 系统减少动画偏好 */
+  const reducedMotion = useReducedMotion();
+  const sidebarTransition = reducedMotion
+    ? { duration: 0 }
+    : { duration: 0.2, ease: "easeOut" as const };
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 1024);
@@ -115,8 +112,8 @@ export function Sidebar() {
           onPointerEnter={() => prewarmWorkspaceRoute(siteConfig.defaultRoute)}
           onFocus={() => prewarmWorkspaceRoute(siteConfig.defaultRoute)}
           className={cn(
-            "text-foreground font-semibold text-sm whitespace-nowrap transition-all duration-150",
-            sidebarCollapsed ? "opacity-0 w-0 overflow-hidden" : "opacity-100 w-auto"
+            "text-foreground font-semibold text-sm whitespace-nowrap transition-all duration-150 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+            sidebarCollapsed ? "opacity-0 w-0 overflow-hidden" : "opacity-100 w-auto px-1 -ml-1"
           )}
           onClick={() => isMobile && setMobileSidebarOpen(false)}
         >
@@ -126,7 +123,7 @@ export function Sidebar() {
           <button
             type="button"
             onClick={toggleSidebar}
-            className="text-muted-foreground hover:text-foreground flex size-7 items-center justify-center rounded-lg transition-colors hover:bg-accent/50"
+            className="text-muted-foreground hover:text-foreground flex size-7 items-center justify-center rounded-lg transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             aria-label={sidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
           >
             {sidebarCollapsed ? (
@@ -151,40 +148,10 @@ export function Sidebar() {
               />
             );
           }
-          // "智能体"使用下拉折叠面板（SidebarAgents）
-          if (item.href === "/workspace/agents") {
-            return (
-              <SidebarAgents
-                key={item.href}
-                collapsed={sidebarCollapsed}
-                isActive={isActive(item.href)}
-              />
-            );
-          }
-          // "工作台"使用下拉折叠面板（SidebarWorkbench）
-          if (item.href === "/foreign-trade") {
-            return (
-              <SidebarWorkbench
-                key={item.href}
-                collapsed={sidebarCollapsed}
-                isActive={isActive(item.href)}
-              />
-            );
-          }
           // "智慧大脑"使用下拉折叠面板（SidebarBrain）
           if (item.href === "/brain/memory") {
             return (
               <SidebarBrain
-                key={item.href}
-                collapsed={sidebarCollapsed}
-                isActive={isActive(item.href)}
-              />
-            );
-          }
-          // "资料库"使用下拉折叠面板（SidebarKnowledge）
-          if (item.href === "/files") {
-            return (
-              <SidebarKnowledge
                 key={item.href}
                 collapsed={sidebarCollapsed}
                 isActive={isActive(item.href)}
@@ -201,6 +168,31 @@ export function Sidebar() {
           );
         })}
       </nav>
+
+      {/* 全局命令面板入口（⌘K） */}
+      <div className={cn("px-3 py-2 shrink-0", sidebarCollapsed && "px-2")}>
+        <CommandPaletteTrigger collapsed={sidebarCollapsed} className="w-full" />
+      </div>
+
+      {/* 审批通知入口（轻量铃铛） */}
+      <div className="px-3 py-2 shrink-0">
+        <Link
+          href="/approvals"
+          className={cn(
+            "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+            "text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+            sidebarCollapsed && "justify-center px-0"
+          )}
+          aria-label="审批通知"
+          title="审批通知"
+        >
+          <div className="relative">
+            <Bell className="size-[18px] shrink-0" />
+            <span className="absolute -right-0.5 -top-0.5 flex size-2 items-center justify-center rounded-full bg-danger ring-2 ring-sidebar" />
+          </div>
+          {!sidebarCollapsed && <span className="truncate">审批通知</span>}
+        </Link>
+      </div>
 
       {/* 左下角固定设置 */}
       <div className="mt-auto space-y-1 px-3 py-3 shrink-0">
@@ -234,7 +226,7 @@ export function Sidebar() {
         <motion.aside
           initial={false}
           animate={{ width: sidebarCollapsed ? 60 : 220 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
+          transition={sidebarTransition}
           className="hidden h-full shrink-0 lg:block"
           style={{ overflow: "hidden" }}
         >
@@ -252,7 +244,7 @@ export function Sidebar() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
+                transition={sidebarTransition}
                 className="bg-black/50 fixed inset-0 z-40"
                 onClick={() => setMobileSidebarOpen(false)}
               />
@@ -262,7 +254,7 @@ export function Sidebar() {
                 initial={{ x: -220 }}
                 animate={{ x: 0 }}
                 exit={{ x: -220 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
+                transition={sidebarTransition}
                 className="fixed left-0 top-0 z-50 h-full w-[220px]"
               >
                 {/* 移动端关闲按钮 */}

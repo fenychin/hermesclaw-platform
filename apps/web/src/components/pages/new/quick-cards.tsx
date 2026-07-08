@@ -3,23 +3,20 @@
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { LucideIcon } from "lucide-react";
 import {
   Search,
   Mail,
   FileText,
   UserSearch,
-  FolderPlus,
-  Bot,
   Workflow,
 } from "lucide-react";
 
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, LucideIcon> = {
   "inquiry-grade": Search,
   "dev-letter": Mail,
   "quote-gen": FileText,
   "customer-profile": UserSearch,
-  "project-space": FolderPlus,
-  "agent-dispatch": Bot,
 };
 
 const colorMap: Record<string, string> = {
@@ -27,42 +24,45 @@ const colorMap: Record<string, string> = {
   "dev-letter": "text-primary",
   "quote-gen": "text-success",
   "customer-profile": "text-warning",
-  "project-space": "text-primary",
-  "agent-dispatch": "text-brand-blue",
 };
 
 /** 卡片入场动画延迟（逐行错开） */
 const STAGGER_DELAY = 0.04;
 
+interface QuickAction {
+  id: string;
+  label: string;
+  prompt?: string;
+  systemPrompt?: string;
+}
+
 interface QuickCardsProps {
-  actions?: any[];
+  actions?: QuickAction[];
   loading?: boolean;
   onSelect?: (prompt: string, systemPrompt?: string) => void;
   onWorkflowSelect?: (cardKey: string) => void;
 }
 
-/** 默认快捷卡片（工作流入口），与 quick-workflow-form.tsx 中的 WORKFLOW_CONFIGS 对齐 */
-const DEFAULT_ACTIONS = [
+/** 默认任务级快捷卡片（4 项核心外贸任务） */
+const DEFAULT_ACTIONS: QuickAction[] = [
   { id: "inquiry-grade", label: "分析询盘", prompt: "", systemPrompt: "" },
   { id: "dev-letter", label: "生成开发信", prompt: "", systemPrompt: "" },
   { id: "quote-gen", label: "生成报价单", prompt: "", systemPrompt: "" },
   { id: "customer-profile", label: "客户画像", prompt: "", systemPrompt: "" },
-  { id: "project-space", label: "项目空间", prompt: "", systemPrompt: "" },
-  { id: "agent-dispatch", label: "智能体调度", prompt: "", systemPrompt: "" },
 ];
 
 export function QuickCards({ actions, loading, onSelect, onWorkflowSelect }: QuickCardsProps) {
   const cards = actions ?? DEFAULT_ACTIONS;
   if (loading) {
     return (
-      <div className="grid grid-cols-3 gap-2">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className="grid grid-cols-2 gap-3">
+        {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="flex flex-row items-center gap-2 px-3 py-2.5 rounded-xl bg-card border border-border"
+            className="flex flex-row items-center gap-3 px-4 py-3.5 rounded-xl bg-card border border-border"
           >
-            <Skeleton className="size-4 rounded-full shrink-0" />
-            <Skeleton className="h-3 w-16" />
+            <Skeleton className="size-5 rounded-full shrink-0" />
+            <Skeleton className="h-3.5 w-20" />
           </div>
         ))}
       </div>
@@ -70,7 +70,7 @@ export function QuickCards({ actions, loading, onSelect, onWorkflowSelect }: Qui
   }
 
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-2 gap-3">
       {cards.map((card, i) => {
         const Icon = iconMap[card.id] || Workflow;
         const colorClass = colorMap[card.id] || "text-muted-foreground";
@@ -96,7 +96,7 @@ export function QuickCards({ actions, loading, onSelect, onWorkflowSelect }: Qui
             }}
             onClick={handleClick}
             className={cn(
-              "flex flex-row items-center gap-2 px-3 py-2.5 rounded-xl",
+              "flex flex-row items-center gap-3 px-4 py-3.5 rounded-xl",
               "bg-card border border-border",
               "cursor-pointer text-left",
               "hover:bg-accent hover:border-muted-foreground/20",
@@ -104,10 +104,10 @@ export function QuickCards({ actions, loading, onSelect, onWorkflowSelect }: Qui
             )}
           >
             {/* 图标 */}
-            <Icon className={cn("size-4 shrink-0", colorClass)} />
+            <Icon className={cn("size-5 shrink-0", colorClass)} />
 
             {/* 标题 */}
-            <span className="text-foreground text-[11px] font-medium leading-tight truncate">
+            <span className="text-foreground text-sm font-medium leading-tight truncate">
               {card.label}
             </span>
           </motion.button>

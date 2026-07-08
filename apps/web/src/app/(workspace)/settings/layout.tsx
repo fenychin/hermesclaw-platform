@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useState, Suspense } from "react";
+import React, { useSyncExternalStore, Suspense } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useUser } from "@/hooks/use-user";
+import { useWorkspaceData } from "@/hooks/use-workspace";
+import type { WorkspaceRole } from "@/lib/workspace-roles";
 import {
   X,
   User,
@@ -29,38 +31,64 @@ import {
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-// 个人账户设置项
-const ACCOUNT_ITEMS = [
-  { label: "个人资料", href: "/settings/profile", icon: User },
-  { label: "偏好设置", href: "/settings/preferences", icon: Settings },
-  { label: "账户账单", href: "/settings/billing", icon: CreditCard },
-  { label: "受保护密钥", href: "/settings/secrets", icon: Shield },
-  { label: "API 密钥", href: "/settings/api-keys", icon: Code },
-];
-
-// 企业系统设置项
-const SYSTEM_ITEMS = [
-  { label: "企业信息", href: "/settings/system?section=company", icon: Building2 },
-  { label: "团队与权限", href: "/settings/team", icon: Users },
-  { label: "模型路由", href: "/settings/system?section=model-routing", icon: Cpu },
-  { label: "连接器授权", href: "/settings/system?section=connectors", icon: Plug },
-  { label: "渠道", href: "/settings/channels", icon: MessageSquare },
-  { label: "MCP Servers", href: "/settings/mcp-servers", icon: Server },
-  { label: "行业包管理", href: "/industry-packs", icon: PackageOpen },
-  { label: "能力注册", href: "/settings/capabilities", icon: Cpu },
-  { label: "Harness 治理", href: "/settings/harness-governance", icon: ShieldCheck },
-  { label: "Harness 审批", href: "/settings/harness", icon: GitBranch },
-  { label: "自动化等级", href: "/settings/automation", icon: ShieldCheck },
-  // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
-  { label: "浏览器画像", href: "/settings/system?section=browser-profiles", icon: Globe },
-  { label: "审计日志", href: "/settings/system?section=audit", icon: ScrollText },
-  { label: "AGENTS 规则", href: "/settings/system?section=agents-rules", icon: ShieldAlert },
-  { label: "品牌设置", href: "/settings/system?section=brand", icon: Palette },
+/** 设置中心 4 大类分组（P1：设置中心重构） */
+const SETTINGS_GROUPS = [
+  {
+    key: "account",
+    label: "账户与计费",
+    items: [
+      { label: "个人资料", href: "/settings/profile", icon: User },
+      { label: "偏好设置", href: "/settings/preferences", icon: Settings },
+      { label: "账户账单", href: "/settings/billing", icon: CreditCard },
+      { label: "受保护密钥", href: "/settings/secrets", icon: Shield },
+      { label: "API 密钥", href: "/settings/api-keys", icon: Code },
+    ],
+  },
+  {
+    key: "workspace",
+    label: "工作空间",
+    items: [
+      { label: "企业信息", href: "/settings/system?section=company", icon: Building2 },
+      { label: "团队与权限", href: "/settings/team", icon: Users },
+      { label: "品牌设置", href: "/settings/system?section=brand", icon: Palette },
+    ],
+  },
+  {
+    key: "agents-integrations",
+    label: "智能体与集成",
+    items: [
+      { label: "模型路由", href: "/settings/system?section=model-routing", icon: Cpu },
+      { label: "自动化等级", href: "/settings/automation", icon: ShieldCheck },
+      { label: "连接器授权", href: "/settings/system?section=connectors", icon: Plug },
+      { label: "渠道", href: "/settings/channels", icon: MessageSquare },
+      { label: "MCP Servers", href: "/settings/mcp-servers", icon: Server },
+      { label: "能力注册", href: "/settings/capabilities", icon: Cpu },
+      { label: "行业包管理", href: "/industry-packs", icon: PackageOpen },
+      // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
+      { label: "浏览器画像", href: "/settings/system?section=browser-profiles", icon: Globe },
+    ],
+  },
+  {
+    key: "governance",
+    label: "治理与审计",
+    items: [
+      { label: "Harness 治理", href: "/settings/harness-governance", icon: ShieldCheck },
+      { label: "Harness 审批", href: "/settings/harness", icon: GitBranch },
+      { label: "审计日志", href: "/settings/system?section=audit", icon: ScrollText },
+      { label: "AGENTS 规则", href: "/settings/agents", icon: ShieldAlert, ownerOnly: true },
+    ],
+  },
 ];
 
 function SettingsSidebarNav() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { data: session } = useSession();
+  const { members } = useWorkspaceData();
+
+  const currentRole: WorkspaceRole | undefined = members.find(
+    (m) => m.email === session?.user?.email,
+  )?.role as WorkspaceRole | undefined;
 
   const checkIsActive = (href: string) => {
     const url = new URL(href, "http://localhost");
@@ -83,60 +111,46 @@ function SettingsSidebarNav() {
   };
 
   return (
-    <nav className="space-y-4 overflow-y-auto pr-1 flex-1 min-h-0 select-none">
-      {/* 分区 1：个人账户配置 */}
-      <div className="space-y-0.5">
-        <div className="text-[10px] text-[#B3B3B3]/40 font-semibold px-3 uppercase tracking-wider mb-1.5">
-          个人账户配置
-        </div>
-        {ACCOUNT_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = checkIsActive(item.href);
+    <nav className="space-y-5 overflow-y-auto pr-1 flex-1 min-h-0 select-none">
+      {SETTINGS_GROUPS.map((group) => {
+        const visibleItems = group.items.filter(
+          (item) => !item.ownerOnly || currentRole === "OWNER",
+        );
+        if (visibleItems.length === 0) return null;
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex items-center gap-2.5 px-3 h-9 rounded-lg text-xs transition-all relative cursor-pointer",
-                isActive
-                  ? "bg-[#1F1F1F] text-[#F5F5F5] font-semibold border-l-2 border-l-[#6D5EF9] rounded-l-none"
-                  : "text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#1F1F1F]/40"
-              )}
-            >
-              <Icon className={cn("size-3.5", isActive ? "text-[#6D5EF9]" : "text-[#B3B3B3]")} />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </div>
+        return (
+          <div key={group.key} className="space-y-0.5">
+            <div className="text-[10px] text-[#B3B3B3]/40 font-semibold px-3 uppercase tracking-wider mb-1.5">
+              {group.label}
+            </div>
+            {visibleItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = checkIsActive(item.href);
 
-      {/* 分区 2：企业系统设置 */}
-      <div className="space-y-0.5">
-        <div className="text-[10px] text-[#B3B3B3]/40 font-semibold px-3 uppercase tracking-wider mb-1.5">
-          企业系统设置
-        </div>
-        {SYSTEM_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = checkIsActive(item.href);
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex items-center gap-2.5 px-3 h-9 rounded-lg text-xs transition-all relative cursor-pointer",
-                isActive
-                  ? "bg-[#1F1F1F] text-[#F5F5F5] font-semibold border-l-2 border-l-[#6D5EF9] rounded-l-none"
-                  : "text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#1F1F1F]/40"
-              )}
-            >
-              <Icon className={cn("size-3.5", isActive ? "text-[#6D5EF9]" : "text-[#B3B3B3]")} />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </div>
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-2.5 px-3 h-9 rounded-lg text-xs transition-all relative cursor-pointer",
+                    isActive
+                      ? "bg-[#1F1F1F] text-[#F5F5F5] font-semibold border-l-2 border-l-[#6D5EF9] rounded-l-none"
+                      : "text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#1F1F1F]/40",
+                  )}
+                >
+                  <Icon
+                    className={cn(
+                      "size-3.5",
+                      isActive ? "text-[#6D5EF9]" : "text-[#B3B3B3]",
+                    )}
+                  />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        );
+      })}
     </nav>
   );
 }
@@ -150,11 +164,11 @@ export default function SettingsLayout({
   const router = useRouter();
   const { data: session } = useSession();
   const { plan } = useUser();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   const isSettingsPage = pathname.startsWith("/settings");
 

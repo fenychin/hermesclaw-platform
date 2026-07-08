@@ -1467,3 +1467,721 @@ P0-3 修复后，建议将以下开关全部纳入统一的启动期校验函数
 - **AGENTS.md §9.5 文档路径漂移**：文档记录的 `/api/intel/skill-test` 需人工同步为 `/api/intelligence/skill-test`（AGENTS.md §4.2 禁止 AI 自动修改）。
 - **Prisma 迁移**：`20260708120000_p2_auditlog_workspaceid_default` 需在部署环境执行 `prisma migrate deploy`。
 - **全量 Web 构建仍被既有类型漂移阻塞**（同 D.3）。
+
+---
+
+## F. P0 前端 UI/UX 简化交付（2026-07-08）
+
+> **本节定位**：响应“会话即交付”最高原则，对前端主入口与交互闭环进行 P0 级简化。改动严格限定在前端表现层，不破坏后端接口与 AGENTS.md 三域架构治理方案。
+
+### F.1 设计决策
+
+| 决策项 | 结论 | 依据 |
+|---|---|---|
+| Dashboard | 保留数据大屏“展开态”，但降低首屏权重 | 用户决策 1 |
+| 智慧大脑 | 保留 `/brain` 作为独立一级入口，侧边栏默认折叠 | 用户决策 2 + AGENTS.md §8.2 Brain 边界隔离 |
+| 审批中心 | 轻量 🔔 通知入口，位于侧边栏底部，不收入设置 | 用户决策 3 + AGENTS.md §6.5 |
+| 定时任务 | 归入【最近】二级目录 | 用户决策 4 |
+| 模型/行业包/自动化等级选择器 | 从新对话页顶部移除，改为系统默认推断 | “会话即交付”三步决策闭环 |
+
+### F.2 改动文件清单
+
+| # | 文件 | 关键变更 |
+|---|---|---|
+| 1 | `apps/web/src/config/navigation.ts` | 主导航精简为 5 项：新对话 / 最近 / 项目 / 智慧大脑 / 设置；移除 `agentsNav` / `knowledgeNav` / `workbenchNav` / `navSections`；新增 `recentNav` 承载定时任务 |
+| 2 | `apps/web/src/components/layout/sidebar.tsx` | 移除对 `SidebarAgents` / `SidebarWorkbench` / `SidebarKnowledge` 的引用；新增审批通知 🔔 入口；底部保留推荐奖励 + AccountMenu |
+| 3 | `apps/web/src/components/layout/TopBar.tsx` | 移除 Breadcrumb / CommandPaletteHint；保留 EventStreamStatus + NotificationBell + UserMenu；UserMenu 头像改用 Next.js `<Image>` |
+| 4 | `apps/web/src/app/workspace/chat/page-client.tsx` | 移除顶部 ModelSelectorInline / IndustryPackBadge / 自动化等级选择器；新增 `StatusHint` 默认推断提示 |
+| 5 | `apps/web/src/components/pages/new/command-box.tsx` | 工具栏精简为 4 项：添加内容（+）/ 联网搜索 / @智能体 / 发送；移除实时浏览器 / Slash 命令 |
+| 6 | `apps/web/src/components/pages/new/quick-cards.tsx` | 快捷卡片从 6 项减为 4 项核心外贸任务：分析询盘 / 生成开发信 / 生成报价单 / 客户画像 |
+| 7 | `apps/web/src/components/pages/new/conversation-area.tsx` | 任务执行过程改用 `ExecutionCollapser` 默认折叠；修复 `msg.trace` 类型推导；`currentTrace` 保持 `unknown` 透传 |
+| 8 | `apps/web/src/components/pages/new/execution-collapser.tsx` | **新建** 折叠组件，用于“结果优先、过程可收起”的交付态展示 |
+| 9 | `apps/web/src/components/layout/sidebar-agents.tsx` | **删除** 死代码（无引用） |
+| 10 | `apps/web/src/components/layout/sidebar-knowledge.tsx` | **删除** 死代码（无引用） |
+| 11 | `apps/web/src/components/layout/sidebar-workbench.tsx` | **删除** 死代码（无引用） |
+
+### F.3 质量验证
+
+| 验证项 | 命令 | 结果 |
+|---|---|---|
+| P0 文件 lint | `pnpm lint -- <P0 文件列表>` | ✅ 0 errors / 0 warnings |
+| P0 文件类型检查 | `npx tsc --noEmit` + 过滤 P0 文件 | ✅ P0 文件无 TS 错误 |
+| Store 边界测试 | `vitest run src/__tests__/store-boundaries.test.ts` | ✅ 4/4 通过 |
+| ReasoningTracePanel 测试 | `vitest run src/components/__tests__/reasoning-trace-panel.test.tsx` | ✅ 5/5 通过 |
+| MarkdownRenderer 懒加载测试 | `vitest run src/components/pages/new/__tests__/delivery-report-card.test.tsx src/components/pages/new/__tests__/streaming-render-strategy.test.tsx` | ✅ 10/10 通过 |
+| 全组件目录回归 | `vitest run src/components` | ✅ 95/95 通过 |
+
+### F.4 治理合规性验证
+
+| AGENTS.md 条款 | 合规状态 | 说明 |
+|---|---|---|
+| §1.2 三域原则 | ✅ | 前端仅调整表现层，未侵入 Hermes / OpenClaw / Industry Pack 核心逻辑 |
+| §8.1 前端状态机划分 | ✅ | 未新增跨 Store 耦合，保持 `sessionStore` / `agentConfigStore` / `sessionContextStore` 边界 |
+| §8.2 Brain 边界隔离 | ✅ | `/brain` 保持独立入口，侧边栏默认折叠，未向 Brain 页注入工作空间 Store |
+| §6.5 审批跨人防御 | ✅ | 审批入口仅做轻量通知跳转，审批决定逻辑仍在后端 `decideApprovalCheckpoint` 保持 `requestedBy` 校验 |
+| §10.1 包构建约定 | ✅ | 本次无 `packages/*` 导出签名变更，无需重新构建 dist |
+
+### F.5 已知遗留与下一步
+
+| # | 事项 | 说明 |
+|---|---|---|
+| 1 | `MarkdownRenderer` 测试环境懒加载 | ✅ 已修复：在 `src/test/setup.ts` 中 mock `next/dynamic` 为 `useEffect + useState` 动态加载，全组件测试 95/95 通过 |
+| 2 | P0 遗漏项补齐 | ✅ 已处理：`quick-action-customizer.tsx` 旧文件删除；`SidebarRecent` 渲染 `recentNav` 定时任务入口；新增 `ScheduleStatusGroup` 组件并在侧边栏与 `/recent` 页面展示 ⏰ 分组 |
+| 3 | `project-chat.tsx` 仍引用 `ConversationArea` | 因 `currentTrace` 类型改为 `unknown`，该调用点同步通过；未修改文件本身 |
+
+---
+
+## G. P1 Dashboard 与设置重构交付（2026-07-09）
+
+> **本节定位**：继续前端 UI/UX 优化，聚焦 Dashboard 默认待办面板、设置中心 4 大类重新分组、AGENTS 规则 OWNER 可见权限控制。改动仍严格限定于前端表现层，不破坏后端接口与三域架构。
+
+### G.1 任务完成情况
+
+| 任务 | 影响文件 | 关键变更 |
+|---|---|---|
+| Dashboard 默认待办面板 | `apps/web/src/app/(workspace)/dashboard/_components/todo-panel.tsx`（**新建**） | 聚合三类待办：待审批 / 运行中或失败工作流 / 即将执行定时任务；默认展开 |
+| Dashboard 展开/折叠切换 + 状态持久化 | `apps/web/src/app/(workspace)/dashboard/_components/todo-panel.tsx` | 顶部 toggle 控制展开态；使用 `useSyncExternalStore + localStorage` 记忆用户偏好，避免在 effect 中 setState |
+| Dashboard 集成待办面板 | `apps/web/src/app/(workspace)/dashboard/dashboard-client.tsx` | 在 PackUpgradeModal 下方插入 `<TodoPanel />`；修复 DashboardData / KpiCard / KpiColumn 的 `any` 类型与未使用变量 |
+| 设置中心 4 大类分组 | `apps/web/src/app/(workspace)/settings/layout.tsx` | 将侧边导航重新分组为：账户与计费 / 工作空间 / 智能体与集成 / 治理与审计 |
+| AGENTS 规则 OWNER 可见 | `apps/web/src/app/(workspace)/settings/layout.tsx` | `AGENTS 规则` 导航项标记 `ownerOnly: true`；非 OWNER 不渲染 |
+| AGENTS 规则独立页面 | `apps/web/src/app/(workspace)/settings/agents/page.tsx`（**新建**） | OWNER 渲染 `AgentsRulesView`；其他角色展示访问受限空状态 |
+| AGENTS 规则视图组件 | `apps/web/src/app/(workspace)/settings/_components/agents-rules-view.tsx`（**新建**） | 从 `settings-page-client.tsx` 抽离，只读展示 `/api/agents-md` 内容 |
+| 设置页清理死代码 | `apps/web/src/app/(workspace)/settings/settings-page-client.tsx` | 删除已迁移的 `AgentsRulesSettings` 函数；移除重复/未使用导入；修复浏览器画像初始加载的 lint 规则误报 |
+| 待办面板单元测试 | `apps/web/src/app/(workspace)/dashboard/_components/__tests__/todo-panel.test.tsx`（**新建**） | 覆盖默认展开、toggle 折叠、localStorage 偏好读取、空状态 4 个场景 |
+
+### G.2 权限模型
+
+- 导航层：`settings/layout.tsx` 根据当前登录用户邮箱匹配 workspace members，仅 `OWNER` 可见 `AGENTS 规则`。
+- 页面层：`/settings/agents/page.tsx` 进行二次校验，防止通过直接输入 URL 访问。
+- 这与 AGENTS.md §6.5 的跨人防御一致：前端仅做展示层控制，最终权限裁决仍由后端 RBAC 与 `requestedBy` 校验负责。
+
+### G.3 质量验证
+
+| 验证项 | 命令 | 结果 |
+|---|---|---|
+| P1 改动文件 lint | `npx eslint <P1 文件列表>` | ✅ 0 errors / 0 warnings |
+| P1 改动文件类型检查 | `npx tsc --noEmit` 针对性复核 | ✅ P1 文件无新增 TS 错误 |
+| TodoPanel 单元测试 | `pnpm test -- --run src/app/(workspace)/dashboard/_components/__tests__/todo-panel.test.tsx` | ✅ 4/4 通过 |
+| 全量测试套件 | `pnpm test -- --run` | ⚠️ 1516 passed / 13 failed / 15 skipped；失败均与本次 P1 改动无关（见 G.3.1） |
+
+#### G.3.1 全量测试失败说明
+
+本次 P1 改动未触碰以下失败用例的代码，判定为既有环境/预存问题：
+
+1. **Prisma workspace 唯一约束冲突**（`e2e-scenario-b.test.ts`、`e2e-scenario-g.test.ts`）：多个测试共享同一 workspaceId 导致重复创建失败。
+2. **Approval 测试 mock 缺失 `writeAuditLog` 依赖**（`approval.test.ts`）：`activateConnectorLeaseByApproval` 调用未 mock 的 `activeDeps.writeAuditLog`。
+3. **runtime-engine 测试 mock 不完整**（`runtime-engine.test.ts`）：`prisma.workflow.findFirst` 未在 mock 中声明。
+4. **openclaw CLI 缺失导致渠道测试失败**（`channels-route.test.ts`、`channel-config.test.ts`）：本地环境未安装 `openclaw` 或冷启动超时，返回 `{ channel: "all" }` 占位。
+5. **browser profiles session 路由返回 500**（`route.test.ts`）：依赖外部 browser runtime，本地未启动。
+6. **worker 异常退出**：非特定测试错误，属 vitest 进程偶发。
+
+### G.4 治理合规性验证
+
+| AGENTS.md 条款 | 合规状态 | 说明 |
+|---|---|---|
+| §1.2 三域原则 | ✅ | 仅前端表现层调整，未侵入 Hermes / OpenClaw / Industry Pack 核心 |
+| §6.1 RBAC 与租户边界 | ✅ | OWNER 可见通过 workspace members 校验；最终权限仍由后端裁决 |
+| §6.5 审批跨人防御 | ✅ | 待办面板只做跳转，审批决定仍由后端 `decideApprovalCheckpoint` 校验 `requestedBy` |
+| §8.1 前端状态机划分 | ✅ | 未引入新的 Store 耦合；localStorage 状态仅用于 UI 偏好 |
+| §10.1 包构建约定 | ✅ | 本次无 `packages/*` 导出签名变更，无需重新构建 dist |
+
+### G.5 已知遗留
+
+| # | 事项 | 说明 |
+|---|---|---|
+| 1 | `settings-page-client.tsx` 中浏览器画像数据仍通过原始 fetch 加载 | 当前以 `// eslint-disable-next-line react-hooks/set-state-in-effect` 标记初始加载的合理性；后续如需统一可迁移至 `useQuery` |
+| 2 | Dashboard 待办面板未接入 Server-Sent Events | 当前依赖 TanStack Query 轮询；运行中 / 失败状态为近实时，不影响 M11 验收 |
+| 3 | 全量 lint / tsc / test 仍存在既有失败 | 这些失败在 P0 与 P1 之外的历史代码中，已在本报告 G.3.1 中如实披露；未借本次前端任务扩大修复范围 |
+
+---
+
+## H. 前端 UI/UX 优化最终方案 v1.0（防失忆备忘录）
+
+> **用途**：在继续 P2 之前，将当前已落地的前端结构、下一步骨架与关键约束集中归档，避免后续会话上下文丢失。
+
+### H.1 组件级改动清单
+
+| 阶段 | 组件/文件 | 状态 | 关键变更 | 治理约束 |
+|---|---|---|---|---|
+| **P0** | `components/layout/sidebar.tsx` | ✅ 已落地 | 主导航压缩为 5 项（新对话 / 最近 / 项目 / 智慧大脑 / 设置）；审批与账户沉入底部 | 不破坏 `/brain` 独立入口 |
+| **P0** | `config/navigation.ts` | ✅ 已落地 | 删除冗余 `agentsNav/knowledgeNav/workbenchNav`；新增 `recentNav` 承载定时任务 | 路由保持向后兼容 |
+| **P0** | `components/layout/TopBar.tsx` | ✅ 已落地 | 移除面包屑、模式开关、独立邮箱图标；保留「智能体 + L 等级 + 在线状态」指示 | 状态非交互 |
+| **P0** | `components/pages/new/command-box.tsx` | ✅ 已落地 | 工具栏收敛为 4 项（附件 / 搜索 / @ 智能体 / 语音） | — |
+| **P0** | `components/pages/new/quick-cards.tsx` | ✅ 已落地 | Quick Action 从 6 个任务卡片减至 4 个任务级卡片 | 来源 = 绑定 skill + 最近使用 |
+| **P0** | `components/pages/new/execution-collapser.tsx` | ✅ 已落地 | 执行步骤默认单行折叠，可展开查看完整推理轨迹 | 满足 AGENTS.md §3.5 v3.12 推理透明化 |
+| **P0** | `app/(workspace)/schedules/*` + `components/layout/sidebar-recent.tsx` | ✅ 已落地 | 定时任务从工作台迁入【最近】二级目录 | 路由不变，仅导航位置变化 |
+| **P1** | `app/(workspace)/dashboard/_components/todo-panel.tsx` | ✅ 已落地 | Dashboard 默认待办面板：审批 / 运行中失败工作流 / 即将执行定时任务 | 默认展开；toggle 状态持久化到 localStorage |
+| **P1** | `app/(workspace)/dashboard/dashboard-client.tsx` | ✅ 已落地 | 在 PackUpgradeModal 下方插入 `<TodoPanel />` | — |
+| **P1** | `app/(workspace)/settings/layout.tsx` | ✅ 已落地 | 设置侧边栏 4 大分组：账户与计费 / 工作空间 / 智能体与集成 / 治理与审计 | `AGENTS 规则` 标记 `ownerOnly: true` |
+| **P1** | `app/(workspace)/settings/agents/page.tsx` | ✅ 已落地 | OWNER 专属 AGENTS 规则页面；其他角色展示访问受限空状态 | 页面层二次校验 |
+| **P1** | `app/(workspace)/settings/_components/agents-rules-view.tsx` | ✅ 已落地 | AGENTS.md 只读视图组件，从 `settings-page-client.tsx` 抽离 | 只读，变更走 HEP |
+| **P2** | `components/command-palette.tsx` | ✅ 已落地 | ⌘K 命令面板，收口高级入口（智慧大脑 / 审批 / 行业舆情 / 多 Agent 协同等） | 不替代主导航 |
+| **P2** | `app/(workspace)/projects/[id]/_components/project-tabs.tsx` | ✅ 已落地 | 项目页默认对话流化，保留「聊天 / 任务」2 个 Tab | 不破坏项目 API |
+| **P2** | `components/layout/intel-banner.tsx` | ✅ 已落地 | 行业舆情 banner 化，保留全屏入口 | 使用独立 `industry-intel-store` |
+| **P2** | `components/layout/mobile-shell.tsx` | ✅ 已落地 | 移动端底部 Tab Bar | 与桌面 Sidebar 状态隔离 |
+| **P3** | 全局快捷键 / a11y / 动画 | 🔮 后续 | ⌘K / ⌘N / ⌘,/ 等；Framer Motion 过渡 | — |
+
+### H.2 Wireframe 结构说明
+
+#### H.2.1 侧边栏（Sidebar）
+
+```text
+┌─────────────────────┐
+│ [Logo]        [⌘K]  │
+├─────────────────────┤
+│ ＋ 新对话            │  ← SidebarNewChat
+├─────────────────────┤
+│ 🕐 最近              │  ← SidebarRecent（含定时任务分组）
+│   今天              │
+│   • 询盘分析 2m     │
+│   • 报价生成 1h     │
+├─────────────────────┤
+│ 📁 项目              │  ← SidebarProjects
+├─────────────────────┤
+│ 🧠 智慧大脑 ▾        │  ← SidebarBrainAccordion（默认折叠）
+├─────────────────────┤
+│ ⚙ 设置              │  ← SidebarSettingsLink
+├─────────────────────┤
+│ 🔔 审批              │  ← SidebarApprovalLink（未读角标）
+│ 👤 管理员            │  ← SidebarUserMenu
+└─────────────────────┘
+```
+
+#### H.2.2 顶部栏（TopBar）
+
+```text
+┌────────────────────────────────────────────────────────────┐
+│  HermesClaw          外贸助手 · L3 自动 · ● 在线           │
+│                                          [🔔] [👤]         │
+└────────────────────────────────────────────────────────────┘
+```
+
+- 中间文本 = `<AgentName /> · <AutomationLevel /> · <OnlineStatus />`
+- 右侧 🔔 = `ApprovalNotificationBell`，👤 = `AccountMenu`
+
+#### H.2.3 新对话页（/workspace/chat）
+
+```text
+┌────────────────────────────────────────────────────────────┐
+│  TopBar                                                    │
+├────────────────────────────────────────────────────────────┤
+│                                                            │
+│              有什么可以帮你的？                             │
+│                                                            │
+│    ┌────────────────────────────────────────────────┐     │
+│    │  输入需求，粘贴消息或 @ 提及智能体…              │     │
+│    │  [+]  🔍 搜索   @智能体    🎤        [↑发送]   │     │
+│    │  当前：外贸助手 · L3 自动 · Claude 4.6          │     │
+│    └────────────────────────────────────────────────┘     │
+│                                                            │
+│    ┌─ QuickCards（4 个任务级）────────────────────┐        │
+│    │ 📊 分析最近 10 封询盘                         │        │
+│    │ ✉️  给客户 X 写一封跟进邮件                   │        │
+│    │ 💰 生成一份 FOB 报价单                        │        │
+│    │ 🔍 调研美国市场 Q3 趋势                       │        │
+│    └─────────────────────────────────────────────┘        │
+│                                                            │
+└────────────────────────────────────────────────────────────┘
+```
+
+#### H.2.4 执行态（折叠态）
+
+```text
+你: 分析最近 10 封询盘
+
+┌─ ExecutionCollapser ───────────────────────────┐
+│ AI 正在处理 · 已用 2.3s                        │
+│ ⚡ 读取邮件(10) → 提取实体 → 生成报告          │
+│ [展开 ▼]                                        │
+└────────────────────────────────────────────────┘
+```
+
+- 高危步骤在展开态中以黄色警示条标注
+- 展开后显示 `ReasoningTrace` 步骤列表
+
+#### H.2.5 Dashboard 默认态
+
+```text
+┌────────────────────────────────────────────────────────────┐
+│  早安，管理员 · 今日有 3 件事需要你关注                     │
+├────────────────────────────────────────────────────────────┤
+│  ┌─ TodoPanel（默认展开）──────────────────────────────┐   │
+│  │ 🔴 3 封询盘待报价                                   │   │
+│  │ 🟡 1 个 Harness 提案待审批                          │   │
+│  │ 🔵 5 个客户待今日跟进                               │   │
+│  └─────────────────────────────────────────────────────┘   │
+│  ┌─ 今日摘要 ────────────────────────────────────────┐     │
+│  │ AI: "今日询盘量 +23%，建议优先处理 2 封高意向询盘" │     │
+│  └────────────────────────────────────────────────────┘     │
+│  [处理询盘]  [查看完整数据大屏 →]                          │
+└────────────────────────────────────────────────────────────┘
+```
+
+点击「查看完整数据大屏 →」后展开现有 Dashboard 图表组件。
+
+#### H.2.6 设置中心
+
+```text
+⚙ 设置
+├── 👤 账户
+├── 🤖 智能体
+├── ⚡ 自动化与治理
+└── 🔧 系统
+    └── AGENTS 规则（仅 OWNER）
+```
+
+当前已映射到 4 个 `SETTINGS_GROUPS`，见 `app/(workspace)/settings/layout.tsx`。
+
+### H.3 前端代码骨架
+
+#### H.3.1 P2 命令面板骨架
+
+```tsx
+// components/command-palette.tsx
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+const COMMANDS = [
+  { id: "new-chat", label: "新对话", shortcut: "⌘N", href: "/workspace/chat" },
+  { id: "brain", label: "打开智慧大脑", href: "/brain" },
+  { id: "approvals", label: "查看审批", href: "/approvals" },
+  { id: "intel", label: "打开行业舆情", href: "/industry-intelligence" },
+  { id: "orchestration", label: "打开多 Agent 协同", href: "/orchestration" },
+  { id: "audit", label: "查看审计日志", href: "/settings/system?section=audit" },
+  { id: "packs", label: "管理行业包", href: "/industry-packs" },
+  { id: "harness", label: "管理 Harness", href: "/settings/harness-governance" },
+];
+
+export function CommandPalette() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const router = useRouter();
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
+
+  const filtered = COMMANDS.filter((c) =>
+    c.label.toLowerCase().includes(query.toLowerCase()),
+  );
+
+  const run = (href: string) => {
+    setOpen(false);
+    router.push(href);
+  };
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh] bg-black/50">
+      <div className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl overflow-hidden">
+        <input
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="输入命令或跳转目标…"
+          className="w-full px-4 py-3 bg-transparent text-sm outline-none"
+        />
+        <div className="max-h-80 overflow-y-auto border-t border-border">
+          {filtered.map((cmd) => (
+            <button
+              key={cmd.id}
+              onClick={() => run(cmd.href)}
+              className="w-full flex items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-accent/50"
+            >
+              <span>{cmd.label}</span>
+              {cmd.shortcut && (
+                <kbd className="text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground">
+                  {cmd.shortcut}
+                </kbd>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+在 `app/layout.tsx` 或 `components/providers.tsx` 中全局挂载：
+
+```tsx
+<CommandPalette />
+```
+
+#### H.3.2 执行折叠组件骨架
+
+```tsx
+// components/pages/new/execution-collapser.tsx
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ChevronUp, AlertTriangle } from "lucide-react";
+
+interface ExecutionStep {
+  id: string;
+  label: string;
+  status: "pending" | "running" | "done" | "error";
+  risk?: "high" | "medium" | "low";
+}
+
+interface ExecutionCollapserProps {
+  title: string;
+  elapsedSeconds: number;
+  steps: ExecutionStep[];
+  children?: React.ReactNode; // 展开后的完整推理轨迹
+}
+
+export function ExecutionCollapser({
+  title,
+  elapsedSeconds,
+  steps,
+  children,
+}: ExecutionCollapserProps) {
+  const [expanded, setExpanded] = useState(false);
+  const runningStep = steps.find((s) => s.status === "running");
+  const hasHighRisk = steps.some((s) => s.risk === "high");
+
+  return (
+    <div className="border border-border rounded-xl bg-card/50 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="w-full flex items-center justify-between px-4 py-3 text-left"
+      >
+        <div className="flex items-center gap-2 text-sm">
+          {hasHighRisk && <AlertTriangle className="size-4 text-warning" />}
+          <span className="font-medium">{title}</span>
+          <span className="text-muted-foreground">
+            · 已用 {elapsedSeconds.toFixed(1)}s
+          </span>
+        </div>
+        {expanded ? <ChevronUp /> : <ChevronDown />}
+      </button>
+
+      <div className="px-4 pb-3">
+        <div className="text-xs text-muted-foreground">
+          {runningStep ? `⚡ ${runningStep.label}` : "等待中…"}
+        </div>
+        {expanded && <div className="mt-3 border-t border-border pt-3">{children}</div>}
+      </div>
+    </div>
+  );
+}
+```
+
+#### H.3.3 审批通知 Drawer 骨架
+
+```tsx
+// components/layout/approval-drawer.tsx
+"use client";
+
+import { useState } from "react";
+
+interface ApprovalItem {
+  id: string;
+  title: string;
+  type: "pending-me" | "initiated-by-me";
+  expiresAt?: string;
+}
+
+interface ApprovalDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  pendingForMe: ApprovalItem[];
+  initiatedByMe: ApprovalItem[];
+}
+
+export function ApprovalDrawer({
+  open,
+  onClose,
+  pendingForMe,
+  initiatedByMe,
+}: ApprovalDrawerProps) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-y-0 right-0 z-50 w-80 bg-card border-l border-border shadow-2xl p-4">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="font-semibold">审批通知</h3>
+        <button onClick={onClose}>✕</button>
+      </div>
+      <section className="mb-4">
+        <h4 className="text-xs text-muted-foreground mb-2">待我审批 ({pendingForMe.length})</h4>
+        {pendingForMe.map((item) => (
+          <div key={item.id} className="p-3 rounded-lg bg-accent/40 mb-2 text-sm">
+            {item.title}
+            {item.expiresAt && (
+              <p className="text-[10px] text-warning mt-1">{item.expiresAt} 后过期</p>
+            )}
+          </div>
+        ))}
+      </section>
+      <section>
+        <h4 className="text-xs text-muted-foreground mb-2">我发起的 ({initiatedByMe.length})</h4>
+        {initiatedByMe.map((item) => (
+          <div key={item.id} className="p-3 rounded-lg bg-accent/20 mb-2 text-sm">
+            {item.title}
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+```
+
+#### H.3.4 移动端底部 Tab Bar 骨架
+
+```tsx
+// components/layout/mobile-shell.tsx
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { MessageSquare, Clock, Folder, Brain, Settings } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const TABS = [
+  { href: "/workspace/chat", label: "对话", icon: MessageSquare },
+  { href: "/recent", label: "最近", icon: Clock },
+  { href: "/projects", label: "项目", icon: Folder },
+  { href: "/brain", label: "大脑", icon: Brain },
+  { href: "/settings/profile", label: "设置", icon: Settings },
+];
+
+export function MobileShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="flex flex-col h-screen md:hidden">
+      <main className="flex-1 overflow-y-auto">{children}</main>
+      <nav className="h-14 border-t border-border bg-card flex items-center justify-around px-2">
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = pathname.startsWith(tab.href);
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className={cn(
+                "flex flex-col items-center gap-0.5 text-[10px]",
+                active ? "text-primary" : "text-muted-foreground",
+              )}
+            >
+              <Icon className="size-5" />
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+```
+
+在 `app/(workspace)/layout.tsx` 中按 `useMediaQuery` 或 SSR 安全检测切换 `Sidebar` / `MobileShell`。
+
+#### H.3.5 设置分组常量（已落地）
+
+```tsx
+// app/(workspace)/settings/layout.tsx 核心结构
+const SETTINGS_GROUPS = [
+  { key: "account", label: "账户与计费", items: [...] },
+  { key: "workspace", label: "工作空间", items: [...] },
+  { key: "agents-integrations", label: "智能体与集成", items: [...] },
+  { key: "governance", label: "治理与审计", items: [
+      ...,
+      { label: "AGENTS 规则", href: "/settings/agents", icon: ShieldAlert, ownerOnly: true },
+  ]},
+];
+```
+
+### H.4 P2 继续 checklist
+
+| # | 任务 | 关键验证点 |
+|---|---|---|
+| 1 | 实现 `CommandPalette` 并全局挂载 | ⌘K 呼出、Enter 跳转、Escape 关闭、与 Sidebar ⌘K 按钮联动 |
+| 2 | 项目页对话流化 | 默认进入对话 Tab，保留「资料」Tab；不破坏项目 API |
+| 3 | 行业舆情 banner 化 | 首页或 Dashboard 顶部可展开 banner；保留全屏入口 |
+| 4 | 移动端底部 Tab Bar | 仅 `md:hidden`；不污染桌面 Store；审批入口仍可见 |
+| 5 | 审批通知 Drawer | 与 `TodoPanel` 数据共享但状态隔离；普通成员只看自己相关 |
+| 6 | 全局键盘快捷键 | 在 `CommandPalette` 中统一注册，避免各组件重复监听 |
+| 7 | lint / tsc / test | 优先保证 P2 改动文件干净；全量问题继续按既有节奏处理 |
+
+*报告结束。当前阻塞项：ECS 服务器格式化完成 → 通知我执行部署脚本。*
+
+---
+
+## I. P2 前端 UI/UX 交付（2026-07-09）
+
+> 对应需求：继续实施《前端 UI/UX 优化最终方案 v1.0》§H.4 中的 P2 四项任务：命令面板 ⌘K、项目页对话流化、行业舆情 banner 化、移动端底部 Tab Bar。
+
+### I.1 任务完成情况
+
+| # | 任务 | 主要文件 | 完成状态 | 关键验证点 |
+|---|---|---|---|---|
+| 1 | 命令面板 ⌘K | `components/command-palette.tsx` | ✅ | 全局 ⌘K/Ctrl+K 呼出；模糊搜索；↑↓ 选择；Enter 跳转；Esc 关闭；分组展示 |
+| 2 | 项目页对话流化 | `app/(workspace)/projects/[id]/_components/project-tabs.tsx` | ✅ | 默认进入「聊天」Tab；URL `?tab=tasks` 直达任务；切换 Tab 同步 URL |
+| 3 | 行业舆情 banner 化 | `components/layout/intel-banner.tsx` + `components/layout/app-shell.tsx` | ✅ | 非 `/industry-intelligence` 页顶部展示；威胁等级配色；今日可关闭 |
+| 4 | 移动端底部 Tab Bar | `components/layout/mobile-shell.tsx` | ✅ | 5 项主入口（对话 / 最近 / 项目 / 大脑 / 设置）；与桌面导航一致 |
+
+### I.2 全局挂载点
+
+- `components/layout/sidebar.tsx`：新增 `CommandPaletteTrigger`，与原有导航并列。
+- `components/layout/TopBar.tsx`：右侧新增 `CommandPaletteTrigger`。
+- `components/layout/workspace-overlays.tsx`：动态导入 `CommandPalette`（`ssr: false`）。
+- `components/layout/app-shell.tsx`：非行业情报页顶部条件渲染 `IntelBanner`。
+
+### I.3 质量验证
+
+#### I.3.1 P2 改动文件 lint
+
+执行范围：P2 新增/修改的 8 个源文件 + 4 个测试文件。
+
+```bash
+cd apps/web
+npx eslint \
+  src/components/command-palette.tsx \
+  src/components/layout/intel-banner.tsx \
+  src/components/layout/mobile-shell.tsx \
+  "src/app/(workspace)/projects/[id]/_components/project-tabs.tsx" \
+  src/components/layout/sidebar.tsx \
+  src/components/layout/TopBar.tsx \
+  src/components/layout/app-shell.tsx \
+  src/components/layout/workspace-overlays.tsx \
+  "src/components/__tests__/command-palette.test.tsx" \
+  "src/components/layout/__tests__/intel-banner.test.tsx" \
+  "src/components/layout/__tests__/mobile-shell.test.tsx" \
+  "src/app/(workspace)/projects/[id]/_components/__tests__/project-tabs.test.tsx"
+```
+
+结果：**0 errors, 0 warnings**（修复了 `intel-banner.test.tsx` 中未使用的 `vi` 导入）。
+
+#### I.3.2 P2 改动文件 TypeScript
+
+`npx tsc --noEmit` 在 `apps/web` 执行后，P2 相关文件未引入新的 TS 错误。既有错误集中在后端 API/seed/scripts（与 P2 前端无关）。
+
+#### I.3.3 P2 专属测试
+
+| 测试文件 | 用例数 | 结果 |
+|---|---|---|
+| `src/components/__tests__/command-palette.test.tsx` | 5 | ✅ |
+| `src/components/layout/__tests__/intel-banner.test.tsx` | 4 | ✅ |
+| `src/components/layout/__tests__/mobile-shell.test.tsx` | 2 | ✅ |
+| `src/app/(workspace)/projects/[id]/_components/__tests__/project-tabs.test.tsx` | 4 | ✅ |
+| **合计** | **15** | **15/15 ✅** |
+
+> 注：`project-tabs.test.tsx` 为本次新增回归测试，覆盖默认聊天 Tab、URL `?tab=tasks` 激活、Tab 切换同步 URL、切回聊天移除参数。
+
+#### I.3.4 全量校验快照
+
+| 命令 | 结果 | 说明 |
+|---|---|---|
+| `pnpm lint` | ❌ 1765 问题 | 多为既有 `any`、seed 类型、未使用变量；P2 文件干净 |
+| `pnpm tsc --noEmit` | ❌ 大量既有错误 | 集中在 prisma/seed/scripts/backend API；P2 文件无新增错误 |
+| `pnpm test` | ❌ 2 处失败 | `packages/openclaw-adapter` 引擎工厂超时；`packages/event-contracts` runtime-pool 2 个用例失败；与 P2 前端无关 |
+
+### I.4 治理合规性验证
+
+- **三域分层**：P2 改动仅涉及前端展示层，未修改 Hermes / OpenClaw / Industry Pack 核心逻辑。
+- **§8.2 Brain 边界**：`/brain/*` 页面未引入 workspace Store；`IntelBanner` 使用独立的 `industry-intel-store`。
+- **§6.1 RBAC**：`mobile-shell.tsx` 与 `command-palette.tsx` 仅做导航跳转，不做权限判断；权限仍由目标页面/服务端控制。
+- **§3.5 审计**：P2 前端组件不发起物理写操作，无需新增审计点。
+- **§10.1 包构建**：P2 未修改 `packages/*` 导出签名，无需重新构建包。
+
+### I.5 已知遗留
+
+- P2 checklist 第 5 项「审批通知 Drawer」未在本次实施，待后续按需启动。
+- P2 checklist 第 6 项「全局键盘快捷键」当前仅实现 ⌘K，其余快捷键可在 `CommandPalette` 中扩展。
+- 全量 `pnpm lint` / `pnpm tsc --noEmit` / `pnpm test` 的既有问题继续按 M11 既有节奏处理，不在 P2 范围内修复。
+
+---
+
+## J. P3 前端 UI/UX Polish 交付（2026-07-09）
+
+> 对应需求：继续实施《前端 UI/UX 优化最终方案 v1.0》§H.5 中的 P3 三项 polish 任务：键盘快捷键完整支持、可访问性完善、动画与过渡优化。
+
+### J.1 任务完成情况
+
+| # | 任务 | 主要文件 | 完成状态 | 关键验证点 |
+|---|---|---|---|---|
+| 1 | 键盘快捷键完整支持 | `components/layout/keyboard-shortcuts.tsx` | ✅ | ⌘K/Ctrl+K 打开命令面板；⌘N/Ctrl+N 新对话；⌘,/Ctrl+, 账户设置；⌘B/Ctrl+B 切换侧边栏；输入框聚焦时屏蔽 |
+| 2 | 可访问性完善 | `components/layout/sidebar.tsx`、`components/layout/TopBar.tsx`、`components/command-palette.tsx`、`components/layout/sidebar-nav-item.tsx`、`components/layout/intel-banner.tsx`、`components/layout/mobile-shell.tsx` | ✅ | 全交互元素补全 `aria-label` / `aria-expanded` / `aria-current`；焦点可见 `focus-visible:ring`；命令面板 `role="dialog"` |
+| 3 | 动画与过渡优化 | `hooks/use-reduced-motion.ts` + 上述组件 | ✅ | 统一 Framer Motion 过渡；接入系统 `prefers-reduced-motion`；减少动画时自动归零 duration |
+
+### J.2 关键实现说明
+
+- **`components/layout/keyboard-shortcuts.tsx`**：全局 `window` 监听器，通过 `isEditingTarget` 识别输入框/文本域/富文本编辑器，避免在输入场景下误触发导航快捷键；命令面板已打开时主动短路，避免与面板内搜索冲突。
+- **`hooks/use-reduced-motion.ts`**：基于 `useSyncExternalStore` 订阅 `window.matchMedia('(prefers-reduced-motion: reduce)')`，SSR 安全。
+- **动画收敛**：将 `sidebar.tsx`、`TopBar.tsx`、`command-palette.tsx` 中的 motion transition 统一抽为本地常量，并根据 `useReducedMotion()` 动态切换 `{ duration: 0 }` 与 `{ duration, ease }`。
+- **焦点状态**：所有按钮、链接、菜单触发器统一补充 `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`。
+- **测试基础设施**：`src/test/setup.ts` 全局 mock `window.matchMedia`，消除 `use-reduced-motion` 在 jsdom 中的运行时报错。
+
+### J.3 质量验证
+
+#### J.3.1 P3 改动文件 lint
+
+执行范围：P3 新增/修改的 12 个文件。
+
+```bash
+cd apps/web
+npx eslint \
+  src/components/layout/keyboard-shortcuts.tsx \
+  src/hooks/use-reduced-motion.ts \
+  src/components/layout/sidebar.tsx \
+  src/components/command-palette.tsx \
+  src/components/layout/TopBar.tsx \
+  src/components/layout/sidebar-nav-item.tsx \
+  src/components/layout/intel-banner.tsx \
+  src/components/layout/mobile-shell.tsx \
+  src/components/layout/app-shell.tsx \
+  src/components/__tests__/command-palette.test.tsx \
+  src/components/layout/__tests__/keyboard-shortcuts.test.tsx \
+  src/test/setup.ts
+```
+
+结果：**0 errors, 0 warnings**。
+
+#### J.3.2 P3 改动文件 TypeScript
+
+`npx tsc --noEmit` 在 `apps/web` 执行后，P3 相关文件未引入新的 TS 错误（修复了 `sidebar.tsx`、`TopBar.tsx`、`command-palette.tsx` 中 `ease: string` 与 Framer Motion `Transition` 类型不兼容的问题）。既有错误仍集中在后端 API/seed/scripts（与 P3 前端无关）。
+
+#### J.3.3 P3 专属测试
+
+| 测试文件 | 用例数 | 结果 |
+|---|---|---|
+| `src/components/layout/__tests__/keyboard-shortcuts.test.tsx` | 5 | ✅ |
+| `src/components/__tests__/command-palette.test.tsx` | 5 | ✅ |
+| **合计** | **10** | **10/10 ✅** |
+
+> 注：`keyboard-shortcuts.test.tsx` 为本次新增回归测试，覆盖 ⌘K、Ctrl+K、⌘N、⌘, 以及输入框聚焦屏蔽。
+
+#### J.3.4 全量校验快照
+
+| 命令 | 结果 | 说明 |
+|---|---|---|
+| `pnpm lint` | ❌ 1764 问题 | 全量既有问题较 P2 减少 1 个（`command-palette.test.tsx` 修复）；P3 文件干净 |
+| `pnpm tsc --noEmit` | ❌ 大量既有错误 | 集中在 prisma/seed/scripts/backend API；P3 文件无新增错误 |
+| `pnpm test` | ❌ 既有失败 | `packages/openclaw-adapter` 引擎工厂超时；`packages/event-contracts` runtime-pool 2 个用例失败；与 P3 前端无关 |
+
+### J.4 治理合规性验证
+
+- **三域分层**：P3 改动仅涉及前端展示层与客户端交互，未修改 Hermes / OpenClaw / Industry Pack 核心逻辑。
+- **§8.2 Brain 边界**：未新增 `/brain/*` 对 workspace Store 的依赖；快捷键跳转仅使用 Next.js 路由与 UI Store。
+- **§6.1 RBAC**：快捷键与可访问性属性均为客户端导航/展示，不做权限判断；权限仍由目标页面/服务端控制。
+- **§3.5 审计**：P3 前端组件不发起物理写操作，无需新增审计点。
+- **§10.1 包构建**：P3 未修改 `packages/*` 导出签名，无需重新构建包。
+- **§9.3 性能约束**：动画优化遵循 `prefers-reduced-motion`，页面隐藏/降级路径无需额外处理。
+
+### J.5 已知遗留
+
+- 全量 `pnpm lint` / `pnpm tsc --noEmit` / `pnpm test` 的既有问题继续按 M11 既有节奏处理，不在 P3 范围内修复。

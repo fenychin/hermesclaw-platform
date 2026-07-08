@@ -1,24 +1,29 @@
 "use client";
 
-import { memo, useCallback } from "react";
-import { usePathname } from "next/navigation";
+import { memo, useCallback, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Menu,
   Bell,
-  ChevronRight,
   CheckCheck,
   Info,
   AlertTriangle,
   CheckCircle2,
   XCircle,
+  User,
+  LogOut,
+  Settings,
 } from "lucide-react";
-import { mainNav, bottomNav, brainNav, knowledgeNav } from "@/config/navigation";
+import { useSession, signOut } from "next-auth/react";
+import Image from "next/image";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useUiStore, type Notification } from "@/stores/ui-store";
 import {
   EventStreamStatusBadge,
   useEventStreamStatus,
 } from "@/components/common/evidence-badges";
+import { CommandPaletteTrigger } from "@/components/command-palette";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -99,80 +104,8 @@ function shortTime(iso: string): string {
   return `${days}天前`;
 }
 
-/** 全量导航项（合并主导航 + 底部导航，避免在渲染中重复创建） */
-const ALL_NAV = [...mainNav, ...bottomNav];
-
-/** 从导航配置中获取当前页面面包屑 */
-function useBreadcrumb() {
-  const pathname = usePathname();
-
-  // 1. 优先匹配具体的“资料库”二级页面，避免被 “/knowledge” 记忆体模糊匹配截胡
-  const knowledgeItem = knowledgeNav.find(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
-  );
-  if (knowledgeItem) {
-    return [
-      { label: "资料库", href: "/files" },
-      { label: knowledgeItem.label, href: knowledgeItem.href },
-    ];
-  }
-
-  // 2. 匹配具体的智慧大脑二级页面（如智能体、记忆体等）
-  const brainItem = brainNav.find(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
-  );
-  if (brainItem) {
-    return [
-      { label: "智慧大脑", href: "/brain/memory" },
-      { label: brainItem.label, href: brainItem.href },
-    ];
-  }
-
-  // 精确匹配主导航（含底部导航）
-  const mainItem = ALL_NAV.find(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
-  );
-  if (mainItem) {
-    return [{ label: mainItem.label, href: mainItem.href }];
-  }
-
-  // 兜底
-  return [{ label: "工作台", href: "/" }];
-}
-// 子组件 1：Breadcrumb
-// 唯一订阅源：useBreadcrumb()（内含 usePathname()）
-// 路由切换时只有此组件重渲染，其余子组件不受影响
 // ============================================================
-
-const Breadcrumb = memo(function Breadcrumb() {
-  const breadcrumb = useBreadcrumb();
-
-  return (
-    <nav className="flex items-center gap-1.5 text-sm">
-      {breadcrumb.map((crumb, i) => (
-        <span key={`${crumb.href}-${i}`} className="flex items-center gap-1.5">
-          {i > 0 && (
-            <ChevronRight className="text-hint size-3.5 shrink-0" />
-          )}
-          <span
-            className={cn(
-              i === breadcrumb.length - 1
-                ? "text-foreground font-medium"
-                : "text-muted-foreground",
-            )}
-          >
-            {crumb.label}
-          </span>
-        </span>
-      ))}
-    </nav>
-  );
-});
-
-// ============================================================
-// 子组件 2：NotificationBell
-// 唯一订阅源：useUiStore 中的 notificationPanelOpen /
-//             setNotificationPanelOpen / markAllNotificationsRead
+// 子组件 1：NotificationBell
 // ============================================================
 
 const NotificationBell = memo(function NotificationBell() {
@@ -183,6 +116,10 @@ const NotificationBell = memo(function NotificationBell() {
   const markAllNotificationsRead = useUiStore(
     (s) => s.markAllNotificationsRead,
   );
+  const reducedMotion = useReducedMotion();
+  const panelTransition = reducedMotion
+    ? { duration: 0 }
+    : { duration: 0.15, ease: "easeOut" as const };
 
   const notifications = MOCK_NOTIFICATIONS;
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -193,10 +130,11 @@ const NotificationBell = memo(function NotificationBell() {
         type="button"
         onClick={() => setNotificationPanelOpen(!notificationPanelOpen)}
         className={cn(
-          "hover:bg-accent text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-lg transition-colors",
+          "hover:bg-accent text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
           notificationPanelOpen && "bg-accent text-foreground",
         )}
         aria-label="通知"
+        aria-expanded={notificationPanelOpen}
       >
         <Bell className="size-4" />
         {/* 未读红点 */}
@@ -212,7 +150,7 @@ const NotificationBell = memo(function NotificationBell() {
             initial={{ opacity: 0, y: -4, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.97 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
+            transition={panelTransition}
             className="bg-popover border-border absolute right-0 top-full mt-2 w-80 rounded-xl border shadow-xl"
           >
             {/* 面板头 */}
@@ -286,37 +224,98 @@ const NotificationBell = memo(function NotificationBell() {
 });
 
 // ============================================================
-// 子组件 3：UserAvatar
-// 唯一订阅源：useSession()（完全隔离 session 订阅）
-// session 变化时只有此组件重渲染
+// 子组件 2：UserMenu
 // ============================================================
 
-// ============================================================
-// 子组件 4：CommandPaletteHint
-// 无 store 订阅；接收父组件传入的稳定 onClick 引用
-// ============================================================
+const UserMenu = memo(function UserMenu() {
+  const router = useRouter();
+  const { data: session } = useSession();
+  const [open, setOpen] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const panelTransition = reducedMotion
+    ? { duration: 0 }
+    : { duration: 0.15, ease: "easeOut" as const };
 
-const CommandPaletteHint = memo(function CommandPaletteHint({
-  onClick,
-}: {
-  onClick: () => void;
-}) {
+  const userName = session?.user?.name || session?.user?.email?.split("@")[0] || "用户";
+  const userEmail = session?.user?.email || "guest@hermesclaw.ai";
+
+  const handleSignOut = useCallback(async () => {
+    setOpen(false);
+    await signOut({ callbackUrl: "/login" });
+  }, []);
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="bg-accent text-hint hover:text-foreground hidden items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-colors sm:flex"
-    >
-      <kbd className="font-mono text-[10px]">⌘</kbd>
-      <kbd className="font-mono text-[10px]">K</kbd>
-    </button>
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "flex size-8 items-center justify-center rounded-lg transition-colors",
+          "bg-accent/50 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+          open && "bg-accent",
+        )}
+        aria-label="用户菜单"
+        aria-expanded={open}
+        title={userEmail}
+      >
+        {session?.user?.image ? (
+          <Image
+            src={session.user.image}
+            alt=""
+            width={32}
+            height={32}
+            className="size-full rounded-lg object-cover"
+          />
+        ) : (
+          <User className="size-4" />
+        )}
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.97 }}
+            transition={panelTransition}
+            className="bg-popover border-border absolute right-0 top-full mt-2 w-56 rounded-xl border shadow-xl overflow-hidden"
+          >
+            <div className="border-border border-b px-4 py-3">
+              <p className="text-foreground text-sm font-semibold truncate">
+                {userName}
+              </p>
+              <p className="text-hint text-xs truncate">{userEmail}</p>
+            </div>
+            <div className="p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  router.push("/settings/profile");
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-accent transition-colors"
+              >
+                <Settings className="size-4 text-muted-foreground" />
+                账户设置
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10 transition-colors"
+              >
+                <LogOut className="size-4" />
+                退出登录
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 });
 
 // ============================================================
-// 子组件 5：EventStreamStatus
-// 唯一订阅源：useSessionStore 中的 eventStreamStatus
-// 与 TopBar 主组件隔离，避免事件流状态变化触发整栏重渲染
+// 子组件 3：EventStreamStatus
 // ============================================================
 
 const EventStreamStatus = memo(function EventStreamStatus() {
@@ -326,49 +325,37 @@ const EventStreamStatus = memo(function EventStreamStatus() {
 
 // ============================================================
 // TopBar 主组件
-// 唯一订阅源：useUiStore 中的 toggleMobileSidebar /
-//             setCommandPaletteOpen（均为稳定函数引用）
-// 路由切换、session 变化、通知状态变化均不触发主组件重渲染
 // ============================================================
 
 /**
  * 主内容区顶部 TopBar
- * —— 左侧：hamburger（移动端）+ Breadcrumb
- * —— 右侧：CommandPaletteHint + NotificationBell + UserAvatar
+ * —— 左侧：hamburger（移动端）
+ * —— 右侧：事件流状态 + 审批通知 + 用户菜单
  */
 export const TopBar = memo(function TopBar() {
   const toggleMobileSidebar = useUiStore((s) => s.toggleMobileSidebar);
-  const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
-
-  // 稳定引用，避免 CommandPaletteHint 因 props 变化重渲染
-  const handleOpenCommandPalette = useCallback(
-    () => setCommandPaletteOpen(true),
-    [setCommandPaletteOpen],
-  );
 
   return (
     <header className="border-border bg-background/80 sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between border-b px-4 backdrop-blur-sm">
-      {/* ---- 左侧 ---- */}
+      {/* ---- 左侧：仅保留移动端汉堡菜单 ---- */}
       <div className="flex items-center gap-3">
-        {/* Hamburger（仅移动端可见） */}
         <button
           type="button"
           onClick={toggleMobileSidebar}
-          className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-8 items-center justify-center rounded-lg transition-colors lg:hidden"
+          className="text-muted-foreground hover:text-foreground hover:bg-accent flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 lg:hidden"
           aria-label="打开菜单"
         >
           <Menu className="size-4" />
         </button>
-
-        <Breadcrumb />
       </div>
 
-      {/* ---- 右侧 ---- */}
-      <div className="flex items-center gap-3">
-        {/* C.11.2: 全局事件流连接状态可视化 */}
+      {/* ---- 右侧：命令面板 + 状态指示 + 审批通知 + 用户菜单 ---- */}
+      <div className="flex items-center gap-2">
+        <CommandPaletteTrigger />
+        <div className="mx-1 h-4 w-px bg-border/60" />
         <EventStreamStatus />
-        <CommandPaletteHint onClick={handleOpenCommandPalette} />
         <NotificationBell />
+        <UserMenu />
       </div>
     </header>
   );

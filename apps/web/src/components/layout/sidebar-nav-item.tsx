@@ -34,11 +34,13 @@ export const SidebarNavItem = memo(function SidebarNavItem({
     <Link
       href={item.href}
       title={collapsed ? item.label : (item.description ?? item.label)}
+      aria-label={item.label}
+      aria-current={isActive ? "page" : undefined}
       onPointerEnter={prewarm}
       onFocus={prewarm}
       className={cn(
         "flex items-center rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150 relative group/item",
-        "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+        "text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
         isActive ? "bg-accent text-foreground" : (isAgents && "text-foreground/90 font-medium"),
         collapsed ? "gap-0 justify-center px-0" : "gap-3",
       )}

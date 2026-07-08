@@ -25,11 +25,50 @@ import type { Message } from "@/hooks/useChat";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { ReasoningTracePanel } from "@/components/reasoning-trace-panel";
 import { DeliveryReportCard } from "@/components/pages/new/delivery-report-card";
+import { ExecutionCollapser } from "@/components/pages/new/execution-collapser";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
 // SEARCH-P2-#102：研究报告 artifact 渲染
 import { SearchReportBodySchema, SEARCH_REPORT_MARKER_REGEX } from "@hermesclaw/event-contracts";
 import { ResearchReportCard } from "./research-report-card";
+
+/** 执行轨迹数据源 */
+interface TraceDataSource {
+  type?: string;
+  label?: string;
+  excerpt?: string;
+}
+
+/** 执行单步 */
+interface ExecutionTraceStep {
+  id?: string;
+  name?: string;
+  label?: string;
+  status?: string;
+  detail?: string;
+  output?: string;
+  dataSources?: TraceDataSource[];
+}
+
+/** 消息关联的执行轨迹（用于交付报告与执行折叠） */
+interface ExecutionTrace {
+  traceId?: string;
+  agentId?: string;
+  steps?: ExecutionTraceStep[];
+}
+
+/** AI-first 智能体规格 */
+interface AgentSpec {
+  name: string;
+  role: string;
+  description: string;
+  bindSkills: string[];
+  bindConnectors: string[];
+  automationLevel?: string;
+  memoryPermission?: string;
+  canDo?: string[];
+  cannotDo?: string[];
+}
 
 function CopyButton({ content }: { content: string }) {
   const [copied, setCopied] = useState(false);
@@ -67,7 +106,7 @@ interface ConversationAreaProps {
   /** 当前流式输出文本（未沉淀到 messages） */
   streamingContent: string;
   /** 当前的推理追踪（如果正在流式输出中） */
-  currentTrace?: any;
+  currentTrace?: unknown;
   /** 当前持久化对话 ID（用于创建项目时关联对话） */
   conversationId: string | null;
   /** 清空对话回调 */
@@ -75,7 +114,7 @@ interface ConversationAreaProps {
   /** 编辑消息回调（可选） */
   onEditMessage?: (content: string) => void;
   /** 一键在当前会话激活智能体（AI-first 接棒） */
-  onActivateAgent?: (spec: any, requirement: string) => Promise<void>;
+  onActivateAgent?: (spec: AgentSpec, requirement: string) => Promise<void>;
 }
 
 /**
@@ -241,6 +280,7 @@ export function ConversationArea({
         <AnimatePresence initial={false}>
           {messages.map((msg) => {
             const isUser = msg.role === "user";
+            const msgTrace = msg.trace as ExecutionTrace | undefined;
 
             return (
               <motion.div
@@ -275,16 +315,16 @@ export function ConversationArea({
                   <div className="w-full min-w-0 relative group/ai">
                     <DeliveryReportCard
                       content={msg.content}
-                      references={msg.trace?.steps?.flatMap((s: any) =>
-                        (s.dataSources || []).map((ds: any) => ({
-                          type: ds.type,
-                          label: ds.label,
+                      references={msgTrace?.steps?.flatMap((s) =>
+                        (s.dataSources || []).map((ds) => ({
+                          type: ds.type || "source",
+                          label: ds.label || "参考",
                           excerpt: ds.excerpt,
                         })),
                       )}
                     />
                     {/* 第四层：技术溯源信息（traceId），hover 才显示 */}
-                    {msg.trace?.traceId && (
+                    {msgTrace?.traceId && (
                       <TooltipProvider delay={200}>
                         <Tooltip>
                           <TooltipTrigger
@@ -302,11 +342,11 @@ export function ConversationArea({
                           <TooltipContent side="left" align="start">
                             <div className="flex flex-col gap-0.5">
                               <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
-                              <span className="font-mono text-[11px]">{msg.trace.traceId}</span>
-                              {msg.trace.agentId && (
+                              <span className="font-mono text-[11px]">{msgTrace.traceId}</span>
+                              {msgTrace.agentId && (
                                 <>
                                   <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
-                                  <span className="font-mono text-[11px]">{msg.trace.agentId}</span>
+                                  <span className="font-mono text-[11px]">{msgTrace.agentId}</span>
                                 </>
                               )}
                             </div>
@@ -329,7 +369,7 @@ export function ConversationArea({
                       )}
 
                       {/* 第四层：技术溯源信息（traceId），hover 才显示，不占视觉空间 */}
-                      {msg.trace?.traceId && (
+                      {msgTrace?.traceId && (
                         <TooltipProvider delay={200}>
                           <Tooltip>
                             <TooltipTrigger
@@ -347,11 +387,11 @@ export function ConversationArea({
                             <TooltipContent side="left" align="start">
                               <div className="flex flex-col gap-0.5">
                                 <span className="text-[10px] text-background/70 uppercase tracking-wider">Trace ID</span>
-                                <span className="font-mono text-[11px]">{msg.trace.traceId}</span>
-                                {msg.trace.agentId && (
+                                <span className="font-mono text-[11px]">{msgTrace.traceId}</span>
+                                {msgTrace.agentId && (
                                   <>
                                     <span className="text-[10px] text-background/70 uppercase tracking-wider mt-1">Agent</span>
-                                    <span className="font-mono text-[11px]">{msg.trace.agentId}</span>
+                                    <span className="font-mono text-[11px]">{msgTrace.agentId}</span>
                                   </>
                                 )}
                               </div>
@@ -361,10 +401,26 @@ export function ConversationArea({
                       )}
                     </div>
 
+                    {/* 执行态折叠：任务执行过程默认收起，结果优先 */}
+                    {msgTrace?.steps && msgTrace.steps.length > 0 && (
+                      <div data-testid="ai-message-execution" className="mt-1">
+                        <ExecutionCollapser
+                          title="任务执行"
+                          summary={`${msgTrace.steps.filter((s) => s.status === "completed" || s.status === "success").length}/${msgTrace.steps.length} 步已完成`}
+                          steps={msgTrace.steps.map((s, idx) => ({
+                            id: s.id || `step-${idx}`,
+                            label: s.label || s.name || `步骤 ${idx + 1}`,
+                            status: s.status === "success" || s.status === "completed" ? "completed" : s.status === "error" || s.status === "failed" ? "error" : s.status === "running" ? "running" : "pending",
+                            detail: s.detail || s.output,
+                          }))}
+                        />
+                      </div>
+                    )}
+
                     {/* 第二/三层：ReasoningTracePanel（折叠态，DOM 位于答案之下） */}
-                    {msg.trace && (
+                    {msgTrace && (
                       <div data-testid="ai-message-trace" className="mt-1">
-                        <ReasoningTracePanel trace={msg.trace} />
+                        <ReasoningTracePanel trace={msgTrace} />
                       </div>
                     )}
 
@@ -388,7 +444,7 @@ export function ConversationArea({
                             onActivate={onActivateAgent}
                           />
                         );
-                      } catch (e) {
+                      } catch {
                         return null;
                       }
                     })()}
@@ -414,7 +470,7 @@ export function ConversationArea({
 
           {/* 流式输出中的 AI 消息（正文流式渲染 + 光标） */}
           {/* DOM 顺序：答案正文在上，trace 骨架态在下 */}
-          {isStreaming && (streamingContent || currentTrace) && (
+          {isStreaming && (streamingContent || Boolean(currentTrace)) && (
             <motion.div
               key="streaming-bubble"
               initial={{ opacity: 0, y: 8 }}
@@ -436,9 +492,9 @@ export function ConversationArea({
                 )}
 
                 {/* 第二/三层：trace 骨架态 —— 流式过程中不渲染分组徽章，避免半截数据闪烁 */}
-                {currentTrace && (
+                {Boolean(currentTrace) && (
                   <div data-testid="streaming-trace-skeleton">
-                    <ReasoningTracePanel trace={currentTrace} streaming />
+                    <ReasoningTracePanel trace={currentTrace as ExecutionTrace} streaming />
                   </div>
                 )}
               </div>
@@ -566,19 +622,9 @@ const AVAILABLE_CONNECTORS = [
 ];
 
 interface AgentSpecCardProps {
-  spec: {
-    name: string;
-    role: string;
-    description: string;
-    bindSkills: string[];
-    bindConnectors: string[];
-    automationLevel?: string;
-    memoryPermission?: string;
-    canDo?: string[];
-    cannotDo?: string[];
-  };
+  spec: AgentSpec;
   requirement: string;
-  onActivate: (spec: any, requirement: string) => Promise<void>;
+  onActivate: (spec: AgentSpec, requirement: string) => Promise<void>;
 }
 
 function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
@@ -618,8 +664,8 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
       }, requirement);
       setSuccess(true);
       toast.success(`智能体「${name}」已激活并就绪`);
-    } catch (e: any) {
-      toast.error(e.message || "创建智能体失败");
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "创建智能体失败");
     } finally {
       setLoading(false);
     }

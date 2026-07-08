@@ -8,18 +8,11 @@ import { Button } from "@/components/ui/button";
 import {
   Paperclip,
   Mic,
-  Link,
   AtSign,
-  Hash,
-  Slash,
   ArrowUp,
   Square,
-  Search,
   X,
   AlertCircle,
-  MicOff,
-  Globe,
-  Zap,
   ChevronDown,
   Sparkles,
   Plus,
@@ -27,20 +20,14 @@ import {
   GitBranch,
   Mail,
   ShoppingBag,
-  ExternalLink,
-  Loader2,
 } from "lucide-react";
 import { useAgentStore } from "@/stores/agent-store";
-import { useProjectStore } from "@/stores/project-store";
-import { apiClient } from "@/lib/api-client";
-import type { Agent, Project } from "@/types";
+import type { Agent } from "@/types";
 import { toast } from "sonner";
-import { AgentConfigDrawer } from "@/components/workspace/AgentConfigDrawer";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
 import { detectSearchIntent } from "@/components/pages/new/search-detect";
 
-// 模型配置从 src/config/models.ts 统一导入（单一数据源）
-import { SELECTABLE_MODELS, type SelectableModel } from "@/config/models";
+// 模型配置由 page-client 默认路由，输入框不再暴露模型选择器
 
 interface ConnectedConnector {
   id: string;
@@ -51,23 +38,7 @@ interface ConnectedConnector {
 }
 
 /** 下拉弹窗类型（search 已迁出 —— 改为模式开关，参考 SearchModeStrip） */
-type DropdownType = "agent" | "project" | "plusMenu" | "connector" | null;
-
-/** 智能体运行状态 → Tailwind 色标 */
-const STATUS_DOT: Record<string, string> = {
-  running: "bg-success",
-  idle: "bg-hint",
-  error: "bg-danger",
-  paused: "bg-warning",
-};
-
-/** 项目类型 → 中文标签 */
-const PROJECT_TYPE_LABEL: Record<string, string> = {
-  customer: "客户",
-  order: "订单",
-  exhibition: "展会",
-  "product-line": "产品线",
-};
+type DropdownType = "agent" | "plusMenu" | "connector" | null;
 
 interface UploadedFile {
   name: string;
@@ -123,14 +94,11 @@ export function CommandBox({
   const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const agentBtnRef = useRef<HTMLButtonElement>(null);
-  const projectBtnRef = useRef<HTMLButtonElement>(null);
   const searchBtnRef = useRef<HTMLButtonElement>(null);
 
   const [isFocused, setIsFocused] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<DropdownType>(null);
   const [agentSearch, setAgentSearch] = useState("");
-  const [projectSearch, setProjectSearch] = useState("");
 
   // ── 联网搜索模式状态（CLAUDE.md §11.7 反模式 6：纯 state 派生） ──
   // 嗅探态（pure derived）：从 value 实时计算 detectSearchIntent(value)
@@ -138,52 +106,30 @@ export function CommandBox({
   // searchMode：一级 + 精细 + depth 三件套，由 SearchModeStrip 维护
   const searchDetection = useMemo(() => detectSearchIntent(value), [value]);
   const [searchModeEnabled, setSearchModeEnabled] = useState(false);
-  const [searchMode, setSearchMode] = useState<SearchModeValue>({
+  const [userSearchMode, setUserSearchMode] =  useState<SearchModeValue>({
     primary: "search",
     depth: "standard",
   });
 
   // URL 嗅探命中 → 自动选「直接抓取 URL + 快速」；关键词命中 → 「搜索 + 标准」
-  // 仅在激活时生效，避免与用户主动配置打架
-  useEffect(() => {
-    if (!searchModeEnabled) return;
+  // 仅在激活时生效，避免与用户主动配置打架；使用 useMemo 派生，避免在 effect 中 setState
+  const searchMode = useMemo<SearchModeValue>(() => {
+    if (!searchModeEnabled) return userSearchMode;
     if (searchDetection.kind === "url") {
-      setSearchMode((m) =>
-        m.fine === "direct_url_fetch" && m.depth === "quick"
-          ? m
-          : { ...m, fine: "direct_url_fetch", depth: "quick" },
-      );
-    } else if (searchDetection.kind === "keyword") {
-      setSearchMode((m) =>
-        !m.fine && m.depth === "standard" ? m : { ...m, fine: undefined, depth: "standard" },
-      );
+      return userSearchMode.fine === "direct_url_fetch" && userSearchMode.depth === "quick"
+        ? userSearchMode
+        : { ...userSearchMode, fine: "direct_url_fetch", depth: "quick" };
     }
-  }, [searchDetection.kind, searchModeEnabled]);
+    if (searchDetection.kind === "keyword") {
+      return !userSearchMode.fine && userSearchMode.depth === "standard"
+        ? userSearchMode
+        : { ...userSearchMode, fine: undefined, depth: "standard" };
+    }
+    return userSearchMode;
+  }, [searchModeEnabled, searchDetection.kind, userSearchMode]);
 
-  // 语音录入状态（Web Speech API）
-  const [isRecording, setIsRecording] = useState(false);
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
-
-  // URL 粘贴弹窗
-  const [showUrlInput, setShowUrlInput] = useState(false);
-  const [urlValue, setUrlValue] = useState("");
-
-  // SEARCH-P2-#101：实时浏览器接管按钮状态
-  const [liveBrowserOpen, setLiveBrowserOpen] = useState(false);
-  const [liveBrowserProfiles, setLiveBrowserProfiles] = useState<
-    Array<{ profileId: string; name: string; status: string }>
-  >([]);
-  const [liveBrowserLoading, setLiveBrowserLoading] = useState(false);
-  const [liveBrowserCreatingFor, setLiveBrowserCreatingFor] = useState<string | null>(null);
-  const liveBrowserBtnRef = useRef<HTMLButtonElement>(null);
-  const liveBrowserListRef = useRef<HTMLDivElement>(null);
-  const urlInputRef = useRef<HTMLInputElement>(null);
-
-  // /命令 弹窗
-  const [showSlashMenu, setShowSlashMenu] = useState(false);
-  const [showAgentDrawer, setShowAgentDrawer] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
   // 已上传附件状态 (不展现在 textarea 内部，以 tag 形式在上方独立展现)
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
 
@@ -204,80 +150,6 @@ export function CommandBox({
         setConnectorLoading(false);
       });
   };
-
-  // 语音权限提示（首次使用）
-  const [voicePermissionDenied, setVoicePermissionDenied] = useState(false);
-
-  /** 技能命令降级列表（API 不可用时兜底，与 .claude/skills/ft-* 目录对应） */
-  const FALLBACK_SLASH_COMMANDS = [
-    { name: "/ft-inquiry-sorter", label: "邮件解析与询盘分拣", desc: "解析入站邮件，提取询盘关键信息并分类" },
-    { name: "/ft-inquiry-grading", label: "询盘智能分级", desc: "A/B/C 三级评分询盘" },
-    { name: "/ft-inquiry-priority", label: "询盘优先级评估", desc: "四维度评分，辅助跟进决策" },
-    { name: "/ft-outreach-email", label: "自动开发信生成", desc: "个性化外贸开发信草稿" },
-    { name: "/ft-ab-testing", label: "开发信 A/B 测试", desc: "版本对比 + 打开率追踪 + 优胜推荐" },
-    { name: "/ft-auto-reply", label: "自动回复草稿", desc: "多语种多风格回复草稿生成" },
-    { name: "/ft-customer-profiling", label: "客户画像分析", desc: "多渠道客户画像构建" },
-    { name: "/ft-cost-accounting", label: "成本核算", desc: "多贸易术语成本明细表" },
-    { name: "/ft-quotation-pdf", label: "报价单 PDF 生成", desc: "多币种专业格式报价单" },
-    { name: "/ft-quote-generator", label: "报价生成与优化", desc: "多贸易术语报价方案与版本管理" },
-    { name: "/ft-document-parsing", label: "单证解析", desc: "提单/发票/装箱单审核" },
-    { name: "/ft-follow-up-crm", label: "客户跟进管理", desc: "跟进提醒与话术建议" },
-    { name: "/ft-competitor-analysis", label: "竞品动态分析", desc: "目标市场画像与竞品格局" },
-  ];
-
-  interface SlashCommand {
-    name: string;
-    label: string;
-    desc: string;
-  }
-
-  // 技能命令列表（动态拉取 /api/skills，失败时降级为硬编码列表）
-  const [slashCommands, setSlashCommands] = useState<SlashCommand[]>(FALLBACK_SLASH_COMMANDS);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiClient
-      .getSkills()
-      .then(({ skills }) => {
-        if (cancelled || !Array.isArray(skills) || skills.length === 0) return;
-        const mapped: SlashCommand[] = [];
-        const seen = new Set<string>();
-        for (const s of skills) {
-          const skill = s as Record<string, unknown>;
-          const name = String(skill.name ?? "");
-          const description = String(skill.description ?? "");
-          // 尝试从 inputSchema 提取 commandName，否则根据名称生成
-          let cmdName: string;
-          try {
-            const schema = typeof skill.inputSchema === "string"
-              ? JSON.parse(skill.inputSchema)
-              : (skill.inputSchema as Record<string, unknown>) ?? {};
-            cmdName = typeof schema.commandName === "string" && schema.commandName
-              ? `/${schema.commandName}`
-              : `/${name.toLowerCase().replace(/\s+/g, "-")}`;
-          } catch {
-            cmdName = `/${name.toLowerCase().replace(/\s+/g, "-")}`;
-          }
-          if (!seen.has(cmdName)) {
-            seen.add(cmdName);
-            mapped.push({ name: cmdName, label: name, desc: description || name });
-          }
-        }
-        // 将降级列表中 API 未返回的内置命令合并进来
-        for (const fb of FALLBACK_SLASH_COMMANDS) {
-          if (!seen.has(fb.name)) {
-            seen.add(fb.name);
-            mapped.push(fb);
-          }
-        }
-        setSlashCommands(mapped);
-      })
-      .catch(() => {
-        // API 失败时保留降级列表，静默处理
-      });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // ---- 自动调整 textarea 高度 ----
   const autoResize = useCallback(() => {
@@ -380,13 +252,6 @@ export function CommandBox({
     }
     setActiveDropdown(null);
     setAgentSearch("");
-  };
-
-  // ---- 选择项目 ----
-  const selectProject = (project: Project) => {
-    insertAtCursor(`#${project.name}`);
-    setActiveDropdown(null);
-    setProjectSearch("");
   };
 
   // ---- 最终拼接并发送 ----
@@ -494,113 +359,17 @@ export function CommandBox({
     e.target.value = "";
   };
 
-  // ---- 语音录入（Web Speech API，使用 isFinal 区分中间/最终结果） ----
-  // 记录最后一次 final 结果在输入框中的起始位置，用于仅更新 interim 区域
-  const lastFinalLengthRef = useRef(0);
-
+  // ---- 语音录入占位：当前仅提示开发中 ----
   const toggleRecording = () => {
     toast.info("语音输入功能正在开发中，敬请期待…", {
       description: "下一版本将接入专业级 AI 语音大模型，提供精准的高速语音解析。",
     });
   };
 
-  // ---- URL 粘贴（元数据 + 全文内容抓取，供 AI 分析） ----
-  const [urlFetching, setUrlFetching] = useState(false);
-
-  const handleUrlPaste = async () => {
-    if (!urlValue.trim()) return;
-    let url = urlValue.trim();
-    if (!/^https?:\/\//i.test(url)) {
-      url = `https://${url}`;
-    }
-    setUrlFetching(true);
-    try {
-      // 第一步：抓取页面元数据（标题 + 描述）
-      const metaRes = await fetch(`/api/fetch-meta?url=${encodeURIComponent(url)}`);
-      let title = "";
-      let desc = "";
-      if (metaRes.ok) {
-        const meta = await metaRes.json() as { title?: string; description?: string };
-        title = meta.title || "";
-        desc = meta.description ? ` — ${meta.description.slice(0, 200)}` : "";
-      }
-
-      // 第二步：抓取全文可读内容（供 LLM 分析）
-      let pageContent = "";
-      try {
-        const contentRes = await fetch(
-          `/api/fetch-content?url=${encodeURIComponent(url)}&maxChars=8000`,
-        );
-        if (contentRes.ok) {
-          const contentData = await contentRes.json() as { content?: string };
-          if (contentData.content && !contentData.content.startsWith("[")) {
-            pageContent = contentData.content;
-          }
-        }
-      } catch {
-        // 内容抓取失败不阻断——降级为仅插入链接
-      }
-
-      // 构建最终插入文本：链接 + 正文内容
-      if (title) {
-        const linkText = `[🌐 ${title}${desc}](${url})`;
-        if (pageContent) {
-          insertAtCursor(
-            `${linkText}\n\n> 以下为网页全文（供 AI 分析参考）：\n\n${pageContent}`,
-          );
-        } else {
-          insertAtCursor(linkText);
-        }
-      } else {
-        insertAtCursor(url);
-      }
-    } catch {
-      // 网络错误时直接插入 URL
-      insertAtCursor(url);
-    } finally {
-      setUrlFetching(false);
-      setShowUrlInput(false);
-      setUrlValue("");
-    }
-  };
-
-  // ---- /命令 选择 ----
-  const handleSlashCommand = (command: string) => {
-    insertAtCursor(`${command} `);
-    setShowSlashMenu(false);
-  };
-
   // ---- 筛选列表（从 store 获取，首开下拉时自动触发加载） ----
   const agentLoading = useAgentStore((s) => s.loading);
-  const agentError = useAgentStore((s) => s.error);
   const storeAgents = useAgentStore((s) => s.agents);
   const loadAgents = useAgentStore((s) => s.loadAgents);
-
-  const projectLoading = useProjectStore((s) => s.loading);
-  const projectError = useProjectStore((s) => s.error);
-  const storeProjects = useProjectStore((s) => s.projects);
-  const loadProjects = useProjectStore((s) => s.loadProjects);
-
-  // 打开 @ / # 下拉时，若 store 无数据且未加载中则触发拉取
-  const openAgentDropdown = () => {
-    const next = activeDropdown === "agent" ? null : "agent";
-    setActiveDropdown(next);
-    setShowUrlInput(false);
-    setShowSlashMenu(false);
-    if (next === "agent" && storeAgents.length === 0 && !agentLoading) {
-      loadAgents();
-    }
-  };
-
-  const openProjectDropdown = () => {
-    const next = activeDropdown === "project" ? null : "project";
-    setActiveDropdown(next);
-    setShowUrlInput(false);
-    setShowSlashMenu(false);
-    if (next === "project" && storeProjects.length === 0 && !projectLoading) {
-      loadProjects();
-    }
-  };
 
   const filteredAgents = storeAgents.filter(
     (a) =>
@@ -608,12 +377,6 @@ export function CommandBox({
       (!agentSearch ||
         a.name.toLowerCase().includes(agentSearch.toLowerCase()) ||
         a.role.includes(agentSearch)),
-  );
-
-  const filteredProjects = storeProjects.filter(
-    (p) =>
-      !projectSearch ||
-      p.name.toLowerCase().includes(projectSearch.toLowerCase()),
   );
 
   // ---- 聚焦光晕 ----
@@ -750,7 +513,7 @@ export function CommandBox({
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ id: conn.id, status: "active" })
                           });
-                        } catch (e) {
+                        } catch {
                           // 异常降级
                         }
                         
@@ -855,8 +618,6 @@ export function CommandBox({
             type="button"
             onClick={() => {
               setActiveDropdown(activeDropdown === "plusMenu" ? null : "plusMenu");
-              setShowUrlInput(false);
-              setShowSlashMenu(false);
             }}
             className={cn(
               "text-hint hover:text-foreground hover:bg-accent rounded-lg p-1.5 transition-colors cursor-pointer",
@@ -874,143 +635,6 @@ export function CommandBox({
             aria-hidden="true"
           />
 
-          {/* SEARCH-P2-#101：实时浏览器接管按钮 —— 在 Globe 旁，独立 popover */}
-          <button
-            ref={liveBrowserBtnRef}
-            type="button"
-            onClick={async () => {
-              const next = !liveBrowserOpen
-              setLiveBrowserOpen(next)
-              if (next) {
-                setLiveBrowserLoading(true)
-                try {
-                  const res = await fetch("/api/browser/profiles", {
-                    method: "GET",
-                    headers: { "Content-Type": "application/json" },
-                    credentials: "include",
-                  })
-                  const json = await res.json().catch(() => ({}))
-                  const list = (json.data?.profiles ?? []) as Array<{
-                    profileId: string
-                    name: string
-                    status: string
-                  }>
-                  setLiveBrowserProfiles(list.filter((p) => p.status === "active"))
-                } catch {
-                  setLiveBrowserProfiles([])
-                } finally {
-                  setLiveBrowserLoading(false)
-                }
-              }
-            }}
-            aria-label="实时浏览器接管"
-            aria-pressed={liveBrowserOpen}
-            data-testid="live-browser-toolbar-btn"
-            className={cn(
-              "h-7 px-2 inline-flex items-center gap-1 rounded-lg text-[12px] transition-colors",
-              "text-hint hover:text-foreground hover:bg-accent",
-              liveBrowserOpen && "text-primary bg-primary/10 ring-1 ring-primary/30",
-            )}
-            title="实时浏览器接管 —— 点击查看可用 BrowserProfile"
-          >
-            <ExternalLink className="size-3.5" />
-            <span>实时浏览器</span>
-          </button>
-
-          {/* SEARCH-P2-#101：实时浏览器 popover */}
-          {liveBrowserOpen && (
-            <div
-              ref={liveBrowserListRef}
-              data-testid="live-browser-toolbar-popover"
-              className="absolute bottom-full left-0 mb-2 w-72 rounded-lg border border-border bg-popover p-3 shadow-lg z-30 space-y-2"
-            >
-              <div className="text-xs text-muted-foreground">选择 BrowserProfile 创建接管 session</div>
-              {liveBrowserLoading ? (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Loader2 className="size-3 animate-spin" />
-                  加载 BrowserProfile 中...
-                </div>
-              ) : liveBrowserProfiles.length === 0 ? (
-                <div className="text-xs text-muted-foreground">
-                  未找到 active BrowserProfile。请先在「浏览器画像」中创建。
-                </div>
-              ) : liveBrowserProfiles.length === 0 ? (
-                <div className="space-y-2">
-                  <div className="text-xs text-muted-foreground">
-                    未找到 active BrowserProfile。请先在「浏览器画像」中创建。
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="live-browser-go-to-settings"
-                    onClick={() => {
-                      setLiveBrowserOpen(false)
-                      // SEARCH-P2-#101：跳到「设置 → 浏览器画像」（与 layout.tsx 侧边导航一致）
-                      window.location.href = "/settings/system?section=browser-profiles"
-                    }}
-                    className="w-full text-xs bg-primary/10 text-primary hover:bg-primary/20 px-3 py-1.5 rounded-md transition-colors"
-                  >
-                    前往设置创建画像 →
-                  </button>
-                </div>
-              ) : (
-                liveBrowserProfiles.map((p) => (
-                  <button
-                    key={p.profileId}
-                    type="button"
-                    data-testid={`live-browser-profile-${p.profileId}`}
-                    disabled={liveBrowserCreatingFor !== null}
-                    onClick={async () => {
-                      setLiveBrowserCreatingFor(p.profileId)
-                      try {
-                        const res = await fetch(
-                          `/api/browser/profiles/${encodeURIComponent(p.profileId)}/session`,
-                          {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            credentials: "include",
-                            body: JSON.stringify({ ttlMs: 30 * 60 * 1000 }),
-                          },
-                        )
-                        const json = await res.json().catch(() => ({}))
-                        if (!res.ok || !json.success || !json.data) {
-                          toast.error("创建接管 session 失败", {
-                            description:
-                              json.error ??
-                              (res.status === 404
-                                ? "未找到 BrowserProfile"
-                                : `HTTP ${res.status}`),
-                          })
-                          return
-                        }
-                        toast.success("实时浏览器接管 session 已创建", {
-                          description: `sessionId=${json.data.sessionId ?? "(?)"} —— 请在浏览器画像中心确认状态`,
-                        })
-                        setLiveBrowserOpen(false)
-                      } catch (err) {
-                        toast.error("实时浏览器不可用", {
-                          description: err instanceof Error ? err.message : String(err),
-                        })
-                      } finally {
-                        setLiveBrowserCreatingFor(null)
-                      }
-                    }}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors",
-                      "hover:bg-accent disabled:opacity-60",
-                    )}
-                  >
-                    <span>{p.name}</span>
-                    {liveBrowserCreatingFor === p.profileId ? (
-                      <Loader2 className="size-3 animate-spin text-muted-foreground" />
-                    ) : (
-                      <span className="text-[10px] text-muted-foreground">{p.profileId}</span>
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-
           {/* 联网搜索 —— 单层下拉菜单（参考图 1）
               - 嗅探态（detectSearchIntent 命中）→ Globe 文字 + 浅底
               - 激活态（用户点击）→ 持续高亮
@@ -1021,8 +645,6 @@ export function CommandBox({
               type="button"
               onClick={() => {
                 setSearchModeEnabled((v) => !v);
-                setShowUrlInput(false);
-                setShowSlashMenu(false);
               }}
               data-testid="search-globe-btn"
               aria-label="联网搜索模式"
@@ -1060,7 +682,7 @@ export function CommandBox({
                 <SearchModeDropdown
                   value={searchMode}
                   onChange={(next) => {
-                    setSearchMode(next);
+                    setUserSearchMode(next);
                     setSearchModeEnabled(false);
                   }}
                   onClose={() => setSearchModeEnabled(false)}
@@ -1120,13 +742,11 @@ export function CommandBox({
             onClick={toggleRecording}
             className={cn(
               "size-8 flex items-center justify-center rounded-lg transition-colors shrink-0",
-              isRecording
-                ? "text-danger bg-danger/10 animate-pulse"
-                : "text-hint hover:text-foreground hover:bg-accent",
+              "text-hint hover:text-foreground hover:bg-accent",
             )}
-            title={isRecording ? "停止录音" : voicePermissionDenied ? "语音输入（需麦克风权限）" : "语音输入"}
+            title="语音输入"
           >
-            {isRecording ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+            <Mic className="size-4" />
           </button>
 
           {isStreaming ? (
@@ -1185,11 +805,6 @@ export function CommandBox({
         </div>
       )}
 
-      {showAgentDrawer && (
-        <AgentConfigDrawer
-          onClose={() => setShowAgentDrawer(false)}
-        />
-      )}
     </motion.div>
   );
 }

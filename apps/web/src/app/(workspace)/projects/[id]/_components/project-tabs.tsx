@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,6 +16,21 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ProjectChat } from "./project-chat";
 import { ProjectContextPanel } from "./project-context-panel";
 import { cn } from "@/lib/utils";
+
+interface ProjectTask {
+  id: string;
+  title: string;
+  description?: string;
+  priority: string;
+  status: string;
+  dueAt?: string | null;
+}
+
+interface ProjectConversation {
+  id: string;
+  projectId?: string | null;
+  title?: string | null;
+}
 
 const PRIORITY_COLORS: Record<string, string> = {
   LOW: "bg-success/10 text-success border-success/20",
@@ -62,9 +77,9 @@ function TasksTabContent() {
     enabled: !!projectId,
   });
 
-  const tasks = data || [];
+  const tasks = (data || []) as ProjectTask[];
   const filtered = statusFilter
-    ? tasks.filter((t: any) => t.status === statusFilter)
+    ? tasks.filter((t) => t.status === statusFilter)
     : tasks;
 
   const statusCounts: Record<string, number> = {};
@@ -267,7 +282,7 @@ function TasksTabContent() {
           </div>
         ) : (
           <div className="space-y-3">
-            {filtered.map((task: any) => (
+            {filtered.map((task) => (
               <div
                 key={task.id}
                 className="bg-card/45 border border-border rounded-xl p-4 hover:border-primary/20 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 relative group"
@@ -388,7 +403,7 @@ function ProjectConversationsSidebar() {
   });
 
   const projectConvs = conversations
-    ? conversations.filter((c: any) => c.projectId === projectId)
+    ? (conversations as ProjectConversation[]).filter((c) => c.projectId === projectId)
     : [];
 
   return (
@@ -424,7 +439,7 @@ function ProjectConversationsSidebar() {
         ) : projectConvs.length === 0 ? (
           <p className="text-hint text-[11px] text-center py-8">暂无项目历史对话</p>
         ) : (
-          projectConvs.map((c: any) => {
+          projectConvs.map((c) => {
             const activeMatch = currentLoadId === c.id;
             return (
               <button
@@ -452,16 +467,38 @@ function ProjectConversationsSidebar() {
 /**
  * 项目详情页多标签容器
  * —— 简化版本：仅包含 聊天 / 任务 两个 Tab
+ * —— 默认进入为 "chat"，URL ?tab=tasks 可直达任务页
  */
 export function ProjectTabs() {
-  const [activeTab, setActiveTab] = useState("chat");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { id: projectId } = useParams();
+
+  const tabFromUrl = searchParams.get("tab");
+  const activeTab = tabFromUrl === "tasks" ? "tasks" : "chat";
+
+  const handleTabChange = useCallback(
+    (value: string) => {
+      if (typeof projectId !== "string") return;
+      const params = new URLSearchParams(searchParams.toString());
+      if (value === "chat") {
+        params.delete("tab");
+      } else {
+        params.set("tab", value);
+      }
+      router.replace(`/projects/${projectId}?${params.toString()}`, {
+        scroll: false,
+      });
+    },
+    [projectId, router, searchParams],
+  );
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-background">
       {/* Tabs 主区域 */}
       <Tabs
         value={activeTab}
-        onValueChange={setActiveTab}
+        onValueChange={handleTabChange}
         className="flex-1 min-w-0 flex flex-col h-full gap-0"
         orientation="horizontal"
       >

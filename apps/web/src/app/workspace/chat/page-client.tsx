@@ -1,38 +1,29 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, Plus, Sparkles, Settings, AlertTriangle, Wifi, WifiOff, RefreshCw, Loader2 } from "lucide-react";
+import { Plus, Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { PageTransition } from "@/components/common/PageTransition";
 import { CommandBox } from "@/components/pages/new/command-box";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
-import { QuickTaskPanel } from "@/components/pages/new/quick-task-panel";
 import { ConversationArea } from "@/components/pages/new/conversation-area";
 
 import { RiskConfirmDialog } from "@/components/pages/new/risk-confirm-dialog";
 import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
-import { IndustryPackBadge } from "@/components/pages/new/industry-pack-badge";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
 import { useChat } from "@/hooks/useChat";
-import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
-import { useSessionStore, type EventStreamStatus } from "@/stores/session-store";
-import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AutomationLevel } from "@hermesclaw/event-contracts";
-import QuickActionCustomizer from "@/components/chat/quick-action-customizer";
-import Link from "next/link";
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
@@ -71,60 +62,15 @@ function toFrontendPrimary(p: string): SearchFrontendPrimaryLiteral {
     : "search";
 }
 
-// ============================================================
-// P1-18: 执行事件流连接状态徽章（AGENTS.md §3.1 / §3.2 Execution Truth Source）
-// 从 sessionStore.eventStreamStatus 派生展示，让用户感知 SSE 投递通道健康度
-// ============================================================
-const EVENT_STREAM_STATUS_META: Record<
-  EventStreamStatus,
-  { label: string; icon: typeof Wifi; className: string; animate?: boolean }
-> = {
-  connected: {
-    label: "事件流·已连接",
-    icon: Wifi,
-    className: "bg-success/10 text-success border-success/20",
-  },
-  connecting: {
-    label: "事件流·连接中",
-    icon: Loader2,
-    className: "bg-muted text-muted-foreground border-border",
-    animate: true,
-  },
-  reconnecting: {
-    label: "事件流·重连中",
-    icon: RefreshCw,
-    className: "bg-warning/10 text-warning border-warning/20",
-    animate: true,
-  },
-  "fallback-polling": {
-    label: "事件流·轮询降级",
-    icon: RefreshCw,
-    className: "bg-warning/10 text-warning border-warning/20",
-    animate: true,
-  },
-  disconnected: {
-    label: "事件流·未连接",
-    icon: WifiOff,
-    className: "bg-muted/50 text-muted-foreground border-border",
-  },
-};
-
-function EventStreamStatusBadge() {
-  const status = useSessionStore((s) => s.eventStreamStatus);
-  const meta = EVENT_STREAM_STATUS_META[status];
-  if (!meta) return null;
-  const Icon = meta.icon;
-  // disconnected 状态不展示徽章，避免初始无会话时噪音过大
-  if (status === "disconnected") return null;
+/**
+ * 当前运行状态提示（默认推断 + 轻量展示）
+ */
+function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
   return (
-    <Badge
-      variant="outline"
-      className={cn("gap-1 px-2 py-0.5 text-[10px] font-medium", meta.className)}
-      title={`执行事件流连接状态（AGENTS.md §3.2 Execution Truth Source）：${meta.label}`}
-    >
-      <Icon className={cn("size-3", meta.animate && "animate-spin")} />
-      {meta.label}
-    </Badge>
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Bot className="size-3.5 text-primary" />
+      <span>系统默认路由 · {automationLevel === "L2" ? "半自动执行" : "建议模式"}</span>
+    </div>
   );
 }
 
@@ -163,7 +109,6 @@ function NewTopicPageInner() {
 
   const {
     messages,
-    setMessages,
     isStreaming,
     streamingContent,
     error,
@@ -172,7 +117,6 @@ function NewTopicPageInner() {
     stopStreaming,
     clearMessages,
     loadConversation,
-    addAssistantMessage,
     currentTrace,
   } = useChat();
 
@@ -192,117 +136,11 @@ function NewTopicPageInner() {
   const clearNewTopicInput = useUiStore((s) => s.clearNewTopicInput);
   const storeSetModelId = useUiStore((s) => s.setNewTopicModelId);
 
-  // 模型选择偏好 Hook（localStorage 恢复 + 持久化，同步到 Zustand ui-store）
-  const { selectedModelId, handleModelChange, getApiModelId } = useModelPreference(
-    storeSetModelId,
-  );
-
-  const handleMentionAgent = useCallback(
-    (agentName: string) => {
-      setInput((prev: string) => {
-        const trimmed = prev.trimEnd();
-        const mentionStr = `@${agentName}`;
-        if (trimmed.includes(mentionStr)) {
-          // 如果输入框正好就是该提及，或者已在该提及结尾，避免重复提及
-          if (trimmed === mentionStr || trimmed.endsWith(` ${mentionStr}`)) {
-            return prev;
-          }
-        }
-        return trimmed ? `${trimmed} ${mentionStr} ` : `${mentionStr} `;
-      });
-    },
-    [setInput],
-  );
-
-  // 快捷卡片动态加载
-  const { data: quickActionsData, isLoading: quickActionsLoading } = useQuery({
-    queryKey: ["quick-actions"],
-    queryFn: async () => {
-      const res = await fetch("/api/brain/quick-actions");
-      const data = await res.json();
-      return data.data;
-    }
-  });
-
-  // 查询已安装包，用于行业属性提醒及多开检测
-  const { data: installedPacksData } = useQuery<any[]>({
-    queryKey: ["installed-packs"],
-    queryFn: async () => {
-      const res = await fetch("/api/industry-packs");
-      const json = await res.json();
-      return json.packs || json.data?.packs || [];
-    }
-  });
-
-  const activePacks = useMemo(() => {
-    return (installedPacksData || [])
-      .filter((p: any) => p.status === "installed")
-      .filter((p: any) => {
-        const targetInd = p.manifest?.targetIndustry || p.manifest?.industry;
-        return targetInd && targetInd !== "general";
-      });
-  }, [installedPacksData]);
-
-  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<string>("all");
+  // 模型选择偏好 Hook（仅保留默认路由能力，不在顶部暴露选择器）
+  const { getApiModelId } = useModelPreference(storeSetModelId);
 
   // 任务调度相关状态（Hermes 真实闭环）
-  const [automationLevel, setAutomationLevel] = useState<AutomationLevel>("L2");
-  const [confirmModal, setConfirmModal] = useState<{
-    isOpen: boolean;
-    inputText: string;
-    level: AutomationLevel;
-    riskLevel: string;
-  }>({ isOpen: false, inputText: "", level: "L2", riskLevel: "low" });
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem("active_pack_id");
-      if (cached) setActiveTab(cached);
-    }
-  }, []);
-
-  const handleTabChange = (tab: string) => {
-    setActiveTab(tab);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("active_pack_id", tab);
-    }
-  };
-
-  // 场景 Tab 计算
-  const availablePacks = useMemo(() => {
-    const packs = new Set<string>();
-    quickActionsData?.allAvailable?.forEach((a: any) => {
-      if (a.packId) packs.add(a.packId);
-    });
-    return Array.from(packs);
-  }, [quickActionsData?.allAvailable]);
-
-  // 按场景/行业包过滤卡片
-  const filteredQuickActions = useMemo(() => {
-    if (activeTab === "all") {
-      return quickActionsData?.quickActions || [];
-    }
-    const all = quickActionsData?.allAvailable || [];
-    return all.filter((a: any) => a.packId === activeTab);
-  }, [quickActionsData?.quickActions, quickActionsData?.allAvailable, activeTab]);
-
-  // 判断是否无行业包已安装
-  const hasNoPacks = useMemo(() => {
-    return activePacks.length === 0;
-  }, [activePacks]);
-
-  // 动态输入框 Placeholder
-  const placeholderText = useMemo(() => {
-    if (quickActionsData?.allAvailable && quickActionsData.allAvailable.length > 0) {
-      const firstPack = quickActionsData.allAvailable[0];
-      if (firstPack.packId === "foreign-trade") {
-        return "粘贴外贸询盘邮件，或直接输入指令进行询盘分析、开发信写作...";
-      }
-      return `输入需求以运行 ${firstPack.packId} 行业的专属指令...`;
-    }
-    return "输入需求、粘贴询盘、@调用智能体…";
-  }, [quickActionsData?.allAvailable]);
+  const [automationLevel] = useState<AutomationLevel>("L2");
 
   // 从 /recent 点击跳转时通过 ?load=conversationId 自动加载历史对话
   const searchParams = useSearchParams();
@@ -339,8 +177,6 @@ function NewTopicPageInner() {
 
   const hasMessages = messages.length > 0;
 
-  // 快捷任务面板折叠态（仅空态展示）
-  const [showQuickTask, setShowQuickTask] = useState(false);
   const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);
 
   // L3 风险确认弹窗状态
@@ -371,84 +207,6 @@ function NewTopicPageInner() {
   // 弹出智能体自进化向导 Dialog 状态
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [wizardDescription, setWizardDescription] = useState("");
-
-  /**
-   * 将聊天输入调度为真实 TaskEnvelope + WorkflowRun（Hermes 闭环）
-   */
-  const dispatchTask = useCallback(
-    async (inputText: string, confirmed = false) => {
-      const toastId = toast.loading("正在创建任务...");
-      try {
-        const res = await fetch("/api/tasks/dispatch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            inputText,
-            automationLevel,
-            confirmed,
-          }),
-        });
-
-        toast.dismiss(toastId);
-        const json = await res.json();
-
-        if (!res.ok) {
-          if (res.status === 409 || res.status === 403) {
-            // L3 需要二次确认 / L4 绝对禁止自动执行
-            const riskLevel = automationLevel === "L4" ? "critical" : "high";
-            setConfirmModal({
-              isOpen: true,
-              inputText,
-              level: automationLevel,
-              riskLevel,
-            });
-            return;
-          }
-          throw new Error(json.error || json.message || "任务调度失败");
-        }
-
-        const data = json.data;
-        if (!data?.taskId) {
-          throw new Error("后端未返回有效的 taskId");
-        }
-
-        // 回显 taskId / workflowRunId / automationLevel
-        const displayMsg = [
-          "🚀 任务已创建",
-          `**taskId:** ${data.taskId}`,
-          data.workflowRunId ? `**workflowRunId:** ${data.workflowRunId}` : "",
-          `**自动化等级:** ${data.automationLevel}`,
-          `**风险等级:** ${data.riskLevel}`,
-          data.fallback ? "*(意图解析失败，已降级为手动模式)*" : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-
-        await addAssistantMessage(displayMsg, inputText.trim());
-
-        toast.success(`任务已创建: ${data.taskId}`);
-
-        // 如果有 workflowRunId，跳转到运行详情页
-        if (data.workflowRunId) {
-          router.push(`/workspace/runs/${data.workflowRunId}`);
-        }
-      } catch (err: any) {
-        toast.dismiss(toastId);
-        console.error("任务调度失败:", err);
-        toast.error(err.message || "任务调度失败");
-      }
-    },
-    [automationLevel, router, addAssistantMessage],
-  );
-
-  const handleConfirmDispatch = useCallback(() => {
-    setConfirmModal((prev) => ({ ...prev, isOpen: false }));
-    dispatchTask(confirmModal.inputText, true);
-  }, [confirmModal.inputText, dispatchTask]);
-
-  const handleCancelDispatch = useCallback(() => {
-    setConfirmModal((prev) => ({ ...prev, isOpen: false }));
-  }, []);
 
   const handleStartWizard = useCallback((prompt: string) => {
     // 自动抓取当前输入内容，若为空则提供一个贴近外贸核算场景的默认需求描述
@@ -948,41 +706,10 @@ function NewTopicPageInner() {
       <div className="h-full flex bg-background">
         {/* 左栏：整个中栏设为可滚动 */}
         <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
-          {/* 顶部操作控制栏（常驻） */}
+          {/* 顶部操作控制栏（常驻，已精简） */}
           <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/95 backdrop-blur z-20 shrink-0">
-            {/* 左侧：模型选择器 + 行业包徽章 + 自动化等级 */}
-            <div className="flex items-center gap-3">
-              <ModelSelectorInline
-                value={selectedModelId}
-                onChange={handleModelChange}
-                disabled={isStreaming}
-              />
-              <IndustryPackBadge />
-
-              {/* 自动化等级选择器（Hermes 闭环关键状态） */}
-              <div className="flex items-center gap-1.5 text-xs">
-                <span className="text-muted-foreground">自动化:</span>
-                <select
-                  value={automationLevel}
-                  onChange={(e) => setAutomationLevel(e.target.value as AutomationLevel)}
-                  disabled={isStreaming}
-                  className="h-8 px-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="L1">L1 建议</option>
-                  <option value="L2">L2 半自动</option>
-                  <option value="L3">L3 需确认</option>
-                  <option value="L4">L4 禁止</option>
-                </select>
-                {automationLevel >= "L3" && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 text-warning px-2 py-0.5 font-medium">
-                    <AlertTriangle className="size-3" />
-                    高危
-                  </span>
-                )}
-              </div>
-              {/* P1-18: 展示 eventStreamStatus（AGENTS.md §3.1 / §3.2 Execution Truth Source 可见性） */}
-              <EventStreamStatusBadge />
-            </div>
+            {/* 左侧：轻量状态提示（默认推断，不再暴露选择器） */}
+            <StatusHint automationLevel={automationLevel} />
 
             {/* 右侧：有对话消息时显示新对话按钮 */}
             {hasMessages && (
