@@ -359,12 +359,12 @@ export type AuditLogCreateInput = {
   workflowRunId?: string | null
   traceId?: string | null
   createdAt?: Date | string
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutAuditLogsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAuditLogsInput
 }
 
 export type AuditLogUncheckedCreateInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   actor: string
   action: string
   targetType: string
@@ -418,7 +418,7 @@ export type AuditLogUncheckedUpdateInput = {
 
 export type AuditLogCreateManyInput = {
   id?: string
-  workspaceId?: string
+  workspaceId: string
   actor: string
   action: string
   targetType: string

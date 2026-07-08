@@ -171,7 +171,9 @@ export function startSandbox(): void {
     })
 
   // 2. 启动 Agent 心跳调度器（含 Mock 数据发生器，开发环境）
-  const enableMock = process.env.NODE_ENV !== "production"
+  // P2-6：禁止依赖 NODE_ENV 隐式推断，改为显式环境变量 INTEL_ENABLE_MOCK 控制。
+  // 仅当 INTEL_ENABLE_MOCK="true" 时启用 Mock，其余值（含未设置）一律禁用。
+  const enableMock = process.env.INTEL_ENABLE_MOCK === "true"
   startHeartbeatScheduler("industry-intelligence-v2", enableMock)
   logger.info("[Sandbox] Agent 心跳调度器已启动", {
     packId: "industry-intelligence-v2",

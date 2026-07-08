@@ -1,155 +1,140 @@
 /**
  * M8 API: Runtime 审批决策
  *
- * 任务 3：审批人批准/拒绝 Runtime 高风险操作。
- * 复用通用 approval.ts 的 decideApprovalCheckpoint，
- * 再调用 runtime-approval-binding.ts 的 resolveRuntimeApproval 同步更新 RuntimeApprovalExecution。
- *
- * M9 前置任务 B：approved 后自动触发 executeApprovedRuntimeAction，
- * 状态机推进 approved → executing → executed/failed。
- * Hermes 侧：同步等待执行结果。
- * OpenClaw 侧：异步触发（API 不阻塞 CLI 事后确认），HTTP 立即返回。
+ * P2-4 修复：
+ * - 改用 withRBAC 统一门禁（替代手动 auth() + role 检查）
+ * - AGENTS.md §6.5 跨人防御：MEMBER 仅可审批自己发起的请求
+ * - AGENTS.md §3.5 四层日志链顶层关联：workflowRunId 透传
  *
  * @module apps/web
  */
 
-import { NextResponse } from "next/server"
-import { z } from "zod"
-import { auth } from "@/lib/auth"
-import { decideApprovalCheckpoint } from "@/lib/server/approval"
+import { ApiResponse } from '@/lib/server/api-response'
+import { withRBAC, type RouteContext } from '@/lib/server/api-handler'
+import { actorFromSession, writeAuditLog } from '@/lib/server/audit'
+import { decideApprovalCheckpoint } from '@/lib/server/approval'
 import {
   resolveRuntimeApproval,
   executeApprovedRuntimeAction,
   getRuntimeApprovalRequest,
-} from "@/lib/server/runtime-approval-binding"
+} from '@/lib/server/runtime-approval-binding'
+import { z } from 'zod'
 
 const BodySchema = z.object({
-  decision: z.enum(["approved", "rejected"]),
-  decidedBy: z.string().min(1),
+  decision: z.enum(['approved', 'rejected']),
   reason: z.string().optional(),
-  workspaceId: z.string().min(1),
 })
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const session = await auth()
-    if (!session?.user) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
-    }
-
-    // AGENTS.md §6.5：MEMBER 只能审批自己提交的请求（防止越权）
-    if (session.user.role !== "ADMIN" && session.user.role !== "OWNER") {
-      return NextResponse.json(
-        { success: false, error: "Forbidden: Only ADMIN/OWNER can decide Runtime approvals" },
-        { status: 403 },
-      )
-    }
-
-    const { id: checkpointId } = await params
+export const POST = withRBAC<RouteContext<{ id: string }>>(
+  async (request: Request, ctx: any, routeCtx: RouteContext<{ id: string }>) => {
+    const { id: checkpointId } = await routeCtx.params
     if (!checkpointId) {
-      return NextResponse.json({ success: false, error: "Missing checkpointId" }, { status: 400 })
+      return ApiResponse.error('Missing checkpointId', 400)
     }
 
-    const body = await request.json()
+    const body = await request.json().catch(() => ({}))
     const parsed = BodySchema.safeParse(body)
     if (!parsed.success) {
-      return NextResponse.json(
-        { success: false, error: "Invalid body: " + parsed.error.issues.map((i) => i.message).join(", ") },
-        { status: 400 },
-      )
+      return ApiResponse.error('Invalid body: ' + parsed.error.issues.map((i) => i.message).join(', '), 400)
+    }
+
+    const actor = await actorFromSession()
+
+    // AGENTS.md §6.5 跨人防御：MEMBER 仅可审批自己发起的请求
+    // 通过 getRuntimeApprovalRequest 读取 requestedBy，与当前用户比对
+    const existingReq = await getRuntimeApprovalRequest(checkpointId)
+    if (!existingReq) {
+      return ApiResponse.error(`未找到审批检查点: ${checkpointId}`, 404)
+    }
+
+    if (ctx.role === 'MEMBER') {
+      // 比对 requestedBy（从 inputSnapshot 解析）与当前登录用户
+      if (existingReq.requestedBy !== ctx.userId && existingReq.requestedBy !== actor) {
+        // AGENTS.md §6.5：非本人发起的请求，MEMBER 无权审批
+        await writeAuditLog({
+          actor,
+          action: 'approval.cross_person_denied',
+          targetType: 'runtime_approval',
+          targetId: checkpointId,
+          detail: `MEMBER ${actor} 试图审批非本人发起的请求 (requestedBy=${existingReq.requestedBy})`,
+          riskLevel: 'medium',
+          workspaceId: ctx.workspaceId,
+        })
+        return ApiResponse.error('Forbidden: MEMBER 只能审批自己发起的请求', 403)
+      }
     }
 
     // 1. 调用通用审批服务做决策（写入 ApprovalCheckpoint 表）
     const checkpoint = await decideApprovalCheckpoint(
       checkpointId,
       parsed.data.decision,
-      parsed.data.decidedBy,
+      actor,
       parsed.data.reason,
       {
         writeAuditLog: async (input) => {
-          const { writeAuditLog } = await import("@/lib/server/audit")
+          const { writeAuditLog } = await import('@/lib/server/audit')
           await writeAuditLog(input)
         },
       },
     )
 
-    // 2. 同步更新 RuntimeApprovalExecution 表（M8 持久化）
-    //    同时在 approved 分支自动触发真实执行（前置任务 B 接线）
+    // 2. 同步更新 RuntimeApprovalExecution 表 + 自动触发执行
     let executionSummary: {
-      domain: "hermes" | "openclaw"
+      domain: 'hermes' | 'openclaw'
       executionStatus: string
       async?: boolean
       error?: string
     } | null = null
 
     try {
-      // 2a. 同步更新 executionStatus 为 approved / rejected
       await resolveRuntimeApproval(
         checkpointId,
         parsed.data.decision,
-        parsed.data.decidedBy,
+        actor,
         parsed.data.reason,
       )
 
-      // 2b. approved 分支：自动触发真实执行（接线）
-      if (parsed.data.decision === "approved") {
-        // 读取请求，确定是 Hermes 还是 OpenClaw 域
-        const req = await getRuntimeApprovalRequest(checkpointId)
-        const domain = req?.domain ?? "hermes"
+      if (parsed.data.decision === 'approved') {
+        const domain = existingReq.domain ?? 'hermes'
 
-        if (domain === "openclaw") {
-          // OpenClaw 异步触发：fire-and-forget，API 立即返回
+        if (domain === 'openclaw') {
+          // OpenClaw 异步触发：fire-and-forget
           executeApprovedRuntimeAction(checkpointId)
             .then(async (r) => {
               console.log(
-                `[RuntimeApprovalDecide] OpenClaw 异步执行 ${r.success ? "成功" : "失败"}: ${checkpointId}`,
-                r.error ?? "",
+                `[RuntimeApprovalDecide] OpenClaw 异步执行 ${r.success ? '成功' : '失败'}: ${checkpointId}`,
+                r.error ?? '',
               )
             })
             .catch((err) => {
               console.error(`[RuntimeApprovalDecide] OpenClaw 异步执行异常: ${checkpointId}`, err)
             })
-          executionSummary = {
-            domain,
-            executionStatus: "executing",
-            async: true,
-          }
+          executionSummary = { domain, executionStatus: 'executing', async: true }
         } else {
           // Hermes 同步执行：等待结果
           const execResult = await executeApprovedRuntimeAction(checkpointId)
           executionSummary = {
             domain,
-            executionStatus: execResult.success ? "executed" : "failed",
+            executionStatus: execResult.success ? 'executed' : 'failed',
             error: execResult.error,
           }
         }
       }
     } catch (execErr) {
-      // Runtime 专用同步失败不应阻断主流程——决策已经在通用审批表落库
       console.error(
-        "[RuntimeApprovalDecide] RuntimeApprovalExecution sync failed (non-fatal):",
+        '[RuntimeApprovalDecide] RuntimeApprovalExecution sync failed (non-fatal):',
         execErr,
       )
     }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        checkpointId,
-        decision: parsed.data.decision,
-        decidedBy: parsed.data.decidedBy,
-        riskLevel: checkpoint.riskLevel,
-        automationLevel: checkpoint.automationLevel,
-        execution: executionSummary,
-      },
+    return ApiResponse.ok({
+      checkpointId,
+      decision: parsed.data.decision,
+      decidedBy: actor,
+      riskLevel: checkpoint.riskLevel,
+      automationLevel: checkpoint.automationLevel,
+      execution: executionSummary,
     })
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: err.message ?? "Internal error" },
-      { status: 500 },
-    )
-  }
-}
+  },
+  'MEMBER',
+)

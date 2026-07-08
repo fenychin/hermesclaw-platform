@@ -67,7 +67,8 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com",
+              // P2-8：生产环境移除 unsafe-eval（仅 dev HMR 需要）；保留 unsafe-inline（Next.js 内联脚本依赖）
+              `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https://lh3.googleusercontent.com",
               "font-src 'self'",

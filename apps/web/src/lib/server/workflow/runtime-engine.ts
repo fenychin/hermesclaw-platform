@@ -1151,6 +1151,37 @@ export async function cancelWorkflowRun(
     workflowRunId: runId
   })
 
+  // P2-1：发射 run.cancelled ExecutionEvent（AGENTS.md §3.2 Execution Truth Source）
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt_cancel_${runId}_${Date.now()}`,
+        taskId: run.taskId ?? '',
+        workflowRunId: runId,
+        runtimeId: 'hermes-engine',
+        eventType: 'run.cancelled',
+        status: 'cancelled',
+        timestamp: new Date(),
+        payload: { cancelledBy, runId } as any,
+        version: '1.0',
+        workspaceId,
+      },
+    })
+  } catch (e) {
+    // ExecutionEvent 写入失败不阻塞主流程，但必须记录 AuditLog（AGENTS.md §3.5）
+    const errorMessage = e instanceof Error ? e.message : String(e)
+    await activeWriteAuditLog({
+      actor: cancelledBy,
+      action: 'execution.event.write_failed',
+      targetType: 'workflow',
+      targetId: run.workflowId,
+      detail: `ExecutionEvent 写入失败 (cancel): ${errorMessage}`,
+      riskLevel: 'medium',
+      workspaceId,
+      workflowRunId: runId,
+    })
+  }
+
   return updatedRun
 }
 
