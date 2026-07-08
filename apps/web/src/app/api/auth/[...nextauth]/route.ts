@@ -1,12 +1,9 @@
-import { NextRequest } from "next/server";
 import { handlers } from "@/lib/auth";
 
-export const GET = async (req: NextRequest, props: any) => {
-  const params = await props?.params;
-  return (handlers.GET as any)(req, { params });
-};
-
-export const POST = async (req: NextRequest, props: any) => {
-  const params = await props?.params;
-  return (handlers.POST as any)(req, { params });
-};
+/**
+ * Auth.js v5  catch-all route handler。
+ *
+ * Next.js App Router 的动态 catch-all 路由可直接导出 handlers，
+ * 由 Auth.js 内部解析 `params.nextauth`，无需手动 unwrap context。
+ */
+export const { GET, POST } = handlers;

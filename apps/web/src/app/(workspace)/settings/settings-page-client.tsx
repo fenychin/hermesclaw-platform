@@ -1,11 +1,10 @@
 "use client";
 
 import { Suspense, useState, useRef, useEffect } from "react";
-import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { PageTransition } from "@/components/common/PageTransition";
-import { PageHeader } from "@/components/common/page-header";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
 import {
@@ -15,18 +14,12 @@ import {
   type LlmProvider,
 } from "@/hooks/use-model-routing";
 import {
-  Building2,
-  Users,
   Cpu,
-  Plug,
-  GitBranch,
-  ScrollText,
   Palette,
   CreditCard,
   Mic,
   ImageIcon,
-  ShieldAlert,
-  ShieldCheck,
+  Settings,
   Globe,
   Plus,
   Trash2,
@@ -39,20 +32,6 @@ import { AuditSettings } from "./_components/audit-settings";
 import { EmptyState } from "@/components/common/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { SectionTitle } from "@/components/common/section-title";
-import { Settings } from "lucide-react";
-import { MarkdownRenderer } from "@/components/common/markdown-renderer";
-
-const NAV_ITEMS = [
-  { key: "company", label: "企业信息", icon: Building2 },
-  { key: "team", label: "团队与权限", icon: Users, isRoute: true },
-  { key: "model-routing", label: "模型路由", icon: Cpu },
-  { key: "connectors", label: "连接器授权", icon: Plug },
-  { key: "harness", label: "Harness 审批", icon: GitBranch, isRoute: true },
-  { key: "automation", label: "自动化等级", icon: ShieldCheck, isRoute: true },
-  { key: "audit", label: "审计日志", icon: ScrollText },
-  { key: "agents-rules", label: "AGENTS 规则", icon: ShieldAlert },
-  { key: "brand", label: "品牌设置", icon: Palette },
-];
 
 function CompanySettings() {
   return (
@@ -497,51 +476,6 @@ function ModelRoutingSettings() {
   );
 }
 
-function AgentsRulesSettings() {
-  const [content, setContent] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch("/api/agents-md")
-      .then((r) => r.json())
-      .then((data) => setContent(data?.data?.content ?? null))
-      .catch((e) => setError(e instanceof Error ? e.message : "加载失败"))
-      .finally(() => setLoading(false));
-  }, []);
-
-  return (
-    <div className="max-w-3xl pb-10">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="size-9 shrink-0 bg-danger/10 flex items-center justify-center rounded-xl">
-          <ShieldAlert className="size-5 text-danger" />
-        </div>
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">AGENTS 规则查看</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            HermesClaw-v2 最高行为准则（AGENTS.md）— 所有 Agent 与子系统的最终裁决依据
-          </p>
-        </div>
-      </div>
-
-      <div className="bg-warning/5 border border-warning/20 rounded-xl px-4 py-3 mb-6 flex items-start gap-2.5 text-xs text-warning">
-        <ShieldAlert className="size-3.5 mt-0.5 shrink-0" />
-        <span>本文档为只读视图。任何变更须通过 HEP 提案流程（第七章）并经人工审批后生效。</span>
-      </div>
-
-      <div className="bg-card border border-border rounded-2xl p-6 overflow-auto max-h-[calc(100vh-260px)]">
-        {loading && (
-          <p className="text-sm text-muted-foreground animate-pulse">加载 AGENTS.md 中…</p>
-        )}
-        {error && (
-          <p className="text-sm text-danger">加载失败：{error}</p>
-        )}
-        {content && <MarkdownRenderer content={content} />}
-      </div>
-    </div>
-  );
-}
-
 // SEARCH-P2-#101：浏览器画像管理 —— 列表 + 创建 + 删除（极简版）
 //   API 已存在：/api/browser/profiles（GET/POST）+ /api/browser/profiles/[id]/session（POST）
 interface BrowserProfileItem {
@@ -586,6 +520,8 @@ function BrowserProfilesSettings() {
   }
 
   useEffect(() => {
+    // 初始数据加载：异步获取浏览器画像列表，属于 effect 与外部系统同步的合理场景
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchProfiles()
   }, [])
 
@@ -788,9 +724,7 @@ function SettingsPageContent() {
         return <CompanySettings />;
       case "audit":
         return <AuditSettings />;
-      case "agents-rules":
-        return <AgentsRulesSettings />;
-      // SEARCH-P2-#101：浏览器画像管理（与 layout.tsx 侧边导航 SYSTEM_ITEMS 配套）
+      // SEARCH-P2-#101：浏览器画像管理（与 layout.tsx 侧边导航配套）
       case "browser-profiles":
         return <BrowserProfilesSettings />;
       case "brand":

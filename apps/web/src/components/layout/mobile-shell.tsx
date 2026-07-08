@@ -3,26 +3,42 @@
 import { type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ClipboardList, ShieldCheck, Bell } from "lucide-react";
+import {
+  Sparkles,
+  Clock,
+  FolderKanban,
+  Brain,
+  Settings,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMobileCheckin } from "@/hooks/use-mobile-checkin";
 
-/** 底部 Tab 导航定义 */
+/** 底部 Tab 导航定义 —— 与桌面端主导航 5 项对齐 */
 const MOBILE_TABS = [
   {
-    href: "/mobile/tasks",
-    label: "任务",
-    icon: ClipboardList,
+    href: "/workspace/chat",
+    label: "对话",
+    icon: Sparkles,
   },
   {
-    href: "/mobile/approvals",
-    label: "审批",
-    icon: ShieldCheck,
+    href: "/recent",
+    label: "最近",
+    icon: Clock,
   },
   {
-    href: "/mobile/notifications",
-    label: "通知",
-    icon: Bell,
+    href: "/projects",
+    label: "项目",
+    icon: FolderKanban,
+  },
+  {
+    href: "/brain/memory",
+    label: "大脑",
+    icon: Brain,
+  },
+  {
+    href: "/settings",
+    label: "设置",
+    icon: Settings,
   },
 ] as const;
 
@@ -40,7 +56,10 @@ export function MobileShell({ children }: { children: ReactNode }) {
 
   /** 判断当前 Tab 是否激活 */
   function isActive(href: string) {
-    return pathname.startsWith(href);
+    if (href === "/workspace/chat") {
+      return pathname.startsWith("/workspace/") && !pathname.startsWith("/workspace/agents");
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   return (

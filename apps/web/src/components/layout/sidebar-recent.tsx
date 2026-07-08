@@ -18,6 +18,8 @@ import {
   Monitor,
 } from "lucide-react";
 import { RelativeTime } from "@/components/common/relative-time";
+import { ScheduleStatusGroup } from "@/components/layout/schedule-status-group";
+import { recentNav } from "@/config/navigation";
 import { useRecentRecords } from "@/hooks/use-recent-records";
 import type { RecentRecordItem } from "@/lib/api-client";
 
@@ -125,6 +127,35 @@ export const SidebarRecent = memo(function SidebarRecent({
             )}
           >
             <div className="min-h-0">
+              {/* 固定导航入口（如定时任务），以独立分组展示 */}
+              {effectiveExpanded && recentNav.length > 0 && (
+                <div className="mb-2 mt-1 space-y-1 px-1">
+                  {recentNav.map((item) =>
+                    item.href === "/foreign-trade/schedules" ? (
+                      <ScheduleStatusGroup
+                        key={item.href}
+                        href={item.href}
+                        label={item.label}
+                      />
+                    ) : (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        prefetch={false}
+                        className={cn(
+                          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm",
+                          "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                        )}
+                      >
+                        {item.icon && <item.icon className="size-4 shrink-0" />}
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    ),
+                  )}
+                </div>
+              )}
+
+              {/* 最近动态记录 */}
               {isLoading && recentRecords.length === 0 ? (
                 <div className="mt-2 ml-1 text-xs text-hint">加载中…</div>
               ) : recentRecords.length === 0 ? (

@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
 import {
   TrendingUp,
   TrendingDown,
@@ -15,21 +16,20 @@ import {
   ClipboardCheck,
   AlertTriangle,
   ArrowRight,
-} from "lucide-react";
-import dynamic from "next/dynamic";
-import { PageHeader } from "@/components/common/page-header";
-import { PageTransition } from "@/components/common/PageTransition";
-import { cn } from "@/lib/utils";
-import { PackUpgradeModal } from "@/components/common/pack-upgrade-modal";
-import { useRuntimeInstances } from "@/hooks/use-runtime-approvals";
-import { useWorkspaceData } from "@/hooks/use-workspace";
-import {
   Server,
   Heart,
   AlertTriangle as AlertTriangleIcon,
   Wifi,
   WifiOff,
 } from "lucide-react";
+import dynamic from "next/dynamic";
+import { PageHeader } from "@/components/common/page-header";
+import { PageTransition } from "@/components/common/PageTransition";
+import { cn } from "@/lib/utils";
+import { PackUpgradeModal } from "@/components/common/pack-upgrade-modal";
+import { TodoPanel } from "./_components/todo-panel";
+import { useRuntimeInstances } from "@/hooks/use-runtime-approvals";
+import { useWorkspaceData } from "@/hooks/use-workspace";
 
 
 // 动态懒加载 Recharts 图表，防止 SSR 报错并提升性能
@@ -65,17 +65,20 @@ export interface DashboardData {
     avgMemoryHitRate: number;
   };
   prev: {
-    platform: Record<string, any>;
-    execution: Record<string, any>;
-    evolution: Record<string, any>;
+    platform: Record<string, number>;
+    execution: Record<string, number>;
+    evolution: Record<string, number>;
   };
   dailyWorkflowRuns: { date: string; count: number }[];
   updatedAt: string;
 }
 
-interface FunnelDatum {
-  name: string;
-  value: number;
+interface InstalledPack {
+  status: string;
+  manifest?: {
+    targetIndustry?: string;
+    industry?: string;
+  };
 }
 
 // ============================================================
@@ -146,7 +149,7 @@ function KpiCard({
   currVal,
   prevVal,
 }: {
-  kpi: { key: string; label: string; icon: any; desc: string };
+  kpi: { key: string; label: string; icon: LucideIcon; desc: string };
   currVal: number;
   prevVal: number;
 }) {
@@ -212,29 +215,24 @@ export default function DashboardClient({
   const [period, setPeriod] = useState(initialPeriod);
 
   // 查询已安装包，用于多开检测
-  const { data: installedPacksData } = useQuery<any[]>({
+  const { data: installedPacksData } = useQuery<InstalledPack[]>({
     queryKey: ["installed-packs"],
     queryFn: async () => {
       const res = await fetch("/api/industry-packs");
-      const json = await res.json();
+      const json = (await res.json()) as {
+        packs?: InstalledPack[];
+        data?: { packs?: InstalledPack[] };
+      };
       return json.packs || json.data?.packs || [];
     }
   });
 
   const activePacks = (installedPacksData || [])
-    .filter((p: any) => p.status === "installed")
-    .filter((p: any) => {
-      const targetInd = (p.manifest as any)?.targetIndustry || (p.manifest as any)?.industry;
+    .filter((p) => p.status === "installed")
+    .filter((p) => {
+      const targetInd = p.manifest?.targetIndustry || p.manifest?.industry;
       return targetInd && targetInd !== "general";
     });
-
-  // 提取第一个活跃行业包的 industryId（供 Panel 2 过滤推荐工作流）
-  const activeIndustryId: string | null =
-    activePacks.length > 0
-      ? (activePacks[0] as any)?.manifest?.targetIndustry ||
-        (activePacks[0] as any)?.manifest?.industry ||
-        null
-      : null;
 
   // ── P2 修复：使用 TanStack Query 替代原始 fetch ──
   //   staleTime: 30s（与后端缓存对齐）→ 页面切换不重复请求
@@ -300,6 +298,9 @@ export default function DashboardClient({
           {/* ═══════════════ 主内容区 ═══════════════ */}
           <div className="flex-1 min-w-0 space-y-6">
             <PackUpgradeModal />
+
+            {/* 默认待办面板：展开态 + 可折叠，状态持久化 */}
+            <TodoPanel />
 
         {/* 多个行业包同时激活的冲突阻断 Banner 警告 */}
         {activePacks.length > 1 && (
@@ -438,11 +439,11 @@ function KpiColumn({
   prev,
 }: {
   title: string;
-  icon: any;
+  icon: LucideIcon;
   color: string;
-  kpis: { key: string; label: string; icon: any; desc: string }[];
-  data: Record<string, any>;
-  prev: Record<string, any>;
+  kpis: { key: string; label: string; icon: LucideIcon; desc: string }[];
+  data: Record<string, number>;
+  prev: Record<string, number>;
 }) {
   return (
     <div className="space-y-4">
