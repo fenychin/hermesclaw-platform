@@ -1,14 +1,29 @@
 import crypto from "crypto"
+import { prisma } from "@/lib/prisma"
 import { TaskEnvelopeSchema, type TaskEnvelope } from "@hermesclaw/event-contracts"
 import type { AutomationLevel, RiskLevel } from "@hermesclaw/event-contracts"
+import type {
+  HarnessBundle,
+  WorkflowTemplate,
+  AgentPolicy,
+  SkillBinding,
+  ContextPolicy,
+  MemoryPolicy,
+  ConnectorPolicy,
+  EvalRuleSet,
+} from "@hermesclaw/event-contracts"
 import { selectModel, type RouteRiskLevel } from "@/lib/server/model-router"
-import { callAnthropicStructured, callDeepSeekJson } from "@/lib/server/llm-provider"
+import { callAnthropicStructured, callDeepSeekJson, callLlmText, resolveLlmProvider, isProviderAvailable } from "@/lib/server/llm-provider"
+import { isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { AuditRiskLevel } from "@/types"
 import { actorFromSession } from "@/lib/server/audit"
 import { GuardrailError } from "@/lib/server/exceptions"
 import { withTraceStep } from "./reasoning-trace"
 import type { ReasoningTrace } from "@hermesclaw/event-contracts"
+import { loadManifest } from "@/lib/server/industry-pack-loader"
+import type { IndustryPackManifest, PackCapabilityEntry } from "@hermesclaw/event-contracts"
+import { AuditAction } from "@hermesclaw/event-contracts"
 
 /** 意图提取 JSON Schema（供 task-dispatch-service 等模块复用） */
 export const INTENT_EXTRACT_SCHEMA = {
@@ -163,4 +178,564 @@ export async function parseIntentToTaskEnvelope(
       return TaskEnvelopeSchema.parse(taskEnvelopeData);
     }
   );
+}
+
+/**
+ * Wizard 三步引导输入。
+ *
+ * 由 AgentCreationWizard 前端收集后，交给 parseWizardIntent 解析为 ParsedIntent。
+ */
+export interface WizardInput {
+  goal: string
+  selectedSkillIds: string[]
+  humanGates: string[]
+  workspaceId: string
+  industryId: string
+  agentId?: string
+  taskId?: string
+  workflowRunId?: string
+}
+
+/** Wizard 意图解析结果。 */
+export interface ParsedIntent {
+  /** 分类后的动作类型（来自 Industry Pack skill id）。 */
+  actionType: string
+  /** 规则约束后的风险等级。 */
+  riskLevel: RiskLevel
+  /** 与 manifest 匹配成功的技能列表。 */
+  matchedSkills: Array<{
+    skillId: string
+    displayName: string
+    version: string
+  }>
+  /** 置信度：LLM 分类为 0.9，Fallback Rule Engine 为 0.5。 */
+  confidence: number
+}
+
+/** human-in-loop 工作流节点定义。 */
+export interface HumanInLoopNodeDef {
+  id: string
+  kind: "human-approval"
+  config: {
+    label: string
+    description: string
+  }
+}
+
+/** skillBinding 草稿（供 generateHarnessBundle 消费）。 */
+export interface WizardSkillBindingDraft {
+  skillId: string
+  displayName: string
+  version: string
+}
+
+/**
+ * 加载 Industry Pack manifest，并提取技能列表。
+ *
+ * 是 loadManifest 的 Wizard 场景包装，统一封装 workspaceId 注入与 skill 过滤。
+ */
+async function loadIndustryManifest(
+  industryId: string,
+  workspaceId: string
+): Promise<{ skills: PackCapabilityEntry[] } | null> {
+  const manifest = await loadManifest(industryId, workspaceId)
+  if (!manifest) return null
+  const skills = manifest.capabilities.filter((cap) => cap.type === "skill")
+  return { skills }
+}
+
+/**
+ * 解析 Wizard 三步引导输入为 ParsedIntent。
+ *
+ * 流程：
+ * 1. 通过 industryId 加载 Industry Pack manifest；
+ * 2. 调用 LLM 前检查 Tavily / LLM Key 可用性，任一不可用则降级至 Fallback Rule Engine；
+ * 3. LLM 将 goal 分类为 manifest 中 skill 预设 actionType（Fallback 时用规则关键词匹配）；
+ * 4. 将 selectedSkillIds 与 manifest 中的 skill 做 fuzzy match，不存在时直接报错；
+ * 5. 按规则约束推导 riskLevel（high / medium），不允许 LLM 自由输出；
+ * 6. 返回 ParsedIntent。
+ *
+ * 注意：本函数不创建 ReasoningTrace，trace 包裹由调用方（wizard-create 路由）负责。
+ */
+export async function parseWizardIntent(input: WizardInput): Promise<ParsedIntent> {
+  const { goal, selectedSkillIds, humanGates, workspaceId, industryId, taskId } = input
+
+  // 1. 加载 Industry Pack manifest（行业差异唯一来源）
+  const manifest = await loadIndustryManifest(industryId, workspaceId)
+  const skillCapabilities = manifest?.skills || []
+
+  // 2. 检查 Tavily / LLM Key 可用性
+  const tavilyAvailable = isTavilyAvailable()
+  const llmAvailable = isProviderAvailable("anthropic") || isProviderAvailable("deepseek")
+
+  let actionType: string
+  let confidence: number
+
+  if (!tavilyAvailable || !llmAvailable) {
+    // Fallback Rule Engine（参照 proposal-engine Fallback 机制）
+    actionType = fallbackClassifyActionType(goal, skillCapabilities)
+    confidence = 0.5
+
+    await writeAuditLog({
+      actor: await actorFromSession().catch(() => "system"),
+      action: "proposal.generation.fallback",
+      targetType: "task",
+      targetId: taskId || crypto.randomUUID(),
+      detail: `Wizard 意图解析降级至 Fallback Rule Engine：Tavily=${tavilyAvailable}, LLM=${llmAvailable}`,
+      riskLevel: "medium",
+      workspaceId,
+    })
+  } else {
+    // 3. 调用 LLM 将 goal 分类为 actionType
+    actionType = await classifyGoalWithLlm(goal, skillCapabilities, industryId)
+    confidence = 0.9
+  }
+
+  // 4. selectedSkillIds fuzzy match：不存在的 skillId 直接报错
+  const matchedSkills = matchSelectedSkills(selectedSkillIds, skillCapabilities)
+
+  // 5. 规则约束 riskLevel，不允许 LLM 自由输出
+  const riskLevel = deriveWizardRiskLevel(goal)
+
+  return {
+    actionType,
+    riskLevel,
+    matchedSkills,
+    confidence,
+  }
+}
+
+/**
+ * Fallback Rule Engine：当 Tavily / LLM 不可用时，基于关键词规则匹配 actionType。
+ */
+function fallbackClassifyActionType(
+  goal: string,
+  skills: PackCapabilityEntry[]
+): string {
+  const defaultActionType = skills[0]?.id || "general.task"
+  if (skills.length === 0) {
+    return defaultActionType
+  }
+
+  const normalizedGoal = goal.toLowerCase()
+  let bestMatch: PackCapabilityEntry | undefined
+  let bestScore = 0
+
+  for (const skill of skills) {
+    const haystacks = [
+      skill.id.toLowerCase(),
+      skill.displayName.toLowerCase(),
+      skill.description.toLowerCase(),
+      ...skill.tags.map((t) => t.toLowerCase()),
+    ]
+    let score = 0
+    for (const hay of haystacks) {
+      if (normalizedGoal.includes(hay)) {
+        score += hay.length
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score
+      bestMatch = skill
+    }
+  }
+
+  return bestMatch?.id || defaultActionType
+}
+
+/**
+ * 调用 LLM 将用户目标分类为 manifest 中的 actionType。
+ *
+ * 如果 manifest 未安装或 LLM 不可用，回退到默认 actionType。
+ */
+async function classifyGoalWithLlm(
+  goal: string,
+  skills: PackCapabilityEntry[],
+  industryId: string
+): Promise<string> {
+  const candidateTypes = skills.map((s) => s.id)
+  const defaultActionType = candidateTypes[0] || "general.task"
+
+  if (candidateTypes.length === 0) {
+    return defaultActionType
+  }
+
+  const systemPrompt = `你是 HermesClaw 的行业意图分类器。请根据用户目标，从以下候选动作类型中选出最匹配的一个。
+候选动作类型（来自 ${industryId} Industry Pack）：
+${candidateTypes.map((t) => `- ${t}`).join("\n")}
+
+要求：
+1. 只输出一个动作类型字符串，不要任何解释、标点或 Markdown；
+2. 如果都不匹配，输出 "general.task"。`
+
+  const { provider, model } = resolveLlmProvider()
+  const raw = await callLlmText({
+    provider,
+    model,
+    systemPrompt,
+    userPrompt: goal,
+    maxTokens: 64,
+  })
+  const normalized = raw.trim().toLowerCase().replace(/["'`]/g, "")
+
+  if (candidateTypes.includes(normalized)) {
+    return normalized
+  }
+  // 允许部分匹配（如标签/显示名回退）
+  const partial = skills.find(
+    (s) =>
+      s.id.toLowerCase().includes(normalized) ||
+      normalized.includes(s.id.toLowerCase()) ||
+      s.displayName.toLowerCase().includes(normalized) ||
+      s.tags.some((t) => t.toLowerCase() === normalized)
+  )
+  return partial?.id || defaultActionType
+}
+
+/**
+ * 将用户选择的 selectedSkillIds 与 manifest 中的 skill 做 fuzzy match。
+ *
+ * 任一 selectedSkillId 无法匹配到 skill 时直接抛出错误，禁止静默忽略。
+ */
+function matchSelectedSkills(
+  selectedSkillIds: string[],
+  skills: PackCapabilityEntry[]
+): ParsedIntent["matchedSkills"] {
+  const matched: ParsedIntent["matchedSkills"] = []
+  const seen = new Set<string>()
+
+  for (const selected of selectedSkillIds) {
+    const normalizedSelected = selected.toLowerCase().trim()
+    if (!normalizedSelected) continue
+
+    const best = skills.find((skill) => {
+      const haystacks = [
+        skill.id.toLowerCase(),
+        skill.displayName.toLowerCase(),
+        ...skill.tags.map((t) => t.toLowerCase()),
+      ]
+      return haystacks.some(
+        (h) =>
+          h === normalizedSelected ||
+          h.includes(normalizedSelected) ||
+          normalizedSelected.includes(h)
+      )
+    })
+
+    if (!best) {
+      throw new Error(`selectedSkillId "${selected}" 在 Industry Pack ${skills.map((s) => s.id).join(", ")} 中未找到匹配 skill`)
+    }
+
+    if (!seen.has(best.id)) {
+      seen.add(best.id)
+      matched.push({
+        skillId: best.id,
+        displayName: best.displayName,
+        version: best.version,
+      })
+    }
+  }
+
+  return matched
+}
+
+/**
+ * 推导 Wizard 风险等级。
+ *
+ * 不允许 LLM 自由输出，必须按规则约束：
+ * - goal 含"发送/删除/支付/修改订单"等高风险动词 → high
+ * - 否则 → medium
+ */
+function deriveWizardRiskLevel(goal: string): RiskLevel {
+  const highRiskVerbs = [
+    "发送",
+    "删除",
+    "支付",
+    "修改订单",
+    "send",
+    "delete",
+    "remove",
+    "pay",
+    "payment",
+    "transfer",
+    "modify order",
+    "change order",
+  ]
+  const normalizedGoal = goal.toLowerCase()
+  const hasHighRisk = highRiskVerbs.some((verb) => normalizedGoal.includes(verb.toLowerCase()))
+  return hasHighRisk ? "high" : "medium"
+}
+
+/**
+ * 生成 HarnessBundle 所需的数据库绑定产物。
+ *
+ * 供 wizard-create 路由在持久化 Agent / Workflow / SkillBinding / Connector 后
+ * 调用 captureSnapshot 生成 HarnessSnapshot。
+ */
+export interface HarnessBundlePackage {
+  bundle: HarnessBundle
+  dbBindings: {
+    skillIds: string[]
+    connectorIds: string[]
+    workflowData: {
+      name: string
+      description: string
+      nodes: unknown[]
+      edges: unknown[]
+    }
+  }
+}
+
+/**
+ * 根据 TaskEnvelope 生成 HarnessBundle。
+ *
+ * 从 taskEnvelope.input 中读取 wizard 上下文：
+ * - actions: 用户选择的动作列表，映射为 SkillBinding
+ * - humanGates: 需要人工审批的决策点，映射为 human-in-loop 工作流节点
+ * - goal: 原始目标描述
+ *
+ * 默认开启 HTTP + Email 连接器策略；生成 sequential 工作流模板；
+ * 评估规则集按 connectorSuccessRate>0.85 / humanCorrectionRate<0.15 配置。
+ */
+export async function generateHarnessBundle(
+  taskEnvelope: TaskEnvelope
+): Promise<HarnessBundlePackage> {
+  const input = (taskEnvelope.input || {}) as Record<string, unknown>
+  const actions = Array.isArray(input.actions)
+    ? (input.actions as string[]).filter((a): a is string => typeof a === "string")
+    : []
+  const humanGates = Array.isArray(input.humanGates)
+    ? (input.humanGates as string[]).filter((g): g is string => typeof g === "string")
+    : []
+  const goal = typeof input.goal === "string" ? input.goal : taskEnvelope.actionType
+
+  const workspaceId = taskEnvelope.workspaceId
+  const agentId = taskEnvelope.agentId
+  const industryId = taskEnvelope.industryId
+  const automationLevel = taskEnvelope.automationLevel
+  const riskLevel = taskEnvelope.riskLevel
+  const now = new Date().toISOString()
+
+  // 1. 按 actions 从 Industry Pack / Skill 表中匹配技能
+  const skillBindings: SkillBinding[] = []
+  const skillIds: string[] = []
+  const existingSkills = await prisma.skill.findMany({
+    where: { workspaceId, status: "active" },
+  })
+
+  for (const action of actions) {
+    const normalizedAction = action.toLowerCase()
+    const matched = existingSkills.find((skill) => {
+      const name = skill.name.toLowerCase()
+      const category = skill.category.toLowerCase()
+      return (
+        skill.id === action ||
+        name === normalizedAction ||
+        category === normalizedAction ||
+        name.includes(normalizedAction) ||
+        normalizedAction.includes(name)
+      )
+    })
+
+    if (matched && !skillIds.includes(matched.id)) {
+      skillIds.push(matched.id)
+      skillBindings.push({
+        bindingId: `sb-${agentId}-${matched.id}`,
+        skillId: matched.id,
+        targetType: "agent",
+        targetId: agentId,
+        version: matched.version || "1.0.0",
+      })
+    }
+  }
+
+  // 2. HTTP + Email 连接器默认开启（不存在则自动创建）
+  const connectorPolicies: ConnectorPolicy[] = []
+  const connectorIds: string[] = []
+  const defaultConnectors = [
+    { key: "http", name: "HTTP 连接器", emoji: "🌐", riskLevel: "low" as RiskLevel, scopes: ["read", "write"] },
+    { key: "email", name: "邮件连接器", emoji: "📧", riskLevel: "medium" as RiskLevel, scopes: ["read", "write"] },
+  ]
+
+  for (const cfg of defaultConnectors) {
+    let connector = await prisma.connector.findFirst({
+      where: {
+        workspaceId,
+        OR: [
+          { name: { contains: cfg.name, mode: "insensitive" } },
+          { category: { equals: cfg.key, mode: "insensitive" } },
+        ],
+      },
+    })
+
+    if (!connector) {
+      connector = await prisma.connector.create({
+        data: {
+          id: `conn-${cfg.key}-${crypto.randomUUID()}`,
+          workspaceId,
+          name: cfg.name,
+          iconEmoji: cfg.emoji,
+          description: cfg.key === "http" ? "通用 HTTP API 调用连接器" : "邮件收发连接器",
+          status: "available",
+          category: cfg.key,
+          permissions: JSON.stringify(cfg.scopes),
+          usedByAgents: "[]",
+          source: "builtin",
+        },
+      })
+    }
+
+    connectorIds.push(connector.id)
+    connectorPolicies.push({
+      policyId: `cp-${agentId}-${connector.id}`,
+      connectorId: connector.id,
+      allowedScopes: cfg.scopes,
+      riskLevel: cfg.riskLevel,
+      requiresApproval: cfg.key === "email",
+      version: connector.version || "1.0.0",
+    })
+  }
+
+  // 3. 构建 sequential 工作流，humanGates 映射为 human-in-loop 节点
+  const nodes: Array<Record<string, unknown>> = []
+  const edges: Array<Record<string, unknown>> = []
+
+  const startNodeId = "start"
+  nodes.push({ id: startNodeId, kind: "noop", config: { label: "开始", agentId, industryId } })
+  let prevNodeId = startNodeId
+
+  for (let i = 0; i < skillBindings.length; i++) {
+    const binding = skillBindings[i]
+    const nodeId = `skill-${i}`
+    nodes.push({
+      id: nodeId,
+      kind: "skill",
+      config: {
+        skillId: binding.skillId,
+        capabilityId: binding.skillId,
+        agentId,
+        industryId,
+      },
+    })
+    edges.push({ id: `e-${prevNodeId}-${nodeId}`, source: prevNodeId, target: nodeId })
+    prevNodeId = nodeId
+  }
+
+  for (let i = 0; i < humanGates.length; i++) {
+    const gate = humanGates[i]
+    const nodeId = `human-${i}`
+    nodes.push({
+      id: nodeId,
+      kind: "human-approval",
+      config: {
+        label: gate,
+        description: gate,
+        agentId,
+        industryId,
+      },
+    })
+    edges.push({ id: `e-${prevNodeId}-${nodeId}`, source: prevNodeId, target: nodeId })
+    prevNodeId = nodeId
+  }
+
+  const endNodeId = "end"
+  nodes.push({ id: endNodeId, kind: "noop", config: { label: "结束", agentId, industryId } })
+  edges.push({ id: `e-${prevNodeId}-${endNodeId}`, source: prevNodeId, target: endNodeId })
+
+  const workflowName = goal.length > 20 ? `${goal.slice(0, 20)}…` : goal
+  const workflowTemplate: WorkflowTemplate = {
+    templateId: `wf-${crypto.randomUUID()}`,
+    name: `${workflowName} 工作流`,
+    description: goal,
+    nodes,
+    edges,
+    version: "1.0.0",
+  }
+
+  // 4. AgentPolicy
+  const agentPolicy: AgentPolicy = {
+    policyId: `ap-${agentId}`,
+    agentId,
+    canDo: [goal, ...actions],
+    cannotDo: humanGates.length > 0 ? humanGates.map((g) => `未经审批: ${g}`) : ["越权操作"],
+    automationLevel,
+    bindSkills: skillIds,
+    bindConnectors: connectorIds,
+    memoryPermission: "read-write",
+    version: "1.0.0",
+  }
+
+  // 5. ContextPolicy（含 industryId 注入的 systemPrompt）
+  const systemPrompt = buildWizardSystemPrompt(industryId, goal, actions, humanGates)
+  const contextPolicy: ContextPolicy & { systemPrompt: string } = {
+    policyId: `ctx-${agentId}`,
+    maxTokens: 200000,
+    compressionThreshold: 150000,
+    compressionStrategy: "hybrid",
+    recentMessageCount: 20,
+    version: "1.0.0",
+    systemPrompt,
+  }
+
+  // 6. MemoryPolicy（short 类型默认开启）
+  const memoryPolicy: MemoryPolicy = {
+    policyId: `mp-${agentId}`,
+    shortTermTtl: 3600,
+    midTermTtl: 86400,
+    longTermRetention: "forever",
+    retrievalStrategy: "hybrid",
+    version: "1.0.0",
+  }
+
+  // 7. EvalRuleSet（connectorSuccessRate>0.85, humanCorrectionRate<0.15）
+  const evalRuleSet: EvalRuleSet = {
+    ruleSetId: `ers-${agentId}`,
+    failureRateThreshold: 0.15,
+    evaluationWindowHours: 72,
+    minSampleSize: 5,
+    connectorSuccessRateFloor: 0.85,
+    version: "1.0.0",
+  }
+
+  const bundle: HarnessBundle & { contextPolicy: ContextPolicy & { systemPrompt: string } } = {
+    bundleId: `hb-${agentId}`,
+    workspaceId,
+    version: "1.0.0",
+    workflowTemplates: [workflowTemplate],
+    agentPolicies: [agentPolicy],
+    skillBindings,
+    contextPolicy,
+    memoryPolicy,
+    connectorPolicies,
+    evalRuleSet,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  return {
+    bundle,
+    dbBindings: {
+      skillIds,
+      connectorIds,
+      workflowData: {
+        name: workflowTemplate.name,
+        description: workflowTemplate.description,
+        nodes,
+        edges,
+      },
+    },
+  }
+}
+
+function buildWizardSystemPrompt(
+  industryId: string,
+  goal: string,
+  actions: string[],
+  humanGates: string[]
+): string {
+  return `你是 HermesClaw 的 AI 数字员工，服务于「${industryId}」行业。
+核心任务：${goal}
+可自动执行动作：${actions.join("、") || "无"}
+必须人工审批的决策：${humanGates.join("、") || "无"}
+请严格遵守自动化等级与人工审批边界；遇到不确定或超出授权范围的情况，必须请求人类确认，禁止擅自执行高危动作。`
 }

@@ -18,6 +18,7 @@ interface AgentConfigState {
   actions: {
     selectAgent: (agentId: string) => void;
     loadAgents: () => Promise<void>;
+    patchNewAgent: (agent: AgentTemplateSummary) => void;
   };
 }
 
@@ -35,7 +36,7 @@ export const useAgentConfigStore = create<AgentConfigState>((set) => ({
         if (!res.ok) throw new Error("获取智能体模板列表失败");
         const json = await res.json();
         if (!json.success) throw new Error(json.error ?? "请求返回失败");
-        
+
         const list = (json.data?.agents || []) as any[];
         const mapped: AgentTemplateSummary[] = list.map((a) => {
           let tags: string[] = [];
@@ -56,6 +57,12 @@ export const useAgentConfigStore = create<AgentConfigState>((set) => ({
         const msg = err instanceof Error ? err.message : "获取智能体列表失败";
         set({ error: msg, loading: false });
       }
+    },
+    patchNewAgent: (agent) => {
+      set((state) => ({
+        availableAgents: [agent, ...state.availableAgents.filter((a) => a.id !== agent.id)],
+        selectedAgentId: agent.id,
+      }));
     },
   },
 }));

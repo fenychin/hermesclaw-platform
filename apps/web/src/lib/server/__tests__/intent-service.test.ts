@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { TaskEnvelopeSchema } from "@hermesclaw/event-contracts"
+import { TaskEnvelopeSchema, HarnessBundleSchema } from "@hermesclaw/event-contracts"
 import { GuardrailError } from "@/lib/server/exceptions"
 
 // ---- Mock Audit ----
@@ -13,9 +13,21 @@ vi.mock("@/lib/server/audit", () => ({
 // ---- Mock LLM Provider ----
 const mockCallAnthropicStructured = vi.fn();
 const mockCallDeepSeekJson = vi.fn();
+const mockCallLlmText = vi.fn();
+const mockResolveLlmProvider = vi.fn();
+const mockIsProviderAvailable = vi.fn();
 vi.mock("@/lib/server/llm-provider", () => ({
   callAnthropicStructured: (args: any) => mockCallAnthropicStructured(args),
   callDeepSeekJson: (args: any) => mockCallDeepSeekJson(args),
+  callLlmText: (args: any) => mockCallLlmText(args),
+  resolveLlmProvider: () => mockResolveLlmProvider(),
+  isProviderAvailable: () => mockIsProviderAvailable(),
+}));
+
+// ---- Mock OpenClaw Adapter ----
+const mockIsTavilyAvailable = vi.fn();
+vi.mock("@hermesclaw/openclaw-adapter", () => ({
+  isTavilyAvailable: () => mockIsTavilyAvailable(),
 }));
 
 // ---- Mock Model Router ----
@@ -24,8 +36,28 @@ vi.mock("@/lib/server/model-router", () => ({
   selectModel: (args: any) => mockSelectModel(args),
 }));
 
+// ---- Mock Industry Pack Loader ----
+const mockLoadManifest = vi.fn();
+vi.mock("@/lib/server/industry-pack-loader", () => ({
+  loadManifest: (...args: any[]) => mockLoadManifest(...args),
+}));
+
+// ---- Mock Prisma ----
+const mockSkillFindMany = vi.fn();
+const mockConnectorFindFirst = vi.fn();
+const mockConnectorCreate = vi.fn();
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    skill: { findMany: (args: any) => mockSkillFindMany(args) },
+    connector: {
+      findFirst: (args: any) => mockConnectorFindFirst(args),
+      create: (args: any) => mockConnectorCreate(args),
+    },
+  },
+}));
+
 // ---- Import intent service under test ----
-import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
+import { parseIntentToTaskEnvelope, generateHarnessBundle, parseWizardIntent } from "@/lib/server/intent-service"
 
 describe("parseIntentToTaskEnvelope", () => {
   beforeEach(() => {
@@ -149,5 +181,371 @@ describe("parseIntentToTaskEnvelope", () => {
     expect(mockCallDeepSeekJson).not.toHaveBeenCalled();
     expect(mockCallAnthropicStructured).not.toHaveBeenCalled();
     expect(mockWriteAuditLog).not.toHaveBeenCalled();
+  });
+});
+
+describe("generateHarnessBundle", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("根据 actions 与 humanGates 生成完整 HarnessBundle", async () => {
+    mockSkillFindMany.mockResolvedValue([
+      {
+        id: "skill-email-001",
+        name: "自动开发信生成",
+        category: "email",
+        version: "1.0.0",
+      },
+      {
+        id: "skill-crm-002",
+        name: "客户跟进管理",
+        category: "crm",
+        version: "1.1.0",
+      },
+    ]);
+    mockConnectorFindFirst.mockResolvedValue(null);
+    mockConnectorCreate.mockImplementation((args: any) => ({
+      id: args.data.id,
+      name: args.data.name,
+      version: "1.0.0",
+    }));
+
+    const taskEnvelope = TaskEnvelopeSchema.parse({
+      taskId: "task-001",
+      workflowRunId: "run-001",
+      workspaceId: "ws-test-001",
+      industryId: "ft-trade",
+      agentId: "agent-001",
+      actionType: "wizard.create",
+      input: {
+        goal: "自动处理外贸询盘并回复邮件",
+        actions: ["email", "crm"],
+        humanGates: ["报价折扣超过 5%", "发送邮件前人工确认"],
+      },
+      automationLevel: "L2",
+      riskLevel: "medium",
+      idempotencyKey: "idem-001",
+      callbackTarget: "workflow-callback",
+      policySnapshotVersion: "1.0.0",
+      version: "1.0.0",
+    });
+
+    const { bundle, dbBindings } = await generateHarnessBundle(taskEnvelope);
+
+    // Bundle 结构合规
+    expect(bundle.bundleId).toMatch(/^hb-/);
+    expect(bundle.workspaceId).toBe("ws-test-001");
+    expect(bundle.workflowTemplates).toHaveLength(1);
+    expect(bundle.agentPolicies).toHaveLength(1);
+    expect(bundle.skillBindings).toHaveLength(2);
+    expect(bundle.connectorPolicies).toHaveLength(2);
+    expect(bundle.memoryPolicy).toBeDefined();
+    expect(bundle.evalRuleSet).toBeDefined();
+    expect(bundle.contextPolicy?.systemPrompt).toContain("ft-trade");
+
+    // 技能按 action 映射
+    expect(bundle.skillBindings.map((b) => b.skillId).sort()).toEqual([
+      "skill-crm-002",
+      "skill-email-001",
+    ]);
+    expect(dbBindings.skillIds).toEqual(
+      expect.arrayContaining(["skill-email-001", "skill-crm-002"])
+    );
+
+    // 默认 HTTP + Email 连接器
+    expect(dbBindings.connectorIds).toHaveLength(2);
+    expect(bundle.connectorPolicies.some((p) => p.requiresApproval)).toBe(true);
+
+    // 工作流为 sequential，且 humanGates 映射为 human-in-loop 节点
+    const workflow = bundle.workflowTemplates[0];
+    expect(workflow.nodes.some((n: any) => n.kind === "human-approval")).toBe(true);
+    expect(workflow.nodes.some((n: any) => n.kind === "skill")).toBe(true);
+    expect(workflow.nodes[workflow.nodes.length - 1].id).toBe("end");
+
+    // EvalRuleSet 阈值
+    expect(bundle.evalRuleSet?.connectorSuccessRateFloor).toBe(0.85);
+
+    // 可通过 HarnessBundleSchema 基础校验（额外字段 systemPrompt 会被 strip）
+    expect(() => HarnessBundleSchema.parse(bundle)).not.toThrow();
+  });
+
+  it("actions 未匹配到技能时返回空 skillBindings", async () => {
+    mockSkillFindMany.mockResolvedValue([]);
+    mockConnectorFindFirst.mockResolvedValue({
+      id: "conn-existing",
+      name: "HTTP 连接器",
+      version: "1.0.0",
+    });
+
+    const taskEnvelope = TaskEnvelopeSchema.parse({
+      taskId: "task-002",
+      workflowRunId: "run-002",
+      workspaceId: "ws-test-002",
+      industryId: "general",
+      agentId: "agent-002",
+      actionType: "wizard.create",
+      input: {
+        goal: "测试空技能",
+        actions: ["unknown-action"],
+        humanGates: [],
+      },
+      automationLevel: "L2",
+      riskLevel: "low",
+      idempotencyKey: "idem-002",
+      callbackTarget: "workflow-callback",
+      policySnapshotVersion: "1.0.0",
+      version: "1.0.0",
+    });
+
+    const { bundle, dbBindings } = await generateHarnessBundle(taskEnvelope);
+
+    expect(bundle.skillBindings).toHaveLength(0);
+    expect(dbBindings.skillIds).toHaveLength(0);
+    // 工作流仍应包含 start / end 节点
+    expect(bundle.workflowTemplates[0].nodes.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("已存在 HTTP/Email 连接器时复用，不再创建", async () => {
+    mockSkillFindMany.mockResolvedValue([]);
+    mockConnectorFindFirst
+      .mockResolvedValueOnce({ id: "conn-http", name: "HTTP 连接器", version: "1.2.0" })
+      .mockResolvedValueOnce({ id: "conn-email", name: "邮件连接器", version: "1.0.0" });
+
+    const taskEnvelope = TaskEnvelopeSchema.parse({
+      taskId: "task-003",
+      workflowRunId: "run-003",
+      workspaceId: "ws-test-003",
+      industryId: "general",
+      agentId: "agent-003",
+      actionType: "wizard.create",
+      input: {
+        goal: "复用已有连接器",
+        actions: [],
+        humanGates: [],
+      },
+      automationLevel: "L2",
+      riskLevel: "low",
+      idempotencyKey: "idem-003",
+      callbackTarget: "workflow-callback",
+      policySnapshotVersion: "1.0.0",
+      version: "1.0.0",
+    });
+
+    const { dbBindings } = await generateHarnessBundle(taskEnvelope);
+
+    expect(mockConnectorCreate).not.toHaveBeenCalled();
+    expect(dbBindings.connectorIds).toEqual(["conn-http", "conn-email"]);
+  });
+});
+
+describe("parseWizardIntent", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockActorFromSession.mockResolvedValue("test-user");
+    mockWriteAuditLog.mockResolvedValue(undefined);
+    mockResolveLlmProvider.mockReturnValue({ provider: "deepseek", model: "deepseek-chat" });
+    mockCallLlmText.mockResolvedValue("inquiry-grade");
+    mockIsTavilyAvailable.mockReturnValue(true);
+    mockIsProviderAvailable.mockReturnValue(true);
+  });
+
+  function buildManifest(): any {
+    return {
+      manifestVersion: "1.0",
+      packId: "ft-trade",
+      packName: "外贸行业包",
+      packVersion: "1.0.0",
+      description: "外贸行业包",
+      author: "HermesClaw",
+      license: "MIT",
+      tags: ["foreign-trade"],
+      targetIndustry: "foreign-trade",
+      capabilities: [
+        {
+          id: "inquiry-grade",
+          type: "skill",
+          displayName: "询盘分级",
+          description: "对入站询盘进行 A/B/C 分级",
+          version: "1.0.0",
+          inputSchema: {},
+          outputSchema: {},
+          tags: ["inquiry", "grade"],
+          changelog: "init",
+        },
+        {
+          id: "quote-gen",
+          type: "skill",
+          displayName: "报价生成",
+          description: "根据询盘生成报价单",
+          version: "1.0.0",
+          inputSchema: {},
+          outputSchema: {},
+          tags: ["quote", "quotation"],
+          changelog: "init",
+        },
+        {
+          id: "customer-profile",
+          type: "skill",
+          displayName: "客户画像",
+          description: "提取客户画像",
+          version: "1.0.0",
+          inputSchema: {},
+          outputSchema: {},
+          tags: ["customer", "profile"],
+          changelog: "init",
+        },
+      ],
+      dependencies: [],
+      minHarnessCoreVersion: "1.0.0",
+      changelog: "init",
+    };
+  }
+
+  it("LLM 可用时返回 ParsedIntent 且 confidence=0.9", async () => {
+    mockLoadManifest.mockResolvedValue(buildManifest());
+
+    const parsed = await parseWizardIntent({
+      goal: "帮我自动分级外贸询盘",
+      selectedSkillIds: ["inquiry-grade"],
+      humanGates: [],
+      workspaceId: "ws-wizard-001",
+      industryId: "ft-trade",
+    });
+
+    expect(parsed.actionType).toBe("inquiry-grade");
+    expect(parsed.riskLevel).toBe("medium");
+    expect(parsed.matchedSkills).toHaveLength(1);
+    expect(parsed.matchedSkills[0]).toEqual({
+      skillId: "inquiry-grade",
+      displayName: "询盘分级",
+      version: "1.0.0",
+    });
+    expect(parsed.confidence).toBe(0.9);
+
+    expect(mockCallLlmText).toHaveBeenCalledOnce();
+    expect(mockWriteAuditLog).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: "proposal.generation.fallback" })
+    );
+  });
+
+  it("Tavily 不可用时降级为 Fallback Rule Engine 并写 proposal.generation.fallback 审计", async () => {
+    mockLoadManifest.mockResolvedValue(buildManifest());
+    mockIsTavilyAvailable.mockReturnValue(false);
+
+    const parsed = await parseWizardIntent({
+      goal: "帮我自动分级外贸询盘",
+      selectedSkillIds: ["inquiry-grade"],
+      humanGates: [],
+      workspaceId: "ws-wizard-001",
+      industryId: "ft-trade",
+    });
+
+    expect(parsed.actionType).toBe("inquiry-grade");
+    expect(parsed.confidence).toBe(0.5);
+    expect(mockCallLlmText).not.toHaveBeenCalled();
+    expect(mockWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "proposal.generation.fallback",
+        workspaceId: "ws-wizard-001",
+      })
+    );
+  });
+
+  it("LLM Key 不可用时降级为 Fallback Rule Engine 并写 proposal.generation.fallback 审计", async () => {
+    mockLoadManifest.mockResolvedValue(buildManifest());
+    mockIsProviderAvailable.mockReturnValue(false);
+
+    const parsed = await parseWizardIntent({
+      goal: "帮我自动分级外贸询盘",
+      selectedSkillIds: ["inquiry-grade"],
+      humanGates: [],
+      workspaceId: "ws-wizard-002",
+      industryId: "ft-trade",
+    });
+
+    expect(parsed.actionType).toBe("inquiry-grade");
+    expect(parsed.confidence).toBe(0.5);
+    expect(mockCallLlmText).not.toHaveBeenCalled();
+    expect(mockWriteAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "proposal.generation.fallback",
+        workspaceId: "ws-wizard-002",
+      })
+    );
+  });
+
+  it("goal 含高风险动词时 riskLevel 强制为 high", async () => {
+    mockLoadManifest.mockResolvedValue(buildManifest());
+
+    const parsed = await parseWizardIntent({
+      goal: "自动发送付款确认邮件",
+      selectedSkillIds: ["inquiry-grade"],
+      humanGates: [],
+      workspaceId: "ws-wizard-003",
+      industryId: "ft-trade",
+    });
+
+    expect(parsed.riskLevel).toBe("high");
+  });
+
+  it("goal 不含高风险动词时 riskLevel 为 medium", async () => {
+    mockLoadManifest.mockResolvedValue(buildManifest());
+
+    const parsed = await parseWizardIntent({
+      goal: "帮我自动分级外贸询盘",
+      selectedSkillIds: ["inquiry-grade"],
+      humanGates: [],
+      workspaceId: "ws-wizard-004",
+      industryId: "ft-trade",
+    });
+
+    expect(parsed.riskLevel).toBe("medium");
+  });
+
+  it("不存在的 selectedSkillId 直接报错", async () => {
+    mockLoadManifest.mockResolvedValue(buildManifest());
+
+    await expect(
+      parseWizardIntent({
+        goal: "帮我自动分级外贸询盘",
+        selectedSkillIds: ["not-exist-skill"],
+        humanGates: [],
+        workspaceId: "ws-wizard-005",
+        industryId: "ft-trade",
+      })
+    ).rejects.toThrow(/not-exist-skill/);
+  });
+
+  it("manifest 未安装时回退到默认 actionType", async () => {
+    mockLoadManifest.mockResolvedValue(null);
+
+    const parsed = await parseWizardIntent({
+      goal: "任意目标",
+      selectedSkillIds: [],
+      humanGates: [],
+      workspaceId: "ws-wizard-006",
+      industryId: "unknown-pack",
+    });
+
+    expect(parsed.actionType).toBe("general.task");
+    expect(parsed.matchedSkills).toHaveLength(0);
+    expect(parsed.riskLevel).toBe("medium");
+  });
+
+  it("LLM 返回显示名时通过 partial match 映射到 skill id", async () => {
+    mockLoadManifest.mockResolvedValue(buildManifest());
+    mockCallLlmText.mockResolvedValue("报价生成");
+
+    const parsed = await parseWizardIntent({
+      goal: "生成报价",
+      selectedSkillIds: ["quote-gen"],
+      humanGates: [],
+      workspaceId: "ws-wizard-007",
+      industryId: "ft-trade",
+    });
+
+    expect(parsed.actionType).toBe("quote-gen");
+    expect(parsed.matchedSkills[0].skillId).toBe("quote-gen");
   });
 });

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
   Puzzle,
@@ -25,7 +25,7 @@ import {
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import type { Agent } from "@/types";
+import type { Agent, AgentStatus } from "@/types";
 import {
   getGradient,
   SOURCE_META,
@@ -373,6 +373,21 @@ function SkillTagsSection({ agent }: { agent: Agent }) {
 // ============================================================
 export default function AgentDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+
+  const statusMutation = useMutation({
+    mutationFn: async (nextStatus: AgentStatus) => {
+      const res = await apiClient.updateAgent(id, { status: nextStatus });
+      return res.agent;
+    },
+    onSuccess: (updated, nextStatus) => {
+      queryClient.setQueryData(["agent", id], updated);
+      toast.success(`智能体已${nextStatus === "running" ? "启动" : "暂停"}`);
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "状态变更失败");
+    },
+  });
 
   // 获取智能体数据
   const {
@@ -477,7 +492,7 @@ export default function AgentDetailPage() {
 
   const handleToggleStatus = () => {
     const nextStatus = agent.status === "running" ? "paused" : "running";
-    toast.info(`智能体状态变更（${nextStatus === "running" ? "启动" : "暂停"}）功能即将上线`);
+    statusMutation.mutate(nextStatus);
   };
 
   return (
@@ -536,13 +551,19 @@ export default function AgentDetailPage() {
               <button
                 type="button"
                 onClick={handleToggleStatus}
+                disabled={statusMutation.isPending}
                 className={
                   agent.status === "running"
-                    ? "border-warning text-warning hover:bg-warning/10 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-                    : "border-success text-success hover:bg-success/10 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+                    ? "border-warning text-warning hover:bg-warning/10 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+                    : "border-success text-success hover:bg-success/10 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
                 }
               >
-                {agent.status === "running" ? (
+                {statusMutation.isPending ? (
+                  <>
+                    <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    {agent.status === "running" ? "暂停中" : "启动中"}
+                  </>
+                ) : agent.status === "running" ? (
                   <><Pause className="size-3.5" />暂停</>
                 ) : (
                   <><Play className="size-3.5" />启动</>

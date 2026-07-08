@@ -592,12 +592,25 @@ export async function installPack(
             return toScopedId(rawSkillId)
           }
           return rawSkillId
+        }).filter((skillId: string) => {
+          const cleanSkillId = skillId.replace(new RegExp(`^${workspaceId}:skill-`), '').replace(/^skill-/, '')
+          const exists = packSkillIds.has(cleanSkillId) || packSkillIds.has(`skill-${cleanSkillId}`) || packSkillIds.has(skillId)
+          if (!exists) {
+            console.warn(`[installPack] Agent ${agent.id} 引用了本包未声明的技能 ${skillId}，已跳过 SkillBinding 创建`)
+          }
+          return exists
         })
         const boundConnectors = (agent.bindConnectors || []).map((c: string) => {
           if (packConnectorIds.has(c)) {
             return toScopedId(c)
           }
           return c
+        }).filter((connectorId: string) => {
+          const exists = packConnectorIds.has(connectorId.replace(`${workspaceId}:`, ''))
+          if (!exists) {
+            console.warn(`[installPack] Agent ${agent.id} 引用了本包未声明的连接器 ${connectorId}，已跳过绑定`)
+          }
+          return exists
         })
 
         const dbAgent = await activePrisma.agent.findUnique({ where: { id: scopedAgentId } })
@@ -644,16 +657,15 @@ export async function installPack(
         // 修复后：bindSkills JSON 与 SkillBinding 表双写，保持数据一致性。
         // 使用 upsert（而非 create）利用 @@unique([agentId, skillId]) 约束实现幂等：
         // 重装或升级时不会因唯一约束冲突而失败。
+        // P0-4 修复（2026-07-08）：升级时先删除旧 SkillBinding，再创建新绑定。
+        // 原因：Agent 升级时 bindSkills 可能变化（增删改），仅 upsert 会保留旧绑定并触发外键冲突。
+        await activePrisma.skillBinding.deleteMany({
+          where: { agentId: scopedAgentId }
+        })
+
         for (const skillId of boundSkills) {
-          await activePrisma.skillBinding.upsert({
-            where: {
-              agentId_skillId: { agentId: scopedAgentId, skillId }
-            },
-            update: {
-              workspaceId,
-              updatedAt: new Date()
-            },
-            create: {
+          await activePrisma.skillBinding.create({
+            data: {
               workspaceId,
               agentId: scopedAgentId,
               skillId
@@ -871,6 +883,32 @@ export async function uninstallPack(
 
     throw error
   }
+}
+
+/**
+ * 加载指定行业包（packId = industryId）的 Manifest。
+ *
+ * 从 Workspace 最近一次 installed 状态的安装记录中提取 manifest，
+ * 供 Wizard 意图解析等上层模块按 industryId 动态读取技能、工作流等行业资产。
+ */
+export async function loadManifest(
+  industryId: string,
+  workspaceId: string,
+  deps?: PackLoaderDeps
+): Promise<IndustryPackManifest | null> {
+  const activePrisma = deps?.prisma || prisma
+  const inst = await activePrisma.industryPackInstallation.findFirst({
+    where: {
+      workspaceId,
+      packId: industryId,
+      status: 'installed'
+    },
+    orderBy: { createdAt: 'desc' }
+  })
+  if (!inst) {
+    return null
+  }
+  return inst.manifest as IndustryPackManifest
 }
 
 /**

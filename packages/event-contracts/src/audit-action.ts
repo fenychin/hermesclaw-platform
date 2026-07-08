@@ -100,7 +100,9 @@ export const AuditAction = {
 
   // ─── 智能体 ────────────────────────────────────────
   AGENT_CREATE: "agent.create",
+  AGENT_CREATED: "agent.created",
   AGENT_EXECUTE: "agent.execute",
+  AGENT_WIZARD_INTENT_PARSED: "wizard.intent.parsed",
   AGENT_PROPOSE: "agent.propose",
   AGENT_DELETE: "delete.agent",
   AGENT_BOUNDARY_VIOLATION: "agent.boundary_violation",

@@ -55,6 +55,8 @@ const mockFindUnique = vi.fn()
 const mockUpdateMany = vi.fn().mockResolvedValue({ count: 1 })
 const mockUpsert = vi.fn().mockResolvedValue({ id: "agent-1" })
 const mockSkillBindingUpsert = vi.fn().mockResolvedValue({ id: "binding-1" })
+const mockSkillBindingDeleteMany = vi.fn().mockResolvedValue({ count: 1 })
+const mockSkillBindingCreate = vi.fn().mockResolvedValue({ id: "binding-1" })
 
 vi.mock("@/lib/prisma", () => {
   const mockPrisma = {
@@ -95,6 +97,8 @@ vi.mock("@/lib/prisma", () => {
     },
     skillBinding: {
       upsert: (...args: any[]) => mockSkillBindingUpsert(...args),
+      deleteMany: (...args: any[]) => mockSkillBindingDeleteMany(...args),
+      create: (...args: any[]) => mockSkillBindingCreate(...args),
     }
   }
   return { prisma: mockPrisma }
@@ -469,15 +473,16 @@ describe("Industry Pack Loader Service Tests", () => {
 
       await installPack(manifestWithAgentAndBindSkills as any, "ws-1", "admin", testDeps)
 
-      // 验证 skillBinding.upsert 被调用，且 agentId/skillId 正确
-      expect(mockSkillBindingUpsert).toHaveBeenCalled()
-      const upsertCall = mockSkillBindingUpsert.mock.calls[0][0]
+      // P0-4 修复：升级时先 deleteMany 再 create，不再使用 upsert
+      expect(mockSkillBindingDeleteMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { agentId: "ws-1:agent-1" } })
+      )
+      expect(mockSkillBindingCreate).toHaveBeenCalled()
+      const createCall = mockSkillBindingCreate.mock.calls[0][0]
       // skillId 应被 scoped 化：ws-1:skill-1（因为 skill-1 在 packSkillIds 中）
-      expect(upsertCall.where.agentId_skillId.agentId).toBe("ws-1:agent-1")
-      expect(upsertCall.where.agentId_skillId.skillId).toBe("ws-1:skill-1")
-      expect(upsertCall.create.workspaceId).toBe("ws-1")
-      expect(upsertCall.create.agentId).toBe("ws-1:agent-1")
-      expect(upsertCall.create.skillId).toBe("ws-1:skill-1")
+      expect(createCall.data.agentId).toBe("ws-1:agent-1")
+      expect(createCall.data.skillId).toBe("ws-1:skill-1")
+      expect(createCall.data.workspaceId).toBe("ws-1")
     })
 
     it("installPack 无 agents 字段时不创建任何 SkillBinding（避免空触发）", async () => {
@@ -489,8 +494,9 @@ describe("Industry Pack Loader Service Tests", () => {
 
       await installPack(validManifest as any, "ws-1", "admin", testDeps)
 
-      // 无 agents → 无 SkillBinding 创建
-      expect(mockSkillBindingUpsert).not.toHaveBeenCalled()
+      // 无 agents → 无 SkillBinding 创建/删除
+      expect(mockSkillBindingDeleteMany).not.toHaveBeenCalled()
+      expect(mockSkillBindingCreate).not.toHaveBeenCalled()
     })
 
     it("installPack Agent 无 bindSkills 时不创建任何 SkillBinding", async () => {
@@ -516,28 +522,120 @@ describe("Industry Pack Loader Service Tests", () => {
       await installPack(manifestWithAgentNoBindSkills as any, "ws-1", "admin", testDeps)
 
       // Agent 无 bindSkills → 无 SkillBinding 创建
-      expect(mockSkillBindingUpsert).not.toHaveBeenCalled()
+      expect(mockSkillBindingDeleteMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { agentId: "ws-1:agent-1" } })
+      )
+      expect(mockSkillBindingCreate).not.toHaveBeenCalled()
     })
 
-    it("installPack 重装（Agent 已存在）时使用 upsert 更新 SkillBinding（幂等，不抛唯一约束错误）", async () => {
-      // 验证 @@unique([agentId, skillId]) 约束下的幂等性
+    it("installPack 升级时 Agent 已存在：先删除旧 SkillBinding 再创建新绑定", async () => {
       mockFindFirst.mockResolvedValueOnce(null)
       mockCreate.mockResolvedValueOnce({ id: "inst-1" })
       mockFindMany.mockResolvedValue([])
       // Agent 已存在 → 走 update 分支
       mockFindUnique.mockImplementation((args: any) => {
         if (args.where?.id === "ws-1:agent-1") return Promise.resolve({ id: "ws-1:agent-1" })
-        return Promise.resolve(null) // Skill 不存在，创建
+        return Promise.resolve(null)
       })
       mockRegisterCapability.mockResolvedValue({})
 
       await installPack(manifestWithAgentAndBindSkills as any, "ws-1", "admin", testDeps)
 
-      // 即使 Agent 已存在（update 分支），SkillBinding 仍应通过 upsert 创建/更新
-      expect(mockSkillBindingUpsert).toHaveBeenCalled()
-      const upsertCall = mockSkillBindingUpsert.mock.calls[0][0]
-      expect(upsertCall.where.agentId_skillId.agentId).toBe("ws-1:agent-1")
-      expect(upsertCall.where.agentId_skillId.skillId).toBe("ws-1:skill-1")
+      // P0-4 修复：升级/重装时必须先清理旧绑定再创建
+      expect(mockSkillBindingDeleteMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { agentId: "ws-1:agent-1" } })
+      )
+      expect(mockSkillBindingCreate).toHaveBeenCalled()
+    })
+
+    it("installPack 升级时减少 bindSkills：旧的 SkillBinding 不应保留", async () => {
+      const manifestWithTwoSkills = {
+        ...validManifest,
+        capabilities: [
+          ...validManifest.capabilities,
+          { ...validManifest.capabilities[0], id: "skill-2" }
+        ],
+        agents: [
+          {
+            id: "agent-1",
+            name: "Test Agent",
+            role: "assistant",
+            description: "Test Agent",
+            bindSkills: ["skill-1", "skill-2"],
+            automationLevel: "L2"
+          }
+        ]
+      }
+      const manifestWithOneSkill = {
+        ...validManifest,
+        packVersion: "1.1.0",
+        agents: [
+          {
+            id: "agent-1",
+            name: "Test Agent",
+            role: "assistant",
+            description: "Test Agent",
+            bindSkills: ["skill-1"],
+            automationLevel: "L2"
+          }
+        ]
+      }
+
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindMany.mockResolvedValue([])
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+
+      // 第一次安装：两个 skill
+      await installPack(manifestWithTwoSkills as any, "ws-1", "admin", testDeps)
+      expect(mockSkillBindingCreate).toHaveBeenCalledTimes(2)
+
+      mockFindFirst.mockReset()
+      mockCreate.mockReset()
+      mockSkillBindingDeleteMany.mockClear()
+      mockSkillBindingCreate.mockClear()
+
+      // 第二次升级安装：同一个 workspace，不同 packVersion
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindMany.mockResolvedValue([])
+      mockFindUnique.mockResolvedValue({ id: "ws-1:agent-1" })
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(manifestWithOneSkill as any, "ws-1", "admin", testDeps)
+      expect(mockSkillBindingDeleteMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { agentId: "ws-1:agent-1" } })
+      )
+      expect(mockSkillBindingCreate).toHaveBeenCalledTimes(1)
+      expect(mockSkillBindingCreate.mock.calls[0][0].data.skillId).toBe("ws-1:skill-1")
+    })
+
+    it("installPack Agent 引用本包未声明的 skill 时不触发外键错误", async () => {
+      const manifestWithMissingSkill = {
+        ...validManifest,
+        agents: [
+          {
+            id: "agent-1",
+            name: "Test Agent",
+            role: "assistant",
+            description: "Test Agent",
+            bindSkills: ["skill-1", "skill-not-in-pack"],
+            automationLevel: "L2"
+          }
+        ]
+      }
+      mockFindFirst.mockResolvedValueOnce(null)
+      mockCreate.mockResolvedValueOnce({ id: "inst-1" })
+      mockFindMany.mockResolvedValue([])
+      mockFindUnique.mockResolvedValue(null)
+      mockRegisterCapability.mockResolvedValue({})
+
+      await installPack(manifestWithMissingSkill as any, "ws-1", "admin", testDeps)
+
+      // 只创建本包声明的 skill 绑定，未声明 skill 被过滤
+      expect(mockSkillBindingCreate).toHaveBeenCalledTimes(1)
+      expect(mockSkillBindingCreate.mock.calls[0][0].data.skillId).toBe("ws-1:skill-1")
     })
   })
 })

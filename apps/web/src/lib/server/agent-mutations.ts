@@ -8,6 +8,31 @@ export class AgentMutationError extends Error {
   constructor(public readonly httpStatus: number, message: string, public readonly response?: Response) { super(message); this.name = "AgentMutationError" }
 }
 
+const VALID_AGENT_STATUS_TRANSITIONS: Record<string, string[]> = {
+  idle: ["running", "paused"],
+  running: ["idle", "paused"],
+  paused: ["running", "idle"],
+  error: ["idle", "running"],
+}
+
+/** 查询 Agent 当前 Harness 治理状态（从最新 HarnessProposal 派生） */
+async function getAgentHarnessStatus(id: string): Promise<string> {
+  const proposals = await prisma.harnessProposal.findMany({
+    where: { status: { in: ["draft", "pending", "approved", "canary", "active", "rolled-back"] } },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  })
+  const latest = proposals.find((p) => {
+    try {
+      const ids: unknown = JSON.parse((p.affectedAgents as string) ?? "[]")
+      return Array.isArray(ids) && ids.includes(id)
+    } catch {
+      return false
+    }
+  })
+  return (latest?.status as string) ?? "none"
+}
+
 export async function patchAgent(id: string, workspaceId: string, body: any) {
   const existing = await prisma.agent.findUnique({ where: { id, workspaceId } })
   if (!existing) throw new AgentMutationError(404, "智能体不存在")
@@ -17,6 +42,20 @@ export async function patchAgent(id: string, workspaceId: string, body: any) {
     if (!gate.ok) throw new AgentMutationError(409, "需确认", gate.response)
     const guard = await checkConfirmValue(body.confirm, "修改智能体任务边界需二次确认")
     if (!guard.ok) throw new AgentMutationError(409, "需确认", guard.response)
+  }
+
+  // 状态变更治理：启动 Agent 必须处于 active Harness 状态
+  if (body.status !== undefined && body.status !== existing.status) {
+    const allowed = VALID_AGENT_STATUS_TRANSITIONS[existing.status] ?? []
+    if (!allowed.includes(body.status)) {
+      throw new AgentMutationError(409, `状态变更被阻止：${existing.status} → ${body.status} 不是合法转移`)
+    }
+    if (body.status === "running") {
+      const harnessStatus = await getAgentHarnessStatus(id)
+      if (harnessStatus !== "active" && harnessStatus !== "none") {
+        throw new AgentMutationError(409, `Harness 尚未激活（当前状态：${harnessStatus}），请在审批通过且 Canary 晋级后再启动智能体`)
+      }
+    }
   }
 
   // 边界变更：自动化等级发生变更
