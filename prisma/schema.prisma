@@ -621,7 +621,7 @@ model ConversationMessage {
 // ============================================================
 model AuditLog {
   id              String    @id @default(cuid())
-  workspaceId     String    @default("default")
+  workspaceId     String
   workspace       Workspace @relation(fields: [workspaceId], references: [id])
   actor           String // 操作者：用户邮箱/名，或 "system"
   action          String // 动作标识：approve.proposal | delete.agent | connector.connect ...

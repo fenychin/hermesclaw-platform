@@ -138,6 +138,14 @@ export async function actorFromSession(): Promise<string> {
  * 失败仅打印告警，不抛出。
  */
 export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
+  // P2-5：防御跨租户写入——workspaceId 不得为空（DB 层已移除 @default("default")）
+  if (!input.workspaceId) {
+    console.error(
+      "[writeAuditLog] 拒绝写入：workspaceId 缺失",
+      { action: input.action, targetType: input.targetType, targetId: input.targetId },
+    )
+    return
+  }
   try {
     const rawSnap = input.contextSnapshot ? { ...(input.contextSnapshot as any) } : {}
     if (input.workflowRunId && !rawSnap.workflowRunId) {
@@ -212,6 +220,14 @@ export async function writeAuditLog(input: WriteAuditLogInput): Promise<void> {
 export async function createAuditEntry(
   input: CreateAuditEntryInput,
 ): Promise<CreateAuditEntryResult> {
+  // P2-5：防御跨租户写入——workspaceId 不得为空（DB 层已移除 @default("default")）
+  if (!input.workspaceId) {
+    console.error(
+      "[createAuditEntry] 拒绝写入：workspaceId 缺失",
+      { action: input.action, targetType: input.targetType, targetId: input.targetId },
+    )
+    return { auditId: `lost-${Date.now()}`, ok: false }
+  }
   try {
     const rawSnap = input.contextSnapshot ? { ...(input.contextSnapshot as any) } : {}
     if (input.workflowRunId && !rawSnap.workflowRunId) {

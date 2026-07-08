@@ -1432,3 +1432,38 @@ P0-3 修复后，建议将以下开关全部纳入统一的启动期校验函数
 **全量 Web 构建仍被既有 runtime-approval-binding 漂移阻塞。**
 
 具体而言，`apps/web` 全量 `tsc --noEmit` 仍存在数十条其他文件的 TypeScript 错误（如 `settings/runtime/page.tsx` 字段缺失、`src/app/api/chat/route.ts` 类型不匹配、`src/lib/server/prisma-incident-repository.ts` 未导出类型等）。本次提交仅消除了 `runtime-approval-binding.ts` 及其直接引用链上的编译漂移，未扩大范围修复其他文件。因此 `V2.21.15-beta` 仍不能作为全绿构建发布，需后续批次继续清理剩余类型错误。
+
+---
+
+## E. Release Note（V2.21.16-beta P2 改进项修复）
+
+> 日期：2026-07-08
+> 分支：`V2.21.16-beta`
+> 范围：9 项 P2 改进项（ISSUE-2026-07-08-015）
+
+### E.1 修复清单
+
+| 编号 | 修复内容 | 引用条款 | 文件 |
+|------|---------|---------|------|
+| P2-1 | cancel 路由追加 `run.cancelled` ExecutionEvent + workflowRunId 顶层关联 | §3.2 / §3.5 | `runtime-engine.ts`, `cancel/route.ts` |
+| P2-2 | connectors POST 改为二阶段审计（pending→success/failed） | §3.5 v3.28 | `connectors/route.ts` |
+| P2-3 | industry-packs deactivate 补充二阶段审计（与 activate 对称） | §3.5 v3.28 | `deactivate/route.ts` |
+| P2-4 | runtime approvals decide 改用 withRBAC + §6.5 跨人防御 | §6.5 / §3.5 | `decide/route.ts` |
+| P2-5 | AuditLog.workspaceId 移除 DB 默认值 + 运行时 guard | §6.1 | `schema.prisma`, `audit.ts`, migration |
+| P2-6 | sandbox enableMock 改为显式 INTEL_ENABLE_MOCK 环境变量 | §9.1 | `sandbox/server.ts` |
+| P2-7 | health 端点不再公开 mock 模式（仅 ADMIN 可见） | §6.3 | `health/route.ts` |
+| P2-8 | CSP 生产环境移除 unsafe-eval（dev 保留 HMR） | 安全加固 | `next.config.ts` |
+| P2-9 | 删除废弃 /api/intel/skill-test 路由 | §9.5 | `intel/skill-test/[skillId]/route.ts` (deleted) |
+
+### E.2 验证结果
+
+- `runtime-engine.test.ts`：35 tests passed
+- `runtime-approval-binding.test.ts`：21 tests passed
+- `m8-process-restart-simulation.test.ts`：9 tests passed
+- 总计 65 tests passed，0 failures
+
+### E.3 待人工处理
+
+- **AGENTS.md §9.5 文档路径漂移**：文档记录的 `/api/intel/skill-test` 需人工同步为 `/api/intelligence/skill-test`（AGENTS.md §4.2 禁止 AI 自动修改）。
+- **Prisma 迁移**：`20260708120000_p2_auditlog_workspaceid_default` 需在部署环境执行 `prisma migrate deploy`。
+- **全量 Web 构建仍被既有类型漂移阻塞**（同 D.3）。
