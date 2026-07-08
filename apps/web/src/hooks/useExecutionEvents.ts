@@ -36,6 +36,15 @@ function shouldUseWebSocket(): { enabled: boolean; wsUrl: string | null } {
   return { enabled: true, wsUrl: wsUrl || "ws://localhost:3000" };
 }
 
+/** 读取 session cookie 作为 WebSocket 认证令牌 */
+function getSessionTokenForWs(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(
+    /(?:^|;\s*)(?:authjs\.session-token|__Secure-authjs\.session-token)=([^;]+)/,
+  );
+  return match ? match[1] : null;
+}
+
 export interface UseExecutionEventsOptions {
   /** workflowRunId，用于轮询降级时的状态查询 */
   workflowRunId?: string;
@@ -281,7 +290,10 @@ export function useExecutionEvents(
 
       let ws: WebSocket;
       try {
-        ws = new WebSocket(`${wsUrl}/ws/tasks/${taskId}/events`);
+        // 安全：附加 session token 作为查询参数，WS 服务端须校验此 token
+        const token = getSessionTokenForWs();
+        const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
+        ws = new WebSocket(`${wsUrl}/ws/tasks/${taskId}/events${tokenParam}`);
       } catch (err) {
         console.error("[useExecutionEvents] WebSocket 创建失败:", err);
         scheduleReconnect();

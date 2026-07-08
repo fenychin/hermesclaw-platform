@@ -12,18 +12,26 @@ export const GET = withRBAC(async (_req: Request, ctx: any) => {
     const workspaceId = ctx.workspaceId || "default";
     const stats = await MemoryService.getMemoryStats(workspaceId);
 
-    // 补充各类型记忆数量
+    // PERF(L2): 4 次 count 合并为 1 次 groupBy(by type) + 1 次 count(frozen)
+    //   frozen 与 type 正交，无法合并进同一 groupBy
     const { prisma } = await import("@/lib/prisma");
-    const [shortCount, midCount, longCount, frozenCount] = await Promise.all([
-      prisma.memory.count({ where: { workspaceId, type: "short", status: { not: "deprecated" } } }),
-      prisma.memory.count({ where: { workspaceId, type: "mid", status: { not: "deprecated" } } }),
-      prisma.memory.count({ where: { workspaceId, type: "long", status: { not: "deprecated" } } }),
+    const [byType, frozenCount] = await Promise.all([
+      prisma.memory.groupBy({
+        by: ['type'],
+        where: { workspaceId, status: { not: "deprecated" } },
+        _count: { id: true },
+      }),
       prisma.memory.count({ where: { workspaceId, frozen: true, status: { not: "deprecated" } } }),
     ]);
+    const memoryCounts = {
+      short: byType.find((r) => r.type === 'short')?._count.id ?? 0,
+      mid: byType.find((r) => r.type === 'mid')?._count.id ?? 0,
+      long: byType.find((r) => r.type === 'long')?._count.id ?? 0,
+    };
 
     return ApiResponse.ok({
       ...stats,
-      memoryCounts: { short: shortCount, mid: midCount, long: longCount },
+      memoryCounts,
       frozenCount,
     });
   } catch (error) {

@@ -1,9 +1,9 @@
 import crypto from "crypto"
 
 const ENCRYPTION_KEY = () => {
-  const key = process.env.SECRETS_ENCRYPTION_KEY || "default_secrets_encryption_key_32bytes_long"
-  if (key.length < 32) {
-    return key.padEnd(32, "x")
+  const key = process.env.SECRETS_ENCRYPTION_KEY
+  if (!key || key.length < 32) {
+    throw new Error("SECRETS_ENCRYPTION_KEY must be at least 32 characters")
   }
   return key
 }

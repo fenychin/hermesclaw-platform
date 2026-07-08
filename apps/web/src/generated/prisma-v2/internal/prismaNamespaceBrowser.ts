@@ -134,7 +134,8 @@ export const ModelName = {
   OpenClawDeliverySession: 'OpenClawDeliverySession',
   WorkflowSession: 'WorkflowSession',
   UserSchedule: 'UserSchedule',
-  LearnedSkillDraft: 'LearnedSkillDraft'
+  LearnedSkillDraft: 'LearnedSkillDraft',
+  LoginAttempt: 'LoginAttempt'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -1810,6 +1811,18 @@ export const LearnedSkillDraftScalarFieldEnum = {
 } as const
 
 export type LearnedSkillDraftScalarFieldEnum = (typeof LearnedSkillDraftScalarFieldEnum)[keyof typeof LearnedSkillDraftScalarFieldEnum]
+
+
+export const LoginAttemptScalarFieldEnum = {
+  id: 'id',
+  email: 'email',
+  success: 'success',
+  ip: 'ip',
+  userAgent: 'userAgent',
+  createdAt: 'createdAt'
+} as const
+
+export type LoginAttemptScalarFieldEnum = (typeof LoginAttemptScalarFieldEnum)[keyof typeof LoginAttemptScalarFieldEnum]
 
 
 export const SortOrder = {

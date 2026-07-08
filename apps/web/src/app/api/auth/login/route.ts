@@ -4,6 +4,10 @@ import { rateLimit } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 
+// ─── 账户锁定配置 ───────────────────────────────────────────────────────
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_WINDOW_MS = 15 * 60 * 1000; // 15 分钟
+
 const loginSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
   password: z.string().min(1, "密码不能为空"),
@@ -30,6 +34,35 @@ async function validateTurnstile(token: string): Promise<boolean> {
     console.error("Cloudflare Turnstile verification failed:", err);
     return false;
   }
+}
+
+/** 记录登录尝试（成功/失败） */
+async function recordLoginAttempt(
+  email: string,
+  success: boolean,
+  ip: string,
+  userAgent?: string,
+): Promise<void> {
+  await prisma.loginAttempt.create({
+    data: { email, success, ip, userAgent },
+  })
+}
+
+/** 检查账户是否因连续失败而锁定 */
+async function isAccountLocked(email: string): Promise<boolean> {
+  const windowStart = new Date(Date.now() - LOCKOUT_WINDOW_MS);
+  const recentAttempts = await prisma.loginAttempt.findMany({
+    where: {
+      email,
+      success: false,
+      createdAt: { gte: windowStart },
+    },
+    orderBy: { createdAt: "desc" },
+    take: MAX_FAILED_ATTEMPTS,
+  });
+  if (recentAttempts.length < MAX_FAILED_ATTEMPTS) return false;
+  // 检查最近 MAX_FAILED_ATTEMPTS 次是否全部失败
+  return recentAttempts.every((a) => a.success === false);
 }
 
 export async function POST(req: NextRequest) {
@@ -69,14 +102,26 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user || !user.password) {
+      await recordLoginAttempt(email, false, ip, req.headers.get("user-agent") ?? undefined);
       return NextResponse.json({ error: "邮箱或密码错误" }, { status: 400 });
+    }
+
+    // 账户锁定检查：最近 15 分钟内连续 5 次失败即锁定
+    if (await isAccountLocked(email)) {
+      return NextResponse.json(
+        { error: "账户已被临时锁定，请 15 分钟后再试" },
+        { status: 429 },
+      );
     }
 
     // 比对密码
     const isValid = await bcrypt.compare(password, user.password);
     if (!isValid) {
+      await recordLoginAttempt(email, false, ip, req.headers.get("user-agent") ?? undefined);
       return NextResponse.json({ error: "邮箱或密码错误" }, { status: 400 });
     }
+
+    await recordLoginAttempt(email, true, ip, req.headers.get("user-agent") ?? undefined);
 
     return NextResponse.json({
       success: true,

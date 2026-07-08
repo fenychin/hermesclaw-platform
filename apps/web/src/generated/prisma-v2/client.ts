@@ -461,3 +461,8 @@ export type UserSchedule = Prisma.UserScheduleModel
  * 
  */
 export type LearnedSkillDraft = Prisma.LearnedSkillDraftModel
+/**
+ * Model LoginAttempt
+ * 
+ */
+export type LoginAttempt = Prisma.LoginAttemptModel

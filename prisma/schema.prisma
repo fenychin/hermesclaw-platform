@@ -2499,3 +2499,16 @@ model LearnedSkillDraft {
   @@index([approvalCheckpointId])
 }
 
+// ─── 安全：登录失败账户锁定 ──────────────────────────────────────────────
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  success   Boolean
+  ip        String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([email, success])
+}
+

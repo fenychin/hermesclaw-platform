@@ -36,6 +36,7 @@ import type { Prisma, EmailSendLog } from "@/generated/prisma-v2/client"
 import crypto from "crypto"
 import net from "net"
 import tls from "tls"
+import { logger } from "@/lib/logger"
 
 // 邮件速率限制（顶层常量，不得内联）
 export const EMAIL_DEFAULT_RATE_LIMIT_PER_HOUR = 100
@@ -335,11 +336,20 @@ export async function renderEmailTemplate(
     })
   }
 
-  // 3. 替换占位符
+  // 3. 替换占位符（HTML 实体转义变量值，防止内容注入）
+  const escapeHtml = (str: string): string =>
+    str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;")
+
   const replaceAll = (text: string) => {
     let result = text
     for (const [key, value] of Object.entries(variables)) {
-      result = result.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), value)
+      const escaped = escapeHtml(value)
+      result = result.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g'), escaped)
     }
     return result
   }
@@ -569,7 +579,7 @@ export async function sendEmail(
         traceId: input.traceId,
       })
     } catch (storeErr) {
-      console.error("[email-connector] ActionReceipt 存库失败：", storeErr)
+      logger.error("[email-connector] ActionReceipt 存库失败", { error: storeErr instanceof Error ? storeErr.message : String(storeErr) })
     }
   }
 

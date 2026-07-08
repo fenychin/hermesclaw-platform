@@ -4,6 +4,7 @@ import { promisify } from "util";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { storeReceipt } from "@/lib/server/receipt-store";
+import { logger } from "@/lib/logger";
 import type { ConnectorLease } from "@hermesclaw/event-contracts";
 import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
 
@@ -194,7 +195,7 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
     });
   } catch (err) {
     // 降级，不安全阻断主流程
-    console.warn("[github-connector] ActionReceipt 存库失败：", err);
+    logger.warn("[github-connector] ActionReceipt 存库失败", { error: err instanceof Error ? err.message : String(err) });
   }
 
   return data;

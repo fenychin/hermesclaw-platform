@@ -4,6 +4,7 @@
  * —— Phase 2 新增
  */
 import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/logger";
 
 export interface SendMailParams {
   to: string;
@@ -39,13 +40,13 @@ export async function sendMail(params: SendMailParams): Promise<{ success: boole
         }
         return { success: true };
       } catch (error) {
-        console.error("Failed to send email via Resend:", error);
+        logger.error("Failed to send email via Resend", { error: error instanceof Error ? error.message : String(error) });
         return { success: false };
       }
     }
 
     // 暂无邮件服务
-    console.error("[MAIL] Production mode but no email provider configured");
+    logger.error("[MAIL] Production mode but no email provider configured");
     return { success: false };
   }
 

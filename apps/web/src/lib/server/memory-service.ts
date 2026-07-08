@@ -380,7 +380,7 @@ ${midMemories.map((m, idx) => `[${idx + 1}] Summary: ${m.summary}\nContent: ${m.
         throw new Error("Invalid LLM response structure");
       }
     } catch (err: any) {
-      console.warn("[compressMemories] LLM 记忆压缩失败，降级至拼接规则:", err.message);
+      logger.warn("[compressMemories] LLM 记忆压缩失败，降级至拼接规则", { error: err.message });
       summary = `项目记忆合并升格 (${projectId})`;
       content = `本条长期记忆是由中期记忆合并提炼生成：\n` + midMemories.map(m => `- [${m.summary}] ${m.content}`).join("\n");
     }
@@ -498,7 +498,7 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
         throw new Error("Invalid LLM response structure");
       }
     } catch (err: any) {
-      console.warn("[mergeDuplicateMemories] LLM 记忆融合失败，降级至兜底合并:", err.message);
+      logger.warn("[mergeDuplicateMemories] LLM 记忆融合失败，降级至兜底合并", { error: err.message });
       // 降级保底：合并最后创建的两条活跃记忆（假定它们为冗余）
       const lastTwo = longMemories.slice(-2);
       mergedItems = [
@@ -607,18 +607,16 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
    * —— 从 MemoryAccessLog 聚合真实数据，禁止前端计算假数字
    */
   static async getMemoryStats(workspaceId: string) {
-    const [totalAccess, hitCount, missCount, byTypeRows] = await Promise.all([
-      prisma.memoryAccessLog.count({ where: { workspaceId } }),
-      prisma.memoryAccessLog.count({ where: { workspaceId, hit: true } }),
-      prisma.memoryAccessLog.count({ where: { workspaceId, hit: false } }),
-      // 按记忆类型分组统计
-      prisma.memoryAccessLog.groupBy({
-        by: ['hit'],
-        where: { workspaceId, memoryId: { not: null } },
-        _count: { id: true },
-      }),
-    ])
-
+    // PERF(L2): 3 次 count + 1 次未使用的 groupBy → 1 次 groupBy(by hit)
+    //   total = hit + miss，原 byTypeRows(memoryId not null) 未在 return 中使用，属死查询
+    const byHit = await prisma.memoryAccessLog.groupBy({
+      by: ['hit'],
+      where: { workspaceId },
+      _count: { id: true },
+    })
+    const hitCount = byHit.find((r) => r.hit === true)?._count.id ?? 0
+    const missCount = byHit.find((r) => r.hit === false)?._count.id ?? 0
+    const totalAccess = hitCount + missCount
     const hitRate = totalAccess > 0 ? hitCount / totalAccess : 0
 
     return {
