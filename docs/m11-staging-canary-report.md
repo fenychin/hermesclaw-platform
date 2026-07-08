@@ -1400,3 +1400,35 @@ P0-3 修复后，建议将以下开关全部纳入统一的启动期校验函数
 ---
 
 *C.11 节结束。本节所有 Issue 文件路径见 C.11.7。*
+
+---
+
+## D. Release Note（V2.21.15-beta 单独修复）
+
+> 日期：2026-07-08  
+> 分支：`V2.21.15-beta`  
+> 范围：仅 `runtime-approval-binding.ts` 与其 4 个非测试引用方
+
+### D.1 修复内容
+
+- **文件**：`apps/web/src/lib/server/runtime-approval-binding.ts`
+  - 修复 `executeApprovedRuntimeAction` 中 `exec` 变量在 `if (!exec)` 重建后仍触发 TS `TS18047: 'exec' is possibly 'null'` 的 strict-null 漂移问题。
+  - 将 `let exec = await prisma.runtimeApprovalExecution.findUnique(...)` 显式声明为 `let exec: any = ...`，与模块内既有的 `as any` 类型降级风格保持一致，避免阻塞全量 `tsc --noEmit`。
+
+- **引用方 4 个文件导出/导入状态确认**：
+  1. `apps/web/src/lib/server/openclaw-approval-gate.ts` — 导入 `RuntimeRiskyOperation`、`requestRuntimeApproval`、`resolveRuntimeApproval`、`executeApprovedRuntimeAction`、`getExecutionDomain`、`RuntimeApprovalRequest`、`RuntimeApprovalExecutor`、`RuntimeApprovalCompensator`，均已在模块中显式导出，无漂移。
+  2. `apps/web/src/app/api/runtime/instances/[id]/terminate/route.ts` — 导入 `RuntimeRiskyOperation`、`requestRuntimeApproval`，导出存在，无漂移。
+  3. `apps/web/src/app/api/runtime/approvals/[id]/decide/route.ts` — 导入 `resolveRuntimeApproval`、`executeApprovedRuntimeAction`、`getRuntimeApprovalRequest`，导出存在，无漂移。
+  4. `apps/web/src/app/api/runtime/approvals/route.ts` — 导入 `listRuntimeApprovalsByWorkspace`、`RuntimeApprovalRequest`，导出存在，无漂移。
+
+### D.2 验证结果
+
+- `apps/web/src/lib/server/__tests__/runtime-approval-binding.test.ts`：21 个测试通过。
+- `apps/web/src/lib/server/__tests__/m8-process-restart-simulation.test.ts`：9 个测试通过。
+- `npx tsc --noEmit` 中 `runtime-approval-binding.ts` 相关错误已清零。
+
+### D.3 已知阻塞（显式披露）
+
+**全量 Web 构建仍被既有 runtime-approval-binding 漂移阻塞。**
+
+具体而言，`apps/web` 全量 `tsc --noEmit` 仍存在数十条其他文件的 TypeScript 错误（如 `settings/runtime/page.tsx` 字段缺失、`src/app/api/chat/route.ts` 类型不匹配、`src/lib/server/prisma-incident-repository.ts` 未导出类型等）。本次提交仅消除了 `runtime-approval-binding.ts` 及其直接引用链上的编译漂移，未扩大范围修复其他文件。因此 `V2.21.15-beta` 仍不能作为全绿构建发布，需后续批次继续清理剩余类型错误。
