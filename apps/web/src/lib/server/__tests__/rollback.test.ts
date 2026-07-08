@@ -53,6 +53,10 @@ vi.mock("@/lib/prisma", () => {
       findMany: (...args: any[]) => mockFindManyRollback(...args),
       count: (...args: any[]) => mockCountRollback(...args),
     },
+    // P1-11 修复后 rollback.ts 反查 ApprovalCheckpoint 获取 workflowRunId
+    approvalCheckpoint: {
+      findFirst: vi.fn(),
+    },
     harnessCanary: {
       findUnique: (...args: any[]) => mockFindUniqueCanary(...args),
       update: (...args: any[]) => mockUpdateCanary(...args),

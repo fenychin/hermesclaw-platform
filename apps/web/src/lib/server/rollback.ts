@@ -104,6 +104,8 @@ export interface AuditInput {
   riskLevel?: 'low' | 'medium' | 'high'
   workspaceId: string
   contextSnapshot?: Record<string, unknown>
+  // §3.5 v3.28: 四层日志链顶层关联约定，workflowRunId 作为顶层字段传递
+  workflowRunId?: string
 }
 
 export interface RollbackDeps {
@@ -170,6 +172,12 @@ export async function executeRollback(
     where: { snapshotId }
   })
   if (!snapshot) {
+    // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+    const snapshotMissingCheckpoint = await prisma.approvalCheckpoint.findFirst({
+      where: { proposalId, workspaceId },
+      select: { workflowRunId: true },
+      orderBy: { requestedAt: 'desc' },
+    })
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
       action: 'harness.rollback.failed',
@@ -178,7 +186,8 @@ export async function executeRollback(
       detail: `快照不存在，无法回滚。快照ID: ${snapshotId}`,
       riskLevel: 'high',
       workspaceId,
-      contextSnapshot: { rollbackId: undefined, snapshotId, trigger: triggerType, reason: 'snapshot_missing' }
+      contextSnapshot: { rollbackId: undefined, snapshotId, trigger: triggerType, reason: 'snapshot_missing' },
+      workflowRunId: snapshotMissingCheckpoint?.workflowRunId ?? undefined
     })
     throw new SnapshotMissingForRollbackError(snapshotId)
   }
@@ -402,8 +411,7 @@ export async function executeRollback(
             try {
               const nodes = JSON.parse(curWf.nodes)
               if (Array.isArray(nodes)) {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                isAssociated = nodes.some((node: any) => {
+                isAssociated = nodes.some((node: { config?: { agentId?: string; skillId?: string } }) => {
                   if (node.config?.agentId === agentId) return true
                   if (node.config?.skillId && agentSkills.includes(node.config.skillId)) return true
                   return false
@@ -576,6 +584,12 @@ export async function executeRollback(
     })
 
     // 9. 写入 AuditLog 审计日志（AGENTS.md §4.5.1）
+    // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+    const completedCheckpoint = await prisma.approvalCheckpoint.findFirst({
+      where: { proposalId, workspaceId },
+      select: { workflowRunId: true },
+      orderBy: { requestedAt: 'desc' },
+    })
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
       action: 'harness.rollback.completed',
@@ -584,7 +598,8 @@ export async function executeRollback(
       detail: `Rollback completed for canary ${canaryId} (agent: ${agentId}, trigger: ${triggerType}, restored fields: ${restoredFields.length})`,
       riskLevel: 'high',
       workspaceId,
-      contextSnapshot: { rollbackId, snapshotId, trigger: triggerType }
+      contextSnapshot: { rollbackId, snapshotId, trigger: triggerType },
+      workflowRunId: completedCheckpoint?.workflowRunId ?? undefined
     })
 
     // 10. 返回完整 HarnessRollback 对象
@@ -631,6 +646,27 @@ export async function executeRollback(
 
     // snapshot_missing 路径已在上方单独记录 harness.rollback.failed，避免重复审计
     if (!(error instanceof SnapshotMissingForRollbackError)) {
+      // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+      // catch 块中查找 checkpoint 必须容错，避免在错误处理路径中再次抛出
+      let catchWorkflowRunId: string | undefined
+      try {
+        const catchCheckpoint = await prisma.approvalCheckpoint.findFirst({
+          where: { proposalId, workspaceId },
+          select: { workflowRunId: true },
+          orderBy: { requestedAt: 'desc' },
+        })
+        catchWorkflowRunId = catchCheckpoint?.workflowRunId ?? undefined
+      } catch (lookupError) {
+        logger.error("[executeRollback] Failed to lookup ApprovalCheckpoint for workflowRunId in catch block", {
+          service: 'rollback',
+          action: 'rollback.checkpoint.lookup.failed',
+          traceId: rollbackId,
+          workspaceId,
+          errorCode: 'CHECKPOINT_LOOKUP_FAILED',
+          errorMessage: lookupError instanceof Error ? lookupError.message : String(lookupError),
+          errorStack: lookupError instanceof Error ? lookupError.stack : undefined
+        })
+      }
       try {
         await activeDeps.writeAuditLog({
           actor: triggeredBy,
@@ -640,7 +676,8 @@ export async function executeRollback(
           detail: `Rollback failed for canary ${canaryId}. Error: ${errorMessage}`,
           riskLevel: 'high',
           workspaceId,
-          contextSnapshot: { rollbackId, snapshotId, trigger: triggerType }
+          contextSnapshot: { rollbackId, snapshotId, trigger: triggerType },
+          workflowRunId: catchWorkflowRunId
         })
        } catch (auditError) {
       logger.error("[executeRollback] Failed to write failure audit log", {

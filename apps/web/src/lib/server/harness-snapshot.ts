@@ -56,6 +56,8 @@ export interface AuditInput {
   detail?: string
   riskLevel?: 'low' | 'medium' | 'high'
   workspaceId: string
+  // §3.5 v3.28: 四层日志链顶层关联约定，workflowRunId 作为顶层字段传递
+  workflowRunId?: string
 }
 
 export interface SnapshotDeps {
@@ -293,6 +295,14 @@ export async function captureSnapshot(
   })
 
   // 7. 写入 AuditLog 审计日志
+  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+  const createdCheckpoint = input.proposalId
+    ? await prisma.approvalCheckpoint.findFirst({
+        where: { proposalId: input.proposalId, workspaceId },
+        select: { workflowRunId: true },
+        orderBy: { requestedAt: 'desc' },
+      })
+    : null
   await activeDeps.writeAuditLog({
     actor: createdBy,
     action: "harness.snapshot.created",
@@ -300,7 +310,8 @@ export async function captureSnapshot(
     targetId: agentId,
     detail: `Harness snapshot created: ${snapshotId} (type: ${snapshotType}, version: ${policySnapshotVersion})`,
     riskLevel: "low",
-    workspaceId
+    workspaceId,
+    workflowRunId: createdCheckpoint?.workflowRunId ?? undefined
   })
 
   // 8. 返回规范的 HarnessSnapshot 对象
@@ -442,6 +453,14 @@ export async function markSnapshotAsRestoredTo(
     }
   })
 
+  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+  const restoredCheckpoint = updatedRecord.proposalId
+    ? await prisma.approvalCheckpoint.findFirst({
+        where: { proposalId: updatedRecord.proposalId, workspaceId: updatedRecord.workspaceId },
+        select: { workflowRunId: true },
+        orderBy: { requestedAt: 'desc' },
+      })
+    : null
   await activeDeps.writeAuditLog({
     actor: restoredBy,
     action: 'harness.snapshot.restored',
@@ -449,7 +468,8 @@ export async function markSnapshotAsRestoredTo(
     targetId: updatedRecord.agentId,
     detail: `Harness snapshot restored: ${snapshotId} for agent ${updatedRecord.agentId} by ${restoredBy}`,
     riskLevel: 'low',
-    workspaceId: updatedRecord.workspaceId
+    workspaceId: updatedRecord.workspaceId,
+    workflowRunId: restoredCheckpoint?.workflowRunId ?? undefined
   })
 
   return {

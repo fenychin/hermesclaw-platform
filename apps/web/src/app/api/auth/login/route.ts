@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
 
     // Turnstile 验证：生产环境强制验证；开发/测试环境可通过 DISABLE_TURNSTILE=true 跳过
     let isTurnstileValid = false;
-    if (process.env.NODE_ENV !== "production" && process.env.DISABLE_TURNSTILE === "true") {
+    if (process.env.NODE_ENV === "development" && process.env.DISABLE_TURNSTILE === "true") {
       isTurnstileValid = true;
     } else if (turnstileToken) {
       isTurnstileValid = await validateTurnstile(turnstileToken);

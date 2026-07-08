@@ -102,7 +102,10 @@ vi.mock("@/lib/prisma", () => ({
     harnessSnapshot: {
       findFirst: mocks.harnessSnapshotFindFirst,
     },
-    workflow: { deleteMany: mocks.deleteMany },
+    workflow: { create: mocks.create, deleteMany: mocks.deleteMany },
+    workflowRun: { create: mocks.create },
+    executionEvent: { create: mocks.create },
+    actionReceipt: { create: mocks.create },
   },
 }))
 
@@ -135,6 +138,7 @@ describe("POST /api/agents/wizard-create", () => {
     mocks.startCanary.mockResolvedValue({ canaryId: "canary-001" })
     mocks.agentCreate.mockResolvedValue({ id: "agent-001" })
     mocks.agentUpdate.mockResolvedValue({ id: "agent-001" })
+    mocks.create.mockResolvedValue({ id: "mock-create-id" })
   })
 
   it("合法 L2 请求创建智能体并返回 draft 结果", async () => {
@@ -155,6 +159,8 @@ describe("POST /api/agents/wizard-create", () => {
     expect(body.data.agentId).toBeDefined()
     expect(body.data.harnessId).toBe("snapshot-001")
     expect(body.data.taskId).toBeDefined()
+    expect(body.data.workflowRunId).toBeDefined()
+    expect(body.data.workflowRunId).toMatch(/^run-/)
     expect(body.data.automationLevel).toBe("L2")
     expect(body.data.harnessStatus).toBe("draft")
     expect(body.data.approvalRequired).toBe(false)

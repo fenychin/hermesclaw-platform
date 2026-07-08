@@ -16,6 +16,7 @@ import {
   Clock,
   Plug,
   Shield,
+  ShieldAlert,
   Zap,
   XCircle,
   Tag,
@@ -42,6 +43,7 @@ import {
   AUTOMATION_LEVEL_META,
 } from "@/components/common/agent-status-badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import { useUiStore } from "@/stores/ui-store";
 import { useSkillStore } from "@/stores/skill-store";
 import { updateSkillBindings } from "@/lib/api/workspace";
@@ -122,6 +124,45 @@ function SseStatusLabel({ agentId }: { agentId: string }) {
     >
       {sseStatus === "executing" ? "SSE·执行中" : sseStatus === "failed" ? "SSE·失败" : sseStatus === "succeeded" ? "SSE·完成" : "SSE·已取消"}
     </span>
+  );
+}
+
+// ============================================================
+// P1-18: 风险等级徽章（AGENTS.md §3.3 / §6.2 governance 状态展示）
+// 从 agent.riskLevel 派生展示，未标注时不渲染
+// ============================================================
+const RISK_LEVEL_META: Record<string, { label: string; icon: typeof ShieldAlert; className: string }> = {
+  high: {
+    label: "高风险",
+    icon: ShieldAlert,
+    className: "bg-danger/10 text-danger border-danger/20",
+  },
+  medium: {
+    label: "中风险",
+    icon: AlertTriangle,
+    className: "bg-warning/10 text-warning border-warning/20",
+  },
+  low: {
+    label: "低风险",
+    icon: Shield,
+    className: "bg-success/10 text-success border-success/20",
+  },
+};
+
+function RiskLevelBadge({ riskLevel }: { riskLevel?: "low" | "medium" | "high" }) {
+  if (!riskLevel) return null;
+  const meta = RISK_LEVEL_META[riskLevel];
+  if (!meta) return null;
+  const Icon = meta.icon;
+  return (
+    <Badge
+      variant="outline"
+      className={cn("gap-1 px-2 py-0.5 text-xs font-medium", meta.className)}
+      title={`Agent 当前风险等级：${meta.label}（AGENTS.md §3.3 governance 状态）`}
+    >
+      <Icon className="size-3" />
+      {meta.label}
+    </Badge>
   );
 }
 
@@ -535,6 +576,8 @@ export default function AgentDetailPage() {
                   {sourceMeta.label}
                 </span>
                 <AutomationLevelBadge level={level} showDesc />
+                {/* P1-18: 展示 agent.riskLevel 风险等级（AGENTS.md §3.3 / §6.2 governance 状态） */}
+                <RiskLevelBadge riskLevel={agent.riskLevel} />
                 <span className="bg-accent text-hint rounded-full px-2.5 py-0.5 text-xs font-mono">
                   Harness v{agent.harnessVersion}
                 </span>

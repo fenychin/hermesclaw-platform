@@ -96,7 +96,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     },
     refetchInterval: (query) => {
       const data = query.state.data;
-      if (data && (data.status === "completed" || data.status === "failed" || data.status === "SUCCESS" || data.status === "FAILED")) {
+      if (data && (data.status === "completed" || data.status === "failed" || data.status === "cancelled" || data.status === "SUCCESS" || data.status === "FAILED" || data.status === "CANCELLED")) {
         return false;
       }
       return 2000;
@@ -113,7 +113,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
       return json.data;
     },
     refetchInterval: (query) => {
-      if (runStatus && (runStatus.status === "completed" || runStatus.status === "failed" || runStatus.status === "SUCCESS" || runStatus.status === "FAILED")) {
+      if (runStatus && (runStatus.status === "completed" || runStatus.status === "failed" || runStatus.status === "cancelled" || runStatus.status === "SUCCESS" || runStatus.status === "FAILED" || runStatus.status === "CANCELLED")) {
         return false;
       }
       return 3000;
@@ -511,6 +511,13 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                       </div>
                       <span className="text-hint font-mono shrink-0 ml-2">
                         {new Date(log.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    {/* P1-18: 展示 auditTraceId（AGENTS.md §3.3 / §6.2 审计可追溯链条） */}
+                    <div className="flex items-center gap-1 text-[9px] text-hint font-mono">
+                      <Hash className="size-2.5 shrink-0" />
+                      <span className="truncate" title={log.auditId}>
+                        auditTraceId: {log.auditId}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-[9px] text-hint">

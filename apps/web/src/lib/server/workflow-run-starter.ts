@@ -56,7 +56,8 @@ export async function startAgentWorkflowRun(opts: {
       riskLevel,
       idempotencyKey,
       callbackTarget: "workflow-callback",
-      policySnapshotVersion: "1.0.0",
+      // P1-6 修复：从 agent.harnessVersion 获取真实策略快照版本，禁止硬编码（AGENTS.md §3.3 必备字段）
+      policySnapshotVersion: agent.harnessVersion || "v1.0.0",
       version: opts.version || "1.0",
     }
   } else {
@@ -70,8 +71,18 @@ export async function startAgentWorkflowRun(opts: {
   catch (err: any) {
     if (err.name === 'GuardrailViolationError' || err.message?.includes('安全护栏拦截')) {
       const checkpoint = await prisma.approvalCheckpoint.findFirst({ where: { workflowRunId: envelope.workflowRunId, decision: 'pending' }, orderBy: { createdAt: 'desc' } })
-      const checkpointId = checkpoint?.id || `acp-${envelope.workflowRunId}`
-      if (!checkpoint) try { await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: 'risk.level.high', riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion: envelope.policySnapshotVersion ?? '1.0.0', expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' }) } catch {}
+      let checkpointId: string
+      if (checkpoint) {
+        checkpointId = checkpoint.id
+      } else {
+        // P1-6 修复：移除 catch{} 吞错（AGENTS.md §3.5 禁止静默执行）；创建失败必须抛错，禁止返回伪造 checkpointId
+        try {
+          const created = await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: 'risk.level.high', riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion: envelope.policySnapshotVersion ?? 'v1.0.0', expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' })
+          checkpointId = created.checkpointId
+        } catch (e) {
+          throw new StartWorkflowRunError(500, `创建审批检查点失败: ${e instanceof Error ? e.message : String(e)}`, "CHECKPOINT_CREATE_FAILED")
+        }
+      }
       if (opts.idempotencyKey) idempotencyMap.set(opts.idempotencyKey, { taskId: envelope.taskId, checkpointId, status: 'pending_approval', timestamp: Date.now() })
       return { status: 'pending_approval', checkpointId, taskId: envelope.taskId }
     }

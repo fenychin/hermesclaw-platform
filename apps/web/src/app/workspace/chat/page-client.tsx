@@ -3,9 +3,10 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, Plus, Sparkles, Settings, AlertTriangle } from "lucide-react";
+import { ChevronDown, Plus, Sparkles, Settings, AlertTriangle, Wifi, WifiOff, RefreshCw, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { PageTransition } from "@/components/common/PageTransition";
 import { CommandBox } from "@/components/pages/new/command-box";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
@@ -23,6 +24,7 @@ import { useChat } from "@/hooks/useChat";
 import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
+import { useSessionStore, type EventStreamStatus } from "@/stores/session-store";
 import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { toast } from "sonner";
@@ -67,6 +69,63 @@ function toFrontendPrimary(p: string): SearchFrontendPrimaryLiteral {
   return (SEARCH_FRONTEND_PRIMARY_VALUES as readonly string[]).includes(p)
     ? (p as SearchFrontendPrimaryLiteral)
     : "search";
+}
+
+// ============================================================
+// P1-18: 执行事件流连接状态徽章（AGENTS.md §3.1 / §3.2 Execution Truth Source）
+// 从 sessionStore.eventStreamStatus 派生展示，让用户感知 SSE 投递通道健康度
+// ============================================================
+const EVENT_STREAM_STATUS_META: Record<
+  EventStreamStatus,
+  { label: string; icon: typeof Wifi; className: string; animate?: boolean }
+> = {
+  connected: {
+    label: "事件流·已连接",
+    icon: Wifi,
+    className: "bg-success/10 text-success border-success/20",
+  },
+  connecting: {
+    label: "事件流·连接中",
+    icon: Loader2,
+    className: "bg-muted text-muted-foreground border-border",
+    animate: true,
+  },
+  reconnecting: {
+    label: "事件流·重连中",
+    icon: RefreshCw,
+    className: "bg-warning/10 text-warning border-warning/20",
+    animate: true,
+  },
+  "fallback-polling": {
+    label: "事件流·轮询降级",
+    icon: RefreshCw,
+    className: "bg-warning/10 text-warning border-warning/20",
+    animate: true,
+  },
+  disconnected: {
+    label: "事件流·未连接",
+    icon: WifiOff,
+    className: "bg-muted/50 text-muted-foreground border-border",
+  },
+};
+
+function EventStreamStatusBadge() {
+  const status = useSessionStore((s) => s.eventStreamStatus);
+  const meta = EVENT_STREAM_STATUS_META[status];
+  if (!meta) return null;
+  const Icon = meta.icon;
+  // disconnected 状态不展示徽章，避免初始无会话时噪音过大
+  if (status === "disconnected") return null;
+  return (
+    <Badge
+      variant="outline"
+      className={cn("gap-1 px-2 py-0.5 text-[10px] font-medium", meta.className)}
+      title={`执行事件流连接状态（AGENTS.md §3.2 Execution Truth Source）：${meta.label}`}
+    >
+      <Icon className={cn("size-3", meta.animate && "animate-spin")} />
+      {meta.label}
+    </Badge>
+  );
 }
 
 /**
@@ -921,6 +980,8 @@ function NewTopicPageInner() {
                   </span>
                 )}
               </div>
+              {/* P1-18: 展示 eventStreamStatus（AGENTS.md §3.1 / §3.2 Execution Truth Source 可见性） */}
+              <EventStreamStatusBadge />
             </div>
 
             {/* 右侧：有对话消息时显示新对话按钮 */}

@@ -41,6 +41,10 @@ vi.mock("@/lib/prisma", () => {
       findFirst: (...args: unknown[]) => mockFindFirst(...args),
       findMany: (...args: unknown[]) => mockFindMany(...args),
     },
+    // P1-9 修复后 canary.ts 反查 ApprovalCheckpoint 获取 workflowRunId
+    approvalCheckpoint: {
+      findFirst: vi.fn(),
+    },
     $transaction: vi.fn(),
   }
 

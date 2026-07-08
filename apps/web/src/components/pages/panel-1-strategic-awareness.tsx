@@ -11,6 +11,7 @@ import { useIntelSnapshot } from "@/hooks/use-intel-snapshot"
 import { intelEventBus } from "@/contexts/intel-event-bus"
 import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { RadarDimension, IntelSignalDetected } from "@/types/industry-intel"
 
@@ -172,6 +173,10 @@ export function Panel1StrategicAwareness() {
   }), [])
 
   const radar = snapshot?.radarSection?.dimensions ?? PLACEHOLDER_RADAR
+  // P1-14: 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）
+  // mode === "db-fallback" → Tavily/LLM 不可用，走 DB 统计降级路径
+  const radarMode = snapshot?.radarSection?.mode
+  const isDbFallback = radarMode === "db-fallback"
 
   // 热词：从 SSE signals 中提取 title 做词频统计
   const hotWords = useMemo(() => {
@@ -218,7 +223,28 @@ export function Panel1StrategicAwareness() {
       <CardContent className="flex-1 space-y-3 overflow-auto pt-0">
         {/* 8 维极坐标雷达 */}
         <section aria-label="8维雷达得分">
-          <h4 className="text-[11px] text-zinc-500 mb-1.5">雷达得分</h4>
+          <div className="flex items-center justify-between mb-1.5">
+            <h4 className="text-[11px] text-zinc-500">雷达得分</h4>
+            {/* P1-14: 展示 skill 输出的 db-fallback 降级状态徽章（AGENTS.md §9.4） */}
+            {isDbFallback && (
+              <Badge
+                variant="destructive"
+                className="h-4 px-1.5 text-[9px] font-medium"
+                title="Tavily/LLM 不可用，雷达评分基于 DB 统计降级路径生成，数据可信度较低"
+              >
+                DB 降级模式
+              </Badge>
+            )}
+            {radarMode === "llm+tavily" && (
+              <Badge
+                variant="outline"
+                className="h-4 px-1.5 text-[9px] font-medium border-emerald-500/40 text-emerald-400 bg-emerald-500/5"
+                title="雷达评分由 Tavily + LLM 实时生成，数据可信度高"
+              >
+                LLM·实时
+              </Badge>
+            )}
+          </div>
           {isLoading ? (
             <div className="space-y-1.5">
               {Array.from({ length: 8 }).map((_, i) => (

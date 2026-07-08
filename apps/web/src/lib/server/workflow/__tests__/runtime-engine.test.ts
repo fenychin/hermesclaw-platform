@@ -23,6 +23,8 @@ vi.mock('@/lib/prisma', () => {
   const mockPrisma = {
     workflow: {
       findUnique: vi.fn(),
+      // P1-8 修复后 runtime-engine.ts 使用 findFirst 查询 workflow
+      findFirst: vi.fn(),
     },
     workflowRun: {
       create: vi.fn(),
@@ -37,6 +39,8 @@ vi.mock('@/lib/prisma', () => {
       findFirst: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
+      // P1-8 修复后 runtime-engine.ts 使用 stepRun.count 统计
+      count: vi.fn(),
     },
   }
   return { prisma: mockPrisma }
@@ -123,7 +127,7 @@ describe('Workflow Runtime Engine 单元测试', () => {
       ]
       const edges = [{ from: 'A', to: 'B' }]
 
-      vi.mocked(prisma.workflow.findUnique).mockResolvedValue(makeWorkflow(nodes, edges) as any)
+      vi.mocked(prisma.workflow.findFirst).mockResolvedValue(makeWorkflow(nodes, edges) as any)
       vi.mocked(prisma.workflowRun.create).mockResolvedValue(makeWorkflowRun({ status: 'pending', runId: 'run-abc' }) as any)
       vi.mocked(prisma.stepRun.create).mockResolvedValue(makeStep() as any)
       vi.mocked(prisma.workflowRun.update).mockResolvedValue(makeWorkflowRun({ status: 'running' }) as any)
@@ -142,7 +146,7 @@ describe('Workflow Runtime Engine 单元测试', () => {
     })
 
     it('Workflow 不存在时应抛出 Error', async () => {
-      vi.mocked(prisma.workflow.findUnique).mockResolvedValue(null)
+      vi.mocked(prisma.workflow.findFirst).mockResolvedValue(null)
       await expect(
         startWorkflowRun({ workflowId: 'nonexistent', workspaceId: 'ws-1' }, { writeAuditLog: vi.fn() })
       ).rejects.toThrow('Workflow not found: nonexistent')
@@ -155,7 +159,7 @@ describe('Workflow Runtime Engine 单元测试', () => {
       ]
       const edges = [{ from: 'A', to: 'B' }, { from: 'B', to: 'A' }]
 
-      vi.mocked(prisma.workflow.findUnique).mockResolvedValue(makeWorkflow(nodes, edges) as any)
+      vi.mocked(prisma.workflow.findFirst).mockResolvedValue(makeWorkflow(nodes, edges) as any)
       vi.mocked(prisma.workflowRun.create).mockResolvedValue(makeWorkflowRun() as any)
 
       await expect(
@@ -169,7 +173,7 @@ describe('Workflow Runtime Engine 单元测试', () => {
       ]
       const edges: any[] = []
 
-      vi.mocked(prisma.workflow.findUnique).mockResolvedValue(makeWorkflow(nodes, edges) as any)
+      vi.mocked(prisma.workflow.findFirst).mockResolvedValue(makeWorkflow(nodes, edges) as any)
       vi.mocked(prisma.workflowRun.create).mockResolvedValue(makeWorkflowRun() as any)
 
       await expect(
@@ -180,7 +184,7 @@ describe('Workflow Runtime Engine 单元测试', () => {
     it('应写入 workflow.run.started AuditLog', async () => {
       const nodes = [{ id: 'A', kind: 'skill-call', config: { nodeType: 'skill-call' } }]
       const mockAudit = vi.fn()
-      vi.mocked(prisma.workflow.findUnique).mockResolvedValue(makeWorkflow(nodes, []) as any)
+      vi.mocked(prisma.workflow.findFirst).mockResolvedValue(makeWorkflow(nodes, []) as any)
       vi.mocked(prisma.workflowRun.create).mockResolvedValue(makeWorkflowRun() as any)
       vi.mocked(prisma.stepRun.create).mockResolvedValue(makeStep() as any)
       vi.mocked(prisma.workflowRun.update).mockResolvedValue(makeWorkflowRun({ status: 'running' }) as any)

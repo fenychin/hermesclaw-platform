@@ -20,7 +20,7 @@
     ],
     "paths": {
       "@/*": ["./src/*"],
-      "@hermesclaw/industry-pack-sdk": ["../../packages/industry-pack-sdk/src"],
+      "@hermesclaw/industry-pack-sdk": ["../../packages/industry-pack-sdk/dist"],
       "@foreign-trade/*": ["../../industry-packs/foreign-trade/src/*"]
     }
   },

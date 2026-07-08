@@ -96,6 +96,8 @@ export interface AuditInput {
   riskLevel?: 'low' | 'medium' | 'high'
   workspaceId: string
   contextSnapshot?: Record<string, unknown>
+  // §3.5 v3.28: 四层日志链顶层关联约定，workflowRunId 作为顶层字段传递
+  workflowRunId?: string
 }
 
 export interface CanaryMetrics {
@@ -205,6 +207,12 @@ export async function startCanary(
   })
 
   // 5. 写入审计日志
+  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+  const startedCheckpoint = await prisma.approvalCheckpoint.findFirst({
+    where: { proposalId, workspaceId },
+    select: { workflowRunId: true },
+    orderBy: { requestedAt: 'desc' },
+  })
   await activeDeps.writeAuditLog({
     actor: startedBy,
     action: 'canary.started',
@@ -213,7 +221,8 @@ export async function startCanary(
     detail: `Canary started for proposal ${proposalId} (agent: ${agentId}, traffic: ${trafficPercent}%, endsAt: ${endsAt.toISOString()})`,
     riskLevel: 'low',
     workspaceId,
-    contextSnapshot: { canaryId, snapshotId: createdRecord.snapshotId, trafficPercent }
+    contextSnapshot: { canaryId, snapshotId: createdRecord.snapshotId, trafficPercent },
+    workflowRunId: startedCheckpoint?.workflowRunId ?? undefined
   })
 
   return {
@@ -324,6 +333,12 @@ export async function evaluateCanaryHealth(
         rolledBack++
       } else {
         // 指标居中 (Ambiguous)，等待手动介入或下次评估
+        // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+        const ambiguousCheckpoint = await prisma.approvalCheckpoint.findFirst({
+          where: { proposalId: canary.proposalId, workspaceId: canary.workspaceId },
+          select: { workflowRunId: true },
+          orderBy: { requestedAt: 'desc' },
+        })
         await activeDeps.writeAuditLog({
           actor: 'system',
           action: 'canary.ambiguous',
@@ -331,7 +346,8 @@ export async function evaluateCanaryHealth(
           targetId: canary.canaryId,
           detail: `Canary observation window ended but metrics are ambiguous. errorRate: ${metrics.errorRate.toFixed(3)}, successRate: ${metrics.successRate.toFixed(3)}. Manual intervention needed.`,
           riskLevel: 'medium',
-          workspaceId: canary.workspaceId
+          workspaceId: canary.workspaceId,
+          workflowRunId: ambiguousCheckpoint?.workflowRunId ?? undefined
         })
         ambiguous++
       }
@@ -387,6 +403,12 @@ export async function promoteCanary(
     return updated
   })
 
+  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+  const promotedCheckpoint = await prisma.approvalCheckpoint.findFirst({
+    where: { proposalId: canary.proposalId, workspaceId: updatedRecord.workspaceId },
+    select: { workflowRunId: true },
+    orderBy: { requestedAt: 'desc' },
+  })
   await activeDeps.writeAuditLog({
     actor: promotedBy,
     action: 'canary.promoted',
@@ -394,7 +416,8 @@ export async function promoteCanary(
     targetId: canaryId,
     detail: `Canary ${canaryId} promoted to active by ${promotedBy}.`,
     riskLevel: 'low',
-    workspaceId: updatedRecord.workspaceId
+    workspaceId: updatedRecord.workspaceId,
+    workflowRunId: promotedCheckpoint?.workflowRunId ?? undefined
   })
 
   return {
@@ -469,6 +492,12 @@ export async function abortCanary(
     return updated
   })
 
+  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
+  const abortedCheckpoint = await prisma.approvalCheckpoint.findFirst({
+    where: { proposalId: canary.proposalId, workspaceId: updatedRecord.workspaceId },
+    select: { workflowRunId: true },
+    orderBy: { requestedAt: 'desc' },
+  })
   await activeDeps.writeAuditLog({
     actor: abortedBy,
     action: 'canary.aborted',
@@ -477,7 +506,8 @@ export async function abortCanary(
     detail: `Canary ${canaryId} aborted by ${abortedBy}. Reason: ${reason}`,
     riskLevel: 'low',
     workspaceId: updatedRecord.workspaceId,
-    contextSnapshot: { canaryId, reason, metrics }
+    contextSnapshot: { canaryId, reason, metrics },
+    workflowRunId: abortedCheckpoint?.workflowRunId ?? undefined
   })
 
   // 触发回滚钩子 (P1-C)

@@ -105,6 +105,9 @@ export async function getKpiSnapshot(
   let radarDimensions = recentLogs.length > 0
     ? buildRadarFromLogs(recentLogs.map(l => ({ riskLevel: l.riskLevel ?? "low", source: l.source, taskName: l.taskName })))
     : DEFAULT_RADAR_DIMENSIONS
+  // P1-14: 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）
+  // 默认未明确；从 A1 outputContext 中提取 skill 输出的 mode 字段
+  let radarMode: "llm+tavily" | "db-fallback" | undefined
 
   if (latestA1Run?.outputContext) {
     try {
@@ -113,11 +116,13 @@ export async function getKpiSnapshot(
         : latestA1Run.outputContext
       const llmDims = extractRadarDimensionsFromAgentOutput(ctx)
       if (llmDims) {
-        radarDimensions = llmDims
+        radarDimensions = llmDims.dimensions
+        radarMode = llmDims.mode
         logger.info("[KpiSnapshot] 雷达使用 A1 LLM 输出", {
           completedAt: latestA1Run.completedAt,
-          dimCount: llmDims.length,
-          firstDim: llmDims[0],
+          dimCount: llmDims.dimensions.length,
+          firstDim: llmDims.dimensions[0],
+          mode: radarMode,
         })
       } else {
         logger.warn("[KpiSnapshot] A1 outputContext 中未找到 dimensions 字段", {
@@ -152,7 +157,7 @@ export async function getKpiSnapshot(
     modelConfidence,
     evolutionGeneration,
     threatLevel,
-    radarSection: { dimensions: radarDimensions },
+    radarSection: { dimensions: radarDimensions, mode: radarMode },
     signalFeed,
     systemStatus,
     version: "1.0.0",
@@ -181,19 +186,28 @@ const DEFAULT_RADAR_DIMENSIONS = [
  *   { "<nodeId>": { dimensions: [...], mode: "llm+tavily", ... }, ... }
  *
  * 我们需要遍历所有 nodeOutput 找到第一个含 dimensions 字段的产出。
+ *
+ * P1-14: 同时提取 skill 输出的 mode 字段（"llm+tavily" | "db-fallback"），
+ * 用于前端展示降级状态徽章（AGENTS.md §9.4 降级路径强制约定）。
  */
 function extractRadarDimensionsFromAgentOutput(
   ctx: unknown,
-): Array<{ key: string; label: string; value: number; delta?: number }> | null {
+): { dimensions: Array<{ key: string; label: string; value: number; delta?: number }>; mode?: "llm+tavily" | "db-fallback" } | null {
   if (!ctx || typeof ctx !== "object") return null
 
   // 历史/直接兼容：顶层就有 dimensions
   const top = ctx as Record<string, unknown>
   if (Array.isArray(top.dimensions) && top.dimensions.length > 0) {
-    return top.dimensions as Array<{ key: string; label: string; value: number }>
+    return {
+      dimensions: top.dimensions as Array<{ key: string; label: string; value: number }>,
+      mode: extractRadarMode(top),
+    }
   }
   if (Array.isArray(top.radarDimensions) && top.radarDimensions.length > 0) {
-    return top.radarDimensions as Array<{ key: string; label: string; value: number }>
+    return {
+      dimensions: top.radarDimensions as Array<{ key: string; label: string; value: number }>,
+      mode: extractRadarMode(top),
+    }
   }
 
   // 标准结构：遍历每个 nodeId 的产出
@@ -206,12 +220,25 @@ function extractRadarDimensionsFromAgentOutput(
       if (cand && typeof cand === "object") {
         const c = cand as Record<string, unknown>
         if (Array.isArray(c.dimensions) && c.dimensions.length > 0) {
-          return c.dimensions as Array<{ key: string; label: string; value: number }>
+          return {
+            dimensions: c.dimensions as Array<{ key: string; label: string; value: number }>,
+            mode: extractRadarMode(c),
+          }
         }
       }
     }
   }
   return null
+}
+
+/**
+ * P1-14: 从 skill 输出对象中安全提取 mode 字段。
+ * 仅返回受契约约束的 "llm+tavily" | "db-fallback"，其他值忽略。
+ */
+function extractRadarMode(obj: Record<string, unknown>): "llm+tavily" | "db-fallback" | undefined {
+  const m = obj.mode
+  if (m === "llm+tavily" || m === "db-fallback") return m
+  return undefined
 }
 
 /** 从 AgentLog 中推断雷达维度分值 */
