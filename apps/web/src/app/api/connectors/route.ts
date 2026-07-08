@@ -38,6 +38,19 @@ export async function POST(request: Request) {
 
     // 阶段二：标记成功
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `创建连接器 ${body.name} (id=${connector.id})` })
+
+    await writeAuditLog({
+      actor,
+      action: "connector.created",
+      targetType: "connector",
+      targetId: connector.id,
+      detail: `创建连接器: ${connector.name}`,
+      riskLevel: "medium",
+      workspaceId: ctx.workspaceId,
+    }).catch((err) => {
+      logger.error("[connectors/route] connector.created 审计写入失败", { error: err instanceof Error ? err.message : String(err) });
+    });
+
     return successResponse({ connector: serializeConnector(connector as any) }, 201)
   } catch (error) {
     logger.error('POST /api/connectors: 失败')

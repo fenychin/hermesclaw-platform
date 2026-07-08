@@ -73,7 +73,19 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
     const toastId = toast.loading("正在处理提案决策...");
     try {
       if (action === "rollback") {
-        const res = await fetch(`/api/harness/proposals/${id}/rollback`, { method: "POST" });
+        const canaryId = (proposal as any).canaryId;
+        if (!canaryId) {
+          throw new Error("未找到关联的 Canary，无法执行回滚");
+        }
+        const res = await fetch("/api/rollbacks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            canaryId,
+            reason: "Canary 阶段人工手动撤销提案并回滚快照",
+            confirm: true,
+          }),
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || data.message || "请求失败");
       } else {

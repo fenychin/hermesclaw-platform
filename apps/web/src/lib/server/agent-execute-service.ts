@@ -9,6 +9,7 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { selectModel } from "@/lib/server/model-router"
 import { callLlmText } from "@/lib/server/llm-provider"
 import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk"
+import { logger } from "@/lib/logger"
 
 export class AgentExecuteError extends Error {
   constructor(public readonly httpStatus: number, message: string) { super(message); this.name = "AgentExecuteError" }
@@ -21,7 +22,9 @@ export async function executeAgentAction(opts: { agentId: string; workspaceId: s
   if (!boundary.allowed) {
     const actor = await actorFromSession()
     void writeAgentLog({ source: "agent", taskName: `${agent.name}: 执行被拒绝`, status: "error", duration: "0s", detail: `越界: ${opts.action} → ${boundary.violation}`, riskLevel: "high" })
-    void writeAuditLog({ actor, action: "agent.boundary_violation", targetType: "agent", targetId: opts.agentId, detail: `边界违规: ${boundary.violation}`, riskLevel: "high", workspaceId: opts.workspaceId }).catch(() => {})
+    void writeAuditLog({ actor, action: "agent.boundary_violation", targetType: "agent", targetId: opts.agentId, detail: `边界违规: ${boundary.violation}`, riskLevel: "high", workspaceId: opts.workspaceId }).catch((err) => {
+      logger.error("[agent-execute] agent.boundary_violation 审计写入失败", { agentId: opts.agentId, error: err instanceof Error ? err.message : String(err) })
+    })
     return { status: "blocked" as const, violation: boundary.violation }
   }
   // 从 agent 记录推导 industryId，禁止硬编码默认行业。
@@ -36,6 +39,8 @@ export async function executeAgentAction(opts: { agentId: string; workspaceId: s
   if (!guard.ok) return { status: "blocked" as const, violation: guard.reason }
   const actor = await actorFromSession()
   void writeAgentLog({ source: "agent", taskName: `${agent.name}: 执行任务`, status: "success", duration: "1s", detail: opts.action.slice(0, 200), riskLevel: "low" })
-  void writeAuditLog({ actor, action: "agent.execute", targetType: "agent", targetId: opts.agentId, detail: `执行 Agent: ${agent.name}`, riskLevel: "medium", workspaceId: opts.workspaceId }).catch(() => {})
+  void writeAuditLog({ actor, action: "agent.execute", targetType: "agent", targetId: opts.agentId, detail: `执行 Agent: ${agent.name}`, riskLevel: "medium", workspaceId: opts.workspaceId }).catch((err) => {
+    logger.error("[agent-execute] agent.execute 审计写入失败", { agentId: opts.agentId, error: err instanceof Error ? err.message : String(err) })
+  })
   return { status: "ok" as const, result, model: decision.model }
 }

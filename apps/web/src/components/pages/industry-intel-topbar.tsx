@@ -14,6 +14,11 @@ import { useAgentHeartbeat } from "@/hooks/use-agent-heartbeat"
 import { useIntelSnapshot } from "@/hooks/use-intel-snapshot"
 import { intelEventBus, type SSEDataMode, type IntelEventBusStatus } from "@/contexts/intel-event-bus"
 import type { AgentHeartbeatState } from "@/types/industry-intel"
+import {
+  RuntimeHealthBadge,
+  AuditTraceId,
+  EvidenceBadges,
+} from "@/components/common/evidence-badges"
 
 /** 威胁等级配色 */
 const THREAT_COLORS: Record<string, string> = {
@@ -50,7 +55,6 @@ function HeartbeatDot({ agent }: { agent: AgentHeartbeatState }) {
 
 export function IntelTopBar() {
   const globalThreatLevel = useIndustryIntelStore((s) => s.globalThreatLevel)
-  const sseStatus = useIndustryIntelStore((s) => s.sseStatus)
   const activeIndustryId = useIndustryIntelStore((s) => s.activeIndustryId)
   const industryOptions = useIndustryIntelStore((s) => s.industryOptions)
   const setActiveIndustry = useIndustryIntelStore((s) => s.setActiveIndustry)
@@ -61,11 +65,38 @@ export function IntelTopBar() {
   const [busStatus, setBusStatus] = useState<IntelEventBusStatus>("disconnected")
   const [dataMode, setDataMode] = useState<SSEDataMode>("unknown")
 
+  // C.11.2: Runtime 健康度 + 审计追踪证据
+  const [runtimeHealth, setRuntimeHealth] = useState<"healthy" | "degraded" | "down" | "unknown">("unknown")
+  const [auditTraceId, setAuditTraceId] = useState<string | null>(null)
+
   useEffect(() => {
     return intelEventBus.onStatusChange((status, mode) => {
       setBusStatus(status)
       setDataMode(mode)
     })
+  }, [])
+
+  useEffect(() => {
+    let mounted = true
+    const fetchEvidence = async () => {
+      try {
+        const res = await fetch("/api/industry-intelligence/evidence")
+        if (!res.ok) return
+        const json = await res.json()
+        if (!json.success || !json.data) return
+        if (!mounted) return
+        setRuntimeHealth(json.data.runtimeHealth ?? "unknown")
+        setAuditTraceId(json.data.auditTraceId ?? null)
+      } catch {
+        // 静默失败，避免阻断情报中心主链路
+      }
+    }
+    fetchEvidence()
+    const timer = setInterval(fetchEvidence, 30_000)
+    return () => {
+      mounted = false
+      clearInterval(timer)
+    }
   }, [])
 
   // GEN-N 从 KPI 快照动态读取
@@ -138,6 +169,20 @@ export function IntelTopBar() {
           <span className="text-xs text-zinc-500">AGENT</span>
           <span className="text-xs text-emerald-400 font-mono">{onlineCount}/5</span>
         </div>
+
+        {/* C.11.2: Runtime 健康度 + 审计追踪 */}
+        <div className="flex items-center gap-2 pl-3 border-l border-zinc-800">
+          <RuntimeHealthBadge health={runtimeHealth} className="text-[10px]" />
+          <AuditTraceId traceId={auditTraceId} className="text-[10px]" />
+        </div>
+
+        {/* C.11.2: 统一证据字段汇总（AGENTS.md §8.1） */}
+        <EvidenceBadges
+          fields={{
+            runtimeHealth: runtimeHealth,
+            eventStreamStatus: busStatus,
+          }}
+        />
       </div>
 
       {/* 中间：Agent 心跳点 */}

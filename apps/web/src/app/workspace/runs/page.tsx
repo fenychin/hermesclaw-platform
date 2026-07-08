@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -16,6 +17,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import {
+  RiskLevelBadge,
+  AuditTraceId,
+  EventStreamStatusBadge,
+  useEventStreamStatus,
+  EvidenceBadges,
+} from "@/components/common/evidence-badges";
 
 interface WorkflowRunItem {
   id: string;
@@ -27,12 +35,18 @@ interface WorkflowRunItem {
   createdAt: string;
   durationMs: number | null;
   workflowName: string;
+  automationLevel: string | null;
+  riskLevel: "low" | "medium" | "high" | null;
+  auditTraceId: string | null;
+  leaseStatus: "active" | "expired" | "revoked" | "none";
+  runtimeHealth: "healthy" | "degraded" | "down" | "unknown";
 }
 
 export default function RunsPage() {
   const router = useRouter();
+  const eventStreamStatus = useEventStreamStatus();
 
-  const { data, isLoading, error, refetch, isRefetching } = useQuery<{ runs: WorkflowRunItem[] }>({
+  const { data, isLoading, refetch, isRefetching } = useQuery<{ runs: WorkflowRunItem[] }>({
     queryKey: ["workflow-runs"],
     queryFn: async () => {
       const res = await fetch("/api/workflow-runs/list");
@@ -43,6 +57,12 @@ export default function RunsPage() {
   });
 
   const runs = data?.runs || [];
+
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -95,10 +115,10 @@ export default function RunsPage() {
     return `${secs}秒`;
   };
 
-  const formatTime = (isoString: string) => {
+  const formatTime = (isoString: string, nowMs: number) => {
     try {
       const date = new Date(isoString);
-      const diffMs = Date.now() - date.getTime();
+      const diffMs = nowMs - date.getTime();
       const diffMins = Math.floor(diffMs / 60000);
       if (diffMins < 1) return "刚刚";
       if (diffMins < 60) return `${diffMins}分钟前`;
@@ -124,7 +144,10 @@ export default function RunsPage() {
             查看当前工作空间内所有数字员工、物理连接器及工作流的运行详情、审批状态和推理透明轨迹。
           </p>
         </div>
-        <Button
+        <div className="flex items-center gap-2">
+          {/* C.11.2: 全局事件流连接状态可视化 */}
+          <EventStreamStatusBadge status={eventStreamStatus} />
+          <Button
           variant="outline"
           size="sm"
           onClick={() => refetch()}
@@ -133,7 +156,8 @@ export default function RunsPage() {
         >
           <RefreshCw className={`size-3.5 ${isRefetching ? "animate-spin" : ""}`} />
           刷新
-        </Button>
+          </Button>
+        </div>
       </div>
 
       {/* 列表 */}
@@ -205,8 +229,28 @@ export default function RunsPage() {
                     <Clock className="size-3 text-muted-foreground/60" />
                     耗时: {formatDuration(run.durationMs)}
                   </span>
-                  <span>{formatTime(run.createdAt)}</span>
+                  <span>{formatTime(run.createdAt, now)}</span>
                 </div>
+                {/* C.11.2: 列表项证据字段 */}
+                <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                  {run.automationLevel && (
+                    <span className="bg-primary/10 text-primary border border-primary/20 rounded-full px-2 py-0.5 text-[10px] font-mono font-medium">
+                      {run.automationLevel}
+                    </span>
+                  )}
+                  <RiskLevelBadge riskLevel={run.riskLevel} className="text-[10px]" />
+                  <AuditTraceId traceId={run.auditTraceId} className="text-[10px]" />
+                </div>
+                {/* C.11.2: 统一证据字段汇总（AGENTS.md §8.1） */}
+                <EvidenceBadges
+                  fields={{
+                    automationLevel: run.automationLevel,
+                    riskLevel: run.riskLevel,
+                    leaseStatus: run.leaseStatus,
+                    runtimeHealth: run.runtimeHealth,
+                    auditTraceId: run.auditTraceId,
+                  }}
+                />
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                 {getStatusBadge(run.status)}

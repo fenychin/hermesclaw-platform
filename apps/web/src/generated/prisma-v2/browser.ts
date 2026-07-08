@@ -248,6 +248,11 @@ export type ExecutionSummary = Prisma.ExecutionSummaryModel
  */
 export type ExecutionEvent = Prisma.ExecutionEventModel
 /**
+ * Model TaskEnvelope
+ * 
+ */
+export type TaskEnvelope = Prisma.TaskEnvelopeModel
+/**
  * Model Artifact
  * 
  */

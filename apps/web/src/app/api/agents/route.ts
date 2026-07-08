@@ -3,7 +3,7 @@ import { stringifyJsonField } from "@/lib/api-utils"; import { withRBAC } from '
 import { ApiResponse } from '@/lib/server/api-response'
 import { AgentCreateSchema, validateBody } from "@/lib/server/validators"
 import { ForbiddenError, requireWritable } from "@/lib/workspace"
-import { serializeAgent } from "@/lib/server/agent-serializer"; import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { serializeAgent } from "@/lib/server/agent-serializer"; import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 
 export const GET = withRBAC(async (req: Request, ctx: any) => {
   try {
@@ -123,6 +123,19 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
           detail: `成功创建智能体: ${body.name}`
         })
       }
+
+      await writeAuditLog({
+        actor,
+        action: "agent.created",
+        targetType: "agent",
+        targetId: agent.id,
+        detail: `创建智能体: ${agent.name}`,
+        riskLevel: "low",
+        workspaceId: ctx.workspaceId,
+      }).catch((err) => {
+        logger.error("[agents/route] agent.created 审计写入失败", { error: err instanceof Error ? err.message : String(err) });
+      });
+
       return ApiResponse.ok({ agent: serializeAgent(agent as unknown as Record<string, unknown>) })
     } catch (err: any) {
       if (auditEntry.ok) {

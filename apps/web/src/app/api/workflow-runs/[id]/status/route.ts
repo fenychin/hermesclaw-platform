@@ -1,5 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
 import { getWorkflowRunStatus } from '@/lib/server/workflow/runtime-engine'; import { prisma } from '@/lib/prisma'
+import { getWorkflowRunEvidence } from '@/lib/server/evidence-helpers'
 
 export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
   const { id } = await routeCtx.params
@@ -74,8 +76,14 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
       checkpointId = cp?.checkpointId || null
     }
 
+    const evidence = await getWorkflowRunEvidence(ctx.workspaceId, id)
+
     return ApiResponse.ok({
       status: run.status,
+      policySnapshotVersion: evidence.policySnapshotVersion,
+      auditTraceId: evidence.auditTraceId,
+      leaseStatus: evidence.leaseStatus,
+      runtimeHealth: evidence.runtimeHealth,
       currentNodeId,
       progress,
       checkpointId,

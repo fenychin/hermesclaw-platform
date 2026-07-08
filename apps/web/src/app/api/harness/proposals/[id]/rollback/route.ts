@@ -1,38 +1,20 @@
 /**
- * POST /api/harness/proposals/[id]/rollback — 提案回滚
+ * POST /api/harness/proposals/[id]/rollback — 已禁用
+ *
+ * 该端点已临时禁用，统一迁移至 /api/rollbacks。
+ * 所有回滚操作必须通过 /api/rollbacks 走 manual-rollback-service，
+ * 确保 writeAuditLog、ApprovalCheckpoint 与 executeRollback 治理链路完整。
+ *
+ * 参见 AGENTS.md §4.5.1 与 C.11.4 需立即关闭的功能开关/路由。
  */
-import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
-import { ApiResponse } from "@/lib/server/api-response";
-import {
-  HarnessProposalRollbackSchema,
-  rollbackHarnessProposalById,
-  ProposalRollbackError,
-} from "@/lib/server/harness-proposal-rollback-service";
-import { logger } from "@/lib/logger";
+import { NextResponse } from "next/server";
 
-export const POST = withRBAC(
-  async (req, ctx, routeCtx: RouteContext<{ id: string }>) => {
-    try {
-      const { id } = await routeCtx.params;
-      const parsed = HarnessProposalRollbackSchema.parse(await req.json().catch(() => ({})));
-
-      const result = await rollbackHarnessProposalById({
-        id,
-        workspaceId: ctx.workspaceId,
-        operatorId: parsed.operatorId,
-        reason: parsed.reason,
-        confirmationToken: parsed.confirmationToken,
-      });
-      return ApiResponse.ok(result);
-    } catch (error) {
-      if (error instanceof ProposalRollbackError) {
-        return ApiResponse.error(error.message, error.status);
-      }
-      logger.error("POST harness rollback: 失败", {
-        error: error instanceof Error ? error.message : "未知错误",
-      });
-      return ApiResponse.error("回滚失败", 500);
-    }
-  },
-  "ADMIN",
-);
+export async function POST(): Promise<Response> {
+  return NextResponse.json(
+    {
+      success: false,
+      error: "该端点已禁用，请使用 POST /api/rollbacks 并传入 canaryId、reason、confirm=true",
+    },
+    { status: 410 },
+  );
+}

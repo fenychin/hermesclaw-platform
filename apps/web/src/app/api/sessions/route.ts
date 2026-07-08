@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { buildWorkspaceContext } from "@/lib/workspace";
 import { prisma } from "@/lib/prisma";
 import crypto from "crypto";
+import { logger } from "@/lib/logger";
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 
 export async function POST(request: Request) {
   try {
@@ -64,6 +66,18 @@ export async function POST(request: Request) {
         status: true,
         createdAt: true,
       },
+    });
+
+    await writeAuditLog({
+      actor: await actorFromSession(),
+      action: "session.created",
+      targetType: "session",
+      targetId: sessionRecord.sessionId,
+      detail: `创建会话`,
+      riskLevel: "low",
+      workspaceId: ctx.workspaceId,
+    }).catch((err) => {
+      logger.error("[sessions/route] session.created 审计写入失败", { error: err instanceof Error ? err.message : String(err) });
     });
 
     const sessionContext = {

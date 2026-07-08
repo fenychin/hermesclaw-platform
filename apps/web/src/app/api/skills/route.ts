@@ -5,7 +5,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { validateBody, SkillCreateSchema } from "@/lib/server/validators"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { rateLimit } from "@/lib/rate-limit"
-import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { querySkills, createSkillRecord } from "@/lib/server/skills"
 
 /** GET /api/skills?page=1&pageSize=20&source=CUSTOM */
@@ -70,6 +70,19 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       skillMdContent: parsed.skillMdContent,
     })
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `创建成功，目标 ID: ${skill.id}` })
+
+    await writeAuditLog({
+      actor,
+      action: "skill.created",
+      targetType: "skill",
+      targetId: skill.id,
+      detail: `创建技能: ${skill.name}`,
+      riskLevel: "low",
+      workspaceId: ctx.workspaceId,
+    }).catch((err) => {
+      logger.error("[skills/route] skill.created 审计写入失败", { error: err instanceof Error ? err.message : String(err) });
+    });
+
     const responsePayload: Record<string, unknown> = { skill: serializeSkill(skill as unknown as Record<string, unknown>) }
     if (skillMdWarnings.length > 0) responsePayload.warnings = skillMdWarnings
     return successResponse(responsePayload, 201)

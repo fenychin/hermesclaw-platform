@@ -10,6 +10,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
 import type { WorkspaceRole } from "@/lib/workspace"
 import { z } from "zod"
 
@@ -61,7 +62,9 @@ export async function inviteMember(workspaceId: string, email: string, role: Wor
     data: { workspaceId, userId: user.id, role },
     select: memberSelect,
   })
-  void writeAuditLog({ actor: await actorFromSession(), action: "member.invite", targetType: "member", targetId: member.id, detail: `邀请成员: ${email} 角色 ${role}`, riskLevel: "medium", workspaceId }).catch(() => {})
+  void writeAuditLog({ actor: await actorFromSession(), action: "member.invite", targetType: "member", targetId: member.id, detail: `邀请成员: ${email} 角色 ${role}`, riskLevel: "medium", workspaceId }).catch((err) => {
+    logger.error("[workspace-member] member.invite 审计写入失败", { memberId: member.id, error: err instanceof Error ? err.message : String(err) })
+  })
   const dto: MemberDTO = { id: member.id, role: member.role, createdAt: member.createdAt, user: member.user }
   return dto
 }
@@ -71,7 +74,9 @@ export async function changeMemberRole(workspaceId: string, userId: string, role
   const existing = await prisma.workspaceMember.findUnique({ where })
   if (!existing) throw new MemberServiceError(404, "成员不存在")
   const updated = await prisma.workspaceMember.update({ where, data: { role }, select: { id: true, role: true } })
-  void writeAuditLog({ actor: await actorFromSession(), action: "member.role.change", targetType: "member", targetId: updated.id, detail: `变更角色: ${existing.role} → ${role}`, riskLevel: "high", workspaceId }).catch(() => {})
+  void writeAuditLog({ actor: await actorFromSession(), action: "member.role.change", targetType: "member", targetId: updated.id, detail: `变更角色: ${existing.role} → ${role}`, riskLevel: "high", workspaceId }).catch((err) => {
+    logger.error("[workspace-member] member.role.change 审计写入失败", { memberId: updated.id, error: err instanceof Error ? err.message : String(err) })
+  })
   return { id: updated.id, role: updated.role }
 }
 
@@ -80,6 +85,8 @@ export async function removeMember(workspaceId: string, userId: string) {
   const member = await prisma.workspaceMember.findUnique({ where, select: { id: true } })
   if (!member) throw new MemberServiceError(404, "成员不存在")
   await prisma.workspaceMember.delete({ where })
-  void writeAuditLog({ actor: await actorFromSession(), action: "member.remove", targetType: "member", targetId: member.id, detail: `移除成员: ${userId}`, riskLevel: "high", workspaceId }).catch(() => {})
+  void writeAuditLog({ actor: await actorFromSession(), action: "member.remove", targetType: "member", targetId: member.id, detail: `移除成员: ${userId}`, riskLevel: "high", workspaceId }).catch((err) => {
+    logger.error("[workspace-member] member.remove 审计写入失败", { memberId: member.id, error: err instanceof Error ? err.message : String(err) })
+  })
   return { removed: true }
 }

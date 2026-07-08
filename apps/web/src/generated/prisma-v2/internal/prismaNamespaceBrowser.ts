@@ -97,6 +97,7 @@ export const ModelName = {
   ActionReceipt: 'ActionReceipt',
   ExecutionSummary: 'ExecutionSummary',
   ExecutionEvent: 'ExecutionEvent',
+  TaskEnvelope: 'TaskEnvelope',
   Artifact: 'Artifact',
   ConnectorLease: 'ConnectorLease',
   CapabilityVersion: 'CapabilityVersion',
@@ -1065,6 +1066,28 @@ export const ExecutionEventScalarFieldEnum = {
 } as const
 
 export type ExecutionEventScalarFieldEnum = (typeof ExecutionEventScalarFieldEnum)[keyof typeof ExecutionEventScalarFieldEnum]
+
+
+export const TaskEnvelopeScalarFieldEnum = {
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  workspaceId: 'workspaceId',
+  industryId: 'industryId',
+  agentId: 'agentId',
+  actionType: 'actionType',
+  input: 'input',
+  automationLevel: 'automationLevel',
+  riskLevel: 'riskLevel',
+  idempotencyKey: 'idempotencyKey',
+  callbackTarget: 'callbackTarget',
+  policySnapshotVersion: 'policySnapshotVersion',
+  version: 'version',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TaskEnvelopeScalarFieldEnum = (typeof TaskEnvelopeScalarFieldEnum)[keyof typeof TaskEnvelopeScalarFieldEnum]
 
 
 export const ArtifactScalarFieldEnum = {

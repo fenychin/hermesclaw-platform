@@ -1,9 +1,9 @@
 "use client";
 
-import { use, useState, useEffect, useMemo } from "react";
+import { use, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ChevronLeft,
   Activity,
@@ -15,7 +15,6 @@ import {
   FileSearch,
   Check,
   X,
-  Play,
   RotateCw,
   FileCheck,
   Hash,
@@ -26,12 +25,21 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import {
+  EventStreamStatusBadge,
+  RuntimeHealthBadge,
+  LeaseStatusBadge,
+  PolicySnapshotVersion,
+  AuditTraceId,
+  EvidenceBadges,
+} from "@/components/common/evidence-badges";
+import { useEventStreamStatus } from "@/components/common/evidence-badges";
 
 interface StepItem {
   nodeId: string;
   nodeType: string;
   status: string;
-  outputData: any;
+  outputData: Record<string, unknown> | null;
   errorMessage: string | null;
 }
 
@@ -48,7 +56,20 @@ interface AuditLogItem {
   status: string;
   triggeredBy: string;
   timestamp: string;
-  contextSnapshot: any;
+  contextSnapshot: Record<string, unknown> | null;
+}
+
+/** 推理轨迹条目 */
+interface ReasoningTraceItem {
+  createdAt: string;
+  steps?: Array<{
+    status?: string;
+    name?: string;
+    durationMs?: number;
+    thought?: string;
+    action?: string;
+    output?: unknown;
+  }>;
 }
 
 /** 动作回执（真实 ActionReceipt 表） */
@@ -71,6 +92,10 @@ interface WorkflowRunStatus {
   currentNodeId: string | null;
   progress: number;
   checkpointId: string | null;
+  policySnapshotVersion: string | null;
+  auditTraceId: string | null;
+  leaseStatus: "active" | "expired" | "revoked" | "none" | null;
+  runtimeHealth: "healthy" | "degraded" | "down" | "unknown" | null;
   steps: StepItem[];
   errorMessage: string | null;
   completedAt: string | null;
@@ -84,6 +109,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const { id: runId } = use(params);
 
   const [deciding, setDeciding] = useState(false);
+  const eventStreamStatus = useEventStreamStatus();
 
   // 1. 轮询工作流运行状态 (每 2 秒一次)
   const { data: runStatus, isLoading: statusLoading, refetch: refetchStatus } = useQuery<WorkflowRunStatus>({
@@ -104,7 +130,9 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   });
 
   // 2. 拉取推理轨迹
-  const { data: tracesData, isLoading: tracesLoading, refetch: refetchTraces } = useQuery({
+  const { data: tracesData, isLoading: tracesLoading, refetch: refetchTraces } = useQuery<{
+    traces: ReasoningTraceItem[];
+  }>({
     queryKey: ["reasoning-traces", runId],
     queryFn: async () => {
       const res = await fetch(`/api/reasoning-traces?workflowRunId=${runId}`);
@@ -112,7 +140,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
       const json = await res.json();
       return json.data;
     },
-    refetchInterval: (query) => {
+    refetchInterval: () => {
       if (runStatus && (runStatus.status === "completed" || runStatus.status === "failed" || runStatus.status === "cancelled" || runStatus.status === "SUCCESS" || runStatus.status === "FAILED" || runStatus.status === "CANCELLED")) {
         return false;
       }
@@ -143,7 +171,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
       } else {
         toast.error(data.message || "决策提交失败");
       }
-    } catch (err) {
+    } catch {
       toast.dismiss(toastId);
       toast.error("网络异常，提交决策失败");
     } finally {
@@ -176,9 +204,11 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
 
   // 整理所有的推理步骤 (从所有 trace 中合并)
   const reasoningSteps = useMemo(() => {
-    if (!tracesData?.traces) return [];
-    const sorted = [...tracesData.traces].sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-    return sorted.flatMap((t: any) => t.steps || []);
+    const traces = tracesData?.traces ?? [];
+    const sorted = [...traces].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    );
+    return sorted.flatMap((t) => t.steps || []);
   }, [tracesData?.traces]);
 
   if (statusLoading) {
@@ -245,6 +275,31 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
             <p className="text-xs text-muted-foreground font-mono">
               任务状态：{runStatus?.status || "未知"} | 进度: {runStatus?.progress || 0}%
             </p>
+            {/* C.11.2: 运行详情页证据字段可视化 */}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <EventStreamStatusBadge status={eventStreamStatus} />
+              <RuntimeHealthBadge health={runStatus?.runtimeHealth} />
+              <LeaseStatusBadge status={runStatus?.leaseStatus} />
+              <AuditTraceId traceId={runStatus?.auditTraceId} />
+              <PolicySnapshotVersion version={runStatus?.policySnapshotVersion} />
+            </div>
+            {/* C.11.2: 统一证据字段汇总（AGENTS.md §8.1） */}
+            <EvidenceBadges
+              fields={{
+                approvalStatus:
+                  runStatus?.status === "pending_approval" || runStatus?.status === "waiting"
+                    ? "pending"
+                    : runStatus?.status === "cancelled" && runStatus?.checkpointId
+                      ? "rejected"
+                      : runStatus?.checkpointId && runStatus?.status === "running"
+                        ? "approved"
+                        : null,
+                eventStreamStatus,
+                runtimeHealth: runStatus?.runtimeHealth,
+                leaseStatus: runStatus?.leaseStatus,
+                auditTraceId: runStatus?.auditTraceId,
+              }}
+            />
           </div>
           <div className="w-full sm:w-48 space-y-1 shrink-0">
             <div className="flex justify-between text-[10px] text-muted-foreground font-medium">
@@ -324,7 +379,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
               </div>
             ) : (
               <div className="relative pl-4 border-l border-border/50 space-y-6">
-                {reasoningSteps.map((step: any, idx: number) => {
+                {reasoningSteps.map((step, idx: number) => {
                   const isError = step.status === "failed" || step.status === "error";
                   const isRunning = step.status === "running";
 
@@ -357,7 +412,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
                         </div>
                       )}
 
-                      {step.output && (
+                      {step.output != null && (
                         <div className="text-[10px] text-success/80 bg-success/5 rounded px-2.5 py-1.5 border border-success/10 font-mono overflow-x-auto">
                           <span className="font-semibold">Output: </span> {typeof step.output === "string" ? step.output : JSON.stringify(step.output)}
                         </div>

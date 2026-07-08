@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/exhaustive-deps */
 "use client";
 
 import { useState, useMemo } from "react";
@@ -13,7 +14,6 @@ import {
   Plus,
   Trash2,
   ShieldAlert,
-  CheckCircle2,
   XCircle,
   RotateCcw,
   FileCheck,
@@ -26,6 +26,11 @@ import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
+import {
+  AuditTraceId,
+  PolicySnapshotVersion,
+  EvidenceBadges,
+} from "@/components/common/evidence-badges";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -522,6 +527,31 @@ function ConnectorDrawer({
                     {connector.authScope === "readwrite" ? "双向读写" : "仅读取"}
                   </p>
                 </div>
+
+                {/* C.11.2: 连接器治理/审计证据字段 */}
+                <div className="bg-card rounded-xl border border-border p-3">
+                  <p className="text-hint text-xs mb-1">策略快照</p>
+                  <PolicySnapshotVersion version={connector.policySnapshotVersion} className="text-[10px]" />
+                </div>
+                <div className="bg-card rounded-xl border border-border p-3">
+                  <p className="text-hint text-xs mb-1">审计追踪</p>
+                  <AuditTraceId traceId={connector.auditTraceId} className="text-[10px]" />
+                </div>
+              </div>
+
+              {/* C.11.2: 统一证据字段汇总（AGENTS.md §8.1） */}
+              <div className="bg-card rounded-xl border border-border p-4">
+                <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide mb-3">
+                  治理证据汇总
+                </h3>
+                <EvidenceBadges
+                  fields={{
+                    automationLevel: connector.requiredAutomationLevel,
+                    leaseStatus: connector.leaseStatus,
+                    runtimeHealth: connector.health,
+                    auditTraceId: connector.auditTraceId,
+                  }}
+                />
               </div>
 
               {/* 用量快照（24h） */}
@@ -1303,7 +1333,7 @@ function ApprovalGuideDialog({
           {/* Actions */}
           <div className="border-border flex items-center justify-end gap-2 border-t px-5 py-4">
             <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl px-4 py-2 text-sm font-medium transition-colors">取消</button>
-            <button type="button" onClick={() => { onClose(); router.push("/workspace/approvals"); }} className="bg-brand text-white hover:bg-brand/80 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors">
+            <button type="button" onClick={() => { onClose(); router.push("/approvals"); }} className="bg-brand text-white hover:bg-brand/80 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors">
               前往审批中心<ExternalLink className="size-3.5" />
             </button>
           </div>
@@ -1325,7 +1355,7 @@ function CreateConnectorModal({
   const [category, setCategory] = useState<ConnectorCategory>("email");
   const [description, setDescription] = useState("");
   const [iconEmoji, setIconEmoji] = useState("🔌");
-  const [source, setSource] = useState<"custom" | "industry-pack">("custom");
+  const [source] = useState<"custom" | "industry-pack">("custom");
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
@@ -1462,7 +1492,7 @@ export default function ConnectorsPage() {
 
   const queryClient = useQueryClient();
 
-  const { data: connectorsData, isLoading } = useQuery({
+  const { data: connectorsData } = useQuery({
     queryKey: ["brain-connectors"],
     queryFn: () => apiClient.getBrainConnectors(),
   });
