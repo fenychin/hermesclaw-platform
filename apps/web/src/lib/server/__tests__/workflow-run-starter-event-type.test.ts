@@ -20,8 +20,8 @@ import { resolve } from "path"
 
 describe("workflow-run-starter.ts eventType 合法化（M11.2 #4.4 修复回归）", () => {
   const filePath = resolve(
-    process.cwd(),
-    "src/lib/server/workflow-run-starter.ts",
+    __dirname,
+    "../workflow-run-starter.ts",
   )
 
   it("不再使用非法 eventType 'approval.verified'", () => {
@@ -51,14 +51,14 @@ describe("workflow-run-starter.ts eventType 合法化（M11.2 #4.4 修复回归�
 
   it("executionEvent.create 块附近不再使用非法 status 'running'", () => {
     const source = readFileSync(filePath, "utf-8")
-    // 找出 executionEvent.create 块附近 ±400 字符的 status: 'running'
+    // 找出 executionEvent.create 块附近 ±500 字符的 status: 'running'
     // 排除 idempotencyMap 等类型定义的合法 'running' 字面量
     const createBlockMatch = source.match(
-      /\(prisma as any\)\.executionEvent\?\.create\?\.([\s\S]{0,500}?)\}\)/,
+      /prisma\.executionEvent\.create\([\s\S]{0,500}?\}\)/,
     )
     expect(createBlockMatch).not.toBeNull()
     if (createBlockMatch) {
-      expect(createBlockMatch[1]).not.toMatch(/status:\s*["']running["']/)
+      expect(createBlockMatch[0]).not.toMatch(/status:\s*["']running["']/)
     }
   })
 
@@ -73,5 +73,12 @@ describe("workflow-run-starter.ts eventType 合法化（M11.2 #4.4 修复回归�
     if (evtMatch) {
       expect(legalStatuses).toContain(evtMatch[1])
     }
+  })
+
+  it("executionEvent.create 使用强类型 prisma.executionEvent.create（非 (prisma as any) 防御链）", () => {
+    const source = readFileSync(filePath, "utf-8")
+    // P0-009 修复后必须使用强类型调用
+    expect(source).toMatch(/prisma\.executionEvent\.create\(/)
+    expect(source).not.toMatch(/\(prisma as any\)\.executionEvent/)
   })
 })

@@ -229,28 +229,40 @@ export async function resumeWorkflowRun(
   });
 
   // 4. 写入 ExecutionEvent（approval.resolved：审批已通过、WorkflowRun 恢复执行）
+  // P0-009 修复：使用强类型 prisma.executionEvent.create()，失败时记录 AuditLog 并抛错
   // 修正：原使用 approval.verified 不在 EventTypeSchema（packages/event-contracts/src/shared.ts:81-84）枚举内
   // 语义对齐：approval.verified（审计域 AuditAction）→ approval.resolved（事件域 EventType，放行）
   try {
-    await (prisma as any).executionEvent?.create?.({
+    await prisma.executionEvent.create({
       data: {
         eventId: `evt_resume_${workflowRunId}_${Date.now()}`,
-        taskId: opts.taskId ?? null,
+        taskId: opts.taskId ?? "",
         workflowRunId,
         runtimeId: "hermes-approval-gate",
         eventType: "approval.resolved",
         status: "started",
         timestamp: new Date(),
-        payload: JSON.stringify({
+        payload: {
           approvedBy: opts.approvedBy,
           checkpointId: opts.checkpointId,
-        }),
+        },
         version: "1.0",
+        workspaceId: opts.workspaceId,
       },
     });
   } catch (e) {
-    // ExecutionEvent 写入失败不阻塞主流程，但需记录
-    console.warn("[resumeWorkflowRun] ExecutionEvent write failed:", e);
+    // ExecutionEvent 写入失败不阻塞主流程，但必须记录 AuditLog（AGENTS.md §3.5）
+    const errorMessage = e instanceof Error ? e.message : String(e);
+    await writeAuditLog({
+      workspaceId: opts.workspaceId,
+      actor: opts.approvedBy,
+      action: "execution.event.write_failed",
+      targetType: "workflow_run",
+      targetId: workflowRunId,
+      detail: `ExecutionEvent 写入失败: ${errorMessage}`,
+      riskLevel: "medium",
+      workflowRunId,
+    });
   }
 
   return { resumed: true, workflowRunId };

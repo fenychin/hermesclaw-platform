@@ -254,7 +254,7 @@ describe("Phase 6 E2E — 审计与回滚证据链", () => {
     })
 
     const auditActions = auditChain.map((a) => a.action)
-    // 必须包含 proposal.create → proposal.approve → canary.started → canary.aborted → proposal.rollback
+    // 必须包含 proposal.create → proposal.approve → canary.started → canary.aborted → harness.rollback.completed
     expect(auditActions).toContain("proposal.create")
     expect(auditActions).toContain("proposal.approve")
     expect(auditActions).toContain("canary.started")
@@ -393,15 +393,21 @@ describe("Phase 6 E2E — 审计与回滚证据链", () => {
       expect(receipts[0].connectorId).toBe(connId)
     })
 
-    it("proposal.create / approve / reject / rollback — 完整生命周期审计", async () => {
-      const actions = ["proposal.create", "proposal.approve", "proposal.reject", "proposal.rollback"]
+    it("proposal.create / approve / reject + harness.rollback.completed/failed — 完整生命周期审计", async () => {
+      const actions = [
+        "proposal.create",
+        "proposal.approve",
+        "proposal.reject",
+        "harness.rollback.completed",
+        "harness.rollback.failed"
+      ]
 
       for (const action of actions) {
         await prisma.auditLog.create({
           data: {
             actor: "admin",
             action,
-            targetType: "proposal",
+            targetType: action.startsWith("harness.rollback") ? "canary" : "proposal",
             targetId: `prop-lifecycle-${action}`,
             detail: `生命周期审计: ${action}`,
             riskLevel: action.includes("reject") || action.includes("rollback") ? "high" : "medium",

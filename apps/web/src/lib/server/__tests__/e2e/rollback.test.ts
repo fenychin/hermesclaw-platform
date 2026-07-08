@@ -165,13 +165,13 @@ describe("E2E Integration Link 5: Canary Rollback Complete Path", () => {
     })
     expect(abortedAudit).not.toBeNull()
 
-    // B. 写入 proposal.rollback 审计日志（由 executeRollback 触发）
+    // B. 写入 harness.rollback.completed 审计日志（由 executeRollback 触发，AGENTS.md §4.5.1）
     const rollbackAudit = await prisma.auditLog.findFirst({
-      where: { workspaceId, action: "proposal.rollback", targetId: canary.canaryId }
+      where: { workspaceId, action: "harness.rollback.completed", targetId: canary.canaryId }
     })
     expect(rollbackAudit).not.toBeNull()
 
-    // C. 检查审计日志时序：canary.aborted 早于 proposal.rollback
+    // C. 检查审计日志时序：canary.aborted 早于 harness.rollback.completed
     expect(abortedAudit!.createdAt.getTime()).toBeLessThanOrEqual(rollbackAudit!.createdAt.getTime())
   })
 })

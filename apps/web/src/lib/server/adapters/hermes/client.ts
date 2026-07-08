@@ -44,6 +44,7 @@ class HermesClient {
    * 🔄 P2 整改（问题5.1）：getter 替代构造时固化，集成测试可临时关闭 Mock。
    */
   private get useMock(): boolean {
+    if (process.env.NODE_ENV === 'production') return false
     if (process.env.HERMES_USE_MOCK === 'true') return true
     if (process.env.HERMES_USE_MOCK === 'false') return false
     return process.env.NODE_ENV === 'development'

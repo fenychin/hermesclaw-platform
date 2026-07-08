@@ -9,6 +9,39 @@ import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
 
 const execAsync = promisify(exec);
 
+export interface FetchExternalUrlInput {
+  url: string;
+  workspaceId?: string;
+  connectorId?: string;
+  lease?: ConnectorLease;
+  idempotencyKey?: string;
+  workflowRunId?: string;
+  traceId?: string;
+}
+
+export interface SearchDuckDuckGoInput {
+  query: string;
+  workspaceId?: string;
+  connectorId?: string;
+  lease?: ConnectorLease;
+  idempotencyKey?: string;
+  workflowRunId?: string;
+  traceId?: string;
+}
+
+export interface FetchGitHubRawFallbackInput {
+  owner: string;
+  repo: string;
+  branch?: string;
+  path?: string;
+  workspaceId?: string;
+  connectorId?: string;
+  lease?: ConnectorLease;
+  idempotencyKey?: string;
+  workflowRunId?: string;
+  traceId?: string;
+}
+
 export interface GitHubFetchRepoInput {
   connectorId: string;
   workspaceId: string;
@@ -26,6 +59,44 @@ export interface GitHubFetchRepoInput {
   idempotencyKey?: string;
   /** M11.2 #3：调用方指定的 workflowRunId（chat 路由等非 lease 调用方使用）。 */
   workflowRunId?: string;
+}
+
+interface StoreConnectorReceiptInput {
+  workspaceId: string;
+  connectorId: string;
+  taskId: string;
+  workflowRunId: string;
+  idempotencyKey: string;
+  traceId?: string;
+  outcome: "success" | "failure";
+  response?: Record<string, unknown>;
+  errorCode?: string;
+  failureReason?: string;
+  compensationStrategy: string;
+}
+
+async function storeConnectorReceipt(input: StoreConnectorReceiptInput): Promise<void> {
+  try {
+    await storeReceipt({
+      receiptId: `rcpt-${input.connectorId}-${crypto.randomUUID()}`,
+      taskId: input.taskId,
+      workflowRunId: input.workflowRunId,
+      connectorId: input.connectorId,
+      idempotencyKey: input.idempotencyKey,
+      outcome: input.outcome,
+      executedAt: new Date().toISOString(),
+      response: input.response,
+      errorCode: input.errorCode,
+      failureReason: input.failureReason,
+      workspaceId: input.workspaceId,
+      traceId: input.traceId,
+      compensationStrategy: input.compensationStrategy,
+      version: ACTION_RECEIPT_VERSION,
+    });
+  } catch (err) {
+    // 回执写入不得阻断主链路
+    console.warn(`[github-connector] ActionReceipt 存库失败 (${input.connectorId}):`, err);
+  }
 }
 
 /** 解析 GitHub URL 得到 owner, repo, branch, path */
@@ -330,7 +401,20 @@ async function fetchRawHtml(url: string): Promise<string> {
 }
 
 /** 拉取普通外部 HTML 链接并过滤成纯文本，内置 SSRF 护栏，并支持同源子页面文档提取合并 */
-export async function fetchExternalUrl(url: string): Promise<string> {
+export async function fetchExternalUrl(input: FetchExternalUrlInput | string): Promise<string> {
+  if (typeof input === "string") {
+    return fetchExternalUrl({ url: input });
+  }
+  const {
+    url,
+    workspaceId,
+    connectorId = "conn-builtin-web-scraper",
+    lease,
+    idempotencyKey,
+    workflowRunId,
+    traceId,
+  } = input;
+
   const parsedUrl = new URL(url);
   // 防止 SSRF 漏洞，不准读取内网
   const isInternal = /^(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(parsedUrl.hostname);
@@ -338,59 +422,117 @@ export async function fetchExternalUrl(url: string): Promise<string> {
     throw new Error("Access Denied: Internal network access is blocked.");
   }
 
-  // 1. 抓取主页面 HTML
-  const mainHtml = await fetchRawHtml(url);
-  const mainText = cleanHtmlToText(mainHtml);
+  const effectiveTaskId = lease?.taskId ?? `task-web-${crypto.randomUUID()}`;
+  const effectiveRunId = workflowRunId ?? `run-web-${Date.now()}`;
+  const effectiveIdempotencyKey = idempotencyKey ?? `idem-web-${crypto.randomUUID()}`;
+  const effectiveConnectorId = lease?.connectorId ?? connectorId;
+  const effectiveTraceId = traceId ?? lease?.traceId ?? undefined;
 
-  // 2. 嗅探提取主页面中的同源子链接 (如 /docs, /pricing 等)，自动拼接合并以获取“所有文档与代码”
-  const domain = parsedUrl.origin;
-  const hrefRegex = /href="([^"]+)"/g;
-  const subUrls = new Set<string>();
-  let match;
-  while ((match = hrefRegex.exec(mainHtml)) !== null) {
-    let href = match[1];
-    if (href.startsWith("/")) {
-      href = domain + href;
-    }
-    if (href.startsWith(domain) && href !== url) {
-      const cleanHref = href.split("#")[0]; // 移除锚点
-      // 过滤图片、静态资源，仅保留疑似网页、文档路径
-      if (!/\.(png|jpe?g|gif|css|svg|woff2?|ico|json|xml|zip|tar|gz|pdf)$/i.test(cleanHref)) {
-        subUrls.add(cleanHref);
+  try {
+    // 1. 抓取主页面 HTML
+    const mainHtml = await fetchRawHtml(url);
+    const mainText = cleanHtmlToText(mainHtml);
+
+    // 2. 嗅探提取主页面中的同源子链接 (如 /docs, /pricing 等)，自动拼接合并以获取“所有文档与代码”
+    const domain = parsedUrl.origin;
+    const hrefRegex = /href="([^"]+)"/g;
+    const subUrls = new Set<string>();
+    let match;
+    while ((match = hrefRegex.exec(mainHtml)) !== null) {
+      let href = match[1];
+      if (href.startsWith("/")) {
+        href = domain + href;
+      }
+      if (href.startsWith(domain) && href !== url) {
+        const cleanHref = href.split("#")[0]; // 移除锚点
+        // 过滤图片、静态资源，仅保留疑似网页、文档路径
+        if (!/\.(png|jpe?g|gif|css|svg|woff2?|ico|json|xml|zip|tar|gz|pdf)$/i.test(cleanHref)) {
+          subUrls.add(cleanHref);
+        }
       }
     }
+
+    let combinedText = `【主页/根链接 ${url} 正文内容】：\n${mainText}\n\n`;
+
+    const subUrlList = Array.from(subUrls).slice(0, 5); // 最多拉取前 5 个子链接，防止超时
+    if (subUrlList.length > 0) {
+      console.log(`[Scraper] 检测到同源子文档/代码链接，开始合并拉取:`, subUrlList);
+      // 并行拉取子链接内容
+      const promises = subUrlList.map(async (subUrl) => {
+        try {
+          const subHtml = await fetchRawHtml(subUrl);
+          const subText = cleanHtmlToText(subHtml);
+          return `【同源关联子页面/文档 ${subUrl} 内容】：\n${subText.substring(0, 3000)}`;
+        } catch (subErr) {
+          return `【同源关联子页面/文档 ${subUrl} 拉取失败】：${subErr instanceof Error ? subErr.message : String(subErr)}`;
+        }
+      });
+
+      const results = await Promise.all(promises);
+      combinedText += results.join("\n\n");
+    }
+
+    // 限制最大字符数防大模型超出 context
+    if (combinedText.length > 18000) {
+      combinedText = combinedText.substring(0, 18000) + "... (已截断超长部分全站代码与文档)";
+    }
+
+    // M11.2 / P0-006：写入 ActionReceipt（读操作无需补偿）
+    if (workspaceId) {
+      await storeConnectorReceipt({
+        workspaceId,
+        connectorId: effectiveConnectorId,
+        taskId: effectiveTaskId,
+        workflowRunId: effectiveRunId,
+        idempotencyKey: effectiveIdempotencyKey,
+        traceId: effectiveTraceId,
+        outcome: "success",
+        response: { url, length: combinedText.length },
+        compensationStrategy: "This action performed a read-only web scrape. No compensation required (read-only).",
+      });
+    }
+
+    return combinedText;
+  } catch (err) {
+    if (workspaceId) {
+      await storeConnectorReceipt({
+        workspaceId,
+        connectorId: effectiveConnectorId,
+        taskId: effectiveTaskId,
+        workflowRunId: effectiveRunId,
+        idempotencyKey: effectiveIdempotencyKey,
+        traceId: effectiveTraceId,
+        outcome: "failure",
+        errorCode: "FETCH_FAILED",
+        failureReason: err instanceof Error ? err.message : String(err),
+        compensationStrategy: "Read-only web scrape failed. No compensation required.",
+      });
+    }
+    throw err;
   }
-
-  let combinedText = `【主页/根链接 ${url} 正文内容】：\n${mainText}\n\n`;
-
-  const subUrlList = Array.from(subUrls).slice(0, 5); // 最多拉取前 5 个子链接，防止超时
-  if (subUrlList.length > 0) {
-    console.log(`[Scraper] 检测到同源子文档/代码链接，开始合并拉取:`, subUrlList);
-    // 并行拉取子链接内容
-    const promises = subUrlList.map(async (subUrl) => {
-      try {
-        const subHtml = await fetchRawHtml(subUrl);
-        const subText = cleanHtmlToText(subHtml);
-        return `【同源关联子页面/文档 ${subUrl} 内容】：\n${subText.substring(0, 3000)}`;
-      } catch (subErr) {
-        return `【同源关联子页面/文档 ${subUrl} 拉取失败】：${subErr instanceof Error ? subErr.message : String(subErr)}`;
-      }
-    });
-
-    const results = await Promise.all(promises);
-    combinedText += results.join("\n\n");
-  }
-
-  // 限制最大字符数防大模型超出 context
-  if (combinedText.length > 18000) {
-    combinedText = combinedText.substring(0, 18000) + "... (已截断超长部分全站代码与文档)";
-  }
-
-  return combinedText;
 }
 
 /** 真实的 DuckDuckGo 网页搜索引擎抓取（通过 PowerShell 系统代理） */
-export async function searchDuckDuckGo(query: string): Promise<string> {
+export async function searchDuckDuckGo(input: SearchDuckDuckGoInput | string): Promise<string> {
+  if (typeof input === "string") {
+    return searchDuckDuckGo({ query: input });
+  }
+  const {
+    query,
+    workspaceId,
+    connectorId = "conn-builtin-search",
+    lease,
+    idempotencyKey,
+    workflowRunId,
+    traceId,
+  } = input;
+
+  const effectiveTaskId = lease?.taskId ?? `task-search-${crypto.randomUUID()}`;
+  const effectiveRunId = workflowRunId ?? `run-search-${Date.now()}`;
+  const effectiveIdempotencyKey = idempotencyKey ?? `idem-search-${crypto.randomUUID()}`;
+  const effectiveConnectorId = lease?.connectorId ?? connectorId;
+  const effectiveTraceId = traceId ?? lease?.traceId ?? undefined;
+
   try {
     const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
     let html = "";
@@ -440,54 +582,149 @@ export async function searchDuckDuckGo(query: string): Promise<string> {
       results.push({ title, link, snippet });
     }
 
-    if (results.length === 0) {
-      return "未搜索到相关的互联网页面。";
+    const outputText =
+      results.length === 0
+        ? "未搜索到相关的互联网页面。"
+        : results.map((r, i) => `[${i + 1}] 标题: ${r.title}\\n链接: ${r.link}\\n摘要: ${r.snippet}`).join("\\n\\n");
+
+    if (workspaceId) {
+      await storeConnectorReceipt({
+        workspaceId,
+        connectorId: effectiveConnectorId,
+        taskId: effectiveTaskId,
+        workflowRunId: effectiveRunId,
+        idempotencyKey: effectiveIdempotencyKey,
+        traceId: effectiveTraceId,
+        outcome: "success",
+        response: { query, resultCount: results.length },
+        compensationStrategy: "This action performed a read-only web search. No compensation required (read-only).",
+      });
     }
 
-    return results.map((r, i) => `[${i + 1}] 标题: ${r.title}\\n链接: ${r.link}\\n摘要: ${r.snippet}`).join("\\n\\n");
+    return outputText;
   } catch (err) {
+    if (workspaceId) {
+      await storeConnectorReceipt({
+        workspaceId,
+        connectorId: effectiveConnectorId,
+        taskId: effectiveTaskId,
+        workflowRunId: effectiveRunId,
+        idempotencyKey: effectiveIdempotencyKey,
+        traceId: effectiveTraceId,
+        outcome: "failure",
+        errorCode: "SEARCH_FAILED",
+        failureReason: err instanceof Error ? err.message : String(err),
+        compensationStrategy: "Read-only web search failed. No compensation required.",
+      });
+    }
     throw new Error(`DuckDuckGo 引擎检索出错: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
 /** 物理降级方案：利用 GitHub rawusercontent 直接免 API 限流下载文件或 README */
 export async function fetchGitHubRawFallback(
-  owner: string,
-  repo: string,
-  branch: string = "main",
-  path: string = ""
+  input: FetchGitHubRawFallbackInput | string,
+  repoArg?: string,
+  branchArg: string = "main",
+  pathArg: string = "",
 ): Promise<string> {
-  // 1. 如果用户指向了特定文件 (path 不为空)
-  if (path) {
-    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`;
-    try {
-      const res = await fetch(rawUrl, { signal: AbortSignal.timeout(8000) });
-      if (res.ok) {
-        return await res.text();
-      }
-    } catch {
-      // 忽略，尝试 README
-    }
+  // 兼容旧的位置参数调用（仅在无对象输入时）
+  let owner: string;
+  let repo: string;
+  let branch: string;
+  let path: string;
+  let workspaceId: string | undefined;
+  let connectorId = "conn-010";
+  let lease: ConnectorLease | undefined;
+  let idempotencyKey: string | undefined;
+  let workflowRunId: string | undefined;
+  let traceId: string | undefined;
+
+  if (typeof input === "string") {
+    owner = input;
+    repo = repoArg ?? "";
+    branch = branchArg;
+    path = pathArg;
+  } else {
+    const obj = input as FetchGitHubRawFallbackInput;
+    owner = obj.owner;
+    repo = obj.repo;
+    branch = obj.branch ?? "main";
+    path = obj.path ?? "";
+    workspaceId = obj.workspaceId;
+    connectorId = obj.connectorId ?? connectorId;
+    lease = obj.lease;
+    idempotencyKey = obj.idempotencyKey;
+    workflowRunId = obj.workflowRunId;
+    traceId = obj.traceId;
   }
 
-  // 2. 如果 path 为空，或者 path 获取失败，我们尝试获取该公开仓库的 README.md
-  const branchesToTry = [branch, "main", "master", "V2.20.16-beta"];
-  const readmesToTry = ["README.md", "readme.md", "README.zh-CN.md"];
+  const effectiveTaskId = lease?.taskId ?? `task-github-raw-${crypto.randomUUID()}`;
+  const effectiveRunId = workflowRunId ?? `run-github-raw-${Date.now()}`;
+  const effectiveIdempotencyKey = idempotencyKey ?? `idem-github-raw-${crypto.randomUUID()}`;
+  const effectiveConnectorId = lease?.connectorId ?? connectorId;
+  const effectiveTraceId = traceId ?? lease?.traceId ?? undefined;
 
-  for (const b of branchesToTry) {
-    for (const r of readmesToTry) {
-      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${b}/${r}`;
+  const storeReceiptForOutcome = async (outcome: "success" | "failure", text?: string, err?: unknown) => {
+    if (!workspaceId) return;
+    await storeConnectorReceipt({
+      workspaceId,
+      connectorId: effectiveConnectorId,
+      taskId: effectiveTaskId,
+      workflowRunId: effectiveRunId,
+      idempotencyKey: effectiveIdempotencyKey,
+      traceId: effectiveTraceId,
+      outcome,
+      response: outcome === "success" ? { owner, repo, branch, path, length: text?.length ?? 0 } : undefined,
+      errorCode: outcome === "failure" ? "GITHUB_RAW_FAILED" : undefined,
+      failureReason: outcome === "failure" ? (err instanceof Error ? err.message : String(err)) : undefined,
+      compensationStrategy: "Read-only GitHub raw CDN fetch. No compensation required (read-only).",
+    });
+  };
+
+  try {
+    // 1. 如果用户指向了特定文件 (path 不为空)
+    if (path) {
+      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`;
       try {
-        const res = await fetch(rawUrl, { signal: AbortSignal.timeout(5000) });
+        const res = await fetch(rawUrl, { signal: AbortSignal.timeout(8000) });
         if (res.ok) {
           const text = await res.text();
-          return `【已通过 Raw CDN 成功拉取到项目公开描述文件 ${r}】：\n\n${text}`;
+          await storeReceiptForOutcome("success", text);
+          return text;
         }
       } catch {
-        // 继续尝试下一个
+        // 忽略，尝试 README
       }
     }
-  }
 
-  throw new Error("无法通过 Raw CDN 检索公开项目描述文件");
+    // 2. 如果 path 为空，或者 path 获取失败，我们尝试获取该公开仓库的 README.md
+    const branchesToTry = [branch, "main", "master", "V2.20.16-beta"];
+    const readmesToTry = ["README.md", "readme.md", "README.zh-CN.md"];
+
+    for (const b of branchesToTry) {
+      for (const r of readmesToTry) {
+        const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${b}/${r}`;
+        try {
+          const res = await fetch(rawUrl, { signal: AbortSignal.timeout(5000) });
+          if (res.ok) {
+            const text = await res.text();
+            await storeReceiptForOutcome("success", text);
+            return `【已通过 Raw CDN 成功拉取到项目公开描述文件 ${r}】：\n\n${text}`;
+          }
+        } catch {
+          // 继续尝试下一个
+        }
+      }
+    }
+
+    const err = new Error("无法通过 Raw CDN 检索公开项目描述文件");
+    await storeReceiptForOutcome("failure", undefined, err);
+    throw err;
+  } catch (err) {
+    if (!(err instanceof Error && err.message === "无法通过 Raw CDN 检索公开项目描述文件")) {
+      await storeReceiptForOutcome("failure", undefined, err);
+    }
+    throw err;
+  }
 }

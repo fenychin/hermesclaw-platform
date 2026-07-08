@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,7 +26,6 @@ import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
-import { useAgentStore } from "@/stores/agent-store";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -201,7 +200,20 @@ function ConnectorDrawer({
     },
   });
 
-  const storeAgents = useAgentStore((s) => s.agents);
+  // §8.2 合规：brain 页面通过 API 管道获取 agent 信息，不使用 workspace Store
+  const { data: agentsData } = useQuery({
+    queryKey: ["brain-connectors-agents"],
+    queryFn: () => apiClient.getAgents(),
+    staleTime: 60_000,
+  });
+  const apiAgents: Array<{ id: string; name: string; role: string }> = useMemo(() => {
+    if (!agentsData?.agents) return [];
+    return (agentsData.agents as Array<{ id: string; name: string; role: string }>).map((a) => ({
+      id: a.id,
+      name: a.name,
+      role: a.role,
+    }));
+  }, [agentsData]);
   const linkedAgents = useMemo(() => {
     if (!connector || !connector.usedByAgents) return [];
     let list: string[] = [];
@@ -213,8 +225,8 @@ function ConnectorDrawer({
         list = [];
       }
     }
-    return storeAgents.filter((a) => list.includes(a.id));
-  }, [connector, storeAgents]);
+    return apiAgents.filter((a) => list.includes(a.id));
+  }, [connector, apiAgents]);
 
   const healthLabel: Record<ConnectorHealth | "unknown", string> = {
     active: "健康",
@@ -1447,11 +1459,6 @@ export default function ConnectorsPage() {
   const [drawerConnector, setDrawerConnector] = useState<Connector | null>(
     null,
   );
-
-  const loadAgents = useAgentStore((s) => s.loadAgents);
-  useEffect(() => {
-    loadAgents();
-  }, [loadAgents]);
 
   const queryClient = useQueryClient();
 

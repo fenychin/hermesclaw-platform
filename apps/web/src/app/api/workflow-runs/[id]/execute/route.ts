@@ -1,15 +1,20 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { withRBAC } from '@/lib/server/api-handler'
-import { executeWorkflowRun } from '@/lib/server/workflow/runtime-engine'
+import { actorFromSession } from '@/lib/server/audit'
+import { dispatchWorkflowRunExecution } from '@/lib/server/workflow-execute-service'
 
 export const POST = withRBAC(
   async (req: Request, ctx: any, routeCtx: any) => {
     const { id } = await routeCtx.params
+    const actor = await actorFromSession()
 
-    // 异步触发执行，立即返回 runId
-    executeWorkflowRun(id, ctx.workspaceId).catch(() => {})
+    const { runId } = await dispatchWorkflowRunExecution({
+      runId: id,
+      workspaceId: ctx.workspaceId,
+      actor,
+    })
 
-    return ApiResponse.ok({ runId: id })
+    return ApiResponse.ok({ runId })
   },
   'MEMBER'
 )

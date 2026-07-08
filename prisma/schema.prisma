@@ -1332,6 +1332,37 @@ model ExecutionSummary {
 }
 
 // ============================================================
+// ExecutionEvent — 执行事件物理持久化表（P0-009 修复）
+// 对应 event-contracts ExecutionEventSchema / AGENTS.md §3.2 §3.3
+// OpenClaw 是 Execution Truth Source，事件必须落库可查。
+// ============================================================
+model ExecutionEvent {
+  id           String   @id @default(cuid())
+  eventId      String   @unique
+  taskId       String
+  workflowRunId String
+  runtimeId    String
+  eventType    String // EventType 枚举：run.* / session.* / tool.* / approval.*
+  status       String // ExecutionStatus 枚举：started | progress | completed | failed | cancelled
+  timestamp    DateTime
+  payload      Json
+  version      String   @default("1.0.0")
+  workspaceId  String
+  connectorId  String?
+  deviceId     String?
+  receiptHash  String?
+  parentWorkflowRunId String?
+
+  createdAt DateTime @default(now())
+
+  @@index([workspaceId, workflowRunId])
+  @@index([workflowRunId])
+  @@index([eventType, status])
+  @@index([workspaceId, taskId])
+  @@index([receiptHash])
+}
+
+// ============================================================
 // Artifact — AI 生成物 / 文件中心追踪条目（v2.10.21-beta）
 // Agent DAG 节点产出、连接器执行回执文件等的统一记录。
 // 字段由 agent-runtime/agent-runner.ts 的 DAG 产出写入消费。

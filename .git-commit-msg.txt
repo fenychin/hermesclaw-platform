@@ -1,0 +1,30 @@
+feat(v2.21.14-beta): MVP 上线前总审计 — 11 项 P0 阻断项全量修复
+
+## P0 修复清单（11/11 全绿通关）
+
+### 环境变量治理域（P0-1 ~ P0-5）
+- P0-1: DEV_BYPASS_AUTH 生产绕过认证 — middleware.ts/workspace.ts 增加 NODE_ENV 短路守卫 (§6.1、§6.3)
+- P0-2: HERMES_USE_MOCK/OPENCLAW_USE_MOCK 生产激活假执行 — adapter-config.ts/hermes/client.ts 生产短路 (§3.2、§9.2)
+- P0-3: DATABASE_URL 缺失静默 fallback localhost — prisma.ts 改为 throw；verifyRequiredEnv() 接入 instrumentation.ts 启动校验 (§6.1)
+- P0-4: seed.ts 硬编码泄露凭据 — 改为 ADMIN_PASSWORD 环境变量或随机生成 (§6.4)
+- P0-5: AUTH_SECRET 缺失空字符串签名 JWT — auth-secret.ts 三级解析 (§6.1、§6.3)
+- 统一启动校验: verifyRequiredEnv() 集中管理 P0-1/2/3/5 全部环境变量校验
+
+### 治理契约域（P0-6 ~ P0-9）
+- P0-6: chat/route.ts 绕过 ConnectorLease — 创建 chat-connector-service.ts，Lease+Audit+Receipt 全链路 (§3.1、§3.4、§3.5 v3.28、§6.2)
+- P0-7: workflow-runs execute 无审计/审批/归属 — 创建 workflow-execute-service.ts (§6.2、§3.5、§6.1、§3.5 v3.11)
+- P0-8: rollback.ts 审计动作命名违规 — proposal.rollback → harness.rollback.completed/failed (§4.5.1)
+- P0-9: ExecutionEvent 物理表缺失 — schema.prisma 新增 model ExecutionEvent；强类型 prisma.executionEvent.create() (§3.2、§3.3)
+
+### 前端架构域（P0-10 ~ P0-11）
+- P0-10: /brain 违反 Store 隔离 — 移除 useAgentStore，改用 useQuery+apiClient；守卫列表扩展 (§8.2)
+- P0-11: useExecutionEvents WebSocket 无重连 — 指数退避重连+心跳 ping-pong+HTTP 轮询降级+生产 localhost 守卫 (§3.1、§3.2)
+
+## 测试覆盖
+- env.test.ts / seed-security.test.ts / middleware.test.ts / auth-secret.test.ts / adapter-config.test.ts
+- workflow-execute-service.test.ts / rollback.test.ts / workflow-run-starter-event-type.test.ts
+- store-boundaries.test.ts / useExecutionEvents.test.ts (13 cases)
+
+## 审计文档
+- docs/issues/ISSUE-2026-07-08-001 ~ 015: 15 份结构化 Issue 文档
+- docs/m11-staging-canary-report.md: 审计报告更新
