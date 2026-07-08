@@ -94,6 +94,12 @@ export interface Connector {
    * ConnectorCard 审批门禁指示器所需字段
    */
   requiresApproval?: boolean
+
+  // ======================== C.11.2 前端证据映射字段 ========================
+  /** 审计追踪 ID（顶层 traceId，跨实体关联） */
+  auditTraceId?: string | null
+  /** 策略快照版本（AGENTS.md §3.3 / §6.2 审计可追溯） */
+  policySnapshotVersion?: string | null
 }
 
 /** 连接器测试结果 */

@@ -4,12 +4,10 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { 
-  ClipboardCheck, 
-  Clock, 
-  Activity, 
+  ClipboardCheck,
+  Clock,
   ArrowRight, 
   AlertCircle,
-  ShieldAlert,
   CheckCircle2,
   XCircle,
   Loader2,
@@ -29,6 +27,13 @@ import { apiClient } from "@/lib/api-client";
 import type { HarnessProposal } from "@hermesclaw/event-contracts";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import type { ApprovalCheckpoint } from "./page";
+import {
+  PolicySnapshotVersion,
+  AuditTraceId,
+  EventStreamStatusBadge,
+  useEventStreamStatus,
+  EvidenceBadges,
+} from "@/components/common/evidence-badges";
 
 interface ApprovalsClientProps {
   initialCheckpoints: ApprovalCheckpoint[];
@@ -64,6 +69,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   const [rejectComment, setRejectComment] = useState<string>("");
 
   const { workspace } = useWorkspaceData();
+  const eventStreamStatus = useEventStreamStatus();
 
   // 加载 Proposals
   const fetchProposals = useCallback((silent = false) => {
@@ -163,9 +169,10 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       setActiveRejectId(null);
       setRejectComment("");
       fetchCheckpoints(checkpointFilter, true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setCheckpoints(originalCheckpoints);
-      toast.error(`决策提交失败: ${err.message}`, { id: toastId });
+      const message = err instanceof Error ? err.message : "未知错误";
+      toast.error(`决策提交失败: ${message}`, { id: toastId });
     } finally {
       setIsDeciding(null);
     }
@@ -203,15 +210,18 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
             title="审批中心" 
             description="系统升级提案与运行时高危任务拦截决策面板"
           />
-          {workspace && (
-            <div className="self-start md:self-auto flex items-center gap-2.5 bg-card/60 border border-border/60 rounded-xl px-4 py-2 text-xs font-semibold text-foreground backdrop-blur-sm shadow-sm">
-              <Shield className="size-4 text-primary animate-pulse" />
-              <span>自动授权最高等级：</span>
-              <span className="bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded text-[10px] font-bold">
-                {workspace.automationLevel || "L2"}
-              </span>
-            </div>
-          )}
+          <div className="self-start md:self-auto flex items-center gap-2.5">
+            <EventStreamStatusBadge status={eventStreamStatus} />
+            {workspace && (
+              <div className="flex items-center gap-2.5 bg-card/60 border border-border/60 rounded-xl px-4 py-2 text-xs font-semibold text-foreground backdrop-blur-sm shadow-sm">
+                <Shield className="size-4 text-primary animate-pulse" />
+                <span>自动授权最高等级：</span>
+                <span className="bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded text-[10px] font-bold">
+                  {workspace.automationLevel || "L2"}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 分类 Tabs */}
@@ -703,6 +713,22 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                 </div>
                               </div>
                             </div>
+
+                            {/* C.11.2: 审批检查点治理/审计证据字段 */}
+                            <div className="flex flex-wrap items-center gap-2 bg-card/30 rounded-lg border border-border/40 p-2.5">
+                              <span className="text-hint text-[11px]">治理证据：</span>
+                              <PolicySnapshotVersion version={cp.policySnapshotVersion} />
+                              <AuditTraceId traceId={cp.auditTraceId} />
+                            </div>
+                            {/* C.11.2: 统一证据字段汇总（AGENTS.md §8.1） */}
+                            <EvidenceBadges
+                              fields={{
+                                automationLevel: cp.automationLevel,
+                                riskLevel: cp.riskLevel,
+                                approvalStatus: cp.status,
+                                auditTraceId: cp.auditTraceId,
+                              }}
+                            />
 
                             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-t border-border/30 pt-3 text-[11px]">
                               <div>

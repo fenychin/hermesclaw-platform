@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
 import { ApiResponse } from "@/lib/server/api-response"
+import { getWorkflowRunEvidenceBatch } from "@/lib/server/evidence-helpers"
 
 export const GET = withRBAC(async (req, ctx) => {
   try {
@@ -18,20 +19,33 @@ export const GET = withRBAC(async (req, ctx) => {
       take: limit
     })
 
-    const formatted = runs.map(r => ({
-      id: r.id,
-      runId: r.runId,
-      status: r.status,
-      triggeredBy: r.triggeredBy,
-      startedAt: r.startedAt,
-      completedAt: r.completedAt,
-      createdAt: r.createdAt,
-      durationMs: r.durationMs,
-      workflowName: r.workflow?.name || "未知工作流"
-    }))
+    const evidenceBatch = await getWorkflowRunEvidenceBatch(
+      ctx.workspaceId,
+      runs.map((r) => r.runId),
+    );
+
+    const formatted = runs.map(r => {
+      const ev = evidenceBatch[r.runId];
+      return {
+        id: r.id,
+        runId: r.runId,
+        status: r.status,
+        triggeredBy: r.triggeredBy,
+        startedAt: r.startedAt,
+        completedAt: r.completedAt,
+        createdAt: r.createdAt,
+        durationMs: r.durationMs,
+        workflowName: r.workflow?.name || "未知工作流",
+        automationLevel: ev?.automationLevel ?? null,
+        riskLevel: ev?.riskLevel ?? "low",
+        auditTraceId: ev?.auditTraceId ?? null,
+        leaseStatus: ev?.leaseStatus ?? "none",
+        runtimeHealth: ev?.runtimeHealth ?? "unknown",
+      };
+    });
 
     return ApiResponse.ok({ runs: formatted })
-  } catch (error) {
+  } catch {
     return ApiResponse.apiError("获取运行历史失败", 500)
   }
 }, "VIEWER")

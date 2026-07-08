@@ -65,4 +65,14 @@ export interface Agent {
   latestProposalId?: string | null
   /** 最近一次 Proposal 状态 */
   latestProposalStatus?: string | null
+
+  // ======================== C.11.2 前端证据映射字段 ========================
+  /** 策略快照版本（AGENTS.md §3.3 / §6.2 审计可追溯） */
+  policySnapshotVersion?: string | null
+  /** 审计追踪 ID（顶层 traceId，跨实体关联） */
+  auditTraceId?: string | null
+  /** 运行时租约状态 */
+  leaseStatus?: "active" | "expired" | "revoked" | "none"
+  /** Runtime 实例健康度 */
+  runtimeHealth?: "healthy" | "degraded" | "down" | "unknown"
 }

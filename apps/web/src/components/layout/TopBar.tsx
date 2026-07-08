@@ -2,7 +2,6 @@
 
 import { memo, useCallback } from "react";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Menu,
@@ -16,6 +15,10 @@ import {
 } from "lucide-react";
 import { mainNav, bottomNav, brainNav, knowledgeNav } from "@/config/navigation";
 import { useUiStore, type Notification } from "@/stores/ui-store";
+import {
+  EventStreamStatusBadge,
+  useEventStreamStatus,
+} from "@/components/common/evidence-badges";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -311,6 +314,17 @@ const CommandPaletteHint = memo(function CommandPaletteHint({
 });
 
 // ============================================================
+// 子组件 5：EventStreamStatus
+// 唯一订阅源：useSessionStore 中的 eventStreamStatus
+// 与 TopBar 主组件隔离，避免事件流状态变化触发整栏重渲染
+// ============================================================
+
+const EventStreamStatus = memo(function EventStreamStatus() {
+  const status = useEventStreamStatus();
+  return <EventStreamStatusBadge status={status} />;
+});
+
+// ============================================================
 // TopBar 主组件
 // 唯一订阅源：useUiStore 中的 toggleMobileSidebar /
 //             setCommandPaletteOpen（均为稳定函数引用）
@@ -351,6 +365,8 @@ export const TopBar = memo(function TopBar() {
 
       {/* ---- 右侧 ---- */}
       <div className="flex items-center gap-3">
+        {/* C.11.2: 全局事件流连接状态可视化 */}
+        <EventStreamStatus />
         <CommandPaletteHint onClick={handleOpenCommandPalette} />
         <NotificationBell />
       </div>

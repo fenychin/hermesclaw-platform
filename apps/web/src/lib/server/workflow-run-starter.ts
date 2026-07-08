@@ -4,6 +4,7 @@
  * 从 apps/web/src/app/api/workflow-runs/route.ts 下沉。
  */
 import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
 import { dispatchEnvelope, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { validateTaskAutomationLevel } from "@/lib/server/guardrail"
@@ -106,6 +107,33 @@ export async function startAgentWorkflowRun(opts: {
     },
   )
 
+  // TaskEnvelope 契约物理化（AGENTS.md §3.3）：将任务封装独立落库，
+  // 不再仅依赖 WorkflowRun.envelopeSnapshot JSON。写入失败不阻断主流程。
+  await prisma.taskEnvelope.create({
+    data: {
+      taskId: envelope.taskId,
+      workflowRunId: run.runId,
+      workspaceId: opts.workspaceId,
+      industryId: (envelope as Record<string, unknown>).industryId as string | null || null,
+      agentId: opts.agentId || null,
+      actionType: envelope.actionType || 'workflow',
+      input: envelope.input as any,
+      automationLevel: envelope.automationLevel,
+      riskLevel: envelope.riskLevel,
+      idempotencyKey: opts.idempotencyKey || `task-${envelope.taskId}`,
+      callbackTarget: envelope.callbackTarget || null,
+      policySnapshotVersion: envelope.policySnapshotVersion || '1.0',
+      version: '1.0',
+      status: 'dispatched',
+    },
+  }).catch((err: unknown) => {
+    logger.error('[workflow-run-starter] TaskEnvelope 写入失败', {
+      taskId: envelope.taskId,
+      workflowRunId: run.runId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  })
+
   // [空间落地] Agent 下发的任务自动创建/关联 Project，
   // 确保【项目空间】板块可见。workspace 下无 project 时自动创建默认空间。
   try {
@@ -168,7 +196,13 @@ export async function startAgentWorkflowRun(opts: {
     console.warn("[startAgentWorkflowRun] Task auto-create failed:", e)
   }
 
-  executeWorkflowRun(run.runId, opts.workspaceId).catch(() => {})
+  executeWorkflowRun(run.runId, opts.workspaceId).catch((err) => {
+    logger.error("[workflow-run-starter] WorkflowRun 异步执行失败", {
+      runId: run.runId,
+      workspaceId: opts.workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  })
   if (opts.idempotencyKey) idempotencyMap.set(opts.idempotencyKey, { taskId: envelope.taskId, workflowRunId: run.runId, status: 'running', timestamp: Date.now() })
   return { workflowRunId: run.runId, status: 'running', taskId: envelope.taskId }
 }

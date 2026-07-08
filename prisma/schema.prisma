@@ -1363,6 +1363,35 @@ model ExecutionEvent {
 }
 
 // ============================================================
+// TaskEnvelope — 任务封装契约物理化（AGENTS.md §3.3）
+// 将原混入 WorkflowRun.envelopeSnapshot JSON 的任务契约字段
+// 独立物理化为模型，满足 Task Truth Source 的可查询与审计要求。
+// ============================================================
+model TaskEnvelope {
+  taskId              String   @id
+  workflowRunId       String
+  workspaceId         String
+  industryId          String?
+  agentId             String?
+  actionType          String
+  input               Json
+  automationLevel     String   // L1 / L2 / L3 / L4
+  riskLevel           String   // low / medium / high / critical
+  idempotencyKey      String
+  callbackTarget      String?
+  policySnapshotVersion String
+  version             String   @default("1.0")
+  status              String   @default("pending")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([workspaceId, workflowRunId])
+  @@index([workspaceId, taskId])
+  @@index([idempotencyKey])
+  @@unique([workspaceId, idempotencyKey])
+}
+
+// ============================================================
 // Artifact — AI 生成物 / 文件中心追踪条目（v2.10.21-beta）
 // Agent DAG 节点产出、连接器执行回执文件等的统一记录。
 // 字段由 agent-runtime/agent-runner.ts 的 DAG 产出写入消费。

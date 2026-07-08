@@ -16,7 +16,6 @@ import {
   Clock,
   Plug,
   Shield,
-  ShieldAlert,
   Zap,
   XCircle,
   Tag,
@@ -28,7 +27,6 @@ import { apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentStatus } from "@/types";
 import {
-  getGradient,
   SOURCE_META,
   LOG_STATUS_META,
   formatDate,
@@ -42,12 +40,18 @@ import {
   AutomationLevelBadge,
   AUTOMATION_LEVEL_META,
 } from "@/components/common/agent-status-badge";
+import {
+  RiskLevelBadge,
+  RuntimeHealthBadge,
+  LeaseStatusBadge,
+  AuditTraceId,
+  PolicySnapshotVersion,
+  EvidenceBadges,
+} from "@/components/common/evidence-badges";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import { useUiStore } from "@/stores/ui-store";
 import { useSkillStore } from "@/stores/skill-store";
 import { updateSkillBindings } from "@/lib/api/workspace";
-import type { Skill } from "@/types";
 
 /** 运行时校验 Agent 关键字段 */
 function isValidAgent(data: unknown): data is Agent {
@@ -124,45 +128,6 @@ function SseStatusLabel({ agentId }: { agentId: string }) {
     >
       {sseStatus === "executing" ? "SSE·执行中" : sseStatus === "failed" ? "SSE·失败" : sseStatus === "succeeded" ? "SSE·完成" : "SSE·已取消"}
     </span>
-  );
-}
-
-// ============================================================
-// P1-18: 风险等级徽章（AGENTS.md §3.3 / §6.2 governance 状态展示）
-// 从 agent.riskLevel 派生展示，未标注时不渲染
-// ============================================================
-const RISK_LEVEL_META: Record<string, { label: string; icon: typeof ShieldAlert; className: string }> = {
-  high: {
-    label: "高风险",
-    icon: ShieldAlert,
-    className: "bg-danger/10 text-danger border-danger/20",
-  },
-  medium: {
-    label: "中风险",
-    icon: AlertTriangle,
-    className: "bg-warning/10 text-warning border-warning/20",
-  },
-  low: {
-    label: "低风险",
-    icon: Shield,
-    className: "bg-success/10 text-success border-success/20",
-  },
-};
-
-function RiskLevelBadge({ riskLevel }: { riskLevel?: "low" | "medium" | "high" }) {
-  if (!riskLevel) return null;
-  const meta = RISK_LEVEL_META[riskLevel];
-  if (!meta) return null;
-  const Icon = meta.icon;
-  return (
-    <Badge
-      variant="outline"
-      className={cn("gap-1 px-2 py-0.5 text-xs font-medium", meta.className)}
-      title={`Agent 当前风险等级：${meta.label}（AGENTS.md §3.3 governance 状态）`}
-    >
-      <Icon className="size-3" />
-      {meta.label}
-    </Badge>
   );
 }
 
@@ -345,8 +310,9 @@ function SkillTagsSection({ agent }: { agent: Agent }) {
 
   // 数据来源于卡片本身已有的 skill 标签字段（bindSkills 与卡片 tags 同源）
   const skillTags: string[] = (() => {
-    const raw = (agent as any).bindSkills ?? (agent as any).tags;
-    if (Array.isArray(raw)) return raw.filter((s) => typeof s === "string" && s.trim());
+    const a = agent as unknown as Record<string, unknown>;
+    const raw = a.bindSkills ?? a.tags;
+    if (Array.isArray(raw)) return raw.filter((s): s is string => typeof s === "string" && s.trim().length > 0);
     return [];
   })();
 
@@ -576,8 +542,12 @@ export default function AgentDetailPage() {
                   {sourceMeta.label}
                 </span>
                 <AutomationLevelBadge level={level} showDesc />
-                {/* P1-18: 展示 agent.riskLevel 风险等级（AGENTS.md §3.3 / §6.2 governance 状态） */}
+                {/* C.11.2: 展示 Agent 治理/审计/运行时证据字段 */}
                 <RiskLevelBadge riskLevel={agent.riskLevel} />
+                <RuntimeHealthBadge health={agent.runtimeHealth} />
+                <LeaseStatusBadge status={agent.leaseStatus} />
+                <AuditTraceId traceId={agent.auditTraceId} />
+                <PolicySnapshotVersion version={agent.policySnapshotVersion} />
                 <span className="bg-accent text-hint rounded-full px-2.5 py-0.5 text-xs font-mono">
                   Harness v{agent.harnessVersion}
                 </span>
@@ -691,6 +661,19 @@ export default function AgentDetailPage() {
               </div>
               <p className="text-muted-foreground text-sm leading-relaxed">{levelMeta.desc}</p>
               <p className="text-hint text-xs mt-2">适用场景：{levelMeta.examples}</p>
+            </div>
+            {/* C.11.2: 治理证据字段统一汇总（AGENTS.md §8.1） */}
+            <div className="bg-card border border-border rounded-2xl p-5">
+              <h3 className="text-foreground text-sm font-semibold mb-3">治理证据字段</h3>
+              <EvidenceBadges
+                fields={{
+                  automationLevel: agent.automationLevel,
+                  riskLevel: agent.riskLevel,
+                  runtimeHealth: agent.runtimeHealth,
+                  leaseStatus: agent.leaseStatus,
+                  auditTraceId: agent.auditTraceId,
+                }}
+              />
             </div>
           </TabsContent>
 

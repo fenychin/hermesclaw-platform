@@ -5,6 +5,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
 import { checkConfirmValue, checkAutomationGate } from "@/lib/server/guardrail"
 import { MemoryService } from "@/lib/server/memory-service"
 
@@ -31,7 +32,9 @@ export async function putMemory(id: string, ctxWorkspaceId: string, body: any, a
   if (existing.workspaceId !== ctxWorkspaceId) throw new MemoryMutationError(403, "无权访问此记忆")
   const summary = body.content ? (body.content.length > 50 ? body.content.substring(0, 50) + "..." : body.content) : existing.summary
   const updated = await MemoryService.updateMemory(existing.workspaceId, id, { content: body.content, summary, tags: body.tags, reason: body.reason || "手动编辑更新" }, actor)
-  void writeAuditLog({ actor, action: "memory.updated", targetType: "memory", targetId: id, detail: `更新 (v${updated.version}): ${updated.summary}`, riskLevel: "low", workspaceId: ctxWorkspaceId }).catch(() => {})
+  void writeAuditLog({ actor, action: "memory.updated", targetType: "memory", targetId: id, detail: `更新 (v${updated.version}): ${updated.summary}`, riskLevel: "low", workspaceId: ctxWorkspaceId }).catch((err) => {
+    logger.error("[memory-mutations] memory.updated 审计写入失败", { memoryId: id, error: err instanceof Error ? err.message : String(err) })
+  })
   const revisionCount = await prisma.memoryRevision.count({ where: { memoryId: id } })
   let tags: any[] = []; try { tags = JSON.parse(updated.tags || "[]") } catch {}
   return { id: updated.id, workspaceId: updated.workspaceId, projectId: updated.projectId, type: updated.type, content: updated.content, summary: updated.summary, source: updated.source, tags, version: updated.version, revisionCount, createdAt: updated.createdAt.toISOString(), updatedAt: updated.updatedAt.toISOString() }
@@ -44,6 +47,8 @@ export async function deleteMemory(id: string, ctxWorkspaceId: string, request: 
   const gate = await checkAutomationGate({ automationLevel: "L3", riskLevel: "high", confirmed: new URL(request.url).searchParams.get("confirm") === "true", actionName: `归档记忆：${existing.summary}` })
   if (!gate.ok) throw new MemoryMutationError(409, "需确认", gate.response)
   await prisma.memory.update({ where: { id }, data: { status: "archived" } })
-  void writeAuditLog({ actor: gate.actor, action: "memory.archived", targetType: "memory", targetId: id, detail: `软删除: ${existing.summary}`, riskLevel: "medium", workspaceId: ctxWorkspaceId }).catch(() => {})
+  void writeAuditLog({ actor: gate.actor, action: "memory.archived", targetType: "memory", targetId: id, detail: `软删除: ${existing.summary}`, riskLevel: "medium", workspaceId: ctxWorkspaceId }).catch((err) => {
+    logger.error("[memory-mutations] memory.archived 审计写入失败", { memoryId: id, error: err instanceof Error ? err.message : String(err) })
+  })
   return { message: "记忆已归档（软删除）" }
 }

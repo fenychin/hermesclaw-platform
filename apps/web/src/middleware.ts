@@ -31,7 +31,6 @@ const DEV_BYPASS_ROUTES = [
   "/api/chat",
   "/api/hermes/task",
   "/api/conversations",
-  "/api/intelligence/skill-test",
   "/api/v1/sandbox",
   "/api/v1/runtime/connector-health",
   "/api/v1/industry/knowledge-graph",
@@ -63,22 +62,7 @@ function getSessionToken(request: NextRequest): string | undefined {
   );
 }
 
-/**
- * 从 JWT session token 中提取 role 字段
- * —— 在 Edge Runtime 中运行，无 Prisma 依赖，纯 Base64URL 解码
- */
-function getRoleFromSessionToken(token: string): string | null {
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
-    const payload = parts[1];
-    const decoded = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
-    const parsed = JSON.parse(decoded) as Record<string, unknown>;
-    return (parsed.role as string) ?? null;
-  } catch {
-    return null;
-  }
-}
+
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

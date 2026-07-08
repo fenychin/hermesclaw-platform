@@ -6,6 +6,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
 import { randomUUID } from 'crypto'
 import { topoSortFlat } from './utils/topo-sort'
 import {
@@ -1073,8 +1074,48 @@ export async function resumeWorkflowRun(
       workspaceId,
       workflowRunId: runId
     })
-    // 异步触发继续执行
-    executeWorkflowRun(runId, workspaceId, activeDeps).catch(() => {})
+    // 异步触发继续执行（错误必须显式记录，禁止静默吞掉 — AGENTS.md §3.5 v3.11）
+    executeWorkflowRun(runId, workspaceId, activeDeps).catch(async (err) => {
+      const errorMessage = err instanceof Error ? err.message : String(err)
+      logger.error('[runtime-engine] 审批恢复后 WorkflowRun 执行失败', {
+        runId,
+        workspaceId,
+        error: errorMessage,
+      })
+      // 审批恢复失败必须同时写入 approval.resume.failed 审计（AGENTS.md §3.5 审批链强关联）
+      await activeWriteAuditLog({
+        actor: resumedBy,
+        action: 'approval.resume.failed',
+        targetType: 'approval',
+        targetId: runId,
+        detail: `审批恢复后执行失败: ${errorMessage}`,
+        riskLevel: 'high',
+        workspaceId,
+        workflowRunId: runId,
+      }).catch((auditErr) => {
+        logger.error('[runtime-engine] approval.resume.failed 审计写入失败', {
+          runId,
+          workspaceId,
+          error: auditErr instanceof Error ? auditErr.message : String(auditErr),
+        })
+      })
+      await activeWriteAuditLog({
+        actor: resumedBy,
+        action: 'workflow.run.failed',
+        targetType: 'workflow',
+        targetId: run.workflowId,
+        detail: `审批恢复后执行失败: ${errorMessage}`,
+        riskLevel: 'high',
+        workspaceId,
+        workflowRunId: runId,
+      }).catch((auditErr) => {
+        logger.error('[runtime-engine] workflow.run.failed 审计写入失败', {
+          runId,
+          workspaceId,
+          error: auditErr instanceof Error ? auditErr.message : String(auditErr),
+        })
+      })
+    })
   } else {
     // 审批拒绝，取消工作流
     await prisma.stepRun.update({

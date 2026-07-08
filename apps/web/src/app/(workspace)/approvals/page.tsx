@@ -1,7 +1,9 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/purity */
 import { expireStaleCheckpoints } from "@/lib/server/approval";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { AuditAction } from "@hermesclaw/event-contracts";
+import { getApprovalEvidenceBatch } from "@/lib/server/evidence-helpers";
 import ApprovalsClient from "./approvals-client";
 
 export interface ApprovalCheckpoint {
@@ -19,6 +21,8 @@ export interface ApprovalCheckpoint {
   expiresAt: string;
   requestedBy: string;
   remainingMs: number;
+  policySnapshotVersion: string | null;
+  auditTraceId: string | null;
 }
 
 export default async function ApprovalsPage() {
@@ -65,22 +69,31 @@ export default async function ApprovalsPage() {
   const logMap = new Map(logs.map((l) => [l.targetId, l.actor]));
 
   const now = Date.now();
-  const initialCheckpoints: ApprovalCheckpoint[] = records.map((r) => ({
-    id: r.checkpointId,
-    checkpointId: r.checkpointId,
-    taskId: r.taskId ?? undefined,
-    workflowRunId: r.workflowRunId ?? undefined,
-    proposalId: r.proposalId ?? undefined,
-    riskLevel: r.riskLevel as any,
-    automationLevel: r.automationLevel,
-    actionType: r.actionSummary?.split("：")[1] || r.actionSummary?.split(":")[1] || r.actionSummary,
-    actionSummary: r.actionSummary,
-    status: r.decision as any,
-    createdAt: r.createdAt.toISOString(),
-    expiresAt: r.expiresAt.toISOString(),
-    requestedBy: logMap.get(r.checkpointId) || "system",
-    remainingMs: Math.max(0, new Date(r.expiresAt).getTime() - now),
-  }));
+  const evidenceBatch = await getApprovalEvidenceBatch(
+    workspaceId,
+    records.map((r) => r.checkpointId),
+  );
+  const initialCheckpoints: ApprovalCheckpoint[] = records.map((r) => {
+    const ev = evidenceBatch[r.checkpointId];
+    return {
+      id: r.checkpointId,
+      checkpointId: r.checkpointId,
+      taskId: r.taskId ?? undefined,
+      workflowRunId: r.workflowRunId ?? undefined,
+      proposalId: r.proposalId ?? undefined,
+      riskLevel: r.riskLevel as any,
+      automationLevel: r.automationLevel,
+      actionType: r.actionSummary?.split("：")[1] || r.actionSummary?.split(":")[1] || r.actionSummary,
+      actionSummary: r.actionSummary,
+      status: r.decision as any,
+      createdAt: r.createdAt.toISOString(),
+      expiresAt: r.expiresAt.toISOString(),
+      requestedBy: logMap.get(r.checkpointId) || "system",
+      remainingMs: Math.max(0, new Date(r.expiresAt).getTime() - now),
+      policySnapshotVersion: ev?.policySnapshotVersion ?? null,
+      auditTraceId: ev?.auditTraceId ?? null,
+    };
+  });
 
   // 3. 直取 proposals 列表
   const proposalRecords = await prisma.harnessProposal.findMany({

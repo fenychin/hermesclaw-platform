@@ -14,6 +14,7 @@
 
 import crypto from "crypto"
 import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
@@ -199,7 +200,9 @@ async function envelopeToWorkflowRun(
         auditId: auditEntryId,
         status: "failed",
         detail: `WorkflowRun 异步执行失败: ${err instanceof Error ? err.message : String(err)}`,
-      }).catch(() => {})
+      }).catch((auditErr) => {
+        logger.error("[task-dispatch] 审计更新失败", { auditEntryId, error: auditErr instanceof Error ? auditErr.message : String(auditErr) })
+      })
     }
   })
   return { runId: run.runId, status: "running" }

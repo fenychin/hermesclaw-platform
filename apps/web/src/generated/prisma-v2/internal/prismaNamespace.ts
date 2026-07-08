@@ -430,6 +430,7 @@ export const ModelName = {
   ActionReceipt: 'ActionReceipt',
   ExecutionSummary: 'ExecutionSummary',
   ExecutionEvent: 'ExecutionEvent',
+  TaskEnvelope: 'TaskEnvelope',
   Artifact: 'Artifact',
   ConnectorLease: 'ConnectorLease',
   CapabilityVersion: 'CapabilityVersion',
@@ -482,7 +483,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "learnedSkillDraft"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "learnedSkillDraft"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -3887,6 +3888,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ExecutionEventCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ExecutionEventCountAggregateOutputType> | number
+        }
+      }
+    }
+    TaskEnvelope: {
+      payload: Prisma.$TaskEnvelopePayload<ExtArgs>
+      fields: Prisma.TaskEnvelopeFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TaskEnvelopeFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TaskEnvelopeFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>
+        }
+        findFirst: {
+          args: Prisma.TaskEnvelopeFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TaskEnvelopeFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>
+        }
+        findMany: {
+          args: Prisma.TaskEnvelopeFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>[]
+        }
+        create: {
+          args: Prisma.TaskEnvelopeCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>
+        }
+        createMany: {
+          args: Prisma.TaskEnvelopeCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TaskEnvelopeCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>[]
+        }
+        delete: {
+          args: Prisma.TaskEnvelopeDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>
+        }
+        update: {
+          args: Prisma.TaskEnvelopeUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>
+        }
+        deleteMany: {
+          args: Prisma.TaskEnvelopeDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TaskEnvelopeUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TaskEnvelopeUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>[]
+        }
+        upsert: {
+          args: Prisma.TaskEnvelopeUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskEnvelopePayload>
+        }
+        aggregate: {
+          args: Prisma.TaskEnvelopeAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTaskEnvelope>
+        }
+        groupBy: {
+          args: Prisma.TaskEnvelopeGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskEnvelopeGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TaskEnvelopeCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskEnvelopeCountAggregateOutputType> | number
         }
       }
     }
@@ -7582,6 +7657,28 @@ export const ExecutionEventScalarFieldEnum = {
 export type ExecutionEventScalarFieldEnum = (typeof ExecutionEventScalarFieldEnum)[keyof typeof ExecutionEventScalarFieldEnum]
 
 
+export const TaskEnvelopeScalarFieldEnum = {
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  workspaceId: 'workspaceId',
+  industryId: 'industryId',
+  agentId: 'agentId',
+  actionType: 'actionType',
+  input: 'input',
+  automationLevel: 'automationLevel',
+  riskLevel: 'riskLevel',
+  idempotencyKey: 'idempotencyKey',
+  callbackTarget: 'callbackTarget',
+  policySnapshotVersion: 'policySnapshotVersion',
+  version: 'version',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TaskEnvelopeScalarFieldEnum = (typeof TaskEnvelopeScalarFieldEnum)[keyof typeof TaskEnvelopeScalarFieldEnum]
+
+
 export const ArtifactScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -8674,6 +8771,7 @@ export type GlobalOmitConfig = {
   actionReceipt?: Prisma.ActionReceiptOmit
   executionSummary?: Prisma.ExecutionSummaryOmit
   executionEvent?: Prisma.ExecutionEventOmit
+  taskEnvelope?: Prisma.TaskEnvelopeOmit
   artifact?: Prisma.ArtifactOmit
   connectorLease?: Prisma.ConnectorLeaseOmit
   capabilityVersion?: Prisma.CapabilityVersionOmit

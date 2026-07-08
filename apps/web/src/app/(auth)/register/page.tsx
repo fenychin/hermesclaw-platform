@@ -55,7 +55,10 @@ export default function RegisterPage() {
       if (!token) {
         // 无 Turnstile siteKey = 未配置 = 自动跳过
         // 或 NEXT_PUBLIC_DISABLE_TURNSTILE=true = 显式禁用
-        if (!siteKey || process.env.NEXT_PUBLIC_DISABLE_TURNSTILE === "true") {
+        if (
+          process.env.NODE_ENV === "development" &&
+          (!siteKey || process.env.NEXT_PUBLIC_DISABLE_TURNSTILE === "true")
+        ) {
           token = "dev-skip";
         } else {
           setSubmitError("请完成人机验证挑战");

@@ -5,14 +5,24 @@ import { HarnessProposalUpdateSchema } from "@hermesclaw/event-contracts"
 import { buildWorkspaceContext, requireHarnessAdmin, type WorkspaceContext } from "@/lib/workspace"
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { findProposalByIdOrAlias, decideProposal, serializeProposal } from "@/lib/server/harness-proposal-service"
+import { prisma } from "@/lib/prisma"
 
 export const GET = withRBAC<RouteContext<{ id: string }>>(async (_request: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string }>) => {
   try {
     const { id } = await routeCtx.params
     const proposal = await findProposalByIdOrAlias(id, ctx.workspaceId)
     if (!proposal) return errorResponse("提案不存在", 404)
-    return successResponse({ proposal: serializeProposal(proposal) })
-  } catch (error) { logger.error('GET /api/harness/proposals/[id]: 失败'); return errorResponse("服务器内部错误") }
+    const canary = await prisma.harnessCanary.findUnique({
+      where: { proposalId: proposal.id },
+      select: { canaryId: true },
+    })
+    return successResponse({
+      proposal: {
+        ...serializeProposal(proposal),
+        canaryId: canary?.canaryId ?? null,
+      },
+    })
+  } catch (error) { logger.error('GET /api/harness/proposals/[id]: 失败', { error: error instanceof Error ? error.message : String(error) }); return errorResponse("服务器内部错误") }
 }, 'VIEWER')
 
 export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (request: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string }>) => {
@@ -32,7 +42,7 @@ export const PATCH = withRBAC<RouteContext<{ id: string }>>(async (request: Requ
     if (!result.ok) return result.response
     return successResponse({ proposal: serializeProposal(result.proposal) })
   } catch (error) { 
-    logger.error('PATCH /api/harness/proposals/[id]: 失败', error); 
+    logger.error('PATCH /api/harness/proposals/[id]: 失败', { error: error instanceof Error ? error.message : String(error) }); 
     return errorResponse("服务器内部错误") 
   }
 }, 'ADMIN')

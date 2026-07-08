@@ -2,7 +2,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   Ship,
   Sparkles,
-  LayoutDashboard,
   FolderKanban,
   Brain,
   FileText,
@@ -24,6 +23,7 @@ import {
   Gift,
   Bot,
   Boxes,
+  MessagesSquare,
   // 智能体子导航图标
   Columns2,
   Cpu,
@@ -57,6 +57,7 @@ export const mainNav: NavItem[] = [
   /* ——— 第一板块：系统 ——— */
   { href: "/workspace/chat", label: "新对话", icon: Sparkles, description: "快速发起需求、对话与任务的超级入口" },
   { href: "/workspace/agents", label: "智能体", icon: Bot, description: "自演化数字员工与智能体库" },
+  { href: "/workspace/sessions", label: "会话", icon: MessagesSquare, description: "多 Agent 编排会话与执行上下文" },
   { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
   /* ——— 第二板块：行业 ——— */
   { href: "/foreign-trade", label: "工作台", icon: Ship, description: "行业工作台、专属工作流与动态大盘" },
@@ -76,6 +77,7 @@ export const navSections: NavSection[] = [
     items: [
       mainNav.find((n) => n.href === "/workspace/chat")!,
       mainNav.find((n) => n.href === "/workspace/agents")!,
+      mainNav.find((n) => n.href === "/workspace/sessions")!,
       mainNav.find((n) => n.href === "/projects")!,
       mainNav.find((n) => n.href === "/approvals")!,
     ],

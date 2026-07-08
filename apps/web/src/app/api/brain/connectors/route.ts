@@ -12,6 +12,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 import { getEnrichedConnectors } from "@/lib/server/connectors";
+import { getConnectorEvidenceBatch } from "@/lib/server/evidence-helpers";
 
 // 辅助函数，用于分组
 function groupBy<T>(array: T[], keyFn: (item: T) => string): Record<string, T[]> {
@@ -44,13 +45,23 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     // 使用富化后的连接器列表（含真实健康数据）
     const enriched = await getEnrichedConnectors(workspaceId);
 
+    const evidenceBatch = await getConnectorEvidenceBatch(
+      workspaceId,
+      enriched.map((c) => c.id),
+    );
+
     // 兼容旧数据：packId 为空时标记为系统级而非特定行业
-    const formatted = enriched.map((c) => ({
-      ...c,
-      packId: c.packId || "system",
-      permissions: Array.isArray(c.permissions) ? c.permissions : parseJsonField<string[]>(c.permissions, []),
-      usedByAgents: Array.isArray(c.usedByAgents) ? c.usedByAgents : parseJsonField<string[]>(c.usedByAgents, []),
-    }));
+    const formatted = enriched.map((c) => {
+      const ev = evidenceBatch[c.id];
+      return {
+        ...c,
+        packId: c.packId || "system",
+        permissions: Array.isArray(c.permissions) ? c.permissions : parseJsonField<string[]>(c.permissions, []),
+        usedByAgents: Array.isArray(c.usedByAgents) ? c.usedByAgents : parseJsonField<string[]>(c.usedByAgents, []),
+        auditTraceId: ev?.auditTraceId ?? null,
+        policySnapshotVersion: ev?.policySnapshotVersion ?? null,
+      };
+    });
 
     const hasSearchConnector = formatted.some(c => c.name.includes("Web 浏览器") || c.name.includes("搜索"));
     if (!hasSearchConnector) {
