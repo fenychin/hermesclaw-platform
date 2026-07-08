@@ -36,6 +36,10 @@ vi.mock("@/lib/prisma", () => {
     connector: {
       findMany: vi.fn(),
     },
+    // P1-10 修复后 harness-snapshot.ts 反查 ApprovalCheckpoint 获取 workflowRunId
+    approvalCheckpoint: {
+      findFirst: vi.fn(),
+    },
     harnessSnapshot: {
       updateMany: (...args: unknown[]) => mockUpdateMany(...args),
       create: (...args: unknown[]) => mockCreate(...args),

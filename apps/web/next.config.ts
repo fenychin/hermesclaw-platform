@@ -7,8 +7,8 @@ const withBundleAnalyzer = bundleAnalyzer({
 });
 
 const nextConfig: NextConfig = {
-  // PERF(v3.42.05): 跳过构建时类型检查——预存 Ts 错误不影响运行时
-  typescript: { ignoreBuildErrors: true },
+  // P1-15 修复：移除 ignoreBuildErrors，恢复构建时类型检查
+  typescript: { ignoreBuildErrors: false },
   // ★ Next.js 15.3+ 默认启用 Instrumentation Hook，无需 experimental.instrumentationHook
 
   // ★ 按 CLAUDE.md §11.3(L1) — 对 barrel-export 库做模块级 tree-shaking

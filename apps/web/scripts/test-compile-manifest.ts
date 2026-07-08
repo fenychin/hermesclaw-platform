@@ -2,12 +2,13 @@ import dotenv from 'dotenv'
 import path from 'path'
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
 
-import { compilePackManifest } from '../src/app/api/industry-packs/route'
+// P1-7 修复：从 SDK 包导入，不再从路由文件导入
+import { compilePackManifest } from '@hermesclaw/industry-pack-sdk'
 
 async function main() {
   try {
     console.log('开始编译 foreign-trade manifest...')
-    const manifest = compilePackManifest('foreign-trade')
+    const manifest = compilePackManifest('foreign-trade') as any
     console.log('编译成功！')
     console.log('Pack ID:', manifest.packId)
     console.log('Pack Name:', manifest.packName)

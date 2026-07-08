@@ -26,6 +26,7 @@ export interface AgentWizardCreateResult {
   agentId: string
   harnessId: string
   taskId: string
+  workflowRunId: string
   automationLevel: AutomationLevel
   riskLevel: RiskLevel
   harnessStatus: "draft"
@@ -62,6 +63,8 @@ export async function createAgentFromWizard(
   const actor = await actorFromSession()
   const agentId = crypto.randomUUID()
   const taskId = crypto.randomUUID()
+  // P1-1 修复（AGENTS.md §3.1/§3.2/§3.4）：生成真实 workflowRunId，替代占位符 wizard-${taskId}-pending
+  const runId = `run-${crypto.randomUUID()}`
 
   const activePolicyVersion = await getWorkspaceActivePolicySnapshotVersion(workspaceId)
   if (!activePolicyVersion) {
@@ -99,7 +102,7 @@ export async function createAgentFromWizard(
           industryId,
           agentId,
           taskId,
-          workflowRunId: `wizard-${taskId}-pending`,
+          workflowRunId: runId,
         })
     )
   } catch (err) {
@@ -128,7 +131,7 @@ export async function createAgentFromWizard(
 
   const taskEnvelope: TaskEnvelope = {
     taskId,
-    workflowRunId: `wizard-${taskId}-pending`,
+    workflowRunId: runId,
     workspaceId,
     industryId,
     agentId,
@@ -227,6 +230,72 @@ export async function createAgentFromWizard(
     },
   })
 
+  // P1-1 修复（AGENTS.md §3.1/§3.2/§3.4）：创建真实的 WorkflowRun/ExecutionEvent/ActionReceipt
+  // 消除「假闭环」——TaskEnvelope 引用的 workflowRunId 必须有物理 WorkflowRun 记录
+  const wfTemplate = harnessBundle.workflowTemplates[0]
+  const workflowId = wfTemplate.templateId
+  await prisma.workflow.create({
+    data: {
+      id: workflowId,
+      workspaceId,
+      name: wfTemplate.name,
+      description: wfTemplate.description,
+      status: "active",
+      nodes: JSON.stringify(wfTemplate.nodes),
+      edges: JSON.stringify(wfTemplate.edges),
+      industryId,
+      templateId: workflowId,
+    },
+  })
+
+  await prisma.workflowRun.create({
+    data: {
+      runId,
+      workspaceId,
+      workflowId,
+      status: "pending",
+      mode: "sequential",
+      triggeredBy: actor,
+      triggerType: "manual",
+      inputContext: { goal, skills: selectedSkillIds, humanGates, taskId },
+      envelopeSnapshot: JSON.parse(JSON.stringify(taskEnvelope)),
+      agentId,
+    },
+  })
+
+  await prisma.executionEvent.create({
+    data: {
+      eventId: `evt-wizard-${taskId}-${Date.now()}`,
+      taskId,
+      workflowRunId: runId,
+      runtimeId: "hermes-kernel",
+      eventType: "run.started",
+      status: "started",
+      timestamp: new Date(),
+      payload: { actionType: parsedEnvelope.actionType, agentId, source: "wizard-create" },
+      version: "1.0.0",
+      workspaceId,
+    },
+  })
+
+  await prisma.actionReceipt.create({
+    data: {
+      receiptId: `rcpt-wizard-${taskId}-${Date.now()}`,
+      taskId,
+      workflowRunId: runId,
+      connectorId: "hermes.kernel",
+      idempotencyKey: taskEnvelope.idempotencyKey,
+      outcome: "success",
+      executedAt: new Date(),
+      response: { agentId, status: "draft", message: "智能体创建完成，待激活" },
+      retryable: false,
+      compensationStrategy: "delete_agent_on_rollback",
+      version: "1.0.0",
+      workspaceId,
+      traceId: trace.traceId,
+    },
+  })
+
   const snapshot = await captureSnapshot({
     workspaceId,
     agentId,
@@ -300,6 +369,7 @@ export async function createAgentFromWizard(
     agentId,
     harnessId: snapshot.snapshotId,
     taskId,
+    workflowRunId: runId,
     automationLevel: taskEnvelope.automationLevel,
     riskLevel: taskEnvelope.riskLevel,
     harnessStatus: "draft",

@@ -119,66 +119,17 @@ export const defaultDeps: RuntimeEngineDeps = {
   callAgent: async (agentId, input, opts) => {
     const { executeAgentAction } = await import('@/lib/server/agent-execute-service')
     const action = (input.instruction as string) || (input.action as string) || ''
-    // 自愈：agentId 缺失时，尝试按 workspaceId + industryId 自动匹配第一个可用 agent
-    let resolvedAgentId = agentId
-    if (!resolvedAgentId) {
-      try {
-        const firstAgent = await prisma.agent.findFirst({
-          where: {
-            workspaceId: opts?.workspaceId || 'default',
-            status: 'active',
-          },
-          orderBy: { createdAt: 'desc' },
-          select: { id: true },
-        })
-        if (firstAgent) {
-          resolvedAgentId = firstAgent.id
-        }
-      } catch { /* agent 查找失败不阻断 */ }
+    // P1-8 修复：移除自愈逻辑（AGENTS.md §2.1/§4.2），agentId 缺失直接抛错，禁止绕过治理闭环
+    if (!agentId) {
+      throw new Error('agentId 缺失，无法执行 agent 调用。请在「行业包管理」页面重新安装行业包。')
     }
-    if (!resolvedAgentId) {
-      throw new Error('未找到可用的智能体（agentId 缺失且无法自动匹配）。请在「行业包管理」页面重新安装行业包。')
-    }
-    // 自愈：验证 agent 是否真实存在，不存在时尝试从行业包实时加载
-    let agentExists = await prisma.agent.findUnique({ where: { id: resolvedAgentId } })
+    // P1-8 修复：移除 agent 不存在时的自愈加载（AGENTS.md §2.1/§4.2），直接验证存在性
+    const agentExists = await prisma.agent.findUnique({ where: { id: agentId } })
     if (!agentExists) {
-      try {
-        const { loadIndustryAgents } = await import('@hermesclaw/industry-pack-sdk')
-        const resolvedIndustryId = (input.industryId as string) || 'foreign-trade'
-        const packAgents = loadIndustryAgents(resolvedIndustryId)
-        const matched = packAgents.find(
-          (a) => a.id === resolvedAgentId || resolvedAgentId.includes(a.id) || a.id.includes(resolvedAgentId)
-        )
-        if (matched) {
-          const wsId = opts?.workspaceId || 'default'
-          agentExists = await prisma.agent.upsert({
-            where: { id: resolvedAgentId },
-            update: { name: matched.name, status: 'active' },
-            create: {
-              id: resolvedAgentId,
-              workspaceId: wsId,
-              name: matched.name,
-              role: matched.role || resolvedAgentId,
-              description: matched.description || '',
-              status: 'active',
-              source: 'pack',
-              category: JSON.stringify([]),
-              bindSkills: JSON.stringify([]),
-              bindConnectors: JSON.stringify([]),
-              memoryPermission: 'read-write',
-              harnessVersion: '1.0.0',
-              automationLevel: 'L2',
-              canDo: JSON.stringify([]),
-              cannotDo: JSON.stringify([]),
-              statsJson: JSON.stringify({}),
-              industryId: resolvedIndustryId,
-            },
-          })
-        }
-      } catch { /* 自愈失败不阻断 */ }
+      throw new Error(`智能体 ${agentId} 不存在。请在「行业包管理」页面重新安装行业包。`)
     }
     const result = await executeAgentAction({
-      agentId: resolvedAgentId,
+      agentId,
       workspaceId: opts?.workspaceId || '',
       action,
     })
@@ -200,10 +151,13 @@ export const defaultDeps: RuntimeEngineDeps = {
     if (isSkill) {
       const { executeSkillNode } = await import('./skill-executor')
       const node = { id: 'temp-node', config: { skillId: capabilityId } }
-      // 优先从 opts.industryId 取，其次从 input 中取，最后从 skill 所属 workspace/workflow 推导
+      // 优先从 opts.industryId 取，其次从 input 中取
       const resolvedIndustryId = opts?.industryId as string
         || (input.industryId as string)
-        || 'foreign-trade' // 自愈兜底：当前项目唯一行业包
+      // P1-8 修复：移除硬编码 'foreign-trade'（AGENTS.md §2.3），industryId 缺失时抛错
+      if (!resolvedIndustryId) {
+        throw new Error(`industryId 缺失，无法执行技能 ${capabilityId}。请确保工作流配置了正确的行业包。`)
+      }
       // 构建完整的 WorkflowRunContext，确保 executeSkillNode 需要的所有字段都有值
       // 修复 "Cannot read properties of undefined (reading 'agentId')" 错误
       const ctx = {
@@ -224,63 +178,10 @@ export const defaultDeps: RuntimeEngineDeps = {
       return result.output || {}
     }
 
-    // 自愈：DB 中无此技能记录，尝试从行业包文件系统中实时加载并同步入库
-    try {
-      const { loadIndustrySkills } = await import('@hermesclaw/industry-pack-sdk')
-      const resolvedIndustryId = opts?.industryId as string || 'foreign-trade'
-      const packSkills = loadIndustrySkills(resolvedIndustryId)
-      const matched = packSkills.find(
-        (s) => s.id === capabilityId || s.id.includes(capabilityId) || capabilityId.includes(s.id)
-      )
-      if (matched) {
-        // 实时写入 DB（幂等 upsert）
-        const wsId = opts?.workspaceId || 'default'
-        const upsertedSkill = await prisma.skill.upsert({
-          where: { id: capabilityId },
-          update: { name: matched.name, description: matched.description, status: 'active' },
-          create: {
-            id: capabilityId,
-            workspaceId: wsId,
-            name: matched.name,
-            description: matched.description || '',
-            category: matched.category || 'general',
-            status: 'active',
-            automationLevel: 'L2',
-            inputSchema: JSON.stringify({ type: 'object', properties: {} }),
-            outputSchema: JSON.stringify({ type: 'object', properties: {} }),
-            usedByAgents: JSON.stringify([]),
-            scenarios: JSON.stringify(['foreign-trade']),
-            skillMdContent: null,
-          },
-        })
-        // 重试执行
-        const { executeSkillNode } = await import('./skill-executor')
-        const node = { id: 'temp-node', config: { skillId: capabilityId } }
-        const ctx = {
-          workspaceId: wsId,
-          industryId: resolvedIndustryId,
-          runId: (input.workflowRunId as string) || `run-temp-${capabilityId}`,
-          workflowId: (input.workflowId as string) || capabilityId,
-          variables: (input.variables as Record<string, unknown>) || {},
-          nodeOutputs: (input.nodeOutputs as Record<string, unknown>) || {},
-          trigger: 'manual' as const,
-          actor: 'system',
-          depth: 0,
-        }
-        const result = await executeSkillNode(node as any, ctx as any)
-        if (result.status === 'failed') {
-          throw new Error(result.error || 'Skill execution failed (auto-created)')
-        }
-        return result.output || {}
-      }
-    } catch (healErr) {
-      // 自愈失败不阻断，继续走原有错误路径
-      console.warn('[runtime-engine] 技能自愈创建失败:', healErr instanceof Error ? healErr.message : String(healErr))
-    }
-
+    // P1-8 修复：移除技能不存在时的自愈加载（AGENTS.md §2.1/§4.2），直接抛错，禁止绕过治理闭环
     if (capabilityId !== 'built-in.email') {
       throw new Error(
-        `技能「${capabilityId}」在数据库中不存在且无法从行业包自动创建。` +
+        `技能「${capabilityId}」在数据库中不存在。` +
         `请在「行业包管理」页面重新安装行业包，或运行 pnpm tsx prisma/seed-ft-skills.ts 初始化技能数据。`
       )
     }
@@ -412,7 +313,8 @@ export async function startWorkflowRun(
 
   let nodes = JSON.parse(workflow.nodes) as any[]
   const edges = JSON.parse(workflow.edges) as any[]
-  const workflowIndustryId = workflow.industryId || 'foreign-trade'
+  // P1-8 修复：移除硬编码 'foreign-trade'（AGENTS.md §2.3），使用 'default' 兜底
+  const workflowIndustryId = workflow.industryId || 'default'
 
   // 自愈补丁：若检测到外贸的条件分支节点（check-risk）缺少变量与匹配项配置，在内存中动态帮其对齐，防止报错
   nodes = nodes.map(node => {

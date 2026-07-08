@@ -1,22 +1,34 @@
-import { withRBAC } from "@/lib/server/api-handler"; import { checkConfirmValue } from "@/lib/server/guardrail"
-import { executeRollback, listRollbacks, formatRollbackError, RollbackStatus } from "@/lib/server/rollback"
+import { withRBAC } from "@/lib/server/api-handler";
+import { checkConfirmValue } from "@/lib/server/guardrail";
+import { formatRollbackError, listRollbacks, RollbackStatus } from "@/lib/server/manual-rollback-service";
+import { RollbackValidationError, triggerManualRollback } from "@/lib/server/manual-rollback-service";
 
-export const GET = withRBAC(async (request: any, ctx: any) => {
+export const GET = withRBAC(async (request, ctx) => {
   try {
-    const { searchParams } = new URL(request.url)
-    const result = await listRollbacks(ctx.workspaceId, { agentId: searchParams.get("agentId") || undefined, status: (searchParams.get("status") as RollbackStatus) || undefined })
-    return Response.json({ success: true, data: result })
-  } catch (error) { return Response.json({ success: false, error: error instanceof Error ? error.message : "获取回滚列表失败" }, { status: 500 }) }
-}, "VIEWER")
+    const { searchParams } = new URL(request.url);
+    const result = await listRollbacks(ctx.workspaceId, {
+      agentId: searchParams.get("agentId") || undefined,
+      status: (searchParams.get("status") as RollbackStatus) || undefined,
+    });
+    return Response.json({ success: true, data: result });
+  } catch (error) { return formatRollbackError(error); }
+}, "VIEWER");
 
-export const POST = withRBAC(async (request: any, ctx: any) => {
+export const POST = withRBAC(async (request, ctx) => {
   try {
-    let body: any = {}; try { body = await request.json() } catch { return Response.json({ success: false, error: "请求体必须为 JSON" }, { status: 400 }) }
-    const { canaryId, reason, triggeredBy, confirm } = body
-    if (!canaryId || !reason) return Response.json({ success: false, error: "缺少必要字段" }, { status: 400 })
-    const confirmResult = await checkConfirmValue(confirm, "手动触发回滚属于高危变更，需要二次确认")
-    if (!confirmResult.ok) return confirmResult.response
-    const rollback = await executeRollback({ canaryId, workspaceId: ctx.workspaceId, reason, triggerType: "manual", triggeredBy: confirmResult.actor || triggeredBy || "system" })
-    return Response.json({ success: true, data: rollback })
-  } catch (error) { return formatRollbackError(error) }
-}, "ADMIN")
+    let body: Record<string, unknown> = {};
+    try { body = await request.json(); } catch { return Response.json({ success: false, error: "请求体必须为 JSON" }, { status: 400 }); }
+    const confirmResult = await checkConfirmValue(body.confirm, "手动触发回滚属于高危变更，需要二次确认");
+    if (!confirmResult.ok) return confirmResult.response;
+    const result = await triggerManualRollback({
+      canaryId: body.canaryId as string,
+      workspaceId: ctx.workspaceId,
+      reason: body.reason as string,
+      triggeredBy: (confirmResult.actor || body.triggeredBy || "system") as string,
+    });
+    return Response.json(result);
+  } catch (error) {
+    if (error instanceof RollbackValidationError) return Response.json({ success: false, error: error.message }, { status: 400 });
+    return formatRollbackError(error);
+  }
+}, "ADMIN");

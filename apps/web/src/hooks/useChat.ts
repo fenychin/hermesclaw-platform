@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
@@ -13,14 +12,42 @@ import {
   getFlushFailures,
 } from "@/lib/server/pending-conversations";
 
+// ==============================
+// P1-16 修复：SSE 重连 + 轮询降级
+// 违反契约: AGENTS.md §3.2 Execution Truth Source、§3.5 v3.11 Fast-fail 契约
+// 参考模式: useExecutionEvents.ts (指数退避 + 轮询降级)
+// ==============================
+/** SSE 流断开后的最大重连次数（指数退避：1s, 2s, 4s, 8s, 16s, 30s） */
+const SSE_MAX_RECONNECT_ATTEMPTS = 6;
+/** 重连退避基准延迟（毫秒） */
+const SSE_RECONNECT_BASE_MS = 1_000;
+/** 重连退避最大延迟（毫秒） */
+const SSE_RECONNECT_MAX_MS = 30_000;
+/** 轮询降级模式下的轮询间隔（毫秒） */
+const SSE_POLLING_INTERVAL_MS = 5_000;
+/** 轮询降级模式下的最大轮询次数（3 分钟超时） */
+const SSE_POLLING_MAX_ATTEMPTS = 36;
+/** 工作流运行终态（用于轮询降级时判断是否停止） */
+const SSE_TERMINAL_STATUSES = ["completed", "failed", "cancelled"];
+
 export type MessageContentType = "default" | "delivery-report";
+
+export interface TraceStep {
+  id?: string;
+  type?: string;
+  reasoning?: string;
+}
+
+export interface Trace {
+  steps?: TraceStep[];
+}
 
 export interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
-  trace?: any; // To store the reasoning trace object directly for display
+  trace?: unknown; // To store the reasoning trace object directly for display
   /** 内容类型标记：由后端 SSE { type: "contentType" } 事件显式打标，前端只读取不做猜测 */
   contentType?: MessageContentType;
 }
@@ -30,23 +57,29 @@ export interface Message {
  * —— 封装 POST /api/chat 的 SSE 流读取（复用共享 parseSSEStream）、状态管理和中断控制。
  *    对话完成后自动持久化到数据库。
  *
+ * P1-16 修复：SSE 断流后指数退避重连（最大 6 次），重连期间保持 isStreaming=true
+ *            并通过 reconnectStatus 暴露"正在重连..."状态；重连耗尽后降级到
+ *            HTTP 轮询工作流状态端点（参考 useExecutionEvents.ts）。
+ *            违反契约: AGENTS.md §3.2 Execution Truth Source、§3.5 v3.11 Fast-fail 契约
+ *
  * @returns
  *  - messages         完整的对话消息列表
- *  - isStreaming      是否正在流式接收中
- *  - streamingContent 当前正在流式输出的文本（用于实时渲染）
+ *  - isStreaming      是否正在流式接收中（含重连与轮询降级期间，断流时不误置 false）
+ *  - streamingContent 当前正在流式输出的文本（用于实时渲染，重连期间显示"正在重连..."）
  *  - error            最近的错误信息
  *  - sendMessage      发送一条用户消息并开始流式对话
- *  - stopStreaming    中断当前流式响应
+ *  - stopStreaming    中断当前流式响应（同时清理重连/轮询定时器）
  *  - clearMessages    清空对话历史
  *  - loadConversation 从数据库加载历史对话
  *  - pendingCount     本地待回放队列积压数（>0 表示有未同步的历史记录）
  *  - flushPending     手动触发回放（挂载/网络恢复/保存成功后自动，通常无需手动）
+ *  - reconnectStatus  P1-16 SSE 重连状态："idle" | "reconnecting" | "fallback-polling"
  */
 export function useChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
-  const [currentTrace, setCurrentTrace] = useState<any>(null);
+  const [currentTrace, setCurrentTrace] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   /** 当前持久化对话 ID（ref 供回调闭包，state 供组件消费） */
@@ -54,6 +87,22 @@ export function useChat() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   /** 当前项目 ID（ref 供回调闭包，防持久化新建会话时上下文丢失） */
   const projectIdRef = useRef<string | null>(null);
+
+  // P1-16: SSE 重连状态（断流期间 UI 据此显示"正在重连..."而非"已完成"）
+  // reconnectStatus: "idle" 正常无重连 | "reconnecting" 指数退避重连中 | "fallback-polling" 轮询降级中
+  const [reconnectStatus, setReconnectStatus] = useState<"idle" | "reconnecting" | "fallback-polling">("idle");
+  /** 当前重连尝试次数（指数退避计算用） */
+  const reconnectCountRef = useRef(0);
+  /** 重连退避定时器（可被 stopStreaming / unmount 清理） */
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 重连退避 Promise 的 resolve 函数（stopStreaming 时主动放行，避免 await 永久挂起） */
+  const reconnectResolveRef = useRef<(() => void) | null>(null);
+  /** 轮询降级定时器 */
+  const pollingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** 组件是否仍挂载（卸载后停止重连/轮询） */
+  const isMountedRef = useRef(true);
+  /** 服务端通过 SSE error 事件主动下发的错误（区别于用户主动 abort，不应触发重连） */
+  const serverErrorRef = useRef<string | null>(null);
 
   // PERF: 用 ref 持有 messages 最新值，避免 sendMessage 因 messages 变化而重建，
   // 防止每条消息发送/接收后触发 CommandBox / QuickCards 全量重渲染
@@ -65,7 +114,7 @@ export function useChat() {
   // PERF: 节流 currentTrace 更新，避免 reasoning 事件密集触发 setState 导致
   // "Maximum update depth exceeded" 错误。
   // 策略：trace 对象用 ref 持有最新值（同步可见），setState 用 RAF 节流到每帧最多一次。
-  const traceRef = useRef<any>(null);
+  const traceRef = useRef<unknown>(null);
   const rafScheduledRef = useRef(false);
   const flushTraceState = useCallback(() => {
     rafScheduledRef.current = false;
@@ -104,7 +153,6 @@ export function useChat() {
   // 挂载时：尝试回放积压对话（计数已在 lazy init 就绪，此处只 flush）
   // flush 内部 setState 仅在异步成功后触发，非同步级联渲染
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     flush().catch(() => {});
   }, [flush]);
 
@@ -118,12 +166,32 @@ export function useChat() {
     return () => window.removeEventListener("online", onOnline);
   }, [flush]);
 
+  // P1-16: 组件卸载时清理重连退避定时器与轮询定时器，防止内存泄漏与僵尸回调
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      if (reconnectResolveRef.current) {
+        reconnectResolveRef.current();
+        reconnectResolveRef.current = null;
+      }
+      if (pollingTimerRef.current) {
+        clearInterval(pollingTimerRef.current);
+        pollingTimerRef.current = null;
+      }
+    };
+  }, []);
+
   /**
    * 将当前对话持久化到数据库
    * —— 首次调用时创建 conversation，后续调用追加消息
    */
   const persistConversation = useCallback(
-    async (userContent: string, assistantContent: string, traceObj?: any, taskId?: string) => {
+    async (userContent: string, assistantContent: string, traceObj?: unknown, taskId?: string) => {
       try {
         if (!conversationIdRef.current) {
           const title = truncateTitle(userContent);
@@ -200,25 +268,32 @@ export function useChat() {
       setStreamingContent("");
       setError(null);
 
+      // P1-16: 重置重连状态（每次新对话开始时清零）
+      reconnectCountRef.current = 0;
+      serverErrorRef.current = null;
+      setReconnectStatus("idle");
+
       abortControllerRef.current = new AbortController();
 
       let fullContent = "";
-      let traceObj: any = undefined;
+      let traceObj: unknown = undefined;
       let contentType: MessageContentType | undefined = undefined;
       const finalContent = content.trim();
 
-      try {
+      // P1-16: 在 setMessages 触发 ref 同步前，先快照请求体 messages，保证重连重发时上下文一致
+      // （messagesRef.current 在 setMessages 后会经 useEffect 更新，包含本次 user 消息，会导致重连重发时重复）
+      const requestMessages = [
+        ...messagesRef.current,
+        { role: "user", content: finalContent },
+      ].map((m) => ({ role: m.role, content: m.content }));
+
+      /** P1-16: SSE 单次流尝试（fetch + parseSSEStream），成功时返回 true */
+      const attemptStream = async (): Promise<boolean> => {
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: [
-              ...messagesRef.current,
-              { role: "user", content: finalContent }
-            ].map((m) => ({
-              role: m.role,
-              content: m.content,
-            })),
+            messages: requestMessages,
             systemPrompt,
             modelId,
             taskId,
@@ -227,7 +302,7 @@ export function useChat() {
             // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat
             frontendPrimary,
           }),
-          signal: abortControllerRef.current.signal,
+          signal: abortControllerRef.current!.signal,
         });
 
         if (!response.ok) {
@@ -254,25 +329,34 @@ export function useChat() {
           } catch {
             // 响应非 JSON
           }
-          throw new Error(serverMsg + nextStepHint);
+          // 4xx 客户端错误：不可通过重连恢复，标记为不可重试
+          // 5xx 服务端错误：可能瞬时故障，允许重连
+          const err = new Error(serverMsg + nextStepHint);
+          (err as { httpStatus?: number }).httpStatus = response.status;
+          throw err;
         }
         if (!response.body) throw new Error("响应流为空");
 
         const reader = response.body.getReader();
 
+        // 流已成功连接：重置重连计数与状态
+        setReconnectStatus("idle");
+        reconnectCountRef.current = 0;
+
         // 复用共享 SSE 解析器（替换手写 ReadableStream 读取）
         await parseSSEStream(reader, {
           onData: (json) => {
-            const parsed = json as { text?: string; type?: string; trace?: any; reasoning?: string; error?: unknown; contentType?: string };
+            const parsed = json as { text?: string; type?: string; trace?: unknown; reasoning?: string; error?: unknown; contentType?: string };
             if (parsed.text) {
               fullContent += parsed.text;
               setStreamingContent(fullContent);
             } else if (parsed.reasoning) {
-              if (traceObj && traceObj.steps && traceObj.steps.length > 0) {
+              const currentTraceObj = traceObj as Trace;
+              if (currentTraceObj?.steps && currentTraceObj.steps.length > 0) {
                 // 深拷贝确保触发 React 渲染
-                const newTrace = JSON.parse(JSON.stringify(traceObj));
+                const newTrace = JSON.parse(JSON.stringify(traceObj)) as Trace;
                 // 将推理过程追加到最后一个步骤（模型推理与生成步骤）
-                const lastStep = newTrace.steps[newTrace.steps.length - 1];
+                const lastStep = newTrace.steps![newTrace.steps!.length - 1];
                 lastStep.reasoning = (lastStep.reasoning || "") + parsed.reasoning;
                 traceObj = newTrace;
                 // 节流 setCurrentTrace：用 RAF 合并同一帧内的多次更新，避免密集 reasoning 事件
@@ -284,11 +368,12 @@ export function useChat() {
                 }
               }
             } else if (parsed.type === "trace" && parsed.trace) {
-              const newTrace = parsed.trace;
-              if (traceObj && traceObj.steps && newTrace.steps) {
-                newTrace.steps.forEach((newStep: any) => {
-                  const oldStep = traceObj.steps.find(
-                    (s: any) => s.id === newStep.id || s.type === newStep.type,
+              const newTrace = parsed.trace as Trace;
+              const currentTraceObj = traceObj as Trace | undefined;
+              if (currentTraceObj?.steps && newTrace.steps) {
+                newTrace.steps.forEach((newStep) => {
+                  const oldStep = currentTraceObj.steps!.find(
+                    (s) => s.id === newStep.id || s.type === newStep.type,
                   );
                   if (oldStep && oldStep.reasoning && !newStep.reasoning) {
                     newStep.reasoning = oldStep.reasoning;
@@ -309,13 +394,208 @@ export function useChat() {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
               contentType = parsed.contentType as MessageContentType;
             } else if (parsed.error) {
+              // 服务端通过 SSE error 事件主动下发错误：标记后 abort，区别于用户主动中断，不触发重连
               const errMsg = typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);
+              serverErrorRef.current = errMsg;
               setError(errMsg);
               abortControllerRef.current?.abort();
             }
           },
         });
+        return true; // 流正常结束
+      };
 
+      /** P1-16: 指数退避重连等待（可被 stopStreaming / unmount 提前放行） */
+      const waitForReconnect = (attempt: number): Promise<void> => {
+        const baseDelay = Math.min(
+          SSE_RECONNECT_BASE_MS * 2 ** (attempt - 1),
+          SSE_RECONNECT_MAX_MS,
+        );
+        // ±25% 抖动，避免雷群效应
+        const jitter = baseDelay * (0.75 + Math.random() * 0.5);
+        return new Promise<void>((resolve) => {
+          reconnectResolveRef.current = resolve;
+          reconnectTimerRef.current = setTimeout(() => {
+            reconnectTimerRef.current = null;
+            reconnectResolveRef.current = null;
+            resolve();
+          }, jitter);
+        });
+      };
+
+      /**
+       * P1-16: 轮询降级（参考 useExecutionEvents.ts 的 fallbackToPolling）
+       * —— SSE 重连耗尽后，若存在 workflowRunId 则轮询工作流状态端点，
+       *    保障 §3.2 Execution Truth Source 可见性；无 workflowRunId 则直接失败。
+       */
+      const startPollingFallback = (wfRunId: string, originalContent: string, task: string | undefined) => {
+        setReconnectStatus("fallback-polling");
+        setStreamingContent(
+          fullContent + "\n\n⚠️ 连接断开，已降级到轮询模式，正在获取任务状态...",
+        );
+
+        let pollCount = 0;
+
+        const poll = async () => {
+          if (!isMountedRef.current) return;
+
+          // 超过最大轮询次数：放弃
+          if (pollCount >= SSE_POLLING_MAX_ATTEMPTS) {
+            if (pollingTimerRef.current) {
+              clearInterval(pollingTimerRef.current);
+              pollingTimerRef.current = null;
+            }
+            setReconnectStatus("idle");
+            setError("网络连接中断，轮询超时，请重试");
+            setStreamingContent("");
+            setCurrentTrace(null);
+            setIsStreaming(false);
+            abortControllerRef.current = null;
+            return;
+          }
+          pollCount++;
+
+          try {
+            const res = await fetch(`/api/workflow-runs/${wfRunId}/status`);
+            if (!res.ok) return;
+            const json = await res.json();
+            const data = json?.data;
+            if (!data) return;
+
+            const status = String(data.status || "").toLowerCase();
+            const progress = data.progress ?? 0;
+
+            // 更新 streamingContent 展示轮询进度
+            let statusMsg = `⚠️ 连接已降级到轮询模式\n任务状态: ${status}\n进度: ${progress}%`;
+            if (data.currentNodeId) {
+              statusMsg += `\n当前节点: ${data.currentNodeId}`;
+            }
+            if (data.steps) {
+              const stepDetails = data.steps
+                .map((s: { nodeId?: string; nodeType?: string; status?: string }) => `- 节点 ${s.nodeId} (${s.nodeType}): ${s.status}`)
+                .join("\n");
+              statusMsg += `\n节点执行轨迹:\n${stepDetails}`;
+            }
+            setStreamingContent(statusMsg);
+
+            // 终态：停止轮询，展示最终结果
+            if (SSE_TERMINAL_STATUSES.includes(status)) {
+              if (pollingTimerRef.current) {
+                clearInterval(pollingTimerRef.current);
+                pollingTimerRef.current = null;
+              }
+              setReconnectStatus("idle");
+
+              let finalContent = "";
+              if (status === "completed") {
+                finalContent = "✅ 任务已完成（连接中断，详细结果请查看任务详情）";
+              } else if (status === "failed") {
+                finalContent = `❌ 任务失败: ${data.errorMessage || "未知错误"}`;
+              } else {
+                finalContent = "⚠️ 任务已取消";
+              }
+
+              const assistantMessage: Message = {
+                id: (Date.now() + 1).toString(),
+                role: "assistant",
+                content: finalContent,
+                timestamp: new Date(),
+              };
+              setMessages((prev) => [...prev, assistantMessage]);
+              void persistConversation(originalContent, finalContent, undefined, task);
+              setStreamingContent("");
+              setCurrentTrace(null);
+              setIsStreaming(false);
+              abortControllerRef.current = null;
+            }
+          } catch {
+            // 轮询失败静默，下一轮重试
+          }
+        };
+
+        // 立即执行一次，然后定时轮询
+        poll();
+        pollingTimerRef.current = setInterval(poll, SSE_POLLING_INTERVAL_MS);
+      };
+
+      // ── P1-16: 主流程 —— SSE 重连循环 ──────────────────────────────
+      // 违反契约修复：§3.2 Execution Truth Source（断流期间不应误显示"已完成"）
+      //               §3.5 v3.11 Fast-fail（用户主动中断 / 服务端 error 立即终止，不重连）
+      let streamCompleted = false;
+      let abortedByUser = false;
+      let lastError: unknown = null;
+
+      for (let attempt = 0; attempt <= SSE_MAX_RECONNECT_ATTEMPTS; attempt++) {
+        if (attempt > 0) {
+          // 重连前：展示"正在重连..."，保持 isStreaming=true（不误显示"已完成"）
+          reconnectCountRef.current = attempt;
+          setReconnectStatus("reconnecting");
+          setStreamingContent(
+            fullContent +
+              `\n\n⚠️ 连接断开，正在重连...（${attempt}/${SSE_MAX_RECONNECT_ATTEMPTS}）`,
+          );
+
+          // 指数退避等待
+          await waitForReconnect(attempt);
+
+          // 等待期间被用户中断或组件卸载
+          if (!isMountedRef.current || abortControllerRef.current?.signal.aborted) {
+            abortedByUser = true;
+            break;
+          }
+
+          // 重置累加器：重连后从新流重新接收（LLM 会重新生成完整回复）
+          fullContent = "";
+          traceObj = undefined;
+          contentType = undefined;
+          rafScheduledRef.current = false;
+          traceRef.current = null;
+          setCurrentTrace(null);
+        }
+
+        try {
+          await attemptStream();
+          streamCompleted = true;
+          break; // 流正常结束，退出重连循环
+        } catch (err: unknown) {
+          // 用户主动中断：不重连
+          if (err instanceof Error && err.name === "AbortError") {
+            // 服务端 SSE error 事件触发的 abort：不重连，直接退出展示错误
+            if (serverErrorRef.current) {
+              break;
+            }
+            abortedByUser = true;
+            break;
+          }
+
+          // 4xx 客户端错误：不可通过重连恢复，直接退出
+          const httpStatus = (err as { httpStatus?: number })?.httpStatus;
+          if (typeof httpStatus === "number" && httpStatus >= 400 && httpStatus < 500) {
+            lastError = err;
+            break;
+          }
+
+          // 网络错误 / 5xx / 流中断：记录错误，继续重连
+          lastError = err;
+          console.warn(
+            `[useChat] SSE 流断开（尝试 ${attempt + 1}/${SSE_MAX_RECONNECT_ATTEMPTS + 1}）:`,
+            err,
+          );
+          // 继续下一次循环（若未达上限）
+        }
+      }
+
+      // ── 结果处理 ──────────────────────────────────────────────────
+
+      // 清理可能残留的重连定时器
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      reconnectResolveRef.current = null;
+
+      if (streamCompleted) {
+        // 正常完成：设置 assistant 消息并持久化（与原逻辑一致）
         const assistantMessage: Message = {
           id: (Date.now() + 1).toString(),
           role: "assistant",
@@ -330,15 +610,16 @@ export function useChat() {
         setMessages((prev) => [...prev, assistantMessage]);
         setStreamingContent("");
         setCurrentTrace(null);
+        setReconnectStatus("idle");
 
         // 对话完成后持久化到数据库（后台异步，不阻塞 UI）
         void persistConversation(content.trim(), fullContent, traceObj, taskId);
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name !== "AbortError") {
-          setError(err.message || "对话失败，请重试");
-        }
+
+        setIsStreaming(false);
+        abortControllerRef.current = null;
+      } else if (abortedByUser) {
         // 用户主动停止（AbortError）：持久化已接收的部分 AI 回复，避免丢失
-        if (err instanceof Error && err.name === "AbortError" && fullContent) {
+        if (fullContent) {
           const partialMessage: Message = {
             id: (Date.now() + 1).toString(),
             role: "assistant",
@@ -351,19 +632,61 @@ export function useChat() {
           rafScheduledRef.current = false;
           traceRef.current = null;
           setMessages((prev) => [...prev, partialMessage]);
-          setStreamingContent("");
-          setCurrentTrace(null);
           void persistConversation(content.trim(), fullContent, traceObj, taskId);
         }
-      } finally {
+        setStreamingContent("");
+        setCurrentTrace(null);
+        setReconnectStatus("idle");
+
+        // 若用户中断但服务端已下发 error，错误已在 onData 中 setError，此处不覆盖
+        if (!serverErrorRef.current && lastError && lastError instanceof Error && lastError.name !== "AbortError") {
+          setError(lastError.message || "对话失败，请重试");
+        }
+
         setIsStreaming(false);
         abortControllerRef.current = null;
+        serverErrorRef.current = null;
+      } else {
+        // 重连耗尽：降级到 HTTP 轮询（参考 useExecutionEvents.ts 的 fallbackToPolling）
+        if (workflowRunId) {
+          // 有 workflowRunId：启动轮询降级，保持 isStreaming=true（轮询仍在进行）
+          startPollingFallback(workflowRunId, content.trim(), taskId);
+          // 注意：isStreaming 保持 true，由轮询内部在终态/超时时重置
+          return;
+        } else {
+          // 无 workflowRunId：无法轮询，直接失败
+          setReconnectStatus("idle");
+          setError(
+            lastError instanceof Error
+              ? lastError.message
+              : "对话失败，网络连接中断",
+          );
+          setStreamingContent("");
+          setCurrentTrace(null);
+          setIsStreaming(false);
+          abortControllerRef.current = null;
+        }
       }
     },
     [persistConversation, flushTraceState],
   );
 
   const stopStreaming = useCallback(() => {
+    // P1-16: 清理重连退避定时器，主动放行 waitForReconnect 的 await
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (reconnectResolveRef.current) {
+      reconnectResolveRef.current();
+      reconnectResolveRef.current = null;
+    }
+    // P1-16: 清理轮询降级定时器
+    if (pollingTimerRef.current) {
+      clearInterval(pollingTimerRef.current);
+      pollingTimerRef.current = null;
+    }
+    setReconnectStatus("idle");
     abortControllerRef.current?.abort();
   }, []);
 
@@ -378,6 +701,22 @@ export function useChat() {
     setCurrentTrace(null);
     setError(null);
     conversationIdRef.current = null;
+    // P1-16: 清理重连与轮询定时器，重置重连状态
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (reconnectResolveRef.current) {
+      reconnectResolveRef.current();
+      reconnectResolveRef.current = null;
+    }
+    if (pollingTimerRef.current) {
+      clearInterval(pollingTimerRef.current);
+      pollingTimerRef.current = null;
+    }
+    reconnectCountRef.current = 0;
+    serverErrorRef.current = null;
+    setReconnectStatus("idle");
   }, []);
 
   /**
@@ -392,7 +731,7 @@ export function useChat() {
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
         const data = await apiClient.getConversation(conversationId);
-        const conv = (data as { conversation: { id: string; projectId?: string | null; messages: Array<{ id: string; role: string; content: string; createdAt: string }> } }).conversation;
+        const conv = (data as { conversation: { id: string; projectId?: string | null; messages: Array<{ id: string; role: string; content: string; createdAt: string; trace?: unknown }> } }).conversation;
         if (!conv?.messages) return;
 
         const loaded: Message[] = conv.messages.map((m) => ({
@@ -400,7 +739,7 @@ export function useChat() {
           role: m.role as "user" | "assistant",
           content: m.content,
           timestamp: new Date(m.createdAt),
-          trace: (m as any).trace || undefined,
+          trace: m.trace || undefined,
         }));
         setMessages(loaded);
         setStreamingContent("");
@@ -515,7 +854,7 @@ export function useChat() {
           }
           if (statusResult.steps) {
             const stepDetails = statusResult.steps
-              .map((s: any) => `- 节点 ${s.nodeId} (${s.nodeType}): ${s.status}`)
+              .map((s: { nodeId?: string; nodeType?: string; status?: string }) => `- 节点 ${s.nodeId} (${s.nodeType}): ${s.status}`)
               .join("\n");
             displayMsg += `节点执行轨迹:\n${stepDetails}`;
           }
@@ -535,12 +874,12 @@ export function useChat() {
             }
 
             if (statusResult.steps) {
-              const completedSteps = statusResult.steps.filter((s: any) => s.status === "completed");
+              const completedSteps = statusResult.steps.filter((s: { status?: string }) => s.status === "completed");
               if (completedSteps.length > 0) {
                 finalContent += `\n输出结果摘要:\n`;
-                completedSteps.forEach((s: any) => {
+                completedSteps.forEach((s: { nodeId?: string; outputData?: unknown }) => {
                   if (s.outputData) {
-                    finalContent += `\n**节点 ${s.nodeId} 输出:**\n${typeof s.outputData === "object" ? JSON.stringify(s.outputData, null, 2) : s.outputData}\n`;
+                    finalContent += `\n**节点 ${s.nodeId} 输出:**\n${typeof s.outputData === "object" ? JSON.stringify(s.outputData, null, 2) : String(s.outputData)}\n`;
                   }
                 });
               }
@@ -556,8 +895,8 @@ export function useChat() {
             void persistConversation(input.trim(), finalContent);
           }
         }
-      } catch (err: any) {
-        setError(err.message || "工作流执行失败");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "工作流执行失败");
         setIsStreaming(false);
         setStreamingContent("");
       }
@@ -601,5 +940,12 @@ export function useChat() {
     /** 手动触发回放（通常无需调用——挂载/网络恢复/每次保存成功自动触发） */
     flushPending: flush,
     currentTrace,
+    /**
+     * P1-16: SSE 流重连状态
+     * - "idle": 正常（无流或流正常完成）
+     * - "reconnecting": SSE 断流后正在指数退避重连（UI 应显示"正在重连..."）
+     * - "fallback-polling": 重连耗尽，已降级到 HTTP 轮询工作流状态
+     */
+    reconnectStatus,
   };
 }

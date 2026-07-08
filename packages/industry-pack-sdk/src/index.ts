@@ -84,3 +84,6 @@ export { IndustryPackLoader } from './loader'
 
 export { validateSkillMd, parseFrontmatter } from "./skill-validator"
 export type { SkillMdValidationResult } from "./skill-validator"
+
+// P1-7 修复（AGENTS.md §2.3）：Manifest 编译器从 Hermes 域迁移至 SDK 层
+export { compilePackManifest } from "./manifest-compiler"
