@@ -27,6 +27,21 @@ export const AgentCreateSchema = z.object({
   lastActive: z.string().nullable().optional().default(null),
 });
 
+/**
+ * AgentCreationWizard 三步引导创建智能体请求体。
+ *
+ * 对应 AGENTS.md 第〇章～第三章：Hermes Control Kernel 负责意图解析、
+ * HarnessBundle 生成与治理留痕，不直接调用 OpenClaw 执行层。
+ */
+export const AgentWizardCreateSchema = z.object({
+  goal: z.string().min(1).max(2000),
+  selectedSkillIds: z.array(z.string().min(1)).default([]),
+  humanGates: z.array(z.string().min(1)).default([]),
+  workspaceId: z.string().min(1),
+  industryId: z.string().min(1),
+  requestedBy: z.string().min(1),
+});
+
 export const AgentUpdateSchema = z.object({
   name: z.string().min(1).max(50).optional(),
   role: z.string().min(1).max(100).optional(),

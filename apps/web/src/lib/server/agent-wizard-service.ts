@@ -1,0 +1,449 @@
+import crypto from "crypto"
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { stringifyJsonField } from "@/lib/api-utils"
+import { parseWizardIntent, type ParsedIntent } from "@/lib/server/intent-service"
+import { captureSnapshot } from "@/lib/server/harness-snapshot"
+import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
+import { startCanary } from "@/lib/server/canary"
+import { checkAutomationGate } from "@/lib/server/guardrail"
+import { createTrace, withTraceStep, finalizeTrace } from "@/lib/server/reasoning-trace"
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { AuditAction } from "@hermesclaw/event-contracts"
+import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
+import type { AuditRiskLevel } from "@/types/harness"
+
+export interface AgentWizardCreateInput {
+  goal: string
+  selectedSkillIds: string[]
+  humanGates: string[]
+  workspaceId: string
+  industryId: string
+  requestedBy: string
+}
+
+export interface AgentWizardCreateResult {
+  agentId: string
+  harnessId: string
+  taskId: string
+  automationLevel: AutomationLevel
+  riskLevel: RiskLevel
+  harnessStatus: "draft"
+  approvalRequired: boolean
+  approvalCheckpointId: string | null
+  canaryStatus: "started" | "pending_approval"
+  auditTraceId: string
+  executionSummary: null
+}
+
+export class AgentWizardServiceError extends Error {
+  constructor(
+    public readonly httpStatus: number,
+    message: string,
+    public readonly response?: Response
+  ) {
+    super(message)
+    this.name = "AgentWizardServiceError"
+  }
+}
+
+async function getWorkspaceActivePolicySnapshotVersion(workspaceId: string): Promise<string | null> {
+  const record = await prisma.harnessSnapshot.findFirst({
+    where: { workspaceId, status: "active" },
+    orderBy: { createdAt: "desc" },
+  })
+  return record?.policySnapshotVersion ?? null
+}
+
+export async function createAgentFromWizard(
+  input: AgentWizardCreateInput
+): Promise<AgentWizardCreateResult> {
+  const { goal, selectedSkillIds, humanGates, workspaceId, industryId } = input
+  const actor = await actorFromSession()
+  const agentId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+
+  const activePolicyVersion = await getWorkspaceActivePolicySnapshotVersion(workspaceId)
+  if (!activePolicyVersion) {
+    throw new AgentWizardServiceError(
+      400,
+      "no active policy snapshot, cannot create agent",
+      new Response(
+        JSON.stringify({ success: false, error: { message: "no active policy snapshot, cannot create agent", code: "NO_ACTIVE_POLICY_SNAPSHOT" } }),
+        { status: 400 }
+      )
+    )
+  }
+
+  const trace = createTrace({
+    conversationId: taskId,
+    workspaceId,
+    agentId,
+  })
+
+  let parsedEnvelope: ParsedIntent
+  try {
+    parsedEnvelope = await withTraceStep(
+      trace,
+      {
+        type: "intent.parse",
+        label: "wizard.intent.parse",
+        inputs: { goal, selectedSkillIds, humanGates, industryId },
+      },
+      async () =>
+        parseWizardIntent({
+          goal,
+          selectedSkillIds,
+          humanGates,
+          workspaceId,
+          industryId,
+          agentId,
+          taskId,
+          workflowRunId: `wizard-${taskId}-pending`,
+        })
+    )
+  } catch (err) {
+    logger.error("agent-wizard-service: 意图解析失败", {
+      workspaceId,
+      error: err instanceof Error ? err.message : "未知错误",
+    })
+    throw new AgentWizardServiceError(
+      500,
+      err instanceof Error ? err.message : "意图解析失败"
+    )
+  } finally {
+    finalizeTrace(trace)
+  }
+
+  await writeAuditLog({
+    actor,
+    action: AuditAction.AGENT_WIZARD_INTENT_PARSED,
+    targetType: "task",
+    targetId: taskId,
+    detail: `Wizard 意图解析完成: actionType=${parsedEnvelope.actionType}, riskLevel=${parsedEnvelope.riskLevel}`,
+    riskLevel: parsedEnvelope.riskLevel === "critical" ? "high" : (parsedEnvelope.riskLevel as AuditRiskLevel),
+    workspaceId,
+    traceId: trace.traceId,
+  })
+
+  const taskEnvelope: TaskEnvelope = {
+    taskId,
+    workflowRunId: `wizard-${taskId}-pending`,
+    workspaceId,
+    industryId,
+    agentId,
+    actionType: parsedEnvelope.actionType,
+    input: { goal, skills: selectedSkillIds, humanGates },
+    automationLevel: "L2",
+    riskLevel: parsedEnvelope.riskLevel,
+    idempotencyKey: `wizard-${workspaceId}-${Date.now()}`,
+    callbackTarget: "/api/agents/wizard-create/callback",
+    policySnapshotVersion: activePolicyVersion,
+    version: "1.0.0",
+  }
+
+  const gateResult = await checkAutomationGate(
+    {
+      automationLevel: null,
+      riskLevel: taskEnvelope.riskLevel,
+      confirmed: false,
+      actionName: "创建智能体",
+    },
+    trace
+  )
+
+  let checkpointId: string | undefined
+  if (!gateResult.ok) {
+    if (gateResult.level === "L4") {
+      throw new AgentWizardServiceError(
+        403,
+        "L4 自动化等级禁止创建",
+        gateResult.response
+      )
+    }
+
+    const checkpoint = await createApprovalCheckpoint({
+      workspaceId,
+      taskId,
+      creator: input.requestedBy,
+      triggerReason: "automation.level.l3_l4",
+      riskLevel: taskEnvelope.riskLevel,
+      automationLevel: (gateResult.level ?? "L3") as AutomationLevel,
+      actionSummary: `智能体 ${agentId} 创建申请 ${gateResult.level ?? "L3"} 自动化授权`,
+      inputSnapshot: taskEnvelope as Record<string, unknown>,
+      policySnapshotVersion: activePolicyVersion,
+      expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS),
+    })
+    checkpointId = checkpoint.checkpointId
+
+    await writeAuditLog({
+      actor,
+      action: AuditAction.APPROVAL_REQUESTED,
+      targetType: "approval",
+      targetId: checkpointId,
+      detail: `智能体创建需审批: ${gateResult.level ?? "L3"} 授权`,
+      riskLevel: taskEnvelope.riskLevel === "critical" ? "high" : (taskEnvelope.riskLevel as AuditRiskLevel),
+      workspaceId,
+      workflowRunId: taskEnvelope.workflowRunId,
+      traceId: trace.traceId,
+    })
+  }
+
+  const bundleBase = buildHarnessBundle({
+    agentId,
+    workspaceId,
+    industryId,
+    goal,
+    selectedSkillIds,
+    humanGates,
+    automationLevel: taskEnvelope.automationLevel,
+    riskLevel: taskEnvelope.riskLevel,
+    policySnapshotVersion: activePolicyVersion,
+  })
+  const harnessBundle = { ...bundleBase, status: "draft" as const }
+
+  await prisma.agent.create({
+    data: {
+      id: agentId,
+      workspaceId,
+      name: goal.slice(0, 50),
+      role: "AI 数字员工",
+      description: goal,
+      status: "draft",
+      source: "custom",
+      category: stringifyJsonField([industryId]),
+      bindSkills: stringifyJsonField(selectedSkillIds),
+      bindConnectors: stringifyJsonField([]),
+      memoryPermission: "read",
+      harnessVersion: "1.0.0",
+      automationLevel: taskEnvelope.automationLevel,
+      canDo: stringifyJsonField([goal, ...selectedSkillIds]),
+      cannotDo: stringifyJsonField(
+        humanGates.length > 0 ? humanGates.map((g) => `未经审批: ${g}`) : ["越权操作"]
+      ),
+      statsJson: stringifyJsonField({}),
+      lastActive: new Date().toISOString(),
+      industryId,
+    },
+  })
+
+  const snapshot = await captureSnapshot({
+    workspaceId,
+    agentId,
+    snapshotType: "manual",
+    createdBy: actor,
+    policySnapshotVersion: activePolicyVersion,
+  })
+
+  await writeAuditLog({
+    actor,
+    action: AuditAction.HARNESS_SNAPSHOT_CREATED,
+    targetType: "harness",
+    targetId: snapshot.snapshotId,
+    detail: `Wizard 创建智能体时生成 Harness 快照`,
+    riskLevel: taskEnvelope.riskLevel === "critical" ? "high" : (taskEnvelope.riskLevel as AuditRiskLevel),
+    workspaceId,
+    workflowRunId: taskEnvelope.workflowRunId,
+    traceId: trace.traceId,
+  })
+
+  await prisma.agent.update({
+    where: { id: agentId },
+    data: { harnessVersion: snapshot.snapshotId },
+  })
+
+  let canaryStatus: "started" | "pending_approval" = gateResult.ok ? "started" : "pending_approval"
+
+  if (gateResult.ok) {
+    try {
+      await startCanary({
+        proposalId: `wizard-${agentId}`,
+        workspaceId,
+        agentId,
+        snapshotId: snapshot.snapshotId,
+        startedBy: actor,
+      })
+      await writeAuditLog({
+        actor,
+        action: AuditAction.CANARY_STARTED,
+        targetType: "canary",
+        targetId: snapshot.snapshotId,
+        detail: `智能体 ${agentId} 创建后自动进入 Canary 观察期`,
+        riskLevel: "medium",
+        workspaceId,
+        workflowRunId: taskEnvelope.workflowRunId,
+        traceId: trace.traceId,
+      })
+    } catch (canaryErr) {
+      logger.error("agent-wizard-service: Canary 启动失败", {
+        agentId,
+        workspaceId,
+        error: canaryErr instanceof Error ? canaryErr.message : "未知错误",
+      })
+      canaryStatus = "pending_approval"
+    }
+  }
+
+  await writeAuditLog({
+    actor,
+    action: AuditAction.AGENT_CREATED,
+    targetType: "agent",
+    targetId: agentId,
+    detail: `智能体已创建（draft）: ${goal.slice(0, 50)}`,
+    riskLevel: taskEnvelope.riskLevel === "critical" ? "high" : (taskEnvelope.riskLevel as AuditRiskLevel),
+    workspaceId,
+    workflowRunId: taskEnvelope.workflowRunId,
+    traceId: trace.traceId,
+  })
+
+  return {
+    agentId,
+    harnessId: snapshot.snapshotId,
+    taskId,
+    automationLevel: taskEnvelope.automationLevel,
+    riskLevel: taskEnvelope.riskLevel,
+    harnessStatus: "draft",
+    approvalRequired: !gateResult.ok,
+    approvalCheckpointId: checkpointId ?? null,
+    canaryStatus,
+    auditTraceId: trace.traceId,
+    executionSummary: null,
+  }
+}
+
+interface BuildHarnessBundleInput {
+  agentId: string
+  workspaceId: string
+  industryId: string
+  goal: string
+  selectedSkillIds: string[]
+  humanGates: string[]
+  automationLevel: AutomationLevel
+  riskLevel: RiskLevel
+  policySnapshotVersion: string
+}
+
+function buildHarnessBundle(input: BuildHarnessBundleInput) {
+  const {
+    agentId,
+    workspaceId,
+    industryId,
+    goal,
+    selectedSkillIds,
+    humanGates,
+    automationLevel,
+    riskLevel,
+    policySnapshotVersion,
+  } = input
+
+  const now = new Date().toISOString()
+  const workflowTemplateId = `wf-${crypto.randomUUID()}`
+
+  const nodes: Record<string, unknown>[] = [
+    { id: "start", kind: "noop", config: { label: "开始", agentId, industryId } },
+  ]
+  const edges: Record<string, unknown>[] = []
+  let prevNodeId = "start"
+
+  selectedSkillIds.forEach((skillId, idx) => {
+    const nodeId = `skill-${idx}`
+    nodes.push({
+      id: nodeId,
+      kind: "skill",
+      config: { skillId, capabilityId: skillId, agentId, industryId },
+    })
+    edges.push({ id: `e-${prevNodeId}-${nodeId}`, source: prevNodeId, target: nodeId })
+    prevNodeId = nodeId
+  })
+
+  humanGates.forEach((gate, idx) => {
+    const nodeId = `human-${idx}`
+    nodes.push({
+      id: nodeId,
+      kind: "human-approval",
+      config: { label: gate, description: gate, agentId, industryId },
+    })
+    edges.push({ id: `e-${prevNodeId}-${nodeId}`, source: prevNodeId, target: nodeId })
+    prevNodeId = nodeId
+  })
+
+  nodes.push({ id: "end", kind: "noop", config: { label: "结束", agentId, industryId } })
+  edges.push({ id: `e-${prevNodeId}-end`, source: prevNodeId, target: "end" })
+
+  return {
+    bundleId: `hb-${agentId}`,
+    workspaceId,
+    version: "1.0.0",
+    agentPolicy: {
+      policyId: `ap-${agentId}`,
+      agentId,
+      canDo: [goal, ...selectedSkillIds],
+      cannotDo: humanGates.length > 0 ? humanGates.map((g) => `未经审批: ${g}`) : ["越权操作"],
+      automationLevel,
+      bindSkills: selectedSkillIds,
+      bindConnectors: [],
+      memoryPermission: "read-write",
+      version: "1.0.0",
+    },
+    workflowTemplates: [
+      {
+        templateId: workflowTemplateId,
+        name: `${goal.slice(0, 20)} 工作流`,
+        description: goal,
+        nodes,
+        edges,
+        version: "1.0.0",
+      },
+    ],
+    skillBindings: selectedSkillIds.map((skillId) => ({
+      bindingId: `sb-${agentId}-${skillId}`,
+      skillId,
+      targetType: "agent",
+      targetId: agentId,
+      version: "1.0.0",
+    })),
+    connectorPolicies: [],
+    memoryPolicy: {
+      policyId: `mp-${agentId}`,
+      shortTermTtl: 3600,
+      midTermTtl: 86400,
+      longTermRetention: "forever",
+      retrievalStrategy: "hybrid",
+      version: "1.0.0",
+    },
+    evalRuleSet: {
+      ruleSetId: `ers-${agentId}`,
+      failureRateThreshold: 0.15,
+      evaluationWindowHours: 72,
+      minSampleSize: 5,
+      connectorSuccessRateFloor: 0.85,
+      version: "1.0.0",
+    },
+    contextPolicy: {
+      policyId: `ctx-${agentId}`,
+      maxTokens: 200000,
+      compressionThreshold: 150000,
+      compressionStrategy: "hybrid",
+      recentMessageCount: 20,
+      version: "1.0.0",
+      systemPrompt: buildWizardSystemPrompt(industryId, goal, selectedSkillIds, humanGates),
+    },
+    createdAt: now,
+    updatedAt: now,
+    policySnapshotVersion,
+    riskLevel,
+  }
+}
+
+function buildWizardSystemPrompt(
+  industryId: string,
+  goal: string,
+  selectedSkillIds: string[],
+  humanGates: string[]
+): string {
+  return `你是 HermesClaw 的 AI 数字员工，服务于「${industryId}」行业。
+核心任务：${goal}
+可自动执行动作：${selectedSkillIds.join("、") || "无"}
+必须人工审批的决策：${humanGates.join("、") || "无"}
+请严格遵守自动化等级与人工审批边界；遇到不确定或超出授权范围的情况，必须请求人类确认，禁止擅自执行高危动作。`
+}
