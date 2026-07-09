@@ -243,11 +243,11 @@ export const ChatMessageSchema = z.object({
   /** 客户端模型偏好（如 "claude-sonnet-4-6"），用于覆写策略路由的默认模型 */
   modelId: z.string().max(100).optional(),
   /** 关联的 TaskEnvelope ID（Chat → Task 审计链路） */
-  taskId: z.string().max(100).optional(),
+  taskId: z.string().max(100).nullish(),
   /** 关联的 WorkflowRun ID（Chat → WorkflowRun → Task 全链路审计） */
-  workflowRunId: z.string().max(100).optional(),
+  workflowRunId: z.string().max(100).nullish(),
   /** 关联的项目 ID */
-  projectId: z.string().max(100).optional(),
+  projectId: z.string().max(100).nullish(),
   // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
   frontendPrimary: z.enum(["search", "deep_research"]).optional(),
 });

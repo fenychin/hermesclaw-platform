@@ -134,6 +134,7 @@ export const ModelName = {
   OpenClawDeliverySession: 'OpenClawDeliverySession',
   WorkflowSession: 'WorkflowSession',
   UserSchedule: 'UserSchedule',
+  ScheduleExecution: 'ScheduleExecution',
   LearnedSkillDraft: 'LearnedSkillDraft',
   LoginAttempt: 'LoginAttempt'
 } as const
@@ -1789,6 +1790,22 @@ export const UserScheduleScalarFieldEnum = {
 } as const
 
 export type UserScheduleScalarFieldEnum = (typeof UserScheduleScalarFieldEnum)[keyof typeof UserScheduleScalarFieldEnum]
+
+
+export const ScheduleExecutionScalarFieldEnum = {
+  id: 'id',
+  scheduleId: 'scheduleId',
+  workspaceId: 'workspaceId',
+  triggeredAt: 'triggeredAt',
+  finishedAt: 'finishedAt',
+  status: 'status',
+  triggerType: 'triggerType',
+  workflowRunId: 'workflowRunId',
+  errorMessage: 'errorMessage',
+  createdAt: 'createdAt'
+} as const
+
+export type ScheduleExecutionScalarFieldEnum = (typeof ScheduleExecutionScalarFieldEnum)[keyof typeof ScheduleExecutionScalarFieldEnum]
 
 
 export const LearnedSkillDraftScalarFieldEnum = {

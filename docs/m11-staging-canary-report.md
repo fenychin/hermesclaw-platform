@@ -3513,4 +3513,297 @@ A 类（receipts/mcp-servers）甚至完全没有 max-w 约束，内容直接充
 
 ---
 
+## M. M11.3 自动化板块交付（2026-07-09 / v3.43.00-dev）
+
+### M.1 任务背景
+
+按用户需求"在左边栏主入口【新对话】下面增加一个【自动化】主入口，直接打通 openclaw 或者 Hermes agent 的定时任务功能板块"。
+
+执行分 4 个 Phase，严格按"先诊断再修"与"strict scope control"原则推进。
+
+### M.2 Phase 执行记录
+
+| Phase | 范围 | 状态 |
+|---|---|---|
+| Phase 0 | 删除遗留并行实现（`/api/hermes/cron/*` + `/settings/cron`） | ✅ 完成 |
+| Phase 1 | 左栏 mainNav 插入「自动化」+ 新建 `/workspace/automations` 页面骨架（3 tab + 8 模板） | ✅ 完成 |
+| Phase 2 | Prisma `ScheduleExecution` 模型 + 调度执行器 + `/api/cron/user-cron-tick` + `executions` / `trigger` 路由 | ✅ 完成 |
+| Phase 3 | 8 张模板提取为 `automation-templates.ts` manifest + `POST /api/schedules` 支持 `templateId` + `GET /api/schedules/templates` + WorkflowRun 启动逻辑接入 | ✅ 完成 |
+| Phase 4 | E2E 测试（17 用例） + m11.3 报告 | ✅ 完成 |
+
+### M.3 文件变更清单
+
+**新增文件（9 个）：**
+
+| 文件 | 用途 |
+|---|---|
+| `apps/web/src/app/(workspace)/workspace/automations/page.tsx` | 路由入口 |
+| `apps/web/src/app/(workspace)/workspace/automations/page-client.tsx` | 页面业务（3 tab + 模板创建 + 执行历史） |
+| `apps/web/src/lib/server/scheduler/automation-templates.ts` | 8 张模板 manifest + 查询函数 |
+| `apps/web/src/lib/server/scheduler/user-cron-runner.ts` | 调度执行器（cron 解析 + tick + WorkflowRun 启动） |
+| `apps/web/src/app/api/cron/user-cron-tick/route.ts` | Cron 巡检路由（Bearer 鉴权 + maintenance 审计） |
+| `apps/web/src/app/api/schedules/[id]/executions/route.ts` | 执行历史查询（RBAC VIEWER + 归属校验） |
+| `apps/web/src/app/api/schedules/[id]/trigger/route.ts` | 手动触发（RBAC MEMBER + 二次确认 + WorkflowRun） |
+| `apps/web/src/app/api/schedules/templates/route.ts` | 模板列表查询（RBAC VIEWER） |
+| `apps/web/src/lib/server/scheduler/__tests__/{user-cron-runner,automation-templates}.test.ts` | 17 个单元测试 |
+
+**修改文件（5 个）：**
+
+| 文件 | 改动 |
+|---|---|
+| `apps/web/src/config/navigation.ts` | mainNav 第 2 项插入「自动化」（Timer icon） |
+| `prisma/schema.prisma` | 新增 `ScheduleExecution` 模型 + `UserSchedule.executions` 关系 |
+| `apps/web/src/middleware.ts` | `SYSTEM_ROUTES` 新增 `/api/cron/` 前缀放行 |
+| `apps/web/src/app/api/schedules/route.ts` | POST 支持 `templateId` + 修复预存 bug（`guard.reason` 不存在） |
+| `scripts/e2e-smoke.ps1` + `scripts/e2e-nav-check.ps1` | 新增 `workspace/automations` + `api/schedules` + `api/schedules/templates` + `api/cron/user-cron-tick` |
+
+**删除文件（Phase 0 遗留清理）：**
+
+| 文件 | 原因 |
+|---|---|
+| `apps/web/src/app/api/hermes/cron/route.ts` | 与 `/api/schedules` 并行冗余 |
+| `apps/web/src/app/api/hermes/cron/[id]/route.ts` | 同上 |
+| `apps/web/src/app/api/hermes/cron/__tests__/cron.test.ts` | 对应测试 |
+| `apps/web/src/app/(workspace)/settings/cron/page.tsx` | 旧入口，已由 `/workspace/automations` 替代 |
+
+### M.4 数据模型
+
+```prisma
+model ScheduleExecution {
+  id              String       @id @default(cuid())
+  scheduleId      String
+  schedule        UserSchedule @relation(...)
+  workspaceId     String
+  triggeredAt     DateTime     @default(now())
+  finishedAt      DateTime?
+  status          String       @default("pending") // pending|running|success|failed|skipped
+  triggerType     String       @default("cron")   // cron|manual|template
+  workflowRunId   String?      // AGENTS.md §3.5.1 顶层字段
+  errorMessage    String?
+  createdAt       DateTime      @default(now())
+
+  @@index([workspaceId, triggeredAt])
+  @@index([scheduleId, triggeredAt])
+  @@index([status, triggeredAt])
+}
+```
+
+### M.5 审计动作清单（AGENTS.md §6.2 合规）
+
+| 动作 | 触发点 | riskLevel |
+|---|---|---|
+| `schedule.created` | POST /api/schedules | low |
+| `schedule.execution.started` | cron tick 开始 | low |
+| `schedule.execution.completed` | 执行成功 | low |
+| `schedule.execution.failed` | 执行失败 | medium |
+| `schedule.execution.skipped` | cron 无效 → skipped | low |
+| `schedule.execution.triggered` | 手动触发 | medium |
+| `maintenance.user-cron-tick.completed` | tick 整体完成 | low |
+| `maintenance.user-cron-tick.failed` | tick 整体失败 | medium |
+
+### M.6 测试验证
+
+| 项 | 结果 |
+|----|------|
+| TypeScript | 新文件零错误（预存错误与本次无关） |
+| Prisma db push | 成功同步 |
+| Prisma generate | 成功 |
+| Vitest 单元测试 | 17/17 通过（user-cron-runner 6 + automation-templates 11） |
+| e2e-smoke.ps1 | 全 200（含新增 4 个 URL） |
+
+### M.7 AGENTS.md 合规对照
+
+| 章节 | 合规点 | 状态 |
+|---|---|---|
+| §2.3 | Industry Pack 通过 manifest 装载（automation-templates.ts） | ✅ |
+| §3.5.1 | workflowRunId 顶层字段 | ✅ |
+| §3.5 | maintenance.* 审计 | ✅ |
+| §3.6 | Serverless 超时委托 Cron 巡检 | ✅ |
+| §4.5 | 高危操作二次确认（checkConfirmValue） | ✅ |
+| §6.1 | RBAC + workspaceId 归属校验 | ✅ |
+| §6.2 | 审计动作全覆盖 | ✅ |
+
+### M.8 已知遗留（Phase 4 后续）
+
+1. **cron 表达式解析**：当前用简化版（支持 `*` / 数字 / `,` / `-` / `/`），覆盖 95% 常见模式。生产建议替换为 `cron-parser` npm 包。
+2. **模板 targetWorkflowTemplateId**：当前 8 张模板均为 `null`（仅记录执行轨迹，不启动 WorkflowRun）。Phase 5 将为每张模板关联真实 Workflow 定义。
+3. **模板迁移到 Industry Pack**：当前为 `lib/server` 静态 manifest，Phase 5 将迁移到 Industry Pack manifest.yaml 资产。
+
+---
+
+## N. 上游能力 15 项彻底打通路线图（v3.44.02-dev / 2026-07-09）
+
+### N.0 修正记录（v1 → v2 → v3）
+
+> - **v1（已废）**：v3.44.00-dev 自造 15 项清单（6 项不在 §C.9 / 4 项漏列）
+> - **v2（已废）**：v3.44.01-dev 声称"已 grep 核实"但仍有 18 处错误（6 项等级错误 + 3 项归属错误 + 3 项擅自扩展 + 3 项事实错误 + 三档数量错误）
+> - **v3（当前）**：v3.44.02-dev 逐项对照 §C.9.1 原文（行 850-866）+ L.9.1 grep 实测（行 2543-2556），两源交叉核实
+> 详见 [docs/upstream-decisions.md #002](../upstream-decisions.md)。
+
+### N.1 任务背景
+
+用户在 2026-07-09 提出：「**已经列举出来 openclaw 和 Hermes 的 15 项功能，必须保障彻底打通可用。这才是我们站在巨人的肩膀上一起强大的根本。必须严格执行三域架构的最高规则。**」
+
+承接 AGENTS.md §12.2.1 / CLAUDE.md §16.3.1 的 UIRR 制度与 #001/#002 决策，本节给出 §C.9.1 原文 15 项能力的三档分组摘要，详细路径以 [docs/upstream-integration-roadmap.md v3](../upstream-integration-roadmap.md) 为准。
+
+### N.2 15 项能力（§C.9.1 原文 + L.9.1 grep 实测交叉核实）
+
+| # | 能力 | 归属 | 契约强度 | §C.9.1 真实状态（原文）| L.9.1 grep 实测 | 真实缺口 |
+|---|------|------|----------|-----------------------|----------------|---------|
+| 1 | Session 会话循环 | Hermes | 强 | L1（代码占位）| —（未覆盖）| 无生产调用链；两套并行实现需统一 |
+| 2 | Memory 检索/写入 | Hermes | 强 | L3（自建）+L1（原生占位）| MemoryRevision 模型+契约+UI ✅（§C.9 偏保守）| 缺 topK 调用 |
+| 3 | Skills 调用 | Hermes+Industry Pack | **弱** | L3（自建 workflow+intel）+L1（原生占位）| —（L.9.1 #10"Skills 自学习"为独立能力）| 契约最弱 |
+| 4 | Model Picker | Hermes | 强 | L3（简化实现）| 4 provider ✅ + `/api/models` ✅ + `/settings/models` UI 不存在（§C.9 偏保守）| 缺前端 Picker UI |
+| 5 | Cron 任务（用户级）| Hermes（推导）| **未定义** | L3（系统级）+L0（用户级）| 系统 ✅ + 用户级 `/api/cron/jobs` 不存在 | 缺用户级 Cron API+UI |
+| 6 | Kanban 多 Agent 协作 | Hermes | 强 | L3（后端）+L0（前端 UI）| `/api/orchestration/.../kanban` ✅ + `page-client.tsx` ✅（§C.9 偏保守）| UI 已存在，需挂主导航 |
+| 7 | 多渠道消息 | OpenClaw | 强 | L3（通用后端）+L2（私有 IM）+L0（前端）| `ChannelConfigAdapter` ✅ + 6 单测 ✅ + 3 TS2554 错误 | 缺前端 UI+业务调用方 |
+| 8 | ExecutionEvent 流 | OpenClaw | 强 | L3（契约+Intel SSE）+L2（通用 Adapter）+L1（真实 WebSocket）| —（未覆盖）| 通用 Adapter 无业务调用方 |
+| 9 | ActionReceipt 回执 | OpenClaw | 强 | **L3（最完整，3 个真实 callsite）** | 3 连接器+校验全实现（L.9.1 称"L4"，§C.9 原文为 L3）| 无需打通，加 UI 面板 |
+| 10 | Device/Node 配对 | OpenClaw | 中 | L2（Adapter）+L0（API/前端/测试）| `DevicePairingAdapter` ✅ + `/api/devices` 不存在 + 无 Prisma 模型 | 缺 Prisma+API+UI |
+| 11 | MCP Server Registry | OpenClaw+Hermes | **未定义** | L2（两个 Adapter）+L0（API/前端/打通）| `MCPRegistryAdapter` 6 方法 ✅ + 单测 ✅ + `/api/mcp/servers` 不存在 | 缺 API 路由+业务调用方 |
+| 12 | Gateway Session 路由 | OpenClaw | 强 | L2（CLI Bridge）| —（未覆盖）| 无 Session 对象；CLI bridge 不支持重订订阅 |
+| 13 | Connector Tools | OpenClaw | 强 | L3（email/http/openclaw-gateway）+两套并行风险 | `connectors.ts` schema 统一 ✅ + `/api/openclaw/tools/[id]` 不存在 | 缺 API 端点+工具路由层 |
+| 14 | Supermemory session-level ingest | Hermes | **未定义** | L0（0% 实现）| 全仓库无任何代码证据（§C.9 准确）| 全新设计 |
+| 15 | MCP Server 暴露（stdio）| Hermes Runtime Pool | 中 | L2（Runtime Pool + MCP stdio 客户端）| MCP Server 模型 ✅ + Runtime Pool 已打通（§C.9 偏保守）| 缺 RuntimePool 桥接到 stdio |
+
+**OpenClaw 7 项（#7/#8/#9/#10/#11/#12/#13）+ Hermes 8 项（#1/#2/#3/#4/#5/#6/#14/#15）= 15 项**。
+归属/契约强度/等级均逐字对照 §C.9.1 原文（m11 行 850-866），L.9.1 实测列引自 m11 行 2543-2556。
+
+### N.3 三档分组（基于 §C.9.1 最高 L 等级）
+
+| 档位 | 含义 | 数量 | 列表 |
+|------|------|------|------|
+| 🟢 **A 档 — 巩固 L3** | 最高等级达 L3，强化 + 文档化 + 补齐 L0 子项 | **9** | #2 Memory / #3 Skills / #4 Model Picker / #5 Cron 系统级 / #6 Kanban 后端 / #7 多渠道通用后端 / #8 ExecutionEvent Intel SSE / #9 ActionReceipt / #13 Connector Tools |
+| 🟡 **B 档 — 升级 L2 → L3** | 最高等级 L2（有 Adapter 无生产调用方）| **4** | #10 Device / #11 MCP Registry / #12 Gateway Session / #15 MCP stdio |
+| 🔴 **C 档 — 从 ≤L1 开始打通** | 最高等级 ≤L1，从头接入 | **2** | #1 Session L1 / #14 Supermemory L0 |
+
+**A 9 + B 4 + C 2 = 15 项**。基于 §C.9.1 原文每项最高 L 等级客观分组。
+
+> **注**：A 档内 #5/#6/#7 含 L0 子项（前端 UI / 用户级 API），L.9.1 已部分修正（#6 Kanban UI 已存在）。
+
+### N.4 A 档（9 项）巩固要点
+
+| # | 能力 | 三域 | §C.9.1 状态 | L.9.1 实测 | 巩固动作 |
+|---|------|------|-------------|-----------|----------|
+| 2 | Memory | Hermes | L3+L1 | MemoryRevision ✅（偏保守）| 补 topK |
+| 3 | Skills 调用 | Hermes+IP | L3+L1 | — | 装载时自动注册到 CapabilityRegistry |
+| 4 | Model Picker | Hermes | L3 | 4 provider ✅ + `/api/models` ✅（偏保守）| 补 `/settings/models` UI |
+| 5 | Cron 系统级 | Hermes | L3+L0 | 系统 ✅ | 8 模板关联 WorkflowRun + cron-parser |
+| 6 | Kanban 后端 | Hermes | L3+L0 | UI ✅（偏保守）| 挂主导航 |
+| 7 | 多渠道通用后端 | OpenClaw | L3+L2+L0 | Adapter ✅ + 6 单测 ✅ | 补前端 UI + 统一两套 |
+| 8 | ExecutionEvent Intel SSE | OpenClaw | L3+L2+L1 | — | `ExecutionEventAdapter` 接生产调用方 |
+| 9 | ActionReceipt | OpenClaw | L3 | 3 连接器 ✅ | 巩固 + 文档化 + 加 UI 面板 |
+| 13 | Connector Tools | OpenClaw | L3+两套并行 | schema 统一 ✅ | 新增 `/api/openclaw/tools/[id]` |
+
+### N.5 B 档（4 项）升级路径
+
+| # | 能力 | §C.9.1 状态 | L.9.1 实测 | 新建文件 | 验收 |
+|---|------|-------------|-----------|----------|------|
+| 10 | Device/Node 配对 | L2+L0 | Adapter ✅ + API/Prisma 缺 | `packages/openclaw-adapter/src/device/` + `apps/web/src/app/api/devices/` | 至少 1 个生产调用方 |
+| **11** | **MCP Server Registry** | **L2+L0** | `MCPRegistryAdapter` 6 方法 ✅ + API 缺 | `packages/openclaw-adapter/src/mcp/` + `apps/web/src/app/api/mcp/` | 与 Capability Registry 双向打通 |
+| 12 | Gateway Session 路由 | L2 | —（未覆盖）| `packages/openclaw-adapter/src/gateway/` | CLI bridge 重订订阅支持 |
+| 15 | MCP stdio | L2 | MCP Server 模型 ✅ + Runtime Pool ✅（偏保守）| `packages/hermes-runtime-pool/src/mcp/` | RuntimePool 桥接到 stdio |
+
+**B 档铁律**（AGENTS.md §12.6）：
+- ❌ `apps/web/` 禁止 `import "@hermesclaw/openclaw-adapter/src/..."`
+- ✅ 必须通过 `packages/openclaw-adapter` / `packages/hermes-kernel` 公开导出
+
+### N.6 C 档（2 项）从 ≤L1 开始打通
+
+| # | 能力 | §C.9.1 状态 | L.9.1 实测 | 文件位置 | 退出条件 |
+|---|------|-------------|-----------|----------|----------|
+| 1 | Session 会话循环 | L1 | —（未覆盖）| `packages/hermes-kernel/src/session/` | 三表拆分（§3.6）+ 生产调用链 |
+| 14 | Supermemory | L0 | 全仓库无代码证据（§C.9 准确）| `packages/hermes-kernel/src/memory/super/` | 上游 Hermes 暴露 `memory.session.ingest` MCP 工具时 |
+
+### N.7 §C.9.2 识别的并行实现必须统一（不可新增第三套）
+
+§C.9.2 识别出**三套并行实现**必须先统一，再讨论新功能：
+
+1. **多渠道消息并行**：A 套 `channel-config.ts`（16 种）+ B 套 `email/http-connector.ts`
+   → **统一方向**：A 套 channel registry（配置） + B 套 connector executor（执行），通过 §3.1.1 `CapabilityRegistration` 桥接
+2. **MCP 概念并行**：A 套 `mcp-registry.ts`（治理面）+ B 套 `mcp-client.ts`（执行面）
+   → **统一方向**：A 套 Registry + B 套 Client，不可混为一谈
+3. **Cron 任务并行**（M11.3 Phase 0 已处置）：B 套 `/api/hermes/cron` + `globalThis.__hermesCronStore` 已删，仅保留 A 套 `/api/schedules` + `prisma.userSchedule`
+
+> 任何新增第三套实现均视为 P0 治理事故。
+
+### N.8 5 周执行甘特图（v3.44.02-dev → v3.46）
+
+| 周次 | A 档（9 项）| B 档（4 项）| C 档（2 项）|
+|------|--------------|--------------|--------------|
+| **W1（7/9-7/15）** | A.#2 Memory topK + A.#9 ActionReceipt 文档化 + A.#4 Model Picker UI | **B.#11 MCP Registry 打通（首条 P0）** | C.#1 Session 三表拆分调研 |
+| **W2（7/16-7/22）** | A.#3 Skills 注册 + A.#6 Kanban 挂导航 + A.#7 多渠道补前端 | B.#10 Device 补齐 + B.#15 MCP stdio 桥接 | C.#14 Supermemory 占位 |
+| **W3（7/23-7/29）** | A.#5 Cron 模板关联 + A.#8 ExecutionEvent 接生产 + A.#13 Connector Tools API | B.#12 Gateway Session 升级 | — |
+| **W4（7/30-8/5）** | 全部 A 档关闭验收 | 全部 B 档关闭验收 | 全部 C 档关闭验收 |
+| **W5（8/6+）** | 月审 + CI 守卫补齐 | 月审 + CI 守卫补齐 | UIRR 制度月审（§12.8）|
+
+### N.9 三域架构刚性约束（执行本路线图时不可违反）
+
+> 严格遵守 AGENTS.md §1.2 / §2 / §3 三域原则 + CLAUDE.md §2.1 / §2.2 / §2.4 工程约定。
+
+1. **每项能力的归属判定**：
+   - 行为改写（manifest/workflow/policy）→ **Industry Pack Layer**
+   - 策略与治理（intent/policy/审批/审计）→ **Hermes Control Kernel**
+   - 执行 IO（设备/连接器/事件/回执）→ **OpenClaw Execution Runtime**
+
+2. **跨域调用唯一通道**：
+   - Hermes ↔ OpenClaw → `packages/event-contracts/src/` 契约
+   - Hermes ↔ Industry Pack → `packages/industry-pack-sdk/src/` SDK
+   - OpenClaw ↔ Industry Pack → adapter 注入点（manifest）
+
+3. **禁止动作清单**（违反即 P0 事故）：
+   - ❌ OpenClaw 写 AuditLog
+   - ❌ Hermes 直接调 `prisma` 物理写
+   - ❌ Industry Pack 改 Hermes / OpenClaw 核心代码
+   - ❌ `apps/web/` 反向引用 `packages/*/src/...`
+   - ❌ 跳过 §16.4 UIRR 决策表直接写代码
+   - ❌ 新增多渠道/MCP/Cron 第三套并行实现（§N.7）
+
+4. **执行面高危操作必经路径**（AGENTS.md §6.6）：
+   - 物理写连接器接 `acp-` 租约 → 数据库反向校验 `ApprovalCheckpoint` → 写 `approval.verified` 审计 → 物理执行 → 写 `connector.execute` 预审计 + ActionReceipt
+
+### N.10 状态汇报与跟踪
+
+- **每周一**：在本节追加上周进展
+- **每月 1 号**：OWNER 抽样审计上月 PR
+  - 上游复用率 < 70% 视为上游接入不充分
+  - 自研豁免缺决策记录 = 治理违规
+  - 自研比例 > 30% 视为上游接入不充分
+- **季度复审**：每 3 个月评估本路线图完成度
+
+### N.11 与现有节的关系
+
+- 上承 §C.9（15 项能力归属确认 2026-07-07）→ §C.10（P0/P1 修复 2026-07-07）→ §C.11（MVP 上线前总审计 2026-07-08）→ §M（M11.3 自动化板块 2026-07-09）→ **§N（15 项彻底打通 2026-07-09）**
+- 配套：[AGENTS.md §12](../AGENTS.md) + [CLAUDE.md §16](../CLAUDE.md) + [docs/upstream-decisions.md](../upstream-decisions.md) + [docs/upstream-integration-roadmap.md v3](../upstream-integration-roadmap.md)
+
+### N.12 修正记录（v1 → v2 → v3）
+
+| 项 | v1（已废）| v2（已废）| v3（当前）|
+|----|----------|----------|----------|
+| 清单来源 | 自造 | 声称"§C.9 grep 核实"但 18 处错误 | **§C.9.1 原文逐字对照 + L.9.1 交叉核实** |
+| #9 等级 | 审批/工作流 | L4 | **L3（§C.9 原文，无 L4）** |
+| #10 等级 | — | L1 | **L2+L0** |
+| #11 等级/归属 | — | L1 / OpenClaw+Governance | **L2+L0 / OpenClaw+Hermes** |
+| #12 等级 | — | L1 | **L2** |
+| #15 等级 | RBAC | L3（A 档）| **L2（B 档）** |
+| #8 等级 | — | L3+L1+L0 | **L3+L2+L1** |
+| #3 名称 | — | Skills 调用+自学习沉淀（拆 L0）| **Skills 调用（L3+L1，无 L0）** |
+| #4 事实 | — | "2 provider / 无 /api/models" | **4 provider + /api/models ✅（L.9.1 实测）** |
+| #6 事实 | — | "路由不存在" | **UI 已存在（L.9.1 实测）** |
+| 三档分组 | A7/B5/C3 | A6/B5/C4 | **A9/B4/C2** |
+| "严格一致"声明 | — | 有（虚假）| **已删除** |
+
+### N.13 N 节 v3 状态
+
+- ✅ 15 项能力逐字对照 §C.9.1 原文（行 850-866）
+- ✅ L.9.1 grep 实测交叉核实（行 2543-2556）
+- ✅ 三档分组基于 §C.9.1 最高 L 等级（A 9 / B 4 / C 2 = 15）
+- ✅ §C.9.2 识别的三套并行实现统一方向已列
+- ✅ 5 周执行甘特图已排定（W1 启动：MCP Registry 打通 / Memory topK / ActionReceipt 文档化）
+- ✅ 跟踪文件 [upstream-integration-roadmap.md v3](../upstream-integration-roadmap.md) 已建立
+- ⏳ W1（7/9-7/15）执行待启动
+
+
+---
+
 

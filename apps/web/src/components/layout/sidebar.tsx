@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { PanelLeftClose, PanelLeftOpen, X, Bell } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { mainNav, bottomNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
@@ -14,6 +14,20 @@ import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
+
+/** 获取待审批数量 */
+async function fetchPendingApprovalsCount(): Promise<number> {
+  try {
+    const res = await fetch("/api/approvals?status=pending&limit=1");
+    if (!res.ok) return 0;
+    const json = (await res.json()) as Record<string, unknown>;
+    if (json.success === false) return 0;
+    const data = json.data as Record<string, unknown> | undefined;
+    return (data?.total as number) ?? 0;
+  } catch {
+    return 0;
+  }
+}
 
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
 export function Sidebar() {
@@ -44,6 +58,16 @@ export function Sidebar() {
       setMobileSidebarOpen(false);
     }
   }, [isMobile, setMobileSidebarOpen]);
+
+  // ---- 待审批数量（首次加载 + 30s 轮询） ----
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const tick = () => { fetchPendingApprovalsCount().then((n) => { if (!cancelled) setPendingCount(n); }); };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
 
   // ---- 提升 usePathname 到父组件，减少子组件 context 订阅 re-render ----
   const pathname = usePathname();
@@ -133,7 +157,7 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* 主导航 */}
+      {/* 主导航（业务层） */}
       <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-2">
         {mainNav.map((item) => {
           // "最近"使用可展开面板（SidebarRecent），其余用标准导航项
@@ -166,35 +190,30 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* 底部固定块：审批通知 + 设置（同一组，紧密排列，mt-auto 贴底） */}
+      {/* 底部固定块：决策层（审批 / 设置）— mt-auto 贴底 */}
       <div className="mt-auto space-y-1 px-3 py-3 shrink-0">
-        {/* 审批通知入口（轻量铃铛） */}
-        <Link
-          href="/approvals"
-          className={cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-            "text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-            sidebarCollapsed && "justify-center px-0"
-          )}
-          aria-label="审批通知"
-          title="审批通知"
-        >
-          <div className="relative">
-            <Bell className="size-[18px] shrink-0" />
-            <span className="absolute -right-0.5 -top-0.5 flex size-2 items-center justify-center rounded-full bg-danger ring-2 ring-sidebar" />
-          </div>
-          {!sidebarCollapsed && <span className="truncate">审批通知</span>}
-        </Link>
-
-        {/* 左下角固定设置：单一【设置】入口 */}
-        {bottomNav.map((item) => (
-          <SidebarNavItem
-            key={item.href}
-            item={item}
-            collapsed={sidebarCollapsed}
-            isActive={isActive(item.href)}
-          />
-        ))}
+        {bottomNav.map((item) => {
+          // "审批"项带待处理数量 badge
+          if (item.href === "/approvals") {
+            return (
+              <SidebarNavItem
+                key={item.href}
+                item={item}
+                collapsed={sidebarCollapsed}
+                isActive={isActive(item.href)}
+                count={pendingCount}
+              />
+            );
+          }
+          return (
+            <SidebarNavItem
+              key={item.href}
+              item={item}
+              collapsed={sidebarCollapsed}
+              isActive={isActive(item.href)}
+            />
+          );
+        })}
       </div>
     </div>
   );

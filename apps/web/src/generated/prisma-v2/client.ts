@@ -457,6 +457,11 @@ export type WorkflowSession = Prisma.WorkflowSessionModel
  */
 export type UserSchedule = Prisma.UserScheduleModel
 /**
+ * Model ScheduleExecution
+ * 
+ */
+export type ScheduleExecution = Prisma.ScheduleExecutionModel
+/**
  * Model LearnedSkillDraft
  * 
  */

@@ -330,7 +330,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                     <div className="space-y-1.5">
                       <h5 className="text-xs text-hint font-medium">允许动作 (canDo)</h5>
                       <div className="flex flex-wrap gap-1.5">
-                        {snapshot.canDo.map((item, index) => (
+                        {(snapshot.canDo ?? []).map((item, index) => (
                           <span key={index} className="text-[10px] font-mono bg-accent/50 text-foreground border border-border rounded px-2 py-0.5">
                             {item}
                           </span>
@@ -341,7 +341,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                     <div className="space-y-1.5">
                       <h5 className="text-xs text-hint font-medium">禁止动作 (cannotDo)</h5>
                       <div className="flex flex-wrap gap-1.5">
-                        {snapshot.cannotDo.length === 0 ? (
+                        {(snapshot.cannotDo ?? []).length === 0 ? (
                           <span className="text-[10px] text-muted-foreground italic">无特别限制</span>
                         ) : (
                           snapshot.cannotDo.map((item, index) => (
@@ -357,7 +357,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                       <div className="space-y-1">
                         <span className="text-[10px] text-hint">绑定的连接器 (Connectors)</span>
                         <div className="text-[10px] text-foreground font-mono space-y-0.5">
-                          {snapshot.bindConnectors.length === 0 ? "暂无" : snapshot.bindConnectors.map((c, i) => (
+                          {(snapshot.bindConnectors ?? []).length === 0 ? "暂无" : snapshot.bindConnectors.map((c, i) => (
                             <div key={i}>· {c}</div>
                           ))}
                         </div>
@@ -365,7 +365,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                       <div className="space-y-1">
                         <span className="text-[10px] text-hint">绑定的技能集 (Skills)</span>
                         <div className="text-[10px] text-foreground font-mono space-y-0.5">
-                          {snapshot.bindSkills.length === 0 ? "暂无" : snapshot.bindSkills.map((s, i) => (
+                          {(snapshot.bindSkills ?? []).length === 0 ? "暂无" : snapshot.bindSkills.map((s, i) => (
                             <div key={i}>· {s}</div>
                           ))}
                         </div>

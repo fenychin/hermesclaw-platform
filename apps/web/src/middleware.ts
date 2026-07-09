@@ -24,6 +24,7 @@ const SKIP_PREFIXES = [
 const SYSTEM_ROUTES = [
   "/api/maintenance/",
   "/api/harness/cron",
+  "/api/cron/",
 ];
 
 /** 开发环境免认证路由（仅本地测试使用） */
@@ -45,6 +46,8 @@ const DEV_BYPASS_ROUTES = [
   // M12 §L.14：Runtime 租约 / 终止审批 / 实例事件 — dev 模式免认证（与 /api/connectors 同等待遇）
   "/api/runtime/leases",
   "/api/runtime/instances",
+  // 联网搜索功能：允许开发环境免认证测试搜索任务派发与执行
+  "/api/search",
 ];
 
 function isDevAuthBypassEnabled(): boolean {

@@ -519,7 +519,7 @@ function NewTopicPageInner() {
             finalStatus = d.executionStatus;
             finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
             finalRiskLevel = d.riskLevel ?? finalRiskLevel;
-            if (finalStatus === "completed") break;
+            if (finalStatus === "completed" || finalStatus === "succeeded") break;
             if (finalStatus === "failed" || finalStatus === "cancelled") {
               lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
               break;
@@ -530,7 +530,7 @@ function NewTopicPageInner() {
         }
 
         // 4. 拼装注入 content
-        if (finalStatus !== "completed") {
+        if (finalStatus !== "completed" && finalStatus !== "succeeded") {
           toast.dismiss(dispatchToastId);
           toast.error("联网搜索未完成", {
             description: lastError || "等待搜索结果超时，请稍后重试。",

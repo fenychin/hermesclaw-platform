@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
-import { repairMarkdownTables } from "../markdown-table-repair";
+import { repairMarkdownTables, validateTableIntegrity } from "../markdown-table-repair";
+import { normalizeMarkdown } from "../normalize-markdown";
 
 describe("repairMarkdownTables", () => {
   it("修复表头行+分隔行+数据行被压缩到一行的破损表格", () => {
@@ -153,5 +154,199 @@ const x = | y |;
     for (const row of dataRows) {
       expect(row).not.toMatch(/^\|---/);
     }
+  });
+
+  // ============================================================
+  // 新增回归测试：截图样本 + 多模型变体
+  // ============================================================
+  // 注意：repairMarkdownTables 是逐行处理函数，职责是修复"已分行但行内有压缩"的表格。
+  // 单行压缩表格（整个表格无换行）的拆分由 reconstructCompressedTable 负责（在 normalizeMarkdown 管线中先调用）。
+  // 因此本文件的测试用例使用"已分行但行内有压缩"的输入格式。
+  // ============================================================
+
+  it("[长期红线] 截图样本：带冒号对齐符 |:---:| 的已分行压缩表格应正确修复", () => {
+    // 用户截图样本的"已分行"版本（reconstructCompressedTable 拆分后的中间态）
+    // 分隔行使用 |:---:|:---|:---| 格式（带冒号对齐符）
+    const SCREENSHOT_SPLIT = [
+      "|推荐指数|主题(EN)|策略说明|",
+      "|:---:|:---|:---|",
+      "|★★★(强烈推荐)|DEWA Listed 5kW & 10kW Iners - Ready Stock in Dubai|直击核心利益。开门见山点出客户最关心的 DEWA 认证和现货优势，专业且高效。|",
+      "|★☆☆(推荐)|GreenTech x [Your Company Name]: Local Support, Zero Risks for Your Solar Projects|痛点解决导向。强调本地支持和零风险。|",
+      "|★☆☆(备选)|**just Made in China. Made for the Middle East**|观念重塑，引发好奇。通过对比挑战了对中国制造的刻板印象。|",
+    ].join("\n");
+
+    const repaired = repairMarkdownTables(SCREENSHOT_SPLIT);
+    // 已正确分行的表格应保持幂等
+    expect(repaired).toBe(SCREENSHOT_SPLIT);
+  });
+
+  it("[长期红线] 模式A：GPT 风格已分行表格（标准分隔行）应保持幂等", () => {
+    const GPT_VALID = [
+      "| 平台 | 日活 | 母公司 |",
+      "|---|---|---|",
+      "| 抖音 | 7亿 | 字节 |",
+      "| 快手 | 3亿 | 快手科技 |",
+      "| 视频号 | 5亿 | 腾讯 |",
+    ].join("\n");
+
+    const repaired = repairMarkdownTables(GPT_VALID);
+    expect(repaired).toBe(GPT_VALID);
+  });
+
+  it("[长期红线] 模式B：Claude 风格已分行表格（带冒号对齐）应保持幂等", () => {
+    const CLAUDE_VALID = [
+      "| 指标 | Q1 | Q2 | Q3 |",
+      "|:---:|:---:|:---:|:---:|",
+      "| 营收 | 100万 | 150万 | 200万 |",
+      "| 利润 | 20万 | 35万 | 50万 |",
+      "| 增长率 | - | 50% | 33% |",
+    ].join("\n");
+
+    const repaired = repairMarkdownTables(CLAUDE_VALID);
+    expect(repaired).toBe(CLAUDE_VALID);
+  });
+
+  it("[长期红线] 模式C：单元格内含加粗/链接的已分行表格应保持幂等", () => {
+    const RICH_VALID = [
+      "| 功能 | 说明 | 链接 |",
+      "|---|---|---|",
+      "| **认证** | DEWA 认证通过 | [详情](https://example.com) |",
+      "| **库存** | 现货 500 台 | [下单](https://shop.com) |",
+    ].join("\n");
+
+    const repaired = repairMarkdownTables(RICH_VALID);
+    expect(repaired).toBe(RICH_VALID);
+  });
+
+  it("[长期红线] 模式D：混合分隔行格式（部分列带冒号，部分不带）应保持幂等", () => {
+    const MIXED_VALID = [
+      "| 名称 | 评分 | 备注 |",
+      "|:---:|:---|---|",
+      "| 产品A | ★★★ | 强烈推荐 |",
+      "| 产品B | ★★☆ | 备选 |",
+    ].join("\n");
+
+    const repaired = repairMarkdownTables(MIXED_VALID);
+    expect(repaired).toBe(MIXED_VALID);
+  });
+
+  it("[长期红线] 模式E：超大已分行表格（5列 × 4行）应保持幂等", () => {
+    const LARGE_VALID = [
+      "| 平台 | 日活 | 母公司 | 上线时间 | 备注 |",
+      "|---|---|---|---|---|",
+      "| 抖音 | 7亿 | 字节 | 2016 | 短视频龙头 |",
+      "| 快手 | 3亿 | 快手科技 | 2013 | 下沉市场 |",
+      "| 视频号 | 5亿 | 腾讯 | 2020 | 微信生态 |",
+      "| B站 | 3亿 | 哔哩 | 2009 | 年轻人社区 |",
+    ].join("\n");
+
+    const repaired = repairMarkdownTables(LARGE_VALID);
+    expect(repaired).toBe(LARGE_VALID);
+  });
+
+  it("[长期红线] 端到端：normalizeMarkdown 完整管线处理截图样本", () => {
+    // 端到端测试：通过 normalizeMarkdown 管线（内部调用 reconstructCompressedTable + repairMarkdownTables）
+    // 验证单行压缩表格能被正确拆分和修复
+    const SCREENSHOT_SAMPLE =
+      "|推荐指数|主题(EN)|策略说明||:---:|:---|:---||★★★(强烈推荐)|DEWA Listed 5kW & 10kW Iners - Ready Stock in Dubai|直击核心利益。开门见山点出客户最关心的 DEWA 认证和现货优势，专业且高效。||★☆☆(推荐)|GreenTech x [Your Company Name]: Local Support, Zero Risks for Your Solar Projects|痛点解决导向。强调本地支持和零风险。||★☆☆(备选)|**just Made in China. Made for the Middle East**|观念重塑，引发好奇。通过对比挑战了对中国制造的刻板印象。|";
+
+    const result = normalizeMarkdown(SCREENSHOT_SAMPLE);
+    const lines = result.split("\n");
+
+    // 关键断言：必须拆分为多行
+    expect(lines.length).toBeGreaterThanOrEqual(5);
+
+    // 表头行应包含列名
+    expect(lines.some((l: string) => l.includes("推荐指数"))).toBe(true);
+    expect(lines.some((l: string) => l.includes("主题(EN)"))).toBe(true);
+
+    // 分隔行应为标准格式
+    expect(lines.some((l: string) => /^\|[\s:|-]*-[\s:|-|]*$/.test(l.trim()))).toBe(true);
+
+    // 数据行各自独立
+    const allText = lines.join("\n");
+    expect(allText).toContain("★★★(强烈推荐)");
+    expect(allText).toContain("★☆☆(推荐)");
+    expect(allText).toContain("★☆☆(备选)");
+    expect(allText).toContain("DEWA Listed");
+    expect(allText).toContain("GreenTech");
+    expect(allText).toContain("Made in China");
+  });
+});
+
+// ============================================================
+// validateTableIntegrity 测试
+// ============================================================
+describe("validateTableIntegrity", () => {
+  it("对正常表格保持幂等", () => {
+    const valid = [
+      "| 平台 | 日活 | 母公司 |",
+      "|---|---|---|",
+      "| 抖音 | 7亿 | 字节 |",
+      "| 快手 | 3亿 | 快手科技 |",
+    ].join("\n");
+
+    const result = validateTableIntegrity(valid);
+    expect(result).toBe(valid);
+  });
+
+  it("对非表格内容保持幂等", () => {
+    const text = "## 标题\n\n这是一段普通文本。\n\n- 列表项1\n- 列表项2\n";
+    const result = validateTableIntegrity(text);
+    expect(result).toBe(text);
+  });
+
+  it("缺少分隔行时自动插入标准分隔行", () => {
+    const noSep = [
+      "| 平台 | 日活 | 母公司 |",
+      "| 抖音 | 7亿 | 字节 |",
+      "| 快手 | 3亿 | 快手科技 |",
+    ].join("\n");
+
+    const result = validateTableIntegrity(noSep);
+    const lines = result.split("\n");
+
+    // 第二行应为分隔行
+    expect(lines[1]).toMatch(/^\|[\s:|-]*-[\s:|-|]*$/);
+    expect(lines.length).toBe(4); // 表头 + 分隔行 + 2 数据行
+  });
+
+  it("数据行列数不足时补空单元格", () => {
+    const shortRow = [
+      "| 平台 | 日活 | 母公司 |",
+      "|---|---|---|",
+      "| 抖音 | 7亿 |",
+    ].join("\n");
+
+    const result = validateTableIntegrity(shortRow);
+    const lines = result.split("\n");
+
+    // 第三行应补空单元格，格式为 "| 抖音 | 7亿 |  |"
+    // 用 split('|') 计算段数：首尾空段 + 3 个单元格 = 5 段
+    const segments = lines[2].split("|");
+    expect(segments.length).toBe(5); // "" + " 抖音 " + " 7亿 " + " " + ""
+    expect(lines[2]).toContain("抖音");
+    expect(lines[2]).toContain("7亿");
+  });
+
+  it("数据行列数过多时截断多余列", () => {
+    const extraCol = [
+      "| 平台 | 日活 |",
+      "|---|---|",
+      "| 抖音 | 7亿 | 字节 | 多余列 |",
+    ].join("\n");
+
+    const result = validateTableIntegrity(extraCol);
+    const lines = result.split("\n");
+
+    // 第三行应截断为 2 列
+    const cells = lines[2].split("|").filter(c => c.trim()).length;
+    expect(cells).toBe(2);
+  });
+
+  it("空输入返回空", () => {
+    expect(validateTableIntegrity("")).toBe("");
+    expect(validateTableIntegrity(null as any)).toBe(null);
+    expect(validateTableIntegrity(undefined as any)).toBe(undefined);
   });
 });

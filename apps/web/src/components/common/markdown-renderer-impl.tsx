@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { repairMarkdownTables } from "@/lib/markdown-table-repair";
+import { repairMarkdownTables, validateTableIntegrity } from "@/lib/markdown-table-repair";
 import { normalizeMarkdown } from "@/lib/normalize-markdown";
 
 /**
@@ -38,7 +38,7 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
   // 2. repairMarkdownTables：修复"部分行被压缩到同一行"（如表头+分隔行+数据行在一行）
   //    —— 必须在 normalizeMarkdown 之后，因为 reconstructCompressedTable 已经把压缩表格拆为多行，
   //       repairMarkdownTables 只需处理剩余的行内压缩问题
-  const repairedContent = repairMarkdownTables(normalizeMarkdown(content));
+  const repairedContent = validateTableIntegrity(repairMarkdownTables(normalizeMarkdown(content)));
   return (
     <div className="text-sm leading-7 text-foreground/90 space-y-2">
       <ReactMarkdown
@@ -78,7 +78,7 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
 
           // ===== 段落 =====
           p: ({ children }) => (
-            <p className="text-sm leading-7 text-foreground/90 my-2 first:mt-0 last:mb-0">
+            <p className="text-sm leading-7 text-foreground/90 my-3 first:mt-0 last:mb-0">
               {children}
             </p>
           ),
@@ -108,12 +108,12 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
 
           // ===== 列表：递进缩进 + 嵌套差异化 =====
           ul: ({ children }) => (
-            <ul className="list-disc list-outside pl-6 my-2 space-y-1 text-sm leading-7 text-foreground/90 marker:text-muted-foreground/60">
+            <ul className="list-disc list-outside pl-6 my-3 space-y-2 text-sm leading-7 text-foreground/90 marker:text-muted-foreground/60">
               {children}
             </ul>
           ),
           ol: ({ children }) => (
-            <ol className="list-decimal list-outside pl-6 my-2 space-y-1 text-sm leading-7 text-foreground/90 marker:text-muted-foreground/70">
+            <ol className="list-decimal list-outside pl-6 my-3 space-y-2 text-sm leading-7 text-foreground/90 marker:text-muted-foreground/70">
               {children}
             </ol>
           ),
@@ -123,13 +123,13 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
 
           // ===== 引用块：去紫色边框，改中性色 + 浅色背景 =====
           blockquote: ({ children }) => (
-            <blockquote className="border-l-2 border-border pl-3.5 my-3 py-1.5 bg-accent/30 rounded-r-md text-muted-foreground text-sm leading-7 break-words">
+            <blockquote className="border-l-2 border-border pl-3.5 my-4 py-2 bg-accent/30 rounded-r-md text-muted-foreground text-sm leading-7 break-words">
               {children}
             </blockquote>
           ),
 
           // ===== 分隔线 =====
-          hr: () => <hr className="my-4 border-border" />,
+          hr: () => <hr className="my-5 border-border" />,
 
           // ===== 代码块（去紫蓝色，改中性色） =====
           code: ({
@@ -203,9 +203,21 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
 
           // ===== 表格：优化间距与可读性 =====
           table: ({ children }) => (
-            <div className="overflow-x-auto my-3 rounded-lg border border-border">
-              <table className="min-w-full text-sm border-collapse">{children}</table>
+            <div className="overflow-x-auto my-4 rounded-lg border border-border/80 shadow-sm">
+              <table className="w-full text-sm border-collapse divide-y divide-border/50 table-auto">
+                {children}
+              </table>
             </div>
+          ),
+          th: ({ children }) => (
+            <th className="px-3 py-2 text-left font-semibold text-foreground whitespace-nowrap border-b border-border/50">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="px-3 py-2 text-foreground/90 whitespace-nowrap border-b border-border/30">
+              {children}
+            </td>
           ),
           thead: ({ children }) => (
             <thead className="bg-sidebar border-b border-border">

@@ -8,9 +8,15 @@
  *
  * 接入状态：
  * - ✅ Phase 2 已接入（真实数据 + LLM 推理）：
- *     - skill-radar-score-compute  → Tavily 8 维度新闻搜索 + DeepSeek 评分
- * - 🚧 Phase 1 计算桩（DB 统计 + 随机扰动）：
- *     - 其余 8 个 skill，待 Phase 2 后续迭代逐步接入
+ *     - skill-radar-score-compute      → Tavily 8 维度新闻搜索 + DeepSeek 评分
+ *     - skill-policy-nlp-scan          → Tavily 政策热词搜索 + DeepSeek 分类
+ *     - skill-market-flow-tick         → Tavily 资金流基线 + 高频 tick 随机游走
+ *     - skill-entity-graph-update      → Tavily 实体关系搜索 + DeepSeek 图谱构建
+ *     - skill-scenario-tree-build      → Tavily 场景推演搜索 + DeepSeek 决策树
+ *     - skill-harness-eval-report-read → LLM 评估报告生成
+ *     - skill-proposal-draft-generate  → LLM 提案草稿生成
+ *     - skill-event-signal-classify    → Tavily 3 维度信号搜索 + DeepSeek 分类
+ *     - skill-hypothesis-parse         → DeepSeek 结构化假设解析（纯内部，无 SSE）
  */
 import {
   IntelFlowTickSchema,
@@ -568,10 +574,44 @@ function execPolicyNlpFallback(): SkillExecResult {
 
 // ─── 3. skill-event-signal-classify ───────────────────────────────────
 
-export async function execEventSignalClassify(
-  _config: Record<string, unknown> | undefined,
-  ctx: SkillExecContext,
-): Promise<SkillExecResult> {
+/** Phase 2 LLM 输出：信号分类结果 */
+interface LlmSignalClassification {
+  signals: Array<{
+    category: "market-anomaly" | "competitor-move" | "compliance-risk"
+    region: string
+    threatLevel: "L1" | "L2" | "L3"
+    confidence: number
+    title: string
+    reasoning: string
+    sourceUrls: string[]
+  }>
+}
+
+const SIGNAL_LLM_SCHEMA = {
+  type: "object",
+  properties: {
+    signals: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          category: { type: "string", enum: ["market-anomaly", "competitor-move", "compliance-risk"] },
+          region: { type: "string" },
+          threatLevel: { type: "string", enum: ["L1", "L2", "L3"] },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+          title: { type: "string" },
+          reasoning: { type: "string" },
+          sourceUrls: { type: "array", items: { type: "string" } },
+        },
+        required: ["category", "region", "threatLevel", "confidence", "title", "reasoning"],
+      },
+    },
+  },
+  required: ["signals"],
+} as const
+
+/** 降级：随机生成信号（Phase 1 桩） */
+function execEventSignalFallback(): SkillExecResult {
   const category = pick([...SIGNAL_CATEGORIES])
   const region = pick(REGIONS)
 
@@ -581,7 +621,7 @@ export async function execEventSignalClassify(
     title: `${category === "market-anomaly" ? "市场异常" : category === "competitor-move" ? "竞对动向" : "合规风险"} 检测 — ${region}`,
     threatLevel: pick(["L1", "L2", "L1"]),
     confidence: 0.6 + Math.random() * 0.35,
-    source: "event-signal-classify",
+    source: "event-signal-classify-fallback",
     detectedAt: nowISO(),
     region,
     version: "1.0.0",
@@ -591,7 +631,121 @@ export async function execEventSignalClassify(
   return {
     status: "completed",
     eventsEmitted: [signal.signalId],
-    output: { category, region, classifiedAt: nowISO() },
+    output: { category, region, classifiedAt: nowISO(), mode: "db-fallback" },
+  }
+}
+
+export async function execEventSignalClassify(
+  _config: Record<string, unknown> | undefined,
+  ctx: SkillExecContext,
+): Promise<SkillExecResult> {
+  const tavilyOk = isTavilyAvailable()
+  const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
+
+  if (!tavilyOk || !llmOk) {
+    logger.warn("[EventSignalClassify] Tavily 或 LLM Key 未配置，降级到随机模式", { tavilyOk, llmOk })
+    return execEventSignalFallback()
+  }
+
+  // Step 1: 3 维度并发搜索（市场异常 / 竞对动向 / 合规风险）
+  const searchQueries = [
+    "global market anomaly sudden change breaking news",
+    "competitor move acquisition partnership industry news",
+    "compliance risk regulation sanction trade policy update",
+  ]
+  const t0 = Date.now()
+  const searchResults = await searchWebBatch(searchQueries, {
+    searchDepth: "basic",
+    topic: "news",
+    days: 3,
+    maxResults: 5,
+    includeAnswer: false,
+  })
+  const searchMs = Date.now() - t0
+
+  // Step 2: 拼接 LLM prompt
+  const searchSummary = searchResults
+    .map((result, i) => {
+      const labels = ["市场异常", "竞对动向", "合规风险"]
+      const items = result?.results ?? []
+      if (items.length === 0) return `### ${labels[i]}: 无近期数据\n`
+      const lines = items.slice(0, 3).map((r, j) =>
+        `  ${j + 1}. ${r.title} (${(r.score * 100).toFixed(0)}%)\n     ${r.content.slice(0, 200)}${r.publishedDate ? ` [${r.publishedDate}]` : ""}\n     URL: ${r.url}`
+      )
+      return `### ${labels[i]}\n${lines.join("\n")}\n`
+    })
+    .join("\n")
+
+  const systemPrompt = `你是 HermesClaw 行业情报信号分类引擎。
+你的职责：基于过去 3 天的全网真实新闻，识别并分类关键信号事件。
+
+分类规则：
+- category: market-anomaly（市场异常波动）/ competitor-move（竞对重大动作）/ compliance-risk（合规/政策风险）
+- region: 从新闻内容推断（CN/EU/US/SEA/MEA）
+- threatLevel: L1（低影响）/ L2（中等影响）/ L3（高影响，需立即关注）
+- confidence: 你对该分类的置信度（0-1）
+- title: 20 字以内中文简述
+- reasoning: 30 字以内中文，引用具体新闻事实
+- sourceUrls: 从搜索结果中挑选 1-2 条最有支撑力的 URL
+
+输出严格遵守 JSON Schema，不要任何额外字段。`
+
+  const userPrompt = `# 全网搜索结果 (Tavily, 近 3 天新闻)
+${searchSummary}
+
+# 任务
+从以上搜索结果中识别最多 5 个关键信号事件，逐一分类。
+若搜索结果中无明确信号，返回空数组。`
+
+  let llmResult: LlmSignalClassification | null = null
+  try {
+    const raw = (await callDeepSeekJson({
+      systemPrompt,
+      userPrompt,
+      maxTokens: 2000,
+      temperature: 0.3,
+      schema: SIGNAL_LLM_SCHEMA,
+    })) as LlmSignalClassification
+
+    if (!raw.signals || !Array.isArray(raw.signals)) {
+      throw new Error("LLM 返回的 signals 字段缺失")
+    }
+    llmResult = raw
+  } catch (err) {
+    logger.error("[EventSignalClassify] LLM 分类失败，降级到随机模式", {
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return execEventSignalFallback()
+  }
+
+  // Step 3: 发射 SSE 事件
+  const events: string[] = []
+  for (const sig of llmResult.signals) {
+    const signal: IntelSignalDetected = IntelSignalDetectedSchema.parse({
+      eventType: "intel.signal.detected",
+      signalId: `sig-classify-${nextSignalSeq()}`,
+      title: sig.title,
+      threatLevel: sig.threatLevel,
+      confidence: sig.confidence,
+      source: "event-signal-classify",
+      detectedAt: nowISO(),
+      region: sig.region,
+      version: "1.0.0",
+    })
+    emitIntelEvent(signal)
+    events.push(signal.signalId)
+  }
+
+  return {
+    status: "completed",
+    eventsEmitted: events,
+    output: {
+      signals: llmResult.signals,
+      classifiedAt: nowISO(),
+      searchMs,
+      sourcesUsed: llmResult.signals.reduce((acc, s) => acc + (s.sourceUrls?.length ?? 0), 0),
+      mode: "llm+tavily",
+    },
   }
 }
 
@@ -1139,11 +1293,46 @@ async function execEntityGraphFallback(ctx: SkillExecContext): Promise<SkillExec
 
 // ─── 6. skill-hypothesis-parse ────────────────────────────────────────
 
-export async function execHypothesisParse(
-  _config: Record<string, unknown> | undefined,
-  ctx: SkillExecContext,
-): Promise<SkillExecResult> {
-  // 纯内部 Skill，不发射 SSE 事件
+/** Phase 2 LLM 输出：结构化假设解析 */
+interface LlmHypothesis {
+  hypothesis: string
+  assumptions: Array<{
+    id: string
+    description: string
+    evidence: string
+    confidence: number
+    riskLevel: "low" | "medium" | "high"
+  }>
+  implications: string[]
+  recommendedActions: string[]
+}
+
+const HYPOTHESIS_LLM_SCHEMA = {
+  type: "object",
+  properties: {
+    hypothesis: { type: "string" },
+    assumptions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          description: { type: "string" },
+          evidence: { type: "string" },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+          riskLevel: { type: "string", enum: ["low", "medium", "high"] },
+        },
+        required: ["id", "description", "evidence", "confidence", "riskLevel"],
+      },
+    },
+    implications: { type: "array", items: { type: "string" } },
+    recommendedActions: { type: "array", items: { type: "string" } },
+  },
+  required: ["hypothesis", "assumptions", "implications", "recommendedActions"],
+} as const
+
+/** 降级：返回简单结构化假设（Phase 1 桩） */
+function execHypothesisFallback(): SkillExecResult {
   return {
     status: "completed",
     eventsEmitted: [],
@@ -1151,6 +1340,95 @@ export async function execHypothesisParse(
       parsedHypothesis: "结构化假设已生成",
       confidence: rand(0.6, 0.95),
       parsedAt: nowISO(),
+      mode: "db-fallback",
+    },
+  }
+}
+
+export async function execHypothesisParse(
+  _config: Record<string, unknown> | undefined,
+  ctx: SkillExecContext,
+): Promise<SkillExecResult> {
+  const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
+
+  if (!llmOk) {
+    logger.warn("[HypothesisParse] LLM Key 未配置，降级到简单模式", { llmOk })
+    return execHypothesisFallback()
+  }
+
+  // 纯内部 Skill，不发射 SSE 事件
+  // 从 DB 读取最近的 AgentLog 和 WorkflowRun 作为上下文
+  const prisma = ctx.prisma
+  const [recentLogs, recentRuns] = await Promise.all([
+    prisma.agentLog.findMany({
+      where: { workspaceId: ctx.workspaceId },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { taskName: true, source: true, riskLevel: true, createdAt: true },
+    }),
+    prisma.workflowRun.findMany({
+      where: { workspaceId: ctx.workspaceId, status: "completed" },
+      orderBy: { completedAt: "desc" },
+      take: 10,
+      select: { workflowId: true, status: true, completedAt: true },
+    }),
+  ])
+
+  const contextSummary = {
+    totalLogs: recentLogs.length,
+    highRiskLogs: recentLogs.filter((l) => l.riskLevel === "high").length,
+    completedRuns: recentRuns.length,
+    recentTasks: recentLogs.slice(0, 5).map((l) => l.taskName),
+  }
+
+  const systemPrompt = `你是 HermesClaw 假设解析引擎。
+你的职责：基于系统运行上下文，生成结构化的业务假设和推理链。
+
+输出规则：
+- hypothesis: 一句话概括核心假设
+- assumptions: 3-5 个支撑假设，每个包含证据和置信度
+- implications: 2-3 个业务影响
+- recommendedActions: 2-3 个建议行动
+
+输出严格遵守 JSON Schema，不要任何额外字段。`
+
+  const userPrompt = `# 系统运行上下文
+- 最近日志数: ${contextSummary.totalLogs}
+- 高风险日志数: ${contextSummary.highRiskLogs}
+- 已完成工作流数: ${contextSummary.completedRuns}
+- 最近任务: ${contextSummary.recentTasks.join(", ")}
+
+# 任务
+基于以上上下文，生成结构化假设分析。`
+
+  let llmResult: LlmHypothesis | null = null
+  try {
+    const raw = (await callDeepSeekJson({
+      systemPrompt,
+      userPrompt,
+      maxTokens: 2000,
+      temperature: 0.4,
+      schema: HYPOTHESIS_LLM_SCHEMA,
+    })) as LlmHypothesis
+
+    if (!raw.hypothesis || !raw.assumptions) {
+      throw new Error("LLM 返回的 hypothesis 或 assumptions 字段缺失")
+    }
+    llmResult = raw
+  } catch (err) {
+    logger.error("[HypothesisParse] LLM 解析失败，降级到简单模式", {
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return execHypothesisFallback()
+  }
+
+  return {
+    status: "completed",
+    eventsEmitted: [],
+    output: {
+      ...llmResult,
+      parsedAt: nowISO(),
+      mode: "llm",
     },
   }
 }

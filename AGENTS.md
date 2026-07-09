@@ -1,9 +1,9 @@
 # AGENTS.md — HermesClaw-v3 项目最高规则文档
 
-> 版本: V3.43.00-dev  
+> 版本: V3.44.02-dev  
 > 项目: HermesClaw  
 > 状态: 生效中  
-> 最后更新: 2026-06-30
+> 最后更新: 2026-07-09
 
 ---
 
@@ -607,3 +607,242 @@ Harness Runtime 至少由以下对象组成：
 - `apps/web` 与其他 packages **只能** import `@hermesclaw/<pkg>`（走 package.json exports）。
 - **严禁**任何 `import "@hermesclaw/<pkg>/src/..."` 或相对路径 `../../packages/<pkg>/src/...` 跨包源码引用。
 - 仅允许 `packages/<pkg>` 内部子模块（同包内）通过相对路径互相引用。
+
+---
+
+## 第十一章：前端 Markdown 渲染管线规范（2026-07-09 v3.44.00-dev）
+
+### 11.1 渲染管线架构
+
+前端 Markdown 渲染采用「预处理 + 解析 + 渲染」三阶段管线：
+
+```
+LLM 输出 → normalizeMarkdown() → repairMarkdownTables() → ReactMarkdown + remark-gfm → DOM
+```
+
+- **预处理层**（纯函数，无副作用）：
+  - `apps/web/src/lib/normalize-markdown.ts` — 7 步规整化（压缩表格重建、标题/列表缺空格修复、ASCII art 包裹、未闭合代码块/加粗闭合、表格前后补空行）
+  - `apps/web/src/lib/markdown-table-repair.ts` — 修复"已分行但行内有压缩"的破损表格
+  - `apps/web/src/lib/reconstruct-compressed-table.ts` — 重建"整个表格压缩成单行"的极端情况
+- **解析层**：`react-markdown` + `remark-gfm`（GFM 表格/删除线/任务列表支持）
+- **渲染层**：`apps/web/src/components/common/markdown-renderer-impl.tsx` — 自定义组件样式（标题层级、代码块、表格、列表等）
+- **容错层**：`MarkdownErrorBoundary`（`markdown-renderer.tsx`）— 渲染异常降级为纯文本展示，防止白屏
+
+### 11.2 调用顺序约定
+
+`markdown-renderer-impl.tsx` 中的调用顺序不可随意调换：
+
+```ts
+const repairedContent = repairMarkdownTables(normalizeMarkdown(content));
+```
+
+1. `normalizeMarkdown` 内部步骤顺序固定（见 `normalize-markdown.ts` 头部注释）
+2. `repairMarkdownTables` 必须在 `normalizeMarkdown` 之后，因为 `reconstructCompressedTable` 已经把压缩表格拆为多行
+
+### 11.3 已知 LLM 输出错误模式与修复策略
+
+| 模式 | 描述 | 修复函数 | 典型模型 |
+|------|------|----------|----------|
+| A | 多行表格压缩成单行（无换行） | `reconstructCompressedTable` | GPT |
+| B | 分隔行带冒号对齐符 `\|:---:\|` | `locateSeparator` 正则 `/\|(?=[-:])g` | Claude |
+| C | 行边界用 `\|\|` 紧挨双管道 | `splitDataRows` 先规范化 `\|\|` → `\| \|` | 多模型 |
+| D | 表格紧邻标题无空行 | `ensureTableBlankLines` | DeepSeek |
+| E | 列表项 `-` 后缺空格 | `fixListItemSpacing` | Qwen |
+| F | 标题 `##` 后缺空格 | `fixAtxHeadingSpacing` | 多模型 |
+| G | 代码块围栏未闭合 | `closeUnclosedCodeFences` | 流式输出 |
+| H | 加粗 `**` 计数为奇数 | `closeUnclosedBold` | 流式输出 |
+
+### 11.4 回归测试红线
+
+- 测试文件：`apps/web/src/lib/__tests__/normalize-markdown.test.ts` + `markdown-table-repair.test.ts`
+- 当前用例数：28（原有 15 + 新增 13 个长期红线测试）
+- **所有标记 `[长期红线]` 的测试用例禁止删除或弱化断言**
+- 新增 LLM 模型适配时，必须先补充对应的回归测试用例
+- CI 通过 `pnpm test`（turbo run test）自动覆盖所有 workspace 的 vitest 测试
+
+### 11.5 版式渲染样式约定
+
+对标专业深色主题技术文档风格（参考 Hermes Agent / OpenClaw 输出容器规范）：
+
+| 元素 | 间距 | 特殊样式 |
+|------|------|----------|
+| 段落 `p` | `my-3` | `leading-7` |
+| 列表 `ul/ol` | `my-3 space-y-2` | `pl-6` 递进缩进 |
+| 表格 `table` | `my-4` | `shadow-sm` + `divide-y` + 圆角边框 |
+| 引用块 `blockquote` | `my-4 py-2` | 左边框 + `bg-accent/30` |
+| 分隔线 `hr` | `my-5` | 中性灰 |
+| 代码块 | `my-3` | 顶部栏（语言标签 + 复制按钮）+ 深色背景 |
+| 标题 h1-h6 | 递减字号 + `first:mt-0` | h2 左侧色条增强可读性 |
+
+### 11.6 修改约束
+
+- 修改 `normalize-markdown.ts` / `markdown-table-repair.ts` / `reconstruct-compressed-table.ts` 前，**必须先运行全部测试确认基线绿色**
+- 新增修复规则必须同时补充对应的 `[长期红线]` 测试用例
+- 所有修复函数必须对正常 Markdown 内容保持**幂等**（规整后渲染结果与原内容一致）
+- 禁止在修复函数中删除或修改已有闭合语法的语义
+- `MarkdownRenderer` 组件接口 `{ content: string }` 为公共契约，禁止破坏性变更
+
+---
+
+## 第十二章：上游接口优先审查制度（v3.44.00-dev）
+
+> 本章回答一个反复出现的工程疑问：为什么 HermesClaw 不直接调用 OpenClaw 与 Hermes Agent 的现成接口，而要自己造？
+> 答案不是「不能借车」，而是「**借车前必须先验证车况、办完保险再上路**」。
+
+### 12.1 最高原则：扩展点优先，上游接口次之，自研兜底
+
+针对 §7.3「不以修改上游源码为首选路径」的反向延伸，**新增正向流程**：
+
+任何 BUG 修复 / 新功能开发 / 重构 / 性能优化 **动手前**，必须先按以下顺序做「上游接口可复用性审查（Upstream Interface Reuse Review，简称 UIRR）」：
+
+```
+1. Industry Pack 扩展点  →  manifest / workflow template / skill pack / connector mapping
+2. Harness 治理对象      →  workflow / skill binding / memory / connector policy / eval rule
+3. 上游 OpenClaw 接口    →  CLI / HTTP / WebSocket / MCP / 事件协议
+4. 上游 Hermes Agent 接口 →  skills / sessions / memory / tools / plugins
+5. packages/openclaw-adapter / hermes-kernel 既有封装
+6. 上述都不可用时，才允许自研并写入 §12.5 决策记录
+```
+
+**铁律**：跳过上述任一层直接进入自研的 PR，不允许合并。
+
+### 12.2 优先审查的高频复用场景清单（m11 §C.9.1 + L.9.1 grep 核实）
+
+> **v3.44.02-dev 二次修正**：
+> - v3.44.00-dev 初版自造 15 项清单（6 项不在 §C.9 / 4 项漏列）→ 已废
+> - v3.44.01-dev 声称"已 grep 核实"但实际仍有 18 处错误（6 项等级错误 + 3 项归属错误 + 3 项擅自扩展 + 3 项事实错误 + 三档数量错误）→ 已废
+> - **v3.44.02-dev（当前）**：逐项对照 §C.9.1 原文（m11 行 850-866）+ L.9.1 grep 实测（m11 行 2543-2556），**两源交叉核实**
+> 详见 [upstream-decisions.md #002](docs/upstream-decisions.md)。
+>
+> §C.9 等级定义（仅 L0-L3，**无 L4**）：L0 完全无实现 / L1 代码占位 / L2 有 Adapter（可能有测试）但无业务调用方 / L3 有真实业务调用方
+
+#### 12.2.1 15 项能力清单（§C.9.1 原文 + L.9.1 grep 实测交叉核实）
+
+| # | 能力 | 归属层 | 契约强度 | §C.9.1 真实状态（2026-07-07 原文）| L.9.1 grep 实测（2026-07-09）| 真实缺口 |
+|---|------|--------|----------|-----------------------------------|------------------------------|---------|
+| 1 | Session 会话循环 | Hermes | 强（§3.1+§4.3+§6.3.2）| L1（代码占位）| —（L.9.1 未覆盖）| 无生产调用链；两套并行实现需统一 |
+| 2 | Memory 检索/写入 | Hermes | 强（§3.1 第 5 行+§3.2 第 8 行）| L3（自建）+L1（Hermes 原生占位）| MemoryRevision 模型+契约+UI ✅（§C.9 偏保守）| 缺 topK 调用 |
+| 3 | Skills 调用 | Hermes+Industry Pack | **弱**（§3.1/§3.2 无专门条目）| L3（自建 workflow+intel）+L1（Hermes 原生占位）| —（L.9.1 #10"Skills 自学习"为独立能力，非 §C.9 #3）| 契约最弱 |
+| 4 | Model Picker | Hermes | 强（§3.1 第 4 行）| L3（简化实现，未接 Hermes 400+ Catalog）| 4 provider ✅ + `/api/models` ✅ + `/settings/models` UI 不存在（§C.9 偏保守）| 缺前端 Picker UI |
+| 5 | Cron 任务（用户级）| Hermes（推导）| **未定义**（§3.1/§3.2 无条目）| L3（系统级）+L0（用户级）| `/api/hermes/cron` 系统 ✅ + 用户级 `/api/cron/jobs` 不存在 | 缺用户级 Cron API+UI |
+| 6 | Kanban 多 Agent 协作 | Hermes | 强（§3.1+§4.1+§4.3+§10.4）| L3（后端）+L0（前端 Kanban UI）| `/api/orchestration/[sessionId]/kanban` ✅ + `agents/kanban/page-client.tsx` ✅（§C.9 偏保守）| UI 已存在，需挂主导航 |
+| 7 | 多渠道消息 | OpenClaw | 强（§3.1 第 6/7 行+§4.1+§4.3）| L3（通用后端）+L2（私有 IM）+L0（前端）| `ChannelConfigAdapter` ✅ + 6 单测 ✅ + 3 TS2554 错误 | 缺前端 UI+业务调用方 |
+| 8 | ExecutionEvent 流 | OpenClaw | 强（§3.2 第 3 行+§4.3+§5）| L3（契约+Intel SSE）+L2（通用 Adapter）+L1（真实 WebSocket）| —（L.9.1 未覆盖）| 通用 Adapter 无业务调用方；标准事件族无生产 SSE |
+| 9 | ActionReceipt 回执 | OpenClaw | 强（§3.4+§3.2 第 4 行）| **L3（最完整，3 个真实 callsite）** | 3 个真实连接器+校验全实现（L.9.1 称"L4"，§C.9 原文为 L3）| 无需打通，加可见 UI 面板 |
+| 10 | Device/Node 配对 | OpenClaw | 中（§4.1 第 4 行；§3.1 无条目）| L2（Adapter）+L0（API/前端/测试）| `DevicePairingAdapter` ✅ + `/api/devices` 不存在 + 无 Prisma 模型 | 缺 Prisma 模型+API 路由+UI |
+| 11 | MCP Server Registry | OpenClaw+Hermes | **未定义**（§3.1/§3.2 无专门条目）| L2（两个 Adapter）+L0（API/前端/打通）| `MCPRegistryAdapter` 6 方法 ✅ + 单测 ✅ + `/api/mcp/servers` 不存在 | 缺 API 路由+业务调用方 |
+| 12 | Gateway Session 路由 | OpenClaw | 强（§3.1 第 7 行）| L2（CLI Bridge）| —（L.9.1 未覆盖）| 无 Session 对象；CLI bridge 不支持重订订阅 |
+| 13 | Connector Tools | OpenClaw | 强（§3.1 第 6 行）| L3（email/http/openclaw-gateway）+两套并行风险 | `connectors.ts` schema 统一 ✅ + `/api/openclaw/tools/[id]` 不存在 | 缺 API 端点+工具路由层 |
+| 14 | Supermemory session-level ingest | Hermes | **未定义**（§10.3 明确 0% 实现）| L0（0% 实现）| 全仓库无任何代码证据（§C.9 准确）| 全新设计 |
+| 15 | MCP Server 暴露（stdio）| Hermes Runtime Pool | 中（§6.1 目标）| L2（Runtime Pool + MCP stdio 客户端）| MCP Server 模型 ✅ + Runtime Pool 已打通（§C.9 偏保守）| 缺 RuntimePool 桥接到 stdio |
+
+**OpenClaw 7 项（#7/#8/#9/#10/#11/#12/#13）+ Hermes 8 项（#1/#2/#3/#4/#5/#6/#14/#15）= 15 项**。
+归属/契约强度/等级均逐字对照 §C.9.1 原文（m11 行 850-866），L.9.1 实测列引自 m11 行 2543-2556。
+
+#### 12.2.2 三档分组（基于 §C.9.1 最高 L 等级）
+
+| 档位 | 含义 | 数量 | 列表 |
+|------|------|------|------|
+| 🟢 **A 档 — 巩固 L3** | 最高等级达 L3（有真实业务调用方），强化 + 文档化 + 补齐 L0 子项 | **9** | #2 Memory / #3 Skills 调用 / #4 Model Picker / #5 Cron 系统级 / #6 Kanban 后端 / #7 多渠道通用后端 / #8 ExecutionEvent Intel SSE / #9 ActionReceipt / #13 Connector Tools |
+| 🟡 **B 档 — 升级 L2 → L3** | 最高等级 L2（有 Adapter 无生产调用方），补齐到 L3 | **4** | #10 Device 配对 / #11 MCP Registry / #12 Gateway Session / #15 MCP stdio |
+| 🔴 **C 档 — 从 ≤L1 开始打通** | 最高等级 ≤L1，从头接入 | **2** | #1 Session 循环 L1 / #14 Supermemory L0 |
+
+**A 9 + B 4 + C 2 = 15 项**。基于 §C.9.1 原文每项最高 L 等级客观分组。
+
+> **注**：A 档内 #5/#6/#7 含 L0 子项（前端 UI / 用户级 API），L.9.1 已部分修正（#6 Kanban UI 已存在）。这些 L0 子项的补齐工作列入 A 档"巩固"范围，不单列 C 档。
+
+#### 12.2.3 §C.9 识别的并行实现必须统一（不可新增第三套）
+
+§C.9.2 识别出**两套并行实现**必须先统一，再讨论新功能：
+
+1. **多渠道消息并行**：
+   - A 套：`adapters/openclaw/channel-config.ts`（16 种渠道类型）
+   - B 套：`connectors/email-connector.ts` / `http-connector.ts`
+   - **统一方向**：A 套作为 channel registry（配置），B 套作为 connector executor（执行），通过 §3.1.1 `CapabilityRegistration` 桥接
+
+2. **MCP 概念并行**：
+   - A 套：`adapters/openclaw/mcp-registry.ts`（OpenClaw 层，管理外部 MCP Server）
+   - B 套：`adapters/hermes/mcp-client.ts`（Hermes 层，stdio 与 Hermes Agent 通信）
+   - **统一方向**：A 套是 Registry（治理），B 套是 Client（执行），不可混为一谈
+
+3. **Cron 任务并行**（M11.3 Phase 0 已处置）：
+   - A 套（保留）：`/api/schedules` + `prisma.userSchedule`（L3 完整）
+   - B 套（已删）：`/api/hermes/cron` + `globalThis.__hermesCronStore`（L0 内存）
+   - 详见 m11 §M.1 Phase 0
+
+> 任何新增第三套实现均视为 P0 治理事故。
+
+### 12.3 UIRR 强制产出物
+
+每次修复 BUG / 新增功能前，必须在 PR 描述或工作日志中包含 **UIRR 决策表**：
+
+```markdown
+## UIRR 决策表（v3.44 强制）
+
+| 层级 | 候选方案 | 验证结果 | 否决/采用理由 |
+|------|----------|----------|---------------|
+| 1. Industry Pack 扩展 | manifest 注入 / workflow template | ✅/❌ | 命中即用，不命中进入下层 |
+| 2. Harness 治理对象 | workflow / skill / policy | ✅/❌ | 命中即用，不命中进入下层 |
+| 3. OpenClaw 上游接口 | CLI / HTTP / WS / MCP | ✅/❌ | 引用版本号 + 文档链接 |
+| 4. Hermes Agent 上游接口 | skill / session / memory | ✅/❌ | 引用版本号 + 文档链接 |
+| 5. 既有 adapter 封装 | `packages/openclaw-adapter` | ✅/❌ | 文件路径 + 函数名 |
+| 6. 自研实现 | 本次新增代码 | 仅在 1-5 全 ❌ 时 | 写明自研原因与上游缺口 |
+```
+
+**未填写 UIRR 决策表的 PR 一律打回重审**。
+
+### 12.4 自研豁免的边界条件
+
+只有满足以下**全部**条件时，才允许跳过上游接口做自研：
+
+1. 上游接口**根本不存在**该能力（非文档缺失，而是上游确认无 roadmap）
+2. 上游接口**存在但与治理门禁冲突**（如 OpenClaw 的 direct send 会绕过 §6.2/§6.5/§6.6）
+3. 上游接口**性能 / 稳定性无法满足**（必须有数据证据，非主观判断）
+4. **不存在任何扩展点**能改写行为（Harness / Industry Pack / Connector 全 1-5 层用尽）
+
+任意一条不满足，禁止自研。
+
+### 12.5 决策记录与回溯
+
+所有「自研」决策必须沉淀到 `docs/upstream-decisions.md`（新建文件），格式：
+
+```markdown
+## YYYY-MM-DD | 决策标题
+
+- 触发需求：(业务场景)
+- 上游版本：OpenClaw vX.Y.Z / Hermes Agent vA.B.C
+- 审查结论：上游能力 X.Y.Z 不可直接复用的具体原因
+- 兜底方案：(本次自研路径)
+- 退出条件：(上游哪个版本提供该能力后，应切换回去)
+- 决策人：@(OWNER)
+- 决策跟踪：每 6 个月 review 一次，必要上升为上游 PR
+```
+
+**禁止** 自研但不写决策记录。决策记录是项目层面对「为什么又自己造」的唯一解释口径。
+
+### 12.6 跨层引用的物理约束
+
+为了确保「借车」永远走正门，禁止任何形式的反向耦合：
+
+- ❌ `apps/web/` 任何代码禁止 `import "@hermesclaw/openclaw-adapter/src/..."`（§10.3）
+- ❌ `apps/web/` 任何代码禁止直接 import 上游 OpenClaw / Hermes Agent 私有包
+- ✅ 必须通过 `packages/openclaw-adapter` / `packages/hermes-kernel` 公开导出使用
+- ✅ 引入新的上游依赖前，必须先在 `packages/openclaw-adapter` / `packages/hermes-kernel` 中建立**版本锁定 + 错误归一化**层（参见 `classifyTavilyError()` 范式）
+
+### 12.7 AI Coding Agent 强制流程
+
+AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何「修复 / 新增 / 优化」类任务时：
+
+1. **第一动作**必须是产出 UIRR 决策表，未产出不得写代码
+2. 命中 1-5 层任一方案时，**立即停止**自研路径，复用既有接口
+3. 命中第 6 层时，必须先征得人工确认 + 写入 `docs/upstream-decisions.md`
+4. 在最终回复中**显式声明**本轮 UIRR 结论（用「✅ 复用 XX」/「🆕 自研 XX（原因：...）」两种句式）
+5. 违反本流程的 AI 输出**必须被拒绝合并**
+
+### 12.8 制度生效与审查
+
+- 本章自 V3.44.00-dev 起强制生效；V3.44.02-dev 已逐项对照 §C.9.1 原文 + L.9.1 grep 实测完成二次修正（详见 [docs/upstream-decisions.md #002](docs/upstream-decisions.md)）。
+- 所有 CI / PR Review 必须检查 UIRR 决策表是否完整。
+- 每月 1 号由 OWNER 抽样审计上月 PR，统计「自研比例」与「上游复用率」，
+  自研比例超过 **30%** 视为上游接入不充分，需触发现有 `packages/openclaw-adapter` 的功能补齐。
+- 本章修订须经 Workspace ADMIN 审批，不得 AI 自动改动。

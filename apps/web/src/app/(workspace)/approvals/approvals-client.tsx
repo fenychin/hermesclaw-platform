@@ -30,8 +30,6 @@ import type { ApprovalCheckpoint } from "./page";
 import {
   PolicySnapshotVersion,
   AuditTraceId,
-  EventStreamStatusBadge,
-  useEventStreamStatus,
   EvidenceBadges,
 } from "@/components/common/evidence-badges";
 
@@ -69,7 +67,6 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   const [rejectComment, setRejectComment] = useState<string>("");
 
   const { workspace } = useWorkspaceData();
-  const eventStreamStatus = useEventStreamStatus();
 
   // 加载 Proposals
   const fetchProposals = useCallback((silent = false) => {
@@ -211,7 +208,6 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
             description="系统升级提案与运行时高危任务拦截决策面板"
           />
           <div className="self-start md:self-auto flex items-center gap-2.5">
-            <EventStreamStatusBadge status={eventStreamStatus} />
             {workspace && (
               <div className="flex items-center gap-2.5 bg-card/60 border border-border/60 rounded-xl px-4 py-2 text-xs font-semibold text-foreground backdrop-blur-sm shadow-sm">
                 <Shield className="size-4 text-primary animate-pulse" />
@@ -457,9 +453,10 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
                   const isExpanded = expandedId === cp.id;
 
-                  // 角色过滤决策机制
-                  const isUserViewer = currentUser.role === "VIEWER";
-                  const isUserAdmin = currentUser.role === "ADMIN" || currentUser.role === "OWNER";
+                  // 角色过滤决策机制（统一转换为大写比较，防止大小写不一致）
+                  const userRole = currentUser.role.toUpperCase();
+                  const isUserViewer = userRole === "VIEWER";
+                  const isUserAdmin = userRole === "ADMIN" || userRole === "OWNER";
                   const isMyRequest = cp.requestedBy === currentUser.id || cp.requestedBy === currentUser.email;
 
                   return (

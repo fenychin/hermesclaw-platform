@@ -14,12 +14,41 @@ interface ModelSelectorInlineProps {
 
 export function ModelSelectorInline({ value, onChange, disabled }: ModelSelectorInlineProps) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
+  // 锚点定位：position: fixed 绕过父级 overflow-hidden 裁切
+  useEffect(() => {
+    if (!open) {
+      setPosition(null);
+      return;
+    }
+    const update = () => {
+      const el = btnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setPosition({ top: rect.bottom + 4, left: rect.left });
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [open]);
+
+  // 点击外部关闭
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (
+        dropdownRef.current && !dropdownRef.current.contains(e.target as Node) &&
+        btnRef.current && !btnRef.current.contains(e.target as Node)
+      ) {
+        setOpen(false);
+      }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -40,8 +69,9 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
   };
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative">
       <button
+        ref={btnRef}
         type="button"
         disabled={disabled}
         onClick={() => setOpen(!open)}
@@ -60,11 +90,18 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
       <AnimatePresence>
         {open && (
           <motion.div
+            ref={dropdownRef}
             initial={{ opacity: 0, y: -6, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.96 }}
             transition={{ duration: 0.12, ease: "easeOut" }}
-            className="absolute top-full left-0 mt-2 w-56 bg-popover border border-border rounded-xl shadow-2xl z-50 overflow-hidden"
+            style={{
+              position: "fixed",
+              top: position?.top ?? -9999,
+              left: position?.left ?? -9999,
+              visibility: position ? "visible" : "hidden",
+            }}
+            className="z-50 w-56 bg-popover border border-border rounded-xl shadow-2xl overflow-hidden"
           >
             <div className="py-1">
               <p className="text-hint text-[10px] font-bold px-3 py-1.5 uppercase tracking-wider">

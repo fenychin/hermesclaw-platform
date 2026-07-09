@@ -16,6 +16,10 @@ export { createEntityExtractor } from "./entity-extractor"
 export { createReceiptWriter } from "./action-receipt-writer"
 export { createEvidencePackBuilder } from "./evidence-pack"
 
+// Phase 2.1: 真实 Playwright Session 工厂
+export { createPlaywrightSession, createPlaywrightBrowser } from "./playwright-session"
+export type { PlaywrightSessionDeps } from "./playwright-session"
+
 export type {
   SessionManagerDeps,
 } from "./session-manager"

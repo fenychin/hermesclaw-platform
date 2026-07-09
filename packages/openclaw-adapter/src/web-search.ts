@@ -90,6 +90,12 @@ const cache = new Map<string, CacheEntry>()
 let cacheHits = 0
 let cacheMisses = 0
 let cacheEvictions = 0
+// Phase 2.5: Tavily 调用量追踪（用于 quota 监控和成本核算）
+let totalApiCalls = 0
+let totalApiErrors = 0
+let totalCachedCalls = 0
+// Phase 2.5.3: Tavily API credit 消耗追踪（basic=1 credit, advanced=2 credits）
+let totalApiCredits = 0
 
 function cacheKey(options: TavilySearchOptions): string {
   // 排除 timeoutMs（不影响结果），其余作为缓存维度
@@ -117,6 +123,7 @@ function cacheGet(key: string): TavilySearchResult | null {
   cache.delete(key)
   cache.set(key, entry)
   cacheHits++
+  totalCachedCalls++
   return { ...entry.result, cached: true }
 }
 
@@ -145,6 +152,9 @@ export function clearTavilyCache(): void {
   cacheHits = 0
   cacheMisses = 0
   cacheEvictions = 0
+  totalApiCalls = 0
+  totalApiErrors = 0
+  totalCachedCalls = 0
 }
 
 export function getTavilyCacheStats(): {
@@ -161,6 +171,27 @@ export function getTavilyCacheStats(): {
     misses: cacheMisses,
     evictions: cacheEvictions,
     hitRate: total > 0 ? cacheHits / total : 0,
+  }
+}
+
+/**
+ * Phase 2.5: Tavily 调用量统计（用于 quota 监控和成本核算）
+ * Phase 2.5.3: 新增 totalApiCredits 字段
+ */
+export function getTavilyUsageStats(): {
+  totalApiCalls: number
+  totalApiErrors: number
+  totalCachedCalls: number
+  errorRate: number
+  totalApiCredits: number
+} {
+  const total = totalApiCalls + totalApiErrors
+  return {
+    totalApiCalls,
+    totalApiErrors,
+    totalCachedCalls,
+    errorRate: total > 0 ? totalApiErrors / total : 0,
+    totalApiCredits,
   }
 }
 
@@ -259,7 +290,13 @@ export async function searchWeb(options: TavilySearchOptions): Promise<TavilySea
   try {
     const result = await doSearch(options, apiKey)
     cachePut(key, result)
+    totalApiCalls++
+    // Phase 2.5.3: 记录 credit 消耗（basic=1, advanced=2）
+    totalApiCredits += (options.searchDepth === 'advanced' ? 2 : 1)
     return result
+  } catch (err) {
+    totalApiErrors++
+    throw err
   } finally {
     releaseSlot()
   }

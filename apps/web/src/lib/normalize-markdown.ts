@@ -284,35 +284,86 @@ function closeUnclosedCodeFences(content: string): string {
 }
 
 /**
- * 闭合未配对的加粗 **
- * —— 统计 ** 出现次数（排除代码块内的），奇数时在末尾补一个 **
+ * 闭合未配对的加粗 **（逐行状态机，2026-07-09 修复）
+ *
+ * 旧版问题：只统计全局 ** 总数，偶数时不做处理。
+ * 但 LLM 常见输出模式是每行各有一个 **（一行开、一行关），
+ * 全局偶数 ≠ 每行正确配对，导致 ** 泄漏到后续行显示为原文。
+ *
+ * 新策略：逐行跟踪 bold 开/关状态
+ * - 行内 ** 为奇数 → bold 状态翻转
+ * - 行结束时 bold 仍开启 → 行尾补 ** 闭合
+ * - 下一行开始时若 bold 应开启 → 行首补 ** 重新打开
+ * - 空行重置 bold 状态（段落边界）
+ *
+ * 安全性：
+ * - 跳过代码块内的行
+ * - 幂等：已正确配对的 ** 不受影响
  */
 function closeUnclosedBold(content: string): string {
-  // 简化策略：按行扫描，跳过代码块内的内容
   const lines = content.split("\n");
   let inCodeBlock = false;
-  let boldCount = 0;
+  let boldOpen = false; // 跨行 bold 状态
+  const result: string[] = [];
 
   for (const line of lines) {
     // 检测代码块围栏切换
     if (/^`{3,}/.test(line.trim())) {
+      // 代码块边界：重置 bold 状态
+      if (boldOpen) {
+        result.push("**");
+        boldOpen = false;
+      }
       inCodeBlock = !inCodeBlock;
+      result.push(line);
       continue;
     }
-    if (inCodeBlock) continue;
 
-    // 统计 ** 出现次数
-    const matches = line.match(/\*\*/g);
-    if (matches) {
-      boldCount += matches.length;
+    // 代码块内的行不处理
+    if (inCodeBlock) {
+      result.push(line);
+      continue;
     }
+
+    // 空行 = 段落边界，重置 bold 状态
+    if (line.trim() === "") {
+      if (boldOpen) {
+        result.push("**");
+        boldOpen = false;
+      }
+      result.push(line);
+      continue;
+    }
+
+    let processed = line;
+
+    // 如果上一行 bold 未关闭，本行行首补 ** 重新打开
+    if (boldOpen) {
+      processed = "**" + processed;
+    }
+
+    // 统计本行 ** 数量（含可能刚补的行首 **）
+    const matches = processed.match(/\*\*/g);
+    const count = matches ? matches.length : 0;
+
+    if (count % 2 === 1) {
+      // 本行 ** 为奇数 → bold 未闭合，行尾补 **
+      processed = processed + "**";
+      boldOpen = false;
+    } else {
+      // 本行 ** 为偶数 → 配对完整，bold 关闭
+      boldOpen = false;
+    }
+
+    result.push(processed);
   }
 
-  if (boldCount % 2 === 1) {
-    // 奇数：最后一个 ** 未闭合，在末尾补一个
-    return content + "**";
+  // 文件末尾若 bold 仍开启，补闭合
+  if (boldOpen) {
+    result.push("**");
   }
-  return content;
+
+  return result.join("\n");
 }
 
 /**

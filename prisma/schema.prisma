@@ -2419,9 +2419,47 @@ model UserSchedule {
   nextRunAt               DateTime?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
+  executions              ScheduleExecution[]
 
   @@index([workspaceId])
   @@index([workspaceId, enabled])
+}
+
+// ============================================================
+// ScheduleExecution — 定时任务执行历史（M11.3 Phase 2 v3.43.00-dev）
+//
+// 用途：记录每次定时任务触发的执行结果，供「执行历史」tab 展示
+//
+// 三域归属：
+//   - UserSchedule（任务定义）→ Hermes Control Kernel
+//   - ScheduleExecution（执行过程状态）→ OpenClaw Execution Runtime
+//   - 触发器（tickUserCronSchedules）→ OpenClaw（由 /api/cron/user-cron-tick 驱动）
+//
+// 治理依据：
+//   - AGENTS.md §3.5.1 v3.28.00-dev：workflowRunId 必须为顶层字段，不得隐藏在 JSON
+//   - AGENTS.md §3.5.1 v3.28.00-dev：连接器预执行审计约定
+//   - AGENTS.md §3.6 v3.43.00-dev：Serverless 超时统一委托给 Cron 巡检补偿器
+//   - AGENTS.md §6.2：写操作写 AuditLog（schedule.execution.*）
+//
+// 生命周期：
+//   pending → running → success | failed | skipped
+// ============================================================
+model ScheduleExecution {
+  id              String       @id @default(cuid())
+  scheduleId      String
+  schedule        UserSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  workspaceId     String
+  triggeredAt     DateTime     @default(now())
+  finishedAt      DateTime?
+  status          String       @default("pending") // pending | running | success | failed | skipped
+  triggerType     String       @default("cron")   // cron | manual | template
+  workflowRunId   String?      // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
+  errorMessage    String?
+  createdAt       DateTime      @default(now())
+
+  @@index([workspaceId, triggeredAt])
+  @@index([scheduleId, triggeredAt])
+  @@index([status, triggeredAt])
 }
 
 // ============================================================
