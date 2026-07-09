@@ -97,7 +97,8 @@ export default function ReceiptsAuditPage() {
 
   return (
     <PageTransition>
-      <div className="space-y-6">
+      {/* §L.20：统一「记忆体版式规范」—— max-w-7xl 居中 + py-6 px-6 留白 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <div className="flex items-center justify-between">
           <PageHeader
             title="ActionReceipt 可视化"

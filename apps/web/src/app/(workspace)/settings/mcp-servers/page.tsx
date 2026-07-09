@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
 // ─── 类型定义 ──────────────────────────────────────────────────────────
 
@@ -195,21 +197,18 @@ export default function McpServersPage() {
   // ─── 渲染 ──────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-6">
-      {/* 页头 */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
-            <Server className="size-5 text-brand" />
-            MCP Servers
-          </h1>
-          <p className="text-muted-foreground text-xs mt-1">
-            管理已注册的 MCP Server 配置与连接状态
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={fetchServers}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="MCP Servers"
+          description="管理已注册的 MCP Server 配置与连接状态"
+        />
+        <div className="flex items-center justify-between">
+          <div />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={fetchServers}
             disabled={loading}
             className="flex items-center gap-1.5 px-3 h-9 rounded-lg border border-border bg-accent/40 hover:bg-accent text-foreground text-xs font-medium transition-colors disabled:opacity-50"
           >
@@ -443,7 +442,8 @@ export default function McpServersPage() {
           }}
         />
       )}
-    </div>
+      </div>
+    </PageTransition>
   );
 }
 

@@ -38,6 +38,8 @@ import {
   Eye,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 import type { RuntimeApprovalItem, RuntimeApprovalStatus } from "@/hooks/use-runtime-approvals"
 
 type Domain = "hermes" | "openclaw"
@@ -136,21 +138,18 @@ export default function RuntimeApprovalsPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <ShieldCheck className="size-6 text-primary" />
-            Runtime 审批中心
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Hermes Runtime 与 OpenClaw Gateway 高风险操作的审批与回滚追踪
-          </p>
-        </div>
-        <button
-          onClick={refresh}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Runtime 审批中心"
+          description="Hermes Runtime 与 OpenClaw Gateway 高风险操作的审批与回滚追踪"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={refresh}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -488,6 +487,7 @@ export default function RuntimeApprovalsPage() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }

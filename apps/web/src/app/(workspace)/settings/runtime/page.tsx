@@ -22,6 +22,8 @@ import { useState } from "react"
 import { useWorkspaceData } from "@/hooks/use-workspace"
 import { useRuntimeInstancesSSE } from "@/hooks/use-runtime-instances-sse"
 import { AuditTracePanel } from "@/components/m8/AuditTracePanel"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 import {
   Box,
   RefreshCw,
@@ -197,19 +199,16 @@ export default function RuntimePage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Box className="size-6 text-primary" />
-            Runtime 实例状态
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            活跃 Runtime 实例（含 Hermes 进程实例与 OpenClaw Gateway 代理）
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start md:self-auto">
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Runtime 实例状态"
+          description="活跃 Runtime 实例（含 Hermes 进程实例与 OpenClaw Gateway 代理）"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <div className="flex items-center gap-2 self-start md:self-auto">
           {/* §L.3.3：连接状态 pill（与 EventStream 状态机解耦 — §L.3.5） */}
           <ConnectionPill status={connectionStatus} onRetry={refresh} />
           <button
@@ -533,7 +532,8 @@ export default function RuntimePage() {
           生产环境应替换为 ProcessProvisioner 真实进程 metrics。
         </div>
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }
 

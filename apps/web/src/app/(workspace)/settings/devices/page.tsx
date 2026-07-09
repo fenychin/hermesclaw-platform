@@ -20,6 +20,8 @@ import { useEffect, useState, useCallback } from "react"
 import { Smartphone, Monitor, Tablet, Cpu, Plus, Copy, AlertCircle, RefreshCw, Loader2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
 interface DeviceItem {
   runtimeId: string
@@ -131,21 +133,19 @@ export default function DevicesPage() {
   }
 
   return (
-    <div className="space-y-6 p-6 max-w-5xl mx-auto">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <Monitor className="size-5 text-primary" />
-            Device / Node 配对
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            移动端/桌面端节点接入企业 workspace。生成 6 位配对码（10 分钟有效）。
-          </p>
-        </div>
-        <button
-          onClick={() => void fetchDevices()}
-          disabled={loading}
-          className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Device / Node 配对"
+          description="移动端/桌面端节点接入企业 workspace。生成 6 位配对码（10 分钟有效）。"
+        />
+        <div className="flex items-center justify-between">
+          <div />
+          <button
+            onClick={() => void fetchDevices()}
+            disabled={loading}
+            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> 刷新
         </button>
@@ -292,6 +292,7 @@ export default function DevicesPage() {
         M12 待办：新增专用 DevicePair 模型 + 配对确认端点 + 撤销 API。
         治理对齐：§6.1 RBAC + §6.2 审计必备 + §3.4 幂等。
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }
