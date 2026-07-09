@@ -46,13 +46,12 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
         disabled={disabled}
         onClick={() => setOpen(!open)}
         className={cn(
-          "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-all",
-          "bg-[#171717]/80 hover:bg-[#262626] border border-border/80 text-foreground font-medium shadow-sm",
+          "flex items-center gap-1 px-2 py-1 rounded-md text-xs transition-colors",
+          "text-muted-foreground hover:text-foreground hover:bg-accent",
           disabled && "opacity-50 cursor-not-allowed",
         )}
         title={`${current.label} ${current.version}`}
       >
-        <span className={cn("size-2 rounded-full shrink-0 animate-pulse", current.color)} />
         <span>{current.label}</span>
         <span className="text-hint text-[10px] hidden sm:inline">{current.version}</span>
         <ChevronDown className={cn("size-3 text-hint transition-transform duration-200", open && "rotate-180")} />

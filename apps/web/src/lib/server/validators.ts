@@ -209,6 +209,14 @@ export const ToolCreateSchema = z.object({
   enabled: z.boolean().optional().default(true),
 });
 
+export const ToolUpdateSchema = z.object({
+  description: z.string().max(500).optional(),
+  category: z.string().max(50).optional(),
+  scopes: z.array(z.string()).optional(),
+  riskLevel: z.enum(["low", "medium", "high"]).optional(),
+  enabled: z.boolean().optional(),
+});
+
 export const ToolGrantSchema = z.object({
   toolId: z.string().min(1),
   agentId: z.string().min(1),

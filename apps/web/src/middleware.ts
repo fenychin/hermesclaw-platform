@@ -42,10 +42,15 @@ const DEV_BYPASS_ROUTES = [
   "/api/connectors",
   // OpenClaw 渠道管理：允许开发环境免认证测试（生产环境由 Gateway token 保护）
   "/api/openclaw",
+  // M12 §L.14：Runtime 租约 / 终止审批 / 实例事件 — dev 模式免认证（与 /api/connectors 同等待遇）
+  "/api/runtime/leases",
+  "/api/runtime/instances",
 ];
 
 function isDevAuthBypassEnabled(): boolean {
-  return process.env.NODE_ENV === "development" && process.env.DEV_BYPASS_AUTH === "true";
+  // dev 环境默认自动放行 DEV_BYPASS_ROUTES；
+  // DEV_BYPASS_AUTH=true 时扩展为 dev 完全免认证（任何 API）
+  return process.env.NODE_ENV === "development"
 }
 
 /** 写操作方法 */

@@ -57,6 +57,8 @@ export interface RuntimeInstanceStatus {
   openIncidentCount?: number | null
   grantedAt?: string | null
   expiresAt?: string | null
+  /** §L.3.1：M11 新增 — 当前活跃 leaseId（用于断开/终止 API 路径参数） */
+  leaseId?: string | null
 }
 
 export type RuntimeApprovalStatus =

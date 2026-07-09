@@ -19,7 +19,6 @@ import {
   Sparkles,
   User,
   Gift,
-  Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -37,8 +36,8 @@ const translations = {
     pointsText: "积分",
     subPoints: "订阅积分",
     dailyPoints: "每日奖励积分",
-    profile: "账户设置",
-    workspaceSettings: "工作区设置",
+    // 合并"账户设置 + 工作区设置"为单一入口，与侧栏左下角【设置】一致
+    settings: "设置",
     rewards: "推荐奖励",
     language: "语言",
     docs: "文档",
@@ -59,8 +58,7 @@ const translations = {
     pointsText: "Points",
     subPoints: "Sub. Points",
     dailyPoints: "Daily Reward",
-    profile: "Account Profile",
-    workspaceSettings: "Workspace Settings",
+    settings: "Settings",
     rewards: "Rewards",
     language: "Language",
     docs: "Documentation",
@@ -81,8 +79,7 @@ const translations = {
     pointsText: "積分",
     subPoints: "訂閱積分",
     dailyPoints: "每日獎勵積分",
-    profile: "帳戶設定",
-    workspaceSettings: "工作區設定",
+    settings: "設定",
     rewards: "推薦獎勵",
     language: "語言",
     docs: "文檔",
@@ -270,28 +267,18 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
 
         {/* 菜单项 */}
         <div className="space-y-0.5">
-          {/* 账户设置 */}
+          {/* 单一【设置】入口：与侧栏左下角 /settings 一致，
+              内部自动跳转到 /settings/profile 落地页，
+              工作区配置等子模块通过设置中心左侧二级导航访问 */}
           <button
             onClick={() => {
               closeMenu();
-              router.push("/settings/profile");
+              router.push("/settings");
             }}
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
           >
             <Settings className="size-4 text-[#B3B3B3]" />
-            <span className="flex-1 text-left">{t.profile}</span>
-          </button>
-
-          {/* 工作区设置（渠道配置入口） */}
-          <button
-            onClick={() => {
-              closeMenu();
-              router.push("/settings/channels");
-            }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
-          >
-            <Building2 className="size-4 text-[#B3B3B3]" />
-            <span className="flex-1 text-left">{t.workspaceSettings}</span>
+            <span className="flex-1 text-left">{t.settings}</span>
           </button>
 
           {/* 推荐奖励 */}

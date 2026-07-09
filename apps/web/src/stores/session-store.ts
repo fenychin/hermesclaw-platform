@@ -10,7 +10,9 @@ export type EventStreamStatus =
   | "connecting"
   | "connected"
   | "reconnecting"
-  | "fallback-polling";
+  | "fallback-polling"
+  /** §L.15：用户不在 Agent 会话页面，全局流无关，灰色显示（无红点） */
+  | "idle";
 
 interface SessionState {
   sessionId: string | null;
@@ -32,7 +34,8 @@ export const useSessionStore = create<SessionState>((set) => ({
   messages: [],
   executionEvents: [],
   isStreaming: false,
-  eventStreamStatus: "disconnected",
+  // §L.15：默认 idle（未在 Agent 会话页面），避免误显示红色"已断开"
+  eventStreamStatus: "idle",
   actions: {
     setSession: (sessionId) => set({ sessionId }),
     appendEvent: (event) =>
@@ -46,7 +49,7 @@ export const useSessionStore = create<SessionState>((set) => ({
         messages: [],
         executionEvents: [],
         isStreaming: false,
-        eventStreamStatus: "disconnected",
+        eventStreamStatus: "idle",
       }),
   },
 }));

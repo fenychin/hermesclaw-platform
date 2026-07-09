@@ -1,0 +1,236 @@
+/**
+ * Mock 心跳发射器（M11 阶段 — §L.3.3 修复）
+ *
+ * 职责：
+ * - 每个活跃 Runtime 实例每 5 秒写入一行 RuntimeHeartbeat（满足 §3.6 心跳可观测）
+ * - 同步更新 RuntimeInstance.lastHeartbeatAt
+ * - emit `runtime.heartbeat` RuntimeEvent（SSE 推送给 Runtime 页面订阅者）
+ * - 状态在 healthy / degraded / blocked 间随机波动（90% / 8% / 2%），让动效真实
+ *
+ * 治理对齐（AGENTS.md）：
+ * - §3.4：每次写操作返回 receipt（runtimeHeartbeat.id 即为 receipt，由 Prisma 隐式提供）
+ * - §3.6：runtime.heartbeat 事件推入 AuditLog（通过 emitRuntimeEvent + 未来 §L.3.7 串联）
+ * - §3.5 推理透明化 Fail-safe 原则：emitter 异常仅 console.error，不抛出
+ *
+ * 范围限制（避免与 §L.3.7 审计串联重叠）：
+ * - MVP 阶段直接 emit RuntimeEvent，由前端 SSE 通道消费
+ * - 审计串联（writeAuditLog 注入 auditLogWriter）由后续 P1 工作完成
+ *
+ * @module apps/web
+ */
+
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { emitRuntimeEvent } from "./runtime-events-emitter"
+
+// ============================================================
+// 顶层常量（禁止函数内硬编码）
+// ============================================================
+
+/** 心跳发射间隔（毫秒）。M11 演示数据，与 §3.6 实际部署的 30s 阈值兼容。 */
+const HEARTBEAT_INTERVAL_MS = 5_000
+
+/** 状态分布（保证 healthy 主导，体现"健康 Mock"语义）。 */
+const STATUS_PROBABILITY = {
+  healthy: 0.9,
+  degraded: 0.08,
+  blocked: 0.02,
+} as const
+
+// ============================================================
+// 单例状态
+// ============================================================
+
+/** runtimeId → setInterval handle 映射（单例，进程级）。 */
+const emitters = new Map<string, NodeJS.Timeout>()
+
+/** 模块启动时间（用于计算 uptime）。 */
+const moduleStartTime = Date.now()
+
+// ============================================================
+// 状态采样（确定性 + 随机扰动）
+// ============================================================
+
+/** 根据概率分布采样当前 heartbeat status。 */
+function sampleStatus(): "healthy" | "degraded" | "blocked" {
+  const r = Math.random()
+  if (r < STATUS_PROBABILITY.blocked) return "blocked"
+  if (r < STATUS_PROBABILITY.blocked + STATUS_PROBABILITY.degraded) return "degraded"
+  return "healthy"
+}
+
+/** 生成 CPU/MEM/queue 指标（带轻微扰动）。 */
+function sampleMetrics() {
+  return {
+    cpuPct: Math.round((20 + Math.random() * 30) * 10) / 10, // 20% - 50%
+    memoryMb: Math.round(256 + Math.random() * 512), // 256 - 768 MB
+    queueDepth: Math.floor(Math.random() * 5), // 0 - 4
+  }
+}
+
+// ============================================================
+// 公开 API
+// ============================================================
+
+/**
+ * 启动指定 runtime 的心跳发射器。
+ *
+ * 幂等保护：若已存在 emitter，stop 后再 start，避免重复。
+ *
+ * @param runtimeId - Runtime 实例 ID
+ * @param workspaceId - 所属 workspace
+ */
+export function startMockHeartbeatEmitter(
+  runtimeId: string,
+  workspaceId: string,
+): void {
+  // 幂等：若已有 emitter，先 stop
+  if (emitters.has(runtimeId)) {
+    stopMockHeartbeatEmitter(runtimeId)
+  }
+
+  /** 立即推一帧（满足"创建后立刻看到心跳"）。 */
+  void emitHeartbeat(runtimeId, workspaceId)
+
+  const handle = setInterval(() => {
+    void emitHeartbeat(runtimeId, workspaceId)
+  }, HEARTBEAT_INTERVAL_MS)
+
+  emitters.set(runtimeId, handle)
+  logger.info("[mock-heartbeat] 启动 emitter", {
+    runtimeId,
+    workspaceId,
+    intervalMs: HEARTBEAT_INTERVAL_MS,
+    totalEmitters: emitters.size,
+  })
+}
+
+/**
+ * 停止指定 runtime 的心跳发射器。
+ */
+export function stopMockHeartbeatEmitter(runtimeId: string): void {
+  const handle = emitters.get(runtimeId)
+  if (handle) {
+    clearInterval(handle)
+    emitters.delete(runtimeId)
+    logger.info("[mock-heartbeat] 停止 emitter", {
+      runtimeId,
+      totalEmitters: emitters.size,
+    })
+  }
+}
+
+/**
+ * 停止所有 emitter（用于 graceful shutdown / 测试清理）。
+ */
+export function stopAllMockHeartbeatEmitters(): void {
+  for (const [runtimeId, handle] of emitters) {
+    clearInterval(handle)
+    logger.info("[mock-heartbeat] shutdown emitter", { runtimeId })
+  }
+  emitters.clear()
+}
+
+/** 获取当前 emitter 数量（用于调试与健康检查）。 */
+export function getActiveEmitterCount(): number {
+  return emitters.size
+}
+
+// ============================================================
+// 内部：实际心跳写库 + 事件发射
+// ============================================================
+
+/**
+ * 写一行 RuntimeHeartbeat + 同步 RuntimeInstance.lastHeartbeatAt + emit RuntimeEvent。
+ *
+ * Fail-safe：所有异常仅 console.error，不抛出（防止破坏定时器循环）。
+ */
+async function emitHeartbeat(
+  runtimeId: string,
+  workspaceId: string,
+): Promise<void> {
+  try {
+    const status = sampleStatus()
+    const metrics = sampleMetrics()
+    const recordedAt = new Date()
+    const heartbeatId = `hb-${runtimeId}-${recordedAt.getTime()}`
+
+    // 1. 写 RuntimeHeartbeat 表
+    await prisma.runtimeHeartbeat.create({
+      data: {
+        heartbeatId,
+        runtimeId,
+        workspaceId,
+        cpuPct: metrics.cpuPct,
+        memoryMb: metrics.memoryMb,
+        fdCount: 0,
+        queueDepth: metrics.queueDepth,
+        status,
+        recordedAt,
+      },
+    })
+
+    // 2. 同步更新 RuntimeInstance.lastHeartbeatAt + status
+    await prisma.runtimeInstance.updateMany({
+      where: { runtimeId },
+      data: {
+        lastHeartbeatAt: recordedAt,
+        status: status === "healthy" ? "healthy" : status === "blocked" ? "dead" : "degraded",
+      },
+    })
+
+    // 3. emit RuntimeEvent（推送给 SSE 订阅者）
+    emitRuntimeEvent({
+      eventId: `evt-${heartbeatId}`,
+      eventType: "runtime.heartbeat",
+      runtimeId,
+      workspaceId,
+      payload: {
+        status,
+        cpuPct: metrics.cpuPct,
+        memoryMb: metrics.memoryMb,
+        queueDepth: metrics.queueDepth,
+        recordedAt: recordedAt.toISOString(),
+        uptimeSec: Math.floor((Date.now() - moduleStartTime) / 1000),
+      },
+      timestamp: recordedAt.toISOString(),
+      version: "1.0",
+    })
+  } catch (err) {
+    // Fail-safe：定时器循环必须继续
+    logger.error("[mock-heartbeat] emitHeartbeat 异常", {
+      runtimeId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}
+
+/**
+ * 发射 lease 状态变更事件（被 API 路由直接调用）。
+ *
+ * 不写心跳表，仅用于通知前端列表增删。
+ */
+export function emitLeaseEvent(
+  eventType: "runtime.lease.granted" | "runtime.lease.reclaimed",
+  runtimeId: string,
+  workspaceId: string,
+  payload: Record<string, unknown>,
+): void {
+  try {
+    emitRuntimeEvent({
+      eventId: `evt-${eventType}-${runtimeId}-${Date.now()}`,
+      eventType,
+      runtimeId,
+      workspaceId,
+      payload,
+      timestamp: new Date().toISOString(),
+      version: "1.0",
+    })
+  } catch (err) {
+    logger.error("[mock-heartbeat] emitLeaseEvent 异常", {
+      runtimeId,
+      eventType,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}

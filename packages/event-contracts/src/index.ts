@@ -398,6 +398,29 @@ export type {
   MemoryRevisionEditedBy,
 } from "./memory-revision"
 
+// Supermemory（§L.12 批次 C P2.3 契约定义 — 当前 0% 实现）
+export {
+  SUPERMEMORY_VERSION,
+  SupermemoryIngestStatusSchema,
+  SupermemoryTierSchema,
+  SupermemoryIngestInputSchema,
+  SupermemoryIngestResultSchema,
+  SupermemoryRetrieveInputSchema,
+  SupermemoryMemoryEntrySchema,
+  SupermemoryRetrieveResultSchema,
+  SupermemoryAdapterStatusSchema,
+} from "./supermemory"
+export type {
+  SupermemoryIngestStatus,
+  SupermemoryTier,
+  SupermemoryIngestInput,
+  SupermemoryIngestResult,
+  SupermemoryRetrieveInput,
+  SupermemoryMemoryEntry,
+  SupermemoryRetrieveResult,
+  SupermemoryAdapterStatus,
+} from "./supermemory"
+
 // Runtime Pool
 export {
   RuntimeLeaseRequestSchema,

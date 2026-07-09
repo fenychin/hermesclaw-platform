@@ -116,7 +116,6 @@ export function WorkspaceSidebar() {
               <SidebarRecent
                 key={item.href}
                 collapsed={sidebarCollapsed}
-                isActive={isActive(item.href)}
               />
             );
           }

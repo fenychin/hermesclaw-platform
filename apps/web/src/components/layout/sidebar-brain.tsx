@@ -4,7 +4,7 @@ import { memo, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Brain, ChevronDown } from "lucide-react";
+import { Brain, Bot, ChevronDown, LayoutGrid } from "lucide-react";
 import { brainNav } from "@/config/navigation";
 
 interface SidebarBrainProps {
@@ -103,6 +103,68 @@ export const SidebarBrain = memo(function SidebarBrain({
       >
         <div className="min-h-0">
           <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border/40 pl-2">
+            {/* 智能体入口（独立于 brainNav，位于"记忆体"上方，
+                作为大脑的"使用者/执行者"，与下方被治理的资产区分） */}
+            {(() => {
+              const agentHref = "/brain/agents";
+              const isAgentActive =
+                pathname === agentHref || pathname.startsWith(`${agentHref}/`);
+              return (
+                <Link
+                  href={agentHref}
+                  onPointerEnter={() => prewarm(agentHref)}
+                  onFocus={() => prewarm(agentHref)}
+                  className={cn(
+                    "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors relative group/item",
+                    isAgentActive
+                      ? "bg-accent/80 text-foreground font-semibold"
+                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                  )}
+                >
+                  <Bot
+                    className={cn(
+                      "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
+                      isAgentActive ? "text-[#6D5EF9]" : "text-muted-foreground",
+                    )}
+                  />
+                  <span className="truncate flex-1 text-left">智能体</span>
+                </Link>
+              );
+            })()}
+
+            {/* 智能体与下方资产（记忆/技能/连接器/行业包）之间的细分隔线 */}
+            <div className="my-1.5 ml-1 mr-2 h-px bg-sidebar-border/40" />
+
+            {/* §L.9 P0.2：协作看版入口（智能体的多 Agent Orchestration 业务视图，
+                紧贴"智能体"位置避免让用户跨段查找）*/}
+            {(() => {
+              const kanbanHref = "/workspace/agents/kanban";
+              const isKanbanActive =
+                pathname === kanbanHref || pathname.startsWith(`${kanbanHref}/`);
+              return (
+                <Link
+                  href={kanbanHref}
+                  onPointerEnter={() => prewarm(kanbanHref)}
+                  onFocus={() => prewarm(kanbanHref)}
+                  data-testid="sidebar-brain-kanban"
+                  className={cn(
+                    "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors relative group/item",
+                    isKanbanActive
+                      ? "bg-accent/80 text-foreground font-semibold"
+                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                  )}
+                >
+                  <LayoutGrid
+                    className={cn(
+                      "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
+                      isKanbanActive ? "text-[#6D5EF9]" : "text-muted-foreground",
+                    )}
+                  />
+                  <span className="truncate flex-1 text-left">协作看版</span>
+                </Link>
+              );
+            })()}
+
             {brainNav.map((child) => {
               const ChildIcon = child.icon;
               const isChildActive = pathname === child.href || pathname.startsWith(`${child.href}/`);
