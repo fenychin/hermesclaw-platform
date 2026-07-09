@@ -99,7 +99,8 @@ export default function MemorySearchPage() {
 
   return (
     <PageTransition>
-      <div className="space-y-6">
+      {/* §L.19：统一"记忆体版式规范" —— max-w-7xl 居中 + py-6 px-6 留白 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="topK 记忆检索"
           description="跨短/中/长期记忆体的关键字 + 置信度评分检索（升级路径：向量检索）"

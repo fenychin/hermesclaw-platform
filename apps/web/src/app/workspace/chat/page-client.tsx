@@ -17,11 +17,9 @@ import { RiskConfirmDialog } from "@/components/pages/new/risk-confirm-dialog";
 import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
-import { ProjectContextBreadcrumb } from "@/components/pages/new/project-context-breadcrumb";
 import { useChat } from "@/hooks/useChat";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
-import { useProjectStore } from "@/stores/project-store";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
@@ -140,10 +138,6 @@ function NewTopicPageInner() {
 
   // 模型选择偏好 Hook：暴露 selectedModelId + handleModelChange 给 CommandBox
   const { selectedModelId, handleModelChange, getApiModelId } = useModelPreference(storeSetModelId);
-
-  // 项目上下文：底部面包屑 `本地 >> 项目名称 >>` 状态
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const setSelectedProject = useProjectStore((s) => s.setSelectedProject);
 
   // 任务调度相关状态（Hermes 真实闭环）
   const [automationLevel] = useState<AutomationLevel>("L2");
@@ -797,15 +791,6 @@ function NewTopicPageInner() {
                   error={error}
                   selectedModelId={selectedModelId}
                   onModelChange={handleModelChange}
-                  footerBreadcrumb={
-                    <ProjectContextBreadcrumb
-                      activeProjectId={activeProjectId}
-                      onProjectChange={(id) => {
-                        setActiveProjectId(id);
-                        setSelectedProject(id);
-                      }}
-                    />
-                  }
                 />
               </div>
 

@@ -10,12 +10,6 @@ import {
   Puzzle,
   Plug,
   PackageOpen,
-  // §L.9 P0.3：Skills 自学习草稿
-  FileEdit,
-  // §L.10 B P1.3：记忆 topK 语义检索
-  Search,
-  // §L.12 C P2.3：Supermemory 集成状态
-  Cloud,
 } from "lucide-react";
 
 /** 单个导航项 */
@@ -57,16 +51,13 @@ export const bottomNav: NavItem[] = [
   { href: "/settings", label: "设置", icon: Settings, description: "企业、团队、模型路由与升级审批" },
 ];
 
-/** 智慧大脑二级导航（PRD 9.2） */
+/** 智慧大脑二级导航（PRD 9.2）
+ * —— §L.18：协作看版 / topK 检索 / 自学习草稿 / Supermemory
+ *   已从侧栏收回至【设置 → 智能体与集成】分组（settings/layout.tsx），
+ *   合适时再提炼为独立分区；本数组暂保留以便回滚。 */
 export const brainNav: NavItem[] = [
   { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
-  // §L.10 批次 B P1.3：topK 语义检索入口
-  { href: "/brain/memory-search", label: "topK 检索", icon: Search, description: "跨记忆体关键字 + 置信度评分检索（升级路径：向量检索）" },
   { href: "/brain/skills", label: "技能 Skill", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
-  // §L.9 P0.3：Skills 自学习草稿审批入口（Agent 基于执行反馈自动提议）
-  { href: "/brain/skill-drafts", label: "自学习草稿", icon: FileEdit, description: "Agent 基于执行反馈生成的技能升级草案审批面板" },
   { href: "/brain/connectors", label: "连接器 MCP", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
-  // §L.12 批次 C P2.3：Supermemory 集成状态（M11.2 仅契约 + Stub）
-  { href: "/brain/supermemory", label: "Supermemory", icon: Cloud, description: "第三方长期记忆同步层（M11.2 阶段 0% 实现）" },
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },
 ];

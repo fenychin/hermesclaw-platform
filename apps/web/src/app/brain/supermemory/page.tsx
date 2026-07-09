@@ -81,7 +81,8 @@ export default function SupermemoryPage() {
 
   return (
     <PageTransition>
-      <div className="space-y-6">
+      {/* §L.19：统一"记忆体版式规范" —— max-w-7xl 居中 + py-6 px-6 留白 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="Supermemory 集成"
           description="第三方 Supermemory 长期记忆同步层（当前 0% 实现，仅契约 + 状态查询）"

@@ -27,6 +27,11 @@ import {
   Globe,
   MessageSquare,
   Server,
+  // §L.18：从智慧大脑收回的 4 个治理面入口
+  LayoutGrid,
+  Search,
+  FileEdit,
+  Cloud,
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -66,6 +71,11 @@ const SETTINGS_GROUPS = [
       { label: "行业包管理", href: "/industry-packs", icon: PackageOpen },
       // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
       { label: "浏览器画像", href: "/settings/system?section=browser-profiles", icon: Globe },
+      // §L.18：从智慧大脑收回的 4 个治理面入口（合适的时候再提炼为独立分区）
+      { label: "协作看版", href: "/workspace/agents/kanban", icon: LayoutGrid },
+      { label: "topK 检索", href: "/brain/memory-search", icon: Search },
+      { label: "自学习草稿", href: "/brain/skill-drafts", icon: FileEdit },
+      { label: "Supermemory", href: "/brain/supermemory", icon: Cloud },
     ],
   },
   {
