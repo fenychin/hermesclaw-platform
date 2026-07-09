@@ -249,4 +249,68 @@ describe("reconstructCompressedTable", () => {
     // @ts-expect-error 测试非字符串输入
     expect(reconstructCompressedTable(undefined)).toBe(undefined);
   });
+
+  // ============================================================
+  // 测试8：5列压缩表格（|| 边界 + 长横线分隔行）
+  // 复现样本：用户截图 "一、与同类平台的定位对比"
+  // 实际结构：5列（维度 | creo.ai | Dify/Coze | LangChain/Flowise | Vertex AI/Azure AI）
+  // 注意：系统提示词已要求 >3 列表格使用 JSON 输出，此测试保留为降级兼容验证
+  // ============================================================
+  it("[长期红线] 5列压缩表格：|| 边界 + 长横线分隔行应正确拆分", () => {
+    // 用户截图中的真实内容（原文逐字摘录）
+    // 5列：维度 | creo.ai | Dify/Coze | LangChain/Flowise | Vertex AI/Azure AI
+    // 分隔行使用 |----|----|...| 长横线格式（5列）
+    // 行边界使用 || 紧挨双管道
+    const FIVE_COL_SAMPLE =
+      "| 维度 | creo.ai | Dify / Coze | LangChain / Flowise | Vertex AI Agent Builder / Azure AI Foundry | |----|----|----|----|----| | 核心人群 | 偏产品/业务构建者，追求快速上线 | 偏开发者与全能型 Builder | 偏技术主导，需要编码能力 | 企业已绑定云生态的开发团队 | | 低代码程度 | 较高，拖拽式为主 | 较高，但复杂逻辑需代码块 | 低代码前端 + 纯代码后端 | 低代码配置，但依赖云服务 | | 多模型接入 | 较强，自由切换多种模型 | 较强，支持多家模型 | 通过代码接入，灵活性最高 | 绑定自家模型生态 (Gemini/OpenAI) | | 部署与分发 | 一键生成 Web 挂件、API、聊天渠道 | 生成 App、API、嵌入，较完善 | 需自行部署服务 | 深度集成云服务，但需云账号 | | 企业协作 | 较弱（缺角色权限、审计日志） | 较弱到中等（部分有团队空间） | 依赖 Git 式开发流程 | 强（IAM、审计、合规） | | 与开放性 | 弱（运行时依赖强） | 中等，可导出 DSL，部分开源 | 高（代码级开放） | 低（云平台绑定） |";
+
+    const result = reconstructCompressedTable(FIVE_COL_SAMPLE);
+    const lines = result.split("\n");
+
+    console.log("[5列表格] 行数:", lines.length);
+    lines.forEach((l, i) => console.log(`  [${i}]: ${l.substring(0, 80)}...`));
+
+    // 应拆分为：表头1 + 分隔行1 + 数据行6 = 8行
+    expect(lines.length).toBe(8);
+
+    // 表头行应包含所有列名
+    expect(lines[0]).toContain("维度");
+    expect(lines[0]).toContain("creo.ai");
+    expect(lines[0]).toContain("Vertex AI");
+
+    // 分隔行应为标准格式
+    expect(lines[1]).toMatch(/^\|[\s:|-]+-[\s:|-|]*$/);
+
+    // 数据行关键字验证
+    const allText = lines.join("\n");
+    expect(allText).toContain("核心人群");
+    expect(allText).toContain("低代码程度");
+    expect(allText).toContain("多模型接入");
+    expect(allText).toContain("部署与分发");
+    expect(allText).toContain("企业协作");
+    expect(allText).toContain("与开放性");
+
+    // 每行应有 5 列（6 个 |）
+    for (const line of lines) {
+      if (line.includes("---")) continue;
+      const pipeCount = (line.match(/\|/g) || []).length;
+      expect(pipeCount).toBe(6);
+    }
+  });
+
+  // ============================================================
+  // 测试9：全链路与 normalizeMarkdown 集成（5列样本）
+  // ============================================================
+  it("[长期红线] 全链路：5列压缩表格经 normalizeMarkdown + repairMarkdownTables 应正确渲染", () => {
+    const FIVE_COL_SAMPLE =
+      "| 维度 | creo.ai | Dify / Coze | LangChain / Flowise | Vertex AI Agent Builder / Azure AI Foundry | |----|----|----|----|----| | 核心人群 | 偏产品/业务构建者，追求快速上线 | 偏开发者与全能型 Builder | 偏技术主导，需要编码能力 | 企业已绑定云生态的开发团队 | | 低代码程度 | 较高，拖拽式为主 | 较高，但复杂逻辑需代码块 | 低代码前端 + 纯代码后端 | 低代码配置，但依赖云服务 | | 多模型接入 | 较强，自由切换多种模型 | 较强，支持多家模型 | 通过代码接入，灵活性最高 | 绑定自家模型生态 (Gemini/OpenAI) | | 部署与分发 | 一键生成 Web 挂件、API、聊天渠道 | 生成 App、API、嵌入，较完善 | 需自行部署服务 | 深度集成云服务，但需云账号 | | 企业协作 | 较弱（缺角色权限、审计日志） | 较弱到中等（部分有团队空间） | 依赖 Git 式开发流程 | 强（IAM、审计、合规） | | 与开放性 | 弱（运行时依赖强） | 中等，可导出 DSL，部分开源 | 高（代码级开放） | 低（云平台绑定） |";
+
+    const result = repairMarkdownTables(normalizeMarkdown(FIVE_COL_SAMPLE));
+    const lines = result.split("\n");
+
+    expect(lines.length).toBe(8);
+    expect(lines[0]).toContain("维度");
+    expect(lines[0]).toContain("Vertex AI");
+    expect(lines[2]).toContain("核心人群");
+  });
 });

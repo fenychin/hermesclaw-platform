@@ -4,20 +4,22 @@ $urls = @(
   'api/receipts',
   'api/skill-drafts',
   'api/devices',
-  'api/hermes/cron?workspaceId=default',
   'api/openclaw/mcp',
   'api/openclaw/channels',
   'api/models',
   'api/tools',
+  'api/schedules',
+  'api/schedules/templates',
+  'api/cron/user-cron-tick',
   'brain/supermemory',
   'brain/memory-search',
   'settings/audit/receipts',
   'brain/skill-drafts',
   'settings/models',
-  'settings/cron',
   'settings/devices',
   'settings/mcp-servers',
-  'settings/channels'
+  'settings/channels',
+  'workspace/automations'
 )
 
 $results = @()

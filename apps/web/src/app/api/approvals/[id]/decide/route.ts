@@ -22,12 +22,13 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   if (!record) {
     return Response.json({ success: false, error: "Checkpoint not found" }, { status: 404 });
   }
-  if (record.proposalId && ctx.role !== "ADMIN") {
-    return Response.json({ success: false, error: "Forbidden: Only ADMIN can approve Harness proposals" }, { status: 403 });
+  const userRole = (ctx.role || "").toUpperCase();
+  if (record.proposalId && userRole !== "ADMIN" && userRole !== "OWNER") {
+    return Response.json({ success: false, error: "Forbidden: Only ADMIN/OWNER can approve Harness proposals" }, { status: 403 });
   }
 
   // 跨人审批安全校验：如果不是 ADMIN/OWNER (即角色为 MEMBER)，只允许确认/审批自己提交的任务工单，防止普通成员越权确认他人高危动作。
-  if (ctx.role !== "ADMIN" && ctx.role !== "OWNER") {
+  if (userRole !== "ADMIN" && userRole !== "OWNER") {
     const requestLog = await prisma.auditLog.findFirst({
       where: {
         action: AuditAction.APPROVAL_REQUESTED,

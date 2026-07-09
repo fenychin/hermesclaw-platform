@@ -285,31 +285,47 @@ export async function dispatchSearchCore(
       },
     })
 
-    // 5. 高风险 → 创建 ApprovalCheckpoint
+    // 5. 高风险 → 创建/复用 ApprovalCheckpoint
+    //    复用策略：同一 workspace 内查找有效期内已批准的搜索类检查点，避免反复审批
     let approvalCheckpointId: string | undefined
     if (policyResult.requiresApproval) {
-      const checkpointId = `cp-${crypto.randomUUID()}`
-      await prisma.approvalCheckpoint.create({
-        data: {
-          checkpointId,
+      const existingApproved = await prisma.approvalCheckpoint.findFirst({
+        where: {
           workspaceId: ctx.workspaceId,
-          taskId,
-          workflowRunId,
-          decision: "pending",
-          triggerReason: `搜索任务风险等级 ${policyResult.riskLevel}（意图: ${intent.type}）`,
-          riskLevel: policyResult.riskLevel,
-          automationLevel: workspaceAutomation ?? "L3",
-          actionSummary: `search.dispatch：${intent.query.slice(0, 60)}`,
-          inputSnapshot: cleanJsonValue({
-            intent,
-            policy: policyResult,
-            plan,
-          }),
-          policySnapshotVersion: "1.0.0",
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          decision: "approved",
+          expiresAt: { gt: new Date() },
+          actionSummary: { contains: "search.dispatch" },
         },
+        orderBy: { createdAt: "desc" },
+        select: { checkpointId: true, expiresAt: true },
       })
-      approvalCheckpointId = checkpointId
+
+      if (existingApproved) {
+        approvalCheckpointId = existingApproved.checkpointId
+      } else {
+        const checkpointId = `cp-${crypto.randomUUID()}`
+        await prisma.approvalCheckpoint.create({
+          data: {
+            checkpointId,
+            workspaceId: ctx.workspaceId,
+            taskId,
+            workflowRunId,
+            decision: "pending",
+            triggerReason: `搜索任务风险等级 ${policyResult.riskLevel}（意图: ${intent.type}）`,
+            riskLevel: policyResult.riskLevel,
+            automationLevel: workspaceAutomation ?? "L3",
+            actionSummary: `search.dispatch：${intent.query.slice(0, 60)}`,
+            inputSnapshot: cleanJsonValue({
+              intent,
+              policy: policyResult,
+              plan,
+            }),
+            policySnapshotVersion: "1.0.0",
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          },
+        })
+        approvalCheckpointId = checkpointId
+      }
     }
 
     // 6. 构造派发给 OpenClaw 的 SearchTaskEnvelope

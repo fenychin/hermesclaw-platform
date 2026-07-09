@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
 import {
   Paperclip,
+  Plus,
   Mic,
   ArrowUp,
   Square,
@@ -16,12 +17,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
+import { AddMenuDropdown } from "@/components/pages/new/add-menu-popover";
 import { detectSearchIntent } from "@/components/pages/new/search-detect";
 
 /**
  * 新话题核心输入组件（3 步闭环版）
- * —— 简约居中：单一输入 + 底部工具栏（仅上传 / 搜索模式 / 模型 / 语音 / 发送）
- * —— 自动路由智能体（不再暴露 @ 选择器）；下拉菜单仅保留上传；新建智能体入口移至设置
+ * —— 简约居中：单一输入 + 底部工具栏（`+` 菜单 / 搜索模式 / 模型 / 语音 / 发送）
+ * —— `+` 按钮触发的二级菜单：上传文件或照片 / 连接器（= 智慧大脑连接器列表）
+ * —— 自动路由智能体（不再暴露 @ 选择器）；下拉菜单仅保留上传与连接器入口
  * —— 底部面包屑（footerBreadcrumb）用于展示项目上下文：`本地 >> 项目名称 >>`
  */
 interface UploadedFile {
@@ -84,8 +87,20 @@ export function CommandBox({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchBtnRef = useRef<HTMLButtonElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
 
   const [isFocused, setIsFocused] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+
+  // ── 本轮对话已勾选的连接器（= 注入上下文的连接器） ──
+  // 真实使用：未来随 submit 注入到 TaskEnvelope.connectorContext 字段
+  // 当前阶段：仅作 UI 状态展示，等待后端契约就绪后再串联
+  const [selectedConnectorIds, setSelectedConnectorIds] = useState<string[]>([]);
+  const handleToggleConnector = useCallback((id: string) => {
+    setSelectedConnectorIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }, []);
 
   // ── 联网搜索模式状态（CLAUDE.md §11.7 反模式 6：纯 state 派生） ──
   // 嗅探态（pure derived）：从 value 实时计算 detectSearchIntent(value)
@@ -312,18 +327,40 @@ export function CommandBox({
 
       {/* 底部工具栏 */}
       <div className="flex items-center justify-between mt-2">
-        {/* 左侧：上传 + 联网搜索 */}
+        {/* 左侧：+ 下拉菜单（上传 / 连接器）+ 联网搜索 */}
         <div className="flex items-center gap-1">
-          {/* 上传附件（直接点击触发，已移除 + 下拉菜单，其余 3 项迁至 ⌘K） */}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="text-hint hover:text-foreground hover:bg-accent rounded-lg p-1.5 transition-colors cursor-pointer"
-            title="上传文件"
-            aria-label="上传文件"
-          >
-            <Paperclip className="size-4" />
-          </button>
+          {/* + 触发的二级下拉菜单
+              - 一级：上传文件或照片 / 连接器（hover 展开子菜单 = 智慧大脑连接器列表）
+              - 详见 ./add-menu-popover.tsx */}
+          <div className="relative">
+            <button
+              ref={addBtnRef}
+              type="button"
+              onClick={() => setAddMenuOpen((v) => !v)}
+              data-testid="add-menu-btn"
+              aria-label="附件与连接器"
+              aria-expanded={addMenuOpen}
+              className={cn(
+                "size-7 flex items-center justify-center rounded-full transition-colors",
+                "text-hint hover:text-foreground hover:bg-accent",
+                addMenuOpen && "bg-accent text-foreground",
+              )}
+              title="附件与连接器"
+            >
+              <Plus className="size-4" />
+            </button>
+            <AnimatePresence>
+              {addMenuOpen && (
+                <AddMenuDropdown
+                  anchorRef={addBtnRef}
+                  onPickFile={() => fileInputRef.current?.click()}
+                  onClose={() => setAddMenuOpen(false)}
+                  selectedConnectorIds={selectedConnectorIds}
+                  onToggleConnector={handleToggleConnector}
+                />
+              )}
+            </AnimatePresence>
+          </div>
           <input
             ref={fileInputRef}
             type="file"

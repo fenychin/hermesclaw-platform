@@ -467,6 +467,7 @@ export const ModelName = {
   OpenClawDeliverySession: 'OpenClawDeliverySession',
   WorkflowSession: 'WorkflowSession',
   UserSchedule: 'UserSchedule',
+  ScheduleExecution: 'ScheduleExecution',
   LearnedSkillDraft: 'LearnedSkillDraft',
   LoginAttempt: 'LoginAttempt'
 } as const
@@ -484,7 +485,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "learnedSkillDraft" | "loginAttempt"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -6630,6 +6631,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    ScheduleExecution: {
+      payload: Prisma.$ScheduleExecutionPayload<ExtArgs>
+      fields: Prisma.ScheduleExecutionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ScheduleExecutionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ScheduleExecutionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>
+        }
+        findFirst: {
+          args: Prisma.ScheduleExecutionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ScheduleExecutionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>
+        }
+        findMany: {
+          args: Prisma.ScheduleExecutionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>[]
+        }
+        create: {
+          args: Prisma.ScheduleExecutionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>
+        }
+        createMany: {
+          args: Prisma.ScheduleExecutionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ScheduleExecutionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>[]
+        }
+        delete: {
+          args: Prisma.ScheduleExecutionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>
+        }
+        update: {
+          args: Prisma.ScheduleExecutionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>
+        }
+        deleteMany: {
+          args: Prisma.ScheduleExecutionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ScheduleExecutionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ScheduleExecutionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>[]
+        }
+        upsert: {
+          args: Prisma.ScheduleExecutionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ScheduleExecutionPayload>
+        }
+        aggregate: {
+          args: Prisma.ScheduleExecutionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateScheduleExecution>
+        }
+        groupBy: {
+          args: Prisma.ScheduleExecutionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ScheduleExecutionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ScheduleExecutionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ScheduleExecutionCountAggregateOutputType> | number
+        }
+      }
+    }
     LearnedSkillDraft: {
       payload: Prisma.$LearnedSkillDraftPayload<ExtArgs>
       fields: Prisma.LearnedSkillDraftFieldRefs
@@ -8454,6 +8529,22 @@ export const UserScheduleScalarFieldEnum = {
 export type UserScheduleScalarFieldEnum = (typeof UserScheduleScalarFieldEnum)[keyof typeof UserScheduleScalarFieldEnum]
 
 
+export const ScheduleExecutionScalarFieldEnum = {
+  id: 'id',
+  scheduleId: 'scheduleId',
+  workspaceId: 'workspaceId',
+  triggeredAt: 'triggeredAt',
+  finishedAt: 'finishedAt',
+  status: 'status',
+  triggerType: 'triggerType',
+  workflowRunId: 'workflowRunId',
+  errorMessage: 'errorMessage',
+  createdAt: 'createdAt'
+} as const
+
+export type ScheduleExecutionScalarFieldEnum = (typeof ScheduleExecutionScalarFieldEnum)[keyof typeof ScheduleExecutionScalarFieldEnum]
+
+
 export const LearnedSkillDraftScalarFieldEnum = {
   id: 'id',
   skillDraftId: 'skillDraftId',
@@ -8895,6 +8986,7 @@ export type GlobalOmitConfig = {
   openClawDeliverySession?: Prisma.OpenClawDeliverySessionOmit
   workflowSession?: Prisma.WorkflowSessionOmit
   userSchedule?: Prisma.UserScheduleOmit
+  scheduleExecution?: Prisma.ScheduleExecutionOmit
   learnedSkillDraft?: Prisma.LearnedSkillDraftOmit
   loginAttempt?: Prisma.LoginAttemptOmit
 }

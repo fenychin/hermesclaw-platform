@@ -22,12 +22,48 @@ import { HarnessProposalSchema, AuditAction } from "@hermesclaw/event-contracts"
 import { rollbackHarnessProposal } from "@hermesclaw/hermes-kernel"
 
 export function serializeProposal(p: any) {
+  // Parse JSON fields if they're strings (Prisma may return JSON as strings)
+  const parseJsonField = (val: any, fallback: any[] = []) => {
+    if (val === null || val === undefined) return fallback
+    if (typeof val === "string") {
+      try {
+        return JSON.parse(val)
+      } catch {
+        return fallback
+      }
+    }
+    return val
+  }
+
+  // Validate enum values with fallbacks
+  const validTargetComponents = ["任务边界", "上下文供给", "工具接入", "反馈闭环", "安全护栏", "进化调度器"]
+  const validRiskLevels = ["low", "medium", "high", "critical"]
+  const validAutomationLevels = ["L1", "L2", "L3", "L4"]
+
+  // Parse and validate proposedChange
+  const rawProposedChange = parseJsonField(p.proposedChange, null)
+  let proposedChange = null
+  if (rawProposedChange && typeof rawProposedChange === "object") {
+    proposedChange = {
+      targetComponent: validTargetComponents.includes(rawProposedChange.targetComponent) 
+        ? rawProposedChange.targetComponent 
+        : "工具接入", // fallback
+      description: rawProposedChange.description || "",
+      riskLevel: validRiskLevels.includes(rawProposedChange.riskLevel) 
+        ? rawProposedChange.riskLevel 
+        : "medium", // fallback
+      automationLevel: validAutomationLevels.includes(rawProposedChange.automationLevel) 
+        ? rawProposedChange.automationLevel 
+        : "L2", // fallback
+    }
+  }
+
   return HarnessProposalSchema.parse({
     id: p.id, proposalId: p.proposalId, workspaceId: p.workspaceId,
     triggeredBy: p.triggeredBy, triggerReason: p.triggerReason,
-    problemStatement: p.problemStatement, evidence: p.evidence ?? [],
-    proposedChange: p.proposedChange, requiresHumanApproval: p.requiresHumanApproval,
-    estimatedImpact: p.estimatedImpact, affectedAgents: p.affectedAgents ?? [],
+    problemStatement: p.problemStatement, evidence: parseJsonField(p.evidence),
+    proposedChange, requiresHumanApproval: p.requiresHumanApproval,
+    estimatedImpact: p.estimatedImpact, affectedAgents: parseJsonField(p.affectedAgents),
     rollbackPlan: p.rollbackPlan, status: p.status === "rolled_back" ? "rolled-back" : p.status,
     reviewedBy: p.reviewedBy ?? null, reviewedAt: p.reviewedAt ? p.reviewedAt.toISOString() : null,
     previousSnapshot: p.previousSnapshot ?? null,

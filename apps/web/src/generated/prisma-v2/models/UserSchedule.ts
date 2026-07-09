@@ -223,6 +223,7 @@ export type UserScheduleWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
+  executions?: Prisma.ScheduleExecutionListRelationFilter
 }
 
 export type UserScheduleOrderByWithRelationInput = {
@@ -237,6 +238,7 @@ export type UserScheduleOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
+  executions?: Prisma.ScheduleExecutionOrderByRelationAggregateInput
 }
 
 export type UserScheduleWhereUniqueInput = Prisma.AtLeast<{
@@ -254,6 +256,7 @@ export type UserScheduleWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
+  executions?: Prisma.ScheduleExecutionListRelationFilter
 }, "id">
 
 export type UserScheduleOrderByWithAggregationInput = {
@@ -299,6 +302,7 @@ export type UserScheduleCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutUserSchedulesInput
+  executions?: Prisma.ScheduleExecutionCreateNestedManyWithoutScheduleInput
 }
 
 export type UserScheduleUncheckedCreateInput = {
@@ -312,6 +316,7 @@ export type UserScheduleUncheckedCreateInput = {
   nextRunAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  executions?: Prisma.ScheduleExecutionUncheckedCreateNestedManyWithoutScheduleInput
 }
 
 export type UserScheduleUpdateInput = {
@@ -325,6 +330,7 @@ export type UserScheduleUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutUserSchedulesNestedInput
+  executions?: Prisma.ScheduleExecutionUpdateManyWithoutScheduleNestedInput
 }
 
 export type UserScheduleUncheckedUpdateInput = {
@@ -338,6 +344,7 @@ export type UserScheduleUncheckedUpdateInput = {
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  executions?: Prisma.ScheduleExecutionUncheckedUpdateManyWithoutScheduleNestedInput
 }
 
 export type UserScheduleCreateManyInput = {
@@ -427,6 +434,11 @@ export type UserScheduleMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
 }
 
+export type UserScheduleScalarRelationFilter = {
+  is?: Prisma.UserScheduleWhereInput
+  isNot?: Prisma.UserScheduleWhereInput
+}
+
 export type UserScheduleCreateNestedManyWithoutWorkspaceInput = {
   create?: Prisma.XOR<Prisma.UserScheduleCreateWithoutWorkspaceInput, Prisma.UserScheduleUncheckedCreateWithoutWorkspaceInput> | Prisma.UserScheduleCreateWithoutWorkspaceInput[] | Prisma.UserScheduleUncheckedCreateWithoutWorkspaceInput[]
   connectOrCreate?: Prisma.UserScheduleCreateOrConnectWithoutWorkspaceInput | Prisma.UserScheduleCreateOrConnectWithoutWorkspaceInput[]
@@ -469,6 +481,20 @@ export type UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput = {
   deleteMany?: Prisma.UserScheduleScalarWhereInput | Prisma.UserScheduleScalarWhereInput[]
 }
 
+export type UserScheduleCreateNestedOneWithoutExecutionsInput = {
+  create?: Prisma.XOR<Prisma.UserScheduleCreateWithoutExecutionsInput, Prisma.UserScheduleUncheckedCreateWithoutExecutionsInput>
+  connectOrCreate?: Prisma.UserScheduleCreateOrConnectWithoutExecutionsInput
+  connect?: Prisma.UserScheduleWhereUniqueInput
+}
+
+export type UserScheduleUpdateOneRequiredWithoutExecutionsNestedInput = {
+  create?: Prisma.XOR<Prisma.UserScheduleCreateWithoutExecutionsInput, Prisma.UserScheduleUncheckedCreateWithoutExecutionsInput>
+  connectOrCreate?: Prisma.UserScheduleCreateOrConnectWithoutExecutionsInput
+  upsert?: Prisma.UserScheduleUpsertWithoutExecutionsInput
+  connect?: Prisma.UserScheduleWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserScheduleUpdateToOneWithWhereWithoutExecutionsInput, Prisma.UserScheduleUpdateWithoutExecutionsInput>, Prisma.UserScheduleUncheckedUpdateWithoutExecutionsInput>
+}
+
 export type UserScheduleCreateWithoutWorkspaceInput = {
   id?: string
   name: string
@@ -479,6 +505,7 @@ export type UserScheduleCreateWithoutWorkspaceInput = {
   nextRunAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  executions?: Prisma.ScheduleExecutionCreateNestedManyWithoutScheduleInput
 }
 
 export type UserScheduleUncheckedCreateWithoutWorkspaceInput = {
@@ -491,6 +518,7 @@ export type UserScheduleUncheckedCreateWithoutWorkspaceInput = {
   nextRunAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  executions?: Prisma.ScheduleExecutionUncheckedCreateNestedManyWithoutScheduleInput
 }
 
 export type UserScheduleCreateOrConnectWithoutWorkspaceInput = {
@@ -535,6 +563,74 @@ export type UserScheduleScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
 }
 
+export type UserScheduleCreateWithoutExecutionsInput = {
+  id?: string
+  name: string
+  cronExpression: string
+  targetWorkflowTemplateId?: string | null
+  enabled?: boolean
+  lastRunAt?: Date | string | null
+  nextRunAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutUserSchedulesInput
+}
+
+export type UserScheduleUncheckedCreateWithoutExecutionsInput = {
+  id?: string
+  workspaceId: string
+  name: string
+  cronExpression: string
+  targetWorkflowTemplateId?: string | null
+  enabled?: boolean
+  lastRunAt?: Date | string | null
+  nextRunAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type UserScheduleCreateOrConnectWithoutExecutionsInput = {
+  where: Prisma.UserScheduleWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserScheduleCreateWithoutExecutionsInput, Prisma.UserScheduleUncheckedCreateWithoutExecutionsInput>
+}
+
+export type UserScheduleUpsertWithoutExecutionsInput = {
+  update: Prisma.XOR<Prisma.UserScheduleUpdateWithoutExecutionsInput, Prisma.UserScheduleUncheckedUpdateWithoutExecutionsInput>
+  create: Prisma.XOR<Prisma.UserScheduleCreateWithoutExecutionsInput, Prisma.UserScheduleUncheckedCreateWithoutExecutionsInput>
+  where?: Prisma.UserScheduleWhereInput
+}
+
+export type UserScheduleUpdateToOneWithWhereWithoutExecutionsInput = {
+  where?: Prisma.UserScheduleWhereInput
+  data: Prisma.XOR<Prisma.UserScheduleUpdateWithoutExecutionsInput, Prisma.UserScheduleUncheckedUpdateWithoutExecutionsInput>
+}
+
+export type UserScheduleUpdateWithoutExecutionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutUserSchedulesNestedInput
+}
+
+export type UserScheduleUncheckedUpdateWithoutExecutionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
 export type UserScheduleCreateManyWorkspaceInput = {
   id?: string
   name: string
@@ -557,6 +653,7 @@ export type UserScheduleUpdateWithoutWorkspaceInput = {
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  executions?: Prisma.ScheduleExecutionUpdateManyWithoutScheduleNestedInput
 }
 
 export type UserScheduleUncheckedUpdateWithoutWorkspaceInput = {
@@ -569,6 +666,7 @@ export type UserScheduleUncheckedUpdateWithoutWorkspaceInput = {
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  executions?: Prisma.ScheduleExecutionUncheckedUpdateManyWithoutScheduleNestedInput
 }
 
 export type UserScheduleUncheckedUpdateManyWithoutWorkspaceInput = {
@@ -584,6 +682,35 @@ export type UserScheduleUncheckedUpdateManyWithoutWorkspaceInput = {
 }
 
 
+/**
+ * Count Type UserScheduleCountOutputType
+ */
+
+export type UserScheduleCountOutputType = {
+  executions: number
+}
+
+export type UserScheduleCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  executions?: boolean | UserScheduleCountOutputTypeCountExecutionsArgs
+}
+
+/**
+ * UserScheduleCountOutputType without action
+ */
+export type UserScheduleCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the UserScheduleCountOutputType
+   */
+  select?: Prisma.UserScheduleCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * UserScheduleCountOutputType without action
+ */
+export type UserScheduleCountOutputTypeCountExecutionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ScheduleExecutionWhereInput
+}
+
 
 export type UserScheduleSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -597,6 +724,8 @@ export type UserScheduleSelect<ExtArgs extends runtime.Types.Extensions.Internal
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  executions?: boolean | Prisma.UserSchedule$executionsArgs<ExtArgs>
+  _count?: boolean | Prisma.UserScheduleCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["userSchedule"]>
 
 export type UserScheduleSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -643,6 +772,8 @@ export type UserScheduleSelectScalar = {
 export type UserScheduleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "cronExpression" | "targetWorkflowTemplateId" | "enabled" | "lastRunAt" | "nextRunAt" | "createdAt" | "updatedAt", ExtArgs["result"]["userSchedule"]>
 export type UserScheduleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  executions?: boolean | Prisma.UserSchedule$executionsArgs<ExtArgs>
+  _count?: boolean | Prisma.UserScheduleCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserScheduleIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -655,6 +786,7 @@ export type $UserSchedulePayload<ExtArgs extends runtime.Types.Extensions.Intern
   name: "UserSchedule"
   objects: {
     workspace: Prisma.$WorkspacePayload<ExtArgs>
+    executions: Prisma.$ScheduleExecutionPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1062,6 +1194,7 @@ readonly fields: UserScheduleFieldRefs;
 export interface Prisma__UserScheduleClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   workspace<T extends Prisma.WorkspaceDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkspaceDefaultArgs<ExtArgs>>): Prisma.Prisma__WorkspaceClient<runtime.Types.Result.GetResult<Prisma.$WorkspacePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  executions<T extends Prisma.UserSchedule$executionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.UserSchedule$executionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ScheduleExecutionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1499,6 +1632,30 @@ export type UserScheduleDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.
    * Limit how many UserSchedules to delete.
    */
   limit?: number
+}
+
+/**
+ * UserSchedule.executions
+ */
+export type UserSchedule$executionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ScheduleExecution
+   */
+  select?: Prisma.ScheduleExecutionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ScheduleExecution
+   */
+  omit?: Prisma.ScheduleExecutionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ScheduleExecutionInclude<ExtArgs> | null
+  where?: Prisma.ScheduleExecutionWhereInput
+  orderBy?: Prisma.ScheduleExecutionOrderByWithRelationInput | Prisma.ScheduleExecutionOrderByWithRelationInput[]
+  cursor?: Prisma.ScheduleExecutionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ScheduleExecutionScalarFieldEnum | Prisma.ScheduleExecutionScalarFieldEnum[]
 }
 
 /**

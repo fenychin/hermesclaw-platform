@@ -89,8 +89,10 @@ function isCompressedTable(text: string): boolean {
  *          即使原分隔行有空格（如 | --- | --- |），规范化时会重建为标准格式
  */
 function locateSeparator(text: string): { separator: string; start: number; end: number } | null {
-  // 找到 "|-" 模式作为分隔行起点候选（| 后紧跟 -，不含空格）
-  const startPattern = /\|(?=-)/g;
+  // 找到 "|-" 或 "|:" 模式作为分隔行起点候选
+  // |- 对应标准分隔行 |---|---|
+  // |: 对应冒号对齐分隔行 |:---:|:---|:---|
+  const startPattern = /\|(?=[-:])/g;
   let match;
   while ((match = startPattern.exec(text)) !== null) {
     const startIdx = match.index;
@@ -114,14 +116,19 @@ function locateSeparator(text: string): { separator: string; start: number; end:
  * —— 把一段文本按 N 列拆分为多个表格行
  *
  * 策略：
- * 1. 规范化 "||" 为 "| |"（避免空单元格被 split 吞掉）
- * 2. 去掉首尾的 |
- * 3. 按 | 分割所有单元格
- * 4. 跳过"行边界空单元格"：每 N 个数据单元格后的空单元格视为行边界，不计入数据
- *    （解决 "| |"（管道+空格+管道）既可能是行边界也可能是空单元格的歧义问题）
- * 5. 每 N 个数据单元格为一行，不足补空格
+ * 1. 记录原始文本是否以 || 结尾（用于判断尾部空单元格是否为伪产物）
+ * 2. 规范化 "||" 为 "| |"（避免空单元格被 split 吞掉）
+ * 3. 去掉首尾的 |
+ * 4. 按 | 分割所有单元格
+ * 5. **条件性去除首尾空单元格**：
+ *    - 头部空单元格始终去除（data area 以 || 开头时的伪产物）
+ *    - 尾部空单元格仅在原始文本不以 || 结尾时去除（单 | 结尾的结构性空单元格应保留）
+ * 6. 每 N 个数据单元格为一行，不足补空格
  */
 function rebuildRowsByColumnCount(text: string, columnCount: number): string[] {
+  // ★ 关键修复：记录原始文本是否以 || 结尾
+  const endsWithDoublePipe = text.trim().endsWith("||");
+
   // 规范化 || 为 | |（negative lookahead 排除 ||| 三管道场景）
   const normalized = text.replace(/\|\|(?!\|)/g, "| |");
 
@@ -134,32 +141,52 @@ function rebuildRowsByColumnCount(text: string, columnCount: number): string[] {
   // 按 | 分割所有单元格
   const allCells = inner.split("|").map((c) => c.trim());
 
-  // 跳过"行边界空单元格"：每 columnCount 个数据单元格后的空单元格视为行边界
-  // 这解决了压缩表格中 "| |"（数据行边界）与空单元格的歧义问题
-  const filteredCells: string[] = [];
+  // ★ 条件性去除首尾空单元格
+  let startIdx = 0;
+  let endIdx = allCells.length - 1;
+
+  // 头部空单元格始终去除（data area 以 || 开头时的伪产物）
+  while (startIdx <= endIdx && allCells[startIdx] === "") startIdx++;
+
+  // 尾部空单元格：仅在原始文本不以 || 结尾时去除
+  // 单 | 结尾 → 尾部空单元格是结构性的（代表最后一列的结束），应保留
+  // || 结尾 → 尾部空单元格是 || 规范化的伪产物，应去除
+  if (!endsWithDoublePipe) {
+    while (endIdx >= startIdx && allCells[endIdx] === "") endIdx--;
+  }
+
+  const filteredCells = allCells.slice(startIdx, endIdx + 1);
+
+  // 如果过滤后为空，返回单行占位
+  if (filteredCells.length === 0) {
+    return ["| " + Array(columnCount).fill(" ").join(" | ") + " |"];
+  }
+
+  // ★ 关键修复：跳过行边界空单元格（来自 || 规范化后的 | |）
+  // 这些空单元格不是数据，而是行与行之间的分隔符
+  const cleanedCells: string[] = [];
   let cellIndex = 0;
-  while (cellIndex < allCells.length) {
-    const remaining = allCells.length - cellIndex;
+  while (cellIndex < filteredCells.length) {
+    const remaining = filteredCells.length - cellIndex;
     if (remaining >= columnCount) {
       // 取 columnCount 个单元格作为数据
-      filteredCells.push(...allCells.slice(cellIndex, cellIndex + columnCount));
+      cleanedCells.push(...filteredCells.slice(cellIndex, cellIndex + columnCount));
       cellIndex += columnCount;
-      // 检查下一个是否是空单元格（行边界）
-      // 只有当下一个单元格是空字符串时才跳过，避免误删数据行内的空单元格
-      if (cellIndex < allCells.length && allCells[cellIndex] === "") {
-        cellIndex++; // 跳过边界空单元格
+      // 跳过行边界空单元格（如果下一个是空单元格，说明是行边界）
+      if (cellIndex < filteredCells.length && filteredCells[cellIndex] === "") {
+        cellIndex++;
       }
     } else {
       // 剩余不足 columnCount，全部加入（后续补齐）
-      filteredCells.push(...allCells.slice(cellIndex));
-      cellIndex = allCells.length;
+      cleanedCells.push(...filteredCells.slice(cellIndex));
+      cellIndex = filteredCells.length;
     }
   }
 
   // 每 columnCount 个单元格为一行
   const rows: string[] = [];
-  for (let i = 0; i < filteredCells.length; i += columnCount) {
-    const rowCells = filteredCells.slice(i, i + columnCount);
+  for (let i = 0; i < cleanedCells.length; i += columnCount) {
+    const rowCells = cleanedCells.slice(i, i + columnCount);
     // 补齐不足列数的行
     while (rowCells.length < columnCount) {
       rowCells.push(" ");
@@ -210,15 +237,23 @@ export function reconstructCompressedTable(text: string): string {
 
     // 列数推断：优先从表头推断（更可靠），分隔行列数可能与表头不一致（畸形模式5）
     const headerColumnCount = inferColumnCountFromHeader(headerArea);
-    const effectiveColumnCount = Math.max(headerColumnCount, columnCount);
+    // 从数据区域推断列数（取第一个数据行的列数）
+    let dataColumnCount = headerColumnCount;
+    if (dataArea) {
+      const firstDataRowCells = dataArea.split("|").filter((c) => c.trim() !== "");
+      // 数据行列数 = 单元格数 / 预期列数的倍数（处理多行压缩情况）
+      dataColumnCount = Math.round(firstDataRowCells.length / Math.ceil(firstDataRowCells.length / headerColumnCount));
+    }
+    // 最终列数 = max(表头, 数据, 分隔行)，取最大值确保所有行都能对齐
+    const effectiveColumnCount = Math.max(headerColumnCount, dataColumnCount, columnCount);
 
     // 重建表头行（应只有 1 行）
     const headerRows = rebuildRowsByColumnCount(headerArea, effectiveColumnCount);
     // 重建数据行（可能多行）
     const dataRows = dataArea ? rebuildRowsByColumnCount(dataArea, effectiveColumnCount) : [];
 
-    // 拼接：表头 + 分隔行 + 数据行
-    // 注意：分隔行需要规范化为标准格式 |---|---|...|，列数用 effectiveColumnCount
+    // ★ 关键修复：分隔行用 effectiveColumnCount 重建，而不是用原始分隔行的列数
+    // 解决：原始分隔行列数不足时（如5列 vs 7列表头/数据），导致表格结构不完整
     const normalizedSeparator = normalizeSeparatorRow(effectiveColumnCount);
 
     const rebuilt = [...headerRows, normalizedSeparator, ...dataRows].join("\n");

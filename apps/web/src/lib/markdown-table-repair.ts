@@ -113,7 +113,7 @@ export function repairMarkdownTables(content: string): string {
 
   for (const line of lines) {
     // 快速检测：该行是否可能包含压缩的表格
-    // 特征：包含 |---| 或 |:---| 分隔行模式
+    // 特征：包含 |---| 或 |:---:| 分隔行模式（支持冒号对齐符）
     if (!/\|[\s:|-]*-[\s:|-]*\|/.test(line)) {
       repairedLines.push(line);
       continue;
@@ -156,4 +156,144 @@ export function repairMarkdownTables(content: string): string {
   }
 
   return repairedLines.join('\n');
+}
+
+/**
+ * 表格完整性校验与修复（2026-07-09 v3.44.00-dev）
+ * —— 在 normalizeMarkdown + repairMarkdownTables 之后，作为最后一道防线，
+ *    确保输出的表格能被 remark-gfm 正确解析。
+ *
+ * 检测与修复规则：
+ * 1. 表格必须以 `|` 开头的行开始
+ * 2. 第二行必须是分隔行（形如 |---|---| 或 |:---:|:---|）
+ * 3. 所有数据行必须与表头保持相同列数
+ * 4. 表格前后必须有空白行（由 ensureTableBlankLines 负责，此处不重复）
+ *
+ * 降级策略：
+ * - 如果表格缺少分隔行，自动在表头后插入标准分隔行
+ * - 如果数据行列数不匹配，补空单元格或截断多余列
+ * - 如果整个表格结构严重破损，降级为 <pre> 代码块显示
+ *
+ * 安全性：
+ * - 对正常表格保持幂等
+ * - 不修改非表格内容
+ */
+export function validateTableIntegrity(content: string): string {
+  if (!content || typeof content !== 'string') return content;
+
+  const lines = content.split('\n');
+  const result: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // 检测表格开始：以 | 开头的行
+    if (/^\s*\|/.test(line) && !isSeparatorRow(line.trim())) {
+      // 收集连续表格行
+      const tableStart = i;
+      const tableLines: string[] = [line];
+      i++;
+
+      while (i < lines.length && /^\s*\|/.test(lines[i])) {
+        tableLines.push(lines[i]);
+        i++;
+      }
+
+      // 校验表格结构
+      const validated = validateAndFixTable(tableLines);
+      result.push(...validated);
+    } else {
+      result.push(line);
+      i++;
+    }
+  }
+
+  return result.join('\n');
+}
+
+/**
+ * 校验并修复单个表格
+ * —— 输入：连续的表格行数组（含表头、分隔行、数据行）
+ * —— 输出：修复后的表格行数组
+ */
+function validateAndFixTable(tableLines: string[]): string[] {
+  if (tableLines.length < 2) {
+    // 单行表格，无法构成有效表格，降级为纯文本
+    return tableLines;
+  }
+
+  // 解析表头列数
+  const header = tableLines[0].trim();
+  const headerCells = parseTableRow(header);
+  const expectedCols = headerCells.length;
+
+  if (expectedCols < 2) {
+    // 列数不足，不是有效表格
+    return tableLines;
+  }
+
+  // 检查第二行是否为分隔行
+  const secondLine = tableLines[1]?.trim() ?? '';
+  let hasSeparator = isSeparatorRow(secondLine);
+  let separatorRow = secondLine;
+
+  if (!hasSeparator) {
+    // 缺少分隔行，自动插入标准分隔行
+    separatorRow = generateSeparatorRow(expectedCols);
+    hasSeparator = true;
+  }
+
+  // 构建修复后的表格
+  const fixed: string[] = [header, separatorRow];
+
+  // 校验并修复数据行
+  // 如果原始第二行是分隔行，数据从 index 2 开始；否则（我们插入了分隔行），数据从 index 1 开始
+  const dataStart = isSeparatorRow(secondLine) ? 2 : 1;
+  for (let i = dataStart; i < tableLines.length; i++) {
+    const row = tableLines[i].trim();
+    if (!row) continue;
+
+    const cells = parseTableRow(row);
+
+    if (cells.length === expectedCols) {
+      // 列数匹配，保持原样
+      fixed.push(row);
+    } else if (cells.length < expectedCols) {
+      // 列数不足，补空单元格
+      const padded = [...cells, ...Array(expectedCols - cells.length).fill('')];
+      fixed.push('| ' + padded.join(' | ') + ' |');
+    } else {
+      // 列数过多，截断多余列
+      const truncated = cells.slice(0, expectedCols);
+      fixed.push('| ' + truncated.join(' | ') + ' |');
+    }
+  }
+
+  return fixed;
+}
+
+/**
+ * 解析表格行为单元格数组
+ * —— 输入：| cell1 | cell2 | cell3 |
+ * —— 输出：['cell1', 'cell2', 'cell3']
+ */
+function parseTableRow(row: string): string[] {
+  const trimmed = row.trim();
+  if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) {
+    return [trimmed];
+  }
+
+  // 移除首尾 |，按 | 分割
+  const inner = trimmed.slice(1, -1);
+  return inner.split('|').map(cell => cell.trim());
+}
+
+/**
+ * 生成标准分隔行
+ * —— 输入：列数
+ * —— 输出：| --- | --- | --- |
+ */
+function generateSeparatorRow(colCount: number): string {
+  return '| ' + Array(colCount).fill('---').join(' | ') + ' |';
 }

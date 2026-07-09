@@ -123,10 +123,10 @@ export function createSearchPolicy(deps: SearchPolicyDeps = {}): SearchPolicyEng
         riskLevel = bumpRiskNTimes(riskLevel, primaryBump)
       }
 
-      // 审批规则：高风险、需认证、强制审批模式、premium primary（SEARCH-P2-#100）
+      // 审批规则：仅 L4_critical、需认证（HTTPS 登录态）、强制审批模式、premium primary 需要审批
+      // L3_high 不再强制审批（避免普通搜索反复中断用户体验）
       const requiresApproval =
         deps.forceApproval === true ||
-        riskLevel === "L3_high" ||
         riskLevel === "L4_critical" ||
         requiresAuthProfile ||
         PRIMARY_REQUIRES_APPROVAL[frontendPrimary]

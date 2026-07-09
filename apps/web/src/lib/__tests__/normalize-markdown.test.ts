@@ -92,4 +92,169 @@ print("hello")
     // 已闭合的内容应保持不变（幂等）
     expect(result).toBe(input);
   });
+
+  // ============================================================
+  // 长期回归红线测试：真实 LLM 输出复现样本
+  // ============================================================
+
+  it("[长期红线] 截图样本：带冒号对齐符的压缩表格应正确重建", () => {
+    // 用户截图中的真实内容（原文逐字摘录）
+    // 分隔行使用 |:---:|:---|:---| 格式（带冒号对齐符）
+    // 行边界使用 || 紧挨双管道
+    const SCREENSHOT_SAMPLE =
+      "|推荐指数|主题(EN)|策略说明||:---:|:---|:---||★★★(强烈推荐)|DEWA Listed 5kW & 10kW Iners - Ready Stock in Dubai|直击核心利益。开门见山点出客户最关心的 DEWA 认证和现货优势，专业且高效。||★☆☆(推荐)|GreenTech x [Your Company Name]: Local Support, Zero Risks for Your Solar Projects|痛点解决导向。强调本地支持和零风险。||★☆☆(备选)|**just Made in China. Made for the Middle East**|观念重塑，引发好奇。通过对比挑战了对中国制造的刻板印象。|";
+
+    const result = normalizeMarkdown(SCREENSHOT_SAMPLE);
+    const lines = result.split("\n");
+
+    // 关键断言1：必须拆分为多行（表头 + 分隔行 + 3 数据行 = 至少 5 行）
+    expect(lines.length).toBeGreaterThanOrEqual(5);
+
+    // 关键断言2：表头行应包含列名
+    const headerLine = lines.find((l) => l.includes("推荐指数"));
+    expect(headerLine).toBeDefined();
+    expect(headerLine).toContain("主题(EN)");
+    expect(headerLine).toContain("策略说明");
+
+    // 关键断言3：分隔行应为标准格式 |------|------|------|
+    const sepLine = lines.find((l) => /^\|[\s:|-]*-[\s:|-|]*$/.test(l.trim()));
+    expect(sepLine).toBeDefined();
+
+    // 关键断言4：数据行应各自独立
+    const allDataText = lines.join("\n");
+    expect(allDataText).toContain("★★★(强烈推荐)");
+    expect(allDataText).toContain("★☆☆(推荐)");
+    expect(allDataText).toContain("★☆☆(备选)");
+    expect(allDataText).toContain("DEWA Listed");
+    expect(allDataText).toContain("GreenTech");
+    expect(allDataText).toContain("Made in China");
+  });
+
+  it("[长期红线] 模式A：GPT 风格压缩表格（无换行 + 标准分隔行）", () => {
+    // GPT 典型输出：整个表格无换行，分隔行标准 |---|
+    const GPT_SAMPLE =
+      "| 平台 | 日活 | 母公司 ||---|---|---|| 抖音 | 7亿 | 字节 || 快手 | 3亿 | 快手科技 || 视频号 | 5亿 | 腾讯 |";
+
+    const result = normalizeMarkdown(GPT_SAMPLE);
+    const lines = result.split("\n");
+
+    expect(lines.length).toBeGreaterThanOrEqual(5);
+    expect(lines.some((l) => l.includes("抖音"))).toBe(true);
+    expect(lines.some((l) => l.includes("快手"))).toBe(true);
+    expect(lines.some((l) => l.includes("视频号"))).toBe(true);
+  });
+
+  it("[长期红线] 模式B：Claude 风格压缩表格（带冒号对齐 + || 边界）", () => {
+    // Claude 典型输出：分隔行带 :---: 居中对齐，行边界 || 紧挨
+    const CLAUDE_SAMPLE =
+      "| 指标 | Q1 | Q2 | Q3 ||:---:|:---:|:---:|:---:|| 营收 | 100万 | 150万 | 200万 || 利润 | 20万 | 35万 | 50万 || 增长率 | - | 50% | 33% |";
+
+    const result = normalizeMarkdown(CLAUDE_SAMPLE);
+    const lines = result.split("\n");
+
+    expect(lines.length).toBeGreaterThanOrEqual(5);
+    const allText = lines.join("\n");
+    expect(allText).toContain("营收");
+    expect(allText).toContain("利润");
+    expect(allText).toContain("增长率");
+  });
+
+  it("[长期红线] 模式C：单元格内含加粗/链接的压缩表格", () => {
+    // 单元格内含 markdown 格式（加粗、链接）
+    const RICH_SAMPLE =
+      "| 功能 | 说明 | 链接 ||---|---|---|| **认证** | DEWA 认证通过 | [详情](https://example.com) || **库存** | 现货 500 台 | [下单](https://shop.com) |";
+
+    const result = normalizeMarkdown(RICH_SAMPLE);
+    const lines = result.split("\n");
+
+    // 此样本有换行，应被正确解析（幂等）
+    // 但如果是压缩格式，也应能修复
+    const allText = result;
+    expect(allText).toContain("**认证**");
+    expect(allText).toContain("[详情]");
+  });
+
+  it("[长期红线] 模式D：DeepSeek 风格（表格紧邻标题无空行）", () => {
+    // DeepSeek 典型输出：标题后直接跟表格，无空行分隔
+    const DEEPSEEK_SAMPLE = "### 平台对比\n| 平台 | 日活 |\n|---|---|\n| 抖音 | 7亿 |";
+
+    const result = normalizeMarkdown(DEEPSEEK_SAMPLE);
+    const lines = result.split("\n");
+
+    // 表格前应自动补空行
+    const tableIdx = lines.findIndex((l) => l.includes("| 平台 |"));
+    expect(tableIdx).toBeGreaterThan(0);
+    expect(lines[tableIdx - 1].trim()).toBe("");
+  });
+
+  it("[长期红线] 模式E：Qwen 风格（列表项 - 后缺空格 + 表格混合）", () => {
+    // Qwen 典型输出：列表项标记后缺空格
+    const QWEN_SAMPLE = "## 要点\n-每个技能包含以下组件\n-LLM + System Prompt\n- Skills + Memory";
+
+    const result = normalizeMarkdown(QWEN_SAMPLE);
+
+    // 列表项 - 后应补空格
+    expect(result).toContain("- 每个技能");
+    expect(result).toContain("- LLM");
+    expect(result).toContain("- Skills");
+  });
+
+  // ============================================================
+  // 跨行加粗泄漏修复回归测试（2026-07-09）
+  // ============================================================
+
+  it("[长期红线] 模式F：跨行加粗泄漏（每行各1个**，全局偶数但行内未配对）", () => {
+    // LLM 常见输出：** 在一行开、下一行关
+    // 旧版 closeUnclosedBold 只统计全局偶数，不做处理 → ** 泄漏
+    const CROSS_LINE_BOLD =
+      "- **价格敏感度：中高，但呈指数型增长。Ahmed层面表现为中等，更看重稳定性；但在老板层面，价格敏感度极高，他会为了1-2%的折扣与你周旋数周。";
+
+    const result = normalizeMarkdown(CROSS_LINE_BOLD);
+    const lines = result.split("\n");
+
+    // 第一行应有闭合的 **（行尾补 **）
+    expect(lines[0]).toMatch(/\*\*[^*]*\*\*$/);
+    // 不应有裸露的 ** 出现在行首（未被配对）
+    for (const line of lines) {
+      // 每行的 ** 数量应为偶数
+      const boldCount = (line.match(/\*\*/g) || []).length;
+      expect(boldCount % 2).toBe(0);
+    }
+  });
+
+  it("[长期红线] 跨行加粗：开在行A，行尾自动闭合", () => {
+    const input = "- **价格敏感度：中高\n  敏感度极高，他会为了折扣周旋。";
+
+    const result = normalizeMarkdown(input);
+    const lines = result.split("\n");
+
+    // 第一行 ** 为奇数 → 行尾补 ** 闭合
+    expect(lines[0]).toMatch(/\*\*$/);
+    // 第二行无 **（bold 已在第一行闭合）
+    const line2BoldCount = (lines[1].match(/\*\*/g) || []).length;
+    expect(line2BoldCount).toBe(0);
+  });
+
+  it("[长期红线] 跨行加粗：行A开、行B关（连续两行各1个**）", () => {
+    const input = "- **价格敏感度：中高\n- **敏感度极高，他会为了折扣周旋。";
+
+    const result = normalizeMarkdown(input);
+    const lines = result.split("\n");
+
+    // 每行各1个**（奇数）→ 每行行尾补**
+    expect(lines[0]).toMatch(/\*\*$/);
+    expect(lines[1]).toMatch(/\*\*$/);
+    // 每行 ** 数量为偶数
+    for (const line of lines) {
+      const boldCount = (line.match(/\*\*/g) || []).length;
+      expect(boldCount % 2).toBe(0);
+    }
+  });
+
+  it("[长期红线] 跨行加粗：已正确配对的不受影响（幂等）", () => {
+    const input = "- **已闭合** 的文本\n- **另一个** 加粗";
+
+    const result = normalizeMarkdown(input);
+    expect(result).toBe(input);
+  });
 });

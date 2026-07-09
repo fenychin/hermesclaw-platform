@@ -1,12 +1,14 @@
 /**
  * PATCH /api/schedules/[id] — 更新定时任务（启用/停用/编辑）
+ * DELETE /api/schedules/[id] — 删除定时任务
  *
  * 三域归属：Hermes Control Kernel（用户级定时任务管理）
  *
  * 安全约束：
  * - 最低角色 MEMBER，需 RBAC + workspaceId 归属校验
  * - 启用/停用需 checkConfirmValue 二次确认（body.confirm=true）
- * - 写操作写 AuditLog（schedule.enabled / schedule.disabled / schedule.updated）
+ * - 删除为 critical 级高危操作，强制 checkConfirmValue(confirm=true)
+ * - 写操作写 AuditLog（schedule.enabled / schedule.disabled / schedule.updated / schedule.deleted）
  */
 import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
@@ -30,7 +32,7 @@ export const PATCH = withRBAC(
         "修改定时任务需二次确认（body.confirm=true）",
       );
       if (!guard.ok) {
-        return ApiResponse.apiError(guard.reason ?? "需要确认", 400);
+        return ApiResponse.apiError("修改定时任务需二次确认（body.confirm=true）", 400);
       }
 
       // 校验归属
@@ -118,6 +120,82 @@ export const PATCH = withRBAC(
       });
       return ApiResponse.apiError(
         error instanceof Error ? error.message : "更新定时任务失败",
+        500,
+      );
+    }
+  },
+  "MEMBER",
+);
+
+// ============================================================
+// DELETE /api/schedules/[id] — 删除定时任务（critical 级高危）
+// ============================================================
+
+export const DELETE = withRBAC(
+  async (req, ctx, routeContext: { params: Promise<{ id: string }> }) => {
+    const { id } = await routeContext.params;
+    if (!id) return ApiResponse.apiError("缺少定时任务 ID", 400);
+
+    try {
+      const body = await req.json().catch(() => ({}));
+      const { confirm } = body;
+
+      // 删除为 critical 级高危操作，强制二次确认
+      const guard = await checkConfirmValue(
+        confirm,
+        "删除定时任务为高危操作，需二次确认（body.confirm=true）",
+      );
+      if (!guard.ok) {
+        return ApiResponse.apiError("删除定时任务需二次确认（body.confirm=true）", 400);
+      }
+
+      // 校验归属
+      const existing = await prisma.userSchedule.findUnique({
+        where: { id },
+        select: { id: true, workspaceId: true, name: true },
+      });
+      if (!existing) {
+        return ApiResponse.apiError("定时任务不存在", 404);
+      }
+      if (existing.workspaceId !== ctx.workspaceId) {
+        return ApiResponse.apiError("无权删除该定时任务", 403);
+      }
+
+      const actor = await actorFromSession();
+
+      // 先审计再删除（AGENTS.md §3.5.1 二阶段审计约定）
+      await writeAuditLog({
+        actor,
+        action: "schedule.deleted",
+        targetType: "userSchedule",
+        targetId: existing.id,
+        detail: `删除定时任务 "${existing.name}"`,
+        riskLevel: "high",
+        workspaceId: ctx.workspaceId,
+        contextSnapshot: {
+          name: existing.name,
+          cronExpression: existing.cronExpression,
+        },
+      });
+
+      // 物理删除（AGENTS.md §3.5 维护清理约定：过期数据只允许归档，但用户主动删除可物理删除）
+      await prisma.userSchedule.delete({ where: { id } });
+
+      logger.info("[DELETE /api/schedules/[id]] schedule.deleted", {
+        scheduleId: id,
+        workspaceId: ctx.workspaceId,
+        actor,
+      });
+
+      return ApiResponse.ok({ deleted: true, id });
+    } catch (error) {
+      logger.error("[DELETE /api/schedules/[id]] 删除失败", {
+        scheduleId: id,
+        workspaceId: ctx.workspaceId,
+        error: error instanceof Error ? error.message : "未知错误",
+      });
+      return ApiResponse.apiError(
+        error instanceof Error ? error.message : "删除定时任务失败",
         500,
       );
     }

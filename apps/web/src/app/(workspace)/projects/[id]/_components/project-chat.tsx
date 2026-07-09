@@ -143,6 +143,12 @@ function ProjectChatInner() {
             query: finalPrompt,
             mode: searchMode.fine || undefined,
             depth: searchMode.depth,
+            frontendPrimary:
+              (["search", "deep_research", "model_committee", "step_by_step"] as const).includes(
+                searchMode.primary as "search" | "deep_research" | "model_committee" | "step_by_step",
+              )
+                ? searchMode.primary
+                : "search",
             traceId,
           }),
         });
@@ -190,7 +196,7 @@ function ProjectChatInner() {
             finalStatus = d.executionStatus;
             finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
             finalRiskLevel = d.riskLevel ?? finalRiskLevel;
-            if (finalStatus === "completed") break;
+            if (finalStatus === "completed" || finalStatus === "succeeded") break;
             if (finalStatus === "failed" || finalStatus === "cancelled") {
               lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
               break;
@@ -200,7 +206,7 @@ function ProjectChatInner() {
           }
         }
 
-        if (finalStatus !== "completed") {
+        if (finalStatus !== "completed" && finalStatus !== "succeeded") {
           toast.dismiss(dispatchToastId);
           toast.error("联网搜索未完成", {
             description: lastError || "等待搜索结果超时，请稍后重试。",
@@ -232,6 +238,8 @@ function ProjectChatInner() {
 
         const searchTaskId = `search-task-${crypto.randomUUID()}`;
         const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
+        const chatFrontendPrimary: "search" | "deep_research" =
+          searchMode.primary === "deep_research" ? "deep_research" : "search";
         sendMessage(
           injected,
           searchSystemPrompt,
@@ -239,6 +247,7 @@ function ProjectChatInner() {
           searchTaskId,
           searchWorkflowRunId,
           projectId,
+          chatFrontendPrimary,
         );
         clearNewTopicInput();
       } catch (err) {

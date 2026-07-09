@@ -276,106 +276,59 @@ const StatusDot = memo(function StatusDot() {
 });
 
 // ============================================================
-// 子组件：NotificationBell
-// —— 保留入口图标（无文字）
-// —— Mock 数据已移除；面板在真实通知 API（useNotifications/SSE）接入前
-//    展示"暂无通知"空态，避免假数据污染用户认知（AGENTS.md §1.3）
+// 子组件：NotificationBell → 审批入口
+// —— 显示待审批数量 badge，点击直接跳转 /approvals
+// —— 真实通知 API（useNotifications/SSE）接入前，铃铛作为审批快捷入口
 // ============================================================
 
-const NotificationBell = memo(function NotificationBell() {
-  const notificationPanelOpen = useUiStore((s) => s.notificationPanelOpen);
-  const setNotificationPanelOpen = useUiStore(
-    (s) => s.setNotificationPanelOpen,
-  );
-  const reducedMotion = useReducedMotion();
-  const panelTransition = reducedMotion
-    ? { duration: 0 }
-    : { duration: 0.15, ease: "easeOut" as const };
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [popoverPos, setPopoverPos] = useState<{ top: number; right: number } | null>(null);
-  const [mounted, setMounted] = useState(false);
+/** 获取待审批数量 */
+async function fetchPendingApprovalsCount(): Promise<number> {
+  try {
+    const res = await fetch("/api/approvals?status=pending&limit=1");
+    if (!res.ok) return 0;
+    const json = (await res.json()) as Record<string, unknown>;
+    if (json.success === false) return 0;
+    const data = json.data as Record<string, unknown> | undefined;
+    return (data?.total as number) ?? 0;
+  } catch {
+    return 0;
+  }
+}
 
-  // §L.16：SSR-safe Portal 初始化
+const NotificationBell = memo(function NotificationBell() {
+  const [pendingCount, setPendingCount] = useState(0);
+  const router = useRouter();
+
+  // 首次加载 + 30s 轮询
   useEffect(() => {
-    setMounted(true);
+    let cancelled = false;
+    const tick = () => {
+      fetchPendingApprovalsCount().then((n) => {
+        if (!cancelled) setPendingCount(n);
+      });
+    };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => { cancelled = true; clearInterval(id); };
   }, []);
 
-  // §L.16：计算 popover 位置
-  useEffect(() => {
-    if (!notificationPanelOpen || !buttonRef.current) return;
-    function recompute() {
-      if (!buttonRef.current) return;
-      const rect = buttonRef.current.getBoundingClientRect()
-      setPopoverPos({
-        top: rect.bottom + 8,
-        right: window.innerWidth - rect.right,
-      })
-    }
-    recompute()
-    window.addEventListener("scroll", recompute, true)
-    window.addEventListener("resize", recompute)
-    return () => {
-      window.removeEventListener("scroll", recompute, true)
-      window.removeEventListener("resize", recompute)
-    }
-  }, [notificationPanelOpen])
-
-  // TODO: 待 useNotifications() (SSE) 上线后替换为真实通知数据源
-  const notifications: { id: string; read: boolean }[] = [];
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
   return (
-    <div className="relative">
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => setNotificationPanelOpen(!notificationPanelOpen)}
-        className={cn(
-          "hover:bg-accent text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-          notificationPanelOpen && "bg-accent text-foreground",
-        )}
-        aria-label="通知"
-        aria-expanded={notificationPanelOpen}
-      >
-        <Bell className="size-4" />
-        {unreadCount > 0 && (
-          <span className="bg-danger absolute right-1 top-1 flex size-2 items-center justify-center rounded-full ring-2 ring-background" />
-        )}
-      </button>
-
-      {/* §L.16：使用 React Portal 渲染到 document.body 逃出 overflow-hidden 父级 */}
-      {mounted && createPortal(
-        <AnimatePresence>
-          {notificationPanelOpen && popoverPos && (
-            <motion.div
-              id="notification-bell-popover"
-              initial={{ opacity: 0, y: -4, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.97 }}
-              transition={panelTransition}
-              style={{
-                position: "fixed",
-                top: popoverPos.top,
-                right: popoverPos.right,
-                // §L.16：z-100 与 CommandPalette 平级
-                zIndex: 100,
-              }}
-              className="bg-popover border-border w-80 rounded-xl border shadow-xl"
-            >
-              <div className="border-border flex items-center justify-between border-b px-4 py-3">
-                <h3 className="text-foreground text-sm font-semibold">通知</h3>
-              </div>
-              <div className="max-h-[320px] overflow-y-auto">
-                <div className="text-hint px-4 py-8 text-center text-xs">
-                  暂无通知
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body
+    <button
+      type="button"
+      onClick={() => router.push("/approvals")}
+      className={cn(
+        "hover:bg-accent text-muted-foreground hover:text-foreground relative flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
       )}
-    </div>
+      aria-label={`审批通知${pendingCount > 0 ? `（${pendingCount} 项待处理）` : ""}`}
+      title={pendingCount > 0 ? `${pendingCount} 项待审批` : "审批通知"}
+    >
+      <Bell className="size-4" />
+      {pendingCount > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-background">
+          {pendingCount > 99 ? "99+" : pendingCount}
+        </span>
+      )}
+    </button>
   );
 });
 

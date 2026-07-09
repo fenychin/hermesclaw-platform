@@ -5,6 +5,8 @@ import {
   Brain,
   Clock,
   Settings,
+  Timer,
+  ClipboardCheck,
   // 智慧大脑二级图标
   Database,
   Puzzle,
@@ -24,13 +26,15 @@ export interface NavItem {
   description?: string;
 }
 
-/** 一级主导航（左侧栏主体，极简 4 项；设置已下沉至左下角）
- * —— 顺序：行动入口（新对话/项目） → 控制面（智慧大脑） → 结果回查（最近）
- * —— 把"最近"放在底部是因为展开后会产生多条对话/项目记录，置顶会挤压主入口
+/** 一级主导航（左侧栏业务层）
+ * —— 顺序：行动入口（新对话）→ 业务单元（空间）→ 控制面（自动化 / 智慧大脑）→ 结果回查（最近）
+ * —— 业务层只放高频业务操作；治理/决策类入口（审批、设置）下沉至左下角决策层
+ * —— 【审批】历史上曾放在主导航，因属决策层（拦截/放行/灰度提案），下移至 bottomNav
  */
 export const mainNav: NavItem[] = [
   { href: "/workspace/chat", label: "新对话", icon: Sparkles, description: "快速发起需求、对话与任务的超级入口" },
   { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
+  { href: "/workspace/automations", label: "自动化", icon: Timer, description: "定时任务、执行历史与任务模板的控制面" },
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
   { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
 ];
@@ -43,11 +47,12 @@ export const mainNav: NavItem[] = [
  */
 export const recentNav: NavItem[] = [];
 
-/** 左下角固定导航：仅保留【设置】单一项
- * —— 【推荐奖励】与 TopBar 右上 AccountMenu popover 中重复，
- *    已从侧栏移除，保留为账号菜单中的二级入口
+/** 左下角固定导航：决策层（拦截/放行/灰度提案 + 企业治理）
+ * —— 顺序：审批（高频决策）→ 设置（企业治理底座）
+ * —— 决策层仅放低频但关键的治理动作，避免与业务层高频操作争夺视觉权重
  */
 export const bottomNav: NavItem[] = [
+  { href: "/approvals", label: "审批", icon: ClipboardCheck, description: "任务拦截审批与 Harness 升级提案" },
   { href: "/settings", label: "设置", icon: Settings, description: "企业、团队、模型路由与升级审批" },
 ];
 

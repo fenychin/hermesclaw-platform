@@ -32,6 +32,8 @@ import {
   createEvidencePackBuilder,
   installBrowserEngines,
   hasFullBrowserStack,
+  createPlaywrightBrowser,
+  createPlaywrightSession,
   emitEvent,
   type BrowserRuntime,
   type BrowserSession,
@@ -91,21 +93,32 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
   const primaryEngine = installed.primary ?? installed.static
   const fallbackEngine = installed.fallback ?? installed.static
 
-  // 3. SessionManager：依赖注入一个最小实现（不实际拉起浏览器，符合当前阶段 L0 优先）
-  //    P2 #9：profile 来自 envelope.browserSessionProfile（已注入 BrowserProfile 配置）
-  const sessionManager = createSessionManager({
-    createSession: async (profile) => {
-      // 真实生产：此处应根据 profile 创建 playwright/patchright BrowserContext
-      // 当前阶段（peer deps optional）：返回一个 stub session，仅支持 L0 静态路径
-      // 但 profile 参数已被记录，供后续 BrowserContext 创建时读取 cookieScopes / userAgent
-      return createStubSession(profile.sessionId, profile)
-    },
-  })
-
-  // 4. ProxyRouter（P1 #5）：从活跃 LiveBrowserSession 收集 proxyUrl 作为代理池；
+  // 3. ProxyRouter（P1 #5）：从活跃 LiveBrowserSession 收集 proxyUrl 作为代理池；
   //    无活跃 session 或 proxyUrl 为空时退化为无代理（直连），符合当前 L0 优先阶段。
   const proxyRouter = createProxyRouter({
     proxies: await collectActiveProxies(input.workspaceId),
+  })
+
+  // 4. SessionManager：Phase 2.1 真实 Playwright Session 工厂
+  //    根据 envelope.browserSessionProfile 创建隔离的浏览器上下文
+  let browserInstance: Awaited<ReturnType<typeof createPlaywrightBrowser>> | null = null
+  const sessionManager = createSessionManager({
+    createSession: async (profile) => {
+      // 懒加载浏览器实例（避免每次任务都启动新浏览器）
+      if (!browserInstance) {
+        browserInstance = await createPlaywrightBrowser()
+      }
+      // 从代理池获取当前任务的代理 URL
+      const proxyUrl = proxyRouter.selectProxy(envelope)
+      return createPlaywrightSession({
+        browser: browserInstance,
+        profile,
+        proxyUrl,
+      })
+    },
+    destroySession: async (session) => {
+      await session.close()
+    },
   })
 
   // 5. CaptchaHandoff：真实实现（P0-#3 修复）
@@ -236,6 +249,17 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
         completedAt: new Date(),
       },
     })
+  } finally {
+    // Phase 2.1: 清理浏览器实例（避免内存泄漏）
+    if (browserInstance) {
+      try {
+        await browserInstance.close()
+      } catch (err) {
+        logger.warn("[execute-search-task] 浏览器实例关闭失败", {
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
   }
 }
 

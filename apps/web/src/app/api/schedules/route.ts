@@ -53,19 +53,36 @@ export const GET = withRBAC(async (req, ctx) => {
 export const POST = withRBAC(async (req, ctx) => {
   try {
     const body = await req.json();
-    const { name, cronExpression, targetWorkflowTemplateId, confirm } = body;
+    const { name, cronExpression, targetWorkflowTemplateId, templateId, confirm } = body;
 
     // 二次确认
     const guard = await checkConfirmValue(confirm, "创建定时任务需二次确认（body.confirm=true）");
     if (!guard.ok) {
-      return ApiResponse.apiError(guard.reason ?? "需要确认", 400);
+      return ApiResponse.apiError("创建定时任务需二次确认（body.confirm=true）", 400);
+    }
+
+    // 字段校验：若提供 templateId，从模板预填默认值
+    let resolvedName = name;
+    let resolvedCron = cronExpression;
+    let resolvedWorkflowTemplateId = targetWorkflowTemplateId ?? null;
+
+    if (templateId) {
+      const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
+      const tpl = findTemplate(templateId);
+      if (!tpl) {
+        return ApiResponse.apiError(`模板不存在：${templateId}`, 400, "TEMPLATE_NOT_FOUND");
+      }
+      // 模板预填（调用方可覆盖）
+      resolvedName = resolvedName ?? tpl.title;
+      resolvedCron = resolvedCron ?? tpl.defaultCron;
+      resolvedWorkflowTemplateId = resolvedWorkflowTemplateId ?? tpl.targetWorkflowTemplateId;
     }
 
     // 字段校验
-    if (!name || typeof name !== "string" || name.trim().length === 0) {
+    if (!resolvedName || typeof resolvedName !== "string" || resolvedName.trim().length === 0) {
       return ApiResponse.apiError("任务名称不能为空", 400);
     }
-    if (!cronExpression || typeof cronExpression !== "string") {
+    if (!resolvedCron || typeof resolvedCron !== "string") {
       return ApiResponse.apiError("cron 表达式不能为空", 400);
     }
 
@@ -74,9 +91,9 @@ export const POST = withRBAC(async (req, ctx) => {
     const schedule = await prisma.userSchedule.create({
       data: {
         workspaceId: ctx.workspaceId,
-        name: name.trim(),
-        cronExpression: cronExpression.trim(),
-        targetWorkflowTemplateId: targetWorkflowTemplateId ?? null,
+        name: resolvedName.trim(),
+        cronExpression: resolvedCron.trim(),
+        targetWorkflowTemplateId: resolvedWorkflowTemplateId,
         enabled: true,
       },
       select: {
@@ -97,13 +114,14 @@ export const POST = withRBAC(async (req, ctx) => {
       action: "schedule.created",
       targetType: "userSchedule",
       targetId: schedule.id,
-      detail: `创建定时任务 "${schedule.name}"，cron: ${schedule.cronExpression}`,
+      detail: `创建定时任务 "${schedule.name}"，cron: ${schedule.cronExpression}${templateId ? `，模板: ${templateId}` : ""}`,
       riskLevel: "low",
       workspaceId: ctx.workspaceId,
       contextSnapshot: {
         name: schedule.name,
         cronExpression: schedule.cronExpression,
         targetWorkflowTemplateId: schedule.targetWorkflowTemplateId,
+        templateId: templateId ?? null,
       },
     });
 
@@ -111,6 +129,7 @@ export const POST = withRBAC(async (req, ctx) => {
       scheduleId: schedule.id,
       workspaceId: ctx.workspaceId,
       actor,
+      templateId: templateId ?? null,
     });
 
     return ApiResponse.ok(schedule, 201);

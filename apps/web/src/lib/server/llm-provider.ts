@@ -10,6 +10,64 @@ import anthropic from "../anthropic"
 import { parseJsonLoose } from "./harness-llm"
 import type { ModelProvider } from "../../types/chat"
 
+// ---- LLM Token 使用统计（Phase 2.5.3）----
+
+interface LlmUsageStats {
+  totalCalls: number
+  totalInputTokens: number
+  totalOutputTokens: number
+  totalTokens: number
+  callsByProvider: Record<string, number>
+  callsByModel: Record<string, number>
+}
+
+let llmUsageStats: LlmUsageStats = {
+  totalCalls: 0,
+  totalInputTokens: 0,
+  totalOutputTokens: 0,
+  totalTokens: 0,
+  callsByProvider: {},
+  callsByModel: {},
+}
+
+/**
+ * 记录 LLM 调用的 token 使用情况
+ */
+export function recordLlmUsage(
+  provider: string,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): void {
+  llmUsageStats.totalCalls++
+  llmUsageStats.totalInputTokens += inputTokens
+  llmUsageStats.totalOutputTokens += outputTokens
+  llmUsageStats.totalTokens += inputTokens + outputTokens
+  llmUsageStats.callsByProvider[provider] = (llmUsageStats.callsByProvider[provider] || 0) + 1
+  llmUsageStats.callsByModel[model] = (llmUsageStats.callsByModel[model] || 0) + 1
+}
+
+/**
+ * 获取 LLM token 使用统计
+ */
+export function getLlmUsageStats(): LlmUsageStats {
+  return { ...llmUsageStats }
+}
+
+/**
+ * 重置 LLM token 使用统计（仅用于测试）
+ */
+export function resetLlmUsageStats(): void {
+  llmUsageStats = {
+    totalCalls: 0,
+    totalInputTokens: 0,
+    totalOutputTokens: 0,
+    totalTokens: 0,
+    callsByProvider: {},
+    callsByModel: {},
+  }
+}
+
 // ---- 类型 ----
 
 /** LLM Provider 标识（M11.2 #11 扩展 openai/gemini 占位） */
@@ -234,9 +292,23 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
     )
   }
 
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+  }
   const content = data.choices?.[0]?.message?.content
   if (!content) throw new Error("DeepSeek 未返回文本内容")
+
+  // Phase 2.5.3: 记录 token 使用统计
+  if (data.usage) {
+    recordLlmUsage(
+      "deepseek",
+      model,
+      data.usage.prompt_tokens ?? 0,
+      data.usage.completion_tokens ?? 0,
+    )
+  }
+
   return content
 }
 
@@ -324,6 +396,14 @@ export async function callAnthropicText(
   if (!textBlock || textBlock.type !== "text") {
     throw new Error("Anthropic 未返回文本内容")
   }
+
+  // Phase 2.5.3: 记录 token 使用统计
+  recordLlmUsage(
+    "anthropic",
+    model,
+    response.usage.input_tokens,
+    response.usage.output_tokens,
+  )
 
   return textBlock.text
 }

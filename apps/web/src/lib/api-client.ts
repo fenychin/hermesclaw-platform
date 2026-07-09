@@ -8,7 +8,8 @@
  */
 
 import type { HarnessStatus, HarnessEvaluateResult, HermesSuggestionsResult } from "@/types"
-import { getConnectors, updateConnector } from "@hermesclaw/openclaw-adapter"
+// 注：不从 @hermesclaw/openclaw-adapter 主入口导入，因其打包了 playwright-core（Node.js 专属，依赖 async_hooks），
+// 会导致 Turbopack 客户端构建失败。getConnectors/updateConnector 是纯 HTTP 函数，内联即可。
 
 // ============================================================
 // 基础 fetch 封装
@@ -302,8 +303,9 @@ export const apiClient = {
     }>(`/api/skills/${skillId}/connectors`),
 
   // ---- 连接器 ----
-  /** 获取连接器列表（基于 openclaw-adapter 的 HTTP 客户端） */
-  getConnectors: () => getConnectors(),
+  /** 获取连接器列表 */
+  getConnectors: () =>
+    apiFetch<{ connectors: unknown[] }>("/api/connectors"),
 
   /** 获取单个连接器详情 */
   getConnector: (id: string) =>
@@ -326,7 +328,10 @@ export const apiClient = {
 
   /** 更新连接器 */
   updateConnector: (id: string, data: Record<string, unknown>) =>
-    updateConnector(id, data),
+    apiFetch<{ connector: unknown }>(`/api/connectors/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
 
   /** 删除连接器（需二次确认） */
   deleteConnector: (id: string, confirm = false) =>

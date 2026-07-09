@@ -107,6 +107,8 @@ export {
   createPlaywrightStealthEngine,
   createPatchrightEngine,
   createStaticEngine,
+  createPlaywrightBrowser,
+  createPlaywrightSession,
 } from './browser'
 export type {
   BrowserRuntime,
