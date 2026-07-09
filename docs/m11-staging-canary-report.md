@@ -3456,4 +3456,61 @@ A 类（receipts/mcp-servers）甚至完全没有 max-w 约束，内容直接充
 
 ---
 
+## L.21 修复：自动化页 /workspace/automations 版式对齐「记忆体规范」（2026-07-09 23:59）
+
+> 用户截图：`/workspace/automations` 页面三个 tab 卡片（任务模板/已配置/执行历史）挤压充满窗口，要求以「记忆体版式规范」（memory-view.tsx:378-380）为准统一规划。
+
+### L.21.1 根因
+
+`apps/web/src/app/(workspace)/workspace/automations/page-client.tsx` 的外层容器缺少记忆体规范的宽度约束与居中布局：
+
+```tsx
+// 修复前
+<PageTransition>
+  <div className="space-y-6">   {/* ← 缺少 max-w-7xl mx-auto py-6 px-6 */}
+```
+
+页面在宽屏下三列卡片直接铺满视窗，缺少居中与最大宽度限制，与「设置」板块 9 个页面统一后形成视觉断点。
+
+### L.21.2 修复方案
+
+对照 §L.19（3 个 brain 页）和 §L.20（9 个 settings 页）的统一模板，仅修改外层容器 className：
+
+```tsx
+// 修复后
+<PageTransition>
+  <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+    <PageHeader title="自动化" description="..." />
+    ...
+  </div>
+</PageTransition>
+```
+
+| 项 | 修复前 | 修复后 |
+|----|--------|--------|
+| 容器 className | `space-y-6` | `w-full max-w-7xl mx-auto py-6 px-6 space-y-6` |
+| 居中 | 无 | `mx-auto` |
+| 最大宽度 | 无约束 | `max-w-7xl` |
+| 左右内边距 | 0 | `px-6` |
+| 上下内边距 | 0 | `py-6` |
+
+> 注：PageHeader + PageTransition 组件原本就存在（页面已合规），本次仅补齐外层容器宽度约束。
+
+### L.21.3 验证
+
+| 项 | 结果 |
+|----|------|
+| TS 错误 | 0 个新错误 |
+| 源文件 grep `max-w-7xl` | 命中（line 109） |
+| HTTP `GET /workspace/automations` | 需登录会话（已确认 dev server 进程存活） |
+| 全局扫描 `(workspace)/workspace` 范围 `PageTransition` 使用 | 仅 1 个文件（automations），现已合规 |
+
+### L.21.4 经验教训
+
+- §L.20 仅扫描了 `(workspace)/settings` 范围，遗漏了 `(workspace)/workspace` 子目录下的工作区业务页面（automations 等）。后续版式规范审计应扩大扫描范围至整个 `(workspace)/**`。
+- 工作区子目录（`(workspace)/workspace/automations`、`(workspace)/workspace/chat` 等）是核心业务页，与 settings 页同等重要，版式合规检查必须覆盖。
+- "PageHeader 存在 ≠ 版式合规"：需同时校验外层容器的 `max-w-7xl mx-auto py-6 px-6` 4 个属性。
+
+---
+
 
