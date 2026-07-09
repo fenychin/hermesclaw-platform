@@ -1,6 +1,6 @@
 ⚠️ Security: Rotating credentials, do not use old tokens
 
-# HermesClaw-v2
+# HermesClaw-v3
 
 > 面向中小企业的 AI 数字员工基础平台 — Web 工作台
 > Hermes（云端控制面）+ OpenClaw（移动端数据面）· 首个行业：外贸
