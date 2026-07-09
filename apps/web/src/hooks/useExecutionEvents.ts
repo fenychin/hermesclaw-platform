@@ -50,6 +50,23 @@ export interface UseExecutionEventsOptions {
   workflowRunId?: string;
 }
 
+/**
+ * §L.3.4：手动重试连接入口。
+ *
+ * UI 组件（TopBar StatusDot / Runtime 页面 ConnectionPill）在 disconnected 态
+ * 可调此函数，触发所有 useExecutionEvents 实例重置 retryCount + 重新 connectWS。
+ *
+ * 实现原理：dispatch window 自定义事件 "hermesclaw:requestEventStreamReconnect"，
+ * hook 内部 useEffect 监听此事件并递增 reconnectRequestRef.current，
+ * 触发外层 useEffect 重新执行（cleanup 旧连接 + 重新 connectWS）。
+ *
+ * SSR-safe：服务端不派发事件。
+ */
+export function requestEventStreamReconnect(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("hermesclaw:requestEventStreamReconnect"));
+}
+
 export function useExecutionEvents(
   taskId: string | null,
   options: UseExecutionEventsOptions = {},
@@ -70,13 +87,38 @@ export function useExecutionEvents(
   const pollingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const retryCountRef = useRef(0);
   const lastPollingTimestampRef = useRef<string | null>(null);
+  // §L.3.4：手动重试连接计数器（custom event 触发时 ++，让 useEffect 重新执行 cleanup + connectWS）
+  const reconnectRequestRef = useRef(0);
+
+  // §L.3.4：监听 window 自定义事件 "hermesclaw:requestEventStreamReconnect"
+  // 触发时让外层 useEffect 重新执行：retryCountRef 清零 + 重新 connectWS
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handler = () => {
+      // 静默递增，让依赖数组感知
+      reconnectRequestRef.current += 1;
+      // 强制 setState 触发重渲染（保持兼容 React 19 自动批处理）
+      setEventStreamStatus("reconnecting");
+    };
+    window.addEventListener("hermesclaw:requestEventStreamReconnect", handler);
+    return () => {
+      window.removeEventListener("hermesclaw:requestEventStreamReconnect", handler);
+    };
+  }, [setEventStreamStatus]);
 
   useEffect(() => {
     mountedRef.current = true;
+    // §L.3.4：如果是重连请求触发，重置 retryCountRef（让 scheduleReconnect 重新可调度）
+    if (reconnectRequestRef.current > 0) {
+      retryCountRef.current = 0;
+      // 立即重置状态为 reconnecting（让 UI 显示中间态）
+      setEventStreamStatus("reconnecting");
+    }
 
     if (!taskId) {
-      setEventStreamStatus("disconnected");
-      return;
+      // §L.15：没在会话页面时标记 idle，不显示红色误导用户
+      setEventStreamStatus("idle")
+      return
     }
 
     const setStatus = (status: EventStreamStatus) => {
@@ -367,5 +409,5 @@ export function useExecutionEvents(
       mountedRef.current = false;
       cleanup();
     };
-  }, [taskId, workflowRunId, appendEvent, setEventStreamStatus]);
+  }, [taskId, workflowRunId, appendEvent, setEventStreamStatus, reconnectRequestRef.current]);
 }

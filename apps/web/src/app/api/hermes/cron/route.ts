@@ -48,6 +48,8 @@ interface ScheduledTask {
   createdBy: string
 }
 
+export type { ScheduledTask }
+
 function getStore(): Map<string, ScheduledTask[]> {
   if (!globalThis.__hermesCronStore) {
     globalThis.__hermesCronStore = new Map<string, ScheduledTask[]>()

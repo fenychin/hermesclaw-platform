@@ -122,6 +122,21 @@ export async function getReceiptsByConnector(
   return rows.map(mapEnrichedRow)
 }
 
+/**
+ * §L.12 批次 C P2.2：workspace 全局最近 N 条 ActionReceipt（用于 /settings/audit/receipts 面板）
+ */
+export async function listRecentReceipts(
+  workspaceId: string,
+  limit = 50,
+): Promise<EnrichedReceipt[]> {
+  const rows = await prisma.actionReceipt.findMany({
+    where: { workspaceId },
+    orderBy: { executedAt: "desc" },
+    take: Math.min(Math.max(limit, 1), 200),
+  })
+  return rows.map(mapEnrichedRow)
+}
+
 /** 富化的 ActionReceipt 返回类型（供前端展示） */
 export interface EnrichedReceipt {
   receiptId: string

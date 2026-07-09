@@ -12,10 +12,8 @@ import { useUiStore } from "@/stores/ui-store";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
-import { CommandPaletteTrigger } from "@/components/command-palette";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
-import { AccountMenu } from "./AccountMenu";
 
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
 export function Sidebar() {
@@ -144,7 +142,6 @@ export function Sidebar() {
               <SidebarRecent
                 key={item.href}
                 collapsed={sidebarCollapsed}
-                isActive={isActive(item.href)}
               />
             );
           }
@@ -169,13 +166,9 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* 全局命令面板入口（⌘K） */}
-      <div className={cn("px-3 py-2 shrink-0", sidebarCollapsed && "px-2")}>
-        <CommandPaletteTrigger collapsed={sidebarCollapsed} className="w-full" />
-      </div>
-
-      {/* 审批通知入口（轻量铃铛） */}
-      <div className="px-3 py-2 shrink-0">
+      {/* 底部固定块：审批通知 + 设置（同一组，紧密排列，mt-auto 贴底） */}
+      <div className="mt-auto space-y-1 px-3 py-3 shrink-0">
+        {/* 审批通知入口（轻量铃铛） */}
         <Link
           href="/approvals"
           className={cn(
@@ -192,28 +185,16 @@ export function Sidebar() {
           </div>
           {!sidebarCollapsed && <span className="truncate">审批通知</span>}
         </Link>
-      </div>
 
-      {/* 左下角固定设置 */}
-      <div className="mt-auto space-y-1 px-3 py-3 shrink-0">
-        {/* 1. 推荐奖励 */}
-        {(() => {
-          const rewardsItem = bottomNav.find((item) => item.href === "/rewards");
-          if (!rewardsItem) return null;
-          return (
-            <SidebarNavItem
-              key={rewardsItem.href}
-              item={rewardsItem}
-              collapsed={sidebarCollapsed}
-              isActive={isActive(rewardsItem.href)}
-            />
-          );
-        })()}
-
-        {/* 2. 账号菜单向上展开 (替代原有的设置与升级套餐卡片，避免功能重复) */}
-        <div className={cn("pt-2", sidebarCollapsed ? "px-0" : "px-1")}>
-          <AccountMenu side="top" align="start" collapsed={sidebarCollapsed} />
-        </div>
+        {/* 左下角固定设置：单一【设置】入口 */}
+        {bottomNav.map((item) => (
+          <SidebarNavItem
+            key={item.href}
+            item={item}
+            collapsed={sidebarCollapsed}
+            isActive={isActive(item.href)}
+          />
+        ))}
       </div>
     </div>
   );

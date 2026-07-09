@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { X, Globe, AlertTriangle, TrendingUp, Activity } from "lucide-react";
 import { useIndustryIntelStore } from "@/stores/industry-intel-store";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "hermesclaw-intel-banner-dismissed-at";
+const CHANGE_EVENT = "hermesclaw:intelBannerDismissedChanged";
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 const THREAT_CONFIG = {
   LOW: {
@@ -31,33 +33,70 @@ const THREAT_CONFIG = {
   },
 };
 
+// ============================================================
+// useSyncExternalStore 三件套：避免在 effect 中 setState，
+// 同时确保服务端 / 首次客户端渲染快照一致（SSR 安全）
+// —— 与 todo-panel.tsx 中 useTodoPanelExpanded 模式一致
+// ============================================================
+function getDismissedSnapshot(): boolean {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    return Date.now() - Number(raw) < ONE_DAY_MS;
+  } catch {
+    return false;
+  }
+}
+
+function getDismissedServerSnapshot(): boolean {
+  return false;
+}
+
+function subscribeToDismissed(callback: () => void): () => void {
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(CHANGE_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(CHANGE_EVENT, handler);
+  };
+}
+
+function useIsDismissedToday(): readonly [boolean, () => void] {
+  const isDismissed = useSyncExternalStore(
+    subscribeToDismissed,
+    getDismissedSnapshot,
+    getDismissedServerSnapshot,
+  );
+
+  const dismiss = useCallback(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, String(Date.now()));
+      window.dispatchEvent(new Event(CHANGE_EVENT));
+    } catch {
+      // 隐私模式 / localStorage 不可用时静默忽略
+    }
+  }, []);
+
+  return [isDismissed, dismiss] as const;
+}
+
 /**
  * 行业舆情轻量 Banner
  * —— 在工作台各页面顶部展示当前威胁等级与最新告警摘要
  * —— 点击跳转 /industry-intelligence 全屏情报中心
- * —— 关闭后当日不再出现（localStorage）
+ * —— 关闭后当日不再出现（localStorage，使用 useSyncExternalStore 避免水合不匹配）
  */
 export function IntelBanner() {
   const globalThreatLevel = useIndustryIntelStore((s) => s.globalThreatLevel);
   const alerts = useIndustryIntelStore((s) => s.alerts);
-
-  const [isHiddenToday, setIsHiddenToday] = useState(() => {
-    if (typeof window === "undefined") return false;
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
-    return Date.now() - Number(raw) < 24 * 60 * 60 * 1000;
-  });
+  const [isDismissed, dismiss] = useIsDismissedToday();
 
   const latestAlert = useMemo(() => {
     return alerts.find((a) => !a.acknowledged) ?? alerts[0] ?? null;
   }, [alerts]);
 
-  const handleDismiss = () => {
-    window.localStorage.setItem(STORAGE_KEY, String(Date.now()));
-    setIsHiddenToday(true);
-  };
-
-  if (isHiddenToday) return null;
+  if (isDismissed) return null;
 
   const config = THREAT_CONFIG[globalThreatLevel] ?? THREAT_CONFIG.LOW;
   const Icon = config.icon;
@@ -102,7 +141,7 @@ export function IntelBanner() {
 
       <button
         type="button"
-        onClick={handleDismiss}
+        onClick={dismiss}
         className="shrink-0 text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-accent"
         aria-label="今日不再显示"
         title="今日不再显示"

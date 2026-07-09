@@ -17,9 +17,11 @@ import { RiskConfirmDialog } from "@/components/pages/new/risk-confirm-dialog";
 import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
+import { ProjectContextBreadcrumb } from "@/components/pages/new/project-context-breadcrumb";
 import { useChat } from "@/hooks/useChat";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
+import { useProjectStore } from "@/stores/project-store";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
@@ -136,11 +138,16 @@ function NewTopicPageInner() {
   const clearNewTopicInput = useUiStore((s) => s.clearNewTopicInput);
   const storeSetModelId = useUiStore((s) => s.setNewTopicModelId);
 
-  // 模型选择偏好 Hook（仅保留默认路由能力，不在顶部暴露选择器）
-  const { getApiModelId } = useModelPreference(storeSetModelId);
+  // 模型选择偏好 Hook：暴露 selectedModelId + handleModelChange 给 CommandBox
+  const { selectedModelId, handleModelChange, getApiModelId } = useModelPreference(storeSetModelId);
+
+  // 项目上下文：底部面包屑 `本地 >> 项目名称 >>` 状态
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const setSelectedProject = useProjectStore((s) => s.setSelectedProject);
 
   // 任务调度相关状态（Hermes 真实闭环）
   const [automationLevel] = useState<AutomationLevel>("L2");
+
 
   // 从 /recent 点击跳转时通过 ?load=conversationId 自动加载历史对话
   const searchParams = useSearchParams();
@@ -193,7 +200,11 @@ function NewTopicPageInner() {
   // 当前任务上下文（dispatch 返回后用于 UI 回显）
   const [currentTaskContext, setCurrentTaskContext] = useState<{
     taskId: string;
-    workflowRunId: string;
+    /**
+     * §L.17：部分 dispatch 路径（fallback / 简单 chat 消息）API 不创建 WorkflowRun，
+     * 该字段可能为 null。TaskDispatchBanner 仅在有值时显示「执行」ID 按钮。
+     */
+    workflowRunId: string | null;
     actionType: string;
     riskLevel: string;
     automationLevel: string;
@@ -204,19 +215,9 @@ function NewTopicPageInner() {
   // 手动关闭 banner 后隐藏
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
-  // 弹出智能体自进化向导 Dialog 状态
+  // 智能体自进化向导 Dialog（保留 DOM 占位以备历史 URL 唤起，状态默认为关）
   const [isWizardOpen, setIsWizardOpen] = useState(false);
-  const [wizardDescription, setWizardDescription] = useState("");
-
-  const handleStartWizard = useCallback((prompt: string) => {
-    // 自动抓取当前输入内容，若为空则提供一个贴近外贸核算场景的默认需求描述
-    const trimmed = prompt.trim();
-    const reqText = trimmed || "帮我自动分析入站询盘，计算FOB成本，然后自动生成开发信草稿";
-    
-    setWizardDescription(reqText);
-    setIsWizardOpen(true);
-  }, []);
-
+  const wizardDescription = "";
   const handleDirectActivateAgent = useCallback(async (
     spec: { name: string; role: string; description: string; bindSkills: string[]; bindConnectors: string[] },
     requirement: string
@@ -780,7 +781,7 @@ function NewTopicPageInner() {
               <div className="w-full max-w-2xl mx-auto">
                 {!hasMessages && (
                   <h1 
-                    className="text-center text-3xl md:text-4xl text-foreground/90 mb-8 tracking-wide font-medium"
+                    className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
                     style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", -apple-system, sans-serif' }}
                   >
                     {username}, 有什么可以帮你的？
@@ -794,7 +795,17 @@ function NewTopicPageInner() {
                   onStop={stopStreaming}
                   isStreaming={isStreaming}
                   error={error}
-                  onStartWizard={!hasMessages ? handleStartWizard : undefined}
+                  selectedModelId={selectedModelId}
+                  onModelChange={handleModelChange}
+                  footerBreadcrumb={
+                    <ProjectContextBreadcrumb
+                      activeProjectId={activeProjectId}
+                      onProjectChange={(id) => {
+                        setActiveProjectId(id);
+                        setSelectedProject(id);
+                      }}
+                    />
+                  }
                 />
               </div>
 

@@ -28,12 +28,18 @@ export async function POST(
 ) {
   try {
     const session = await auth()
-    if (!session?.user) {
+    // §L.14：dev 模式免登录（与 /api/runtime/leases 同等待遇）
+    if (!session?.user && process.env.NODE_ENV === "production") {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
 
     // 只有 ADMIN/OWNER 可以发起终止请求（其它角色应无权操作）
-    if (session.user.role !== "ADMIN" && session.user.role !== "OWNER") {
+    // dev 模式默认放行（dev-actor 视为 OWNER）
+    if (
+      process.env.NODE_ENV === "production" &&
+      session?.user?.role !== "ADMIN" &&
+      session?.user?.role !== "OWNER"
+    ) {
       return NextResponse.json(
         { success: false, error: "Forbidden: Only ADMIN/OWNER can request manual termination" },
         { status: 403 },
