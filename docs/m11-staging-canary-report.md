@@ -3330,4 +3330,64 @@ Portal 弹窗**不参与** DOM 树 z-index 比较，固定在 body 末尾，使�
 
 ---
 
+## L.18 收纳：智慧大脑 4 个治理面入口回收至【设置 → 智能体与集成】（2026-07-09 15:00）
+
+> 用户截图：侧栏"智慧大脑"展开 9 个子项过载，要求 4 个治理面入口回收至【设置 → 智能体与集成】分组，合适时再提炼为独立分区。
+> 涉及入口：协作看版 / topK 检索 / 自学习草稿 / Supermemory。
+
+### L.18.1 根因
+
+侧栏"智慧大脑"分组（[sidebar-brain.tsx](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/components/layout/sidebar-brain.tsx) + [navigation.ts:brainNav](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/config/navigation.ts#L60)）当前承载 8-9 个子项（智能体、协作看版、记忆体、topK 检索、技能 Skill、自学习草稿、连接器 MCP、Supermemory、行业包），实际属于"治理面"配置而非"控制面"高频入口。
+
+按 PRD 信息架构：
+- 智慧大脑：执行者的"控制面"（智能体、记忆、技能、连接器、行业包）
+- 设置 → 智能体与集成：管理者的"治理面"（模型路由、自动化等级、连接器授权、渠道、MCP、协作看版、检索、草稿、Supermemory 等）
+
+把"协作看版 / topK 检索 / 自学习草稿 / Supermemory"4 项从侧栏下沉到【设置 → 智能体与集成】，符合"控制面 vs 治理面"边界。
+
+### L.18.2 修复方案
+
+#### 修复 1：设置中心 4 大组注册（核心）
+
+[settings/layout.tsx:74-78](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/(workspace)/settings/layout.tsx#L74-L78) — 在 `agents-integrations` 分组末尾追加 4 项：
+
+| 入口 | 路由 | Icon |
+|------|------|------|
+| 协作看版 | `/workspace/agents/kanban` | `LayoutGrid` |
+| topK 检索 | `/brain/memory-search` | `Search` |
+| 自学习草稿 | `/brain/skill-drafts` | `FileEdit` |
+| Supermemory | `/brain/supermemory` | `Cloud` |
+
+[settings/layout.tsx:30-34](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/(workspace)/settings/layout.tsx#L30-L34) — 同步 import 4 个新 icon。
+
+#### 修复 2：智慧大脑侧栏 3 项移除
+
+[navigation.ts:64-69](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/config/navigation.ts#L64-L69) — `brainNav` 数组删除 3 项：topK 检索、自学习草稿、Supermemory（保留记忆体/技能 Skill/连接器 MCP/行业包 4 项作为高频控制面入口）。
+
+[navigation.ts:2-13](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/config/navigation.ts#L2-L13) — 清理 3 个 unused icon import（`FileEdit` / `Search` / `Cloud`）。
+
+#### 修复 3：侧栏协作看版移除
+
+[sidebar-brain.tsx:138-139](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/components/layout/sidebar-brain.tsx#L138-L139) — 删除协作看版 JSX 块（含 kanban 链接、LayoutGrid 图标、active state），保留注释以便回滚。
+
+[sidebar-brain.tsx:7](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/components/layout/sidebar-brain.tsx#L7) — 清理 unused `LayoutGrid` import。
+
+### L.18.3 验证
+
+| 项 | 结果 |
+|------|------|
+| TS 错误 | 0 个新错误（5 个在 tests/e2e/marketing.spec.ts 与本任务无关） |
+| 文件级验证 | ✅ 3 个文件 4 处修改全部 grep-confirmed |
+| HTTP `/workspace/chat` 等 8 页 | 200 OK |
+| SSR HTML 直查 | ❌ middleware 未登录拦截重定向到 /login（用户在浏览器中是登录态可直接验证） |
+
+### L.18.4 经验教训
+
+- 任何 HTTP fetch 验证都需 session cookie，否则被 middleware 重定向到 /login（HTTP 状态码 200 OK 是误导，实际拿到的是登录页 HTML）
+- 设置中心的 4 大分组（账户与计费 / 工作空间 / 智能体与集成 / 治理与审计）是治理面信息架构的核心，分组之间不应越界（侧栏入口 vs 设置入口）
+- 任何 nav 数组调整后，应同步清理未使用 icon import（lucide-react tree-shake 不影响运行时但增加 unused import 警告）
+- 智能体（执行者）vs 治理面（配置项）应严格区分：执行者常驻侧栏高频区，配置项下沉到设置
+
+---
+
 

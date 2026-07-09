@@ -25,6 +25,8 @@ import { useEffect, useState, useCallback } from "react"
 import { Sparkles, CheckCircle2, XCircle, AlertCircle, RefreshCw, Clock, User, Bot, Server, Loader2, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
 interface SkillDraft {
   skillDraftId: string
@@ -143,27 +145,14 @@ export default function SkillDraftsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <Sparkles className="size-5 text-primary" />
-            Skills 自学习草稿
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Agent 基于执行反馈自动提议的技能升级（M12+ 升级到 Skill 资产库；当前仅审批）
-          </p>
-        </div>
-        <button
-          onClick={() => void fetchDrafts()}
-          disabled={loading}
-          data-testid="skill-drafts-refresh-btn"
-          className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> 刷新
-        </button>
-      </div>
+    <PageTransition>
+      {/* §L.19：统一"记忆体版式规范" —— max-w-7xl 居中 + py-6 px-6 留白 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        {/* Header */}
+        <PageHeader
+          title="Skills 自学习草稿"
+          description="Agent 基于执行反馈自动提议的技能升级（M12+ 升级到 Skill 资产库；当前仅审批）"
+        />
 
       {/* 状态概览 */}
       {data && (
@@ -254,6 +243,7 @@ export default function SkillDraftsPage() {
         治理对齐：§4.2 默认禁止高危自动修改 + §6.5 审批与 AuditLog 强关联。
       </div>
     </div>
+    </PageTransition>
   )
 }
 
