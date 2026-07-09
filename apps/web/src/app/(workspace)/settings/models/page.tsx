@@ -22,6 +22,8 @@ import { useEffect, useState } from "react"
 import { Cpu, CheckCircle2, AlertCircle, ExternalLink, RefreshCw, KeyRound, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
 interface LlmProviderMeta {
   id: "anthropic" | "deepseek" | "openai" | "gemini"
@@ -99,23 +101,19 @@ export default function ModelsPage() {
     : []
 
   return (
-    <div className="space-y-6 p-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <Cpu className="size-5 text-primary" />
-            Model Picker
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            AI 模型 Provider 配置总览（4 个 Provider，{data ? sortedProviders.filter((p) => p.available).length : 0} 个已配置 Key 可用）
-          </p>
-        </div>
-        <button
-          onClick={() => void fetchModels()}
-          disabled={loading}
-          data-testid="models-refresh-btn"
-          className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Model Picker"
+          description={`AI 模型 Provider 配置总览（4 个 Provider，${data ? sortedProviders.filter((p) => p.available).length : 0} 个已配置 Key 可用）`}
+        />
+        <div className="flex items-center justify-between">
+          <div />
+          <button
+            onClick={() => void fetchModels()}
+            disabled={loading}
+            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> 刷新
         </button>
@@ -188,7 +186,8 @@ export default function ModelsPage() {
         isProviderAvailable() 判定 env 是否配置。
         契约版本：{data?.data.contractVersion ?? "—"}（生成于 {data ? new Date(data.data.generatedAt).toLocaleString("zh-CN") : "—"}）。
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }
 

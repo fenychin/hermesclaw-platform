@@ -24,6 +24,8 @@ import {
   TriangleAlert,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
 /** 后端 /api/capabilities 返回的能力条目 */
 interface CapabilityItem {
@@ -113,21 +115,18 @@ export default function CapabilitiesPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Plug className="size-6 text-primary" />
-            能力注册
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            系统已注册的能力组件及其当前状态与健康趋势
-          </p>
-        </div>
-        <button
-          onClick={() => fetchData(false)}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="能力注册"
+          description="系统已注册的能力组件及其当前状态与健康趋势"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={() => fetchData(false)}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -320,6 +319,7 @@ export default function CapabilitiesPage() {
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
         数据源：Capability Registry（capability-registry.ts）→ GET /api/capabilities。Yank / Deprecate 操作需 ADMIN 权限，下一批次接入。
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }

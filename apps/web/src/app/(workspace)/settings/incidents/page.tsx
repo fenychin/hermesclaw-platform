@@ -33,6 +33,8 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useWorkspaceData } from "@/hooks/use-workspace"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 
 interface IncidentRecord {
   incidentId: string
@@ -126,21 +128,18 @@ export default function IncidentsPage() {
   }, [incidents])
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Zap className="size-6 text-primary" />
-            Runtime Incident 可观测性
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            三类事件分类、报警与 Fallback Provider 路由的实时追踪（M9）
-          </p>
-        </div>
-        <button
-          onClick={() => refetch()}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Runtime Incident 可观测性"
+          description="三类事件分类、报警与 Fallback Provider 路由的实时追踪（M9）"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={() => refetch()}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -399,7 +398,8 @@ export default function IncidentsPage() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }
 

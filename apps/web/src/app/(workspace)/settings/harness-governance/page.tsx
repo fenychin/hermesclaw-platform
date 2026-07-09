@@ -15,6 +15,8 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { cn } from "@/lib/utils"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 import {
   GitBranch,
   RefreshCw,
@@ -189,21 +191,18 @@ export default function HarnessGovernancePage() {
   const rolledBackProposals = proposals.filter((p) => p.status === "rolled-back")
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <GitBranch className="size-6 text-primary" />
-            Harness 治理中心
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Harness Bundle 生命周期管理、Canary 灰度观察与回滚控制
-          </p>
-        </div>
-        <button
-          onClick={() => fetchData(false)}
-          disabled={isLoading}
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Harness 治理中心"
+          description="Harness Bundle 生命周期管理、Canary 灰度观察与回滚控制"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <button
+            onClick={() => fetchData(false)}
+            disabled={isLoading}
           className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
@@ -411,7 +410,8 @@ export default function HarnessGovernancePage() {
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
         数据源：Harness Proposals (GET /api/harness/proposals) · Rollbacks (GET /api/rollbacks, POST /api/rollbacks)。回滚操作为 critical 级别，需 confirm=true 二次确认。
       </div>
-    </div>
+      </div>
+    </PageTransition>
   )
 }
 

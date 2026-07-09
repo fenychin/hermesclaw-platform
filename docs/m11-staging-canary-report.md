@@ -874,6 +874,11 @@ code: 42P01
 **两套并行实现需统一**：
 1. **多渠道消息**：`adapters/openclaw/channel-config.ts`（16 种渠道类型）vs `connectors/email-connector.ts` / `http-connector.ts` —— 需统一到 Connector Mapping 契约下
 2. **MCP 概念**：`adapters/openclaw/mcp-registry.ts`（OpenClaw 层，管理外部 MCP Server）vs `adapters/hermes/mcp-client.ts`（Hermes 层，stdio 与 Hermes Agent 通信）—— 两者是不同概念，但均使用"MCP"一词易混淆
+3. **Cron 用户级接口**（M11.3 2026-07-09 补列，原始报告漏列）：
+   - `/api/schedules` + `prisma.userSchedule`（L3 完整：Prisma 持久化 + RBAC + AuditLog + 二次确认 + lastRunAt/nextRunAt）
+   - `/api/hermes/cron` + `globalThis.__hermesCronStore`（L0 内存：M11.2 临时占位，进程重启即丢）
+   - 两套接口被两个独立页面消费：`/foreign-trade/schedules`（用 A 套）vs `/settings/cron`（用 B 套）
+   - **M11.3 Phase 0 处置**：删除 B 套（route + [id] route + 单测）与 `/settings/cron` 页面，统一到 A 套；详见 M11.3 报告（待补）
 
 **"Adapter 已实现但无业务调用方"模式**（需 M12 关注）：
 - Device Pairing Adapter（L2，无 API/前端/测试）
@@ -3387,6 +3392,67 @@ Portal 弹窗**不参与** DOM 树 z-index 比较，固定在 body 末尾，使�
 - 设置中心的 4 大分组（账户与计费 / 工作空间 / 智能体与集成 / 治理与审计）是治理面信息架构的核心，分组之间不应越界（侧栏入口 vs 设置入口）
 - 任何 nav 数组调整后，应同步清理未使用 icon import（lucide-react tree-shake 不影响运行时但增加 unused import 警告）
 - 智能体（执行者）vs 治理面（配置项）应严格区分：执行者常驻侧栏高频区，配置项下沉到设置
+
+---
+
+## L.20 统一：9 个设置页版式对齐「记忆体规范」（2026-07-09 16:00）
+
+> 用户截图：设置板块中多个页面（Supermemory / topK 检索 / 自学习草稿等）挤压充满窗口，要求以「记忆体版式规范」（memory-view.tsx:378-380）为准统一调整。
+> 扫描结果：A 类（无 max-w 真正挤压）2 页 + B 类（有 max-w 但缺 PageTransition/PageHeader）7 页 = 共 9 页。
+
+### L.20.1 根因
+
+设置板块页面存在 3 套并行设计系统：
+1. **记忆体规范**（memory-view.tsx）：`<PageTransition>` + `max-w-7xl mx-auto py-6 px-6` + `<PageHeader>`
+2. **旧版规范**（devices/models/runtime 等）：`p-6 max-w-5xl/6xl/7xl mx-auto` + 自定义 h1（缺 PageTransition/PageHeader）
+3. **另一套设计系统**（preferences/billing/profile 等 9 页）：`space-y-8 font-sans` + 硬编码颜色（本次未动）
+
+A 类（receipts/mcp-servers）甚至完全没有 max-w 约束，内容直接充满窗口宽度。
+
+### L.20.2 修复方案
+
+统一为记忆体规范：
+```tsx
+<PageTransition>
+  <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+    <PageHeader title="..." description="..." />
+    {/* 内容 */}
+  </div>
+</PageTransition>
+```
+
+**A 类（2 页）—— 真正挤压窗口**：
+
+| 页面 | 原状态 | 修复 |
+|------|--------|------|
+| `settings/audit/receipts` | `space-y-6` 无 max-w | `max-w-7xl mx-auto py-6 px-6` + PageHeader + PageTransition |
+| `settings/mcp-servers` | `space-y-6` 无 max-w | 同上 + 重写 header 为 PageHeader |
+
+**B 类（7 页）—— 缺 PageTransition/PageHeader**：
+
+| 页面 | 原 max-w | 修复 |
+|------|----------|------|
+| `settings/devices` | `max-w-5xl` | 统一 `max-w-7xl` + PageHeader + PageTransition |
+| `settings/models` | `max-w-6xl` | 统一 `max-w-7xl` + PageHeader + PageTransition |
+| `settings/runtime` | `max-w-7xl` | 加 PageHeader + PageTransition |
+| `settings/capabilities` | `max-w-7xl` | 同上 |
+| `settings/incidents` | `max-w-7xl` | 同上 |
+| `settings/runtime-approvals` | `max-w-7xl` | 同上 |
+| `settings/harness-governance` | `max-w-7xl` | 同上 |
+
+### L.20.3 验证
+
+| 项 | 结果 |
+|------|------|
+| TS 错误 | 0 个新错误（runtime 3 个预存错误与本次无关） |
+| HTTP 9 页面 | 9/9 全部 200 OK |
+
+### L.20.4 经验教训
+
+- 版式规范应作为「设计系统 token」统一管理，而非各页面各自实现（避免 3 套并行系统）
+- 扫描全量页面时，应区分「真正挤压」（无 max-w）vs「部分合规」（有 max-w 但缺组件）vs「另一套设计系统」（需更大范围重构）
+- PageHeader 组件统一了标题区视觉（icon + title + description），避免各页面自定义 h1 导致风格不一致
+- PageTransition 组件提供页面切换动画，是用户体验一致性的基础
 
 ---
 
