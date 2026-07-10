@@ -331,33 +331,48 @@ export default function SkillsPage() {
           </div>
 
           {/* 右侧：技能详情 / 物理文件渲染 */}
-          <div className="bg-card border-border min-h-[500px] flex-1 rounded-2xl border p-6 shadow-sm transition-all">
-            {selectedSkill ? (
-              <SkillDetailPanel
-                skill={selectedSkill}
-                selectedFilePath={selectedFilePath}
-                onSelectFilePath={setSelectedFilePath}
-                onOpenCreate={handleOpenCreate}
-                onSkillUpdated={(updated) => {
-                  setSkillDetails((prev) => ({
-                    ...prev,
-                    [updated.id]: updated,
-                  }));
-                  loadSkills();
-                }}
-                onSkillDeleted={() => {
-                  setSelectedId(null);
-                  setSelectedFilePath(null);
-                  loadSkills();
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={Puzzle}
-                title="暂无选中技能"
-                description="请从左侧列表选择一个技能以查看详细规格及文件树"
-              />
-            )}
+          <div className="flex flex-1 min-w-0 flex-col gap-3">
+            {/* 创建技能 — 移动到详情面板上方，居中对齐（v3.44.x） */}
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handleOpenCreate}
+                className="shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-full px-4 py-2 text-xs font-medium hover:bg-brand/90 transition-colors shadow-sm"
+                title="新建技能"
+              >
+                <Plus className="size-3.5" />
+                创建技能
+              </button>
+            </div>
+
+            <div className="bg-card border-border min-h-[500px] flex-1 rounded-2xl border p-6 shadow-sm transition-all">
+              {selectedSkill ? (
+                <SkillDetailPanel
+                  skill={selectedSkill}
+                  selectedFilePath={selectedFilePath}
+                  onSelectFilePath={setSelectedFilePath}
+                  onOpenCreate={handleOpenCreate}
+                  onSkillUpdated={(updated) => {
+                    setSkillDetails((prev) => ({
+                      ...prev,
+                      [updated.id]: updated,
+                    }));
+                    loadSkills();
+                  }}
+                  onSkillDeleted={() => {
+                    setSelectedId(null);
+                    setSelectedFilePath(null);
+                    loadSkills();
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  icon={Puzzle}
+                  title="暂无选中技能"
+                  description="请从左侧列表选择一个技能以查看详细规格及文件树"
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
