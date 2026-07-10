@@ -2,7 +2,7 @@
  * 为外贸行业包 8 个技能补充完整的 inputSchema / outputSchema
  * 使用（在 apps/web 目录下）：npx tsx src/scripts/seed-industry-skill-schemas.ts
  */
-import { PrismaClient } from "../generated/prisma-v2/client";
+import { PrismaClient } from "../generated/prisma-v3/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 // @ts-expect-error pg 驱动无类型声明
 import { Pool } from "pg";

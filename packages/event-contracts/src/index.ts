@@ -541,5 +541,46 @@ export {
   ONBOARDING_RUN_TERMINAL_TIMEOUT_MS,
 } from "./governance-constants"
 
+// ─── 治理层常量（Stage 1 P1 新增）───────────────────────────────
+export {
+  EMAIL_OUTBOX_CRON_BATCH_LIMIT,
+  EMAIL_OUTBOX_RETRY_BACKOFF_MS,
+  EMAIL_OUTBOX_MAX_ATTEMPTS,
+} from "./governance-constants"
+
+// ─── ScenarioPack 合约（Stage 1 P1 新增）───────────────────────────
+export {
+  ScenarioEntrypointSchema,
+  ScenarioPackVersionSchema,
+  ScenarioRiskLevelSchema,
+  ScenarioAutomationLevelSchema,
+  ScenarioStepDisplaySchema,
+  ScenarioTokenPolicySchema,
+  ScenarioPackSchema,
+  ScenarioPackResolutionSchema,
+} from "./scenario-pack"
+export type {
+  ScenarioEntrypoint,
+  ScenarioPackVersion,
+  ScenarioRiskLevel,
+  ScenarioAutomationLevel,
+  ScenarioStepDisplay,
+  ScenarioTokenPolicy,
+  ScenarioPack,
+  ScenarioPackResolution,
+} from "./scenario-pack"
+
+// ─── 邀约治理 P1 扩展（Email Outbox + Campaign Detail）────────────
+export {
+  EmailOutboxStatusSchema,
+  InviteEmailOutboxSchema,
+  CampaignDetailViewSchema,
+} from "./invite"
+export type {
+  EmailOutboxStatus,
+  InviteEmailOutbox,
+  CampaignDetailView,
+} from "./invite"
+
 
 

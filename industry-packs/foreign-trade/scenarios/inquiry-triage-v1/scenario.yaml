@@ -1,0 +1,164 @@
+# inquiry-triage-v1 ScenarioPack — 外贸询盘分诊黄金场景
+# ====================================================================
+# 三域归属：Industry Pack (foreign-trade)
+#
+# 本场景定义"受邀测试用户"在 HermesClaw 中看到的第一个外贸场景：
+# 导入入站询盘 → AI 自动分级(A/B/C) → 人工审批 → 生成个性化开发信草稿。
+#
+# 场景约束：
+#   - 默认自动化 L2（AI 建议 + 人工决策）
+#   - 默认风险 medium（涉及邮件草稿但不会自动发送）
+#   - 不允许未经审批发外部邮件
+#   - 必须展示输出产生路径，而非只展示最终内容
+#
+# P1 黄金场景要求（按 plan §6）：
+#   - 输入：客户询盘文本、产品类别、目标市场
+#   - workflow：分析 → 分类 → 草拟回复 → 人工审批点 → 可选发送
+#   - 必须展示 AI 决策路径与执行证据
+
+packId: foreign-trade
+scenarioId: inquiry-triage-v1
+version: "1.0.0"
+name: "外贸询盘智能分诊 v1"
+description: >
+  自动分析入站外贸询盘内容，按 A/B/C 三级智能评分，
+  为 A 级高意向客户生成个性化开发信草稿，
+  经人工审批后可导出至 CRM 或邮件草稿箱。
+  本场景为 HermesClaw 受控邀约测试的默认 onboarding 场景。
+
+# ── 入口点 ──
+entrypoint: workflow
+entrypointId: inquiry-grade
+
+# ── 依赖（必须存在于 pack manifest directory 声明中） ──
+requiredWorkflows:
+  - inquiry-grade
+requiredSkills:
+  - inquiry-grade
+  - write-development-letter
+requiredAgents:
+  - lead-qualifier
+
+# ── 兼容性 ──
+minEngineVersion: "1.0.0"
+
+# ── 默认策略 ──
+automationLevel: L2
+riskLevel: medium
+requiresApproval: true   # 开发信草稿需人工审批后方可对外发送
+
+# ── Token 策略（仅收紧 BudgetPolicy，不放宽） ──
+tokenPolicy:
+  maxRealLlmCalls: 5      # 每次 onboarding 最多 5 次真实 LLM 调用
+  allowedLlmNodeIds:       # 仅允许这些节点的 LLM 调用
+    - inquiry-analysis
+    - lead-scoring
+    - dev-letter-draft
+  contextBudget: 8000      # Token 上下文预算
+
+# ── 受控用户输入 schema ──
+inputSchema:
+  type: object
+  required:
+    - inquiryText
+    - productCategory
+  properties:
+    inquiryText:
+      type: string
+      title: "客户询盘原文"
+      description: "粘贴客户的原始询盘邮件内容或消息"
+      minLength: 20
+      ui:widget: textarea
+    productCategory:
+      type: string
+      title: "产品类别"
+      description: "本次询盘涉及的产品大类"
+      enum:
+        - "电子产品"
+        - "机械设备"
+        - "化工产品"
+        - "纺织服装"
+        - "家居建材"
+        - "其他"
+      ui:widget: select
+    targetMarket:
+      type: string
+      title: "目标市场"
+      description: "客户所在国家/地区"
+      default: ""
+      ui:widget: text
+    budget:
+      type: string
+      title: "客户预算范围"
+      description: "客户提及或您估计的预算范围（可选）"
+      default: ""
+      ui:widget: text
+    additionalNotes:
+      type: string
+      title: "补充说明"
+      description: "任何对分析有帮助的补充信息（可选）"
+      default: ""
+      ui:widget: textarea
+
+# ── 前端 UI projection ──
+displaySchema:
+  title: "外贸询盘智能分诊"
+  summary: >
+    AI 将分析您的客户询盘原文，按购买意向强度自动分级为 A/B/C 三级，
+    并为 A 级高意向客户生成个性化开发信草稿。
+    您可以审阅、编辑、审批或拒绝 AI 输出。
+  steps:
+    - id: "input"
+      title: "输入询盘信息"
+      description: "填写客户询盘原文、产品类别和目标市场"
+      order: 1
+    - id: "analysis"
+      title: "AI 分析中"
+      description: "AI 正在解析询盘内容，识别关键采购信号和客户画像"
+      order: 2
+    - id: "grading"
+      title: "询盘分级结果"
+      description: "查看 AI 生成的 A/B/C 分级结果及评分依据"
+      order: 3
+    - id: "draft"
+      title: "开发信草稿"
+      description: "查看 AI 生成的个性化开发信草稿（仅 A 级询盘）"
+      order: 4
+    - id: "approval"
+      title: "人工审批"
+      description: "审阅开发信草稿，批准后可由系统导出或发送"
+      order: 5
+    - id: "summary"
+      title: "完成与评估"
+      description: "查看执行摘要、AI 决策路径与预算使用情况"
+      order: 6
+
+# ── 评估 schema ──
+evaluationSchema:
+  type: object
+  properties:
+    gradingAccuracy:
+      type: number
+      description: "分级准确度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+    devLetterQuality:
+      type: number
+      description: "开发信质量评分 (0-100)"
+      minimum: 0
+      maximum: 100
+    userSatisfaction:
+      type: number
+      description: "用户满意度评分 (0-100)"
+      minimum: 0
+      maximum: 100
+
+# ── 元数据 ──
+tags:
+  - inquiry
+  - triage
+  - grading
+  - dev-letter
+  - foreign-trade
+  - onboarding
+createdAt: "2026-07-11T00:00:00Z"

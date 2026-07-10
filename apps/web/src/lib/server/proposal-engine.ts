@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { HarnessProposal } from "@hermesclaw/event-contracts"
 import type { EvaluationReport } from "@hermesclaw/event-contracts"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import crypto from "crypto"
 
 /**

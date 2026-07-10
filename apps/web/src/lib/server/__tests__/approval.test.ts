@@ -69,7 +69,7 @@ import {
 import { validateTaskAutomationLevel } from "../guardrail";
 import { generateProposal } from "../proposal-engine";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma-v2/client";
+import type { Prisma } from "@/generated/prisma-v3/client";
 
 describe("Approval Engine Tests", () => {
   beforeEach(() => {

@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
 import {

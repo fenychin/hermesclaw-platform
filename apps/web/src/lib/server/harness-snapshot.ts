@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { resolveCapability } from "./capability-registry"
 
 // ==============================
@@ -257,7 +257,13 @@ export async function captureSnapshot(
 
   const snapshotId = `hss-${crypto.randomUUID()}`
   const createdBy = input.createdBy || 'system'
-  const policySnapshotVersion = input.policySnapshotVersion || agent.harnessVersion || 'v1.0.0'
+  // P1-6 修复：优先使用传入的 policySnapshotVersion，否则从共享服务获取真实值
+  // 禁止 fallback 到 agent.harnessVersion || 'v1.0.0'
+  let policySnapshotVersion = input.policySnapshotVersion
+  if (!policySnapshotVersion) {
+    const { getWorkspaceActivePolicySnapshotVersion } = await import("@/lib/server/policy-snapshot-service")
+    policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(workspaceId)
+  }
   const snapshotType = input.snapshotType || 'pre-canary'
 
   // 6. Prisma 事务，确保原子性
@@ -295,14 +301,30 @@ export async function captureSnapshot(
   })
 
   // 7. 写入 AuditLog 审计日志
-  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-  const createdCheckpoint = input.proposalId
-    ? await prisma.approvalCheckpoint.findFirst({
-        where: { proposalId: input.proposalId, workspaceId },
-        select: { workflowRunId: true },
-        orderBy: { requestedAt: 'desc' },
+  // P1-9 修复：使用 resolveWorkflowRunId 统一解析并持久化
+  const { resolveWorkflowRunId } = await import("@/lib/server/workflow-run-resolver")
+  const snapshotRunId = input.proposalId
+    ? await resolveWorkflowRunId({
+        proposalId: input.proposalId,
+        workspaceId,
+        context: `harness.snapshot.created (snapshotId: ${snapshotId})`,
+        actor: createdBy,
+        createGovernanceRunIfMissing: true,
       })
-    : null
+    : await resolveWorkflowRunId({
+        workspaceId,
+        agentId: input.agentId,
+        context: `harness.snapshot.created (snapshotId: ${snapshotId}, no proposalId)`,
+        actor: createdBy,
+        createGovernanceRunIfMissing: true,
+      })
+
+  // P1-9: 持久化 workflowRunId 到 HarnessSnapshot 顶层字段
+  await prisma.harnessSnapshot.update({
+    where: { snapshotId },
+    data: { workflowRunId: snapshotRunId },
+  })
+
   await activeDeps.writeAuditLog({
     actor: createdBy,
     action: "harness.snapshot.created",
@@ -311,7 +333,7 @@ export async function captureSnapshot(
     detail: `Harness snapshot created: ${snapshotId} (type: ${snapshotType}, version: ${policySnapshotVersion})`,
     riskLevel: "low",
     workspaceId,
-    workflowRunId: createdCheckpoint?.workflowRunId ?? undefined
+    workflowRunId: snapshotRunId
   })
 
   // 8. 返回规范的 HarnessSnapshot 对象
@@ -453,14 +475,22 @@ export async function markSnapshotAsRestoredTo(
     }
   })
 
-  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-  const restoredCheckpoint = updatedRecord.proposalId
-    ? await prisma.approvalCheckpoint.findFirst({
-        where: { proposalId: updatedRecord.proposalId, workspaceId: updatedRecord.workspaceId },
-        select: { workflowRunId: true },
-        orderBy: { requestedAt: 'desc' },
+  // P1-9 修复：使用 resolveWorkflowRunId 统一解析
+  const { resolveWorkflowRunId } = await import("@/lib/server/workflow-run-resolver")
+  const restoredRunId = updatedRecord.proposalId
+    ? await resolveWorkflowRunId({
+        proposalId: updatedRecord.proposalId,
+        workspaceId: updatedRecord.workspaceId,
+        context: `harness.snapshot.restored (snapshotId: ${snapshotId})`,
+        actor: restoredBy,
+        createGovernanceRunIfMissing: true,
       })
-    : null
+    : await resolveWorkflowRunId({
+        workspaceId: updatedRecord.workspaceId,
+        context: `harness.snapshot.restored (snapshotId: ${snapshotId}, no proposalId)`,
+        actor: restoredBy,
+        createGovernanceRunIfMissing: true,
+      })
   await activeDeps.writeAuditLog({
     actor: restoredBy,
     action: 'harness.snapshot.restored',
@@ -469,7 +499,7 @@ export async function markSnapshotAsRestoredTo(
     detail: `Harness snapshot restored: ${snapshotId} for agent ${updatedRecord.agentId} by ${restoredBy}`,
     riskLevel: 'low',
     workspaceId: updatedRecord.workspaceId,
-    workflowRunId: restoredCheckpoint?.workflowRunId ?? undefined
+    workflowRunId: restoredRunId
   })
 
   return {

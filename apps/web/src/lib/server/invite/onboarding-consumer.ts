@@ -190,6 +190,8 @@ async function processOne(
       })
 
       // ─── G.2/G.4 闭环证据：显式写 ExecutionEvent + ExecutionSummary ───
+      //    receipt 元数据以结构化字段写入 ExecutionEvent payload，
+      //    不依赖“空数组=NOT_APPLICABLE”的隐式语义。
       await writeExecutionEventSafe({
         workspaceId: row.workspaceId,
         taskId: row.taskId,
@@ -200,6 +202,17 @@ async function processOne(
           source: "invite-onboarding-consumer",
           campaignId: row.campaignId,
           outboxId: row.outboxId,
+          receipt: {
+            status: "NOT_APPLICABLE",
+            reasonCode: "ONBOARDING_NO_EXTERNAL_ACTION",
+            externalActionAttempted: false,
+            connectorCalls: 0,
+            llmCalls: 0,
+            reason:
+              "P0 onboarding 是单步只读 WorkflowRun (nodes=[])；" +
+              "任何外部动作（connector.execute / LLM 调用 / email.send）均未触发，" +
+              "按 Hermes-Claw §6.2 ActionReceipt 治理约定，receipt 在本场景不适用。",
+          },
         },
       })
 
@@ -257,6 +270,20 @@ async function processOne(
         finalStatus,
         failureReason,
         attemptCount: row.attemptCount,
+        receipt: {
+          status: "NOT_APPLICABLE",
+          reasonCode: "ONBOARDING_NO_EXTERNAL_ACTION",
+          externalActionAttempted: false,
+          connectorCalls: 0,
+          llmCalls: 0,
+          reason:
+            "P0 onboarding 失败归因于 WorkflowRun 终态失败（" +
+            finalStatus +
+            " — " +
+            failureReason +
+            "）；" +
+            "本场景不涉及外部 connector / LLM 调用，receipt 不适用。",
+        },
       },
     })
     await writeExecutionSummarySafe({

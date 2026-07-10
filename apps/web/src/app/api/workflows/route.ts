@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"; import { logger } from "@/lib/logger"
 import { successResponse, errorResponse, serializeWorkflow } from "@/lib/api-utils"
-import { buildWorkspaceContext } from "@/lib/workspace"; import type { Prisma } from "@/generated/prisma-v2/client"
+import { buildWorkspaceContext } from "@/lib/workspace"; import type { Prisma } from "@/generated/prisma-v3/client"
 
 const INDUSTRY_KEYWORDS: Record<string, string[]> = { "foreign-trade": ["询盘", "开发信", "客户画像", "报价", "样品", "订单", "展会", "跟进"] }
 

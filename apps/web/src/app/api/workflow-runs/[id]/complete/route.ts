@@ -7,6 +7,8 @@ import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
 import {
   completeWorkflowRun,
   WorkflowRunNotFoundError,
+  WorkflowRunForbiddenError,
+  WorkflowRunAlreadyCompletedError,
 } from "@/lib/server/workflow-run-completion-service";
 
 export const POST = withRBAC(
@@ -28,8 +30,14 @@ export const POST = withRBAC(
       if (error instanceof WorkflowRunNotFoundError) {
         return Response.json({ success: false, error: error.message }, { status: 404 });
       }
+      if (error instanceof WorkflowRunForbiddenError) {
+        return Response.json({ success: false, error: error.message }, { status: 403 });
+      }
+      if (error instanceof WorkflowRunAlreadyCompletedError) {
+        return Response.json({ success: false, error: error.message }, { status: 409 });
+      }
       throw error;
     }
   },
-  "ADMIN"
+  "MEMBER"
 );

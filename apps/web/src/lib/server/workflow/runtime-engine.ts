@@ -129,6 +129,15 @@ export const defaultDeps: RuntimeEngineDeps = {
     if (!agentExists) {
       throw new Error(`智能体 ${agentId} 不存在。请在「行业包管理」页面重新安装行业包。`)
     }
+    // P1-8 增强：workspace 归属校验 — 禁止跨 workspace 调用 agent
+    const expectedWorkspaceId = opts?.workspaceId || ''
+    if (expectedWorkspaceId && agentExists.workspaceId !== expectedWorkspaceId) {
+      throw new Error(`智能体 ${agentId} 不属于 workspace ${expectedWorkspaceId}，跨 workspace 调用被拒绝`)
+    }
+    // P1-8 增强：agent status 校验 — inactive/rolled-back/draft 状态不可执行
+    if (agentExists.status === 'rolled-back' || agentExists.status === 'inactive') {
+      throw new Error(`智能体 ${agentId} 当前状态为 ${agentExists.status}，不可执行`)
+    }
     const result = await executeAgentAction({
       agentId,
       workspaceId: opts?.workspaceId || '',

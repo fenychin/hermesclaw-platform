@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { Prisma, CapabilityVersion } from "@/generated/prisma-v2/client"
+import type { Prisma, CapabilityVersion } from "@/generated/prisma-v3/client"
 import type {
   CapabilityRegistration,
   CapabilityDescriptor,

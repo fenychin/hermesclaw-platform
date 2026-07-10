@@ -11,7 +11,7 @@ import {
 } from "./capability-registry"
 import { validateManifest, type IndustryPackManifest } from "@hermesclaw/event-contracts"
 import { validateIndustryPackCompatibility } from "@hermesclaw/industry-pack-sdk"
-import type { IndustryPackInstallation, Prisma } from "@/generated/prisma-v2/client"
+import type { IndustryPackInstallation, Prisma } from "@/generated/prisma-v3/client"
 import { compareSemver, satisfiesSemver } from "./utils/semver"
 export { satisfiesSemver }
 

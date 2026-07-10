@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentStatus } from "@/types";
 import {
@@ -505,6 +506,9 @@ export default function AgentDetailPage() {
   return (
     <PageTransition>
       <div className="w-full max-w-7xl mx-auto p-6 space-y-6">
+        {/* P1-10: 治理证据面板 */}
+        <GovernanceEvidencePanel agentId={id} compact />
+
         {/* mock 数据提示 */}
         {isMock && (
           <div className="border-brand-blue/20 bg-brand-blue/5 flex items-center gap-2 rounded-xl border px-4 py-2.5">

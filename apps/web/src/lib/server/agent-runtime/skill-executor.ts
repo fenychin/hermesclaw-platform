@@ -42,8 +42,8 @@ import {
 } from "@hermesclaw/openclaw-adapter"
 import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
 import { logger } from "../../logger"
-import type { PrismaClient } from "@/generated/prisma-v2/client"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { PrismaClient } from "@/generated/prisma-v3/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 
 // ─── 内部工具 ──────────────────────────────────────────────────────────
 

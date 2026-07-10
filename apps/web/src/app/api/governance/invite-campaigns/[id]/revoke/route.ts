@@ -104,8 +104,7 @@ export const POST = withRBAC(
           },
         })
 
-        // 为每个被 revoke 的 token 写 audit（不获取列表，count 后批量模式）
-        //   P0 简化：写一条 INVITE_TOKEN_REVOKE 的 summary 记录
+        // 为每个被 revoke 的 token 写 audit
         if (revokedTokens.count > 0) {
           await tx.auditLog.create({
             data: {
@@ -120,6 +119,37 @@ export const POST = withRBAC(
               contextSnapshot: {
                 campaignId,
                 revokedCount: revokedTokens.count,
+                reason: `campaign_closed:${campaignId}`,
+              },
+            },
+          })
+        }
+
+        // P1 联动：取消所有未发送 email outbox
+        const cancelledEmails = await tx.inviteEmailOutbox.updateMany({
+          where: {
+            campaignId,
+            status: { in: ["PENDING", "DISPATCHING"] },
+          },
+          data: {
+            status: "CANCELLED",
+            failureReason: `campaign_closed:${campaignId}`,
+          },
+        })
+        if (cancelledEmails.count > 0) {
+          await tx.auditLog.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              actor: ctx.userId ?? "system",
+              action: AuditAction.INVITE_EMAIL_OUTBOX_CANCELLED,
+              targetType: "InviteEmailOutbox",
+              targetId: `${campaignId}:summary`,
+              detail: `Campaign 关闭，取消 ${cancelledEmails.count} 个未发送邮件 outbox`,
+              riskLevel: "low",
+              status: "success",
+              contextSnapshot: {
+                campaignId,
+                cancelledCount: cancelledEmails.count,
                 reason: `campaign_closed:${campaignId}`,
               },
             },

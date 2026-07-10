@@ -1,18 +1,15 @@
 /**
- * Onboarding Workflow Template —— Stage 4 P0
+ * Onboarding Workflow Template —— Stage 4 P0 / P1 增强
  *
  * 三域归属：Hermes 通用（非 Industry Pack）
  *
- * 单步、只读、不调真实 LLM / 不调 connector / 不查 BudgetPolicy 的 onboarding。
+ * P0：单步、只读、不调真实 LLM 的空 onboarding（0 nodes, 0 edges）
+ * P1：当 campaignId 提供时，优先尝试基于 ScenarioPack 的真实 DAG 工作流
  *
  * 设计：
- *   - 单个 Workflow，1 个 node（noop 或 read-only agent-call）
- *   - Workflow 创建 / 复用按 workspaceId + name="__invite_onboarding__" 唯一定位
- *   - 实际 workflowRun 内部不执行任何业务逻辑，仅创建 Run 记录 + 完成态
- *
- * P0 简化：使用 Workflow 实体最少字段，节点为空数组。
- * TaskEnvelope 通过 dispatchEnvelope 创建 WorkflowRun；consumer 触发 executeWorkflowRun。
- * 因 workflow.nodes 为空，runtime-engine 会把 Run 立即置为 completed（P0 单步）。
+ *   - 优先：如果 campaign 有 ScenarioPack，加载真实 DAG
+ *   - 回退：如果 ScenarioPack 不可用，使用空的 P0 工作流
+ *   - Workflow 创建 / 复用按 workspaceId + name 唯一定位
  */
 
 import { prisma } from "@/lib/prisma"
@@ -20,11 +17,56 @@ import { prisma } from "@/lib/prisma"
 export const INVITE_ONBOARDING_WORKFLOW_NAME = "__invite_onboarding__"
 
 /**
- * 获取或创建 onboarding workflow fixture（按 workspaceId 维度）
+ * 获取或创建 onboarding workflow fixture（按 workspaceId 维度）。
+ *
+ * P1 增强：当 campaignId 提供时，优先加载基于 ScenarioPack 的真实行业 DAG。
+ *
+ * @param workspaceId - 目标 workspace
+ * @param campaignId - 可选的 campaign ID；提供时优先使用 ScenarioPack DAG
  */
 export async function ensureOnboardingWorkflow(
   workspaceId: string,
-): Promise<{ workflowId: string }> {
+  campaignId?: string,
+): Promise<{ workflowId: string; isScenarioBased?: boolean }> {
+  // ── P1：优先尝试基于 ScenarioPack 的工作流 ──
+  if (campaignId) {
+    try {
+      const campaign = await prisma.inviteCampaign.findUnique({
+        where: { campaignId },
+        select: { targetScenarioIds: true },
+      })
+
+      if (campaign?.targetScenarioIds) {
+        const ids: string[] = JSON.parse(
+          campaign.targetScenarioIds,
+        )
+
+        if (ids.length > 0) {
+          const { startScenarioOnboarding } = await import(
+            "./scenario-onboarding"
+          )
+          const result = await startScenarioOnboarding(
+            workspaceId,
+            campaignId,
+            "system",
+            ids,
+          )
+
+          if (result.kind === "resolved" && result.workflowId) {
+            return {
+              workflowId: result.workflowId,
+              isScenarioBased: true,
+            }
+          }
+        }
+      }
+    } catch {
+      // 场景解析失败 → 回退到 P0 空工作流
+    }
+  }
+
+  // ── P0 回退：空 onboarding 工作流 ──
+
   // 先查复用
   const existing = await prisma.workflow.findFirst({
     where: {

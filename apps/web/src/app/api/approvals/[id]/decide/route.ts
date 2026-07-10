@@ -141,10 +141,11 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   }
   // ─── END 审批后唤醒 ────────────────────────────────────────────────────────
 
-  // ─── Stage 3 P0 追加：InviteCampaign 创建审批钩子 ────────────────────────────
+  // ─── Stage 1 P1 更新：InviteCampaign 创建审批钩子 ────────────────────────────
   // 仅当 inputSnapshot.type === INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE 时激活 Campaign。
+  // P1 更新：审批通过后签发 Token 并创建 InviteEmailOutbox（替代 P0 的
+  //   TOKEN_DELIVERY_NOT_AVAILABLE_IN_P0）。
   // 严格 append-only：不触达既有 workflowRunId resume 路径。
-  // 按 token-delivery 决策：审批通过后 **不** 签发 InviteToken。
   const inputSnapshot = checkpoint.inputSnapshot as Record<string, unknown> | null | undefined
   const snapshotType = inputSnapshot?.type
   const campaignIdFromSnapshot =
@@ -161,10 +162,17 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       const { activateInviteCampaign } = await import(
         "@/lib/server/invite/activate-campaign"
       )
+      // P1：传递 issueTokens=true + baseUrl 以签发 Token 并创建 Email Outbox
+      const baseUrl =
+        process.env.NEXT_PUBLIC_BASE_URL ??
+        `https://${process.env.VERCEL_URL ?? "localhost:3000"}`
+
       const result = await activateInviteCampaign({
         campaignId: campaignIdFromSnapshot,
         approvedBy: decidedBy,
         approvalCheckpointId: id,
+        issueTokens: true,   // P1：激活时签发 token
+        baseUrl,             // P1：用于构建 redeemUrl
       })
 
       if (result.kind === "already-active") {

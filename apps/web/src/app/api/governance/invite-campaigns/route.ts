@@ -73,6 +73,25 @@ export const POST = withRBAC(
     }
     const input = parsed.data
 
+    // 1a. P1：校验 targetScenarioIds 引用了合法的 ScenarioPack
+    const { resolveScenarioRef } = await import(
+      "@hermesclaw/industry-pack-sdk"
+    )
+    for (const scenarioRef of input.targetScenarioIds) {
+      const resolution = resolveScenarioRef(scenarioRef)
+      if (!resolution.resolved) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "SCENARIO_PACK_INVALID",
+            message: `ScenarioPack '${scenarioRef}' 无法解析`,
+            details: resolution.errors,
+          },
+          { status: 400 },
+        )
+      }
+    }
+
     // 1. 校验 BudgetPolicy 存在并属于当前 workspace
     const policy = await prisma.budgetPolicy.findUnique({
       where: { policyId: input.budgetPolicyId },
@@ -151,6 +170,8 @@ export const POST = withRBAC(
           })
 
           // 创建 ApprovalCheckpoint（用既有 createApprovalCheckpoint 函数）
+          // P1 修复：inputSnapshot 必须包含原始 emailRecipients 列表，
+          // 确保审批通过后 activateInviteCampaign 可恢复 token 签发与 email outbox。
           const acp = await createApprovalCheckpoint(
             {
               workspaceId: ctx.workspaceId,
@@ -164,6 +185,14 @@ export const POST = withRBAC(
                 campaignName: input.name,
                 budgetPolicyId: input.budgetPolicyId,
                 emailRecipientsCount: input.emailRecipients.length,
+                // P1 修复：存规范化 email 列表，审批恢复时签发 token
+                emailRecipients: input.emailRecipients.map((e) =>
+                  normalizeEmail(e),
+                ),
+                emailRecipientsFingerprints: input.emailRecipients.map((e) =>
+                  fingerprintEmail(e),
+                ),
+                targetScenarioIds: input.targetScenarioIds,
               },
               policySnapshotVersion: "1.0.0",
               expiresAt,
@@ -283,6 +312,52 @@ export const POST = withRBAC(
             redeemUrl: buildRedeemUrl(baseUrl, rawToken),
           })
         }
+
+        // P1：批量插入 InviteEmailOutbox（PENDING 邮件待发）
+        const emailOutboxRows: Array<{ outboxId: string; emailFingerprint: string }> = []
+        for (const email of emails) {
+          const fp = fingerprintEmail(email)
+          const outboxId = `email-${crypto.randomUUID()}`
+          const emailTaskId = `task-email-${crypto.randomUUID()}`
+          await tx.inviteEmailOutbox.create({
+            data: {
+              outboxId,
+              workspaceId: ctx.workspaceId,
+              campaignId: campaign.campaignId,
+              tokenId: tokens.find(
+                (t) => t.emailFingerprint === fp,
+              )?.tokenId ?? "",
+              recipientEmail: normalizeEmail(email),
+              recipientFingerprint: fp,
+              taskId: emailTaskId,
+              status: "PENDING",
+              attemptCount: 0,
+              idempotencyKey: `invite-email:${campaign.campaignId}:${tokenRow.tokenId}`,
+            },
+          })
+          emailOutboxRows.push({ outboxId, emailFingerprint: fp })
+        }
+
+        // P1 AuditLog
+        if (emailOutboxRows.length > 0) {
+          await tx.auditLog.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              actor,
+              action: AuditAction.INVITE_EMAIL_OUTBOX_CREATED,
+              targetType: "InviteCampaign",
+              targetId: campaign.campaignId,
+              detail: `创建 InviteEmailOutbox: campaignId=${campaign.campaignId}, count=${emailOutboxRows.length}`,
+              riskLevel: "medium",
+              status: "success",
+              contextSnapshot: {
+                campaignId: campaign.campaignId,
+                emailOutboxCount: emailOutboxRows.length,
+              },
+            },
+          })
+        }
+
         return { campaign, tokens }
       })
 

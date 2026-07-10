@@ -16,7 +16,7 @@
  *   await writeAuditLog({ ..., action: AuditAction.CONNECTOR_EXECUTE })
  */
 import { prisma } from "@/lib/prisma"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { auth } from "@/lib/auth"
 import type { AutomationLevel, AuditAction as AuditActionType } from "@hermesclaw/event-contracts"
 import type { AuditRiskLevel } from "@/types"

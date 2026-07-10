@@ -12,7 +12,7 @@
  * - event.receive → AgentLog
  */
 import { prisma } from "@/lib/prisma"
-import { Prisma } from "@/generated/prisma-v2/client"
+import { Prisma } from "@/generated/prisma-v3/client"
 import type {
   IndustryIntelSnapshot,
   SandboxScenarioRequest,

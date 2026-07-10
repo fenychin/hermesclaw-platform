@@ -71,6 +71,17 @@ export type OnboardingOutboxStatus = z.infer<typeof OnboardingOutboxStatusSchema
 export const TesterBindingStatusSchema = z.enum(["ACTIVE", "REVOKED"])
 export type TesterBindingStatus = z.infer<typeof TesterBindingStatusSchema>
 
+/** EmailOutbox 状态机（P1 新增；与 OnboardingOutbox 一致但作用于 InviteEmailOutbox） */
+export const EmailOutboxStatusSchema = z.enum([
+  "PENDING",
+  "DISPATCHING",
+  "DISPATCHED",
+  "COMPLETED",
+  "FAILED",
+  "CANCELLED",
+])
+export type EmailOutboxStatus = z.infer<typeof EmailOutboxStatusSchema>
+
 /** Budget quota kind（checkBudget 的 kind 入参） */
 export const BudgetKindSchema = z.enum([
   "task",
@@ -172,6 +183,85 @@ export const InviteOnboardingOutboxSchema = z.object({
 export type InviteOnboardingOutbox = z.infer<
   typeof InviteOnboardingOutboxSchema
 >
+
+// ─── P1 新增：InviteEmailOutbox（邮件投递专用 outbox）────────────────────
+
+/**
+ * 邮件投递 Outbox（Stage 1 P1）
+ *
+ * 状态机：与 OnboardingOutbox 一致（PENDING → DISPATCHING → DISPATCHED →
+ *         COMPLETED / FAILED）。
+ *
+ * 一条记录对应一封邮件；由 Campaign 激活后批量写入。
+ * 与 InviteOnboardingOutbox 不同，本 outbox 专用于外部邮件投递，
+ * 必须关联 emailSendId 和 receiptId 以形成 ActionReceipt 证据链。
+ */
+export const InviteEmailOutboxSchema = z.object({
+  outboxId: IdSchema,
+  workspaceId: IdSchema,
+  campaignId: IdSchema,
+  tokenId: IdSchema,
+
+  /** 实际发送到的邮箱地址（规范化） */
+  recipientEmail: z.string().email(),
+  /** sha256(recipientEmail) — AuditLog / 追溯专用 */
+  recipientFingerprint: z.string().min(64),
+
+  /** TaskEnvelope.taskId（Hermes 创建的邮件投递任务） */
+  taskId: IdSchema,
+  /** WorkflowRun.runId；dispatch 成功后填；未成功前 null */
+  workflowRunId: IdSchema.nullable(),
+
+  status: EmailOutboxStatusSchema,
+  attemptCount: z.number().int().nonnegative().default(0),
+  claimedAt: TimestampSchema.nullable(),
+  claimedBy: z.string().nullable(),
+  dispatchedAt: TimestampSchema.nullable(),
+  completedAt: TimestampSchema.nullable(),
+  nextRetryAt: TimestampSchema.nullable(),
+  failureReason: z.string().nullable(),
+
+  /** EmailSendLog.sendId — 邮件发送追踪 */
+  emailSendId: z.string().nullable(),
+  /** ActionReceipt.receiptId — 邮件投递执行证据 */
+  receiptId: z.string().nullable(),
+
+  /** 幂等键：invite-email:${campaignId}:${tokenId}（唯一约束） */
+  idempotencyKey: z.string().min(1),
+
+  createdAt: TimestampSchema,
+})
+export type InviteEmailOutbox = z.infer<typeof InviteEmailOutboxSchema>
+
+// ─── P1 新增：CampaignDetailView（前端聚合视图）───────────────────────────
+
+/** Campaign Detail 页面的聚合视图 schema */
+export const CampaignDetailViewSchema = z.object({
+  campaign: InviteCampaignSchema,
+  scenarioStatuses: z.array(
+    z.object({
+      scenarioRef: z.string(),
+      resolved: z.boolean(),
+      displayName: z.string().nullable(),
+      errors: z.array(z.string()),
+    }),
+  ),
+  emailDelivery: z.object({
+    total: z.number().int().nonnegative(),
+    pending: z.number().int().nonnegative(),
+    dispatched: z.number().int().nonnegative(),
+    completed: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    lastDispatchedAt: z.string().nullable(),
+  }),
+  onboarding: z.object({
+    total: z.number().int().nonnegative(),
+    completed: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    avgCompletionMs: z.number().nullable(),
+  }),
+})
+export type CampaignDetailView = z.infer<typeof CampaignDetailViewSchema>
 
 // ─── 3 个 input action schema（Route Handler 入口校验）───────────
 

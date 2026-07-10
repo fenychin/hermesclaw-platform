@@ -58,3 +58,28 @@ export const OUTBOX_CRON_BATCH_LIMIT = 10
  * 超过此时间 Outbox 标 FAILED 等待下一 tick 重试。
  */
 export const ONBOARDING_RUN_TERMINAL_TIMEOUT_MS = 5 * 60_000
+
+// ─── Stage 1 P1 新增：Email Outbox 治理常量 ─────────────────────────────────
+
+/**
+ * Email Outbox consumer 单次 tick 处理上限。
+ *
+ * 低于 onboarding 的 OUTBOX_CRON_BATCH_LIMIT（10），因为 SMTP 发送速度远慢于
+ * 本地 WorkflowRun 派发；每 tick 限制 5 封避免 SMTP 速率限制风暴。
+ */
+export const EMAIL_OUTBOX_CRON_BATCH_LIMIT = 5
+
+/**
+ * Email Outbox 重试退避基数（毫秒）。
+ *
+ * nextRetryAt = now + EMAIL_OUTBOX_RETRY_BACKOFF_MS * 2^(attemptCount-1)
+ * 比 onboarding 退避更长（60s vs 30s），以应对邮件服务端的速率限制窗口。
+ */
+export const EMAIL_OUTBOX_RETRY_BACKOFF_MS = 60_000
+
+/**
+ * Email Outbox 最大重试次数。
+ *
+ * 与 OUTBOX_MAX_ATTEMPTS 一致（3 次）。超过后保持 FAILED 需人工介入。
+ */
+export const EMAIL_OUTBOX_MAX_ATTEMPTS = 3

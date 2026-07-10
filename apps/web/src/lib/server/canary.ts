@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
 import { DEFAULT_CANARY_THRESHOLDS } from "@hermesclaw/hermes-kernel"
 
@@ -181,7 +181,18 @@ export async function startCanary(
   const startedAt = new Date()
   const endsAt = new Date(startedAt.getTime() + observationWindowMs)
 
+  // P1-9 修复：使用 resolveWorkflowRunId 统一解析 workflowRunId，fail-closed
+  const { resolveWorkflowRunId } = await import("@/lib/server/workflow-run-resolver")
+  const resolvedRunId = await resolveWorkflowRunId({
+    proposalId,
+    workspaceId,
+    context: `canary.started (canaryId: ${canaryId})`,
+    actor: startedBy,
+    createGovernanceRunIfMissing: true,
+  })
+
   // 4. 在同一个事务中创建 canary 并更新 proposal 状态
+  // P1-9: 持久化 workflowRunId 到 HarnessCanary 顶层字段
   const createdRecord = await prisma.$transaction(async (tx) => {
     const canary = await tx.harnessCanary.create({
       data: {
@@ -194,7 +205,8 @@ export async function startCanary(
         observationWindowMs,
         startedAt,
         endsAt,
-        status: 'running'
+        status: 'running',
+        workflowRunId: resolvedRunId,
       }
     })
 
@@ -207,12 +219,7 @@ export async function startCanary(
   })
 
   // 5. 写入审计日志
-  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-  const startedCheckpoint = await prisma.approvalCheckpoint.findFirst({
-    where: { proposalId, workspaceId },
-    select: { workflowRunId: true },
-    orderBy: { requestedAt: 'desc' },
-  })
+  // P1-9: resolvedRunId 已在上方解析并持久化到 HarnessCanary.workflowRunId
   await activeDeps.writeAuditLog({
     actor: startedBy,
     action: 'canary.started',
@@ -222,7 +229,7 @@ export async function startCanary(
     riskLevel: 'low',
     workspaceId,
     contextSnapshot: { canaryId, snapshotId: createdRecord.snapshotId, trafficPercent },
-    workflowRunId: startedCheckpoint?.workflowRunId ?? undefined
+    workflowRunId: resolvedRunId
   })
 
   return {
@@ -333,11 +340,14 @@ export async function evaluateCanaryHealth(
         rolledBack++
       } else {
         // 指标居中 (Ambiguous)，等待手动介入或下次评估
-        // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-        const ambiguousCheckpoint = await prisma.approvalCheckpoint.findFirst({
-          where: { proposalId: canary.proposalId, workspaceId: canary.workspaceId },
-          select: { workflowRunId: true },
-          orderBy: { requestedAt: 'desc' },
+        // P1-9 修复：使用 resolveWorkflowRunId 统一解析
+        const { resolveWorkflowRunId } = await import("@/lib/server/workflow-run-resolver")
+        const ambiguousRunId = await resolveWorkflowRunId({
+          proposalId: canary.proposalId,
+          workspaceId: canary.workspaceId,
+          context: `canary.ambiguous (canaryId: ${canary.canaryId})`,
+          actor: 'system',
+          createGovernanceRunIfMissing: true,
         })
         await activeDeps.writeAuditLog({
           actor: 'system',
@@ -347,7 +357,7 @@ export async function evaluateCanaryHealth(
           detail: `Canary observation window ended but metrics are ambiguous. errorRate: ${metrics.errorRate.toFixed(3)}, successRate: ${metrics.successRate.toFixed(3)}. Manual intervention needed.`,
           riskLevel: 'medium',
           workspaceId: canary.workspaceId,
-          workflowRunId: ambiguousCheckpoint?.workflowRunId ?? undefined
+          workflowRunId: ambiguousRunId
         })
         ambiguous++
       }
@@ -403,11 +413,14 @@ export async function promoteCanary(
     return updated
   })
 
-  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-  const promotedCheckpoint = await prisma.approvalCheckpoint.findFirst({
-    where: { proposalId: canary.proposalId, workspaceId: updatedRecord.workspaceId },
-    select: { workflowRunId: true },
-    orderBy: { requestedAt: 'desc' },
+  // P1-9 修复：使用 resolveWorkflowRunId 统一解析
+  const { resolveWorkflowRunId } = await import("@/lib/server/workflow-run-resolver")
+  const promotedRunId = await resolveWorkflowRunId({
+    proposalId: canary.proposalId,
+    workspaceId: updatedRecord.workspaceId,
+    context: `canary.promoted (canaryId: ${canaryId})`,
+    actor: promotedBy,
+    createGovernanceRunIfMissing: true,
   })
   await activeDeps.writeAuditLog({
     actor: promotedBy,
@@ -417,7 +430,7 @@ export async function promoteCanary(
     detail: `Canary ${canaryId} promoted to active by ${promotedBy}.`,
     riskLevel: 'low',
     workspaceId: updatedRecord.workspaceId,
-    workflowRunId: promotedCheckpoint?.workflowRunId ?? undefined
+    workflowRunId: promotedRunId
   })
 
   return {
@@ -492,11 +505,14 @@ export async function abortCanary(
     return updated
   })
 
-  // §3.5 v3.28: 通过 proposalId 关联 ApprovalCheckpoint 获取 workflowRunId
-  const abortedCheckpoint = await prisma.approvalCheckpoint.findFirst({
-    where: { proposalId: canary.proposalId, workspaceId: updatedRecord.workspaceId },
-    select: { workflowRunId: true },
-    orderBy: { requestedAt: 'desc' },
+  // P1-9 修复：使用 resolveWorkflowRunId 统一解析
+  const { resolveWorkflowRunId } = await import("@/lib/server/workflow-run-resolver")
+  const abortedRunId = await resolveWorkflowRunId({
+    proposalId: canary.proposalId,
+    workspaceId: updatedRecord.workspaceId,
+    context: `canary.aborted (canaryId: ${canaryId})`,
+    actor: abortedBy,
+    createGovernanceRunIfMissing: true,
   })
   await activeDeps.writeAuditLog({
     actor: abortedBy,
@@ -507,7 +523,7 @@ export async function abortCanary(
     riskLevel: 'low',
     workspaceId: updatedRecord.workspaceId,
     contextSnapshot: { canaryId, reason, metrics },
-    workflowRunId: abortedCheckpoint?.workflowRunId ?? undefined
+    workflowRunId: abortedRunId
   })
 
   // 触发回滚钩子 (P1-C)
