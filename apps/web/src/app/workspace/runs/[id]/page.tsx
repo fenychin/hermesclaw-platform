@@ -34,6 +34,7 @@ import {
   EvidenceBadges,
 } from "@/components/common/evidence-badges";
 import { useEventStreamStatus } from "@/components/common/evidence-badges";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 interface StepItem {
   nodeId: string;
@@ -233,6 +234,9 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
 
   return (
     <div className="max-w-4xl mx-auto px-4 md:px-8 py-6 space-y-6">
+      {/* P1-10: 治理证据面板 — 统一展示输入/AI决策/执行证据/人工控制点 */}
+      <GovernanceEvidencePanel workflowRunId={runId} compact />
+
       {/* 头部面包屑与返回 */}
       <div className="flex items-center justify-between">
         <button

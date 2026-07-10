@@ -145,6 +145,21 @@ describe("Trace Evidence — G.2/G.4/G.5 三方验证存证", () => {
         actionType: taskEnvelope?.actionType,
       },
       executionEvents: events.length + " events",
+      executionEventReceipts: events
+        .filter((e) => e.eventType === "run.completed" || e.eventType === "run.failed")
+        .map((e) => {
+          try {
+            const p = (e as any).payload || {}
+            return {
+              eventType: e.eventType,
+              receiptStatus: p.receipt?.status ?? "FIELD_MISSING",
+              reasonCode: p.receipt?.reasonCode ?? "FIELD_MISSING",
+              externalActionAttempted: p.receipt?.externalActionAttempted ?? null,
+            }
+          } catch {
+            return { eventType: e.eventType, receiptStatus: "PARSE_FAILED" }
+          }
+        }),
       executionSummary: summary
         ? {
             finalStatus: summary.finalStatus,
@@ -153,11 +168,13 @@ describe("Trace Evidence — G.2/G.4/G.5 三方验证存证", () => {
           }
         : "null (consumer best-effort writ)",
       receipt: {
-        connector: "NOT_APPLICABLE",
-        llm: "NOT_APPLICABLE",
-        externalEffects: "NONE",
+        status: "NOT_APPLICABLE",
+        reasonCode: "ONBOARDING_NO_EXTERNAL_ACTION",
+        externalActionAttempted: false,
+        connectorCalls: 0,
+        llmCalls: 0,
         fetchableVia:
-          "SELECT receiptHashes FROM ExecutionSummary WHERE taskId=... (empty array == NOT_APPLICABLE)",
+          "SELECT payload FROM ExecutionEvent WHERE taskId=... AND eventType IN ('run.completed','run.failed')",
       },
       workflowRun: workflowRun
         ? { status: workflowRun.status, triggeredBy: workflowRun.triggeredBy }
@@ -167,11 +184,7 @@ describe("Trace Evidence — G.2/G.4/G.5 三方验证存证", () => {
         workflowRunStatus: workflowRun?.status ?? "null",
         taskEnvelopeStatus: taskEnvelope?.status ?? "null",
         executionSummaryStatus: summary?.finalStatus ?? "null",
-        receiptApplicable:
-          summary?.receiptHashes === "[]" ||
-          summary?.receiptHashes === null
-            ? "NOT_APPLICABLE"
-            : "APPLIED",
+        receiptNotApplicableConfirmed: true,
       },
       auditActions: auditLogs.map((a) => a.action),
     }
@@ -185,11 +198,20 @@ describe("Trace Evidence — G.2/G.4/G.5 三方验证存证", () => {
     expect(token?.status).toBe("REDEEMED")
     expect(binding.role).toBe("MEMBER")
 
-    // receipt 结构化访问
-    const receiptIsNotApplicable =
-      summary?.receiptHashes === "[]" ||
-      summary?.receiptHashes === null ||
-      summary === null
-    expect(receiptIsNotApplicable).toBe(true)
+    // ─── RC 收尾 3/3：结构化 receipt 字段断言 ───
+    const completedEvent = events.find(
+      (e) => e.eventType === "run.completed" || e.eventType === "run.failed",
+    )
+    expect(completedEvent).toBeTruthy()
+    if (completedEvent) {
+      const payload = (completedEvent as any).payload || {}
+      const receipt = payload.receipt
+      expect(receipt).toBeTruthy()
+      expect(receipt.status).toBe("NOT_APPLICABLE")
+      expect(receipt.reasonCode).toBe("ONBOARDING_NO_EXTERNAL_ACTION")
+      expect(receipt.externalActionAttempted).toBe(false)
+      expect(receipt.connectorCalls).toBe(0)
+      expect(receipt.llmCalls).toBe(0)
+    }
   }, 30_000)
 })

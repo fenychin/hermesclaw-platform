@@ -144,7 +144,7 @@ export async function sweepExpiredInviteAssets(
           },
         },
       })
-      // 联动：该 Campaign 下所有 ISSUED token 一并 EXPIRED
+      // 联动 1：该 Campaign 下所有 ISSUED token 一并 EXPIRED
       const tokenUpdate = await prisma.inviteToken.updateMany({
         where: { campaignId: row.campaignId, status: "ISSUED" },
         data: {
@@ -155,6 +155,37 @@ export async function sweepExpiredInviteAssets(
       })
       if (tokenUpdate.count > 0) {
         result.expiredTokens += tokenUpdate.count
+      }
+
+      // 联动 2：该 Campaign 下所有未发送邮件 outbox → CANCELLED
+      const emailCancelResult = await prisma.inviteEmailOutbox.updateMany({
+        where: {
+          campaignId: row.campaignId,
+          status: { in: ["PENDING", "DISPATCHING"] },
+        },
+        data: {
+          status: "CANCELLED",
+          failureReason: "campaign_expired",
+        },
+      })
+      if (emailCancelResult.count > 0) {
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: row.workspaceId,
+            actor: "system",
+            action: AuditAction.INVITE_EMAIL_OUTBOX_CANCELLED,
+            targetType: "InviteEmailOutbox",
+            targetId: row.campaignId,
+            detail: `Campaign 过期，取消 ${emailCancelResult.count} 个未发送邮件 outbox`,
+            riskLevel: "low",
+            status: "success",
+            contextSnapshot: {
+              campaignId: row.campaignId,
+              cancelledCount: emailCancelResult.count,
+              reason: "campaign_expired",
+            },
+          },
+        })
       }
     }
   }

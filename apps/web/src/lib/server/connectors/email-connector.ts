@@ -32,7 +32,7 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { registerCapability, recordCapabilityUsage } from "../capability-registry"
-import type { Prisma, EmailSendLog } from "@/generated/prisma-v2/client"
+import type { Prisma, EmailSendLog } from "@/generated/prisma-v3/client"
 import crypto from "crypto"
 import net from "net"
 import tls from "tls"

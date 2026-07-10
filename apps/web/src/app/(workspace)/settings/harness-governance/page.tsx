@@ -17,6 +17,7 @@ import { useState, useEffect, useCallback } from "react"
 import { cn } from "@/lib/utils"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel"
 import {
   GitBranch,
   RefreshCw,

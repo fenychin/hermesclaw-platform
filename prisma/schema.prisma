@@ -3,7 +3,7 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../apps/web/src/generated/prisma-v2"
+  output   = "../apps/web/src/generated/prisma-v3"
 }
 
 datasource db {
@@ -47,6 +47,7 @@ model Workspace {
   budgetPolicies       BudgetPolicy[]
   testerBindings       TesterWorkspaceBinding[]
   onboardingOutboxes   InviteOnboardingOutbox[]
+  emailOutboxes        InviteEmailOutbox[]
   memories             Memory[]
   memoryRevisions      MemoryRevision[]
   memoryAccessLogs     MemoryAccessLog[]
@@ -1281,8 +1282,12 @@ model HarnessSnapshot {
   restoredAt DateTime? // 若被 rollback 使用，记录恢复时间
   restoredBy String?
 
+  // P1-9: 四层日志链顶层关联键，持久化以支持按 workflowRunId 高效回放
+  workflowRunId String?
+
   @@index([workspaceId, agentId, status])
   @@index([proposalId])
+  @@index([workflowRunId])
 }
 
 model HarnessCanary {
@@ -1315,11 +1320,15 @@ model HarnessCanary {
   // 观察指标快照（canary 结束时写入）
   observationMetrics Json? // 观察窗口内的关键指标摘要
 
+  // P1-9: 四层日志链顶层关联键，持久化以支持按 workflowRunId 高效回放
+  workflowRunId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([workspaceId, status])
   @@index([agentId, status])
+  @@index([workflowRunId])
 }
 
 model HarnessRollback {
@@ -1349,12 +1358,16 @@ model HarnessRollback {
 
   errorMessage String? // 若 status='failed'，记录错误信息
 
+  // P1-9: 四层日志链顶层关联键，持久化以支持按 workflowRunId 高效回放
+  workflowRunId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([workspaceId, status])
   @@index([canaryId])
   @@index([agentId])
+  @@index([workflowRunId])
 }
 
 // ============================================================
@@ -2720,6 +2733,7 @@ model InviteCampaign {
   tokens   InviteToken[]
   bindings TesterWorkspaceBinding[]
   outboxes InviteOnboardingOutbox[]
+  emailOutboxes InviteEmailOutbox[]
 
   @@index([workspaceId])
   @@index([workspaceId, status])
@@ -2757,6 +2771,7 @@ model InviteToken {
 
   bindings TesterWorkspaceBinding[]
   outboxes InviteOnboardingOutbox[]
+  emailOutboxes InviteEmailOutbox[]
 
   @@index([campaignId])
   @@index([email])
@@ -2832,4 +2847,63 @@ model InviteOnboardingOutbox {
   @@index([campaignId])
   @@index([tokenId])
   @@index([taskId])
+}
+
+/// InviteEmailOutbox — 邮件投递 outbox（Stage 1 P1）
+/// 状态机：PENDING → DISPATCHING → DISPATCHED → COMPLETED | FAILED | CANCELLED
+///   PENDING / DISPATCHING → CANCELLED（Campaign 关闭 / 过期 / 审批拒绝）
+///   DISPATCHED / COMPLETED 不可取消
+/// 一个 token 一条记录；由 Campaign 激活后批量写入。
+/// 与 InviteOnboardingOutbox 不同：
+///   - 本 outbox 专用于外部邮件投递（SMTP）
+///   - 必须关联 emailSendId / receiptId 以形成 ActionReceipt 证据链
+///   - 包含 recipientEmail / recipientFingerprint 用于邮件发送与审计
+///   - idempotencyKey 唯一约束：invite-email:${campaignId}:${tokenId}
+model InviteEmailOutbox {
+  outboxId            String         @id @default(cuid())
+  workspaceId         String
+  workspace           Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaignId          String
+  campaign            InviteCampaign @relation(fields: [campaignId], references: [campaignId], onDelete: Cascade)
+  tokenId             String
+  token               InviteToken    @relation(fields: [tokenId], references: [tokenId], onDelete: Cascade)
+
+  /// 实际发送到的邮箱地址（规范化：trim + toLowerCase）
+  recipientEmail      String
+  /// sha256(recipientEmail) — AuditLog / 追溯专用
+  recipientFingerprint String
+
+  /// TaskEnvelope.taskId（Hermes 创建的邮件投递任务）
+  taskId              String
+  /// WorkflowRun.runId；dispatch 成功后填；未成功前 null
+  workflowRunId       String?
+
+  /// PENDING | DISPATCHING | DISPATCHED | COMPLETED | FAILED | CANCELLED
+  status              String    @default("PENDING")
+  attemptCount        Int       @default(0)
+  claimedAt           DateTime?
+  claimedBy           String?
+  dispatchedAt        DateTime?
+  completedAt         DateTime?
+  nextRetryAt         DateTime?
+  failureReason       String?
+
+  /// EmailSendLog.sendId — 邮件发送追踪（connector 层）
+  emailSendId         String?
+  /// ActionReceipt.receiptId — 执行证据
+  receiptId           String?
+
+  /// 幂等键：invite-email:${campaignId}:${tokenId}，防重复投递
+  idempotencyKey      String    @unique
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@index([status, nextRetryAt])
+  @@index([campaignId])
+  @@index([tokenId])
+  @@index([taskId])
+  @@index([emailSendId])
+  @@index([receiptId])
 }

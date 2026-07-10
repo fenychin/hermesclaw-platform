@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma-v2/client";
+import type { Prisma } from "@/generated/prisma-v3/client";
 import { isCheckpointExpired } from "@hermesclaw/event-contracts";
 import { AuditAction } from "@hermesclaw/event-contracts";
 import type {
@@ -376,6 +376,9 @@ export async function decideApprovalCheckpoint(
       // M11.1 发现#3：联动激活 pending_approval 状态的 ConnectorLease
       await activateConnectorLeaseByApproval(checkpointId, decidedBy, activeDeps);
 
+      // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
+      await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
+
       return mapDbToCheckpoint(updatedRecord);
     } else {
       // 还有人未签名 → 记录当前签名，保持 pending 状态
@@ -448,6 +451,9 @@ export async function decideApprovalCheckpoint(
     // M11.1 发现#3：联动激活 pending_approval 状态的 ConnectorLease
     await activateConnectorLeaseByApproval(checkpointId, decidedBy, activeDeps);
 
+    // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
+    await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
+
     return mapDbToCheckpoint(updatedRecord);
   }
 }
@@ -501,6 +507,62 @@ async function activateConnectorLeaseByApproval(
         traceId: lease.traceId ?? null,
       },
     });
+  }
+}
+
+/**
+ * P1-4: 审批通过后，检查是否有关联的 connector setup 需要恢复执行。
+ * 如果 checkpoint 的 taskId 以 "connector-setup-" 开头，则调用 executeApprovedConnectorSetup。
+ * 0 个命中是合法的（审批流可能与 connector setup 无关）。
+ */
+async function executeApprovedConnectorSetupIfAny(
+  checkpointId: string,
+  workspaceId: string,
+  decidedBy: string,
+): Promise<void> {
+  const checkpoint = await prisma.approvalCheckpoint.findFirst({
+    where: { checkpointId, workspaceId },
+    select: { taskId: true },
+  });
+  if (!checkpoint?.taskId || !checkpoint.taskId.startsWith("connector-setup-")) {
+    return;
+  }
+
+  try {
+    const { executeApprovedConnectorSetup } = await import("@/lib/server/connector-setup-execution-service");
+    await executeApprovedConnectorSetup({
+      checkpointId,
+      workspaceId,
+      decidedBy,
+    });
+  } catch (err) {
+    // 执行失败不阻断审批决策本身，但写审计记录
+    await deps_writeAuditLog_safe(workspaceId, decidedBy, "connector.setup.execution_failed", "connector", checkpointId, err);
+  }
+}
+
+/** 安全写审计 helper（不抛错） */
+async function deps_writeAuditLog_safe(
+  workspaceId: string,
+  actor: string,
+  action: string,
+  targetType: string,
+  targetId: string,
+  err: unknown,
+): Promise<void> {
+  try {
+    const { writeAuditLog } = await import("./audit");
+    await writeAuditLog({
+      workspaceId,
+      actor,
+      action,
+      targetType,
+      targetId,
+      detail: `连接器配置审批后执行失败: ${err instanceof Error ? err.message : String(err)}`,
+      riskLevel: "high",
+    });
+  } catch {
+    // 最终兜底
   }
 }
 

@@ -217,6 +217,34 @@ export const AuditAction = {
   TESTER_WORKSPACE_CREATE: "tester.workspace.create",
   TESTER_BINDING_CREATE: "tester.binding.create",
   BUDGET_CHECK_DEGRADED: "budget.check.degraded",
+
+  // ─── 邀约治理（Stage 1 P1 新增）───────────────────────────────
+  // 治理域：ScenarioPack / InviteEmailOutbox / Onboarding Scenario
+
+  // ScenarioPack 解析 / 校验
+  SCENARIO_PACK_RESOLVED: "scenario.pack.resolved",
+  SCENARIO_PACK_VALIDATION_FAILED: "scenario.pack.validation_failed",
+  SCENARIO_PACK_VERSION_PINNED: "scenario.pack.version_pinned",
+
+  // Campaign 场景校验
+  INVITE_CAMPAIGN_SCENARIOS_VALIDATED: "invite.campaign.scenarios.validated",
+  INVITE_CAMPAIGN_ACTIVATION_BLOCKED: "invite.campaign.activation.blocked",
+
+  // 邮件投递 outbox 生命周期
+  INVITE_EMAIL_OUTBOX_CREATED: "invite.email.outbox.created",
+  INVITE_EMAIL_OUTBOX_CLAIMED: "invite.email.outbox.claimed",
+  INVITE_EMAIL_OUTBOX_DISPATCHED: "invite.email.outbox.dispatched",
+  INVITE_EMAIL_OUTBOX_COMPLETED: "invite.email.outbox.completed",
+  INVITE_EMAIL_OUTBOX_FAILED: "invite.email.outbox.failed",
+  INVITE_EMAIL_OUTBOX_RETRY_SCHEDULED: "invite.email.outbox.retry_scheduled",
+  INVITE_EMAIL_OUTBOX_CANCELLED: "invite.email.outbox.cancelled",
+
+  // 基于 ScenarioPack 的 Onboarding
+  INVITE_ONBOARDING_SCENARIO_STARTED: "invite.onboarding.scenario.started",
+  INVITE_ONBOARDING_SCENARIO_COMPLETED: "invite.onboarding.scenario.completed",
+  INVITE_ONBOARDING_SCENARIO_FAILED: "invite.onboarding.scenario.failed",
+  INVITE_ONBOARDING_APPROVAL_REQUESTED: "invite.onboarding.approval_requested",
+  INVITE_ONBOARDING_BUDGET_BLOCKED: "invite.onboarding.budget_blocked",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]

@@ -9,6 +9,7 @@ import { dispatchEnvelope, executeWorkflowRun } from "@/lib/server/workflow/runt
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { validateTaskAutomationLevel } from "@/lib/server/guardrail"
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
+import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service"
 import crypto from "crypto"
 
 const idempotencyMap = new Map<string, { taskId?: string; workflowRunId?: string; checkpointId?: string; status: 'running' | 'pending_approval'; timestamp: number }>()
@@ -37,6 +38,17 @@ export async function startAgentWorkflowRun(opts: {
   if (!agent) throw new StartWorkflowRunError(404, "Agent not found", "NOT_FOUND")
   if (agent.status === 'rolled-back') throw new StartWorkflowRunError(409, "Agent 不可用 (rolled-back)", "AGENT_ROLLED_BACK")
 
+  // P1-6 修复：从共享服务获取真实 active policy snapshot version，禁止硬编码 fallback
+  let policySnapshotVersion: string
+  try {
+    policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(opts.workspaceId)
+  } catch (err) {
+    if (err instanceof PolicySnapshotMissingError) {
+      throw new StartWorkflowRunError(400, `无 active policy snapshot，无法启动工作流: ${err.message}`, "POLICY_SNAPSHOT_MISSING")
+    }
+    throw new StartWorkflowRunError(500, `策略快照读取失败: ${err instanceof Error ? err.message : String(err)}`, "POLICY_SNAPSHOT_READ_FAILED")
+  }
+
   let envelope: any
   if (opts.actionType) {
     const taskId = opts.taskId || `task-${crypto.randomUUID()}`
@@ -57,8 +69,8 @@ export async function startAgentWorkflowRun(opts: {
       riskLevel,
       idempotencyKey,
       callbackTarget: "workflow-callback",
-      // P1-6 修复：从 agent.harnessVersion 获取真实策略快照版本，禁止硬编码（AGENTS.md §3.3 必备字段）
-      policySnapshotVersion: agent.harnessVersion || "v1.0.0",
+      // P1-6: policySnapshotVersion 来自共享服务，fail-closed
+      policySnapshotVersion,
       version: opts.version || "1.0",
     }
   } else {
@@ -66,6 +78,8 @@ export async function startAgentWorkflowRun(opts: {
     let riskLevel: any = agent.automationLevel === 'L4' ? 'critical' : agent.automationLevel === 'L3' ? (hasHighRisk ? 'high' : 'medium') : (hasHighRisk ? 'high' : 'low')
     const automationLevel = (agent.automationLevel || 'L2') as 'L1' | 'L2' | 'L3' | 'L4'
     envelope = await parseIntentToTaskEnvelope(opts.input, { workspaceId: opts.workspaceId, agentId: opts.agentId, industryId: agent.industryId || 'default', automationLevel, riskLevel })
+    // P1-6: 确保 intent-service 返回的 envelope 也有真实 policySnapshotVersion
+    envelope.policySnapshotVersion = policySnapshotVersion
   }
 
   try { await validateTaskAutomationLevel(envelope, opts.userId || 'system') }
@@ -78,7 +92,7 @@ export async function startAgentWorkflowRun(opts: {
       } else {
         // P1-6 修复：移除 catch{} 吞错（AGENTS.md §3.5 禁止静默执行）；创建失败必须抛错，禁止返回伪造 checkpointId
         try {
-          const created = await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: 'risk.level.high', riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion: envelope.policySnapshotVersion ?? 'v1.0.0', expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' })
+          const created = await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: 'risk.level.high', riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion, expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' })
           checkpointId = created.checkpointId
         } catch (e) {
           throw new StartWorkflowRunError(500, `创建审批检查点失败: ${e instanceof Error ? e.message : String(e)}`, "CHECKPOINT_CREATE_FAILED")
@@ -122,7 +136,7 @@ export async function startAgentWorkflowRun(opts: {
       riskLevel: envelope.riskLevel,
       idempotencyKey: opts.idempotencyKey || `task-${envelope.taskId}`,
       callbackTarget: envelope.callbackTarget || null,
-      policySnapshotVersion: envelope.policySnapshotVersion || '1.0',
+      policySnapshotVersion,
       version: '1.0',
       status: 'dispatched',
     },

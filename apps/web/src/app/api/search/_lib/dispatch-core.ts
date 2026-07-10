@@ -13,7 +13,7 @@
  * - 所有执行异步触发仍走 @/lib/server/search/execute-search-task
  */
 
-import { Prisma } from "@/generated/prisma-v2/client"
+import { Prisma } from "@/generated/prisma-v3/client"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"

@@ -1,4 +1,5 @@
 "use client";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 import { useState, useEffect, useCallback } from "react";
 import {
