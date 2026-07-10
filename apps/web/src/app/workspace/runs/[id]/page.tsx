@@ -259,7 +259,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
       </div>
 
       {/* 状态看板栏 */}
-      <div className="bg-card/40 border border-border/50 rounded-xl p-5 space-y-4 relative overflow-hidden">
+      <div className="bg-card border border-border/50 rounded-xl p-5 space-y-4 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

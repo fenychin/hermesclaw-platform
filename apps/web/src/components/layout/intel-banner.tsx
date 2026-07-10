@@ -105,7 +105,7 @@ export function IntelBanner() {
     <div
       className={cn(
         "relative flex items-center justify-between gap-3",
-        "border-b border-border/60 bg-card/40 px-4 py-2 backdrop-blur-sm",
+        "border-b border-border/60 bg-card px-4 py-2",
         "text-xs",
       )}
       role="banner"

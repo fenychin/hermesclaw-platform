@@ -332,7 +332,7 @@ export default function HarnessGovernancePage() {
                 {rollbacks.map((r) => (
                   <div
                     key={r.id}
-                    className="bg-card/40 border border-border rounded-xl p-3 flex items-center justify-between text-xs"
+                    className="bg-card border border-border rounded-xl p-3 flex items-center justify-between text-xs"
                   >
                     <div>
                       <span className="font-mono font-bold">{r.id}</span>
@@ -446,7 +446,7 @@ function CanaryProposalCard({
   return (
     <div
       className={cn(
-        "bg-card/40 border rounded-xl p-4 space-y-3",
+        "bg-card border rounded-xl p-4 space-y-3",
         isErrorHigh || isSuccessLow
           ? "border-warning/40 bg-warning/5"
           : "border-warning/20",
@@ -555,7 +555,7 @@ function ProposalCard({ proposal }: { proposal: HarnessProposal }) {
   const Icon = status.icon
 
   return (
-    <div className="bg-card/40 border border-border rounded-xl p-3 space-y-2 hover:border-primary/20 transition-all">
+    <div className="bg-card border border-border rounded-xl p-3 space-y-2 hover:border-primary/20 transition-all">
       <div className="flex items-center justify-between">
         <span className="font-mono font-bold text-xs">{proposal.proposalId}</span>
         <span

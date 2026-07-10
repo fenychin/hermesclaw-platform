@@ -210,19 +210,19 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
 
         {/* 看板基本字段网格 */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-card/35 border border-border rounded-xl p-4 space-y-1">
+          <div className="bg-card border border-border rounded-xl p-4 space-y-1">
             <span className="text-[10px] text-hint flex items-center gap-1">
               <Layers className="size-3.5" /> 升级组件类型
             </span>
             <p className="text-foreground text-sm font-semibold">{proposal.proposedChange?.targetComponent}</p>
           </div>
-          <div className="bg-card/35 border border-border rounded-xl p-4 space-y-1">
+          <div className="bg-card border border-border rounded-xl p-4 space-y-1">
             <span className="text-[10px] text-hint flex items-center gap-1">
               <Activity className="size-3.5" /> 预期降低指标影响
             </span>
             <p className="text-foreground text-sm font-semibold">{proposal.estimatedImpact}</p>
           </div>
-          <div className="bg-card/35 border border-border rounded-xl p-4 space-y-1">
+          <div className="bg-card border border-border rounded-xl p-4 space-y-1">
             <span className="text-[10px] text-hint flex items-center gap-1">
               <UserCheck className="size-3.5" /> 需要人类审批审核
             </span>
@@ -232,7 +232,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
 
         {/* Canary 灰度指标实时监控卡片 */}
         {proposal.status === "canary" && metrics && (
-          <div className="bg-card/40 border border-border rounded-xl p-5 space-y-4">
+          <div className="bg-card border border-border rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Activity className="size-4 text-info animate-pulse" />
@@ -314,7 +314,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
           </div>
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-card/35 border border-border rounded-xl overflow-hidden flex flex-col">
+            <div className="bg-card border border-border rounded-xl overflow-hidden flex flex-col">
               <div className="bg-accent/40 border-b border-border px-4 py-3 flex items-center justify-between">
                 <span className="text-foreground text-xs font-bold flex items-center gap-1">
                   <Terminal className="size-3.5 text-muted-foreground" />

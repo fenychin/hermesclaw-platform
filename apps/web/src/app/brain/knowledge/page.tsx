@@ -50,7 +50,7 @@ export default function KnowledgePage() {
         />
 
         {/* 顶部检索与分析卡 */}
-        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/50 border border-border/60 p-4 rounded-2xl backdrop-blur-sm">
+        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card border border-border/60 p-4 rounded-2xl">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <Input
@@ -74,12 +74,12 @@ export default function KnowledgePage() {
             ))}
           </div>
         ) : error ? (
-          <div className="text-center py-12 bg-card/30 border border-border rounded-2xl backdrop-blur-sm">
+          <div className="text-center py-12 bg-card border border-border rounded-2xl">
             <p className="text-destructive text-sm font-medium">数据加载失败</p>
             <p className="text-muted-foreground text-xs mt-1">{error}</p>
           </div>
         ) : filteredKnowledge.length === 0 ? (
-          <div className="text-center py-12 bg-card/30 border border-dashed border-border rounded-2xl backdrop-blur-sm">
+          <div className="text-center py-12 bg-card border border-dashed border-border rounded-2xl">
             <span className="text-muted-foreground text-xs">未搜索到相关知识条目</span>
           </div>
         ) : (

@@ -273,7 +273,7 @@ function StatCard({
   return (
     <div
       className={cn(
-        "border rounded-xl p-3 bg-card/30 transition-colors",
+        "border rounded-xl p-3 bg-card transition-colors",
         highlight ? "border-primary/50 bg-primary/5" : "border-border/50",
       )}
     >

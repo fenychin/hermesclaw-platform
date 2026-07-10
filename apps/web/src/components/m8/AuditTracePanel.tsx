@@ -101,7 +101,7 @@ export function AuditTracePanel({
           {traces.map((t) => (
             <div
               key={t.id}
-              className="bg-card/30 border border-border/40 rounded px-2 py-1.5 text-[10px] space-y-0.5"
+              className="bg-card border border-border/40 rounded px-2 py-1.5 text-[10px] space-y-0.5"
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-primary">{t.action}</span>

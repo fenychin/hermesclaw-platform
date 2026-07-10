@@ -167,7 +167,7 @@ export function RecommendedResourcesCard({
   }
 
   return (
-    <section className="bg-card/45 backdrop-blur-md rounded-2xl border border-border p-5 space-y-4">
+    <section className="bg-card rounded-2xl border border-border p-5 space-y-4">
       {/* 头部：标题与 Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div className="flex items-center gap-2">

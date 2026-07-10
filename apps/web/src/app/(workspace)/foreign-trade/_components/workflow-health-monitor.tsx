@@ -107,7 +107,7 @@ export function WorkflowHealthMonitor() {
   // 1. 加载中状态骨架屏
   if (isLoading) {
     return (
-      <div className="bg-card/45 backdrop-blur-md rounded-2xl border border-border p-6 space-y-4">
+      <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Activity className="text-primary size-4 animate-pulse" />
@@ -126,7 +126,7 @@ export function WorkflowHealthMonitor() {
   // 2. 异常报错状态容错卡片（带有一键重试连接功能）
   if (isError) {
     return (
-      <div className="bg-card/45 backdrop-blur-md rounded-2xl border border-destructive/20 p-5 space-y-3">
+      <div className="bg-card rounded-2xl border border-destructive/20 p-5 space-y-3">
         <div className="flex items-center gap-2 text-danger">
           <AlertTriangle className="size-4 shrink-0" />
           <span className="text-xs font-semibold">监控数据连接中断</span>
@@ -166,7 +166,7 @@ export function WorkflowHealthMonitor() {
   const hasDowngrade = downgradeLogs.length > 0;
 
   return (
-    <div className="bg-card/45 backdrop-blur-md rounded-2xl border border-border p-4 space-y-4">
+    <div className="bg-card rounded-2xl border border-border p-4 space-y-4">
       {/* 标题栏 */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -184,7 +184,7 @@ export function WorkflowHealthMonitor() {
 
       {/* 核心指标微型网格 */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="bg-background/40 border border-border/60 rounded-xl p-3 flex flex-col justify-between">
+        <div className="bg-card border border-border/60 rounded-xl p-3 flex flex-col justify-between">
           <span className="text-[10px] text-muted-foreground font-medium">执行成功率</span>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-lg font-bold text-foreground tabular-nums">
@@ -197,7 +197,7 @@ export function WorkflowHealthMonitor() {
             )}
           </div>
         </div>
-        <div className="bg-background/40 border border-border/60 rounded-xl p-3 flex flex-col justify-between">
+        <div className="bg-card border border-border/60 rounded-xl p-3 flex flex-col justify-between">
           <span className="text-[10px] text-muted-foreground font-medium">平均执行时效</span>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-lg font-bold text-foreground tabular-nums">

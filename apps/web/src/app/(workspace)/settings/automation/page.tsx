@@ -186,7 +186,7 @@ export default function AutomationSettingsPage() {
         </div>
 
         {/* 顶部安全性提示区域 */}
-        <div className="bg-card/45 border border-border backdrop-blur-md rounded-2xl p-4 flex gap-3">
+        <div className="bg-card border border-border rounded-2xl p-4 flex gap-3">
           <div className="bg-primary/10 rounded-xl p-2 shrink-0 h-10 w-10 flex items-center justify-center">
             <ShieldCheck className="text-primary size-5" />
           </div>
@@ -215,7 +215,7 @@ export default function AutomationSettingsPage() {
                   key={level.id}
                   onClick={() => handleLevelSelect(level.id)}
                   className={cn(
-                    "bg-card/40 border rounded-2xl p-5 cursor-pointer transition-all duration-200",
+                    "bg-card border rounded-2xl p-5 cursor-pointer transition-all duration-200",
                     "flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden",
                     isCurrent 
                       ? "border-primary/50 bg-primary/[0.03] shadow-md shadow-primary/5" 

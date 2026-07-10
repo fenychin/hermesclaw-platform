@@ -32,7 +32,7 @@ export function PanelContainer({
   return (
     <section
       className={cn(
-        "bg-card/45 border border-border backdrop-blur-md rounded-2xl p-4",
+        "bg-card border border-border rounded-2xl p-4",
         className,
       )}
     >

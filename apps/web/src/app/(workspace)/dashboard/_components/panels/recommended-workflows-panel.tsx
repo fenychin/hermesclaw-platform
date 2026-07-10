@@ -55,7 +55,7 @@ const WorkflowCard = memo(function WorkflowCard({
   isRunning: boolean
 }) {
   return (
-    <div className="bg-background/40 border border-border/50 rounded-xl p-3 space-y-2">
+    <div className="bg-card border border-border/50 rounded-xl p-3 space-y-2">
       {/* 标题 */}
       <p className="text-foreground text-xs font-medium leading-tight">
         {wf.name}
