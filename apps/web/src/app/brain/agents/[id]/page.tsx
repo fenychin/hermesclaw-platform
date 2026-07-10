@@ -44,7 +44,10 @@ function toAgent(raw: Record<string, unknown>): Agent {
 }
 
 export default async function BrainAgentDetailPage({ params }: PageProps) {
-  const { id } = await params;
+  const { id: slug } = await params;
+  // URL slug 不含 workspaceId 前缀，需还原为数据库完整主键
+  // 数据库约定：Agent 主键 = `${workspaceId}:${id}`，当前 workspaceId 硬编码为 "default"
+  const id = `default:${slug}`;
 
   let agent: Agent | null = null;
 
