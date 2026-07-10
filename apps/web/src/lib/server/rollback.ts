@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "@/lib/server/audit"
+import { AuditAction } from "@hermesclaw/event-contracts"
 import type { Prisma } from "@/generated/prisma-v2/client"
 import { logger } from "@/lib/logger"
 
@@ -180,7 +181,7 @@ export async function executeRollback(
     })
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
-      action: 'harness.rollback.failed',
+      action: AuditAction.HARNESS_ROLLBACK_FAILED,
       targetType: 'canary',
       targetId: canaryId,
       detail: `快照不存在，无法回滚。快照ID: ${snapshotId}`,
@@ -250,6 +251,46 @@ export async function executeRollback(
   await prisma.harnessRollback.update({
     where: { rollbackId },
     data: { status: 'in-progress' }
+  })
+
+  // P0-008: 写入 harness.rollback.started 审计（统一审计动作）
+  let startedWorkflowRunId: string | undefined
+  try {
+    const startedCheckpoint = await prisma.approvalCheckpoint.findFirst({
+      where: { proposalId, workspaceId },
+      select: { workflowRunId: true },
+      orderBy: { requestedAt: 'desc' },
+    })
+    startedWorkflowRunId = startedCheckpoint?.workflowRunId ?? undefined
+  } catch (lookupError) {
+    logger.error("[executeRollback] Failed to lookup ApprovalCheckpoint for started audit", {
+      service: 'rollback',
+      action: 'rollback.checkpoint.lookup.failed',
+      traceId: rollbackId,
+      workspaceId,
+      errorCode: 'CHECKPOINT_LOOKUP_FAILED',
+      errorMessage: lookupError instanceof Error ? lookupError.message : String(lookupError),
+    })
+  }
+  await activeDeps.writeAuditLog({
+    actor: triggeredBy,
+    action: AuditAction.HARNESS_ROLLBACK_STARTED,
+    targetType: 'canary',
+    targetId: canaryId,
+    detail: `Rollback started for canary ${canaryId} (agent: ${agentId}, trigger: ${triggerType})`,
+    riskLevel: 'high',
+    workspaceId,
+    contextSnapshot: { rollbackId, snapshotId, trigger: triggerType },
+    workflowRunId: startedWorkflowRunId
+  }).catch((auditErr) => {
+    logger.error("[executeRollback] Failed to write started audit log", {
+      service: 'rollback',
+      action: 'rollback.audit.started.failed',
+      traceId: rollbackId,
+      workspaceId,
+      errorCode: 'AUDIT_WRITE_FAILED',
+      errorMessage: auditErr instanceof Error ? auditErr.message : String(auditErr),
+    })
   })
 
   const restoredFields: RestoredFieldDiff[] = []
@@ -592,7 +633,7 @@ export async function executeRollback(
     })
     await activeDeps.writeAuditLog({
       actor: triggeredBy,
-      action: 'harness.rollback.completed',
+      action: AuditAction.HARNESS_ROLLBACK_COMPLETED,
       targetType: 'canary',
       targetId: canaryId,
       detail: `Rollback completed for canary ${canaryId} (agent: ${agentId}, trigger: ${triggerType}, restored fields: ${restoredFields.length})`,
@@ -670,7 +711,7 @@ export async function executeRollback(
       try {
         await activeDeps.writeAuditLog({
           actor: triggeredBy,
-          action: 'harness.rollback.failed',
+          action: AuditAction.HARNESS_ROLLBACK_FAILED,
           targetType: 'canary',
           targetId: canaryId,
           detail: `Rollback failed for canary ${canaryId}. Error: ${errorMessage}`,

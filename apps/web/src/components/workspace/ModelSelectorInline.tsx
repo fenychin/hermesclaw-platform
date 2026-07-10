@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 import { SELECTABLE_MODELS, type SelectableModel, type ModelProvider } from "@/config/models";
 import { useSmartPosition } from "@/hooks/use-smart-position";
 
-/** 模型菜单预估高度：放大 20% 后 9 个模型 ≈ 320px（含 6 Provider 分组 + 标题 + 搜索 + 计数） */
-const ESTIMATED_MENU_HEIGHT = 320;
+/** 模型菜单预估高度：取与 max-h-[85vh] 对齐的兜底值（典型桌面视口 900px × 85% ≈ 765），避免 useSmartPosition 因内容过长误判"上方空间不足"而翻转 */
+const ESTIMATED_MENU_HEIGHT = 800;
 
 interface ModelSelectorInlineProps {
   value: string; // model ID (e.g. "deepseek-v4-pro")
@@ -136,7 +136,7 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
               // 暴露给内部 maxHeight 计算，物理避免「最底分组被裁」
               ["--menu-top" as string]: `${position?.top ?? 0}px`,
             }}
-            className="z-50 w-52 bg-popover border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
+            className="z-50 w-52 max-h-[85vh] bg-popover border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
           >
             {/* 标题栏 */}
             <div className="px-3 pt-2.5 pb-1.5">
@@ -165,10 +165,11 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
               </div>
             </div>
 
-            {/* 模型列表 — 不限高度，让 useSmartPosition 决定完整可见位置（向下或向上） */}
+            {/* 模型列表 — 限制最大高度，超出可垂直滚动 */}
             <div
               className={cn(
-                "border-t border-border/40",
+                "border-t border-border/40 overflow-y-auto overscroll-contain",
+                "max-h-[60vh] min-h-[180px] flex-1",
               )}
             >
               {groups.length === 0 ? (
@@ -177,8 +178,8 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
                 </p>
               ) : (
                 groups.map(({ provider, models }) => (
-                  <div key={provider} className="py-1">
-                    <p className="text-hint text-[9px] font-semibold px-3 py-1 uppercase tracking-wider">
+                  <div key={provider} className="py-0.5">
+                    <p className="text-hint text-[9px] font-semibold px-3 pt-1 pb-0.5 uppercase tracking-wider">
                       {PROVIDER_LABELS[provider]}
                     </p>
                     {models.map((m) => {
@@ -194,7 +195,7 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
                             setOpen(false);
                           }}
                           className={cn(
-                            "w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors",
+                            "w-full flex items-start gap-2.5 px-3 py-1.5 text-left transition-colors",
                             selected ? "bg-accent" : "hover:bg-accent",
                             !m.available && "opacity-50 cursor-not-allowed",
                           )}
@@ -223,7 +224,7 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
                                 <span className="ml-auto text-success text-[9px]">✓ 当前</span>
                               )}
                             </div>
-                            <p className="text-hint text-[10px] mt-0.5 line-clamp-1">
+                            <p className="text-hint text-[10px] mt-px leading-tight line-clamp-1">
                               {m.feature}
                             </p>
                           </div>

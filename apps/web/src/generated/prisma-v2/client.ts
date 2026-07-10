@@ -486,3 +486,49 @@ export type LearnedSkillDraft = Prisma.LearnedSkillDraftModel
  * 
  */
 export type LoginAttempt = Prisma.LoginAttemptModel
+/**
+ * Model BudgetPolicy
+ * 预算策略（Stage 1 P0）
+ * 约束：
+ * - dailyTaskQuota / dailyRealLlmCallQuota / connectorCallQuota ≥ 0
+ * - isDefault=true 的策略同一 workspace 内唯一（应用层事务保证）
+ * - 创建 / 设为默认仅 OWNER 可操作（Route Handler 层 RBAC 拦截）
+ */
+export type BudgetPolicy = Prisma.BudgetPolicyModel
+/**
+ * Model InviteCampaign
+ * 邀约批次（Stage 1 P0）
+ * 状态机：
+ * DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
+ * \-> REJECTED
+ * ACTIVE -> EXPIRED | CLOSED
+ */
+export type InviteCampaign = Prisma.InviteCampaignModel
+/**
+ * Model InviteToken
+ * 受邀凭证（Stage 1 P0）
+ * 约束：
+ * - tokenHash 全局唯一（@@unique）—— sha256(rawToken)
+ * - email 规范化（trim + toLowerCase），用于与 session.email 比对
+ * - emailFingerprint = sha256(email)，仅用于 AuditLog / 追溯
+ * - rawToken 仅在创建时一次性返回，DB 仅存 tokenHash
+ */
+export type InviteToken = Prisma.InviteTokenModel
+/**
+ * Model TesterWorkspaceBinding
+ * 测试来源与 Campaign 关系记录（Stage 1 P0）
+ * 不替代 WorkspaceMember；WorkspaceMember 才是实际授权来源。
+ */
+export type TesterWorkspaceBinding = Prisma.TesterWorkspaceBindingModel
+/**
+ * Model InviteOnboardingOutbox
+ * Onboarding Outbox（Stage 1 P0）
+ * 状态机：
+ * PENDING -> DISPATCHING -> DISPATCHED -> COMPLETED
+ * \-> FAILED (支持 retry)
+ * DISPATCHING 为抢占态；lease 超时由下一个 cron tick 接管。
+ * 字段说明：
+ * - idempotencyKey 与 TaskEnvelope.idempotencyKey 对齐，
+ * 防止重试导致第二个 Workspace / Binding / TaskEnvelope。
+ */
+export type InviteOnboardingOutbox = Prisma.InviteOnboardingOutboxModel

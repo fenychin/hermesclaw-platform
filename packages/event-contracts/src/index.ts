@@ -486,5 +486,60 @@ export {
 } from "./channel-metadata"
 export type { ChannelMetadata } from "./channel-metadata"
 
+// ─── 邀约治理契约（Stage 1 P0 新增）───────────────────────────────
+export {
+  // schema
+  WorkspaceKindSchema,
+  InviteCampaignStatusSchema,
+  InviteTokenStatusSchema,
+  OnboardingOutboxStatusSchema,
+  TesterBindingStatusSchema,
+  BudgetKindSchema,
+  TesterRoleSchema,
+  BudgetPolicySchema,
+  InviteCampaignSchema,
+  InviteTokenSchema,
+  TesterWorkspaceBindingSchema,
+  InviteOnboardingOutboxSchema,
+  CreateBudgetPolicyRequestSchema,
+  CreateInviteCampaignRequestSchema,
+  RedeemInviteTokenRequestSchema,
+  RedeemInviteTokenResponseSchema,
+  CreateInviteCampaignResponseSchema,
+  // utils
+  normalizeEmail,
+  emailFingerprintPrefix,
+} from "./invite"
+export type {
+  WorkspaceKind,
+  InviteCampaignStatus,
+  InviteTokenStatus,
+  OnboardingOutboxStatus,
+  TesterBindingStatus,
+  BudgetKind,
+  TesterRole,
+  BudgetPolicy,
+  InviteCampaign,
+  InviteToken,
+  TesterWorkspaceBinding,
+  InviteOnboardingOutbox,
+  CreateBudgetPolicyRequest,
+  CreateInviteCampaignRequest,
+  RedeemInviteTokenRequest,
+  RedeemInviteTokenResponse,
+  CreateInviteCampaignResponse,
+} from "./invite"
+
+// ─── 治理层常量（Stage 1 P0 新增）───────────────────────────────
+export {
+  INVITE_CAMPAIGN_OWNER_APPROVAL_EMAIL_THRESHOLD,
+  INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE,
+  OUTBOX_DISPATCHING_LEASE_TIMEOUT_MS,
+  OUTBOX_RETRY_BACKOFF_MS,
+  OUTBOX_MAX_ATTEMPTS,
+  OUTBOX_CRON_BATCH_LIMIT,
+  ONBOARDING_RUN_TERMINAL_TIMEOUT_MS,
+} from "./governance-constants"
+
 
 

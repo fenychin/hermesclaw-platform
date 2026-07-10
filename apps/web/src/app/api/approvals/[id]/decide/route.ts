@@ -2,7 +2,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { decideApprovalCheckpoint } from "@/lib/server/approval";
 import type { RouteContext } from "@/lib/server/api-handler";
 import { prisma } from "@/lib/prisma";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE } from "@hermesclaw/event-contracts";
 
 export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params;
@@ -140,6 +140,153 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     }
   }
   // ─── END 审批后唤醒 ────────────────────────────────────────────────────────
+
+  // ─── Stage 3 P0 追加：InviteCampaign 创建审批钩子 ────────────────────────────
+  // 仅当 inputSnapshot.type === INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE 时激活 Campaign。
+  // 严格 append-only：不触达既有 workflowRunId resume 路径。
+  // 按 token-delivery 决策：审批通过后 **不** 签发 InviteToken。
+  const inputSnapshot = checkpoint.inputSnapshot as Record<string, unknown> | null | undefined
+  const snapshotType = inputSnapshot?.type
+  const campaignIdFromSnapshot =
+    typeof inputSnapshot?.campaignId === "string"
+      ? (inputSnapshot.campaignId as string)
+      : null
+
+  if (
+    decision === "approved" &&
+    snapshotType === INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE &&
+    campaignIdFromSnapshot
+  ) {
+    try {
+      const { activateInviteCampaign } = await import(
+        "@/lib/server/invite/activate-campaign"
+      )
+      const result = await activateInviteCampaign({
+        campaignId: campaignIdFromSnapshot,
+        approvedBy: decidedBy,
+        approvalCheckpointId: id,
+      })
+
+      if (result.kind === "already-active") {
+        // 幂等返回：append 一条 audit 记录决策事实
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor: decidedBy,
+            action: "invite.campaign.activate.noop",
+            targetType: "InviteCampaign",
+            targetId: campaignIdFromSnapshot,
+            detail: `InviteCampaign 已是 ACTIVE 状态，本次审批已为幂等 noop`,
+            riskLevel: "low",
+            status: "success",
+            contextSnapshot: {
+              approvalCheckpointId: id,
+              previousDecision: "already-active",
+            },
+          },
+        })
+      } else if (result.kind === "rejected-or-closed") {
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor: decidedBy,
+            action: "invite.campaign.activate.skipped",
+            targetType: "InviteCampaign",
+            targetId: campaignIdFromSnapshot,
+            detail: `InviteCampaign 状态为 ${result.status}，跳过激活`,
+            riskLevel: "medium",
+            status: "failed",
+            contextSnapshot: {
+              approvalCheckpointId: id,
+              currentStatus: result.status,
+            },
+          },
+        })
+      }
+      // result.kind === "not-found" 也写一条失败审计（防御性）
+      else if (result.kind === "not-found") {
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor: decidedBy,
+            action: "invite.campaign.activate.skipped",
+            targetType: "InviteCampaign",
+            targetId: campaignIdFromSnapshot,
+            detail: `InviteCampaign 不存在`,
+            riskLevel: "medium",
+            status: "failed",
+            contextSnapshot: {
+              approvalCheckpointId: id,
+            },
+          },
+        })
+      }
+    } catch (activateErr) {
+      // 激活失败不阻断审批响应本身，但写降级审计
+      console.error(
+        "[decide] InviteCampaign activation failed:",
+        activateErr,
+      )
+      await prisma.auditLog.create({
+        data: {
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: "invite.campaign.activate.failed",
+          targetType: "InviteCampaign",
+          targetId: campaignIdFromSnapshot ?? "unknown",
+          detail: `审批通过但 InviteCampaign 激活失败：${String(activateErr)}`,
+          riskLevel: "high",
+          status: "failed",
+          contextSnapshot: {
+            approvalCheckpointId: id,
+            error: String(activateErr),
+          },
+        },
+      })
+    }
+  }
+
+  // 拒绝分支：若 approval 类型为 InviteCampaign 创建，拒绝时落 REJECTED 状态
+  if (
+    decision === "rejected" &&
+    snapshotType === INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE &&
+    campaignIdFromSnapshot
+  ) {
+    try {
+      const { rejectInviteCampaign } = await import(
+        "@/lib/server/invite/reject-campaign"
+      )
+      await rejectInviteCampaign({
+        campaignId: campaignIdFromSnapshot,
+        rejectedBy: decidedBy,
+        reason: comment,
+        approvalCheckpointId: id,
+      })
+    } catch (rejectErr) {
+      console.error(
+        "[decide] InviteCampaign rejection failed:",
+        rejectErr,
+      )
+      // 拒绝失败写降级审计
+      await prisma.auditLog.create({
+        data: {
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: "invite.campaign.reject.failed",
+          targetType: "InviteCampaign",
+          targetId: campaignIdFromSnapshot ?? "unknown",
+          detail: `审批拒绝但 InviteCampaign 状态写入失败：${String(rejectErr)}`,
+          riskLevel: "high",
+          status: "failed",
+          contextSnapshot: {
+            approvalCheckpointId: id,
+            error: String(rejectErr),
+          },
+        },
+      })
+    }
+  }
+  // ─── END Stage 3 P0 追加 ────────────────────────────────────────────────────
 
   return Response.json({ success: true, data: checkpoint });
 }, "MEMBER");

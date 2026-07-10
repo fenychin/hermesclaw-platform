@@ -1,0 +1,152 @@
+/**
+ * POST /api/governance/invite-campaigns/[id]/revoke
+ *
+ * 三域归属：Hermes / Governance
+ *
+ * 关闭 Campaign + 联动 revoke 所有 ISSUED 状态的 Token。
+ * 高风险（PENDING_APPROVAL）也可 revoke。
+ * RBAC：ADMIN+
+ */
+
+import { NextRequest, NextResponse } from "next/server"
+import { z } from "zod"
+import { prisma } from "@/lib/prisma"
+import {
+  withRBAC,
+  type RouteContext,
+} from "@/lib/server/api-handler"
+import { AuditAction } from "@hermesclaw/event-contracts"
+
+const RevokeRequestSchema = z.object({
+  reason: z.string().optional(),
+}).optional()
+
+export const POST = withRBAC(
+  async (
+    request: Request,
+    ctx,
+    routeContext: RouteContext<{ id: string }>,
+  ) => {
+    const actor = ctx.userId ?? "system"
+    const { id: campaignId } = await routeContext.params
+
+    const body = await request.json().catch(() => null)
+    const parsed = RevokeRequestSchema.safeParse(body)
+    const reason = parsed.success ? parsed.data?.reason : undefined
+
+    // 1. 校验 Campaign 存在并属于当前 workspace
+    const campaign = await prisma.inviteCampaign.findUnique({
+      where: { campaignId },
+      select: {
+        campaignId: true,
+        workspaceId: true,
+        status: true,
+      },
+    })
+    if (!campaign || campaign.workspaceId !== ctx.workspaceId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "CAMPAIGN_NOT_FOUND",
+          message: "InviteCampaign 不存在或不属于当前 workspace",
+        },
+        { status: 404 },
+      )
+    }
+
+    if (campaign.status === "CLOSED" || campaign.status === "EXPIRED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "CAMPAIGN_ALREADY_CLOSED",
+          message: `Campaign 已是 ${campaign.status} 状态，无法再次关闭`,
+        },
+        { status: 409 },
+      )
+    }
+
+    // 2. 事务内：关闭 Campaign + 联动 revoke ISSUED token
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        // 更新 Campaign
+        await tx.inviteCampaign.update({
+          where: { campaignId },
+          data: {
+            status: "CLOSED",
+            closedAt: new Date(),
+            closedReason: reason ?? null,
+          },
+        })
+        await tx.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor,
+            action: AuditAction.INVITE_CAMPAIGN_CLOSE,
+            targetType: "InviteCampaign",
+            targetId: campaignId,
+            detail: `关闭 InviteCampaign${reason ? `: ${reason}` : ""}`,
+            riskLevel: "medium",
+            status: "success",
+            contextSnapshot: {
+              previousStatus: campaign.status,
+              reason,
+            },
+          },
+        })
+
+        // 联动 revoke 所有 ISSUED token
+        const revokedTokens = await tx.inviteToken.updateMany({
+          where: { campaignId, status: "ISSUED" },
+          data: {
+            status: "REVOKED",
+            revokedAt: new Date(),
+            revokedReason: `campaign_closed:${campaignId}`,
+          },
+        })
+
+        // 为每个被 revoke 的 token 写 audit（不获取列表，count 后批量模式）
+        //   P0 简化：写一条 INVITE_TOKEN_REVOKE 的 summary 记录
+        if (revokedTokens.count > 0) {
+          await tx.auditLog.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              actor: "system",
+              action: AuditAction.INVITE_TOKEN_REVOKE,
+              targetType: "InviteToken",
+              targetId: `${campaignId}:summary`,
+              detail: `联动 revoke ${revokedTokens.count} 个 ISSUED token`,
+              riskLevel: "low",
+              status: "success",
+              contextSnapshot: {
+                campaignId,
+                revokedCount: revokedTokens.count,
+                reason: `campaign_closed:${campaignId}`,
+              },
+            },
+          })
+        }
+        return { revokedCount: revokedTokens.count }
+      })
+
+      return NextResponse.json(
+        {
+          success: true,
+          campaignId,
+          revokedTokenCount: result.revokedCount,
+        },
+        { status: 200 },
+      )
+    } catch (error) {
+      console.error("[POST /api/governance/invite-campaigns/[id]/revoke] failed", error)
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVITE_CAMPAIGN_REVOKE_FAILED",
+          message: "InviteCampaign 关闭失败",
+        },
+        { status: 500 },
+      )
+    }
+  },
+  "ADMIN",
+)

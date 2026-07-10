@@ -67,6 +67,18 @@ describe("verifyRequiredEnv", () => {
     expect(errors).toContain("AUTH_SECRET is required");
   });
 
+  it("P0-005: 生产环境 AUTH_SECRET 少于 32 字符应报告强度错误", () => {
+    process.env.AUTH_SECRET = "short";
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes("AUTH_SECRET must be at least 32 characters"))).toBe(true);
+  });
+
+  it("P0-005: 生产环境 AUTH_SECRET >= 32 字符不应报告强度错误", () => {
+    process.env.AUTH_SECRET = "a".repeat(32);
+    const errors = verifyRequiredEnv();
+    expect(errors.some((e) => e.includes("AUTH_SECRET must be at least 32 characters"))).toBe(false);
+  });
+
   it("生产环境缺少 DATABASE_URL 应报告错误", () => {
     delete process.env.DATABASE_URL;
     const errors = verifyRequiredEnv();

@@ -19,13 +19,12 @@ import { acquireLease } from "@/lib/server/connectors";
 import { checkAutomationGate } from "@/lib/server/guardrail";
 import {
   parseGitHubUrl,
-  fetchGitHubRepoContents,
-  fetchGitHubRawFallback,
-  fetchExternalUrl,
-  searchDuckDuckGo,
 } from "@/lib/server/connectors/github-connector";
-import { executeDeepResearch } from "@/lib/server/search/deep-research-engine";
-import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
+import {
+  executeChatConnectorAction,
+  type OpenClawChatExecuteInput,
+  type ChatExecutorAction,
+} from "@/lib/server/connectors/openclaw-chat-executor";
 const BUILTIN_WEB_SCRAPER_ID = "conn-builtin-web-scraper";
 const BUILTIN_SEARCH_ID = "conn-builtin-search";
 const GITHUB_CONNECTOR_ID = "conn-010";
@@ -177,7 +176,8 @@ async function fetchGitHubWithLease(input: GitHubWithLeaseInput): Promise<string
   const { workspaceId, taskId, workflowRunId, actor, githubInfo, cleanUrl } = input;
   if (!githubInfo) return "";
 
-  return runConnectorCall<string>({
+  // P0-006: 外部 I/O 经 OpenClaw 执行器，不再直接调用 connector helper
+  return runConnectorCall({
     workspaceId,
     connectorId: GITHUB_CONNECTOR_ID,
     scope: "read",
@@ -186,86 +186,11 @@ async function fetchGitHubWithLease(input: GitHubWithLeaseInput): Promise<string
     taskId,
     workflowRunId,
     actor,
-    async execute(lease, idempotencyKey, runId) {
-      let repoData: any = null;
-      let isScrapedFallback = false;
-      try {
-        repoData = await fetchGitHubRepoContents({
-          connectorId: GITHUB_CONNECTOR_ID,
-          workspaceId,
-          repoOwner: githubInfo.owner,
-          repoName: githubInfo.repo,
-          branch: githubInfo.branch,
-          path: githubInfo.path,
-          lease,
-          idempotencyKey,
-          workflowRunId: runId,
-        });
-      } catch (apiErr) {
-        try {
-          const rawText = await fetchGitHubRawFallback({
-            owner: githubInfo.owner,
-            repo: githubInfo.repo,
-            branch: githubInfo.branch,
-            path: githubInfo.path,
-            workspaceId,
-            connectorId: GITHUB_CONNECTOR_ID,
-            lease,
-            idempotencyKey,
-            workflowRunId: runId,
-          });
-          repoData = rawText;
-          isScrapedFallback = true;
-        } catch {
-          try {
-            const pageText = await fetchExternalUrl({
-              url: cleanUrl,
-              workspaceId,
-              connectorId: BUILTIN_WEB_SCRAPER_ID,
-              lease,
-              idempotencyKey,
-              workflowRunId: runId,
-            });
-            repoData = pageText;
-            isScrapedFallback = true;
-          } catch {
-            const rawErrMsg = apiErr instanceof Error ? apiErr.message : String(apiErr);
-            return buildThreePartFailurePrompt(cleanUrl, "engine_unavailable", rawErrMsg, 0);
-          }
-        }
-      }
-
-      if (repoData === null) return "";
-      return formatGitHubResult(repoData, isScrapedFallback, cleanUrl, githubInfo);
-    },
-    onError(_err) {
+    executorInput: { githubInfo, cleanUrl },
+    onError() {
       return "";
     },
   });
-}
-
-function formatGitHubResult(
-  repoData: any,
-  isScrapedFallback: boolean,
-  cleanUrl: string,
-  githubInfo: NonNullable<ReturnType<typeof parseGitHubUrl>>,
-): string {
-  try {
-    let dataSummary = "";
-    if (isScrapedFallback) {
-      dataSummary = `【由于 API 访问被限流，系统已自动降级为 Web Scraper 网页抓取技术拉取到的公开项目主页正文】：\n${repoData}`;
-    } else if (Array.isArray(repoData)) {
-      dataSummary = `目录结构：\n${repoData.map((item: any) => `- ${item.name} (${item.type})`).join("\n")}`;
-    } else if (repoData && repoData.type === "file" && typeof repoData.content === "string") {
-      const fileContent = Buffer.from(repoData.content, "base64").toString("utf-8");
-      dataSummary = `文件内容 [${repoData.name}]：\n\`\`\`\n${fileContent.substring(0, 3000)}\n\`\`\``;
-    } else {
-      dataSummary = JSON.stringify(repoData, null, 2);
-    }
-    return `\n\n【系统已通过真实 GitHub 连接器为您拉取该仓库的内容（真实连接成功）】：\n链接：${cleanUrl}\n仓库：${githubInfo.owner}/${githubInfo.repo}\n分支：${githubInfo.branch}\n内容总结：\n${dataSummary}\n`;
-  } catch (err) {
-    return `\n\n【系统通过 GitHub 连接器解析数据失败】：${err instanceof Error ? err.message : String(err)}\n`;
-  }
 }
 
 // ─── 普通网页拉取（带 ConnectorLease）───────────────────────────────────────
@@ -280,7 +205,8 @@ interface ExternalUrlWithLeaseInput {
 
 async function fetchExternalUrlWithLease(input: ExternalUrlWithLeaseInput): Promise<string> {
   const { workspaceId, taskId, workflowRunId, actor, url } = input;
-  return runConnectorCall<string>({
+  // P0-006: 外部 I/O 经 OpenClaw 执行器
+  return runConnectorCall({
     workspaceId,
     connectorId: BUILTIN_WEB_SCRAPER_ID,
     scope: "read",
@@ -289,17 +215,7 @@ async function fetchExternalUrlWithLease(input: ExternalUrlWithLeaseInput): Prom
     taskId,
     workflowRunId,
     actor,
-    async execute(lease, idempotencyKey, runId) {
-      const pageText = await fetchExternalUrl({
-        url,
-        workspaceId,
-        connectorId: BUILTIN_WEB_SCRAPER_ID,
-        lease,
-        idempotencyKey,
-        workflowRunId: runId,
-      });
-      return `\n\n【系统已通过物理网页抓取器为您拉取该外部链接的网页纯文本】：\n链接：${url}\n内容正文：\n${pageText}\n`;
-    },
+    executorInput: { url },
     onError(err) {
       const rawErrMsg = err instanceof Error ? err.message : String(err);
       return buildThreePartFailurePrompt(url, "engine_unavailable", rawErrMsg, 0);
@@ -319,7 +235,8 @@ interface SearchWithLeaseInput {
 
 async function searchDuckDuckGoWithLease(input: SearchWithLeaseInput): Promise<string> {
   const { workspaceId, taskId, workflowRunId, actor, query } = input;
-  return runConnectorCall<string>({
+  // P0-006: 外部 I/O 经 OpenClaw 执行器
+  return runConnectorCall({
     workspaceId,
     connectorId: BUILTIN_SEARCH_ID,
     scope: "search",
@@ -328,17 +245,7 @@ async function searchDuckDuckGoWithLease(input: SearchWithLeaseInput): Promise<s
     taskId,
     workflowRunId,
     actor,
-    async execute(lease, idempotencyKey, runId) {
-      const searchResult = await searchDuckDuckGo({
-        query,
-        workspaceId,
-        connectorId: BUILTIN_SEARCH_ID,
-        lease,
-        idempotencyKey,
-        workflowRunId: runId,
-      });
-      return `\n\n【系统已通过物理网页搜索连接器为您在互联网上实时检索到以下内容（真实连接成功）】：\n查询关键词：${query}\n检索结果如下：\n${searchResult}\n`;
-    },
+    executorInput: { query },
     onError(err) {
       return `\n\n【系统发起网络检索失败】：${err instanceof Error ? err.message : String(err)}\n`;
     },
@@ -349,7 +256,8 @@ async function searchDuckDuckGoWithLease(input: SearchWithLeaseInput): Promise<s
 
 async function multiSearchWithLease(input: SearchWithLeaseInput): Promise<string> {
   const { workspaceId, taskId, workflowRunId, actor, query } = input;
-  return runConnectorCall<string>({
+  // P0-006: 外部 I/O 经 OpenClaw 执行器
+  return runConnectorCall({
     workspaceId,
     connectorId: BUILTIN_SEARCH_ID,
     scope: "search",
@@ -358,15 +266,10 @@ async function multiSearchWithLease(input: SearchWithLeaseInput): Promise<string
     taskId,
     workflowRunId,
     actor,
-    async execute(_lease, _idempotencyKey, _runId) {
-      const result = await multiSearch(query);
-      return formatMultiSearchResult(result, query);
-    },
+    executorInput: { query },
     onError(err) {
-      // 多引擎全部失败时降级到单一 DuckDuckGo
-      return searchDuckDuckGoWithLease(input).catch(() =>
-        `\n\n【系统发起网络检索失败】：${err instanceof Error ? err.message : String(err)}\n`
-      );
+      // 多引擎全部失败时返回失败提示（DuckDuckGo 降级由调用方重试触发）
+      return `\n\n【系统发起网络检索失败】：${err instanceof Error ? err.message : String(err)}\n`;
     },
   });
 }
@@ -383,7 +286,8 @@ interface DeepResearchWithLeaseInput {
 
 async function executeDeepResearchWithLease(input: DeepResearchWithLeaseInput): Promise<string> {
   const { workspaceId, taskId, workflowRunId, actor, topic } = input;
-  return runConnectorCall<string>({
+  // P0-006: 外部 I/O 经 OpenClaw 执行器
+  return runConnectorCall({
     workspaceId,
     connectorId: BUILTIN_SEARCH_ID,
     scope: "search",
@@ -392,24 +296,7 @@ async function executeDeepResearchWithLease(input: DeepResearchWithLeaseInput): 
     taskId,
     workflowRunId,
     actor,
-    async execute(_lease, _idempotencyKey, _runId) {
-      const result = await executeDeepResearch(topic);
-      const modeLabel = result.mode === "llm+tavily" ? "Tavily + LLM" : "DuckDuckGo + LLM（降级模式）";
-      const roundsSummary = result.rounds.length > 0
-        ? `\n\n研究过程：共 ${result.totalRounds} 轮迭代` +
-          result.rounds.map((r) =>
-            `\n  第 ${r.round} 轮：搜索 "${r.queries.join(" / ")}" → 发现 ${r.findings.length} 条关键信息（${Math.round(r.durationMs / 1000)}s）`
-          ).join("")
-        : "";
-      const sources = result.sourceUrls.length > 0
-        ? `\n\n参考来源：\n${result.sourceUrls.map((u, i) => `  ${i + 1}. ${u}`).join("\n")}`
-        : "";
-      return `\n\n【系统已为您完成深度研究（${modeLabel}，耗时 ${Math.round(result.totalDurationMs / 1000)}s）】\n` +
-        `研究主题：${topic}` +
-        roundsSummary +
-        `\n\n${result.synthesis}` +
-        sources;
-    },
+    executorInput: { topic },
     onError(err) {
       return `\n\n【深度研究失败】：${err instanceof Error ? err.message : String(err)}\n建议：尝试使用普通搜索功能。\n`;
     },
@@ -444,27 +331,32 @@ function safeJsonArray(value: string | null | undefined): string[] {
   }
 }
 
-// ─── 通用 ConnectorLease + 预审计执行封装 ───────────────────────────────────
+// ─── 通用 ConnectorLease + 预审计执行封装（P0-006 重构）─────────────────────
 
-interface RunConnectorCallInput<T> {
+interface RunConnectorCallInput {
   workspaceId: string;
   connectorId: string;
   scope: string;
-  actionName: string;
+  actionName: ChatExecutorAction;
   riskLevel: "low" | "medium" | "high";
   taskId?: string;
   workflowRunId?: string;
   actor?: string;
-  execute: (
-    lease: ConnectorLease,
-    idempotencyKey: string,
-    workflowRunId: string,
-    traceId: string,
-  ) => Promise<T>;
-  onError?: (err: unknown) => T;
+  /** OpenClaw 执行器输入参数（由调用方构建，传递给 executeChatConnectorAction） */
+  executorInput: Omit<OpenClawChatExecuteInput, "connectorId" | "action">;
+  onError?: (err: unknown) => string;
 }
 
-async function runConnectorCall<T>(input: RunConnectorCallInput<T>): Promise<T> {
+/**
+ * P0-006 重构：Chat 外部 I/O 真实闭环。
+ *
+ * 链路：Hermes 创建 TaskEnvelope + WorkflowRun → 策略/审批门禁 → ConnectorLease
+ *      → OpenClaw executeChatConnectorAction（执行 + ExecutionEvent + ActionReceipt）
+ *      → ExecutionSummary → AuditLog 状态更新
+ *
+ * 所有对象共享真实持久化的 workspaceId / taskId / workflowRunId / traceId。
+ */
+async function runConnectorCall(input: RunConnectorCallInput): Promise<string> {
   const {
     workspaceId,
     connectorId,
@@ -474,17 +366,121 @@ async function runConnectorCall<T>(input: RunConnectorCallInput<T>): Promise<T> 
     taskId,
     workflowRunId,
     actor,
-    execute,
+    executorInput,
     onError,
   } = input;
 
   const effectiveActor = actor ?? (await actorFromSession());
-  const effectiveTaskId = taskId ?? `chat-task-${crypto.randomUUID()}`;
-  const effectiveRunId = workflowRunId ?? `chat-run-${crypto.randomUUID()}`;
-  const traceId = `chat-${crypto.randomUUID()}`;
+  const effectiveTaskId = taskId ?? `task-chat-${crypto.randomUUID()}`;
+  const effectiveRunId = workflowRunId ?? `run-chat-${crypto.randomUUID()}`;
+  const traceId = `trace-chat-${crypto.randomUUID()}`;
   const idempotencyKey = `idem-${connectorId}-${crypto.randomUUID()}`;
 
-  // 若 DB 中连接器要求 L3/L4，则先过自动化门禁（chat 当前无二次确认，故 L3 会被拦截）
+  // ── Hermes 编排：创建持久化 WorkflowRun（fail-closed：失败则禁止后续全部执行）──
+  // 确保 chat-direct workflow 存在（workspace 级隔离）
+  const workflowId = `chat-direct-${workspaceId}`;
+  try {
+    await prisma.workflow.upsert({
+      where: { id: workflowId },
+      update: { status: "active" },
+      create: {
+        id: workflowId,
+        workspaceId,
+        name: "Chat Direct",
+        status: "active",
+        nodes: "[]",
+        edges: "[]",
+      },
+    });
+  } catch (wfErr) {
+    // workflow upsert 失败 → fail-closed：禁止继续
+    const failureReason = `Workflow upsert 失败: ${wfErr instanceof Error ? wfErr.message : String(wfErr)}`;
+    await createAuditEntry({
+      actor: effectiveActor,
+      action: "workflow.run.error",
+      targetType: "workflow",
+      targetId: workflowId,
+      riskLevel: "high",
+      workspaceId,
+      workflowRunId: effectiveRunId,
+      traceId,
+      contextSnapshot: { phase: "workflow_upsert", error: failureReason },
+    }).catch(() => {});
+    return onError ? onError(new Error(failureReason)) : Promise.reject(new Error(failureReason));
+  }
+
+  // 创建 WorkflowRun（fail-closed：失败则禁止 lease/executor/外部 I/O）
+  try {
+    await prisma.workflowRun.create({
+      data: {
+        runId: effectiveRunId,
+        workspaceId,
+        workflowId,
+        status: "running",
+        triggeredBy: effectiveActor ?? "chat-system",
+        triggerType: "agent-dispatch",
+        inputContext: { taskId: effectiveTaskId, actionName, source: "chat" },
+        startedAt: new Date(),
+      },
+    });
+  } catch (runErr) {
+    // WorkflowRun 创建失败 → fail-closed：禁止 acquireLease / executeChatConnectorAction / 外部 I/O
+    const failureReason = `WorkflowRun 创建失败: ${runErr instanceof Error ? runErr.message : String(runErr)}`;
+    await createAuditEntry({
+      actor: effectiveActor,
+      action: "workflow.run.error",
+      targetType: "workflow_run",
+      targetId: effectiveRunId,
+      riskLevel: "high",
+      workspaceId,
+      workflowRunId: effectiveRunId,
+      traceId,
+      contextSnapshot: { phase: "workflow_run_create", error: failureReason, taskId: effectiveTaskId },
+    }).catch(() => {});
+    return onError ? onError(new Error(failureReason)) : Promise.reject(new Error(failureReason));
+  }
+
+  // 创建 TaskEnvelope（Hermes Task Truth Source）
+  // TaskEnvelope 创建失败也 fail-closed：Task Truth Source 不可缺失
+  try {
+    await prisma.taskEnvelope.create({
+      data: {
+        taskId: effectiveTaskId,
+        workflowRunId: effectiveRunId,
+        workspaceId,
+        actionType: actionName,
+        input: JSON.parse(JSON.stringify({ ...executorInput, connectorId, action: actionName })),
+        automationLevel: "L2",
+        riskLevel,
+        idempotencyKey,
+        callbackTarget: "/api/chat",
+        policySnapshotVersion: CHAT_CONNECTOR_POLICY_VERSION,
+        version: "1.0",
+        status: "pending",
+      },
+    });
+  } catch (envErr) {
+    // TaskEnvelope 创建失败 → fail-closed：标记 WorkflowRun failed + 禁止后续执行
+    const failureReason = `TaskEnvelope 创建失败: ${envErr instanceof Error ? envErr.message : String(envErr)}`;
+    await prisma.workflowRun.updateMany({
+      where: { runId: effectiveRunId, workspaceId },
+      data: { status: "failed", errorMessage: failureReason, completedAt: new Date() },
+    }).catch(() => {});
+    await createAuditEntry({
+      actor: effectiveActor,
+      action: "workflow.run.error",
+      targetType: "task_envelope",
+      targetId: effectiveTaskId,
+      riskLevel: "high",
+      workspaceId,
+      workflowRunId: effectiveRunId,
+      traceId,
+      contextSnapshot: { phase: "task_envelope_create", error: failureReason },
+    }).catch(() => {});
+    return onError ? onError(new Error(failureReason)) : Promise.reject(new Error(failureReason));
+  }
+
+  // ── 策略/审批门禁 ──────────────────────────────────────────────────
   const connector = await prisma.connector.findUnique({
     where: { id: connectorId, workspaceId },
     select: { requiredAutomationLevel: true },
@@ -499,10 +495,13 @@ async function runConnectorCall<T>(input: RunConnectorCallInput<T>): Promise<T> 
     });
     if (!gate.ok) {
       const err = new Error(`automation gate blocked ${actionName}: ${requiredLevel}`);
+      // 更新 TaskEnvelope + WorkflowRun 为失败
+      await markTaskAndRunFailed(effectiveTaskId, effectiveRunId, workspaceId, err);
       return onError ? onError(err) : Promise.reject(err);
     }
   }
 
+  // ── ConnectorLease ─────────────────────────────────────────────────
   const lease = await acquireLease({
     workspaceId,
     connectorId,
@@ -515,6 +514,7 @@ async function runConnectorCall<T>(input: RunConnectorCallInput<T>): Promise<T> 
     policySnapshotVersion: CHAT_CONNECTOR_POLICY_VERSION,
   });
 
+  // ── 预执行审计（AGENTS.md §6.2）───────────────────────────────────
   const audit = await createAuditEntry({
     actor: effectiveActor,
     action: "connector.execute",
@@ -532,35 +532,162 @@ async function runConnectorCall<T>(input: RunConnectorCallInput<T>): Promise<T> 
     },
   });
 
+  // ── 构造 ConnectorLease 契约对象 ──────────────────────────────────
+  const boundLease = {
+    ...lease,
+    taskId: lease.taskId ?? effectiveTaskId,
+  } as unknown as ConnectorLease;
+
+  // ── OpenClaw 执行：调用 executeChatConnectorAction ─────────────────
+  // P0-006: 外部 I/O 经 OpenClaw 执行边界，不再直接调用 connector helper
   try {
-    // ConnectorLease 契约要求 taskId 非空；若 acquireLease 返回缺失则兜底。
-    // 注：@/types/connector.ts 的 ConnectorLease 包含 pending_approval 等本地状态，
-    // 与 @hermesclaw/event-contracts 契约略有差异，运行时结构一致，此处做安全断言。
-    const boundLease = {
-      ...lease,
-      taskId: lease.taskId ?? effectiveTaskId,
-    } as unknown as ConnectorLease;
-    const result = await execute(
+    const execResult = await executeChatConnectorAction(
       boundLease,
-      idempotencyKey,
+      { ...executorInput, connectorId, action: actionName },
       effectiveRunId,
+      idempotencyKey,
       traceId,
     );
+
+    if (!execResult.success) {
+      // OpenClaw 执行器内部已捕获错误并记录事件/回执
+      throw new Error(execResult.failureReason ?? "OpenClaw 执行失败");
+    }
+
+    // ── 持久化 ExecutionSummary ────────────────────────────────────
+    await persistExecutionSummary(
+      effectiveTaskId,
+      effectiveRunId,
+      workspaceId,
+      "completed",
+      execResult.receiptHash,
+      execResult.failureReason,
+    );
+
+    // ── 更新 TaskEnvelope + WorkflowRun 为完成 ─────────────────────
+    await markTaskAndRunCompleted(effectiveTaskId, effectiveRunId, workspaceId);
+
+    // ── 更新审计为成功 ─────────────────────────────────────────────
     await updateAuditEntry({
       auditId: audit.auditId,
       status: "success",
     });
-    return result;
+
+    return execResult.resultText;
   } catch (err) {
+    const failureReason = err instanceof Error ? err.message : String(err);
+
+    // ── 持久化 ExecutionSummary（失败）────────────────────────────
+    await persistExecutionSummary(
+      effectiveTaskId,
+      effectiveRunId,
+      workspaceId,
+      "failed",
+      undefined,
+      failureReason,
+    );
+
+    // ── 更新 TaskEnvelope + WorkflowRun 为失败 ─────────────────────
+    await markTaskAndRunFailed(effectiveTaskId, effectiveRunId, workspaceId, err);
+
+    // ── 更新审计为失败 ─────────────────────────────────────────────
     await updateAuditEntry({
       auditId: audit.auditId,
       status: "failed",
-      detail: `执行失败: ${err instanceof Error ? err.message : String(err)}`,
+      detail: `执行失败: ${failureReason}`,
     });
+
     if (onError) {
       return onError(err);
     }
     throw err;
+  }
+}
+
+// ─── ExecutionSummary 持久化辅助 ──────────────────────────────────────────
+
+async function persistExecutionSummary(
+  taskId: string,
+  workflowRunId: string,
+  workspaceId: string,
+  finalStatus: "completed" | "failed",
+  receiptHash?: string,
+  error?: string,
+): Promise<void> {
+  try {
+    // 查询关联的 ExecutionEvent 数量
+    const eventCount = await prisma.executionEvent.count({
+      where: { workflowRunId, workspaceId },
+    });
+
+    await prisma.executionSummary.create({
+      data: {
+        summaryId: `sum_${workflowRunId}_${Date.now()}`,
+        taskId,
+        workflowRunId,
+        workspaceId,
+        finalStatus,
+        startedAt: new Date(Date.now() - 60_000), // 近似开始时间
+        completedAt: new Date(),
+        eventCount,
+        receiptHashes: JSON.stringify(receiptHash ? [receiptHash] : []),
+        error: finalStatus === "failed" ? error : null,
+        version: "1.0.0",
+      },
+    });
+  } catch (err) {
+    // ExecutionSummary 写入失败不阻断主流程，但记录日志
+    console.error("[chat-connector] ExecutionSummary 写入失败:", err);
+  }
+}
+
+// ─── TaskEnvelope + WorkflowRun 状态更新辅助 ──────────────────────────────
+
+async function markTaskAndRunCompleted(
+  taskId: string,
+  runId: string,
+  workspaceId: string,
+): Promise<void> {
+  try {
+    await prisma.taskEnvelope.updateMany({
+      where: { taskId, workspaceId },
+      data: { status: "completed" },
+    });
+  } catch {
+    // 更新失败不阻断
+  }
+  try {
+    await prisma.workflowRun.updateMany({
+      where: { runId, workspaceId },
+      data: { status: "completed", completedAt: new Date() },
+    });
+  } catch {
+    // 更新失败不阻断
+  }
+}
+
+async function markTaskAndRunFailed(
+  taskId: string,
+  runId: string,
+  workspaceId: string,
+  err: unknown,
+): Promise<void> {
+  const errorMessage = err instanceof Error ? err.message : String(err);
+  try {
+    await prisma.taskEnvelope.updateMany({
+      where: { taskId, workspaceId },
+      data: { status: "failed" },
+    });
+  } catch {
+    // 更新失败不阻断
+  }
+  try {
+    await prisma.workflowRun.updateMany({
+      where: { runId, workspaceId },
+      data: { status: "failed", errorMessage, completedAt: new Date() },
+    });
+  } catch {
+    // 更新失败不阻断
   }
 }
 

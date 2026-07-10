@@ -39,9 +39,15 @@ export const useSessionStore = create<SessionState>((set) => ({
   actions: {
     setSession: (sessionId) => set({ sessionId }),
     appendEvent: (event) =>
-      set((state) => ({
-        executionEvents: [...state.executionEvents, event],
-      })),
+      set((state) => {
+        // P0-011: 以 eventId 去重，防止 WS 重连后重复事件污染流
+        if (state.executionEvents.some((e) => e.eventId === event.eventId)) {
+          return state;
+        }
+        return {
+          executionEvents: [...state.executionEvents, event],
+        };
+      }),
     setEventStreamStatus: (status) => set({ eventStreamStatus: status }),
     reset: () =>
       set({

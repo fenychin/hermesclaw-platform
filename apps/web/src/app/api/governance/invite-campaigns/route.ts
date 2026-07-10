@@ -1,0 +1,376 @@
+/**
+ * POST /api/governance/invite-campaigns
+ * GET  /api/governance/invite-campaigns
+ *
+ * 三域归属：Hermes / Governance
+ *
+ * 创建 InviteCampaign：
+ *   - 低风险（默认 BudgetPolicy + recipients < 阈值）：事务内创建 Campaign(ACTIVE)
+ *     并批量签发 InviteToken；rawToken 通过 redeemUrl 一次性回显
+ *   - 高风险（非默认 / recipients >= 阈值）：创建 Campaign(PENDING_APPROVAL)
+ *     + ApprovalCheckpoint(requiredSigners=OWNER 真实 userId[])。
+ *     按 P0 决策，审批通过后**不**签发 token（TOKEN_DELIVERY_NOT_AVAILABLE_IN_P0）
+ *
+ * RBAC：POST + GET 至少 ADMIN
+ */
+
+import { NextRequest, NextResponse } from "next/server"
+import { z } from "zod"
+import crypto from "node:crypto"
+import { prisma } from "@/lib/prisma"
+import {
+  withRBAC,
+} from "@/lib/server/api-handler"
+import {
+  CreateInviteCampaignRequestSchema,
+  InviteCampaignStatus,
+  type CreateInviteCampaignResponse,
+  AuditAction,
+  normalizeEmail,
+  INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE,
+} from "@hermesclaw/event-contracts"
+import {
+  decideOwnerApproval,
+  resolveOwnerUserIds,
+} from "@/lib/server/invite/requires-owner-approval"
+import {
+  generateRawToken,
+  hashToken,
+  fingerprintEmail,
+} from "@/lib/server/invite/token-hash"
+import { createApprovalCheckpoint } from "@/lib/server/approval"
+import { PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
+
+function getBaseUrl(req: NextRequest): string {
+  // 优先环境变量
+  if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL
+  // 退化从 request URL 推导
+  const u = new URL(req.url)
+  return `${u.protocol}//${u.host}`
+}
+
+function buildRedeemUrl(baseUrl: string, rawToken: string): string {
+  return `${baseUrl}/invite/redeem?token=${encodeURIComponent(rawToken)}`
+}
+
+export const POST = withRBAC(
+  async (request, ctx) => {
+    const actor = ctx.userId ?? "system"
+    const nextReq = request as unknown as NextRequest
+
+    const body = await request.json().catch(() => null)
+    const parsed = CreateInviteCampaignRequestSchema.safeParse(body)
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVALID_INPUT",
+          message: "请求参数校验失败",
+          details: parsed.error.issues,
+        },
+        { status: 400 },
+      )
+    }
+    const input = parsed.data
+
+    // 1. 校验 BudgetPolicy 存在并属于当前 workspace
+    const policy = await prisma.budgetPolicy.findUnique({
+      where: { policyId: input.budgetPolicyId },
+      select: { workspaceId: true, isDefault: true },
+    })
+    if (!policy || policy.workspaceId !== ctx.workspaceId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "BUDGET_POLICY_NOT_FOUND",
+          message: "指定的 BudgetPolicy 不存在或不属于当前 workspace",
+        },
+        { status: 404 },
+      )
+    }
+
+    // 2. 判定是否需 OWNER 审批
+    const decision = await decideOwnerApproval(
+      ctx.workspaceId,
+      input.budgetPolicyId,
+      input.emailRecipients.length,
+    )
+
+    // 3a. 高风险分支：返回 202 + ApprovalCheckpoint
+    if (decision.kind === "owner-approval-required") {
+      // 解析 OWNER 真实 userId 列表作为 requiredSigners
+      const ownerUserIds = await resolveOwnerUserIds(ctx.workspaceId)
+      if (ownerUserIds.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "NO_OWNER_AVAILABLE",
+            message: "当前 workspace 没有 OWNER 成员，无法处理审批链",
+          },
+          { status: 409 },
+        )
+      }
+
+      try {
+        const checkpoint = await prisma.$transaction(async (tx) => {
+          const expiresAt = new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS)
+          // 创建 Campaign(PENDING_APPROVAL)
+          // emailRecipients 仅存 emailFingerprint 数组（不存明文 email）
+          const campaign = await tx.inviteCampaign.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              name: input.name,
+              targetScenarioIds: JSON.stringify(input.targetScenarioIds),
+              budgetPolicyId: input.budgetPolicyId,
+              workspaceTemplateId: input.workspaceTemplateId ?? null,
+              emailRecipients: JSON.stringify(
+                input.emailRecipients.map((e) => fingerprintEmail(e)),
+              ),
+              expiresAt: new Date(input.expiresAt),
+              status: "PENDING_APPROVAL",
+              createdBy: actor,
+            },
+          })
+          await tx.auditLog.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              actor,
+              action: AuditAction.INVITE_CAMPAIGN_CREATE,
+              targetType: "InviteCampaign",
+              targetId: campaign.campaignId,
+              detail: `创建 InviteCampaign (高风险, PENDING_APPROVAL): name=${input.name}, recipientCount=${input.emailRecipients.length}, policyId=${input.budgetPolicyId}`,
+              riskLevel: "high",
+              status: "success",
+              contextSnapshot: {
+                requiresOwnerApproval: true,
+                ownerUserIds,
+                budgetPolicyIsDefault: policy.isDefault,
+                recipientCount: input.emailRecipients.length,
+              },
+            },
+          })
+
+          // 创建 ApprovalCheckpoint（用既有 createApprovalCheckpoint 函数）
+          const acp = await createApprovalCheckpoint(
+            {
+              workspaceId: ctx.workspaceId,
+              triggerReason: "manual.escalation",
+              riskLevel: "medium",
+              automationLevel: "L2",
+              actionSummary: `InviteCampaign 创建审批：${input.name}`,
+              inputSnapshot: {
+                type: INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE,
+                campaignId: campaign.campaignId,
+                campaignName: input.name,
+                budgetPolicyId: input.budgetPolicyId,
+                emailRecipientsCount: input.emailRecipients.length,
+              },
+              policySnapshotVersion: "1.0.0",
+              expiresAt,
+              requiredSigners: ownerUserIds,
+              creator: actor,
+            },
+            {
+              writeAuditLog: async () => {
+                // createApprovalCheckpoint 内部已经走 AuditAction.APPROVAL_REQUESTED；
+                // 此处不重复写。
+              },
+            },
+          )
+
+          return { campaign, acp }
+        })
+
+        const bodyResp: CreateInviteCampaignResponse = {
+          campaignId: checkpoint.campaign.campaignId,
+          status: "PENDING_APPROVAL",
+          approvalCheckpointId: checkpoint.acp.checkpointId,
+          inviteTokens: [],
+          tokenDeliveryStatus: "TOKEN_DELIVERY_NOT_AVAILABLE_IN_P0",
+        }
+        return NextResponse.json(bodyResp, { status: 202 })
+      } catch (error) {
+        console.error("[POST /api/governance/invite-campaigns] owner-approval failed", error)
+        return NextResponse.json(
+          {
+            success: false,
+            error: "INVITE_CAMPAIGN_CREATE_FAILED",
+            message: "InviteCampaign 审批创建失败",
+          },
+          { status: 500 },
+        )
+      }
+    }
+
+    // 3b. 低风险分支：直签发 token
+    try {
+      const baseUrl = getBaseUrl(nextReq)
+      // 规范化 + 去重 email
+      const emails = Array.from(
+        new Set(input.emailRecipients.map((e) => normalizeEmail(e))),
+      )
+      const result = await prisma.$transaction(async (tx) => {
+        // 创建 Campaign(ACTIVE)
+        const campaign = await tx.inviteCampaign.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            name: input.name,
+            targetScenarioIds: JSON.stringify(input.targetScenarioIds),
+            budgetPolicyId: input.budgetPolicyId,
+            workspaceTemplateId: input.workspaceTemplateId ?? null,
+            emailRecipients: JSON.stringify(
+              emails.map((e) => fingerprintEmail(e)),
+            ),
+            expiresAt: new Date(input.expiresAt),
+            status: "ACTIVE",
+            createdBy: actor,
+          },
+        })
+        await tx.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor,
+            action: AuditAction.INVITE_CAMPAIGN_CREATE,
+            targetType: "InviteCampaign",
+            targetId: campaign.campaignId,
+            detail: `创建 InviteCampaign (低风险, ACTIVE): name=${input.name}, recipientCount=${emails.length}, policyId=${input.budgetPolicyId}`,
+            riskLevel: "medium",
+            status: "success",
+            contextSnapshot: {
+              requiresOwnerApproval: false,
+              budgetPolicyIsDefault: true,
+              recipientCount: emails.length,
+            },
+          },
+        })
+
+        // 批量签发 token
+        const tokens: Array<{ tokenId: string; emailFingerprint: string; redeemUrl: string }> = []
+        for (const email of emails) {
+          const rawToken = generateRawToken()
+          const tokenHash = hashToken(rawToken)
+          const fp = fingerprintEmail(email)
+          const tokenRow = await tx.inviteToken.create({
+            data: {
+              campaignId: campaign.campaignId,
+              email,
+              emailFingerprint: fp,
+              tokenHash,
+              expiresAt: new Date(input.expiresAt),
+              singleUse: true,
+              status: "ISSUED",
+            },
+          })
+          await tx.auditLog.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              actor,
+              action: AuditAction.INVITE_TOKEN_ISSUE,
+              targetType: "InviteToken",
+              targetId: tokenRow.tokenId,
+              detail: `签发 InviteToken: campaignId=${campaign.campaignId}`,
+              riskLevel: "low",
+              status: "success",
+              contextSnapshot: {
+                campaignId: campaign.campaignId,
+                emailFingerprint: fp,
+              },
+            },
+          })
+          tokens.push({
+            tokenId: tokenRow.tokenId,
+            emailFingerprint: fp,
+            redeemUrl: buildRedeemUrl(baseUrl, rawToken),
+          })
+        }
+        return { campaign, tokens }
+      })
+
+      const bodyResp: CreateInviteCampaignResponse = {
+        campaignId: result.campaign.campaignId,
+        status: "ACTIVE",
+        inviteTokens: result.tokens,
+        tokenDeliveryStatus: "AVAILABLE",
+      }
+      return NextResponse.json(bodyResp, { status: 201 })
+    } catch (error) {
+      console.error("[POST /api/governance/invite-campaigns] low-risk failed", error)
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVITE_CAMPAIGN_CREATE_FAILED",
+          message: "InviteCampaign 创建失败",
+        },
+        { status: 500 },
+      )
+    }
+  },
+  "ADMIN",
+)
+
+export const GET = withRBAC(
+  async (request: Request, ctx) => {
+    try {
+      const campaigns = await prisma.inviteCampaign.findMany({
+        where: { workspaceId: ctx.workspaceId },
+        orderBy: { createdAt: "desc" },
+        include: {
+          tokens: {
+            select: {
+              tokenId: true,
+              emailFingerprint: true,
+              status: true,
+              expiresAt: true,
+              redeemedAt: true,
+              redeemedByUserId: true,
+              revokedAt: true,
+            },
+          },
+        },
+      })
+      return NextResponse.json(
+        {
+          success: true,
+          campaigns: campaigns.map((c) => ({
+            campaignId: c.campaignId,
+            workspaceId: c.workspaceId,
+            name: c.name,
+            targetScenarioIds: JSON.parse(c.targetScenarioIds || "[]"),
+            budgetPolicyId: c.budgetPolicyId,
+            workspaceTemplateId: c.workspaceTemplateId,
+            emailRecipients: JSON.parse(c.emailRecipients || "[]"),
+            expiresAt: c.expiresAt.toISOString(),
+            status: c.status,
+            createdBy: c.createdBy,
+            createdAt: c.createdAt.toISOString(),
+            approvedAt: c.approvedAt?.toISOString() ?? null,
+            approvedBy: c.approvedBy,
+            closedAt: c.closedAt?.toISOString() ?? null,
+            closedReason: c.closedReason,
+            tokens: c.tokens.map((t) => ({
+              tokenId: t.tokenId,
+              emailFingerprint: t.emailFingerprint,
+              status: t.status,
+              expiresAt: t.expiresAt.toISOString(),
+              redeemedAt: t.redeemedAt?.toISOString() ?? null,
+              redeemedByUserId: t.redeemedByUserId,
+              revokedAt: t.revokedAt?.toISOString() ?? null,
+            })),
+          })),
+        },
+        { status: 200 },
+      )
+    } catch (error) {
+      console.error("[GET /api/governance/invite-campaigns] failed", error)
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVITE_CAMPAIGN_LIST_FAILED",
+          message: "InviteCampaign 列表查询失败",
+        },
+        { status: 500 },
+      )
+    }
+  },
+  "ADMIN",
+)

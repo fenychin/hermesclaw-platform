@@ -50,6 +50,13 @@ export function verifyRequiredEnv(): string[] {
     if (process.env.DISABLE_TURNSTILE === "true") {
       errors.push("DISABLE_TURNSTILE must not be enabled in production");
     }
+    // P0-005: AUTH_SECRET 强度校验（启动期 fail-fast，非首次请求失败）
+    const authSecret = process.env.AUTH_SECRET
+    if (authSecret && authSecret.length < 32) {
+      errors.push(
+        `AUTH_SECRET must be at least 32 characters in production (current: ${authSecret.length})`,
+      );
+    }
   }
 
   return errors;

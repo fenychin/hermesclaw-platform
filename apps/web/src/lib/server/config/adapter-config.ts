@@ -5,11 +5,17 @@
  * 禁止在未经审批的情况下修改 version 字段。
  */
 
+/**
+ * 解析 Mock 开关。
+ *
+ * P0-002: 不再以 "development fallback" 模糊生产行为。
+ * - 生产环境：永远 false（额外由 env.ts fail-fast 兜底）
+ * - 非生产环境：仅当显式设置为 'true' 时启用，未设置时默认 false（真实 adapter）
+ */
 function resolveUseMock(explicitFlag: string | undefined): boolean {
   if (process.env.NODE_ENV === 'production') return false
   if (explicitFlag === 'true') return true
-  if (explicitFlag === 'false') return false
-  return process.env.NODE_ENV === 'development'
+  return false
 }
 
 export const ADAPTER_CONFIG = {
@@ -20,7 +26,7 @@ export const ADAPTER_CONFIG = {
     baseUrl: process.env.HERMES_API_URL ?? 'http://localhost:8000',
     /** 请求超时时间（毫秒） */
     timeout: 30000,
-    /** 是否启用 Mock 模式（开发环境默认启用，生产环境强制禁用） */
+    /** 是否启用 Mock 模式（仅非生产环境显式 HERMES_USE_MOCK=true 时启用；生产强制禁用） */
     useMock: resolveUseMock(process.env.HERMES_USE_MOCK),
   },
   openclaw: {
@@ -30,7 +36,7 @@ export const ADAPTER_CONFIG = {
     baseUrl: process.env.OPENCLAW_API_URL ?? 'http://localhost:8001',
     /** 请求超时时间（毫秒） */
     timeout: 15000,
-    /** 是否启用 Mock 模式（开发环境默认启用，生产环境强制禁用） */
+    /** 是否启用 Mock 模式（仅非生产环境显式 OPENCLAW_USE_MOCK=true 时启用；生产强制禁用） */
     useMock: resolveUseMock(process.env.OPENCLAW_USE_MOCK),
   },
 } as const

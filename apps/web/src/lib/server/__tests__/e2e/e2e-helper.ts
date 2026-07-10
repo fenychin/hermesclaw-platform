@@ -19,7 +19,16 @@ export async function cleanWorkspace(workspaceId: string): Promise<void> {
     await prisma.auditLog.deleteMany({ where: { workspaceId } })
     await prisma.project.deleteMany({ where: { workspaceId } })
     await prisma.agent.deleteMany({ where: { workspaceId } })
-    
+
+    // Stage 5 P0：邀约治理对象清理（顺序：outbox → binding → token → campaign → policy）
+    await prisma.inviteOnboardingOutbox.deleteMany({ where: { workspaceId } })
+    await prisma.testerWorkspaceBinding.deleteMany({ where: { workspaceId } })
+    await prisma.inviteToken.deleteMany({
+      where: { campaign: { workspaceId } },
+    })
+    await prisma.inviteCampaign.deleteMany({ where: { workspaceId } })
+    await prisma.budgetPolicy.deleteMany({ where: { workspaceId } })
+
     // 清理 settings 及 workspace member
     await prisma.workspaceSettings.deleteMany({ where: { workspaceId } })
     await prisma.workspaceMember.deleteMany({ where: { workspaceId } })

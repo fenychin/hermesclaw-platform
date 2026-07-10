@@ -1,0 +1,285 @@
+/**
+ * @hermesclaw/event-contracts — invite governance contracts
+ *
+ * 三域归属：Hermes / Governance
+ *
+ * 涉及对象（Stage 1 P0）：
+ *   - BudgetPolicy
+ *   - InviteCampaign
+ *   - InviteToken
+ *   - TesterWorkspaceBinding
+ *   - InviteOnboardingOutbox
+ *
+ * 涉及输入 action：
+ *   - CreateBudgetPolicyRequest
+ *   - CreateInviteCampaignRequest
+ *   - RedeemInviteTokenRequest（仅含 token；用 .strict() 拒绝 email / userId）
+ *                                       ↓ 身份严格由 session.email 推导
+ *                                       ↓ raw token 仅短时存在；DB 仅存 sha256
+ *
+ * 关键安全约束：
+ *   - raw token 不进入 Zod schema 边界（DB 存 sha256，raw token 仅在请求体短暂存在）
+ *   - email 在持久化层存储规范化的 email + emailFingerprint；AuditLog 仅写 emailFingerprint
+ *   - InviteCampaign.status 状态机：DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
+ *                                                  \-> REJECTED
+ *                                       ACTIVE -> EXPIRED | CLOSED
+ *   - InviteToken.status 状态机：ISSUED -> REDEEMED | EXPIRED | REVOKED
+ *   - OnboardingOutbox.status 状态机：PENDING -> DISPATCHING -> DISPATCHED -> COMPLETED | FAILED
+ *
+ * 详见 plan 文件 §C.1 与 §G 项核对。
+ */
+
+import { z } from "zod"
+
+// ─── 枚举 ────────────────────────────────────────────────────────
+
+/** WorkspaceKind：STANDARD = 生产 / 客户租户；TESTER = 邀约受邀测试专用隔离 workspace */
+export const WorkspaceKindSchema = z.enum(["STANDARD", "TESTER"])
+export type WorkspaceKind = z.infer<typeof WorkspaceKindSchema>
+
+/** InviteCampaign 状态机 */
+export const InviteCampaignStatusSchema = z.enum([
+  "DRAFT",
+  "PENDING_APPROVAL",
+  "ACTIVE",
+  "REJECTED",
+  "EXPIRED",
+  "CLOSED",
+])
+export type InviteCampaignStatus = z.infer<typeof InviteCampaignStatusSchema>
+
+/** InviteToken 状态机 */
+export const InviteTokenStatusSchema = z.enum([
+  "ISSUED",
+  "REDEEMED",
+  "EXPIRED",
+  "REVOKED",
+])
+export type InviteTokenStatus = z.infer<typeof InviteTokenStatusSchema>
+
+/** OnboardingOutbox 状态机（5 态，含 DISPATCHING 抢占态） */
+export const OnboardingOutboxStatusSchema = z.enum([
+  "PENDING",
+  "DISPATCHING",
+  "DISPATCHED",
+  "COMPLETED",
+  "FAILED",
+])
+export type OnboardingOutboxStatus = z.infer<typeof OnboardingOutboxStatusSchema>
+
+/** TesterBinding 状态机 */
+export const TesterBindingStatusSchema = z.enum(["ACTIVE", "REVOKED"])
+export type TesterBindingStatus = z.infer<typeof TesterBindingStatusSchema>
+
+/** Budget quota kind（checkBudget 的 kind 入参） */
+export const BudgetKindSchema = z.enum([
+  "task",
+  "real_llm_call",
+  "connector_call",
+])
+export type BudgetKind = z.infer<typeof BudgetKindSchema>
+
+/** Workspace 角色枚举（受邀测试用户固定为 MEMBER；不新增 TRIAL） */
+export const TesterRoleSchema = z.enum(["VIEWER", "MEMBER", "ADMIN", "OWNER"])
+export type TesterRole = z.infer<typeof TesterRoleSchema>
+
+// ─── 通用工具 ────────────────────────────────────────────────────
+
+/** ISO-8601 时间戳 */
+const TimestampSchema = z.iso.datetime({ offset: true })
+
+/** 非空 cuid/id 字符串 */
+const IdSchema = z.string().min(1)
+
+// ─── 5 个对象 schema（DB 行序列化输出校验）─────────────────────────
+
+export const BudgetPolicySchema = z.object({
+  policyId: IdSchema,
+  workspaceId: IdSchema,
+  dailyTaskQuota: z.number().int().nonnegative(),
+  dailyRealLlmCallQuota: z.number().int().nonnegative(),
+  connectorCallQuota: z.number().int().nonnegative(),
+  llmNodeWhitelist: z.array(z.string()).default([]),
+  isDefault: z.boolean().default(false),
+  createdBy: IdSchema,
+  createdAt: TimestampSchema,
+})
+export type BudgetPolicy = z.infer<typeof BudgetPolicySchema>
+
+export const InviteCampaignSchema = z.object({
+  campaignId: IdSchema,
+  workspaceId: IdSchema,
+  name: z.string().min(1).max(120),
+  targetScenarioIds: z.array(z.string()).min(1),
+  budgetPolicyId: IdSchema, // 必为真实外键；拒绝 null / "default" 哨兵值
+  workspaceTemplateId: z.string().nullable().default(null), // P0 留空；P1 接入 ScenarioPack
+  emailRecipients: z.array(z.string().email()).default([]),
+  expiresAt: TimestampSchema,
+  createdBy: IdSchema,
+  status: InviteCampaignStatusSchema,
+  createdAt: TimestampSchema,
+})
+export type InviteCampaign = z.infer<typeof InviteCampaignSchema>
+
+export const InviteTokenSchema = z.object({
+  tokenId: IdSchema,
+  campaignId: IdSchema,
+  email: z.string().email(), // 规范化 email（trim + toLowerCase）
+  emailFingerprint: z.string().min(64), // sha256(normalizeEmail)；AuditLog 写此值
+  tokenHash: z.string().min(64), // sha256(rawToken)；rawToken 不入 schema
+  expiresAt: TimestampSchema,
+  singleUse: z.boolean().default(true),
+  status: InviteTokenStatusSchema,
+  redeemedAt: TimestampSchema.nullable(),
+  redeemedByUserId: z.string().nullable(),
+  revokedAt: TimestampSchema.nullable(),
+  createdAt: TimestampSchema,
+})
+export type InviteToken = z.infer<typeof InviteTokenSchema>
+
+export const TesterWorkspaceBindingSchema = z.object({
+  bindingId: IdSchema,
+  userId: IdSchema,
+  workspaceId: IdSchema,
+  campaignId: IdSchema,
+  role: TesterRoleSchema.default("MEMBER"),
+  status: TesterBindingStatusSchema.default("ACTIVE"),
+  boundAt: TimestampSchema,
+  revokedAt: TimestampSchema.nullable(),
+})
+export type TesterWorkspaceBinding = z.infer<
+  typeof TesterWorkspaceBindingSchema
+>
+
+export const InviteOnboardingOutboxSchema = z.object({
+  outboxId: IdSchema,
+  workspaceId: IdSchema,
+  userId: IdSchema,
+  campaignId: IdSchema,
+  tokenId: IdSchema,
+  taskId: IdSchema, // TaskEnvelope.taskId
+  workflowRunId: IdSchema.nullable(), // dispatch 成功后填；未成功前 null
+  status: OnboardingOutboxStatusSchema,
+  attemptCount: z.number().int().nonnegative().default(0),
+  claimedAt: TimestampSchema.nullable(),
+  claimedBy: z.string().nullable(),
+  dispatchedAt: TimestampSchema.nullable(),
+  completedAt: TimestampSchema.nullable(),
+  nextRetryAt: TimestampSchema.nullable(),
+  failureReason: z.string().nullable(),
+  createdAt: TimestampSchema,
+})
+export type InviteOnboardingOutbox = z.infer<
+  typeof InviteOnboardingOutboxSchema
+>
+
+// ─── 3 个 input action schema（Route Handler 入口校验）───────────
+
+/** CreateBudgetPolicyRequest —— OWNER only */
+export const CreateBudgetPolicyRequestSchema = z.object({
+  dailyTaskQuota: z.number().int().nonnegative(),
+  dailyRealLlmCallQuota: z.number().int().nonnegative(),
+  connectorCallQuota: z.number().int().nonnegative(),
+  llmNodeWhitelist: z.array(z.string()).default([]),
+  isDefault: z.boolean().default(false), // OWNER 可设为默认
+})
+export type CreateBudgetPolicyRequest = z.infer<
+  typeof CreateBudgetPolicyRequestSchema
+>
+
+/** CreateInviteCampaignRequest —— ADMIN+
+ *  注意：emailRecipients 长度 + budgetPolicy.isDefault 共同决定是否需要 OWNER 审批
+ */
+export const CreateInviteCampaignRequestSchema = z.object({
+  name: z.string().min(1).max(120),
+  targetScenarioIds: z.array(z.string()).min(1),
+  budgetPolicyId: IdSchema,
+  workspaceTemplateId: z.string().optional(), // P0 占位字段
+  emailRecipients: z.array(z.string().email()).default([]),
+  expiresAt: TimestampSchema,
+})
+export type CreateInviteCampaignRequest = z.infer<
+  typeof CreateInviteCampaignRequestSchema
+>
+
+/** RedeemInviteTokenRequest —— 严格（.strict）禁止额外字段
+ *
+ * 严禁接收 body.email / body.userId / body.workspaceId 等身份字段；
+ * 身份必须由服务端从 auth() 解析的 session 推导。
+ *
+ * raw token 在 body 内短暂存在；服务端立即计算 sha256 并查表比对，不会
+ * 落库 / 落日志 / 落 AuditLog。
+ *
+ * .strict() 体现方式：除 `token` 之外的多余字段被 zod 严格拒绝并抛
+ * ZodError（区别于默认 strip 行为）；上游 Route Handler 必须先 .parse()
+ * 并捕获 ZodError，将错误码统一为 INVITE_INVALID_OR_EXPIRED（防枚举）。
+ *
+ * 安全保证：
+ *   - 仅允许 { token: string } 一组字段
+ *   - raw token 通过后立即 hash 处理；DB 仅存 tokenHash
+ *   - 所有身份字段（email / userId / workspaceId / role）全部由 session 推导
+ */
+export const RedeemInviteTokenRequestSchema = z
+  .object({
+    token: z.string().min(20),
+  })
+  .strict()
+export type RedeemInviteTokenRequest = z.infer<
+  typeof RedeemInviteTokenRequestSchema
+>
+
+// ─── 辅助 schema ─────────────────────────────────────────────────
+
+/** 兑换响应（POST /invite-tokens/redeem 200） */
+export const RedeemInviteTokenResponseSchema = z.object({
+  workspaceId: IdSchema,
+  bindingId: IdSchema,
+  onboardingTaskId: IdSchema,
+  role: TesterRoleSchema,
+})
+export type RedeemInviteTokenResponse = z.infer<
+  typeof RedeemInviteTokenResponseSchema
+>
+
+/** Campaign 创建响应（含 redeemUrl；rawToken 仅在创建时一次性回显） */
+export const CreateInviteCampaignResponseSchema = z.object({
+  campaignId: IdSchema,
+  status: InviteCampaignStatusSchema,
+  approvalCheckpointId: IdSchema.optional(),
+  inviteTokens: z
+    .array(
+      z.object({
+        tokenId: IdSchema,
+        emailFingerprint: z.string(),
+        redeemUrl: z.string(), // 含 rawToken query string；admin 后台复制
+      }),
+    )
+    .default([]),
+  // 高风险 Campaign 通过审批后 token 签发不在 P0 范围
+  tokenDeliveryStatus: z
+    .enum(["AVAILABLE", "TOKEN_DELIVERY_NOT_AVAILABLE_IN_P0"])
+    .default("AVAILABLE"),
+})
+export type CreateInviteCampaignResponse = z.infer<
+  typeof CreateInviteCampaignResponseSchema
+>
+
+// ─── 规范化 email 工具（业务逻辑层调用，不在 schema 内）─────────────
+
+/**
+ * 规范化 email：trim + toLowerCase
+ * 必须同时持久化规范化 email 与 sha256(email) 两种形式：
+ *   - email 用于兑换时与 session.email 比对
+ *   - emailFingerprint 仅用于 AuditLog / 跨实体追溯
+ */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase()
+}
+
+/** 构造 emailFingerprint：sha256(normalizeEmail(email))
+ *  实际 sha256 计算由调用方负责（避免在 contract 层引入 crypto）
+ *  本函数仅生成 fingerprint 字面量表达
+ */
+export function emailFingerprintPrefix(): string {
+  return "sha256:"
+}

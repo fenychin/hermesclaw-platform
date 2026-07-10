@@ -17,14 +17,26 @@ describe("resolveAuthSecret", () => {
     expect(() => resolveAuthSecret()).toThrow("AUTH_SECRET is required in production");
   });
 
-  it("生产环境已设置 AUTH_SECRET 时应返回该值", () => {
+  it("生产环境 AUTH_SECRET 少于 32 字符时应抛错", () => {
     process.env.NODE_ENV = "production";
-    process.env.AUTH_SECRET = "prod-secret";
-    expect(resolveAuthSecret()).toBe("prod-secret");
+    process.env.AUTH_SECRET = "short-secret";
+    expect(() => resolveAuthSecret()).toThrow(/at least 32 characters/);
+  });
+
+  it("生产环境 AUTH_SECRET >= 32 字符时应返回该值", () => {
+    process.env.NODE_ENV = "production";
+    process.env.AUTH_SECRET = "a".repeat(32);
+    expect(resolveAuthSecret()).toBe("a".repeat(32));
   });
 
   it("非生产环境缺失 AUTH_SECRET 时应返回开发 fallback", () => {
     process.env.NODE_ENV = "development";
     expect(resolveAuthSecret()).toBe("hermesclaw-dev-secret-do-not-use-in-production");
+  });
+
+  it("非生产环境短 AUTH_SECRET 不应抛错（仅生产校验强度）", () => {
+    process.env.NODE_ENV = "development";
+    process.env.AUTH_SECRET = "short";
+    expect(resolveAuthSecret()).toBe("short");
   });
 });

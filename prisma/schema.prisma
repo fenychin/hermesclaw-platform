@@ -14,19 +14,39 @@ datasource db {
 // 多租户 Workspace（工作空间）
 // —— WorkspaceRole 枚举以 TEXT 列存（SQLite 无原生 enum）
 // ============================================================
+// ============================================================
+// 多租户 Workspace（工作空间）
+// —— WorkspaceRole 枚举以 TEXT 列存（SQLite 无原生 enum）
+// ============================================================
+
+/// Workspace 类型枚举（Stage 1 P0 新增）：STANDARD = 生产 / TESTER = 邀约受邀测试隔离
+enum WorkspaceKind {
+  STANDARD
+  TESTER
+}
+
 model Workspace {
   id              String            @id @default(cuid())
   name            String
   plan            String            @default("free") // free | pro | enterprise
   automationLevel String            @default("L2") // 自动化授权等级（AGENTS.md §5.2）：L1/L2/L3/L4
   status          String            @default("active") // active | suspended | archived
+  /// Stage 1 P0：邀约受邀测试 workspace 隔离标志；默认 STANDARD
+  /// TesterWorkspaceBinding 触发创建时设为 TESTER
+  kind            WorkspaceKind     @default(STANDARD)
   createdAt       DateTime          @default(now())
   members         WorkspaceMember[]
 
   // 反向关系
-  agents               Agent[]
-  agentLogs            AgentLog[]
-  projects             Project[]
+  agents    Agent[]
+  agentLogs AgentLog[]
+  projects  Project[]
+
+  // Stage 1 P0 反向关系：邀约治理对象
+  inviteCampaigns      InviteCampaign[]
+  budgetPolicies       BudgetPolicy[]
+  testerBindings       TesterWorkspaceBinding[]
+  onboardingOutboxes   InviteOnboardingOutbox[]
   memories             Memory[]
   memoryRevisions      MemoryRevision[]
   memoryAccessLogs     MemoryAccessLog[]
@@ -67,6 +87,8 @@ model Workspace {
   deliverySessions     OpenClawDeliverySession[]
   workflowSessions     WorkflowSession[]
   learnedSkillDrafts   LearnedSkillDraft[]
+
+  @@index([kind])
 }
 
 // ============================================================
@@ -233,12 +255,12 @@ model ReasoningTrace {
 // 项目空间
 // ============================================================
 model Project {
-  id            String    @id
-  workspaceId   String    @default("default")
-  workspace     Workspace @relation(fields: [workspaceId], references: [id])
+  id            String                   @id
+  workspaceId   String                   @default("default")
+  workspace     Workspace                @relation(fields: [workspaceId], references: [id])
   name          String
   type          String
-  status        String    @default("active")
+  status        String                   @default("active")
   owner         String
   relatedClient String?
   country       String?
@@ -247,8 +269,8 @@ model Project {
   riskPoints    String // JSON 数组
   nextActions   String // JSON 数组
   tags          String // JSON 数组
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
   memories      Memory[]
   tasks         Task[]
   contextPolicy ProjectContextPolicy?
@@ -356,7 +378,7 @@ model ProjectConnectorPolicy {
   workspaceId String   @default("default")
   title       String
   url         String
-  connectorId String?  // 关联真实 Connector 表（可选，未关联时为纯 URL 引用）
+  connectorId String? // 关联真实 Connector 表（可选，未关联时为纯 URL 引用）
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -511,29 +533,29 @@ enum SkillSource {
 // 技能
 // ============================================================
 model Skill {
-  id              String         @id
-  workspaceId     String         @default("default")
-  workspace       Workspace      @relation(fields: [workspaceId], references: [id])
+  id              String                @id
+  workspaceId     String                @default("default")
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id])
   name            String
   description     String
-  version         String         @default("v1.0.0")
+  version         String                @default("v1.0.0")
   category        String
-  source          SkillSource    @default(CUSTOM)
-  status          String         @default("active")
+  source          SkillSource           @default(CUSTOM)
+  status          String                @default("active")
   inputSchema     String
   outputSchema    String
   usedByAgents    String // JSON 数组
   scenarios       String // JSON 数组
   // SKILL.md 原始内容（自定义 / 外部安装技能保留）
-  skillMdContent  String?        @db.Text
+  skillMdContent  String?               @db.Text
   // 外部安装技能关联的 zip 文件路径
   zipPath         String?
   // 前端校验标记
-  isValid         Boolean        @default(true)
+  isValid         Boolean               @default(true)
   // 自动化授权等级（AGENTS.md §4.7）：L1 全自动 / L2 建议执行留痕 / L3 需人工确认 / L4 绝对禁止自动
-  automationLevel String         @default("L2")
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  automationLevel String                @default("L2")
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
   bindings        SkillBinding[]
   projectBindings ProjectSkillBinding[]
 
@@ -1397,20 +1419,20 @@ model ExecutionSummary {
 // OpenClaw 是 Execution Truth Source，事件必须落库可查。
 // ============================================================
 model ExecutionEvent {
-  id           String   @id @default(cuid())
-  eventId      String   @unique
-  taskId       String
-  workflowRunId String
-  runtimeId    String
-  eventType    String // EventType 枚举：run.* / session.* / tool.* / approval.*
-  status       String // ExecutionStatus 枚举：started | progress | completed | failed | cancelled
-  timestamp    DateTime
-  payload      Json
-  version      String   @default("1.0.0")
-  workspaceId  String
-  connectorId  String?
-  deviceId     String?
-  receiptHash  String?
+  id                  String   @id @default(cuid())
+  eventId             String   @unique
+  taskId              String
+  workflowRunId       String
+  runtimeId           String
+  eventType           String // EventType 枚举：run.* / session.* / tool.* / approval.*
+  status              String // ExecutionStatus 枚举：started | progress | completed | failed | cancelled
+  timestamp           DateTime
+  payload             Json
+  version             String   @default("1.0.0")
+  workspaceId         String
+  connectorId         String?
+  deviceId            String?
+  receiptHash         String?
   parentWorkflowRunId String?
 
   createdAt DateTime @default(now())
@@ -1428,27 +1450,27 @@ model ExecutionEvent {
 // 独立物理化为模型，满足 Task Truth Source 的可查询与审计要求。
 // ============================================================
 model TaskEnvelope {
-  taskId              String   @id
-  workflowRunId       String
-  workspaceId         String
-  industryId          String?
-  agentId             String?
-  actionType          String
-  input               Json
-  automationLevel     String   // L1 / L2 / L3 / L4
-  riskLevel           String   // low / medium / high / critical
-  idempotencyKey      String
-  callbackTarget      String?
+  taskId                String   @id
+  workflowRunId         String
+  workspaceId           String
+  industryId            String?
+  agentId               String?
+  actionType            String
+  input                 Json
+  automationLevel       String // L1 / L2 / L3 / L4
+  riskLevel             String // low / medium / high / critical
+  idempotencyKey        String
+  callbackTarget        String?
   policySnapshotVersion String
-  version             String   @default("1.0")
-  status              String   @default("pending")
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  version               String   @default("1.0")
+  status                String   @default("pending")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
+  @@unique([workspaceId, idempotencyKey])
   @@index([workspaceId, workflowRunId])
   @@index([workspaceId, taskId])
   @@index([idempotencyKey])
-  @@unique([workspaceId, idempotencyKey])
 }
 
 // ============================================================
@@ -1488,18 +1510,18 @@ model Artifact {
 // 对应 event-contracts ConnectorLeaseSchema（AGENTS §3.4 / §6）
 // ============================================================
 model ConnectorLease {
-  id           String   @id @default(cuid())
-  leaseId      String   @unique
-  workspaceId  String   @default("default")
-  connectorId  String
-  taskId       String?
-  runtimeId    String   @default("openclaw-runtime")
-  grantedAt    DateTime @default(now())
-  expiresAt    DateTime
-  scope        String   @default("[]") // JSON 数组，如 ["read","send","write"]
-  maxRiskLevel String   @default("medium") // low | medium | high | critical
-  status       String   @default("active") // active | pending_approval | expired | revoked
-  version      String   @default("1.0.0")
+  id                    String   @id @default(cuid())
+  leaseId               String   @unique
+  workspaceId           String   @default("default")
+  connectorId           String
+  taskId                String?
+  runtimeId             String   @default("openclaw-runtime")
+  grantedAt             DateTime @default(now())
+  expiresAt             DateTime
+  scope                 String   @default("[]") // JSON 数组，如 ["read","send","write"]
+  maxRiskLevel          String   @default("medium") // low | medium | high | critical
+  status                String   @default("active") // active | pending_approval | expired | revoked
+  version               String   @default("1.0.0")
   // M11.1 发现#3：治理字段补齐（与 RuntimeLeaseRequest §6.3.1 对齐）
   traceId               String? // 端到端追踪 ID（路由层生成；AuditLog.traceId 同步写入）
   approvalSnapshotId    String? // 关联 ApprovalCheckpoint.checkpointId（高风险场景使用）
@@ -1910,22 +1932,22 @@ model RuntimeHeartbeat {
 }
 
 model RuntimeIncident {
-  id        String   @id @default(cuid())
-  incidentId String  @unique
+  id         String @id @default(cuid())
+  incidentId String @unique
 
-  runtimeId String
-  runtime   RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
+  runtimeId   String
+  runtime     RuntimeInstance @relation(fields: [runtimeId], references: [runtimeId], onDelete: Cascade)
   workspaceId String
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   // 事件分类：heartbeat_timeout | process_crash | health_check_failed | fallback_failed | resource_boundary | manual
-  type String
+  type     String
   // 严重级别：low | medium | high | critical
   severity String
   // 触发原因（业务语言）
-  reason String
+  reason   String
   // 状态：open | auto_resolved | escalated | resolved | false_positive
-  status String @default("open")
+  status   String @default("open")
 
   // 报警通道：email | sms | webhook | none
   alarmChannel String?
@@ -2468,20 +2490,20 @@ model WorkflowSession {
 //  - 关联高风险 workflow（L3/L4）时前端必须弹出确认框
 // ============================================================
 model UserSchedule {
-  id                      String    @id @default(cuid())
-  workspaceId             String
-  workspace               Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  name                    String
-  description             String?
-  cronExpression          String
+  id                       String              @id @default(cuid())
+  workspaceId              String
+  workspace                Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name                     String
+  description              String?
+  cronExpression           String
   targetWorkflowTemplateId String?
-  templateId              String?      // 来源模板 ID（用于触发时查找 inputTemplate）
-  enabled                 Boolean   @default(true)
-  lastRunAt               DateTime?
-  nextRunAt               DateTime?
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @updatedAt
-  executions              ScheduleExecution[]
+  templateId               String? // 来源模板 ID（用于触发时查找 inputTemplate）
+  enabled                  Boolean             @default(true)
+  lastRunAt                DateTime?
+  nextRunAt                DateTime?
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+  executions               ScheduleExecution[]
 
   @@index([workspaceId])
   @@index([workspaceId, enabled])
@@ -2507,18 +2529,18 @@ model UserSchedule {
 //   pending → running → success | failed | skipped
 // ============================================================
 model ScheduleExecution {
-  id              String       @id @default(cuid())
-  scheduleId      String
-  schedule        UserSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  workspaceId     String
-  triggeredAt     DateTime     @default(now())
-  finishedAt      DateTime?
-  status          String       @default("pending") // pending | running | success | failed | skipped
-  triggerType     String       @default("cron")   // cron | manual | template
-  workflowRunId   String?      // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
-  errorMessage    String?
-  output          String?      // 执行输出摘要（LLM 生成或模板描述）
-  createdAt       DateTime      @default(now())
+  id            String       @id @default(cuid())
+  scheduleId    String
+  schedule      UserSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  workspaceId   String
+  triggeredAt   DateTime     @default(now())
+  finishedAt    DateTime?
+  status        String       @default("pending") // pending | running | success | failed | skipped
+  triggerType   String       @default("cron") // cron | manual | template
+  workflowRunId String? // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
+  errorMessage  String?
+  output        String? // 执行输出摘要（LLM 生成或模板描述）
+  createdAt     DateTime     @default(now())
 
   @@index([workspaceId, triggeredAt])
   @@index([scheduleId, triggeredAt])
@@ -2563,36 +2585,36 @@ enum LearnedSkillDraftProposedBy {
 }
 
 model LearnedSkillDraft {
-  id                    String                    @id @default(cuid())
+  id                   String                      @id @default(cuid())
   /// 业务唯一 ID，前缀 sld-（skill learned draft），便于审计日志追溯
-  skillDraftId          String                    @unique
-  workspaceId           String
+  skillDraftId         String                      @unique
+  workspaceId          String
   /// 触发此 draft 的工作流运行 ID（用于追溯调用链）
-  sourceWorkflowRunId   String?
+  sourceWorkflowRunId  String?
   /// 被升级的源 Skill ID（若为新建技能则为 "__new__"）
-  sourceSkillId         String
+  sourceSkillId        String
   /// 触发主体
-  proposedBy            LearnedSkillDraftProposedBy @default(agent)
+  proposedBy           LearnedSkillDraftProposedBy @default(agent)
   /// 触发原因描述（如"置信度 0.45 低于阈值 0.7"、"连续失败 5 次"）
-  trigger               String
+  trigger              String
   /// 提议的 Skill 内容（YAML 或 JSON 字符串，对应 SkillDraft.proposedContent）
-  draftContent          String                    @db.Text
+  draftContent         String                      @db.Text
   /// 提议理由
-  rationale             String
+  rationale            String
   /// 当前状态
-  status                LearnedSkillDraftStatus   @default(pending_review)
+  status               LearnedSkillDraftStatus     @default(pending_review)
   /// 关联的 ApprovalCheckpoint.checkpointId（acp- 前缀，复用审批体系）
-  approvalCheckpointId  String?
+  approvalCheckpointId String?
   /// 审批人（approve/reject 操作者）
-  reviewedBy            String?
+  reviewedBy           String?
   /// 审批时间
-  reviewedAt            DateTime?
+  reviewedAt           DateTime?
   /// 拒绝原因（reject 时填写）
-  rejectedReason        String?
-  createdAt             DateTime                  @default(now())
-  updatedAt             DateTime                  @updatedAt
+  rejectedReason       String?
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
 
-  workspace             Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, status])
   @@index([sourceSkillId])
@@ -2613,3 +2635,201 @@ model LoginAttempt {
   @@index([email, success])
 }
 
+// ============================================================
+// 邀约指定用户测试 — Stage 1 P0 新增 5 个 model
+// 三域归属：Hermes Control Kernel
+//
+// 设计原则：
+//   1. BudgetPolicy.isDefault=true 表示该 workspace 的真实默认策略；
+//      同一 workspace 内通过应用层事务保证唯一性（DB 部分唯一索引在
+//      PostgreSQL 上可用 partial unique index，SQLite 不支持；统一走事务）。
+//   2. InviteCampaign 状态机：DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
+//                                                  \-> REJECTED
+//                                       ACTIVE -> EXPIRED | CLOSED
+//   3. InviteToken 仅存 tokenHash（sha256），rawToken 不入 DB；
+//      同时存规范化 email（用于 session.email 匹配）+ emailFingerprint
+//      （用于 AuditLog / 跨实体追溯，禁止明文）。
+//   4. TesterWorkspaceBinding 是"测试来源与 Campaign 关系"记录，
+//      不替代 WorkspaceMember；实际授权仍由 WorkspaceMember(role=MEMBER) 持有。
+//   5. InviteOnboardingOutbox 5 态：PENDING -> DISPATCHING -> DISPATCHED
+//      -> COMPLETED | FAILED；DISPATCHING 抢占态支持 lease 超时接管。
+// ============================================================
+
+/// 预算策略（Stage 1 P0）
+/// 约束：
+///   - dailyTaskQuota / dailyRealLlmCallQuota / connectorCallQuota ≥ 0
+///   - isDefault=true 的策略同一 workspace 内唯一（应用层事务保证）
+///   - 创建 / 设为默认仅 OWNER 可操作（Route Handler 层 RBAC 拦截）
+model BudgetPolicy {
+  policyId    String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  dailyTaskQuota        Int     @default(0)
+  dailyRealLlmCallQuota Int     @default(0)
+  connectorCallQuota    Int     @default(0)
+  llmNodeWhitelist      String  @default("[]") // JSON 数组：允许调用真实 LLM 的 Workflow 节点类型
+  isDefault             Boolean @default(false)
+
+  createdBy String // User.id（创建者）
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaigns InviteCampaign[]
+
+  @@unique([policyId])
+  @@index([workspaceId])
+  @@index([workspaceId, isDefault])
+}
+
+/// 邀约批次（Stage 1 P0）
+/// 状态机：
+///   DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
+///                            \-> REJECTED
+///                 ACTIVE -> EXPIRED | CLOSED
+model InviteCampaign {
+  campaignId  String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  name                String       @db.VarChar(120)
+  /// JSON 数组：目标 ScenarioPack ID（P1 才实化；P0 仅作为字符串标识）
+  targetScenarioIds   String
+  /// 真实外键引用 BudgetPolicy.policyId；禁止 null / "default" 哨兵值
+  budgetPolicyId      String
+  budgetPolicy        BudgetPolicy @relation(fields: [budgetPolicyId], references: [policyId])
+  /// P0 占位：P1 接入 ScenarioPack 后填入模板 ID
+  workspaceTemplateId String?
+
+  /// JSON 数组：本次批量签发 token 时的目标邮箱；与 InviteToken.email 一一对应
+  /// 创建时若触达 OWNER 审批阈值，则此 Campaign 不签发 token（emailRecipients 仅作审计记录）
+  emailRecipients String @default("[]")
+
+  expiresAt DateTime
+  /// DRAFT | PENDING_APPROVAL | ACTIVE | REJECTED | EXPIRED | CLOSED
+  status    String   @default("DRAFT")
+
+  createdBy    String // User.id
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  approvedAt   DateTime?
+  approvedBy   String?
+  closedAt     DateTime?
+  closedReason String?
+
+  tokens   InviteToken[]
+  bindings TesterWorkspaceBinding[]
+  outboxes InviteOnboardingOutbox[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@index([budgetPolicyId])
+  @@index([expiresAt])
+}
+
+/// 受邀凭证（Stage 1 P0）
+/// 约束：
+///   - tokenHash 全局唯一（@@unique）—— sha256(rawToken)
+///   - email 规范化（trim + toLowerCase），用于与 session.email 比对
+///   - emailFingerprint = sha256(email)，仅用于 AuditLog / 追溯
+///   - rawToken 仅在创建时一次性返回，DB 仅存 tokenHash
+model InviteToken {
+  tokenId    String         @id @default(cuid())
+  campaignId String
+  campaign   InviteCampaign @relation(fields: [campaignId], references: [campaignId], onDelete: Cascade)
+
+  /// 规范化 email（trim + toLowerCase），用于 session.email 比对
+  email            String
+  /// sha256(email) hex；AuditLog / 跨实体追溯专用，禁止明文 email 入 audit
+  emailFingerprint String
+  /// sha256(rawToken) hex；rawToken 不入库
+  tokenHash        String    @unique
+  expiresAt        DateTime
+  singleUse        Boolean   @default(true)
+  /// ISSUED | REDEEMED | EXPIRED | REVOKED
+  status           String    @default("ISSUED")
+  redeemedAt       DateTime?
+  redeemedByUserId String?
+  revokedAt        DateTime?
+  revokedReason    String?
+  expiredAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  bindings TesterWorkspaceBinding[]
+  outboxes InviteOnboardingOutbox[]
+
+  @@index([campaignId])
+  @@index([email])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+/// 测试来源与 Campaign 关系记录（Stage 1 P0）
+/// 不替代 WorkspaceMember；WorkspaceMember 才是实际授权来源。
+model TesterWorkspaceBinding {
+  bindingId   String         @id @default(cuid())
+  userId      String
+  workspaceId String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaignId  String
+  campaign    InviteCampaign @relation(fields: [campaignId], references: [campaignId], onDelete: Cascade)
+  tokenId     String?
+  token       InviteToken?   @relation(fields: [tokenId], references: [tokenId], onDelete: SetNull)
+
+  /// VIEWER | MEMBER | ADMIN | OWNER —— 默认 MEMBER
+  role   String @default("MEMBER")
+  /// ACTIVE | REVOKED
+  status String @default("ACTIVE")
+
+  boundAt   DateTime  @default(now())
+  revokedAt DateTime?
+  revokedBy String?
+
+  @@unique([userId, campaignId])
+  @@index([workspaceId])
+  @@index([campaignId])
+  @@index([tokenId])
+}
+
+/// Onboarding Outbox（Stage 1 P0）
+/// 状态机：
+///   PENDING -> DISPATCHING -> DISPATCHED -> COMPLETED
+///                            \-> FAILED (支持 retry)
+/// DISPATCHING 为抢占态；lease 超时由下一个 cron tick 接管。
+/// 字段说明：
+///   - idempotencyKey 与 TaskEnvelope.idempotencyKey 对齐，
+///     防止重试导致第二个 Workspace / Binding / TaskEnvelope。
+model InviteOnboardingOutbox {
+  outboxId    String         @id @default(cuid())
+  workspaceId String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  campaignId  String
+  campaign    InviteCampaign @relation(fields: [campaignId], references: [campaignId], onDelete: Cascade)
+  tokenId     String
+  token       InviteToken    @relation(fields: [tokenId], references: [tokenId], onDelete: Cascade)
+
+  /// TaskEnvelope.taskId（事务提交时同步落库；用于 dispatch 关联）
+  taskId        String
+  /// WorkflowRun.runId；dispatch 成功后填；未成功前 null
+  workflowRunId String?
+
+  /// PENDING | DISPATCHING | DISPATCHED | COMPLETED | FAILED
+  status        String    @default("PENDING")
+  attemptCount  Int       @default(0)
+  claimedAt     DateTime?
+  claimedBy     String? // worker 标识（cron route 的 CRON_SECRET 持有者 ID 或 hostname）
+  dispatchedAt  DateTime?
+  completedAt   DateTime?
+  nextRetryAt   DateTime?
+  failureReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@index([status, nextRetryAt])
+  @@index([campaignId])
+  @@index([tokenId])
+  @@index([taskId])
+}

@@ -1,0 +1,342 @@
+/**
+ * POST /api/governance/invite-tokens/redeem
+ *
+ * 三域归属：Hermes / Governance
+ *
+ * 兑换 InviteToken —— **自定义 session 校验**（不走 withRBAC）：
+ *   1. session 缺失 → 401 AUTH_REQUIRED
+ *   2. User.emailVerified IS NULL → 401 EMAIL_NOT_VERIFIED
+ *   3. session.user.email !== token.email → 403 INVITE_EMAIL_MISMATCH
+ *   4. token 不存在 / 已过期 / 已用 / 已 revoke → 404 INVITE_INVALID_OR_EXPIRED
+ *      （统一文案防枚举）
+ *   5. Campaign 状态非 ACTIVE → 409 CAMPAIGN_NOT_ACTIVE
+ *
+ * 通过后调用 redeem.ts 业务函数（Stage 4 实现六步事务）。
+ * Stage 2 只落校验骨架 + AuditLog 预记录，业务事务留 Stage 4。
+ */
+
+import { NextRequest, NextResponse } from "next/server"
+import { z } from "zod"
+import { auth } from "@/lib/auth"
+import { prisma } from "@/lib/prisma"
+import {
+  RedeemInviteTokenRequestSchema,
+  AuditAction,
+  normalizeEmail,
+  type RedeemInviteTokenResponse,
+} from "@hermesclaw/event-contracts"
+import { hashToken } from "@/lib/server/invite/token-hash"
+
+export async function POST(request: NextRequest) {
+  // 1. 解析 body
+  const body = await request.json().catch(() => null)
+  const parsed = RedeemInviteTokenRequestSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "INVALID_INPUT",
+        message: "请求参数校验失败",
+        details: parsed.error.issues,
+      },
+      { status: 400 },
+    )
+  }
+  const { token: rawToken } = parsed.data
+
+  // 2. session 校验
+  const session = await auth()
+  if (!session?.user?.id) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "AUTH_REQUIRED",
+        message: "请先登录或注册后再兑换邀约",
+      },
+      { status: 401 },
+    )
+  }
+  const sessionUserId = session.user.id
+  const sessionEmail = session.user.email
+  if (!sessionEmail) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "AUTH_REQUIRED",
+        message: "当前 session 不包含 email，无法匹配邀约",
+      },
+      { status: 401 },
+    )
+  }
+  const normalizedSessionEmail = normalizeEmail(sessionEmail)
+
+  // 3. 查 User.emailVerified（必须显式查 DB，session 不承诺包含）
+  const user = await prisma.user.findUnique({
+    where: { id: sessionUserId },
+    select: { id: true, email: true, emailVerified: true },
+  })
+  if (!user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "AUTH_REQUIRED",
+        message: "用户不存在",
+      },
+      { status: 401 },
+    )
+  }
+  if (!user.emailVerified) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "EMAIL_NOT_VERIFIED",
+        message: "请先完成邮箱验证后再兑换邀约",
+      },
+      { status: 401 },
+    )
+  }
+
+  // 4. 计算 tokenHash，按 hash 查询
+  const tokenHash = hashToken(rawToken)
+  const tokenRow = await prisma.inviteToken.findUnique({
+    where: { tokenHash },
+    include: {
+      campaign: {
+        select: { campaignId: true, workspaceId: true, status: true, expiresAt: true },
+      },
+    },
+  })
+
+  // 5. token 不存在 → 404
+  if (!tokenRow || tokenRow.campaign.workspaceId !== (await resolveWorkspaceIdFromCtx(request))) {
+    // 注：workspace 上下文由 x-workspace-id header 或 user 默认 workspace 决定
+    //   若 token 关联的 campaign 与当前 session 上下文 workspace 不一致，按"无效"处理
+    await writeRedeemRejectAudit({
+      request,
+      actor: sessionUserId,
+      emailFingerprint: tokenRow ? fingerprintEmailRow(tokenRow.email) : null,
+      reason: "token_or_campaign_invalid",
+      tokenId: tokenRow?.tokenId ?? null,
+    })
+    return NextResponse.json(
+      {
+        success: false,
+        error: "INVITE_INVALID_OR_EXPIRED",
+        message: "邀约链接无效或已过期",
+      },
+      { status: 404 },
+    )
+  }
+
+  // 6. 校验 token.email 与 session.email 一致
+  if (normalizeEmail(tokenRow.email) !== normalizedSessionEmail) {
+    await writeRedeemRejectAudit({
+      request,
+      actor: sessionUserId,
+      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      reason: "email_mismatch",
+      tokenId: tokenRow.tokenId,
+    })
+    return NextResponse.json(
+      {
+        success: false,
+        error: "INVITE_EMAIL_MISMATCH",
+        message: "此邀约指定的邮箱与当前账号不一致",
+      },
+      { status: 403 },
+    )
+  }
+
+  // 7. 校验 token 状态
+  if (tokenRow.status !== "ISSUED") {
+    await writeRedeemRejectAudit({
+      request,
+      actor: sessionUserId,
+      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      reason: `token_status_${tokenRow.status.toLowerCase()}`,
+      tokenId: tokenRow.tokenId,
+    })
+    return NextResponse.json(
+      {
+        success: false,
+        error: "INVITE_INVALID_OR_EXPIRED",
+        message: "邀约链接无效或已过期",
+      },
+      { status: 404 },
+    )
+  }
+
+  // 8. 校验 token 过期
+  if (tokenRow.expiresAt.getTime() <= Date.now()) {
+    // 标记为 EXPIRED（仅当仍为 ISSUED，避免与并发 redeem 互踩）
+    await prisma.inviteToken.updateMany({
+      where: { tokenId: tokenRow.tokenId, status: "ISSUED" },
+      data: {
+        status: "EXPIRED",
+        expiredAt: new Date(),
+      },
+    })
+    await writeRedeemRejectAudit({
+      request,
+      actor: sessionUserId,
+      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      reason: "token_expired",
+      tokenId: tokenRow.tokenId,
+    })
+    return NextResponse.json(
+      {
+        success: false,
+        error: "INVITE_INVALID_OR_EXPIRED",
+        message: "邀约链接无效或已过期",
+      },
+      { status: 404 },
+    )
+  }
+
+  // 9. 校验 Campaign 状态
+  if (tokenRow.campaign.status !== "ACTIVE") {
+    await writeRedeemRejectAudit({
+      request,
+      actor: sessionUserId,
+      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      reason: "campaign_not_active",
+      tokenId: tokenRow.tokenId,
+    })
+    return NextResponse.json(
+      {
+        success: false,
+        error: "CAMPAIGN_NOT_ACTIVE",
+        message: "邀约对应的 Campaign 当前不可兑换",
+      },
+      { status: 409 },
+    )
+  }
+
+  // 10. 通过所有前置校验。Stage 4：执行六步原子兑换事务
+  try {
+    const { redeemTransaction } = await import("@/lib/server/invite/redeem")
+    const result = await redeemTransaction({
+      tokenId: tokenRow.tokenId,
+      userId: sessionUserId,
+      email: tokenRow.email,
+    })
+
+    if (result.kind === "success") {
+      return NextResponse.json(
+        {
+          success: true,
+          workspaceId: result.workspaceId,
+          bindingId: result.bindingId,
+          onboardingTaskId: result.onboardingTaskId,
+          role: result.role,
+        },
+        { status: 200 },
+      )
+    }
+
+    if (result.kind === "race-lost" || result.kind === "token-not-issued") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVITE_ALREADY_REDEEMED",
+          message: "邀约链接已被使用",
+        },
+        { status: 404 },
+      )
+    }
+
+    if (result.kind === "campaign-not-active") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "CAMPAIGN_NOT_ACTIVE",
+          message: "邀约对应的 Campaign 当前不可兑换",
+        },
+        { status: 409 },
+      )
+    }
+
+    // 兜底
+    return NextResponse.json(
+      {
+        success: false,
+        error: "ONBOARDING_DISPATCH_FAILED",
+        message: "兑换事务异常",
+      },
+      { status: 500 },
+    )
+  } catch (error) {
+    console.error("[redeem] transaction failed", error)
+    // 事务失败：Token 已通过条件 UPDATE 标 REDEEMED；需回滚（统一 catch）
+    try {
+      await prisma.inviteToken.update({
+        where: { tokenId: tokenRow.tokenId },
+        data: {
+          status: "ISSUED",
+          redeemedAt: null,
+          redeemedByUserId: null,
+        },
+      })
+    } catch (rollbackErr) {
+      console.error("[redeem] rollback failed", rollbackErr)
+    }
+    return NextResponse.json(
+      {
+        success: false,
+        error: "ONBOARDING_DISPATCH_FAILED",
+        message: "兑换事务失败，请重试",
+      },
+      { status: 500 },
+    )
+  }
+}
+
+// ─── 辅助函数 ──────────────────────────────────────────────
+
+async function resolveWorkspaceIdFromCtx(_request: NextRequest): Promise<string> {
+  // Stage 2 简化：从 session.user.id 解析其 default workspace
+  const session = await auth()
+  if (!session?.user?.id) return ""
+  const member = await prisma.workspaceMember.findFirst({
+    where: { userId: session.user.id },
+    select: { workspaceId: true },
+    orderBy: { workspaceId: "asc" },
+  })
+  return member?.workspaceId ?? ""
+}
+
+function fingerprintEmailRow(email: string): string {
+  return hashToken(email) // sha256(normalize) —— Stage 4 改用 fingerprintEmail
+}
+
+async function writeRedeemRejectAudit(args: {
+  request: NextRequest
+  actor: string
+  emailFingerprint: string | null
+  reason: string
+  tokenId: string | null
+}) {
+  // 不阻断主流程；写入失败静默
+  try {
+    const workspaceId = await resolveWorkspaceIdFromCtx(args.request)
+    if (!workspaceId) return
+    await prisma.auditLog.create({
+      data: {
+        workspaceId,
+        actor: args.actor,
+        action: AuditAction.INVITE_TOKEN_REDEEM,
+        targetType: "InviteToken",
+        targetId: args.tokenId ?? "anonymous",
+        detail: `兑换拒绝: reason=${args.reason}`,
+        riskLevel: "low",
+        status: "failed",
+        contextSnapshot: {
+          emailFingerprint: args.emailFingerprint,
+          reason: args.reason,
+        },
+      },
+    })
+  } catch (err) {
+    console.error("[redeem] audit write failed", err)
+  }
+}

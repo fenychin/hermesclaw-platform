@@ -9,6 +9,14 @@
 * 🟢 You can import this file directly.
 */
 
+export const WorkspaceKind = {
+  STANDARD: 'STANDARD',
+  TESTER: 'TESTER'
+} as const
+
+export type WorkspaceKind = (typeof WorkspaceKind)[keyof typeof WorkspaceKind]
+
+
 export const SkillSource = {
   BUILTIN: 'BUILTIN',
   CUSTOM: 'CUSTOM',

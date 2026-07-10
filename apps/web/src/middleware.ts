@@ -56,9 +56,12 @@ const DEV_BYPASS_ROUTES = [
 ];
 
 function isDevAuthBypassEnabled(): boolean {
-  // dev 环境默认自动放行 DEV_BYPASS_ROUTES；
-  // DEV_BYPASS_AUTH=true 时扩展为 dev 完全免认证（任何 API）
-  return process.env.NODE_ENV === "development"
+  // P0-001: 严格等价于 NODE_ENV === "development" && DEV_BYPASS_AUTH === "true"
+  // 生产环境永不激活；开发环境也必须显式设置 DEV_BYPASS_AUTH=true
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.DEV_BYPASS_AUTH === "true"
+  )
 }
 
 /** 写操作方法 */
@@ -102,7 +105,7 @@ export function middleware(request: NextRequest) {
       if (pathname.startsWith(prefix)) return NextResponse.next();
     }
 
-    // 开发环境免认证：DEV_BYPASS_AUTH=true 时放行 chat/task/skill-test/sandbox API
+    // 开发环境免认证：仅当 DEV_BYPASS_AUTH=true 时放行 allowlist 内 API
     if (isDevAuthBypassEnabled() && DEV_BYPASS_ROUTES.some((route) => pathname.startsWith(route))) {
       return NextResponse.next();
     }
