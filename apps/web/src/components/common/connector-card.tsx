@@ -6,6 +6,100 @@ import { ShieldAlert, CheckCircle2, XCircle, Shield, Lock, Loader2, RefreshCw, P
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
+/**
+ * 页面级健康检查缓存 —— v3.44.x 性能优化
+ *
+ * 痛点：连接器页面一次渲染 N 张卡片，每张卡片 useEffect 都调一次
+ *       `/api/connectors/${id}/health`，N 张卡 = N 个并发请求瀑布，
+ *       在低带宽/冷启动连接器场景下会让整页明显延迟。
+ *
+ * 范式：页面级 in-flight Map + result Map；同一 id 只发一次请求，
+ *       多个组件订阅同一份结果。
+ *
+ * 用法：组件 mount 时 subscribeHealth(id, onResult, etag)
+ *       卸载时 unsubscribeHealth(id, onResult)
+ */
+type HealthResult = {
+  status: "healthy" | "degraded" | "unreachable" | "unconfigured" | "checking" | "pending_approval";
+  latency: number | null;
+};
+
+const healthInflight = new Map<string, Promise<HealthResult>>();
+const healthCache = new Map<string, { result: HealthResult; cachedAt: number }>();
+const healthListeners = new Map<string, Set<(r: HealthResult) => void>>();
+const HEALTH_CACHE_TTL_MS = 60_000; // 60s 内同 id 不重发请求
+
+async function fetchHealthOnce(id: string): Promise<HealthResult> {
+  // 命中缓存直接返回（不论订阅者几个）
+  const cached = healthCache.get(id);
+  if (cached && Date.now() - cached.cachedAt < HEALTH_CACHE_TTL_MS) {
+    return cached.result;
+  }
+  // 同一 id 已有 in-flight 请求，复用
+  const inflight = healthInflight.get(id);
+  if (inflight) return inflight;
+
+  const p = (async () => {
+    try {
+      const res = await fetch(`/api/connectors/${id}/health`);
+      if (res.ok) {
+        const data = await res.json();
+        const result: HealthResult = {
+          status: data.status ?? "healthy",
+          latency: data.latency ?? 20,
+        };
+        healthCache.set(id, { result, cachedAt: Date.now() });
+        return result;
+      }
+      // 404/400 = 未配置；其他 = 不可达
+      const result: HealthResult = {
+        status: res.status === 404 || res.status === 400 ? "unconfigured" : "unreachable",
+        latency: null,
+      };
+      healthCache.set(id, { result, cachedAt: Date.now() });
+      return result;
+    } catch {
+      const result: HealthResult = { status: "unreachable", latency: null };
+      healthCache.set(id, { result, cachedAt: Date.now() });
+      return result;
+    } finally {
+      healthInflight.delete(id);
+    }
+  })();
+  healthInflight.set(id, p);
+  return p;
+}
+
+function notifyHealth(id: string, result: HealthResult) {
+  const set = healthListeners.get(id);
+  if (!set) return;
+  set.forEach((cb) => cb(result));
+}
+
+function subscribeHealth(
+  id: string,
+  cb: (r: HealthResult) => void,
+): () => void {
+  let set = healthListeners.get(id);
+  if (!set) {
+    set = new Set();
+    healthListeners.set(id, set);
+  }
+  set.add(cb);
+  // 订阅时如果有缓存直接给到订阅者（避免额外等待）
+  const cached = healthCache.get(id);
+  if (cached && Date.now() - cached.cachedAt < HEALTH_CACHE_TTL_MS) {
+    cb(cached.result);
+  } else {
+    // 否则启动一次 fetch，结果会通过 notifyHealth 广播
+    fetchHealthOnce(id).then((r) => notifyHealth(id, r));
+  }
+  return () => {
+    set!.delete(cb);
+    if (set!.size === 0) healthListeners.delete(id);
+  };
+}
+
 /** 连接器分类中文映射 */
 const CATEGORY_LABEL: Record<Connector["category"], string> = {
   email: "邮件",
@@ -118,33 +212,29 @@ export function ConnectorCard({
   useEffect(() => {
     if ((connector.status as string) === "pending_approval") {
       setHealthStatus("pending_approval");
-    } else if (connector.status === "connected") {
-      runHealthCheck(connector.id);
-    } else {
-      setHealthStatus("unconfigured");
+      return;
     }
+    if (connector.status !== "connected") {
+      setHealthStatus("unconfigured");
+      return;
+    }
+    // 仅 connected 状态才订阅健康检查 —— 走页面级缓存，N 张卡片共用 1 次请求
+    setHealthStatus("checking");
+    const unsubscribe = subscribeHealth(connector.id, (r) => {
+      setHealthStatus(r.status);
+      setLatency(r.latency);
+    });
+    return unsubscribe;
   }, [connector.id, connector.status]);
 
-  // 健康检测逻辑
+  // 健康检测触发器（用户手动点 "检测" 时调用）—— 走同一个缓存，强制刷新
   const runHealthCheck = async (id: string) => {
     setHealthStatus("checking");
-    try {
-      const res = await fetch(`/api/connectors/${id}/health`);
-      if (res.ok) {
-        const data = await res.json();
-        setLatency(data.latency ?? 20);
-        setHealthStatus(data.status ?? "healthy");
-      } else {
-        // 如果未配置（例如配置不存在 404），则设为 unconfigured
-        if (res.status === 404 || res.status === 400) {
-          setHealthStatus("unconfigured");
-        } else {
-          setHealthStatus("unreachable");
-        }
-      }
-    } catch {
-      setHealthStatus("unreachable");
-    }
+    healthCache.delete(id); // 让缓存失效，强制重新拉一次
+    const r = await fetchHealthOnce(id);
+    notifyHealth(id, r);
+    setHealthStatus(r.status);
+    setLatency(r.latency);
   };
 
   // 快速向导配置打开时初始化表单
@@ -259,36 +349,37 @@ export function ConnectorCard({
               <h3 className="text-foreground truncate text-sm font-semibold">
                 {connector.name}
               </h3>
-              <span className="bg-accent text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide">
+              {/* 分类 badge — 灰底白字（视觉降噪）*/}
+              <span className="bg-accent text-foreground/80 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide">
                 {CATEGORY_LABEL[connector.category]}
               </span>
               {connector.packId && (
-                <span className="bg-brand/10 text-brand shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
+                <span className="bg-accent text-foreground/80 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
                   {connector.packId}
                 </span>
               )}
 
-              {/* 授权范围小标签 */}
+              {/* 授权范围小标签 — 统一白字 */}
               {connector.authScope && (
                 <span
                   className={cn(
                     "shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold tracking-wide",
                     connector.authScope === "readwrite"
-                      ? "bg-brand/10 text-brand"
-                      : "bg-accent text-hint",
+                      ? "bg-accent text-foreground/80"
+                      : "bg-accent text-foreground/60",
                   )}
                 >
                   {connector.authScope === "readwrite" ? "读写" : "只读"}
                 </span>
               )}
 
-              {/* 自动化等级 badge */}
+              {/* 自动化等级 badge — 仅高风险保留红色，低风险统一白字 */}
               <span
                 className={cn(
                   "shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold tracking-wide",
                   isHighRisk
                     ? "bg-danger/10 text-danger"
-                    : "bg-success/10 text-success",
+                    : "bg-accent text-foreground/80",
                 )}
                 title={`调用此连接器需要 ${autoLevel} 级别授权`}
               >
@@ -301,57 +392,48 @@ export function ConnectorCard({
 
             {/* ── 安全状态指示层（核心新增）─────────────── */}
             <div className="flex items-center gap-2 flex-wrap mt-1.5">
-              {/* 认证类型徽章 */}
-              <span className={cn(
-                "text-[9px] px-1.5 py-0.5 rounded font-mono border",
-                conn.authType === "oauth2"
-                  ? "bg-blue-500/10 border-blue-500/20 text-blue-400"
-                  : conn.authType === "apikey"
-                  ? "bg-purple-500/10 border-purple-500/20 text-purple-400"
-                  : conn.authType === "webhook-secret"
-                  ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                  : "bg-white/5 border-white/10 text-white/30"
-              )}>
+              {/* 认证类型徽章 — 统一白字（视觉降噪）*/}
+              <span className="text-[9px] px-1.5 py-0.5 rounded font-mono border border-border/60 bg-accent text-foreground/70">
                 {conn.authType ?? "无认证"}
               </span>
 
-              {/* 风险等级徽章 */}
+              {/* 风险等级徽章 — 仅"高风险"保留红色；中风险保留浅红警示；低风险统一灰白 */}
               <span className={cn(
                 "text-[9px] px-1.5 py-0.5 rounded border flex items-center gap-0.5",
                 conn.riskLevel === "high"
-                  ? "bg-red-500/10 border-red-500/30 text-red-400"
+                  ? "bg-danger/10 border-danger/30 text-danger"
                   : conn.riskLevel === "medium"
-                  ? "bg-amber-500/10 border-amber-500/20 text-amber-400"
-                  : "bg-white/5 border-white/10 text-white/30"
+                    ? "bg-warning/10 border-warning/30 text-warning"
+                    : "bg-accent border-border/60 text-foreground/70"
               )}>
                 <Shield size={8} />
                 {conn.riskLevel === "high" ? "高风险" : conn.riskLevel === "medium" ? "中风险" : "低风险"}
               </span>
 
-              {/* 审批门禁（仅高风险且需要审批的连接器显示）*/}
+              {/* 审批门禁（仅高风险且需要审批的连接器显示 —— 保留红色警示）*/}
               {conn.requiresApproval && (
-                <span className="text-[9px] px-1.5 py-0.5 rounded border bg-red-500/10 border-red-500/30 text-red-400 flex items-center gap-0.5">
+                <span className="text-[9px] px-1.5 py-0.5 rounded border bg-danger/10 border-danger/30 text-danger flex items-center gap-0.5">
                   <Lock size={8} />
                   需管理员审批
                 </span>
               )}
             </div>
 
-            {/* 描述：最多两行 */}
-            <p className="text-hint mt-2 line-clamp-2 text-xs leading-relaxed">
+            {/* 描述：白字（视觉降噪）*/}
+            <p className="text-foreground/80 mt-2 line-clamp-2 text-xs leading-relaxed">
               {connector.description}
             </p>
 
-            {/* 健康指标行 */}
+            {/* 健康指标行 — 成功率仅在异常时显示红字，其它白字 */}
             <div className="mt-2 flex items-center gap-3 text-[11px]">
               {successRate != null && (
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 font-medium",
                     successRate >= 95
-                      ? "text-success"
+                      ? "text-foreground/80"
                       : successRate >= 80
-                        ? "text-warning"
+                        ? "text-foreground/80"
                         : "text-danger",
                   )}
                 >
@@ -366,7 +448,7 @@ export function ConnectorCard({
                 </span>
               )}
               {connector.lastReceiptAt && (
-                <span className="text-hint">
+                <span className="text-foreground/60">
                   {formatRelativeTime(connector.lastReceiptAt)}
                 </span>
               )}
@@ -377,7 +459,7 @@ export function ConnectorCard({
 
       {/* ── 健康状态实时指示（替换原底端状态栏）─── */}
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-border" onClick={(e) => e.stopPropagation()}>
-        {/* 实时健康状态 */}
+        {/* 实时健康状态 — 仅保留风险色，其余白字 */}
         <div className="flex items-center gap-1.5">
           {healthStatus === "checking" && (
             <Loader2 size={12} className="animate-spin text-muted-foreground" />
@@ -385,9 +467,9 @@ export function ConnectorCard({
           {healthStatus === "healthy" && (
             <div className="flex items-center gap-1.5">
               <div className="w-2 h-2 rounded-full bg-success animate-pulse" />
-              <span className="text-xs text-success">
+              <span className="text-xs text-foreground/80">
                 已连接
-                {latency && <span className="text-success/60 ml-1">{latency}ms</span>}
+                {latency && <span className="text-foreground/60 ml-1">{latency}ms</span>}
               </span>
             </div>
           )}
@@ -406,7 +488,7 @@ export function ConnectorCard({
           {healthStatus === "unconfigured" && (
             <div className="flex items-center gap-1.5">
               <div className="w-2 h-2 rounded-full bg-border" />
-              <span className="text-xs text-muted-foreground">待配置</span>
+              <span className="text-xs text-foreground/70">待配置</span>
             </div>
           )}
           {healthStatus === "pending_approval" && (
@@ -430,7 +512,7 @@ export function ConnectorCard({
             </button>
           )}
 
-          {/* 快速接入向导（未配置的连接器）*/}
+          {/* 快速接入向导（未配置的连接器）—— 紫色按钮保留不动（用户要求例外）*/}
           {healthStatus === "unconfigured" && (
             <button
               onClick={() => openSetupWizard(connector.id)}
@@ -464,7 +546,7 @@ export function ConnectorCard({
           {(healthStatus === "unreachable" || healthStatus === "degraded") && (
             <button
               onClick={() => reconnect(connector.id)}
-              className="text-[11px] px-3 py-1 bg-success/10 border border-success/20 text-success rounded-lg hover:bg-success/20 transition-all"
+              className="text-[11px] px-3 py-1 bg-accent border border-border text-foreground rounded-lg hover:bg-accent/70 transition-all"
             >
               重连
             </button>

@@ -194,7 +194,7 @@ export default function SkillsPage() {
           }
         />
 
-        {/* 来源 Tab：移到原搜索框的位置（独立一行） */}
+        {/* 来源 Tab + 创建技能：同一行水平排列 */}
         <div className="flex items-center gap-3">
           <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
             {SOURCE_TABS.map((tab) => (
@@ -216,6 +216,17 @@ export default function SkillsPage() {
           <span className="text-hint text-[11px]">
             共 {filteredSkills.length} 项
           </span>
+
+          {/* 创建技能：放在分类 Tab 行最右侧，与分类显示框同一水平线 */}
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="ml-auto shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-full px-4 py-1.5 text-xs font-medium hover:bg-brand/90 transition-colors shadow-sm"
+            title="新建技能"
+          >
+            <Plus className="size-3.5" />
+            创建技能
+          </button>
         </div>
 
         {/* 双栏布局 */}
@@ -331,20 +342,7 @@ export default function SkillsPage() {
           </div>
 
           {/* 右侧：技能详情 / 物理文件渲染 */}
-          <div className="flex flex-1 min-w-0 flex-col gap-3">
-            {/* 创建技能 — 移动到详情面板上方，居中对齐（v3.44.x） */}
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={handleOpenCreate}
-                className="shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-full px-4 py-2 text-xs font-medium hover:bg-brand/90 transition-colors shadow-sm"
-                title="新建技能"
-              >
-                <Plus className="size-3.5" />
-                创建技能
-              </button>
-            </div>
-
+          <div className="flex flex-1 min-w-0 flex-col">
             <div className="bg-card border-border min-h-[500px] flex-1 rounded-2xl border p-6 shadow-sm transition-all">
               {selectedSkill ? (
                 <SkillDetailPanel
