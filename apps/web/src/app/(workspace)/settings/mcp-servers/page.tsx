@@ -376,7 +376,7 @@ export default function McpServersPage() {
 
                 {/* 探测结果（展开） */}
                 {probe && probe.tools.length > 0 && (
-                  <div className="rounded-lg bg-background/40 border border-border/40 p-2 space-y-1">
+                  <div className="rounded-lg bg-card border border-border/40 p-2 space-y-1">
                     <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">
                       工具列表（{probe.tools.length}）
                     </p>

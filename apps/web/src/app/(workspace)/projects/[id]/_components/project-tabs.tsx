@@ -285,7 +285,7 @@ function TasksTabContent() {
             {filtered.map((task) => (
               <div
                 key={task.id}
-                className="bg-card/45 border border-border rounded-xl p-4 hover:border-primary/20 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 relative group"
+                className="bg-card border border-border rounded-xl p-4 hover:border-primary/20 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 relative group"
               >
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">

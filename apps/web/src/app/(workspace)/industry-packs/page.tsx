@@ -325,7 +325,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
   return (
     <div className="border-t border-border/30 pt-3 mt-1 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
       {/* 数字员工模板 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Sparkles className="size-3.5 text-purple-500" />
           <span>数字员工模板</span>
@@ -358,7 +358,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 技能组件 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Zap className="size-3.5 text-amber-500" />
           <span>技能组件</span>
@@ -385,7 +385,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 工作流模板 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Boxes className="size-3.5 text-emerald-500" />
           <span>工作流模板</span>
@@ -412,7 +412,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 系统连接器 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Package className="size-3.5 text-blue-500" />
           <span>系统连接器</span>

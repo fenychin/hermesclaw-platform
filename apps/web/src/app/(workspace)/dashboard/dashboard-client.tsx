@@ -159,7 +159,7 @@ function KpiCard({
     ? "border-danger/30 hover:border-danger/50 bg-danger/5"
     : color === "orange"
       ? "border-warning/30 hover:border-warning/50 bg-warning/5"
-      : "border-border hover:border-primary/20 bg-card/40";
+      : "border-border hover:border-primary/20 bg-card";
 
   const textColor = color === "red" ? "text-danger" : color === "orange" ? "text-warning" : "text-success";
 
@@ -180,7 +180,7 @@ function KpiCard({
           <TrendBadge curr={currVal} prev={prevVal} />
         </div>
       </div>
-      <div className={cn("rounded-xl p-2 shrink-0 border bg-background/40", iconColor)}>
+      <div className={cn("rounded-xl p-2 shrink-0 border bg-card", iconColor)}>
         <kpi.icon className="size-4" />
       </div>
     </div>
@@ -387,7 +387,7 @@ export default function DashboardClient({
 
         {/* 下方图表网格 */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-card/45 border border-border backdrop-blur-md rounded-2xl p-5 lg:col-span-2">
+          <div className="bg-card border border-border rounded-2xl p-5 lg:col-span-2">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-foreground font-semibold text-sm">运行任务量趋势</h3>
@@ -406,7 +406,7 @@ export default function DashboardClient({
             )}
           </div>
 
-          <div className="bg-card/45 border border-border backdrop-blur-md rounded-2xl p-5">
+          <div className="bg-card border border-border rounded-2xl p-5">
             <div>
               <h3 className="text-foreground font-semibold text-sm">任务状态分布</h3>
               <p className="text-[10px] text-hint mt-0.5">反映运行时各执行状态所占的比重</p>
@@ -585,7 +585,7 @@ function RuntimeHealthSection() {
               <div
                 key={inst.runtimeId}
                 className={cn(
-                  "bg-card/40 border rounded-xl p-4 space-y-3 transition-all",
+                  "bg-card border rounded-xl p-4 space-y-3 transition-all",
                   isAnomaly
                     ? "border-warning/40 bg-warning/5 hover:border-warning/60"
                     : "border-border hover:border-primary/20",

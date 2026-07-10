@@ -243,7 +243,7 @@ export default function RuntimeApprovalsPage() {
                 key={a.checkpointId}
                 data-testid={`runtime-approval-${a.checkpointId}`}
                 className={cn(
-                  "bg-card/40 border rounded-xl p-4 space-y-3",
+                  "bg-card border rounded-xl p-4 space-y-3",
                   "hover:border-primary/20 transition-all",
                   isPending && isUrgent ? "border-danger/30" : "border-border",
                 )}

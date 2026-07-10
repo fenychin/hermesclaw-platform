@@ -143,7 +143,7 @@ export default function CapabilitiesPage() {
         ].map((s) => (
           <div
             key={s.key}
-            className="bg-card/40 border border-border rounded-xl p-3 text-center"
+            className="bg-card border border-border rounded-xl p-3 text-center"
           >
             <div className={cn("text-2xl font-bold", s.color)}>
               {stats[s.key as keyof typeof stats]}
@@ -216,7 +216,7 @@ export default function CapabilitiesPage() {
               <div
                 key={cap.capabilityId}
                 className={cn(
-                  "bg-card/40 border border-border rounded-xl p-4 space-y-3",
+                  "bg-card border border-border rounded-xl p-4 space-y-3",
                   "hover:border-primary/30 hover:shadow-sm transition-all",
                   isDegradedOrYanked && "border-warning/20",
                 )}

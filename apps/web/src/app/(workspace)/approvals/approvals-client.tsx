@@ -310,7 +310,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                     <div 
                       key={proposal.id}
                       className={cn(
-                        "bg-card/40 border border-border backdrop-blur-md rounded-xl p-5",
+                        "bg-card border border-border rounded-xl p-5",
                         "hover:border-primary/30 hover:shadow-md transition-all duration-200",
                         "flex flex-col justify-between space-y-4"
                       )}
@@ -463,7 +463,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                     <div 
                       key={cp.id}
                       className={cn(
-                        "bg-card/40 border border-border backdrop-blur-md rounded-2xl p-5",
+                        "bg-card border border-border rounded-2xl p-5",
                         "hover:border-primary/20 transition-all flex flex-col justify-between space-y-4",
                         isPending && isUrgent && "border-danger/30 hover:border-danger/50"
                       )}
@@ -712,7 +712,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                             </div>
 
                             {/* C.11.2: 审批检查点治理/审计证据字段 */}
-                            <div className="flex flex-wrap items-center gap-2 bg-card/30 rounded-lg border border-border/40 p-2.5">
+                            <div className="flex flex-wrap items-center gap-2 bg-card rounded-lg border border-border/40 p-2.5">
                               <span className="text-hint text-[11px]">治理证据：</span>
                               <PolicySnapshotVersion version={cp.policySnapshotVersion} />
                               <AuditTraceId traceId={cp.auditTraceId} />

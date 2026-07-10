@@ -240,7 +240,7 @@ export default function IncidentsPage() {
                 key={i.incidentId}
                 data-testid={`incident-${i.incidentId}`}
                 className={cn(
-                  "bg-card/40 border rounded-xl p-4 space-y-3 transition-all hover:border-primary/20",
+                  "bg-card border rounded-xl p-4 space-y-3 transition-all hover:border-primary/20",
                   i.severity === "critical"
                     ? "border-danger/40"
                     : i.severity === "high"

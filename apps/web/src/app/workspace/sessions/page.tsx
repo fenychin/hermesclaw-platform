@@ -154,7 +154,7 @@ export default function SessionsPage() {
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="bg-card/40 border border-border/40 rounded-xl p-4 flex items-center justify-between"
+                className="bg-card border border-border/40 rounded-xl p-4 flex items-center justify-between"
               >
                 <div className="space-y-2">
                   <Skeleton className="h-4 w-32" />

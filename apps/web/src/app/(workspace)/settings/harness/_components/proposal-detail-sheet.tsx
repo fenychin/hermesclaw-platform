@@ -53,7 +53,7 @@ export function ProposalDetailSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="sm:max-w-[560px] p-0 flex flex-col gap-0 border-l border-border" showCloseButton>
         {/* 1. 头部区域 */}
-        <SheetHeader className="px-6 py-5 border-b border-border bg-background/50 backdrop-blur-md sticky top-0 z-10 shrink-0">
+        <SheetHeader className="px-6 py-5 border-b border-border bg-card sticky top-0 z-10 shrink-0">
           <div className="space-y-1 pr-8">
             <p className="text-hint text-xs font-mono">{proposalId}</p>
             <SheetTitle className="text-foreground text-lg font-semibold leading-tight">

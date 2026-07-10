@@ -152,7 +152,7 @@ export default function DevicesPage() {
       </div>
 
       {/* 配对码生成 */}
-      <div className="border border-border/50 rounded-2xl bg-card/30 p-5 space-y-3">
+      <div className="border border-border/50 rounded-2xl bg-card p-5 space-y-3">
         <div className="text-sm font-semibold">生成新配对码</div>
         <div className="flex items-end gap-2 flex-wrap">
           <div className="flex-1 min-w-[200px]">
@@ -256,7 +256,7 @@ export default function DevicesPage() {
               <div
                 key={d.runtimeId}
                 data-testid={`device-card-${d.runtimeId}`}
-                className="border border-border/50 rounded-xl bg-card/30 p-4 flex items-center gap-3"
+                className="border border-border/50 rounded-xl bg-card p-4 flex items-center gap-3"
               >
                 <Icon className="size-5 text-muted-foreground shrink-0" />
                 <div className="flex-1 min-w-0">

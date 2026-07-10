@@ -168,13 +168,13 @@ export default function ModelsPage() {
           <div>
             <div className="font-semibold text-foreground mb-1">Provider 启用方式</div>
             <p>
-              Provider 通过环境变量启用。配置后重启服务即可生效（Next.js dev 模式下保存 <code className="px-1 bg-card/40 rounded">.env.local</code> 自动 reload）。
+              Provider 通过环境变量启用。配置后重启服务即可生效（Next.js dev 模式下保存 <code className="px-1 bg-card rounded">.env.local</code> 自动 reload）。
             </p>
             <p className="mt-1">
               <b>注意：</b> 此页面只读展示，<b>不允许在 UI 中直接修改 Key</b>。所有 Provider 配置走 §3.3.1 邮件密码同款 env:PLACEHOLDER 前缀规则（仅存 env 变量名，不存明文）。
             </p>
             <p className="mt-1 text-[10px] text-muted-foreground/80">
-              <b>Stub 占位</b>（OpenAI / Gemini）表示服务路由已实现但尚未接入真实调用；切换到 active 需要在 <code className="px-1 bg-card/40 rounded">llm-provider.ts</code> 中实现 callLlmText / callLlmJson 调用逻辑。
+              <b>Stub 占位</b>（OpenAI / Gemini）表示服务路由已实现但尚未接入真实调用；切换到 active 需要在 <code className="px-1 bg-card rounded">llm-provider.ts</code> 中实现 callLlmText / callLlmJson 调用逻辑。
             </p>
           </div>
         </div>
@@ -182,7 +182,7 @@ export default function ModelsPage() {
 
       {/* 数据源说明 */}
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
-        数据源：<code className="px-1 bg-card/40 rounded">listLlmProviders()</code>（apps/web/src/lib/server/llm-provider.ts L105-118）通过
+        数据源：<code className="px-1 bg-card rounded">listLlmProviders()</code>（apps/web/src/lib/server/llm-provider.ts L105-118）通过
         isProviderAvailable() 判定 env 是否配置。
         契约版本：{data?.data.contractVersion ?? "—"}（生成于 {data ? new Date(data.data.generatedAt).toLocaleString("zh-CN") : "—"}）。
       </div>
@@ -211,7 +211,7 @@ function StatCard({
       ? "text-warning"
       : "text-info"
   return (
-    <div className="border border-border/50 rounded-xl p-3 bg-card/30">
+    <div className="border border-border/50 rounded-xl p-3 bg-card">
       <div className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</div>
       <div className={cn("text-2xl font-bold mt-1 font-mono", toneColor)}>{value}</div>
     </div>

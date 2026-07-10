@@ -140,7 +140,7 @@ export function PackUpgradeModal() {
           </div>
 
           {/* 新版特性介绍 */}
-          <div className="text-left w-full rounded-2xl border border-border/40 p-3.5 space-y-2 bg-card/50">
+          <div className="text-left w-full rounded-2xl border border-border/40 p-3.5 space-y-2 bg-card">
             <span className="text-[11px] font-bold text-foreground/80 flex items-center gap-1.5">
               🚢 升级特性概要：
             </span>

@@ -84,7 +84,7 @@ export default function KpiPage() {
       <PageTransition>
         <div className="space-y-8 max-w-6xl mx-auto pb-12">
           <PageHeader title="系统 KPI 指标监控" description="核心指标大盘" />
-          <div className="text-center py-12 bg-card/30 border border-border rounded-2xl backdrop-blur-sm">
+          <div className="text-center py-12 bg-card border border-border rounded-2xl">
             <p className="text-destructive text-sm font-medium">数据加载失败</p>
             <p className="text-muted-foreground text-xs mt-1">{error}</p>
           </div>
@@ -146,7 +146,7 @@ export default function KpiPage() {
         {/* 下方指标：左侧系统健康，右侧外贸漏斗 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* 左侧：系统自愈与健康监控 */}
-          <div className="bg-card/50 border border-border/60 rounded-2xl p-6 backdrop-blur-sm">
+          <div className="bg-card border border-border/60 rounded-2xl p-6">
             <h3 className="text-foreground font-semibold text-xs uppercase tracking-wider mb-4 flex items-center gap-2 border-b border-border/40 pb-2">
               <CheckCircle className="size-4 text-emerald-400" />
               自愈与健康监控
@@ -189,7 +189,7 @@ export default function KpiPage() {
           </div>
 
           {/* 右侧：高颜值外贸漏斗模型 */}
-          <div className="bg-card/50 border border-border/60 rounded-2xl p-6 backdrop-blur-sm flex flex-col justify-between">
+          <div className="bg-card border border-border/60 rounded-2xl p-6 flex flex-col justify-between">
             <div>
               <h3 className="text-foreground font-semibold text-xs uppercase tracking-wider mb-4 flex items-center gap-2 border-b border-border/40 pb-2">
                 <CircleDot className="size-4 text-[#6D5EF9]" />
