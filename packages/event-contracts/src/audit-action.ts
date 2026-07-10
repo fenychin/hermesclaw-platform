@@ -82,8 +82,10 @@ export const AuditAction = {
   HARNESS_CANARY_ACTIVATED: "harness.canary.activated",
 
   // ─── 回滚 ──────────────────────────────────────────
+  HARNESS_ROLLBACK_STARTED: "harness.rollback.started",
   HARNESS_ROLLBACK_EXECUTED: "harness.rollback.executed",
   HARNESS_ROLLBACK_COMPLETED: "harness.rollback.completed",
+  HARNESS_ROLLBACK_FAILED: "harness.rollback.failed",
   ROLLBACK_PROPOSAL: "rollback.proposal",
 
   // ─── 快照 ──────────────────────────────────────────
@@ -200,6 +202,21 @@ export const AuditAction = {
 
   // ─── 模型路由 (别名) ───────────────────────────────
   UPDATE_MODEL_ROUTING: "update.model-routing",
+
+  // ─── 邀约治理（Stage 1 P0 新增）───────────────────────────────
+  // 治理域：BUDGET_POLICY / INVITE_CAMPAIGN / INVITE_TOKEN /
+  //         TESTER_WORKSPACE / TESTER_BINDING / BUDGET_CHECK
+  BUDGET_POLICY_CREATE: "budget.policy.create",
+  INVITE_CAMPAIGN_CREATE: "invite.campaign.create",
+  INVITE_CAMPAIGN_ACTIVATE: "invite.campaign.activate",
+  INVITE_CAMPAIGN_CLOSE: "invite.campaign.close",
+  INVITE_TOKEN_ISSUE: "invite.token.issue",
+  INVITE_TOKEN_REDEEM: "invite.token.redeem",
+  INVITE_TOKEN_REVOKE: "invite.token.revoke",
+  INVITE_TOKEN_EXPIRED: "invite.token.expired",
+  TESTER_WORKSPACE_CREATE: "tester.workspace.create",
+  TESTER_BINDING_CREATE: "tester.binding.create",
+  BUDGET_CHECK_DEGRADED: "budget.check.degraded",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]

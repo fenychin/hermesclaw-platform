@@ -472,7 +472,12 @@ export const ModelName = {
   UserSchedule: 'UserSchedule',
   ScheduleExecution: 'ScheduleExecution',
   LearnedSkillDraft: 'LearnedSkillDraft',
-  LoginAttempt: 'LoginAttempt'
+  LoginAttempt: 'LoginAttempt',
+  BudgetPolicy: 'BudgetPolicy',
+  InviteCampaign: 'InviteCampaign',
+  InviteToken: 'InviteToken',
+  TesterWorkspaceBinding: 'TesterWorkspaceBinding',
+  InviteOnboardingOutbox: 'InviteOnboardingOutbox'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -488,7 +493,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -7078,6 +7083,376 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    BudgetPolicy: {
+      payload: Prisma.$BudgetPolicyPayload<ExtArgs>
+      fields: Prisma.BudgetPolicyFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.BudgetPolicyFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.BudgetPolicyFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>
+        }
+        findFirst: {
+          args: Prisma.BudgetPolicyFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.BudgetPolicyFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>
+        }
+        findMany: {
+          args: Prisma.BudgetPolicyFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>[]
+        }
+        create: {
+          args: Prisma.BudgetPolicyCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>
+        }
+        createMany: {
+          args: Prisma.BudgetPolicyCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.BudgetPolicyCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>[]
+        }
+        delete: {
+          args: Prisma.BudgetPolicyDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>
+        }
+        update: {
+          args: Prisma.BudgetPolicyUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>
+        }
+        deleteMany: {
+          args: Prisma.BudgetPolicyDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.BudgetPolicyUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.BudgetPolicyUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>[]
+        }
+        upsert: {
+          args: Prisma.BudgetPolicyUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BudgetPolicyPayload>
+        }
+        aggregate: {
+          args: Prisma.BudgetPolicyAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateBudgetPolicy>
+        }
+        groupBy: {
+          args: Prisma.BudgetPolicyGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BudgetPolicyGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.BudgetPolicyCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BudgetPolicyCountAggregateOutputType> | number
+        }
+      }
+    }
+    InviteCampaign: {
+      payload: Prisma.$InviteCampaignPayload<ExtArgs>
+      fields: Prisma.InviteCampaignFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.InviteCampaignFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.InviteCampaignFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>
+        }
+        findFirst: {
+          args: Prisma.InviteCampaignFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.InviteCampaignFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>
+        }
+        findMany: {
+          args: Prisma.InviteCampaignFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>[]
+        }
+        create: {
+          args: Prisma.InviteCampaignCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>
+        }
+        createMany: {
+          args: Prisma.InviteCampaignCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.InviteCampaignCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>[]
+        }
+        delete: {
+          args: Prisma.InviteCampaignDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>
+        }
+        update: {
+          args: Prisma.InviteCampaignUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>
+        }
+        deleteMany: {
+          args: Prisma.InviteCampaignDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.InviteCampaignUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.InviteCampaignUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>[]
+        }
+        upsert: {
+          args: Prisma.InviteCampaignUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteCampaignPayload>
+        }
+        aggregate: {
+          args: Prisma.InviteCampaignAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateInviteCampaign>
+        }
+        groupBy: {
+          args: Prisma.InviteCampaignGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InviteCampaignGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.InviteCampaignCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InviteCampaignCountAggregateOutputType> | number
+        }
+      }
+    }
+    InviteToken: {
+      payload: Prisma.$InviteTokenPayload<ExtArgs>
+      fields: Prisma.InviteTokenFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.InviteTokenFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.InviteTokenFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>
+        }
+        findFirst: {
+          args: Prisma.InviteTokenFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.InviteTokenFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>
+        }
+        findMany: {
+          args: Prisma.InviteTokenFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>[]
+        }
+        create: {
+          args: Prisma.InviteTokenCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>
+        }
+        createMany: {
+          args: Prisma.InviteTokenCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.InviteTokenCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>[]
+        }
+        delete: {
+          args: Prisma.InviteTokenDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>
+        }
+        update: {
+          args: Prisma.InviteTokenUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>
+        }
+        deleteMany: {
+          args: Prisma.InviteTokenDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.InviteTokenUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.InviteTokenUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>[]
+        }
+        upsert: {
+          args: Prisma.InviteTokenUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteTokenPayload>
+        }
+        aggregate: {
+          args: Prisma.InviteTokenAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateInviteToken>
+        }
+        groupBy: {
+          args: Prisma.InviteTokenGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InviteTokenGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.InviteTokenCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InviteTokenCountAggregateOutputType> | number
+        }
+      }
+    }
+    TesterWorkspaceBinding: {
+      payload: Prisma.$TesterWorkspaceBindingPayload<ExtArgs>
+      fields: Prisma.TesterWorkspaceBindingFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TesterWorkspaceBindingFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TesterWorkspaceBindingFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>
+        }
+        findFirst: {
+          args: Prisma.TesterWorkspaceBindingFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TesterWorkspaceBindingFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>
+        }
+        findMany: {
+          args: Prisma.TesterWorkspaceBindingFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>[]
+        }
+        create: {
+          args: Prisma.TesterWorkspaceBindingCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>
+        }
+        createMany: {
+          args: Prisma.TesterWorkspaceBindingCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TesterWorkspaceBindingCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>[]
+        }
+        delete: {
+          args: Prisma.TesterWorkspaceBindingDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>
+        }
+        update: {
+          args: Prisma.TesterWorkspaceBindingUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>
+        }
+        deleteMany: {
+          args: Prisma.TesterWorkspaceBindingDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TesterWorkspaceBindingUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TesterWorkspaceBindingUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>[]
+        }
+        upsert: {
+          args: Prisma.TesterWorkspaceBindingUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TesterWorkspaceBindingPayload>
+        }
+        aggregate: {
+          args: Prisma.TesterWorkspaceBindingAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTesterWorkspaceBinding>
+        }
+        groupBy: {
+          args: Prisma.TesterWorkspaceBindingGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TesterWorkspaceBindingGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TesterWorkspaceBindingCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TesterWorkspaceBindingCountAggregateOutputType> | number
+        }
+      }
+    }
+    InviteOnboardingOutbox: {
+      payload: Prisma.$InviteOnboardingOutboxPayload<ExtArgs>
+      fields: Prisma.InviteOnboardingOutboxFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.InviteOnboardingOutboxFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.InviteOnboardingOutboxFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>
+        }
+        findFirst: {
+          args: Prisma.InviteOnboardingOutboxFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.InviteOnboardingOutboxFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>
+        }
+        findMany: {
+          args: Prisma.InviteOnboardingOutboxFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>[]
+        }
+        create: {
+          args: Prisma.InviteOnboardingOutboxCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>
+        }
+        createMany: {
+          args: Prisma.InviteOnboardingOutboxCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.InviteOnboardingOutboxCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>[]
+        }
+        delete: {
+          args: Prisma.InviteOnboardingOutboxDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>
+        }
+        update: {
+          args: Prisma.InviteOnboardingOutboxUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>
+        }
+        deleteMany: {
+          args: Prisma.InviteOnboardingOutboxDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.InviteOnboardingOutboxUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.InviteOnboardingOutboxUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>[]
+        }
+        upsert: {
+          args: Prisma.InviteOnboardingOutboxUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$InviteOnboardingOutboxPayload>
+        }
+        aggregate: {
+          args: Prisma.InviteOnboardingOutboxAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateInviteOnboardingOutbox>
+        }
+        groupBy: {
+          args: Prisma.InviteOnboardingOutboxGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InviteOnboardingOutboxGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.InviteOnboardingOutboxCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.InviteOnboardingOutboxCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -7123,6 +7498,7 @@ export const WorkspaceScalarFieldEnum = {
   plan: 'plan',
   automationLevel: 'automationLevel',
   status: 'status',
+  kind: 'kind',
   createdAt: 'createdAt'
 } as const
 
@@ -8845,6 +9221,103 @@ export const LoginAttemptScalarFieldEnum = {
 export type LoginAttemptScalarFieldEnum = (typeof LoginAttemptScalarFieldEnum)[keyof typeof LoginAttemptScalarFieldEnum]
 
 
+export const BudgetPolicyScalarFieldEnum = {
+  policyId: 'policyId',
+  workspaceId: 'workspaceId',
+  dailyTaskQuota: 'dailyTaskQuota',
+  dailyRealLlmCallQuota: 'dailyRealLlmCallQuota',
+  connectorCallQuota: 'connectorCallQuota',
+  llmNodeWhitelist: 'llmNodeWhitelist',
+  isDefault: 'isDefault',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type BudgetPolicyScalarFieldEnum = (typeof BudgetPolicyScalarFieldEnum)[keyof typeof BudgetPolicyScalarFieldEnum]
+
+
+export const InviteCampaignScalarFieldEnum = {
+  campaignId: 'campaignId',
+  workspaceId: 'workspaceId',
+  name: 'name',
+  targetScenarioIds: 'targetScenarioIds',
+  budgetPolicyId: 'budgetPolicyId',
+  workspaceTemplateId: 'workspaceTemplateId',
+  emailRecipients: 'emailRecipients',
+  expiresAt: 'expiresAt',
+  status: 'status',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  approvedAt: 'approvedAt',
+  approvedBy: 'approvedBy',
+  closedAt: 'closedAt',
+  closedReason: 'closedReason'
+} as const
+
+export type InviteCampaignScalarFieldEnum = (typeof InviteCampaignScalarFieldEnum)[keyof typeof InviteCampaignScalarFieldEnum]
+
+
+export const InviteTokenScalarFieldEnum = {
+  tokenId: 'tokenId',
+  campaignId: 'campaignId',
+  email: 'email',
+  emailFingerprint: 'emailFingerprint',
+  tokenHash: 'tokenHash',
+  expiresAt: 'expiresAt',
+  singleUse: 'singleUse',
+  status: 'status',
+  redeemedAt: 'redeemedAt',
+  redeemedByUserId: 'redeemedByUserId',
+  revokedAt: 'revokedAt',
+  revokedReason: 'revokedReason',
+  expiredAt: 'expiredAt',
+  createdAt: 'createdAt'
+} as const
+
+export type InviteTokenScalarFieldEnum = (typeof InviteTokenScalarFieldEnum)[keyof typeof InviteTokenScalarFieldEnum]
+
+
+export const TesterWorkspaceBindingScalarFieldEnum = {
+  bindingId: 'bindingId',
+  userId: 'userId',
+  workspaceId: 'workspaceId',
+  campaignId: 'campaignId',
+  tokenId: 'tokenId',
+  role: 'role',
+  status: 'status',
+  boundAt: 'boundAt',
+  revokedAt: 'revokedAt',
+  revokedBy: 'revokedBy'
+} as const
+
+export type TesterWorkspaceBindingScalarFieldEnum = (typeof TesterWorkspaceBindingScalarFieldEnum)[keyof typeof TesterWorkspaceBindingScalarFieldEnum]
+
+
+export const InviteOnboardingOutboxScalarFieldEnum = {
+  outboxId: 'outboxId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  campaignId: 'campaignId',
+  tokenId: 'tokenId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  status: 'status',
+  attemptCount: 'attemptCount',
+  claimedAt: 'claimedAt',
+  claimedBy: 'claimedBy',
+  dispatchedAt: 'dispatchedAt',
+  completedAt: 'completedAt',
+  nextRetryAt: 'nextRetryAt',
+  failureReason: 'failureReason',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type InviteOnboardingOutboxScalarFieldEnum = (typeof InviteOnboardingOutboxScalarFieldEnum)[keyof typeof InviteOnboardingOutboxScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -8910,6 +9383,20 @@ export type StringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 
  * Reference to a field of type 'String[]'
  */
 export type ListStringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'String[]'>
+    
+
+
+/**
+ * Reference to a field of type 'WorkspaceKind'
+ */
+export type EnumWorkspaceKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'WorkspaceKind'>
+    
+
+
+/**
+ * Reference to a field of type 'WorkspaceKind[]'
+ */
+export type ListEnumWorkspaceKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'WorkspaceKind[]'>
     
 
 
@@ -9258,6 +9745,11 @@ export type GlobalOmitConfig = {
   scheduleExecution?: Prisma.ScheduleExecutionOmit
   learnedSkillDraft?: Prisma.LearnedSkillDraftOmit
   loginAttempt?: Prisma.LoginAttemptOmit
+  budgetPolicy?: Prisma.BudgetPolicyOmit
+  inviteCampaign?: Prisma.InviteCampaignOmit
+  inviteToken?: Prisma.InviteTokenOmit
+  testerWorkspaceBinding?: Prisma.TesterWorkspaceBindingOmit
+  inviteOnboardingOutbox?: Prisma.InviteOnboardingOutboxOmit
 }
 
 /* Types for Logging */

@@ -60,7 +60,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     provider: "anthropic",
     label: "Claude",
     version: "Sonnet 5",
-    feature: "大规模的日常编程、智能体与专业工作",
+    feature: "日常编程、智能体与专业工作",
     color: "bg-warning",
     modelId: "claude-sonnet-5",
     available: true,

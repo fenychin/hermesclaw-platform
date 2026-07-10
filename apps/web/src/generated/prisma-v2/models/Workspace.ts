@@ -30,6 +30,7 @@ export type WorkspaceMinAggregateOutputType = {
   plan: string | null
   automationLevel: string | null
   status: string | null
+  kind: $Enums.WorkspaceKind | null
   createdAt: Date | null
 }
 
@@ -39,6 +40,7 @@ export type WorkspaceMaxAggregateOutputType = {
   plan: string | null
   automationLevel: string | null
   status: string | null
+  kind: $Enums.WorkspaceKind | null
   createdAt: Date | null
 }
 
@@ -48,6 +50,7 @@ export type WorkspaceCountAggregateOutputType = {
   plan: number
   automationLevel: number
   status: number
+  kind: number
   createdAt: number
   _all: number
 }
@@ -59,6 +62,7 @@ export type WorkspaceMinAggregateInputType = {
   plan?: true
   automationLevel?: true
   status?: true
+  kind?: true
   createdAt?: true
 }
 
@@ -68,6 +72,7 @@ export type WorkspaceMaxAggregateInputType = {
   plan?: true
   automationLevel?: true
   status?: true
+  kind?: true
   createdAt?: true
 }
 
@@ -77,6 +82,7 @@ export type WorkspaceCountAggregateInputType = {
   plan?: true
   automationLevel?: true
   status?: true
+  kind?: true
   createdAt?: true
   _all?: true
 }
@@ -159,6 +165,7 @@ export type WorkspaceGroupByOutputType = {
   plan: string
   automationLevel: string
   status: string
+  kind: $Enums.WorkspaceKind
   createdAt: Date
   _count: WorkspaceCountAggregateOutputType | null
   _min: WorkspaceMinAggregateOutputType | null
@@ -189,11 +196,16 @@ export type WorkspaceWhereInput = {
   plan?: Prisma.StringFilter<"Workspace"> | string
   automationLevel?: Prisma.StringFilter<"Workspace"> | string
   status?: Prisma.StringFilter<"Workspace"> | string
+  kind?: Prisma.EnumWorkspaceKindFilter<"Workspace"> | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFilter<"Workspace"> | Date | string
   members?: Prisma.WorkspaceMemberListRelationFilter
   agents?: Prisma.AgentListRelationFilter
   agentLogs?: Prisma.AgentLogListRelationFilter
   projects?: Prisma.ProjectListRelationFilter
+  inviteCampaigns?: Prisma.InviteCampaignListRelationFilter
+  budgetPolicies?: Prisma.BudgetPolicyListRelationFilter
+  testerBindings?: Prisma.TesterWorkspaceBindingListRelationFilter
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxListRelationFilter
   memories?: Prisma.MemoryListRelationFilter
   memoryRevisions?: Prisma.MemoryRevisionListRelationFilter
   memoryAccessLogs?: Prisma.MemoryAccessLogListRelationFilter
@@ -242,11 +254,16 @@ export type WorkspaceOrderByWithRelationInput = {
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   members?: Prisma.WorkspaceMemberOrderByRelationAggregateInput
   agents?: Prisma.AgentOrderByRelationAggregateInput
   agentLogs?: Prisma.AgentLogOrderByRelationAggregateInput
   projects?: Prisma.ProjectOrderByRelationAggregateInput
+  inviteCampaigns?: Prisma.InviteCampaignOrderByRelationAggregateInput
+  budgetPolicies?: Prisma.BudgetPolicyOrderByRelationAggregateInput
+  testerBindings?: Prisma.TesterWorkspaceBindingOrderByRelationAggregateInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxOrderByRelationAggregateInput
   memories?: Prisma.MemoryOrderByRelationAggregateInput
   memoryRevisions?: Prisma.MemoryRevisionOrderByRelationAggregateInput
   memoryAccessLogs?: Prisma.MemoryAccessLogOrderByRelationAggregateInput
@@ -298,11 +315,16 @@ export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
   plan?: Prisma.StringFilter<"Workspace"> | string
   automationLevel?: Prisma.StringFilter<"Workspace"> | string
   status?: Prisma.StringFilter<"Workspace"> | string
+  kind?: Prisma.EnumWorkspaceKindFilter<"Workspace"> | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFilter<"Workspace"> | Date | string
   members?: Prisma.WorkspaceMemberListRelationFilter
   agents?: Prisma.AgentListRelationFilter
   agentLogs?: Prisma.AgentLogListRelationFilter
   projects?: Prisma.ProjectListRelationFilter
+  inviteCampaigns?: Prisma.InviteCampaignListRelationFilter
+  budgetPolicies?: Prisma.BudgetPolicyListRelationFilter
+  testerBindings?: Prisma.TesterWorkspaceBindingListRelationFilter
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxListRelationFilter
   memories?: Prisma.MemoryListRelationFilter
   memoryRevisions?: Prisma.MemoryRevisionListRelationFilter
   memoryAccessLogs?: Prisma.MemoryAccessLogListRelationFilter
@@ -351,6 +373,7 @@ export type WorkspaceOrderByWithAggregationInput = {
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.WorkspaceCountOrderByAggregateInput
   _max?: Prisma.WorkspaceMaxOrderByAggregateInput
@@ -366,6 +389,7 @@ export type WorkspaceScalarWhereWithAggregatesInput = {
   plan?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
   automationLevel?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
   status?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
+  kind?: Prisma.EnumWorkspaceKindWithAggregatesFilter<"Workspace"> | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Workspace"> | Date | string
 }
 
@@ -375,11 +399,16 @@ export type WorkspaceCreateInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -428,11 +457,16 @@ export type WorkspaceUncheckedCreateInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -481,11 +515,16 @@ export type WorkspaceUpdateInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -534,11 +573,16 @@ export type WorkspaceUncheckedUpdateInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -587,6 +631,7 @@ export type WorkspaceCreateManyInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
 }
 
@@ -596,6 +641,7 @@ export type WorkspaceUpdateManyMutationInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -605,6 +651,7 @@ export type WorkspaceUncheckedUpdateManyInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -614,6 +661,7 @@ export type WorkspaceCountOrderByAggregateInput = {
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -623,6 +671,7 @@ export type WorkspaceMaxOrderByAggregateInput = {
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -632,6 +681,7 @@ export type WorkspaceMinOrderByAggregateInput = {
   plan?: Prisma.SortOrder
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -642,6 +692,10 @@ export type WorkspaceScalarRelationFilter = {
 
 export type StringFieldUpdateOperationsInput = {
   set?: string
+}
+
+export type EnumWorkspaceKindFieldUpdateOperationsInput = {
+  set?: $Enums.WorkspaceKind
 }
 
 export type DateTimeFieldUpdateOperationsInput = {
@@ -1264,17 +1318,78 @@ export type WorkspaceUpdateOneRequiredWithoutLearnedSkillDraftsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutLearnedSkillDraftsInput, Prisma.WorkspaceUpdateWithoutLearnedSkillDraftsInput>, Prisma.WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput>
 }
 
+export type WorkspaceCreateNestedOneWithoutBudgetPoliciesInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutBudgetPoliciesInput, Prisma.WorkspaceUncheckedCreateWithoutBudgetPoliciesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutBudgetPoliciesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutBudgetPoliciesNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutBudgetPoliciesInput, Prisma.WorkspaceUncheckedCreateWithoutBudgetPoliciesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutBudgetPoliciesInput
+  upsert?: Prisma.WorkspaceUpsertWithoutBudgetPoliciesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutBudgetPoliciesInput, Prisma.WorkspaceUpdateWithoutBudgetPoliciesInput>, Prisma.WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput>
+}
+
+export type WorkspaceCreateNestedOneWithoutInviteCampaignsInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutInviteCampaignsInput, Prisma.WorkspaceUncheckedCreateWithoutInviteCampaignsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutInviteCampaignsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutInviteCampaignsInput, Prisma.WorkspaceUncheckedCreateWithoutInviteCampaignsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutInviteCampaignsInput
+  upsert?: Prisma.WorkspaceUpsertWithoutInviteCampaignsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutInviteCampaignsInput, Prisma.WorkspaceUpdateWithoutInviteCampaignsInput>, Prisma.WorkspaceUncheckedUpdateWithoutInviteCampaignsInput>
+}
+
+export type WorkspaceCreateNestedOneWithoutTesterBindingsInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutTesterBindingsInput, Prisma.WorkspaceUncheckedCreateWithoutTesterBindingsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutTesterBindingsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutTesterBindingsNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutTesterBindingsInput, Prisma.WorkspaceUncheckedCreateWithoutTesterBindingsInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutTesterBindingsInput
+  upsert?: Prisma.WorkspaceUpsertWithoutTesterBindingsInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutTesterBindingsInput, Prisma.WorkspaceUpdateWithoutTesterBindingsInput>, Prisma.WorkspaceUncheckedUpdateWithoutTesterBindingsInput>
+}
+
+export type WorkspaceCreateNestedOneWithoutOnboardingOutboxesInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutOnboardingOutboxesInput, Prisma.WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutOnboardingOutboxesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutOnboardingOutboxesNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutOnboardingOutboxesInput, Prisma.WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutOnboardingOutboxesInput
+  upsert?: Prisma.WorkspaceUpsertWithoutOnboardingOutboxesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutOnboardingOutboxesInput, Prisma.WorkspaceUpdateWithoutOnboardingOutboxesInput>, Prisma.WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput>
+}
+
 export type WorkspaceCreateWithoutSettingsInput = {
   id?: string
   name: string
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -1322,11 +1437,16 @@ export type WorkspaceUncheckedCreateWithoutSettingsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1390,11 +1510,16 @@ export type WorkspaceUpdateWithoutSettingsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -1442,11 +1567,16 @@ export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1494,10 +1624,15 @@ export type WorkspaceCreateWithoutMembersInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -1546,10 +1681,15 @@ export type WorkspaceUncheckedCreateWithoutMembersInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1614,10 +1754,15 @@ export type WorkspaceUpdateWithoutMembersInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -1666,10 +1811,15 @@ export type WorkspaceUncheckedUpdateWithoutMembersInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1718,10 +1868,15 @@ export type WorkspaceCreateWithoutAgentsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -1770,10 +1925,15 @@ export type WorkspaceUncheckedCreateWithoutAgentsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1838,10 +1998,15 @@ export type WorkspaceUpdateWithoutAgentsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -1890,10 +2055,15 @@ export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1942,10 +2112,15 @@ export type WorkspaceCreateWithoutAgentLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -1994,10 +2169,15 @@ export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2062,10 +2242,15 @@ export type WorkspaceUpdateWithoutAgentLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -2114,10 +2299,15 @@ export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2166,10 +2356,15 @@ export type WorkspaceCreateWithoutProjectsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -2218,10 +2413,15 @@ export type WorkspaceUncheckedCreateWithoutProjectsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2286,10 +2486,15 @@ export type WorkspaceUpdateWithoutProjectsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -2338,10 +2543,15 @@ export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2390,11 +2600,16 @@ export type WorkspaceCreateWithoutFileRecordsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -2442,11 +2657,16 @@ export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2510,11 +2730,16 @@ export type WorkspaceUpdateWithoutFileRecordsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -2562,11 +2787,16 @@ export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2614,11 +2844,16 @@ export type WorkspaceCreateWithoutMemoriesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
@@ -2666,11 +2901,16 @@ export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2734,11 +2974,16 @@ export type WorkspaceUpdateWithoutMemoriesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
@@ -2786,11 +3031,16 @@ export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2838,11 +3088,16 @@ export type WorkspaceCreateWithoutMemoryRevisionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
@@ -2890,11 +3145,16 @@ export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2958,11 +3218,16 @@ export type WorkspaceUpdateWithoutMemoryRevisionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
@@ -3010,11 +3275,16 @@ export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3062,11 +3332,16 @@ export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
@@ -3114,11 +3389,16 @@ export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3182,11 +3462,16 @@ export type WorkspaceUpdateWithoutMemoryAccessLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
@@ -3234,11 +3519,16 @@ export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3286,11 +3576,16 @@ export type WorkspaceCreateWithoutKnowledgeGapsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -3338,11 +3633,16 @@ export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3406,11 +3706,16 @@ export type WorkspaceUpdateWithoutKnowledgeGapsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -3458,11 +3763,16 @@ export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3510,11 +3820,16 @@ export type WorkspaceCreateWithoutConnectorsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -3562,11 +3877,16 @@ export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3630,11 +3950,16 @@ export type WorkspaceUpdateWithoutConnectorsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -3682,11 +4007,16 @@ export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3734,11 +4064,16 @@ export type WorkspaceCreateWithoutSkillsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -3786,11 +4121,16 @@ export type WorkspaceUncheckedCreateWithoutSkillsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3854,11 +4194,16 @@ export type WorkspaceUpdateWithoutSkillsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -3906,11 +4251,16 @@ export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3958,11 +4308,16 @@ export type WorkspaceCreateWithoutSkillBindingsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4010,11 +4365,16 @@ export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4078,11 +4438,16 @@ export type WorkspaceUpdateWithoutSkillBindingsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4130,11 +4495,16 @@ export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4182,11 +4552,16 @@ export type WorkspaceCreateWithoutHarnessProposalsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4234,11 +4609,16 @@ export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4302,11 +4682,16 @@ export type WorkspaceUpdateWithoutHarnessProposalsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4354,11 +4739,16 @@ export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4406,11 +4796,16 @@ export type WorkspaceCreateWithoutConversationsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4458,11 +4853,16 @@ export type WorkspaceUncheckedCreateWithoutConversationsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4526,11 +4926,16 @@ export type WorkspaceUpdateWithoutConversationsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4578,11 +4983,16 @@ export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4630,11 +5040,16 @@ export type WorkspaceCreateWithoutConversationMessagesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4682,11 +5097,16 @@ export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4750,11 +5170,16 @@ export type WorkspaceUpdateWithoutConversationMessagesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4802,11 +5227,16 @@ export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4854,11 +5284,16 @@ export type WorkspaceCreateWithoutAuditLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4906,11 +5341,16 @@ export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4974,11 +5414,16 @@ export type WorkspaceUpdateWithoutAuditLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5026,11 +5471,16 @@ export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5078,11 +5528,16 @@ export type WorkspaceCreateWithoutInquiriesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5130,11 +5585,16 @@ export type WorkspaceUncheckedCreateWithoutInquiriesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5198,11 +5658,16 @@ export type WorkspaceUpdateWithoutInquiriesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5250,11 +5715,16 @@ export type WorkspaceUncheckedUpdateWithoutInquiriesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5302,11 +5772,16 @@ export type WorkspaceCreateWithoutMarketIntelligencesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5354,11 +5829,16 @@ export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5422,11 +5902,16 @@ export type WorkspaceUpdateWithoutMarketIntelligencesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5474,11 +5959,16 @@ export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5526,11 +6016,16 @@ export type WorkspaceCreateWithoutExchangeRatesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5578,11 +6073,16 @@ export type WorkspaceUncheckedCreateWithoutExchangeRatesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5646,11 +6146,16 @@ export type WorkspaceUpdateWithoutExchangeRatesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5698,11 +6203,16 @@ export type WorkspaceUncheckedUpdateWithoutExchangeRatesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5750,11 +6260,16 @@ export type WorkspaceCreateWithoutQuotationsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5802,11 +6317,16 @@ export type WorkspaceUncheckedCreateWithoutQuotationsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5870,11 +6390,16 @@ export type WorkspaceUpdateWithoutQuotationsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5922,11 +6447,16 @@ export type WorkspaceUncheckedUpdateWithoutQuotationsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5974,11 +6504,16 @@ export type WorkspaceCreateWithoutEvolutionLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6026,11 +6561,16 @@ export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6094,11 +6634,16 @@ export type WorkspaceUpdateWithoutEvolutionLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6146,11 +6691,16 @@ export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6198,11 +6748,16 @@ export type WorkspaceCreateWithoutToolRegistriesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6250,11 +6805,16 @@ export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6318,11 +6878,16 @@ export type WorkspaceUpdateWithoutToolRegistriesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6370,11 +6935,16 @@ export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6422,11 +6992,16 @@ export type WorkspaceCreateWithoutToolGrantsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6474,11 +7049,16 @@ export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6542,11 +7122,16 @@ export type WorkspaceUpdateWithoutToolGrantsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6594,11 +7179,16 @@ export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6646,11 +7236,16 @@ export type WorkspaceCreateWithoutWorkflowsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6698,11 +7293,16 @@ export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6766,11 +7366,16 @@ export type WorkspaceUpdateWithoutWorkflowsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6818,11 +7423,16 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6870,11 +7480,16 @@ export type WorkspaceCreateWithoutWorkflowRunsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6922,11 +7537,16 @@ export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6990,11 +7610,16 @@ export type WorkspaceUpdateWithoutWorkflowRunsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7042,11 +7667,16 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7094,11 +7724,16 @@ export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7146,11 +7781,16 @@ export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7214,11 +7854,16 @@ export type WorkspaceUpdateWithoutWorkflowNodeRunsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7266,11 +7911,16 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7318,11 +7968,16 @@ export type WorkspaceCreateWithoutStepRunsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7370,11 +8025,16 @@ export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7438,11 +8098,16 @@ export type WorkspaceUpdateWithoutStepRunsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7490,11 +8155,16 @@ export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7542,11 +8212,16 @@ export type WorkspaceCreateWithoutTasksInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7594,11 +8269,16 @@ export type WorkspaceUncheckedCreateWithoutTasksInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7662,11 +8342,16 @@ export type WorkspaceUpdateWithoutTasksInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7714,11 +8399,16 @@ export type WorkspaceUncheckedUpdateWithoutTasksInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7766,11 +8456,16 @@ export type WorkspaceCreateWithoutReportsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7818,11 +8513,16 @@ export type WorkspaceUncheckedCreateWithoutReportsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7886,11 +8586,16 @@ export type WorkspaceUpdateWithoutReportsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7938,11 +8643,16 @@ export type WorkspaceUncheckedUpdateWithoutReportsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7990,11 +8700,16 @@ export type WorkspaceCreateWithoutRuntimePoolsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8042,11 +8757,16 @@ export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8110,11 +8830,16 @@ export type WorkspaceUpdateWithoutRuntimePoolsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8162,11 +8887,16 @@ export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8214,11 +8944,16 @@ export type WorkspaceCreateWithoutRuntimeInstancesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8266,11 +9001,16 @@ export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8334,11 +9074,16 @@ export type WorkspaceUpdateWithoutRuntimeInstancesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8386,11 +9131,16 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8438,11 +9188,16 @@ export type WorkspaceCreateWithoutRuntimeLeasesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8490,11 +9245,16 @@ export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8558,11 +9318,16 @@ export type WorkspaceUpdateWithoutRuntimeLeasesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8610,11 +9375,16 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8662,11 +9432,16 @@ export type WorkspaceCreateWithoutRuntimeBindingsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8714,11 +9489,16 @@ export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8782,11 +9562,16 @@ export type WorkspaceUpdateWithoutRuntimeBindingsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8834,11 +9619,16 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8886,11 +9676,16 @@ export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8938,11 +9733,16 @@ export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9006,11 +9806,16 @@ export type WorkspaceUpdateWithoutRuntimeHeartbeatsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9058,11 +9863,16 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9110,11 +9920,16 @@ export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9162,11 +9977,16 @@ export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9230,11 +10050,16 @@ export type WorkspaceUpdateWithoutRuntimeIncidentsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9282,11 +10107,16 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9334,11 +10164,16 @@ export type WorkspaceCreateWithoutSearchTasksInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9386,11 +10221,16 @@ export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9454,11 +10294,16 @@ export type WorkspaceUpdateWithoutSearchTasksInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9506,11 +10351,16 @@ export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9558,11 +10408,16 @@ export type WorkspaceCreateWithoutBrowserProfilesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9610,11 +10465,16 @@ export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9678,11 +10538,16 @@ export type WorkspaceUpdateWithoutBrowserProfilesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9730,11 +10595,16 @@ export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9782,11 +10652,16 @@ export type WorkspaceCreateWithoutSearchReportsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9834,11 +10709,16 @@ export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9902,11 +10782,16 @@ export type WorkspaceUpdateWithoutSearchReportsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9954,11 +10839,16 @@ export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10006,11 +10896,16 @@ export type WorkspaceCreateWithoutCognitiveSessionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10058,11 +10953,16 @@ export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10126,11 +11026,16 @@ export type WorkspaceUpdateWithoutCognitiveSessionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10178,11 +11083,16 @@ export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10230,11 +11140,16 @@ export type WorkspaceCreateWithoutDeliverySessionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10282,11 +11197,16 @@ export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10350,11 +11270,16 @@ export type WorkspaceUpdateWithoutDeliverySessionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10402,11 +11327,16 @@ export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10454,11 +11384,16 @@ export type WorkspaceCreateWithoutWorkflowSessionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10506,11 +11441,16 @@ export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10574,11 +11514,16 @@ export type WorkspaceUpdateWithoutWorkflowSessionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10626,11 +11571,16 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10678,11 +11628,16 @@ export type WorkspaceCreateWithoutUserSchedulesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10730,11 +11685,16 @@ export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10798,11 +11758,16 @@ export type WorkspaceUpdateWithoutUserSchedulesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10850,11 +11815,16 @@ export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10902,11 +11872,16 @@ export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10954,11 +11929,16 @@ export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
   plan?: string
   automationLevel?: string
   status?: string
+  kind?: $Enums.WorkspaceKind
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
   projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11022,11 +12002,16 @@ export type WorkspaceUpdateWithoutLearnedSkillDraftsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -11074,11 +12059,16 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   plan?: Prisma.StringFieldUpdateOperationsInput | string
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11120,6 +12110,982 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
 }
 
+export type WorkspaceCreateWithoutBudgetPoliciesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutBudgetPoliciesInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutBudgetPoliciesInput, Prisma.WorkspaceUncheckedCreateWithoutBudgetPoliciesInput>
+}
+
+export type WorkspaceUpsertWithoutBudgetPoliciesInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutBudgetPoliciesInput, Prisma.WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutBudgetPoliciesInput, Prisma.WorkspaceUncheckedCreateWithoutBudgetPoliciesInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutBudgetPoliciesInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutBudgetPoliciesInput, Prisma.WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput>
+}
+
+export type WorkspaceUpdateWithoutBudgetPoliciesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutInviteCampaignsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutInviteCampaignsInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutInviteCampaignsInput, Prisma.WorkspaceUncheckedCreateWithoutInviteCampaignsInput>
+}
+
+export type WorkspaceUpsertWithoutInviteCampaignsInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutInviteCampaignsInput, Prisma.WorkspaceUncheckedUpdateWithoutInviteCampaignsInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutInviteCampaignsInput, Prisma.WorkspaceUncheckedCreateWithoutInviteCampaignsInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutInviteCampaignsInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutInviteCampaignsInput, Prisma.WorkspaceUncheckedUpdateWithoutInviteCampaignsInput>
+}
+
+export type WorkspaceUpdateWithoutInviteCampaignsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutTesterBindingsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutTesterBindingsInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutTesterBindingsInput, Prisma.WorkspaceUncheckedCreateWithoutTesterBindingsInput>
+}
+
+export type WorkspaceUpsertWithoutTesterBindingsInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutTesterBindingsInput, Prisma.WorkspaceUncheckedUpdateWithoutTesterBindingsInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutTesterBindingsInput, Prisma.WorkspaceUncheckedCreateWithoutTesterBindingsInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutTesterBindingsInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutTesterBindingsInput, Prisma.WorkspaceUncheckedUpdateWithoutTesterBindingsInput>
+}
+
+export type WorkspaceUpdateWithoutTesterBindingsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutOnboardingOutboxesInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutOnboardingOutboxesInput, Prisma.WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput>
+}
+
+export type WorkspaceUpsertWithoutOnboardingOutboxesInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutOnboardingOutboxesInput, Prisma.WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutOnboardingOutboxesInput, Prisma.WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutOnboardingOutboxesInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutOnboardingOutboxesInput, Prisma.WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput>
+}
+
+export type WorkspaceUpdateWithoutOnboardingOutboxesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
 
 /**
  * Count Type WorkspaceCountOutputType
@@ -11130,6 +13096,10 @@ export type WorkspaceCountOutputType = {
   agents: number
   agentLogs: number
   projects: number
+  inviteCampaigns: number
+  budgetPolicies: number
+  testerBindings: number
+  onboardingOutboxes: number
   memories: number
   memoryRevisions: number
   memoryAccessLogs: number
@@ -11176,6 +13146,10 @@ export type WorkspaceCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensi
   agents?: boolean | WorkspaceCountOutputTypeCountAgentsArgs
   agentLogs?: boolean | WorkspaceCountOutputTypeCountAgentLogsArgs
   projects?: boolean | WorkspaceCountOutputTypeCountProjectsArgs
+  inviteCampaigns?: boolean | WorkspaceCountOutputTypeCountInviteCampaignsArgs
+  budgetPolicies?: boolean | WorkspaceCountOutputTypeCountBudgetPoliciesArgs
+  testerBindings?: boolean | WorkspaceCountOutputTypeCountTesterBindingsArgs
+  onboardingOutboxes?: boolean | WorkspaceCountOutputTypeCountOnboardingOutboxesArgs
   memories?: boolean | WorkspaceCountOutputTypeCountMemoriesArgs
   memoryRevisions?: boolean | WorkspaceCountOutputTypeCountMemoryRevisionsArgs
   memoryAccessLogs?: boolean | WorkspaceCountOutputTypeCountMemoryAccessLogsArgs
@@ -11253,6 +13227,34 @@ export type WorkspaceCountOutputTypeCountAgentLogsArgs<ExtArgs extends runtime.T
  */
 export type WorkspaceCountOutputTypeCountProjectsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.ProjectWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountInviteCampaignsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.InviteCampaignWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountBudgetPoliciesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.BudgetPolicyWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountTesterBindingsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.TesterWorkspaceBindingWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountOnboardingOutboxesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.InviteOnboardingOutboxWhereInput
 }
 
 /**
@@ -11535,11 +13537,16 @@ export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   plan?: boolean
   automationLevel?: boolean
   status?: boolean
+  kind?: boolean
   createdAt?: boolean
   members?: boolean | Prisma.Workspace$membersArgs<ExtArgs>
   agents?: boolean | Prisma.Workspace$agentsArgs<ExtArgs>
   agentLogs?: boolean | Prisma.Workspace$agentLogsArgs<ExtArgs>
   projects?: boolean | Prisma.Workspace$projectsArgs<ExtArgs>
+  inviteCampaigns?: boolean | Prisma.Workspace$inviteCampaignsArgs<ExtArgs>
+  budgetPolicies?: boolean | Prisma.Workspace$budgetPoliciesArgs<ExtArgs>
+  testerBindings?: boolean | Prisma.Workspace$testerBindingsArgs<ExtArgs>
+  onboardingOutboxes?: boolean | Prisma.Workspace$onboardingOutboxesArgs<ExtArgs>
   memories?: boolean | Prisma.Workspace$memoriesArgs<ExtArgs>
   memoryRevisions?: boolean | Prisma.Workspace$memoryRevisionsArgs<ExtArgs>
   memoryAccessLogs?: boolean | Prisma.Workspace$memoryAccessLogsArgs<ExtArgs>
@@ -11589,6 +13596,7 @@ export type WorkspaceSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   plan?: boolean
   automationLevel?: boolean
   status?: boolean
+  kind?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["workspace"]>
 
@@ -11598,6 +13606,7 @@ export type WorkspaceSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   plan?: boolean
   automationLevel?: boolean
   status?: boolean
+  kind?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["workspace"]>
 
@@ -11607,15 +13616,20 @@ export type WorkspaceSelectScalar = {
   plan?: boolean
   automationLevel?: boolean
   status?: boolean
+  kind?: boolean
   createdAt?: boolean
 }
 
-export type WorkspaceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "plan" | "automationLevel" | "status" | "createdAt", ExtArgs["result"]["workspace"]>
+export type WorkspaceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "plan" | "automationLevel" | "status" | "kind" | "createdAt", ExtArgs["result"]["workspace"]>
 export type WorkspaceInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   members?: boolean | Prisma.Workspace$membersArgs<ExtArgs>
   agents?: boolean | Prisma.Workspace$agentsArgs<ExtArgs>
   agentLogs?: boolean | Prisma.Workspace$agentLogsArgs<ExtArgs>
   projects?: boolean | Prisma.Workspace$projectsArgs<ExtArgs>
+  inviteCampaigns?: boolean | Prisma.Workspace$inviteCampaignsArgs<ExtArgs>
+  budgetPolicies?: boolean | Prisma.Workspace$budgetPoliciesArgs<ExtArgs>
+  testerBindings?: boolean | Prisma.Workspace$testerBindingsArgs<ExtArgs>
+  onboardingOutboxes?: boolean | Prisma.Workspace$onboardingOutboxesArgs<ExtArgs>
   memories?: boolean | Prisma.Workspace$memoriesArgs<ExtArgs>
   memoryRevisions?: boolean | Prisma.Workspace$memoryRevisionsArgs<ExtArgs>
   memoryAccessLogs?: boolean | Prisma.Workspace$memoryAccessLogsArgs<ExtArgs>
@@ -11668,6 +13682,10 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     agents: Prisma.$AgentPayload<ExtArgs>[]
     agentLogs: Prisma.$AgentLogPayload<ExtArgs>[]
     projects: Prisma.$ProjectPayload<ExtArgs>[]
+    inviteCampaigns: Prisma.$InviteCampaignPayload<ExtArgs>[]
+    budgetPolicies: Prisma.$BudgetPolicyPayload<ExtArgs>[]
+    testerBindings: Prisma.$TesterWorkspaceBindingPayload<ExtArgs>[]
+    onboardingOutboxes: Prisma.$InviteOnboardingOutboxPayload<ExtArgs>[]
     memories: Prisma.$MemoryPayload<ExtArgs>[]
     memoryRevisions: Prisma.$MemoryRevisionPayload<ExtArgs>[]
     memoryAccessLogs: Prisma.$MemoryAccessLogPayload<ExtArgs>[]
@@ -11715,6 +13733,11 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     plan: string
     automationLevel: string
     status: string
+    /**
+     * Stage 1 P0：邀约受邀测试 workspace 隔离标志；默认 STANDARD
+     * TesterWorkspaceBinding 触发创建时设为 TESTER
+     */
+    kind: $Enums.WorkspaceKind
     createdAt: Date
   }, ExtArgs["result"]["workspace"]>
   composites: {}
@@ -12114,6 +14137,10 @@ export interface Prisma__WorkspaceClient<T, Null = never, ExtArgs extends runtim
   agents<T extends Prisma.Workspace$agentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$agentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AgentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   agentLogs<T extends Prisma.Workspace$agentLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$agentLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AgentLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   projects<T extends Prisma.Workspace$projectsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$projectsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  inviteCampaigns<T extends Prisma.Workspace$inviteCampaignsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$inviteCampaignsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteCampaignPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  budgetPolicies<T extends Prisma.Workspace$budgetPoliciesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$budgetPoliciesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$BudgetPolicyPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  testerBindings<T extends Prisma.Workspace$testerBindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$testerBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TesterWorkspaceBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  onboardingOutboxes<T extends Prisma.Workspace$onboardingOutboxesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$onboardingOutboxesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteOnboardingOutboxPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   memories<T extends Prisma.Workspace$memoriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$memoriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   memoryRevisions<T extends Prisma.Workspace$memoryRevisionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$memoryRevisionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryRevisionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   memoryAccessLogs<T extends Prisma.Workspace$memoryAccessLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$memoryAccessLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryAccessLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -12188,6 +14215,7 @@ export interface WorkspaceFieldRefs {
   readonly plan: Prisma.FieldRef<"Workspace", 'String'>
   readonly automationLevel: Prisma.FieldRef<"Workspace", 'String'>
   readonly status: Prisma.FieldRef<"Workspace", 'String'>
+  readonly kind: Prisma.FieldRef<"Workspace", 'WorkspaceKind'>
   readonly createdAt: Prisma.FieldRef<"Workspace", 'DateTime'>
 }
     
@@ -12675,6 +14703,102 @@ export type Workspace$projectsArgs<ExtArgs extends runtime.Types.Extensions.Inte
   take?: number
   skip?: number
   distinct?: Prisma.ProjectScalarFieldEnum | Prisma.ProjectScalarFieldEnum[]
+}
+
+/**
+ * Workspace.inviteCampaigns
+ */
+export type Workspace$inviteCampaignsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the InviteCampaign
+   */
+  select?: Prisma.InviteCampaignSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the InviteCampaign
+   */
+  omit?: Prisma.InviteCampaignOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.InviteCampaignInclude<ExtArgs> | null
+  where?: Prisma.InviteCampaignWhereInput
+  orderBy?: Prisma.InviteCampaignOrderByWithRelationInput | Prisma.InviteCampaignOrderByWithRelationInput[]
+  cursor?: Prisma.InviteCampaignWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.InviteCampaignScalarFieldEnum | Prisma.InviteCampaignScalarFieldEnum[]
+}
+
+/**
+ * Workspace.budgetPolicies
+ */
+export type Workspace$budgetPoliciesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the BudgetPolicy
+   */
+  select?: Prisma.BudgetPolicySelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the BudgetPolicy
+   */
+  omit?: Prisma.BudgetPolicyOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.BudgetPolicyInclude<ExtArgs> | null
+  where?: Prisma.BudgetPolicyWhereInput
+  orderBy?: Prisma.BudgetPolicyOrderByWithRelationInput | Prisma.BudgetPolicyOrderByWithRelationInput[]
+  cursor?: Prisma.BudgetPolicyWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.BudgetPolicyScalarFieldEnum | Prisma.BudgetPolicyScalarFieldEnum[]
+}
+
+/**
+ * Workspace.testerBindings
+ */
+export type Workspace$testerBindingsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the TesterWorkspaceBinding
+   */
+  select?: Prisma.TesterWorkspaceBindingSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the TesterWorkspaceBinding
+   */
+  omit?: Prisma.TesterWorkspaceBindingOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.TesterWorkspaceBindingInclude<ExtArgs> | null
+  where?: Prisma.TesterWorkspaceBindingWhereInput
+  orderBy?: Prisma.TesterWorkspaceBindingOrderByWithRelationInput | Prisma.TesterWorkspaceBindingOrderByWithRelationInput[]
+  cursor?: Prisma.TesterWorkspaceBindingWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.TesterWorkspaceBindingScalarFieldEnum | Prisma.TesterWorkspaceBindingScalarFieldEnum[]
+}
+
+/**
+ * Workspace.onboardingOutboxes
+ */
+export type Workspace$onboardingOutboxesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the InviteOnboardingOutbox
+   */
+  select?: Prisma.InviteOnboardingOutboxSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the InviteOnboardingOutbox
+   */
+  omit?: Prisma.InviteOnboardingOutboxOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.InviteOnboardingOutboxInclude<ExtArgs> | null
+  where?: Prisma.InviteOnboardingOutboxWhereInput
+  orderBy?: Prisma.InviteOnboardingOutboxOrderByWithRelationInput | Prisma.InviteOnboardingOutboxOrderByWithRelationInput[]
+  cursor?: Prisma.InviteOnboardingOutboxWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.InviteOnboardingOutboxScalarFieldEnum | Prisma.InviteOnboardingOutboxScalarFieldEnum[]
 }
 
 /**

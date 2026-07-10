@@ -6,7 +6,6 @@
  */
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
-import crypto from 'node:crypto'
 import {
   mockAgents,
   mockConnectors,
@@ -96,14 +95,21 @@ async function main() {
   })
 
   // ---- 默认管理员账户 ----
-  console.log('→ 创建默认管理员账户...')
-  const rawAdminPassword = process.env.ADMIN_PASSWORD ?? crypto.randomBytes(16).toString('hex')
+  // P0-004: ADMIN_PASSWORD 缺失时 fail-fast，禁止随机生成并明文打印
+  const rawAdminPassword = process.env.ADMIN_PASSWORD
+  if (!rawAdminPassword || rawAdminPassword.trim() === '') {
+    console.error('❌ ADMIN_PASSWORD 环境变量未设置。Seed 需要该变量来创建管理员账户。')
+    console.error('   请在 .env 或环境中设置 ADMIN_PASSWORD 后重试。')
+    process.exit(1)
+  }
+  // P0-004: admin 邮箱也可配置，默认仍为 admin@hermesclaw.ai 但可通过 ADMIN_EMAIL 覆盖
+  const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@hermesclaw.ai'
   const hashedPassword = await bcrypt.hash(rawAdminPassword, 12)
   await prisma.user.upsert({
-    where: { email: 'admin@hermesclaw.ai' },
+    where: { email: adminEmail },
     update: { password: hashedPassword },
     create: {
-      email: 'admin@hermesclaw.ai',
+      email: adminEmail,
       name: '管理员',
       password: hashedPassword,
       role: 'admin',
@@ -111,7 +117,7 @@ async function main() {
   })
 
   // ---- 默认工作空间成员（admin → OWNER）----
-  const adminUser = await prisma.user.findUnique({ where: { email: 'admin@hermesclaw.ai' } })
+  const adminUser = await prisma.user.findUnique({ where: { email: adminEmail } })
   if (adminUser) {
     await prisma.workspaceMember.upsert({
       where: { workspaceId_userId: { workspaceId: 'default', userId: adminUser.id } },
@@ -322,11 +328,8 @@ async function main() {
   })
 
   console.log('\n✅ 种子数据填充完成！')
-  if (process.env.ADMIN_PASSWORD) {
-    console.log('   - 用户：admin@hermesclaw.ai（密码来自 ADMIN_PASSWORD 环境变量）')
-  } else {
-    console.log(`   - 用户：admin@hermesclaw.ai（随机密码：${rawAdminPassword}，请立即更换）`)
-  }
+  // P0-004: 不打印密码或任何凭据信息
+  console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)
   console.log(`   - 智能体：${mockAgents.length} 条`)
   console.log(`   - 技能：${mockSkills.length} 条通用 + ${foreignTradeSkillTemplates.length} 条外贸模板`)
   console.log(`   - 连接器：${mockConnectors.length} 条`)

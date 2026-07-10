@@ -139,7 +139,12 @@ export const ModelName = {
   UserSchedule: 'UserSchedule',
   ScheduleExecution: 'ScheduleExecution',
   LearnedSkillDraft: 'LearnedSkillDraft',
-  LoginAttempt: 'LoginAttempt'
+  LoginAttempt: 'LoginAttempt',
+  BudgetPolicy: 'BudgetPolicy',
+  InviteCampaign: 'InviteCampaign',
+  InviteToken: 'InviteToken',
+  TesterWorkspaceBinding: 'TesterWorkspaceBinding',
+  InviteOnboardingOutbox: 'InviteOnboardingOutbox'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -164,6 +169,7 @@ export const WorkspaceScalarFieldEnum = {
   plan: 'plan',
   automationLevel: 'automationLevel',
   status: 'status',
+  kind: 'kind',
   createdAt: 'createdAt'
 } as const
 
@@ -1884,6 +1890,103 @@ export const LoginAttemptScalarFieldEnum = {
 } as const
 
 export type LoginAttemptScalarFieldEnum = (typeof LoginAttemptScalarFieldEnum)[keyof typeof LoginAttemptScalarFieldEnum]
+
+
+export const BudgetPolicyScalarFieldEnum = {
+  policyId: 'policyId',
+  workspaceId: 'workspaceId',
+  dailyTaskQuota: 'dailyTaskQuota',
+  dailyRealLlmCallQuota: 'dailyRealLlmCallQuota',
+  connectorCallQuota: 'connectorCallQuota',
+  llmNodeWhitelist: 'llmNodeWhitelist',
+  isDefault: 'isDefault',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type BudgetPolicyScalarFieldEnum = (typeof BudgetPolicyScalarFieldEnum)[keyof typeof BudgetPolicyScalarFieldEnum]
+
+
+export const InviteCampaignScalarFieldEnum = {
+  campaignId: 'campaignId',
+  workspaceId: 'workspaceId',
+  name: 'name',
+  targetScenarioIds: 'targetScenarioIds',
+  budgetPolicyId: 'budgetPolicyId',
+  workspaceTemplateId: 'workspaceTemplateId',
+  emailRecipients: 'emailRecipients',
+  expiresAt: 'expiresAt',
+  status: 'status',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  approvedAt: 'approvedAt',
+  approvedBy: 'approvedBy',
+  closedAt: 'closedAt',
+  closedReason: 'closedReason'
+} as const
+
+export type InviteCampaignScalarFieldEnum = (typeof InviteCampaignScalarFieldEnum)[keyof typeof InviteCampaignScalarFieldEnum]
+
+
+export const InviteTokenScalarFieldEnum = {
+  tokenId: 'tokenId',
+  campaignId: 'campaignId',
+  email: 'email',
+  emailFingerprint: 'emailFingerprint',
+  tokenHash: 'tokenHash',
+  expiresAt: 'expiresAt',
+  singleUse: 'singleUse',
+  status: 'status',
+  redeemedAt: 'redeemedAt',
+  redeemedByUserId: 'redeemedByUserId',
+  revokedAt: 'revokedAt',
+  revokedReason: 'revokedReason',
+  expiredAt: 'expiredAt',
+  createdAt: 'createdAt'
+} as const
+
+export type InviteTokenScalarFieldEnum = (typeof InviteTokenScalarFieldEnum)[keyof typeof InviteTokenScalarFieldEnum]
+
+
+export const TesterWorkspaceBindingScalarFieldEnum = {
+  bindingId: 'bindingId',
+  userId: 'userId',
+  workspaceId: 'workspaceId',
+  campaignId: 'campaignId',
+  tokenId: 'tokenId',
+  role: 'role',
+  status: 'status',
+  boundAt: 'boundAt',
+  revokedAt: 'revokedAt',
+  revokedBy: 'revokedBy'
+} as const
+
+export type TesterWorkspaceBindingScalarFieldEnum = (typeof TesterWorkspaceBindingScalarFieldEnum)[keyof typeof TesterWorkspaceBindingScalarFieldEnum]
+
+
+export const InviteOnboardingOutboxScalarFieldEnum = {
+  outboxId: 'outboxId',
+  workspaceId: 'workspaceId',
+  userId: 'userId',
+  campaignId: 'campaignId',
+  tokenId: 'tokenId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  status: 'status',
+  attemptCount: 'attemptCount',
+  claimedAt: 'claimedAt',
+  claimedBy: 'claimedBy',
+  dispatchedAt: 'dispatchedAt',
+  completedAt: 'completedAt',
+  nextRetryAt: 'nextRetryAt',
+  failureReason: 'failureReason',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type InviteOnboardingOutboxScalarFieldEnum = (typeof InviteOnboardingOutboxScalarFieldEnum)[keyof typeof InviteOnboardingOutboxScalarFieldEnum]
 
 
 export const SortOrder = {

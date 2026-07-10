@@ -109,3 +109,13 @@ export type {
   // SEARCH-P2-#100：前端一级 mode 类型，让 dispatch-core.ts 能窄化入参
   SearchFrontendPrimary,
 } from './search'
+
+// Budget — 预算判定纯函数（Stage 1 P0 新增）
+export {
+  checkBudget,
+  emptyBudgetUsage,
+  type BudgetPolicy,
+  type BudgetUsageSnapshot,
+  type BudgetDecision,
+  type BudgetDegradedReason,
+} from './budget'
