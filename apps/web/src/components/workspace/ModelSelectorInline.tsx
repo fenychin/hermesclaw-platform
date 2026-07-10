@@ -1,10 +1,14 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Search, Lock, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SELECTABLE_MODELS, type SelectableModel } from "@/config/models";
+import { SELECTABLE_MODELS, type SelectableModel, type ModelProvider } from "@/config/models";
+import { useSmartPosition } from "@/hooks/use-smart-position";
+
+/** 模型菜单预估高度：放大 20% 后 9 个模型 ≈ 320px（含 6 Provider 分组 + 标题 + 搜索 + 计数） */
+const ESTIMATED_MENU_HEIGHT = 320;
 
 interface ModelSelectorInlineProps {
   value: string; // model ID (e.g. "deepseek-v4-pro")
@@ -12,39 +16,48 @@ interface ModelSelectorInlineProps {
   disabled?: boolean;
 }
 
+/** Provider 显示顺序（图1 自上而下） */
+const PROVIDER_ORDER: ModelProvider[] = [
+  "anthropic",
+  "google",
+  "openai",
+  "zai",
+  "deepseek",
+  "minimax",
+];
+
+const PROVIDER_LABELS: Record<ModelProvider, string> = {
+  anthropic: "Anthropic",
+  google: "Google",
+  openai: "OpenAI",
+  zai: "Z.AI",
+  deepseek: "DeepSeek",
+  minimax: "Minimax",
+};
+
+/** 按搜索词过滤模型（命中 version / label / feature） */
+function matchesQuery(model: SelectableModel, q: string): boolean {
+  if (!q) return true;
+  const haystack = `${model.label} ${model.version} ${model.feature}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).every((part) => part && haystack.includes(part));
+}
+
 export function ModelSelectorInline({ value, onChange, disabled }: ModelSelectorInlineProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const btnRef = useRef<HTMLButtonElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
-
-  // 锚点定位：position: fixed 绕过父级 overflow-hidden 裁切
-  useEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return;
-    }
-    const update = () => {
-      const el = btnRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setPosition({ top: rect.bottom + 4, left: rect.left });
-    };
-    update();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [open]);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const { position, menuRef, isFlipped } = useSmartPosition({
+    anchorRef: btnRef,
+    estimatedHeight: ESTIMATED_MENU_HEIGHT,
+  });
 
   // 点击外部关闭
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
       if (
-        dropdownRef.current && !dropdownRef.current.contains(e.target as Node) &&
+        menuRef.current && !menuRef.current.contains(e.target as Node) &&
         btnRef.current && !btnRef.current.contains(e.target as Node)
       ) {
         setOpen(false);
@@ -52,21 +65,38 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
+  }, [open, menuRef]);
+
+  // 打开时聚焦搜索框；关闭时清空 query
+  useEffect(() => {
+    if (open) {
+      // 等下一帧让 menu 挂载完
+      requestAnimationFrame(() => searchRef.current?.focus());
+    } else {
+      setQuery("");
+    }
   }, [open]);
 
   const current = SELECTABLE_MODELS.find((m) => m.id === value) ?? SELECTABLE_MODELS[0];
 
-  // 按 Provider 分组
-  const groups = SELECTABLE_MODELS.reduce((acc, m) => {
-    if (!acc[m.provider]) acc[m.provider] = [];
-    acc[m.provider].push(m);
-    return acc;
-  }, {} as Record<string, SelectableModel[]>);
+  // 按 Provider 分组，并按 PROVIDER_ORDER 排序
+  const groups = useMemo(() => {
+    const acc = new Map<ModelProvider, SelectableModel[]>();
+    for (const m of SELECTABLE_MODELS) {
+      if (!matchesQuery(m, query)) continue;
+      const list = acc.get(m.provider) ?? [];
+      list.push(m);
+      acc.set(m.provider, list);
+    }
+    return PROVIDER_ORDER
+      .map((p) => ({ provider: p, models: acc.get(p) ?? [] }))
+      .filter((g) => g.models.length > 0);
+  }, [query]);
 
-  const providerLabels: Record<string, string> = {
-    anthropic: "Anthropic",
-    deepseek: "DeepSeek",
-  };
+  const totalMatches = useMemo(
+    () => groups.reduce((sum, g) => sum + g.models.length, 0),
+    [groups],
+  );
 
   return (
     <div className="relative">
@@ -76,74 +106,140 @@ export function ModelSelectorInline({ value, onChange, disabled }: ModelSelector
         disabled={disabled}
         onClick={() => setOpen(!open)}
         className={cn(
-          "flex items-center gap-1 px-2 py-1 rounded-md text-xs transition-colors",
+          "flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors",
           "text-muted-foreground hover:text-foreground hover:bg-accent",
           disabled && "opacity-50 cursor-not-allowed",
         )}
-        title={`${current.label} ${current.version}`}
+        title={`${current.label} ${current.version} — ${current.feature}`}
       >
+        <span className={cn("size-1.5 rounded-full", current.color)} />
         <span>{current.label}</span>
         <span className="text-hint text-[10px] hidden sm:inline">{current.version}</span>
-        <ChevronDown className={cn("size-3 text-hint transition-transform duration-200", open && "rotate-180")} />
+        <ChevronDown
+          className={cn("size-3 text-hint transition-transform duration-200", open && "rotate-180")}
+        />
       </button>
 
       <AnimatePresence>
         {open && (
           <motion.div
-            ref={dropdownRef}
-            initial={{ opacity: 0, y: -6, scale: 0.96 }}
+            ref={menuRef}
+            initial={{ opacity: 0, y: isFlipped ? 6 : -6, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.96 }}
+            exit={{ opacity: 0, y: isFlipped ? 6 : -6, scale: 0.96 }}
             transition={{ duration: 0.12, ease: "easeOut" }}
             style={{
               position: "fixed",
               top: position?.top ?? -9999,
               left: position?.left ?? -9999,
               visibility: position ? "visible" : "hidden",
+              // 暴露给内部 maxHeight 计算，物理避免「最底分组被裁」
+              ["--menu-top" as string]: `${position?.top ?? 0}px`,
             }}
-            className="z-50 w-56 bg-popover border border-border rounded-xl shadow-2xl overflow-hidden"
+            className="z-50 w-52 bg-popover border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
           >
-            <div className="py-1">
-              <p className="text-hint text-[10px] font-bold px-3 py-1.5 uppercase tracking-wider">
-                选择模型
+            {/* 标题栏 */}
+            <div className="px-3 pt-2.5 pb-1.5">
+              <p className="text-foreground text-xs font-semibold">选择模型</p>
+              <p className="text-hint text-[10px] mt-0.5">
+                按用途挑选适合当前任务的模型
               </p>
-              {Object.entries(groups).map(([provider, models]) => (
-                <div key={provider} className="mb-1 last:mb-0">
-                  <p className="text-hint text-[9px] px-3 py-0.5 uppercase tracking-wider opacity-60 border-t border-border/20 pt-1.5 first:border-0 first:pt-0">
-                    {providerLabels[provider] ?? provider}
-                  </p>
-                  {models.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      disabled={!m.available}
-                      onClick={() => {
-                        if (!m.available) return;
-                        onChange(m.id);
-                        setOpen(false);
-                      }}
-                      className={cn(
-                        "w-full flex items-center gap-3 px-3 py-2 text-left transition-colors",
-                        m.id === value ? "bg-accent" : "hover:bg-accent",
-                        !m.available && "opacity-40 cursor-not-allowed",
-                      )}
-                    >
-                      <span className={cn("size-2.5 rounded-full shrink-0", m.color)} />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-foreground text-sm font-medium flex items-center gap-2">
-                          {m.version}
-                          {m.id === value && (
-                            <span className="text-success text-[9px] font-normal">✓ 当前</span>
+            </div>
+
+            {/* 搜索框 */}
+            <div className="px-2 pb-2">
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-hint pointer-events-none" />
+                <input
+                  ref={searchRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="搜索模型或用途"
+                  className={cn(
+                    "w-full pl-7 pr-2 py-1.5 text-xs rounded-md",
+                    "bg-muted/50 border border-border/50",
+                    "placeholder:text-hint focus:outline-none focus:border-primary/50",
+                  )}
+                />
+              </div>
+            </div>
+
+            {/* 模型列表 — 不限高度，让 useSmartPosition 决定完整可见位置（向下或向上） */}
+            <div
+              className={cn(
+                "border-t border-border/40",
+              )}
+            >
+              {groups.length === 0 ? (
+                <p className="text-hint text-xs text-center py-6">
+                  没有匹配的模型
+                </p>
+              ) : (
+                groups.map(({ provider, models }) => (
+                  <div key={provider} className="py-1">
+                    <p className="text-hint text-[9px] font-semibold px-3 py-1 uppercase tracking-wider">
+                      {PROVIDER_LABELS[provider]}
+                    </p>
+                    {models.map((m) => {
+                      const selected = m.id === value;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={!m.available}
+                          onClick={() => {
+                            if (!m.available) return;
+                            onChange(m.id);
+                            setOpen(false);
+                          }}
+                          className={cn(
+                            "w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors",
+                            selected ? "bg-accent" : "hover:bg-accent",
+                            !m.available && "opacity-50 cursor-not-allowed",
                           )}
-                        </p>
-                      </div>
-                      {!m.available && (
-                        <span className="text-hint text-[9px] shrink-0">需 API Key</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              ))}
+                          title={m.feature}
+                        >
+                          <span
+                            className={cn(
+                              "size-2 rounded-full shrink-0 mt-1",
+                              m.color,
+                            )}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-foreground text-xs font-medium truncate">
+                                {m.label} {m.version}
+                              </p>
+                              {m.badge === "new" && (
+                                <span className="inline-flex items-center gap-0.5 px-1 py-px rounded text-[8px] font-bold uppercase bg-primary/10 text-primary">
+                                  <Sparkles className="size-2" /> New
+                                </span>
+                              )}
+                              {m.badge === "locked" && (
+                                <Lock className="size-2.5 text-hint shrink-0" />
+                              )}
+                              {selected && (
+                                <span className="ml-auto text-success text-[9px]">✓ 当前</span>
+                              )}
+                            </div>
+                            <p className="text-hint text-[10px] mt-0.5 line-clamp-1">
+                              {m.feature}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* 底部计数 */}
+            <div className="px-3 py-1.5 border-t border-border/40 bg-muted/30">
+              <p className="text-hint text-[10px]">
+                共 {totalMatches} 个模型 · 当前 {current.label} {current.version}
+              </p>
             </div>
           </motion.div>
         )}

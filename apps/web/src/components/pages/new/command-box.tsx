@@ -113,7 +113,7 @@ export function CommandBox({
     depth: "standard",
   });
 
-  // URL 嗅探命中 → 自动选「直接抓取 URL + 快速」；关键词命中 → 「搜索 + 标准」
+  // URL 嗅探命中 → 自动选「直接抓取 URL + 快速」；关键词命中 → 「搜索 + 标准」；深度研究 → 「深度研究 + 深入」
   // 仅在激活时生效，避免与用户主动配置打架；使用 useMemo 派生，避免在 effect 中 setState
   const searchMode = useMemo<SearchModeValue>(() => {
     if (!searchModeEnabled) return userSearchMode;
@@ -121,6 +121,11 @@ export function CommandBox({
       return userSearchMode.fine === "direct_url_fetch" && userSearchMode.depth === "quick"
         ? userSearchMode
         : { ...userSearchMode, fine: "direct_url_fetch", depth: "quick" };
+    }
+    if (searchDetection.kind === "deep_research") {
+      return userSearchMode.primary === "deep_research" && userSearchMode.depth === "deep"
+        ? userSearchMode
+        : { ...userSearchMode, primary: "deep_research", depth: "deep" };
     }
     if (searchDetection.kind === "keyword") {
       return !userSearchMode.fine && userSearchMode.depth === "standard"

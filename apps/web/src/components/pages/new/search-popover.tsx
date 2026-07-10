@@ -15,9 +15,13 @@
  *
  * 设计要点（CLAUDE.md §11.7 反模式 6）：
  * - 静态配置在模块顶层定义，避免每次渲染重建引用
+ *
+ * 修复 v3.44.04-dev：
+ *   使用 useSmartPosition 智能方向调整。当 trigger 在视口底部（典型：
+ *   底部 sticky 输入框工具栏），下方空间 < 菜单高度时自动反向展开。
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   Search,
@@ -26,6 +30,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSmartPosition } from "@/hooks/use-smart-position";
 
 // ============================================================================
 // 静态配置（模块顶层）
@@ -34,7 +39,7 @@ import { cn } from "@/lib/utils";
 // SEARCH-P2-#102：model_committee / step_by_step 临时隐藏（enabled: false）
 //   后端 enum + event-contracts SearchFrontendPrimarySchema 保留不变
 //   将来改 enabled: true 即可复活
-const MODES: { key: string; label: string; icon: typeof Search; description: string; enabled?: boolean }[] = [
+const MODES: { key: string; label: string; icon: typeof Search; description: string; premium?: boolean; enabled?: boolean }[] = [
   { key: "search", label: "搜索", icon: Search, description: "实时联网检索" },
   { key: "deep_research", label: "深度研究", icon: Telescope, description: "多源交叉验证" },
   { key: "model_committee", label: "模型委员会", icon: Users, description: "多模型协作", premium: true, enabled: false },
@@ -43,6 +48,10 @@ const MODES: { key: string; label: string; icon: typeof Search; description: str
 
 // 渲染时用的可见 mode（默认启用）
 const VISIBLE_MODES = MODES.filter((m) => m.enabled !== false);
+
+// 菜单预估高度：2 个 mode × ~32px + padding ≈ 80px
+// 留余量避免实际渲染时反向闪烁
+const ESTIMATED_MENU_HEIGHT = 80;
 
 // ============================================================================
 // 契约类型
@@ -79,28 +88,14 @@ export function SearchModeDropdown({
   onClose,
   anchorRef,
 }: SearchModeDropdownProps) {
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const update = () => {
-      const el = anchorRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setPosition({ top: rect.bottom + 4, left: rect.left });
-    };
-    update();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [anchorRef]);
+  const { position, menuRef, isFlipped } = useSmartPosition({
+    anchorRef,
+    estimatedHeight: ESTIMATED_MENU_HEIGHT,
+  });
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (listRef.current && !listRef.current.contains(e.target as Node)) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         if (anchorRef.current && anchorRef.current.contains(e.target as Node)) return;
         onClose();
       }
@@ -114,7 +109,7 @@ export function SearchModeDropdown({
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEsc);
     };
-  }, [onClose, anchorRef]);
+  }, [onClose, anchorRef, menuRef]);
 
   const handleSelect = (key: string) => {
     // narrow freeform string（MODES 中的 key）到 union 类型，确保 onChange 收到合法字面量
@@ -129,10 +124,10 @@ export function SearchModeDropdown({
 
   return (
     <motion.div
-      ref={listRef}
-      initial={{ opacity: 0, y: -4 }}
+      ref={menuRef}
+      initial={{ opacity: 0, y: isFlipped ? 4 : -4 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
+      exit={{ opacity: 0, y: isFlipped ? 4 : -4 }}
       transition={{ duration: 0.12 }}
       style={{
         position: "fixed",

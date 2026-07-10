@@ -62,6 +62,9 @@ export const ModelName = {
   ReasoningTrace: 'ReasoningTrace',
   Project: 'Project',
   FileRecord: 'FileRecord',
+  ProjectContextPolicy: 'ProjectContextPolicy',
+  ProjectSkillBinding: 'ProjectSkillBinding',
+  ProjectConnectorPolicy: 'ProjectConnectorPolicy',
   Memory: 'Memory',
   MemoryRevision: 'MemoryRevision',
   MemoryAccessLog: 'MemoryAccessLog',
@@ -337,6 +340,44 @@ export const FileRecordScalarFieldEnum = {
 } as const
 
 export type FileRecordScalarFieldEnum = (typeof FileRecordScalarFieldEnum)[keyof typeof FileRecordScalarFieldEnum]
+
+
+export const ProjectContextPolicyScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  content: 'content',
+  version: 'version',
+  updatedAt: 'updatedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ProjectContextPolicyScalarFieldEnum = (typeof ProjectContextPolicyScalarFieldEnum)[keyof typeof ProjectContextPolicyScalarFieldEnum]
+
+
+export const ProjectSkillBindingScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  skillId: 'skillId',
+  workspaceId: 'workspaceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ProjectSkillBindingScalarFieldEnum = (typeof ProjectSkillBindingScalarFieldEnum)[keyof typeof ProjectSkillBindingScalarFieldEnum]
+
+
+export const ProjectConnectorPolicyScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  title: 'title',
+  url: 'url',
+  connectorId: 'connectorId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectConnectorPolicyScalarFieldEnum = (typeof ProjectConnectorPolicyScalarFieldEnum)[keyof typeof ProjectConnectorPolicyScalarFieldEnum]
 
 
 export const MemoryScalarFieldEnum = {
@@ -1780,8 +1821,10 @@ export const UserScheduleScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
   name: 'name',
+  description: 'description',
   cronExpression: 'cronExpression',
   targetWorkflowTemplateId: 'targetWorkflowTemplateId',
+  templateId: 'templateId',
   enabled: 'enabled',
   lastRunAt: 'lastRunAt',
   nextRunAt: 'nextRunAt',
@@ -1802,6 +1845,7 @@ export const ScheduleExecutionScalarFieldEnum = {
   triggerType: 'triggerType',
   workflowRunId: 'workflowRunId',
   errorMessage: 'errorMessage',
+  output: 'output',
   createdAt: 'createdAt'
 } as const
 

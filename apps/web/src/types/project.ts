@@ -35,6 +35,7 @@ export interface ProjectSpace {
 /** 项目空间绑定的可复用技能 */
 export interface ProjectSkill {
   id: string
+  skillId: string
   name: string
   description: string
 }

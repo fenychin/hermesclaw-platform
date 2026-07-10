@@ -610,34 +610,47 @@ Harness Runtime 至少由以下对象组成：
 
 ---
 
-## 第十一章：前端 Markdown 渲染管线规范（2026-07-09 v3.44.00-dev）
+## 第十一章：前端 Markdown 渲染管线规范（2026-07-10 v3.44.03-dev）
 
 ### 11.1 渲染管线架构
 
-前端 Markdown 渲染采用「预处理 + 解析 + 渲染」三阶段管线：
+前端 Markdown 渲染采用「预处理 + 分块 + 解析渲染 + 容错」四阶段管线（v3.44.03-dev 升级，移植 LibreChat 核心架构）：
 
 ```
-LLM 输出 → normalizeMarkdown() → repairMarkdownTables() → ReactMarkdown + remark-gfm → DOM
+LLM 输出 → normalizeMarkdown() → repairMarkdownTables() → validateTableIntegrity()
+         → splitMarkdownIntoBlocks() → per-block memoized ReactMarkdown
+         (remark: remarkGfm + remarkMath; rehype: rehypeKatex + rehypeHighlight)
+         → DOM
 ```
 
 - **预处理层**（纯函数，无副作用）：
-  - `apps/web/src/lib/normalize-markdown.ts` — 7 步规整化（压缩表格重建、标题/列表缺空格修复、ASCII art 包裹、未闭合代码块/加粗闭合、表格前后补空行）
+  - `apps/web/src/lib/normalize-markdown.ts` — 9 步规整化（fixQuadAsterisk、压缩表格重建、标题/列表缺空格修复、分隔行空格修复、ASCII art 包裹、未闭合代码块/加粗闭合、表格前后补空行）
   - `apps/web/src/lib/markdown-table-repair.ts` — 修复"已分行但行内有压缩"的破损表格
   - `apps/web/src/lib/reconstruct-compressed-table.ts` — 重建"整个表格压缩成单行"的极端情况
-- **解析层**：`react-markdown` + `remark-gfm`（GFM 表格/删除线/任务列表支持）
-- **渲染层**：`apps/web/src/components/common/markdown-renderer-impl.tsx` — 自定义组件样式（标题层级、代码块、表格、列表等）
-- **容错层**：`MarkdownErrorBoundary`（`markdown-renderer.tsx`）— 渲染异常降级为纯文本展示，防止白屏
+  - `validateTableIntegrity`（`markdown-table-repair.ts` 导出）— 表格完整性校验（缺分隔行自动插入，列数对齐）
+- **分块层**（移植自 LibreChat，解决流式渲染抖动）：
+  - `apps/web/src/lib/markdown/split-markdown-into-blocks.ts` — 用 mdast 语法树解析按顶层节点 position.offset 切片，使每块成为独立渲染单元
+  - `apps/web/src/components/common/markdown/markdown-blocks.tsx` — 每块独立 memo 化，流式输出时只有最后一块重新解析，已完成的表格/代码块保持 memoized 不抖动
+- **解析渲染层**：
+  - 插件链配置：`apps/web/src/components/common/markdown/markdown-config.ts` — 懒加载 getter + 模块级缓存（remark: remarkGfm + remarkMath；rehype: rehypeKatex + rehypeHighlight）
+  - 自定义组件样式：`apps/web/src/components/common/markdown-renderer-impl.tsx` — 标题层级、代码块（含语法高亮）、表格、列表等
+  - KaTeX CSS + highlight.js github-dark 主题：`apps/web/src/app/layout.tsx` 引入
+- **兜底层**：
+  - `MarkdownErrorBoundary`（`markdown-renderer.tsx`）— 渲染异常降级为纯文本展示，防止白屏
+  - `fallback-table-renderer.tsx` — Paragraph-to-Table Fallback，表格降级为 `<p>` 时重新渲染为 HTML table（琥珀色边框区分）
 
 ### 11.2 调用顺序约定
 
 `markdown-renderer-impl.tsx` 中的调用顺序不可随意调换：
 
 ```ts
-const repairedContent = repairMarkdownTables(normalizeMarkdown(content));
+const repairedContent = validateTableIntegrity(repairMarkdownTables(normalizeMarkdown(content)));
 ```
 
-1. `normalizeMarkdown` 内部步骤顺序固定（见 `normalize-markdown.ts` 头部注释）
+1. `normalizeMarkdown` 内部步骤顺序固定（见 `normalize-markdown.ts` 头部注释，9 步）
 2. `repairMarkdownTables` 必须在 `normalizeMarkdown` 之后，因为 `reconstructCompressedTable` 已经把压缩表格拆为多行
+3. `validateTableIntegrity` 必须在 `repairMarkdownTables` 之后，作为表格完整性最后一道防线
+4. `splitMarkdownIntoBlocks` 在预处理完成后执行，对已修复的内容进行分块
 
 ### 11.3 已知 LLM 输出错误模式与修复策略
 
@@ -651,11 +664,16 @@ const repairedContent = repairMarkdownTables(normalizeMarkdown(content));
 | F | 标题 `##` 后缺空格 | `fixAtxHeadingSpacing` | 多模型 |
 | G | 代码块围栏未闭合 | `closeUnclosedCodeFences` | 流式输出 |
 | H | 加粗 `**` 计数为奇数 | `closeUnclosedBold` | 流式输出 |
+| I | 无分隔行的单行压缩表格 `\| 文件 \| 说明 \|\| .env \| ... \|` | `isCompressedTableWithoutSeparator` + `reconstructNoSeparatorTable` | 多模型 |
 
 ### 11.4 回归测试红线
 
-- 测试文件：`apps/web/src/lib/__tests__/normalize-markdown.test.ts` + `markdown-table-repair.test.ts`
-- 当前用例数：28（原有 15 + 新增 13 个长期红线测试）
+- 测试文件：
+  - `apps/web/src/lib/__tests__/normalize-markdown.test.ts`（23 用例）
+  - `apps/web/src/lib/__tests__/markdown-table-repair.test.ts`（23 用例）
+  - `apps/web/src/lib/__tests__/split-markdown-into-blocks.test.ts`（16 用例，v3.44.03-dev 新增，含流式 append-only 稳定性红线）
+  - `apps/web/src/lib/__tests__/no-separator-compressed-table.test.ts`（7 用例，v3.44.03-dev 新增，含截图场景红线）
+- 当前用例数：69（62 + 7 新增无分隔行压缩表格测试）
 - **所有标记 `[长期红线]` 的测试用例禁止删除或弱化断言**
 - 新增 LLM 模型适配时，必须先补充对应的回归测试用例
 - CI 通过 `pnpm test`（turbo run test）自动覆盖所有 workspace 的 vitest 测试

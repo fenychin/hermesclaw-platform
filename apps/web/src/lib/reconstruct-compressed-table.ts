@@ -78,6 +78,101 @@ function isCompressedTable(text: string): boolean {
 }
 
 /**
+ * 检测一段文本是否是"被压缩成单行的无分隔行表格"
+ * —— 某些模型生成表格时会省略分隔行，仅用 || 分隔各行，例如：
+ *   | 文件 | 说明 || .env | 敏感信息... || docker-compose.yml | ... |
+ * 特征：
+ *   1. 整段内没有 \n 换行符
+ *   2. 以 | 开头、以 | 结尾
+ *   3. 至少 1 个 ||（即至少 2 行表格）
+ *   4. 没有明确的分隔行模式 |---|
+ *   5. 按 || 拆分后，表头以 | 开头结尾；后续部分以 | 结尾（可能省略开头 |）
+ */
+/**
+ * 检测一段文本是否是"被压缩成单行的无分隔行表格"
+ * —— 某些模型生成表格时会省略分隔行，仅用 || 分隔各行，例如：
+ *   | 文件 | 说明 || .env | 敏感信息... || docker-compose.yml | ... |
+ * 甚至表头末尾的 | 也可能省略：
+ *   | 名称 | 值 || A | 100 |
+ * 特征：
+ *   1. 整段内没有 \n 换行符
+ *   2. 以 | 开头、以 | 结尾
+ *   3. 至少 1 个 ||（即至少 2 行表格）
+ *   4. 没有明确的分隔行模式 |---|
+ *   5. 按 || 拆分后，表头以 | 开头且包含至少一个 |；后续部分以 | 结尾
+ */
+function isCompressedTableWithoutSeparator(text: string): boolean {
+  if (!text || !text.includes("|")) return false;
+  if (text.includes("\n")) return false;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return false;
+  // 必须没有明确分隔行；有分隔行应走主分支
+  if (/\|[\s:|-]*-[\s:|-]*\|/.test(trimmed)) return false;
+  const doublePipeMatches = trimmed.match(/\|\|/g);
+  if (!doublePipeMatches || doublePipeMatches.length < 1) return false;
+  // 按 || 拆分，并 trim 每部分（去除 || 边界的空格）
+  const parts = trimmed.split("||").map((p) => p.trim());
+  if (parts.length < 2) return false;
+  // 表头必须以 | 开头，且包含至少一个内部 |（即至少 1 列）
+  const header = parts[0];
+  if (!/^\s*\|.+(\|)?\s*$/.test(header)) return false;
+  // 后续每个部分必须包含 |（即像表格行），允许省略开头或末尾 |
+  return parts.slice(1).every((part) => /\|/.test(part));
+}
+
+/**
+ * 重建无分隔行的单行压缩表格
+ * —— 按 || 拆分为表头+数据行，自动补标准分隔行
+ */
+function reconstructNoSeparatorTable(text: string): string {
+  const parts = text.trim().split("||").map((p) => p.trim());
+
+  // 规范化每一行
+  const normalizedRows = parts.map((part, index) => {
+    let trimmed = part.trim();
+    if (index === 0) {
+      // 表头可能省略末尾 |，补齐
+      if (!trimmed.endsWith("|")) trimmed += " |";
+    } else {
+      // 数据行可能省略开头 | 或末尾 |
+      if (!trimmed.startsWith("|")) trimmed = "| " + trimmed;
+      if (!trimmed.endsWith("|")) trimmed += " |";
+    }
+    return trimmed;
+  });
+
+  // 从表头推断列数
+  const headerCells = parseTableRow(normalizedRows[0]);
+  const columnCount = Math.max(headerCells.length, 2);
+
+  const separator = normalizeSeparatorRow(columnCount);
+
+  const rows = normalizedRows.map((row) => {
+    const cells = parseTableRow(row);
+    // 补齐或截断到 columnCount
+    while (cells.length < columnCount) {
+      cells.push(" ");
+    }
+    const displayCells = cells.slice(0, columnCount);
+    return "| " + displayCells.join(" | ") + " |";
+  });
+
+  return [rows[0], separator, ...rows.slice(1)].join("\n");
+}
+
+/**
+ * 解析表格行为单元格数组（与 markdown-table-repair.ts 同语义）
+ */
+function parseTableRow(row: string): string[] {
+  const trimmed = row.trim();
+  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) {
+    return [trimmed];
+  }
+  const inner = trimmed.slice(1, -1);
+  return inner.split("|").map((cell) => cell.trim());
+}
+
+/**
  * 在压缩文本中定位完整的分隔行
  * —— 分隔行特征：| 开头，连续的 - : | 字符，| 结尾
  *    在压缩文本中，分隔行紧邻表头和数据行，例如：
@@ -108,6 +203,20 @@ function locateSeparator(text: string): { separator: string; start: number; end:
       return { separator: candidate, start: startIdx, end: endIdx };
     }
   }
+
+  // 回退策略：分隔行可能被空格拆碎（如 |---| |---| |---|）
+  // 用宽松正则匹配：| 开头，中间包含 - 和 |（允许空格），| 结尾
+  const fallbackPattern = /\|[\s:|-]*-[\s:|-|]*\|/g;
+  let fbMatch;
+  while ((fbMatch = fallbackPattern.exec(text)) !== null) {
+    const candidate = fbMatch[0];
+    // 去掉空格后验证
+    const compacted = candidate.replace(/\s+/g, "");
+    if (isSeparatorRowLine(compacted) && inferColumnCount(compacted) >= 2) {
+      return { separator: compacted, start: fbMatch.index, end: fbMatch.index + candidate.length };
+    }
+  }
+
   return null;
 }
 
@@ -212,6 +321,12 @@ export function reconstructCompressedTable(text: string): string {
   const result: string[] = [];
 
   for (const para of paragraphs) {
+    // 分支 A：无分隔行的单行压缩表格（如 | 文件 | 说明 || .env | ... |）
+    if (isCompressedTableWithoutSeparator(para)) {
+      result.push(reconstructNoSeparatorTable(para));
+      continue;
+    }
+
     if (!isCompressedTable(para)) {
       result.push(para);
       continue;

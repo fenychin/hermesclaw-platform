@@ -395,6 +395,9 @@ export const ModelName = {
   ReasoningTrace: 'ReasoningTrace',
   Project: 'Project',
   FileRecord: 'FileRecord',
+  ProjectContextPolicy: 'ProjectContextPolicy',
+  ProjectSkillBinding: 'ProjectSkillBinding',
+  ProjectConnectorPolicy: 'ProjectConnectorPolicy',
   Memory: 'Memory',
   MemoryRevision: 'MemoryRevision',
   MemoryAccessLog: 'MemoryAccessLog',
@@ -485,7 +488,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1300,6 +1303,228 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.FileRecordCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.FileRecordCountAggregateOutputType> | number
+        }
+      }
+    }
+    ProjectContextPolicy: {
+      payload: Prisma.$ProjectContextPolicyPayload<ExtArgs>
+      fields: Prisma.ProjectContextPolicyFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ProjectContextPolicyFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ProjectContextPolicyFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>
+        }
+        findFirst: {
+          args: Prisma.ProjectContextPolicyFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ProjectContextPolicyFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>
+        }
+        findMany: {
+          args: Prisma.ProjectContextPolicyFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>[]
+        }
+        create: {
+          args: Prisma.ProjectContextPolicyCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>
+        }
+        createMany: {
+          args: Prisma.ProjectContextPolicyCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ProjectContextPolicyCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>[]
+        }
+        delete: {
+          args: Prisma.ProjectContextPolicyDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>
+        }
+        update: {
+          args: Prisma.ProjectContextPolicyUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>
+        }
+        deleteMany: {
+          args: Prisma.ProjectContextPolicyDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ProjectContextPolicyUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ProjectContextPolicyUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>[]
+        }
+        upsert: {
+          args: Prisma.ProjectContextPolicyUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectContextPolicyPayload>
+        }
+        aggregate: {
+          args: Prisma.ProjectContextPolicyAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateProjectContextPolicy>
+        }
+        groupBy: {
+          args: Prisma.ProjectContextPolicyGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectContextPolicyGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ProjectContextPolicyCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectContextPolicyCountAggregateOutputType> | number
+        }
+      }
+    }
+    ProjectSkillBinding: {
+      payload: Prisma.$ProjectSkillBindingPayload<ExtArgs>
+      fields: Prisma.ProjectSkillBindingFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ProjectSkillBindingFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ProjectSkillBindingFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>
+        }
+        findFirst: {
+          args: Prisma.ProjectSkillBindingFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ProjectSkillBindingFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>
+        }
+        findMany: {
+          args: Prisma.ProjectSkillBindingFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>[]
+        }
+        create: {
+          args: Prisma.ProjectSkillBindingCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>
+        }
+        createMany: {
+          args: Prisma.ProjectSkillBindingCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ProjectSkillBindingCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>[]
+        }
+        delete: {
+          args: Prisma.ProjectSkillBindingDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>
+        }
+        update: {
+          args: Prisma.ProjectSkillBindingUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>
+        }
+        deleteMany: {
+          args: Prisma.ProjectSkillBindingDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ProjectSkillBindingUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ProjectSkillBindingUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>[]
+        }
+        upsert: {
+          args: Prisma.ProjectSkillBindingUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectSkillBindingPayload>
+        }
+        aggregate: {
+          args: Prisma.ProjectSkillBindingAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateProjectSkillBinding>
+        }
+        groupBy: {
+          args: Prisma.ProjectSkillBindingGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectSkillBindingGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ProjectSkillBindingCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectSkillBindingCountAggregateOutputType> | number
+        }
+      }
+    }
+    ProjectConnectorPolicy: {
+      payload: Prisma.$ProjectConnectorPolicyPayload<ExtArgs>
+      fields: Prisma.ProjectConnectorPolicyFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ProjectConnectorPolicyFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ProjectConnectorPolicyFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>
+        }
+        findFirst: {
+          args: Prisma.ProjectConnectorPolicyFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ProjectConnectorPolicyFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>
+        }
+        findMany: {
+          args: Prisma.ProjectConnectorPolicyFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>[]
+        }
+        create: {
+          args: Prisma.ProjectConnectorPolicyCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>
+        }
+        createMany: {
+          args: Prisma.ProjectConnectorPolicyCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ProjectConnectorPolicyCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>[]
+        }
+        delete: {
+          args: Prisma.ProjectConnectorPolicyDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>
+        }
+        update: {
+          args: Prisma.ProjectConnectorPolicyUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>
+        }
+        deleteMany: {
+          args: Prisma.ProjectConnectorPolicyDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ProjectConnectorPolicyUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ProjectConnectorPolicyUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>[]
+        }
+        upsert: {
+          args: Prisma.ProjectConnectorPolicyUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProjectConnectorPolicyPayload>
+        }
+        aggregate: {
+          args: Prisma.ProjectConnectorPolicyAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateProjectConnectorPolicy>
+        }
+        groupBy: {
+          args: Prisma.ProjectConnectorPolicyGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectConnectorPolicyGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ProjectConnectorPolicyCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProjectConnectorPolicyCountAggregateOutputType> | number
         }
       }
     }
@@ -7076,6 +7301,44 @@ export const FileRecordScalarFieldEnum = {
 export type FileRecordScalarFieldEnum = (typeof FileRecordScalarFieldEnum)[keyof typeof FileRecordScalarFieldEnum]
 
 
+export const ProjectContextPolicyScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  content: 'content',
+  version: 'version',
+  updatedAt: 'updatedAt',
+  createdAt: 'createdAt'
+} as const
+
+export type ProjectContextPolicyScalarFieldEnum = (typeof ProjectContextPolicyScalarFieldEnum)[keyof typeof ProjectContextPolicyScalarFieldEnum]
+
+
+export const ProjectSkillBindingScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  skillId: 'skillId',
+  workspaceId: 'workspaceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ProjectSkillBindingScalarFieldEnum = (typeof ProjectSkillBindingScalarFieldEnum)[keyof typeof ProjectSkillBindingScalarFieldEnum]
+
+
+export const ProjectConnectorPolicyScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  workspaceId: 'workspaceId',
+  title: 'title',
+  url: 'url',
+  connectorId: 'connectorId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ProjectConnectorPolicyScalarFieldEnum = (typeof ProjectConnectorPolicyScalarFieldEnum)[keyof typeof ProjectConnectorPolicyScalarFieldEnum]
+
+
 export const MemoryScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -8517,8 +8780,10 @@ export const UserScheduleScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
   name: 'name',
+  description: 'description',
   cronExpression: 'cronExpression',
   targetWorkflowTemplateId: 'targetWorkflowTemplateId',
+  templateId: 'templateId',
   enabled: 'enabled',
   lastRunAt: 'lastRunAt',
   nextRunAt: 'nextRunAt',
@@ -8539,6 +8804,7 @@ export const ScheduleExecutionScalarFieldEnum = {
   triggerType: 'triggerType',
   workflowRunId: 'workflowRunId',
   errorMessage: 'errorMessage',
+  output: 'output',
   createdAt: 'createdAt'
 } as const
 
@@ -8914,6 +9180,9 @@ export type GlobalOmitConfig = {
   reasoningTrace?: Prisma.ReasoningTraceOmit
   project?: Prisma.ProjectOmit
   fileRecord?: Prisma.FileRecordOmit
+  projectContextPolicy?: Prisma.ProjectContextPolicyOmit
+  projectSkillBinding?: Prisma.ProjectSkillBindingOmit
+  projectConnectorPolicy?: Prisma.ProjectConnectorPolicyOmit
   memory?: Prisma.MemoryOmit
   memoryRevision?: Prisma.MemoryRevisionOmit
   memoryAccessLog?: Prisma.MemoryAccessLogOmit

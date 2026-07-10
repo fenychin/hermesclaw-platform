@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Puzzle,
@@ -83,6 +83,9 @@ export default function SkillsPage() {
   const [search, setSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL");
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  // 创建按钮的回调：暴露给详情面板顶部右上角使用
+  const handleOpenCreate = useCallback(() => setShowCreateModal(true), []);
 
   // 技能的物理文件树缓存
   const [skillDetails, setSkillDetails] = useState<Record<string, Skill>>({});
@@ -176,21 +179,23 @@ export default function SkillsPage() {
         <PageHeader
           title="技能库"
           description="行业 / 岗位 / 自定义技能，版本化、可测试、可绑定至智能体"
+          actions={
+            // 搜索框移到标题描述行右侧，与描述同一行展示
+            <div className="relative w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="搜索技能名称、描述、分类…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full bg-accent/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
+              />
+            </div>
+          }
         />
-        <div className="flex items-center gap-4">
-          {/* 搜索 */}
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="搜索技能名称、描述、分类…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-accent/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
-            />
-          </div>
 
-          {/* 来源 Tab */}
+        {/* 来源 Tab：移到原搜索框的位置（独立一行） */}
+        <div className="flex items-center gap-3">
           <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
             {SOURCE_TABS.map((tab) => (
               <button
@@ -208,16 +213,9 @@ export default function SkillsPage() {
               </button>
             ))}
           </div>
-
-          {/* 创建入口 */}
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-lg px-3.5 py-2 text-sm font-medium hover:bg-brand/90 transition-colors"
-          >
-            <Plus className="size-4" />
-            创建技能
-          </button>
+          <span className="text-hint text-[11px]">
+            共 {filteredSkills.length} 项
+          </span>
         </div>
 
         {/* 双栏布局 */}
@@ -339,6 +337,7 @@ export default function SkillsPage() {
                 skill={selectedSkill}
                 selectedFilePath={selectedFilePath}
                 onSelectFilePath={setSelectedFilePath}
+                onOpenCreate={handleOpenCreate}
                 onSkillUpdated={(updated) => {
                   setSkillDetails((prev) => ({
                     ...prev,

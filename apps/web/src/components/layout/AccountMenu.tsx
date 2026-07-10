@@ -366,8 +366,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         title={collapsed ? (session?.user?.name || userEmail.split("@")[0] || "账户") : undefined}
         className={cn(
           "flex items-center rounded-xl bg-[#111111] hover:bg-[#1F1F1F] transition-all duration-150 outline-none select-none cursor-pointer",
-          collapsed ? "w-9 h-9 gap-0 justify-center p-0" : "max-w-[180px] w-full gap-2",
-          props.className
+          collapsed ? "w-9 h-9 gap-0 justify-center p-0" : "h-9 gap-2 pl-1.5 pr-2"
         )}
       >
         <div className="flex size-7 items-center justify-center rounded-lg bg-[#6D5EF9]/10 text-[#6D5EF9] shrink-0">
@@ -382,11 +381,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
           )}
         </div>
         {!collapsed && (
-          <div className="flex flex-col items-start text-left min-w-0 pr-1 select-none flex-1">
-            <span className="text-[#F5F5F5] text-xs font-semibold truncate w-full max-w-[110px]">
+          <div className="flex flex-row items-center gap-1.5 text-left min-w-0 select-none">
+            <span className="text-[#F5F5F5] text-xs font-semibold truncate">
               {session?.user?.name || userEmail.split("@")[0]}
             </span>
-            <span className="text-[#B3B3B3] text-[9px] truncate w-full">
+            <span className="text-[#B3B3B3] text-[10px] shrink-0 leading-none">
               {planInfo.name}
             </span>
           </div>

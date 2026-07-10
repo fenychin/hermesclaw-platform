@@ -11,7 +11,7 @@ import {
  * AGENTS.md §5.2 自动化授权等级（L1–L4）徽章
  *
  * 与 components/common/agent-status-badge.tsx 中 AUTOMATION_LEVEL_META 的区别：
- * 本组件采用 **色阶语义**：L1 灰 → L2 蓝 → L3 橙 → L4 红，
+ * 本组件采用 **色阶语义**：L1 浅灰 → L2 灰 → L3 橙 → L4 红，
  * 符合 §5.2 授权等级示例中对高风险等级的视觉强调要求。
  */
 export const AUTOMATION_LEVEL_META_V2: Record<
@@ -28,7 +28,7 @@ export const AUTOMATION_LEVEL_META_V2: Record<
     label: "完全自动",
     short: "L1",
     className:
-      "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+      "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700",
     desc: "AI 生成方案，人类手工执行",
     tooltip: "L1 · 仅建议级：AI 生成方案，人类手工执行。适用于无副作用的读操作与分类任务。",
   },
@@ -36,7 +36,7 @@ export const AUTOMATION_LEVEL_META_V2: Record<
     label: "建议确认",
     short: "L2",
     className:
-      "bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-900/40 dark:text-blue-400 dark:border-blue-700",
+      "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-600",
     desc: "AI 生成，人工点按触发执行",
     tooltip: "L2 · 半自动：AI 生成方案，人工点按触发执行。适用于邮件撰写、客户分析等标准输出类任务。",
   },

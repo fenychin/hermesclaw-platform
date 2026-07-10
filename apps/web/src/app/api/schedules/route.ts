@@ -26,8 +26,10 @@ export const GET = withRBAC(async (req, ctx) => {
       select: {
         id: true,
         name: true,
+        description: true,
         cronExpression: true,
         targetWorkflowTemplateId: true,
+        templateId: true,
         enabled: true,
         lastRunAt: true,
         nextRunAt: true,
@@ -53,7 +55,7 @@ export const GET = withRBAC(async (req, ctx) => {
 export const POST = withRBAC(async (req, ctx) => {
   try {
     const body = await req.json();
-    const { name, cronExpression, targetWorkflowTemplateId, templateId, confirm } = body;
+    const { name, cronExpression, targetWorkflowTemplateId, templateId, confirm, description } = body;
 
     // 二次确认
     const guard = await checkConfirmValue(confirm, "创建定时任务需二次确认（body.confirm=true）");
@@ -86,21 +88,30 @@ export const POST = withRBAC(async (req, ctx) => {
       return ApiResponse.apiError("cron 表达式不能为空", 400);
     }
 
+    // 计算下次执行时间（心跳机制闭环关键）
+    const { computeNextRunAt } = await import("@/lib/server/scheduler/cron-utils");
+    const nextRunAt = computeNextRunAt(resolvedCron.trim());
+
     const actor = await actorFromSession();
 
     const schedule = await prisma.userSchedule.create({
       data: {
         workspaceId: ctx.workspaceId,
         name: resolvedName.trim(),
+        description: description?.trim() || null,
         cronExpression: resolvedCron.trim(),
         targetWorkflowTemplateId: resolvedWorkflowTemplateId,
+        templateId: templateId ?? null,
         enabled: true,
+        nextRunAt, // 设置下次执行时间，确保 cron tick 能正确触发
       },
       select: {
         id: true,
         name: true,
+        description: true,
         cronExpression: true,
         targetWorkflowTemplateId: true,
+        templateId: true,
         enabled: true,
         lastRunAt: true,
         nextRunAt: true,
@@ -119,6 +130,7 @@ export const POST = withRBAC(async (req, ctx) => {
       workspaceId: ctx.workspaceId,
       contextSnapshot: {
         name: schedule.name,
+        description: schedule.description,
         cronExpression: schedule.cronExpression,
         targetWorkflowTemplateId: schedule.targetWorkflowTemplateId,
         templateId: templateId ?? null,

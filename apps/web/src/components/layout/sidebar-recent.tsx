@@ -65,8 +65,8 @@ const FILTER_CHIPS: { key: UserFacingType; label: string }[] = [
 /** 默认 chip 选中：对话 + 项目（结果导向） */
 const DEFAULT_ACTIVE_CHIPS: UserFacingType[] = ["conversation", "project"];
 
-/** 折叠态默认展示条数（"会话即交付"：3 步可见） */
-const DEFAULT_VISIBLE_COUNT = 3;
+/** 折叠态默认展示条数（用户要求：向下展开可用显示 20 个记录） */
+const DEFAULT_VISIBLE_COUNT = 20;
 
 /** 展开态上限（"第一视觉查找点击"：单次滚动可见，不超过 20 条）
  *  —— 后端 max=50，前端再做一次硬截断，避免治理/过程型记录污染首屏

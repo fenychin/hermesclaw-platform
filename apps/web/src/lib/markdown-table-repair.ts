@@ -111,7 +111,9 @@ export function repairMarkdownTables(content: string): string {
   const lines = content.split('\n');
   const repairedLines: string[] = [];
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
     // 快速检测：该行是否可能包含压缩的表格
     // 特征：包含 |---| 或 |:---:| 分隔行模式（支持冒号对齐符）
     if (!/\|[\s:|-]*-[\s:|-]*\|/.test(line)) {
@@ -133,8 +135,14 @@ export function repairMarkdownTables(content: string): string {
     }
 
     // 分隔行之前的部分应该是表头行（以 | 开头，以 | 结尾）
-    const before = line.slice(0, sep.start).trimEnd();
+    let before = line.slice(0, sep.start).trimEnd();
     const after = line.slice(sep.end).trimStart();
+
+    // 关键修复：当分隔行的 | 被贪婪匹配吞掉时（如 |维度|亮点|------|------|），
+    // before = "|维度|亮点"（缺少结尾 |），需要把分隔行的首 | 还给表头
+    if (!before.endsWith('|') && sep.str.startsWith('|')) {
+      before = before + '|';
+    }
 
     if (!before.endsWith('|')) {
       // 表头行不以 | 结尾，可能不是破损表格，保持原样
@@ -142,17 +150,43 @@ export function repairMarkdownTables(content: string): string {
       continue;
     }
 
+    // 关键修复：当分隔行在行尾（after 为空）且后续行是表格数据时，
+    // 将后续数据行纳入修复范围，避免数据行被遗漏
+    // 跳过中间的空行查找数据行
+    let effectiveAfter = after;
+    let linesConsumed = 0;
+    if (!after) {
+      let j = i + 1;
+      // 跳过空行
+      while (j < lines.length && lines[j].trim() === '') j++;
+      if (j < lines.length && !isSeparatorRow(lines[j].trim())) {
+        const nextLine = lines[j];
+        // 数据行可能以 | 开头，也可能不以 | 开头但包含 |（如 **核心定位** |AI Super Agent...）
+        // 排除纯标题行（# 开头）和纯列表行（- 开头且不含 |）
+        if (/^\s*\|/.test(nextLine) || (nextLine.includes('|') && !/^\s*#/.test(nextLine))) {
+          effectiveAfter = nextLine;
+          linesConsumed = j - i; // 记录跳过的行数（含空行）
+        }
+      }
+    }
+
     // 拆分数据行
-    const dataRows = after ? splitDataRows(after) : [];
+    const dataRows = effectiveAfter ? splitDataRows(effectiveAfter) : [];
 
     if (dataRows.length === 0) {
       // 没有数据行，可能是只有表头+分隔行的破损，也修复
       repairedLines.push(before, sep.str);
+      if (linesConsumed > 0) {
+        i += linesConsumed;
+      }
       continue;
     }
 
     // 修复成功：表头行 + 分隔行 + 数据行
     repairedLines.push(before, sep.str, ...dataRows);
+    if (linesConsumed > 0) {
+      i += linesConsumed;
+    }
   }
 
   return repairedLines.join('\n');
@@ -190,14 +224,28 @@ export function validateTableIntegrity(content: string): string {
 
     // 检测表格开始：以 | 开头的行
     if (/^\s*\|/.test(line) && !isSeparatorRow(line.trim())) {
-      // 收集连续表格行
+      // 收集连续表格行（允许中间有空行，以及不以 | 开头但含 | 的数据行）
       const tableStart = i;
       const tableLines: string[] = [line];
       i++;
 
-      while (i < lines.length && /^\s*\|/.test(lines[i])) {
-        tableLines.push(lines[i]);
-        i++;
+      while (i < lines.length) {
+        const nextLine = lines[i];
+        if (/^\s*\|/.test(nextLine)) {
+          // 标准表格行
+          tableLines.push(nextLine);
+          i++;
+        } else if (nextLine.trim() === '') {
+          // 空行：跳过并继续收集（数据行可能在空行之后）
+          i++;
+        } else if (nextLine.includes('|') && !/^\s*#/.test(nextLine)) {
+          // 不以 | 开头但含 | 的行（如 **核心定位** |AI Super Agent...），视为数据行
+          tableLines.push(nextLine);
+          i++;
+        } else {
+          // 非表格行，停止收集
+          break;
+        }
       }
 
       // 校验表格结构
@@ -251,8 +299,14 @@ function validateAndFixTable(tableLines: string[]): string[] {
   // 如果原始第二行是分隔行，数据从 index 2 开始；否则（我们插入了分隔行），数据从 index 1 开始
   const dataStart = isSeparatorRow(secondLine) ? 2 : 1;
   for (let i = dataStart; i < tableLines.length; i++) {
-    const row = tableLines[i].trim();
+    let row = tableLines[i].trim();
     if (!row) continue;
+
+    // 关键修复：数据行可能不以 | 开头（如 **核心定位** |AI Super Agent...）
+    // 检测：包含 | 但不以 | 开头 → 补 | 前缀使其成为合法表格行
+    if (!row.startsWith('|') && row.includes('|')) {
+      row = '| ' + row;
+    }
 
     const cells = parseTableRow(row);
 

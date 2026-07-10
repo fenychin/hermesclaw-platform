@@ -48,10 +48,22 @@ async function apiFetch<T>(
     } as any,
   })
 
-  const json: ApiResponse<T> = await res.json().catch(() => ({
-    success: false,
-    error: "响应解析失败",
-  }))
+  const json: ApiResponse<T> = await res.json().catch(async (err) => {
+    // 捕获实际响应内容用于调试
+    let text = ""
+    try { text = await res.text() } catch { /* ignore */ }
+    console.error("[apiFetch] JSON 解析失败:", {
+      status: res.status,
+      statusText: res.statusText,
+      contentType: res.headers.get("content-type"),
+      responseText: text.slice(0, 500), // 只记录前 500 字符
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return {
+      success: false,
+      error: `响应解析失败 (HTTP ${res.status})`,
+    }
+  })
 
   if (!res.ok || !json.success) {
     // 409 + requiresConfirmation：抛专用错误，供 UI 触发二次确认
@@ -217,14 +229,15 @@ export const apiClient = {
       body: JSON.stringify({ title, initialMessage, taskId, projectId }),
     }),
 
-  /** 原子导入：对话 + 完整消息一次事务落库（用于本地 pending 队列回放） */
+  /** 原子导入：对话 + 完整消息一次事务落库（用于本地 pending 队列回放 + 首条消息持久化） */
   importConversation: (
     title: string,
-    messages: Array<{ role: "user" | "assistant"; content: string }>,
+    messages: Array<{ role: "user" | "assistant"; content: string; trace?: unknown }>,
+    projectId?: string,
   ) =>
     apiFetch<{ conversation: { id: string } }>("/api/conversations", {
       method: "POST",
-      body: JSON.stringify({ title, messages }),
+      body: JSON.stringify({ title, messages, projectId }),
     }),
 
   addMessage: (

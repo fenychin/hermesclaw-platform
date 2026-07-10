@@ -38,6 +38,11 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Connector } from "@/types/connector";
+import { useSmartPosition } from "@/hooks/use-smart-position";
+
+// 一级菜单预估高度：2 项 × ~30px + padding ≈ 80px
+// 留余量避免实际渲染时反向闪烁
+const ESTIMATED_MENU_HEIGHT = 80;
 
 // ============================================================================
 // 契约类型
@@ -97,8 +102,11 @@ export function AddMenuDropdown({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 一级菜单位置（+ 按钮左下角外侧）
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  // 修复 v3.44.04-dev：使用 useSmartPosition 智能方向调整
+  const { position, menuRef, isFlipped } = useSmartPosition({
+    anchorRef,
+    estimatedHeight: ESTIMATED_MENU_HEIGHT,
+  });
   // 子菜单位置（连接器项右侧外延）
   const [submenuPos, setSubmenuPos] = useState<{ top: number; left: number } | null>(null);
   // 子菜单 hover/active 状态
@@ -131,23 +139,6 @@ export function AddMenuDropdown({
     });
     return () => cancelAnimationFrame(raf);
   }, [submenuOpen]);
-
-  // ---- 一级菜单位置追踪 ----
-  useEffect(() => {
-    const update = () => {
-      const el = anchorRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setPosition({ top: rect.bottom + 4, left: rect.left });
-    };
-    update();
-    window.addEventListener("scroll", update, true);
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [anchorRef]);
 
   // ---- 子菜单位置追踪（依赖"连接器"项的 ref） ----
   useEffect(() => {
@@ -203,7 +194,7 @@ export function AddMenuDropdown({
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (rootRef.current && rootRef.current.contains(target)) return;
+      if (menuRef.current && menuRef.current.contains(target)) return;
       if (submenuRef.current && submenuRef.current.contains(target)) return;
       if (anchorRef.current && anchorRef.current.contains(target)) return;
       onClose();
@@ -270,10 +261,10 @@ export function AddMenuDropdown({
     <>
       {/* 一级菜单 */}
       <motion.div
-        ref={rootRef}
-        initial={{ opacity: 0, y: -4 }}
+        ref={menuRef}
+        initial={{ opacity: 0, y: isFlipped ? 4 : -4 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
+        exit={{ opacity: 0, y: isFlipped ? 4 : -4 }}
         transition={{ duration: 0.12 }}
         style={{
           position: "fixed",

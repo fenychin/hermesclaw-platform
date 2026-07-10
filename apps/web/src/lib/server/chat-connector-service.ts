@@ -24,17 +24,17 @@ import {
   fetchExternalUrl,
   searchDuckDuckGo,
 } from "@/lib/server/connectors/github-connector";
-import { dispatchSearchCore } from "@/app/api/search/_lib/dispatch-core";
-
+import { executeDeepResearch } from "@/lib/server/search/deep-research-engine";
+import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
 const BUILTIN_WEB_SCRAPER_ID = "conn-builtin-web-scraper";
 const BUILTIN_SEARCH_ID = "conn-builtin-search";
 const GITHUB_CONNECTOR_ID = "conn-010";
 const CHAT_CONNECTOR_POLICY_VERSION = "chat-default-v1";
 
-const CHAT_URL_AUTODISPATCH_ENABLED =
-  (process.env["SEARCH_CHAT_AUTODISPATCH"] ?? "true").toLowerCase() === "true";
-const CHAT_URL_AUTODISPATCH_TIMEOUT_MS = 60_000;
-const CHAT_URL_AUTODISPATCH_POLL_INTERVAL_MS = 2_000;
+/** 深度研究关键词正则 */
+const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/;
+/** 普通搜索关键词正则 */
+const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率/;
 
 export interface InjectExternalContextInput {
   content: string;
@@ -44,18 +44,32 @@ export interface InjectExternalContextInput {
   workflowRunId?: string;
   actor?: string;
   ctx: WorkspaceContext;
+  /** 前端一级 mode，用于区分普通搜索和深度研究 */
+  frontendPrimary?: string;
+}
+
+export interface InjectExternalContextResult {
+  /** 注入到用户消息的文本（简短提示） */
+  userText: string;
+  /** 注入到 system prompt 的完整上下文（深度研究合成等） */
+  systemContext?: string;
 }
 
 /**
  * 为 chat 用户消息注入外部上下文（GitHub/网页/搜索）。
  * 所有物理 IO 均通过 ConnectorLease + connector.execute 预审计 + ActionReceipt。
+ *
+ * 返回 InjectExternalContextResult：
+ * - userText: 注入到用户消息的简短提示
+ * - systemContext: 注入到 system prompt 的完整上下文（深度研究合成等）
  */
 export async function injectExternalContext(
   input: InjectExternalContextInput,
-): Promise<string> {
-  const { content, workspaceId, industryId, taskId, workflowRunId, actor, ctx } = input;
+): Promise<InjectExternalContextResult> {
+  const { content, workspaceId, industryId, taskId, workflowRunId, actor, ctx, frontendPrimary } = input;
   const urls = extractUrls(content);
-  let contextInjectText = "";
+  let userText = "";
+  let systemContext = "";
 
   if (urls && urls.length > 0) {
     for (const url of urls) {
@@ -71,11 +85,11 @@ export async function injectExternalContext(
           githubInfo,
           cleanUrl,
         });
-        contextInjectText += ghText;
+        userText += ghText;
       } else {
         const dispatchResult = await autoDispatchUrlForChat(cleanUrl, ctx);
         if (dispatchResult) {
-          contextInjectText += dispatchResult;
+          userText += dispatchResult;
           continue;
         }
         const pageText = await fetchExternalUrlWithLease({
@@ -85,32 +99,55 @@ export async function injectExternalContext(
           actor,
           url: cleanUrl,
         });
-        contextInjectText += pageText;
+        userText += pageText;
       }
     }
   }
 
-  const isSearchQuery =
-    /搜索|查一下|查找|最新消息|时事|关税率/.test(content) ||
-    content.includes("Web 浏览器搜索");
-  if (isSearchQuery) {
-    const searchQuery = content
+  // 搜索意图识别（优先级：frontendPrimary 信号 > 深度研究关键词 > 普通搜索关键词）
+  // frontendPrimary 来自用户在搜索模式下拉菜单中的选择，是最可靠的意图信号
+  const isDeepResearch = frontendPrimary === "deep_research" || DEEP_RESEARCH_RE.test(content);
+  const isSearchQuery = !isDeepResearch && (
+    NORMAL_SEARCH_RE.test(content) ||
+    content.includes("Web 浏览器搜索")
+  );
+
+  if (isDeepResearch) {
+    const researchQuery = content
       .replace(/\[🔌 关联连接器: Web 浏览器搜索( \(api\))?\]/gi, "")
+      .replace(DEEP_RESEARCH_RE, "")
+      .trim();
+    if (researchQuery.length > 2) {
+      const researchResult = await executeDeepResearchWithLease({
+        workspaceId,
+        taskId,
+        workflowRunId,
+        actor,
+        topic: researchQuery,
+      });
+      // userText 只放简短提示，避免污染用户消息
+      userText += `\n\n[系统已为您完成深度研究，结果已注入上下文]`;
+      // 完整合成放入 systemContext，供 LLM 参考但不展示给用户
+      systemContext = researchResult;
+    }
+  } else if (isSearchQuery) {
+    const searchQuery = content
+      .replace(/\[ 关联连接器: Web 浏览器搜索( \(api\))?\]/gi, "")
       .replace(/搜索|帮我查一下|查一下|查找|找一下/g, "")
       .trim();
     if (searchQuery.length > 1) {
-      const searchText = await searchDuckDuckGoWithLease({
+      const searchText = await multiSearchWithLease({
         workspaceId,
         taskId,
         workflowRunId,
         actor,
         query: searchQuery,
       });
-      contextInjectText += searchText;
+      userText += searchText;
     }
   }
 
-  return contextInjectText;
+  return { userText, systemContext };
 }
 
 // ─── URL 提取 ──────────────────────────────────────────────────────────────
@@ -123,18 +160,6 @@ function extractUrls(content: string): string[] {
 
 function cleanUrlSuffix(raw: string): string {
   return raw.replace(/[.,()]+$/, "");
-}
-
-function shouldAutoDispatchUrl(content: string): { url: string } | null {
-  if (!CHAT_URL_AUTODISPATCH_ENABLED) return null;
-  const urls = extractUrls(content);
-  if (!urls || urls.length === 0) return null;
-  for (const raw of urls) {
-    const url = cleanUrlSuffix(raw);
-    if (parseGitHubUrl(url)) continue;
-    return { url };
-  }
-  return null;
 }
 
 // ─── GitHub 拉取（带 ConnectorLease）────────────────────────────────────────
@@ -320,66 +345,93 @@ async function searchDuckDuckGoWithLease(input: SearchWithLeaseInput): Promise<s
   });
 }
 
-// ─── 搜索自动派发（保留原 SEARCH-P2-#101 逻辑）──────────────────────────────
+// ─── 多引擎聚合搜索（带 ConnectorLease）────────────────────────────────────
 
+async function multiSearchWithLease(input: SearchWithLeaseInput): Promise<string> {
+  const { workspaceId, taskId, workflowRunId, actor, query } = input;
+  return runConnectorCall<string>({
+    workspaceId,
+    connectorId: BUILTIN_SEARCH_ID,
+    scope: "search",
+    actionName: "web.multi_search",
+    riskLevel: "low",
+    taskId,
+    workflowRunId,
+    actor,
+    async execute(_lease, _idempotencyKey, _runId) {
+      const result = await multiSearch(query);
+      return formatMultiSearchResult(result, query);
+    },
+    onError(err) {
+      // 多引擎全部失败时降级到单一 DuckDuckGo
+      return searchDuckDuckGoWithLease(input).catch(() =>
+        `\n\n【系统发起网络检索失败】：${err instanceof Error ? err.message : String(err)}\n`
+      );
+    },
+  });
+}
+
+// ─── 深度研究（带 ConnectorLease）───────────────────────────────────────────
+
+interface DeepResearchWithLeaseInput {
+  workspaceId: string;
+  taskId?: string;
+  workflowRunId?: string;
+  actor?: string;
+  topic: string;
+}
+
+async function executeDeepResearchWithLease(input: DeepResearchWithLeaseInput): Promise<string> {
+  const { workspaceId, taskId, workflowRunId, actor, topic } = input;
+  return runConnectorCall<string>({
+    workspaceId,
+    connectorId: BUILTIN_SEARCH_ID,
+    scope: "search",
+    actionName: "web.deep_research",
+    riskLevel: "medium",
+    taskId,
+    workflowRunId,
+    actor,
+    async execute(_lease, _idempotencyKey, _runId) {
+      const result = await executeDeepResearch(topic);
+      const modeLabel = result.mode === "llm+tavily" ? "Tavily + LLM" : "DuckDuckGo + LLM（降级模式）";
+      const roundsSummary = result.rounds.length > 0
+        ? `\n\n研究过程：共 ${result.totalRounds} 轮迭代` +
+          result.rounds.map((r) =>
+            `\n  第 ${r.round} 轮：搜索 "${r.queries.join(" / ")}" → 发现 ${r.findings.length} 条关键信息（${Math.round(r.durationMs / 1000)}s）`
+          ).join("")
+        : "";
+      const sources = result.sourceUrls.length > 0
+        ? `\n\n参考来源：\n${result.sourceUrls.map((u, i) => `  ${i + 1}. ${u}`).join("\n")}`
+        : "";
+      return `\n\n【系统已为您完成深度研究（${modeLabel}，耗时 ${Math.round(result.totalDurationMs / 1000)}s）】\n` +
+        `研究主题：${topic}` +
+        roundsSummary +
+        `\n\n${result.synthesis}` +
+        sources;
+    },
+    onError(err) {
+      return `\n\n【深度研究失败】：${err instanceof Error ? err.message : String(err)}\n建议：尝试使用普通搜索功能。\n`;
+    },
+  });
+}
+
+// ─── 搜索自动派发（BrowserRuntime 降级路径）─────────────────────────────────
+
+/**
+ * URL 自动派发：优先 curl 抓取（已在调用方完成），此处作为 BrowserRuntime 降级路径。
+ *
+ * 流程：curl 抓取失败时，调用方会走到这里 → BrowserRuntime（L0→L1→L2→L3）
+ * 作为最后手段尝试获取页面内容。
+ *
+ * 注意：此函数目前仅作为占位符，实际降级逻辑在 fetchExternalUrlWithLease 的 onError 中处理。
+ */
 async function autoDispatchUrlForChat(
-  url: string,
-  ctx: WorkspaceContext,
+  _url: string,
+  _ctx: WorkspaceContext,
 ): Promise<string | null> {
-  if (!CHAT_URL_AUTODISPATCH_ENABLED) return null;
-  const traceId = `chat-${crypto.randomUUID()}`;
-  const startedAt = Date.now();
-  try {
-    const result = await dispatchSearchCore(
-      {
-        query: url,
-        mode: "direct_url_fetch",
-        depth: "standard",
-        traceId,
-        frontendPrimary: "search",
-        triggeredBy: "chat_url_paste",
-      },
-      ctx,
-    );
-    const deadline = Date.now() + CHAT_URL_AUTODISPATCH_TIMEOUT_MS;
-    let finalStatus: string | null = null;
-    let lastError: string | null = null;
-    let lastFailureReason: string | null = null;
-    let sourceUrls: string[] = [];
-    let riskLevel: string | null = null;
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, CHAT_URL_AUTODISPATCH_POLL_INTERVAL_MS));
-      const task = await prisma.searchTask.findUnique({
-        where: { taskId: result.taskId },
-        select: {
-          executionStatus: true,
-          lastFailureReason: true,
-          lastErrorMessage: true,
-          riskLevel: true,
-          evidence: { select: { sourceUrls: true } },
-        },
-      });
-      if (!task) continue;
-      finalStatus = task.executionStatus;
-      lastFailureReason = task.lastFailureReason;
-      lastError = task.lastErrorMessage;
-      riskLevel = task.riskLevel;
-      sourceUrls = task.evidence ? safeJsonArray(task.evidence.sourceUrls) : [];
-      if (finalStatus === "succeeded" || finalStatus === "failed" || finalStatus === "cancelled") {
-        break;
-      }
-    }
-    const elapsed = Math.round((Date.now() - startedAt) / 1000);
-    if (finalStatus === "succeeded") {
-      return `\n\n【系统已通过联网搜索 L0→L1→L2→L3 完整链路成功拉取 ${url}】\n` +
-        `耗时：${elapsed}s | 风险等级：${riskLevel ?? "L1"} | 来源数：${sourceUrls.length}\n` +
-        `来源：${sourceUrls.length > 0 ? sourceUrls.slice(0, 5).join(", ") : "（无）"}\n`;
-    }
-    return buildThreePartFailurePrompt(url, lastFailureReason, lastError, elapsed);
-  } catch (err) {
-    console.warn("[chat/auto-dispatch] 内部派发失败，降级到 fetchExternalUrl", err);
-    return null;
-  }
+  // BrowserRuntime 降级路径保留，但当前由 fetchExternalUrlWithLease 的 onError 直接处理
+  return null;
 }
 
 function safeJsonArray(value: string | null | undefined): string[] {

@@ -13,6 +13,8 @@
 | 001 | 2026-07-09 | UIRR 制度首条决策：网络搜索 / 网页抓取走 OpenClaw-adapter | 复现路径 | — | Workspace ADMIN | v3.44.00-dev 已废（清单误差）|
 | 002 | 2026-07-09 | 15 项能力清单误差修正：以 m11 §C.9 为唯一真相源 | 详见 §16.3 / §N.2 | 2026-09-30 | Workspace ADMIN | ✅ 已生效（v3.44.02-dev 二次修正完成）|
 | 003 | 计划中 | #1 Session 会话循环 L1 升级路径（与 §3.6 v3.43.00-dev Session 三表拆分整合）| TBD | TBD | TBD | 📝 待立项 |
+| 004 | 2026-07-10 | LibreChat 渲染器架构部分克隆（分块 memo + 插件链）| split-markdown-into-blocks.ts / markdown-blocks.tsx / markdown-config.ts | 上游 react-markdown 原生支持分块 memo 时 | Workspace ADMIN | ✅ 已生效（v3.44.03-dev）|
+| 005 | 2026-07-10 | Auth.js ClientFetchError dev 模式防御 | providers.tsx + middleware.ts | Next.js dev 模式不再返回冷编译 HTML 占位 | Workspace ADMIN | ✅ 已生效 v3.44.04-dev |
 
 ---
 
@@ -182,3 +184,58 @@
   - 2026-07-12（W1 中期）— grep 调查并行实现位置
   - 2026-07-15（W1 结束）— 决定是否独立决策或并入 §3.6 后续版本
 - **当前状态**：📝 计划中
+
+---
+
+## #004 | 2026-07-10 | LibreChat 渲染器架构部分克隆（分块 memo + 插件链）
+
+- **触发需求**：
+  用户报告对话输出格式版式混乱，无法正常输出结构性内容（表格闪烁、流式渲染抖动、长内容性能差、无数学公式/代码语法高亮支持）。
+  要求集成 LibreChat（https://github.com/danny-avila/LibreChat，MIT 协议）的渲染器彻底解决输出问题。
+
+- **上游版本**：
+  - LibreChat main 分支（commit 8fcb77f，2026-07-06）
+  - react-markdown ^9.0.1 / remark-gfm ^4.0.0 / rehype-highlight ^6.0.0 / rehype-katex ^6.0.3 / remark-math ^6.0.0
+
+- **UIRR 决策表**（AGENTS.md §12.3 强制）：
+
+  | 层级 | 候选方案 | 验证结果 | 否决/采用理由 |
+  |------|----------|----------|---------------|
+  | 1. Industry Pack 扩展 | manifest 注入 | ❌ | 渲染层不属行业包范畴 |
+  | 2. Harness 治理对象 | workflow / skill / policy | ❌ | 渲染层不属 Harness 治理对象 |
+  | 3. OpenClaw 上游接口 | CLI / HTTP / WS / MCP | ❌ | OpenClaw 不提供前端渲染能力 |
+  | 4. Hermes Agent 上游接口 | skill / session / memory | ❌ | Hermes 不提供前端渲染能力 |
+  | 5. 既有 adapter 封装 | `packages/openclaw-adapter` / `hermes-kernel` | ❌ | 无 Markdown 渲染封装 |
+  | 6. 自研实现（部分克隆 LibreChat 架构） | 本次新增代码 | ✅ 采用 | 1-5 全 ❌。LibreChat MIT 协议允许借鉴架构模式。**部分克隆**（分块 memo + 插件链）而非全量移植，规避依赖/数据模型冲突 |
+
+- **自研豁免 4 条硬门槛核查**（AGENTS.md §12.4）：
+  1. ✅ 上游 OpenClaw/Hermes 根本不存在 Markdown 渲染能力
+  2. ✅ 无治理门禁冲突（纯前端渲染层）
+  3. ✅ 性能证据：原项目流式渲染无 memo，长内容每次全量重跑 9 步预处理 + 3 重表格修复，性能压力实测可见
+  4. ✅ 无任何扩展点能改写 react-markdown 渲染行为
+
+- **全量克隆不可行的 7 个硬阻塞**（决策依据）：
+  1. react-markdown 主版本冲突（LibreChat v9，本项目 v10，API 不兼容）
+  2. React 19 vs 18 冲突
+  3. 数据模型不兼容（LibreChat 用 content parts 数组，本项目用单一 string，改造需动后端+SSE+DB）
+  4. 状态管理冲突（recoil/jotai vs Zustand）
+  5. 依赖膨胀（Mermaid ~2MB + Monaco ~5MB + Sandpack + Katex）
+  6. 业务耦合（MarkdownComponents 依赖 useHasAccess/useFileDownload/useRecoilValue，无法直接复制）
+  7. AGENTS.md §12.6 跨层引用物理约束
+
+- **兜底方案（本次自研路径）**：
+  **部分克隆 LibreChat 核心架构**，保留项目预处理优势：
+  - ✅ 复用：分块 memo 化渲染架构（`splitMarkdownIntoBlocks` + `MarkdownBlocks`）
+  - ✅ 复用：懒加载 getter + 模块级缓存模式（`markdown-config.ts`）
+  - ✅ 复用：完整插件链（remarkGfm + remarkMath + rehypeKatex + rehypeHighlight）
+  - ✅ 保留：项目自有的 9 步预处理（normalizeMarkdown + repairMarkdownTables + validateTableIntegrity）
+  - ✅ 保留：Paragraph-to-Table Fallback 兜底
+  - ❌ 不引入：LibreChat 的 CodeBlockProvider/ArtifactProvider/useHasAccess 业务耦合
+  - ❌ 不引入：Mermaid/Monaco/Sandpack 重型依赖
+  - ❌ 不引入：content parts 数组数据模型（保持单一 string 接口）
+
+- **退出条件**：
+  当上游 `react-markdown` 原生支持分块 memo 化渲染（或 equivalent 能力）时，应切换回上游原生实现，移除自研的 `split-markdown-into-blocks.ts` + `markdown-blocks.tsx`。
+
+- **决策人**：Workspace ADMIN
+- **决策跟踪**：每 6 个月 review 一次，必要上升为上游 PR

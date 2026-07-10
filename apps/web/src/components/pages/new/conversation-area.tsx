@@ -480,7 +480,8 @@ export function ConversationArea({
               <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words">
                 {/* 第一层：流式答案正文（正文流式输出模式） */}
                 {/* 使用 MarkdownRenderer 实时渲染，避免流结束后整版突现造成视觉冲击 */}
-                {/* normalizeMarkdown 会在渲染前闭合未配对语法，半成品符号不会裸露 */}
+                {/* 渲染管线：normalizeMarkdown 闭合未配对语法 → splitMarkdownIntoBlocks 分块 → per-block memo */}
+                {/* 分块 memo 使流式输出时只有最后一块重新解析，已完成的表格/代码块保持稳定不抖动 */}
                 {streamingContent ? (
                   <div data-testid="streaming-content" className="relative">
                     <MarkdownRenderer content={streamingContent} />

@@ -97,6 +97,21 @@ export type Project = Prisma.ProjectModel
  */
 export type FileRecord = Prisma.FileRecordModel
 /**
+ * Model ProjectContextPolicy
+ * 项目指令（ContextPolicy）—— 项目级最高规则提示词
+ */
+export type ProjectContextPolicy = Prisma.ProjectContextPolicyModel
+/**
+ * Model ProjectSkillBinding
+ * 项目级技能绑定（project-scoped，区别于 Agent 级的 SkillBinding）
+ */
+export type ProjectSkillBinding = Prisma.ProjectSkillBindingModel
+/**
+ * Model ProjectConnectorPolicy
+ * 项目级连接器策略（优先连接）
+ */
+export type ProjectConnectorPolicy = Prisma.ProjectConnectorPolicyModel
+/**
  * Model Memory
  * 
  */

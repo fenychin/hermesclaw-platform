@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useParams } from "next/navigation";
 import {
   File,
@@ -12,11 +12,11 @@ import {
   Zap,
   CheckCircle,
   Pencil,
+  Loader2,
 } from "lucide-react";
 import { cn, formatFileSize } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { useProjectContextStore } from "@/stores/project-context-store";
-import type { ProjectFile, ProjectSkill, ProjectConnection } from "@/types";
+import { useProjectContext } from "@/hooks/use-project-context";
 
 interface ProjectContextPanelProps {
   className?: string;
@@ -26,18 +26,35 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
   const params = useParams<{ id?: string }>();
   const projectId = params?.id || "default";
 
-  const store = useProjectContextStore();
-  const { instruction, files, skills, connections } = store.getProjectContext(projectId);
+  const {
+    context,
+    loading,
+    error,
+    reload,
+    updateInstruction,
+    addFile,
+    removeFile,
+    addSkill,
+    removeSkill,
+    addConnection,
+    removeConnection,
+  } = useProjectContext(projectId);
+
+  const { instruction, files, skills, connections } = context;
 
   // 控制各组件的输入展开状态
   const [activeInput, setActiveInput] = useState<"file" | "skill" | "connection" | null>(null);
 
   // 系统指令状态
-  const [localInstructions, setLocalInstructions] = useState(instruction.content);
-  const instructionsChanged = localInstructions !== instruction.content;
+  const [localInstructions, setLocalInstructions] = useState(instruction?.content ?? "");
+  const [savingInstruction, setSavingInstruction] = useState(false);
+  const instructionsChanged = localInstructions !== (instruction?.content ?? "");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-
+  // 同步后端数据到本地输入框
+  useEffect(() => {
+    setLocalInstructions(instruction?.content ?? "");
+  }, [instruction?.content]);
 
   // 输入临时数据
   const [tempFileName, setTempFileName] = useState("");
@@ -46,72 +63,104 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
   const [tempConnTitle, setTempConnTitle] = useState("");
   const [tempConnUrl, setTempConnUrl] = useState("");
 
+  // 技能选择器状态
+  const [showSkillPicker, setShowSkillPicker] = useState(false);
+  const [availableSkills, setAvailableSkills] = useState<{ id: string; name: string; description: string }[]>([]);
+  const [loadingSkills, setLoadingSkills] = useState(false);
+
+  // 加载可用技能列表
+  const loadAvailableSkills = async () => {
+    setLoadingSkills(true);
+    try {
+      const res = await fetch("/api/skills?page=1&pageSize=50");
+      const json = await res.json();
+      if (json.success && json.data?.skills) {
+        // 过滤掉已绑定的技能
+        const boundSkillIds = new Set(skills.map((s) => s.skillId || s.id));
+        const filtered = json.data.skills.filter((s: any) => !boundSkillIds.has(s.id));
+        setAvailableSkills(filtered);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingSkills(false);
+    }
+  };
+
   // ---- 保存系统指令 ----
-  const handleSaveInstructions = () => {
-    store.setInstruction(projectId, localInstructions);
+  const handleSaveInstructions = async () => {
+    setSavingInstruction(true);
+    const ok = await updateInstruction(localInstructions);
+    setSavingInstruction(false);
+    if (!ok) {
+      // 回滚
+      setLocalInstructions(instruction?.content ?? "");
+    }
   };
 
   const focusInstructions = () => {
     textareaRef.current?.focus();
   };
 
-  // ---- 增加/删除文件 ----
-  const addFile = () => {
+  // ---- 增加文件 ----
+  const handleAddFile = async () => {
     if (!tempFileName.trim()) return;
     const extension = tempFileName.includes(".") ? tempFileName.split(".").pop() || "txt" : "txt";
-    const newFile: ProjectFile = {
-      id: `file-${Date.now()}`,
+    const ok = await addFile({
       name: tempFileName.trim(),
-      size: Math.floor(Math.random() * 5 * 1024 * 1024) + 1024, // 随机生成 1KB 到 5MB 之间的大小
       type: extension,
-      uploadedAt: new Date().toISOString(),
-    };
-    store.addFile(projectId, newFile);
-    setTempFileName("");
-    setActiveInput(null);
+      mimeType: "application/octet-stream",
+      size: 0,
+      url: `/uploads/${projectId}/${tempFileName.trim()}`,
+    });
+    if (ok) {
+      setTempFileName("");
+      setActiveInput(null);
+    }
   };
 
-  const removeFile = (id: string) => {
-    store.removeFile(projectId, id);
+  // ---- 增加技能（从已有技能列表选择） ----
+  const handleAddSkillFromPicker = async (skillId: string) => {
+    const ok = await addSkill(skillId);
+    if (ok) {
+      setShowSkillPicker(false);
+      setActiveInput(null);
+    }
   };
 
-  // ---- 增加/删除技能 ----
-  const addSkill = () => {
+  // ---- 手动添加技能（自定义） ----
+  const handleAddSkillManual = async () => {
     if (!tempSkillName.trim()) return;
-    const newSkill: ProjectSkill = {
-      id: `skill-${Date.now()}`,
-      name: tempSkillName.trim(),
-      description: tempSkillDesc.trim() || "自定义绑定的工作技能项目",
-    };
-    store.addSkill(projectId, newSkill);
+    // 手动添加时先创建技能再绑定（简化路径：直接绑定一个虚拟 ID）
+    // 实际应该走 /api/skills 创建，这里先标记 TODO
     setTempSkillName("");
     setTempSkillDesc("");
     setActiveInput(null);
   };
 
-  const removeSkill = (id: string) => {
-    store.removeSkill(projectId, id);
-  };
-
-  // ---- 增加/删除连接 ----
-  const addConnection = () => {
+  // ---- 增加连接 ----
+  const handleAddConnection = async () => {
     if (!tempConnTitle.trim()) return;
     const url = tempConnUrl.trim() || "https://example.com";
     const formattedUrl = url.startsWith("http") ? url : `https://${url}`;
-    const newConnection: ProjectConnection = {
-      id: `conn-${Date.now()}`,
+    const ok = await addConnection({
       title: tempConnTitle.trim(),
       url: formattedUrl,
-    };
-    store.addConnection(projectId, newConnection);
-    setTempConnTitle("");
-    setTempConnUrl("");
-    setActiveInput(null);
+    });
+    if (ok) {
+      setTempConnTitle("");
+      setTempConnUrl("");
+      setActiveInput(null);
+    }
   };
 
-  const removeConnection = (id: string) => {
-    store.removeConnection(projectId, id);
-  };
+  if (loading) {
+    return (
+      <div className={cn("flex items-center justify-center h-full bg-sidebar border-l border-border", className)}>
+        <Loader2 className="size-5 text-muted-foreground animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div key={projectId} className={cn("flex flex-col h-full bg-sidebar border-l border-border select-none divide-y divide-border overflow-y-auto", className)}>
@@ -123,6 +172,13 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
         </span>
         <span className="text-hint text-[10px]">Hermes 实时生效</span>
       </div>
+
+      {error && (
+        <div className="px-4 py-2 bg-destructive/10 text-destructive text-xs">
+          加载失败：{error}
+          <button onClick={reload} className="ml-2 underline">重试</button>
+        </div>
+      )}
 
       {/* 板块1：指令 */}
       <div className="p-4 space-y-3">
@@ -155,7 +211,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => setLocalInstructions(instruction.content)}
+                onClick={() => setLocalInstructions(instruction?.content ?? "")}
                 className="text-xs text-muted-foreground hover:bg-accent"
               >
                 取消
@@ -163,9 +219,10 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               <Button
                 size="xs"
                 onClick={handleSaveInstructions}
+                disabled={savingInstruction}
                 className="bg-primary hover:bg-primary/95 text-white text-xs px-2.5 rounded-md"
               >
-                保存
+                {savingInstruction ? "保存中..." : "保存"}
               </Button>
             </div>
           )}
@@ -201,7 +258,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               <Button size="xs" variant="ghost" onClick={() => setActiveInput(null)}>
                 取消
               </Button>
-              <Button size="xs" className="bg-brand-blue text-white" onClick={addFile}>
+              <Button size="xs" className="bg-brand-blue text-white" onClick={handleAddFile}>
                 上传
               </Button>
             </div>
@@ -245,7 +302,15 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
             绑定技能
           </h4>
           <button
-            onClick={() => setActiveInput(activeInput === "skill" ? null : "skill")}
+            onClick={() => {
+              if (activeInput === "skill") {
+                setActiveInput(null);
+                setShowSkillPicker(false);
+              } else {
+                setActiveInput("skill");
+                loadAvailableSkills();
+              }
+            }}
             className="text-success hover:text-success/80 text-xs flex items-center gap-0.5"
           >
             <Plus className="size-3" />
@@ -253,7 +318,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
           </button>
         </div>
 
-        {activeInput === "skill" && (
+        {activeInput === "skill" && !showSkillPicker && (
           <div className="bg-card border border-border/80 rounded-lg p-2.5 space-y-2">
             <input
               type="text"
@@ -273,10 +338,39 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               <Button size="xs" variant="ghost" onClick={() => setActiveInput(null)}>
                 取消
               </Button>
-              <Button size="xs" className="bg-success text-white" onClick={addSkill}>
+              <Button size="xs" className="bg-success text-white" onClick={handleAddSkillManual}>
                 启用
               </Button>
             </div>
+          </div>
+        )}
+
+        {activeInput === "skill" && showSkillPicker && (
+          <div className="bg-card border border-border/80 rounded-lg p-2.5 space-y-2 max-h-[200px] overflow-y-auto">
+            {loadingSkills ? (
+              <p className="text-hint text-[11px]">加载中...</p>
+            ) : availableSkills.length === 0 ? (
+              <p className="text-hint text-[11px]">没有可绑定的技能</p>
+            ) : (
+              availableSkills.map((skill) => (
+                <button
+                  key={skill.id}
+                  onClick={() => handleAddSkillFromPicker(skill.id)}
+                  className="w-full text-left px-2 py-1.5 hover:bg-accent rounded text-xs group"
+                >
+                  <span className="text-foreground font-medium">{skill.name}</span>
+                  {skill.description && (
+                    <span className="text-hint text-[10px] block truncate">{skill.description}</span>
+                  )}
+                </button>
+              ))
+            )}
+            <button
+              onClick={() => setShowSkillPicker(false)}
+              className="text-hint text-[10px] hover:text-foreground"
+            >
+              ← 返回手动输入
+            </button>
           </div>
         )}
 
@@ -349,7 +443,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               <Button size="xs" variant="ghost" onClick={() => setActiveInput(null)}>
                 取消
               </Button>
-              <Button size="xs" className="bg-warning text-white" onClick={addConnection}>
+              <Button size="xs" className="bg-warning text-white" onClick={handleAddConnection}>
                 链接
               </Button>
             </div>

@@ -350,3 +350,74 @@ describe("validateTableIntegrity", () => {
     expect(validateTableIntegrity(undefined as any)).toBe(undefined);
   });
 });
+
+// ============================================================
+// 截图场景回归测试：表头+分隔行合并 + 空行 + 数据行
+// ============================================================
+describe("截图场景：表头分隔行合并后跟空行和数据行", () => {
+  it("[长期红线] 表头+分隔行合并在一行，空行后跟数据行", () => {
+    // 精确复现用户截图中的破损模式
+    const input = [
+      "|维度|亮点|------|------|",
+      "",
+      "**核心定位** |AI Super Agent (超级AI智能体) **能处理任何任务。| 差异化能力 | 将用户的最佳工作（工作流、策略、经验）转化为 Agent Apps，这些应用可以 全天候自主运行（24/7）|",
+    ].join("\n");
+
+    const result = repairMarkdownTables(input);
+    const lines = result.split("\n");
+
+    // repairMarkdownTables 拆分表头+分隔行，数据行保留在原位（空行后）
+    expect(lines[0]).toBe("|维度|亮点|");
+    expect(lines[1]).toMatch(/^\|[\s:|-]*-[\s:|-|]*$/);
+    // 数据行在空行之后
+    expect(result).toContain("核心定位");
+  });
+
+  it("[长期红线] validateTableIntegrity 应收集不以|开头但含|的数据行", () => {
+    // repairMarkdownTables 拆分后的中间状态：表头+分隔行已分行，但数据行不以|开头
+    const input = [
+      "|维度|亮点|",
+      "|------|------|",
+      "",
+      "**核心定位** |AI Super Agent| 差异化能力 | 数据|",
+    ].join("\n");
+
+    const result = validateTableIntegrity(input);
+    const lines = result.split("\n");
+
+    // validateTableIntegrity 应把数据行纳入表格并补|前缀
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(lines[0]).toBe("|维度|亮点|");
+    expect(lines[1]).toMatch(/^\|[\s:|-]*-[\s:|-|]*$/);
+    // 数据行应以 | 开头
+    const dataLine = lines.find(l => l.includes("核心定位"));
+    expect(dataLine).toBeDefined();
+    expect(dataLine!.startsWith("|")).toBe(true);
+  });
+
+  it("[长期红线] 完整链路：normalizeMarkdown + repairMarkdownTables + validateTableIntegrity 处理截图场景", () => {
+    const input = [
+      "|维度|亮点|------|------|",
+      "",
+      "**核心定位** |AI Super Agent (超级AI智能体) **能处理任何任务。| 差异化能力 | 将用户的最佳工作（工作流、策略、经验）转化为 Agent Apps，这些应用可以 全天候自主运行（24/7）|",
+    ].join("\n");
+
+    // 完整渲染管线：normalizeMarkdown → repairMarkdownTables → validateTableIntegrity
+    const result = validateTableIntegrity(repairMarkdownTables(normalizeMarkdown(input)));
+    const lines = result.split("\n");
+
+    // 验证表格结构完整
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(lines[0]).toContain("维度");
+    expect(lines[0]).toContain("亮点");
+    expect(lines[1]).toMatch(/\|[\s:|-]*-[\s:|-|]*\|/);
+    // validateTableIntegrity 应把不以|开头但含|的数据行纳入表格并补|前缀
+    // 数据行可能在 lines[2]（空行被跳过）或 lines[3]（保留空行）
+    const allText = lines.join("\n");
+    expect(allText).toContain("核心定位");
+    // 数据行应以 | 开头（validateTableIntegrity 补全）
+    const dataLine = lines.find((l) => l.includes("核心定位"));
+    expect(dataLine).toBeDefined();
+    expect(dataLine!.trim().startsWith("|")).toBe(true);
+  });
+});
