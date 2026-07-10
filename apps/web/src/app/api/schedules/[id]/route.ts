@@ -24,7 +24,7 @@ export const PATCH = withRBAC(
 
     try {
       const body = await req.json();
-      const { name, cronExpression, enabled, confirm } = body;
+      const { name, cronExpression, enabled, description, confirm } = body;
 
       // 二次确认
       const guard = await checkConfirmValue(
@@ -38,7 +38,7 @@ export const PATCH = withRBAC(
       // 校验归属
       const existing = await prisma.userSchedule.findUnique({
         where: { id },
-        select: { id: true, workspaceId: true, name: true, enabled: true },
+        select: { id: true, workspaceId: true, name: true, enabled: true, description: true },
       });
       if (!existing) {
         return ApiResponse.apiError("定时任务不存在", 404);
@@ -52,7 +52,13 @@ export const PATCH = withRBAC(
       // 构建更新数据
       const updateData: Record<string, unknown> = {};
       if (name !== undefined) updateData.name = name;
-      if (cronExpression !== undefined) updateData.cronExpression = cronExpression;
+      if (description !== undefined) updateData.description = description?.trim() || null;
+      if (cronExpression !== undefined) {
+        updateData.cronExpression = cronExpression;
+        // 重新计算下次执行时间（心跳机制闭环关键）
+        const { computeNextRunAt } = await import("@/lib/server/scheduler/cron-utils");
+        updateData.nextRunAt = computeNextRunAt(cronExpression);
+      }
 
       // 启用/停用 — 记录具体审计 action
       let auditAction = "schedule.updated";

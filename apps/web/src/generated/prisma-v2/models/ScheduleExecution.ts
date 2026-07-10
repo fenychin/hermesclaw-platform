@@ -34,6 +34,7 @@ export type ScheduleExecutionMinAggregateOutputType = {
   triggerType: string | null
   workflowRunId: string | null
   errorMessage: string | null
+  output: string | null
   createdAt: Date | null
 }
 
@@ -47,6 +48,7 @@ export type ScheduleExecutionMaxAggregateOutputType = {
   triggerType: string | null
   workflowRunId: string | null
   errorMessage: string | null
+  output: string | null
   createdAt: Date | null
 }
 
@@ -60,6 +62,7 @@ export type ScheduleExecutionCountAggregateOutputType = {
   triggerType: number
   workflowRunId: number
   errorMessage: number
+  output: number
   createdAt: number
   _all: number
 }
@@ -75,6 +78,7 @@ export type ScheduleExecutionMinAggregateInputType = {
   triggerType?: true
   workflowRunId?: true
   errorMessage?: true
+  output?: true
   createdAt?: true
 }
 
@@ -88,6 +92,7 @@ export type ScheduleExecutionMaxAggregateInputType = {
   triggerType?: true
   workflowRunId?: true
   errorMessage?: true
+  output?: true
   createdAt?: true
 }
 
@@ -101,6 +106,7 @@ export type ScheduleExecutionCountAggregateInputType = {
   triggerType?: true
   workflowRunId?: true
   errorMessage?: true
+  output?: true
   createdAt?: true
   _all?: true
 }
@@ -187,6 +193,7 @@ export type ScheduleExecutionGroupByOutputType = {
   triggerType: string
   workflowRunId: string | null
   errorMessage: string | null
+  output: string | null
   createdAt: Date
   _count: ScheduleExecutionCountAggregateOutputType | null
   _min: ScheduleExecutionMinAggregateOutputType | null
@@ -221,6 +228,7 @@ export type ScheduleExecutionWhereInput = {
   triggerType?: Prisma.StringFilter<"ScheduleExecution"> | string
   workflowRunId?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
+  output?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ScheduleExecution"> | Date | string
   schedule?: Prisma.XOR<Prisma.UserScheduleScalarRelationFilter, Prisma.UserScheduleWhereInput>
 }
@@ -235,6 +243,7 @@ export type ScheduleExecutionOrderByWithRelationInput = {
   triggerType?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
+  output?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   schedule?: Prisma.UserScheduleOrderByWithRelationInput
 }
@@ -252,6 +261,7 @@ export type ScheduleExecutionWhereUniqueInput = Prisma.AtLeast<{
   triggerType?: Prisma.StringFilter<"ScheduleExecution"> | string
   workflowRunId?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
+  output?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ScheduleExecution"> | Date | string
   schedule?: Prisma.XOR<Prisma.UserScheduleScalarRelationFilter, Prisma.UserScheduleWhereInput>
 }, "id">
@@ -266,6 +276,7 @@ export type ScheduleExecutionOrderByWithAggregationInput = {
   triggerType?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
+  output?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.ScheduleExecutionCountOrderByAggregateInput
   _max?: Prisma.ScheduleExecutionMaxOrderByAggregateInput
@@ -285,6 +296,7 @@ export type ScheduleExecutionScalarWhereWithAggregatesInput = {
   triggerType?: Prisma.StringWithAggregatesFilter<"ScheduleExecution"> | string
   workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"ScheduleExecution"> | string | null
+  output?: Prisma.StringNullableWithAggregatesFilter<"ScheduleExecution"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ScheduleExecution"> | Date | string
 }
 
@@ -297,6 +309,7 @@ export type ScheduleExecutionCreateInput = {
   triggerType?: string
   workflowRunId?: string | null
   errorMessage?: string | null
+  output?: string | null
   createdAt?: Date | string
   schedule: Prisma.UserScheduleCreateNestedOneWithoutExecutionsInput
 }
@@ -311,6 +324,7 @@ export type ScheduleExecutionUncheckedCreateInput = {
   triggerType?: string
   workflowRunId?: string | null
   errorMessage?: string | null
+  output?: string | null
   createdAt?: Date | string
 }
 
@@ -323,6 +337,7 @@ export type ScheduleExecutionUpdateInput = {
   triggerType?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   schedule?: Prisma.UserScheduleUpdateOneRequiredWithoutExecutionsNestedInput
 }
@@ -337,6 +352,7 @@ export type ScheduleExecutionUncheckedUpdateInput = {
   triggerType?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -350,6 +366,7 @@ export type ScheduleExecutionCreateManyInput = {
   triggerType?: string
   workflowRunId?: string | null
   errorMessage?: string | null
+  output?: string | null
   createdAt?: Date | string
 }
 
@@ -362,6 +379,7 @@ export type ScheduleExecutionUpdateManyMutationInput = {
   triggerType?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -375,6 +393,7 @@ export type ScheduleExecutionUncheckedUpdateManyInput = {
   triggerType?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -398,6 +417,7 @@ export type ScheduleExecutionCountOrderByAggregateInput = {
   triggerType?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
+  output?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -411,6 +431,7 @@ export type ScheduleExecutionMaxOrderByAggregateInput = {
   triggerType?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
+  output?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -424,6 +445,7 @@ export type ScheduleExecutionMinOrderByAggregateInput = {
   triggerType?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
+  output?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -478,6 +500,7 @@ export type ScheduleExecutionCreateWithoutScheduleInput = {
   triggerType?: string
   workflowRunId?: string | null
   errorMessage?: string | null
+  output?: string | null
   createdAt?: Date | string
 }
 
@@ -490,6 +513,7 @@ export type ScheduleExecutionUncheckedCreateWithoutScheduleInput = {
   triggerType?: string
   workflowRunId?: string | null
   errorMessage?: string | null
+  output?: string | null
   createdAt?: Date | string
 }
 
@@ -532,6 +556,7 @@ export type ScheduleExecutionScalarWhereInput = {
   triggerType?: Prisma.StringFilter<"ScheduleExecution"> | string
   workflowRunId?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
+  output?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ScheduleExecution"> | Date | string
 }
 
@@ -544,6 +569,7 @@ export type ScheduleExecutionCreateManyScheduleInput = {
   triggerType?: string
   workflowRunId?: string | null
   errorMessage?: string | null
+  output?: string | null
   createdAt?: Date | string
 }
 
@@ -556,6 +582,7 @@ export type ScheduleExecutionUpdateWithoutScheduleInput = {
   triggerType?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -568,6 +595,7 @@ export type ScheduleExecutionUncheckedUpdateWithoutScheduleInput = {
   triggerType?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -580,6 +608,7 @@ export type ScheduleExecutionUncheckedUpdateManyWithoutScheduleInput = {
   triggerType?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -595,6 +624,7 @@ export type ScheduleExecutionSelect<ExtArgs extends runtime.Types.Extensions.Int
   triggerType?: boolean
   workflowRunId?: boolean
   errorMessage?: boolean
+  output?: boolean
   createdAt?: boolean
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["scheduleExecution"]>
@@ -609,6 +639,7 @@ export type ScheduleExecutionSelectCreateManyAndReturn<ExtArgs extends runtime.T
   triggerType?: boolean
   workflowRunId?: boolean
   errorMessage?: boolean
+  output?: boolean
   createdAt?: boolean
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["scheduleExecution"]>
@@ -623,6 +654,7 @@ export type ScheduleExecutionSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   triggerType?: boolean
   workflowRunId?: boolean
   errorMessage?: boolean
+  output?: boolean
   createdAt?: boolean
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["scheduleExecution"]>
@@ -637,10 +669,11 @@ export type ScheduleExecutionSelectScalar = {
   triggerType?: boolean
   workflowRunId?: boolean
   errorMessage?: boolean
+  output?: boolean
   createdAt?: boolean
 }
 
-export type ScheduleExecutionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "scheduleId" | "workspaceId" | "triggeredAt" | "finishedAt" | "status" | "triggerType" | "workflowRunId" | "errorMessage" | "createdAt", ExtArgs["result"]["scheduleExecution"]>
+export type ScheduleExecutionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "scheduleId" | "workspaceId" | "triggeredAt" | "finishedAt" | "status" | "triggerType" | "workflowRunId" | "errorMessage" | "output" | "createdAt", ExtArgs["result"]["scheduleExecution"]>
 export type ScheduleExecutionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }
@@ -666,6 +699,7 @@ export type $ScheduleExecutionPayload<ExtArgs extends runtime.Types.Extensions.I
     triggerType: string
     workflowRunId: string | null
     errorMessage: string | null
+    output: string | null
     createdAt: Date
   }, ExtArgs["result"]["scheduleExecution"]>
   composites: {}
@@ -1100,6 +1134,7 @@ export interface ScheduleExecutionFieldRefs {
   readonly triggerType: Prisma.FieldRef<"ScheduleExecution", 'String'>
   readonly workflowRunId: Prisma.FieldRef<"ScheduleExecution", 'String'>
   readonly errorMessage: Prisma.FieldRef<"ScheduleExecution", 'String'>
+  readonly output: Prisma.FieldRef<"ScheduleExecution", 'String'>
   readonly createdAt: Prisma.FieldRef<"ScheduleExecution", 'DateTime'>
 }
     

@@ -19,6 +19,7 @@ import {
   Check,
   Copy,
   Activity,
+  Plus,
 } from "lucide-react";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AutomationLevelBadge } from "@/components/common/agent-status-badge";
@@ -193,6 +194,11 @@ interface SkillDetailPanelProps {
   onSkillUpdated?: (updated: Skill) => void;
   onSkillDeleted?: (skillId: string) => void;
   onSelectFilePath?: (path: string | null) => void;
+  /**
+   * 顶部右上角"创建技能"按钮的回调。
+   * v3.44.x：创建按钮从顶部导航区下移到详情面板右上角，与"已启用"开关对齐。
+   */
+  onOpenCreate?: () => void;
 }
 
 export function SkillDetailPanel({
@@ -201,6 +207,7 @@ export function SkillDetailPanel({
   onSkillUpdated,
   onSkillDeleted,
   onSelectFilePath,
+  onOpenCreate,
 }: SkillDetailPanelProps) {
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [testing, setTesting] = useState(false);
@@ -671,6 +678,19 @@ export function SkillDetailPanel({
 
         {/* 操作按钮组 */}
         <div className="flex shrink-0 items-center gap-2">
+          {/* 创建技能 — 移动到详情面板右上角，位于"已启用"开关上方对齐 */}
+          {onOpenCreate && (
+            <button
+              type="button"
+              onClick={onOpenCreate}
+              className="shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-brand/90 transition-colors"
+              title="新建技能"
+            >
+              <Plus className="size-3.5" />
+              创建技能
+            </button>
+          )}
+
           {(skill.source === "CUSTOM" || skill.source === "EXTERNAL") && mode === "view" && (
             <>
               {skill.source === "CUSTOM" && (

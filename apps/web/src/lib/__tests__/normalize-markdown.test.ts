@@ -222,39 +222,86 @@ print("hello")
     }
   });
 
-  it("[长期红线] 跨行加粗：开在行A，行尾自动闭合", () => {
+  it("[长期红线] 跨行加粗：全局奇数在末尾闭合（不逐行修复）", () => {
     const input = "- **价格敏感度：中高\n  敏感度极高，他会为了折扣周旋。";
 
     const result = normalizeMarkdown(input);
     const lines = result.split("\n");
 
-    // 第一行 ** 为奇数 → 行尾补 ** 闭合
-    expect(lines[0]).toMatch(/\*\*$/);
-    // 第二行无 **（bold 已在第一行闭合）
-    const line2BoldCount = (lines[1].match(/\*\*/g) || []).length;
-    expect(line2BoldCount).toBe(0);
+    // 全局 ** 计数为 1（奇数）→ 在内容末尾补一个 ** 闭合
+    // 设计决策（2026-07-09）：不逐行修复，避免误伤正常跨行加粗
+    const totalBoldCount = (result.match(/\*\*/g) || []).length;
+    expect(totalBoldCount % 2).toBe(0);
+    // 末尾应有 ** 闭合
+    expect(result.endsWith("**")).toBe(true);
+    // 第一行保持原样（不逐行补 **）
+    expect(lines[0]).toBe("- **价格敏感度：中高");
   });
 
-  it("[长期红线] 跨行加粗：行A开、行B关（连续两行各1个**）", () => {
+  it("[长期红线] 跨行加粗：全局偶数不补（交由渲染层兜底）", () => {
     const input = "- **价格敏感度：中高\n- **敏感度极高，他会为了折扣周旋。";
 
     const result = normalizeMarkdown(input);
     const lines = result.split("\n");
 
-    // 每行各1个**（奇数）→ 每行行尾补**
-    expect(lines[0]).toMatch(/\*\*$/);
-    expect(lines[1]).toMatch(/\*\*$/);
-    // 每行 ** 数量为偶数
-    for (const line of lines) {
-      const boldCount = (line.match(/\*\*/g) || []).length;
-      expect(boldCount % 2).toBe(0);
-    }
+    // 全局 ** 计数为 2（偶数）→ 不补 **
+    // 注意：逐行看每行各1个**（奇数），但全局偶数所以不修复
+    // 跨行加粗的视觉泄漏由 p renderer fallback 兜底处理
+    const totalBoldCount = (result.match(/\*\*/g) || []).length;
+    expect(totalBoldCount % 2).toBe(0);
+    // 不应在末尾补 **
+    expect(result.endsWith("**")).toBe(false);
+    // 内容不被修改
+    expect(result).toBe(input);
   });
 
   it("[长期红线] 跨行加粗：已正确配对的不受影响（幂等）", () => {
     const input = "- **已闭合** 的文本\n- **另一个** 加粗";
 
     const result = normalizeMarkdown(input);
+    expect(result).toBe(input);
+  });
+
+  it("[长期红线] **** 加粗泄漏应被修复为 **", () => {
+    const input = "- ****：**Run It All**统领一切/全盘运行";
+    const result = normalizeMarkdown(input);
+    // **** 应被替换为 **（独立的 4 星号错误标记）
+    expect(result).toContain("**：**Run It All**");
+    // **** 不应出现在结果中
+    expect(result).not.toContain("****");
+    // 全局 ** 计数应为偶数（closeUnclosedBold 会在末尾补 ** 闭合）
+    const boldCount = (result.match(/\*\*/g) || []).length;
+    expect(boldCount % 2).toBe(0);
+  });
+
+  it("[长期红线] ******（bold+italic）不应被误修", () => {
+    const input = "- ******bold italic****** 文本";
+    const result = normalizeMarkdown(input);
+    // ****** 不应被修改（后面紧跟 *）
+    expect(result).toBe(input);
+  });
+
+  it("[长期红线] 分隔行被空格拆碎应被修复", () => {
+    const input = "| 层级 | 关键词 | 解读 |\n|---| |---| |---|\n| 层 | 内容 | 说明 |";
+    const result = normalizeMarkdown(input);
+    // 分隔行应被重建为标准格式
+    expect(result).toContain("| ------ | ------ | ------ |");
+    // 不应包含拆碎的分隔行
+    expect(result).not.toContain("|---| |---|");
+  });
+
+  it("[长期红线] 代码块后紧跟加粗文本应补空行", () => {
+    // 代码块闭合后紧跟 **加粗** 文本，react-markdown 无法正确解析
+    const input = "```bash\necho hello\n```\n**这个命令会做什么？**";
+    const result = normalizeMarkdown(input);
+    // 代码块和加粗文本之间应有空行
+    expect(result).toContain("```\n\n**这个命令会做什么？**");
+  });
+
+  it("[长期红线] 代码块后已有空行不应重复补", () => {
+    const input = "```bash\necho hello\n```\n\n**这个命令会做什么？**";
+    const result = normalizeMarkdown(input);
+    // 已有空行，不应重复补
     expect(result).toBe(input);
   });
 });

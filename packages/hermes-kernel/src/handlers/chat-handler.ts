@@ -65,6 +65,9 @@ export interface ChatHandlerDeps {
     detail?: string;
   }) => Promise<void>;
 
+  /** 流正常结束时回调完整内容（用于输出格式校验等） */
+  onComplete?: (content: string) => Promise<void>;
+
   /** 创建推理轨迹对象 */
   createTrace: (params: {
     workspaceId: string;
@@ -314,6 +317,11 @@ export async function executeChatStream(
       status: "success",
       duration: elapsed(),
     });
+
+    // 流正常结束时触发完整内容回调（如 Markdown 格式校验）
+    if (deps.onComplete && fullContent) {
+      void deps.onComplete(fullContent);
+    }
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : "";
 

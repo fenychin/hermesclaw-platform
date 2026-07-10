@@ -11,7 +11,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-/** 需跳过的路径前缀（静态资源 / 认证回调 / 健康检查） */
+/** 跳过路径前缀（静态资源 / 认证回调 / 健康检查） */
 const SKIP_PREFIXES = [
   "/_next/",
   "/static/",
@@ -19,6 +19,11 @@ const SKIP_PREFIXES = [
   "/api/auth/",
   "/api/health",
 ];
+
+/** Auth.js 端点：命中后写标记头供客户端诊断（dev 模式专用） */
+function isAuthEndpoint(pathname: string): boolean {
+  return pathname.startsWith("/api/auth/");
+}
 
 /** 系统级路由（无需 session 的 cron / webhook） */
 const SYSTEM_ROUTES = [
@@ -77,7 +82,15 @@ export function middleware(request: NextRequest) {
 
   // 跳过静态资源、认证回调与健康检查
   for (const prefix of SKIP_PREFIXES) {
-    if (pathname.startsWith(prefix)) return NextResponse.next();
+    if (pathname.startsWith(prefix)) {
+      const response = NextResponse.next();
+      // dev 模式：在 /api/auth/* 响应上打标记头，便于客户端识别「这是合法通过的响应」
+      // —— 主要用于调试 ClientFetchError 时区分「middleware 重定向」vs 「冷编译 HTML」
+      if (process.env.NODE_ENV === "development" && isAuthEndpoint(pathname)) {
+        response.headers.set("X-Auth-Middleware", "passed");
+      }
+      return response;
+    }
   }
 
   // ============================================================

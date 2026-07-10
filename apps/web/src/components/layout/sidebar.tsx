@@ -80,9 +80,13 @@ export function Sidebar() {
         if (pathname.startsWith("/workspace/") && !pathname.startsWith("/workspace/agents")) {
           set.add(item.href);
         }
+      } else if (item.href === "/brain/agents") {
+        if (pathname === "/brain/agents" || pathname.startsWith("/brain/agents/")) {
+          set.add(item.href);
+        }
       } else if (item.href === "/brain/memory") {
         if (
-          pathname.startsWith("/brain/") ||
+          (pathname.startsWith("/brain/") && !pathname.startsWith("/brain/agents")) ||
           pathname.startsWith("/knowledge") ||
           pathname.startsWith("/settings/industry-packs") ||
           pathname.startsWith("/industry-packs")

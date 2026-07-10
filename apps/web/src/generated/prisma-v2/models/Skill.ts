@@ -288,6 +288,7 @@ export type SkillWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"Skill"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   bindings?: Prisma.SkillBindingListRelationFilter
+  projectBindings?: Prisma.ProjectSkillBindingListRelationFilter
 }
 
 export type SkillOrderByWithRelationInput = {
@@ -311,6 +312,7 @@ export type SkillOrderByWithRelationInput = {
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
   bindings?: Prisma.SkillBindingOrderByRelationAggregateInput
+  projectBindings?: Prisma.ProjectSkillBindingOrderByRelationAggregateInput
 }
 
 export type SkillWhereUniqueInput = Prisma.AtLeast<{
@@ -338,6 +340,7 @@ export type SkillWhereUniqueInput = Prisma.AtLeast<{
   updatedAt?: Prisma.DateTimeFilter<"Skill"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   bindings?: Prisma.SkillBindingListRelationFilter
+  projectBindings?: Prisma.ProjectSkillBindingListRelationFilter
 }, "id" | "workspaceId_name">
 
 export type SkillOrderByWithAggregationInput = {
@@ -408,6 +411,7 @@ export type SkillCreateInput = {
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
   bindings?: Prisma.SkillBindingCreateNestedManyWithoutSkillInput
+  projectBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutSkillInput
 }
 
 export type SkillUncheckedCreateInput = {
@@ -430,6 +434,7 @@ export type SkillUncheckedCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   bindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutSkillInput
+  projectBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutSkillInput
 }
 
 export type SkillUpdateInput = {
@@ -452,6 +457,7 @@ export type SkillUpdateInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSkillsNestedInput
   bindings?: Prisma.SkillBindingUpdateManyWithoutSkillNestedInput
+  projectBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutSkillNestedInput
 }
 
 export type SkillUncheckedUpdateInput = {
@@ -474,6 +480,7 @@ export type SkillUncheckedUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   bindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutSkillNestedInput
+  projectBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutSkillNestedInput
 }
 
 export type SkillCreateManyInput = {
@@ -548,6 +555,11 @@ export type SkillOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
 }
 
+export type SkillScalarRelationFilter = {
+  is?: Prisma.SkillWhereInput
+  isNot?: Prisma.SkillWhereInput
+}
+
 export type SkillWorkspaceIdNameCompoundUniqueInput = {
   workspaceId: string
   name: string
@@ -616,11 +628,6 @@ export type SkillMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
 }
 
-export type SkillScalarRelationFilter = {
-  is?: Prisma.SkillWhereInput
-  isNot?: Prisma.SkillWhereInput
-}
-
 export type SkillCreateNestedManyWithoutWorkspaceInput = {
   create?: Prisma.XOR<Prisma.SkillCreateWithoutWorkspaceInput, Prisma.SkillUncheckedCreateWithoutWorkspaceInput> | Prisma.SkillCreateWithoutWorkspaceInput[] | Prisma.SkillUncheckedCreateWithoutWorkspaceInput[]
   connectOrCreate?: Prisma.SkillCreateOrConnectWithoutWorkspaceInput | Prisma.SkillCreateOrConnectWithoutWorkspaceInput[]
@@ -663,6 +670,20 @@ export type SkillUncheckedUpdateManyWithoutWorkspaceNestedInput = {
   deleteMany?: Prisma.SkillScalarWhereInput | Prisma.SkillScalarWhereInput[]
 }
 
+export type SkillCreateNestedOneWithoutProjectBindingsInput = {
+  create?: Prisma.XOR<Prisma.SkillCreateWithoutProjectBindingsInput, Prisma.SkillUncheckedCreateWithoutProjectBindingsInput>
+  connectOrCreate?: Prisma.SkillCreateOrConnectWithoutProjectBindingsInput
+  connect?: Prisma.SkillWhereUniqueInput
+}
+
+export type SkillUpdateOneRequiredWithoutProjectBindingsNestedInput = {
+  create?: Prisma.XOR<Prisma.SkillCreateWithoutProjectBindingsInput, Prisma.SkillUncheckedCreateWithoutProjectBindingsInput>
+  connectOrCreate?: Prisma.SkillCreateOrConnectWithoutProjectBindingsInput
+  upsert?: Prisma.SkillUpsertWithoutProjectBindingsInput
+  connect?: Prisma.SkillWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.SkillUpdateToOneWithWhereWithoutProjectBindingsInput, Prisma.SkillUpdateWithoutProjectBindingsInput>, Prisma.SkillUncheckedUpdateWithoutProjectBindingsInput>
+}
+
 export type EnumSkillSourceFieldUpdateOperationsInput = {
   set?: $Enums.SkillSource
 }
@@ -700,6 +721,7 @@ export type SkillCreateWithoutWorkspaceInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   bindings?: Prisma.SkillBindingCreateNestedManyWithoutSkillInput
+  projectBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutSkillInput
 }
 
 export type SkillUncheckedCreateWithoutWorkspaceInput = {
@@ -721,6 +743,7 @@ export type SkillUncheckedCreateWithoutWorkspaceInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   bindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutSkillInput
+  projectBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutSkillInput
 }
 
 export type SkillCreateOrConnectWithoutWorkspaceInput = {
@@ -773,6 +796,110 @@ export type SkillScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"Skill"> | Date | string
 }
 
+export type SkillCreateWithoutProjectBindingsInput = {
+  id: string
+  name: string
+  description: string
+  version?: string
+  category: string
+  source?: $Enums.SkillSource
+  status?: string
+  inputSchema: string
+  outputSchema: string
+  usedByAgents: string
+  scenarios: string
+  skillMdContent?: string | null
+  zipPath?: string | null
+  isValid?: boolean
+  automationLevel?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
+  bindings?: Prisma.SkillBindingCreateNestedManyWithoutSkillInput
+}
+
+export type SkillUncheckedCreateWithoutProjectBindingsInput = {
+  id: string
+  workspaceId?: string
+  name: string
+  description: string
+  version?: string
+  category: string
+  source?: $Enums.SkillSource
+  status?: string
+  inputSchema: string
+  outputSchema: string
+  usedByAgents: string
+  scenarios: string
+  skillMdContent?: string | null
+  zipPath?: string | null
+  isValid?: boolean
+  automationLevel?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  bindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutSkillInput
+}
+
+export type SkillCreateOrConnectWithoutProjectBindingsInput = {
+  where: Prisma.SkillWhereUniqueInput
+  create: Prisma.XOR<Prisma.SkillCreateWithoutProjectBindingsInput, Prisma.SkillUncheckedCreateWithoutProjectBindingsInput>
+}
+
+export type SkillUpsertWithoutProjectBindingsInput = {
+  update: Prisma.XOR<Prisma.SkillUpdateWithoutProjectBindingsInput, Prisma.SkillUncheckedUpdateWithoutProjectBindingsInput>
+  create: Prisma.XOR<Prisma.SkillCreateWithoutProjectBindingsInput, Prisma.SkillUncheckedCreateWithoutProjectBindingsInput>
+  where?: Prisma.SkillWhereInput
+}
+
+export type SkillUpdateToOneWithWhereWithoutProjectBindingsInput = {
+  where?: Prisma.SkillWhereInput
+  data: Prisma.XOR<Prisma.SkillUpdateWithoutProjectBindingsInput, Prisma.SkillUncheckedUpdateWithoutProjectBindingsInput>
+}
+
+export type SkillUpdateWithoutProjectBindingsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.StringFieldUpdateOperationsInput | string
+  version?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.EnumSkillSourceFieldUpdateOperationsInput | $Enums.SkillSource
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  inputSchema?: Prisma.StringFieldUpdateOperationsInput | string
+  outputSchema?: Prisma.StringFieldUpdateOperationsInput | string
+  usedByAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  scenarios?: Prisma.StringFieldUpdateOperationsInput | string
+  skillMdContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  zipPath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isValid?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSkillsNestedInput
+  bindings?: Prisma.SkillBindingUpdateManyWithoutSkillNestedInput
+}
+
+export type SkillUncheckedUpdateWithoutProjectBindingsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  description?: Prisma.StringFieldUpdateOperationsInput | string
+  version?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  source?: Prisma.EnumSkillSourceFieldUpdateOperationsInput | $Enums.SkillSource
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  inputSchema?: Prisma.StringFieldUpdateOperationsInput | string
+  outputSchema?: Prisma.StringFieldUpdateOperationsInput | string
+  usedByAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  scenarios?: Prisma.StringFieldUpdateOperationsInput | string
+  skillMdContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  zipPath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isValid?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  bindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutSkillNestedInput
+}
+
 export type SkillCreateWithoutBindingsInput = {
   id: string
   name: string
@@ -792,6 +919,7 @@ export type SkillCreateWithoutBindingsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillsInput
+  projectBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutSkillInput
 }
 
 export type SkillUncheckedCreateWithoutBindingsInput = {
@@ -813,6 +941,7 @@ export type SkillUncheckedCreateWithoutBindingsInput = {
   automationLevel?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  projectBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutSkillInput
 }
 
 export type SkillCreateOrConnectWithoutBindingsInput = {
@@ -850,6 +979,7 @@ export type SkillUpdateWithoutBindingsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSkillsNestedInput
+  projectBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutSkillNestedInput
 }
 
 export type SkillUncheckedUpdateWithoutBindingsInput = {
@@ -871,6 +1001,7 @@ export type SkillUncheckedUpdateWithoutBindingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  projectBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutSkillNestedInput
 }
 
 export type SkillCreateManyWorkspaceInput = {
@@ -912,6 +1043,7 @@ export type SkillUpdateWithoutWorkspaceInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   bindings?: Prisma.SkillBindingUpdateManyWithoutSkillNestedInput
+  projectBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutSkillNestedInput
 }
 
 export type SkillUncheckedUpdateWithoutWorkspaceInput = {
@@ -933,6 +1065,7 @@ export type SkillUncheckedUpdateWithoutWorkspaceInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   bindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutSkillNestedInput
+  projectBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutSkillNestedInput
 }
 
 export type SkillUncheckedUpdateManyWithoutWorkspaceInput = {
@@ -962,10 +1095,12 @@ export type SkillUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type SkillCountOutputType = {
   bindings: number
+  projectBindings: number
 }
 
 export type SkillCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   bindings?: boolean | SkillCountOutputTypeCountBindingsArgs
+  projectBindings?: boolean | SkillCountOutputTypeCountProjectBindingsArgs
 }
 
 /**
@@ -983,6 +1118,13 @@ export type SkillCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extens
  */
 export type SkillCountOutputTypeCountBindingsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.SkillBindingWhereInput
+}
+
+/**
+ * SkillCountOutputType without action
+ */
+export type SkillCountOutputTypeCountProjectBindingsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectSkillBindingWhereInput
 }
 
 
@@ -1007,6 +1149,7 @@ export type SkillSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   bindings?: boolean | Prisma.Skill$bindingsArgs<ExtArgs>
+  projectBindings?: boolean | Prisma.Skill$projectBindingsArgs<ExtArgs>
   _count?: boolean | Prisma.SkillCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["skill"]>
 
@@ -1079,6 +1222,7 @@ export type SkillOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = ru
 export type SkillInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   bindings?: boolean | Prisma.Skill$bindingsArgs<ExtArgs>
+  projectBindings?: boolean | Prisma.Skill$projectBindingsArgs<ExtArgs>
   _count?: boolean | Prisma.SkillCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type SkillIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1093,6 +1237,7 @@ export type $SkillPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   objects: {
     workspace: Prisma.$WorkspacePayload<ExtArgs>
     bindings: Prisma.$SkillBindingPayload<ExtArgs>[]
+    projectBindings: Prisma.$ProjectSkillBindingPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1509,6 +1654,7 @@ export interface Prisma__SkillClient<T, Null = never, ExtArgs extends runtime.Ty
   readonly [Symbol.toStringTag]: "PrismaPromise"
   workspace<T extends Prisma.WorkspaceDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkspaceDefaultArgs<ExtArgs>>): Prisma.Prisma__WorkspaceClient<runtime.Types.Result.GetResult<Prisma.$WorkspacePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   bindings<T extends Prisma.Skill$bindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Skill$bindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SkillBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  projectBindings<T extends Prisma.Skill$projectBindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Skill$projectBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectSkillBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1978,6 +2124,30 @@ export type Skill$bindingsArgs<ExtArgs extends runtime.Types.Extensions.Internal
   take?: number
   skip?: number
   distinct?: Prisma.SkillBindingScalarFieldEnum | Prisma.SkillBindingScalarFieldEnum[]
+}
+
+/**
+ * Skill.projectBindings
+ */
+export type Skill$projectBindingsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProjectSkillBinding
+   */
+  select?: Prisma.ProjectSkillBindingSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProjectSkillBinding
+   */
+  omit?: Prisma.ProjectSkillBindingOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectSkillBindingInclude<ExtArgs> | null
+  where?: Prisma.ProjectSkillBindingWhereInput
+  orderBy?: Prisma.ProjectSkillBindingOrderByWithRelationInput | Prisma.ProjectSkillBindingOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectSkillBindingWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProjectSkillBindingScalarFieldEnum | Prisma.ProjectSkillBindingScalarFieldEnum[]
 }
 
 /**

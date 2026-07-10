@@ -56,6 +56,7 @@ export const GET = withRBAC(
           triggerType: true,
           workflowRunId: true,
           errorMessage: true,
+          output: true,
         },
       });
 

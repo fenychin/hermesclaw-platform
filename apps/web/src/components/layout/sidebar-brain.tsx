@@ -4,7 +4,7 @@ import { memo, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Brain, Bot, ChevronDown } from "lucide-react";
+import { Brain, ChevronDown } from "lucide-react";
 import { brainNav } from "@/config/navigation";
 
 interface SidebarBrainProps {
@@ -103,38 +103,6 @@ export const SidebarBrain = memo(function SidebarBrain({
       >
         <div className="min-h-0">
           <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border/40 pl-2">
-            {/* 智能体入口（独立于 brainNav，位于"记忆体"上方，
-                作为大脑的"使用者/执行者"，与下方被治理的资产区分） */}
-            {(() => {
-              const agentHref = "/brain/agents";
-              const isAgentActive =
-                pathname === agentHref || pathname.startsWith(`${agentHref}/`);
-              return (
-                <Link
-                  href={agentHref}
-                  onPointerEnter={() => prewarm(agentHref)}
-                  onFocus={() => prewarm(agentHref)}
-                  className={cn(
-                    "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors relative group/item",
-                    isAgentActive
-                      ? "bg-accent/80 text-foreground font-semibold"
-                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                  )}
-                >
-                  <Bot
-                    className={cn(
-                      "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-                      isAgentActive ? "text-[#6D5EF9]" : "text-muted-foreground",
-                    )}
-                  />
-                  <span className="truncate flex-1 text-left">智能体</span>
-                </Link>
-              );
-            })()}
-
-            {/* 智能体与下方资产（记忆/技能/连接器/行业包）之间的细分隔线 */}
-            <div className="my-1.5 ml-1 mr-2 h-px bg-sidebar-border/40" />
-
             {/* §L.18：协作看版入口已从侧栏收回至【设置 → 智能体与集成】分组，
                 合适时再提炼为独立分区；本块暂保留以便回滚 */}
 

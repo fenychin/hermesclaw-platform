@@ -10,7 +10,7 @@ import { SELECTABLE_MODELS } from "@/config/models";
 import { useUiStore } from "@/stores/ui-store";
 import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
 import { useModelPreference } from "@/hooks/use-model-preference";
-import { useProjectContextStore } from "@/stores/project-context-store";
+import { useProjectContext } from "@/hooks/use-project-context";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -32,8 +32,8 @@ export function ProjectChat() {
 function ProjectChatInner() {
   const params = useParams();
   const projectId = params?.id as string;
-  const store = useProjectContextStore();
-  const { instruction, files, skills, connections } = store.getProjectContext(projectId);
+  const { context } = useProjectContext(projectId);
+  const { instruction, files, skills, connections } = context;
 
   const {
     messages,
@@ -264,8 +264,13 @@ function ProjectChatInner() {
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto relative bg-background">
-      {/* 顶部操作控制栏（常驻） */}
-      <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/95 backdrop-blur z-20 shrink-0">
+      {/* 顶部操作控制栏（常驻） — 修复 v3.44.03-dev：移除 backdrop-blur
+          避免 sticky 元素 + backdrop-filter 合成层 hit-test 错位 bug。
+          修复 v3.44.05-dev：移除 border-b（用户反馈线框干扰视觉），
+          视觉分层仅靠 bg-background/90 半透明背景。
+          注：底部 sticky 输入框 line 322 仍保留 border-t，因为输入框
+          本身没有 bg-card 边框，需要 border-t 与对话历史分层。 */}
+      <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
         {/* 左侧：模型选择器 */}
         <ModelSelectorInline
           value={selectedModelId}
@@ -308,12 +313,17 @@ function ProjectChatInner() {
         </div>
       )}
 
-      {/* 输入框 — 固定在底部，与 /new 完全一致 */}
+      {/* 输入框 — 固定在底部，与 /new 完全一致
+          修复 v3.44.03-dev：移除 `backdrop-blur`，避免 sticky 元素
+          + backdrop-filter 已知 CSS bug（sticky 合成层 hit-test 错位，
+          工具栏底部 8-16px 区域点击穿透）。
+          修复 v3.44.05-dev：移除 border-t（用户反馈线框干扰视觉），
+          视觉分层由 CommandBox 自身 bg-card rounded-2xl border 提供。 */}
       <div
         className={cn(
           "px-4 md:px-8 w-full",
           hasMessages
-            ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/95 backdrop-blur z-10"
+            ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/90 z-10"
             : "shrink-0 pb-4 pt-2",
         )}
       >

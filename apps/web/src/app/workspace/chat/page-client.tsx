@@ -64,12 +64,41 @@ function toFrontendPrimary(p: string): SearchFrontendPrimaryLiteral {
 
 /**
  * 当前运行状态提示（默认推断 + 轻量展示）
+ * v3.44.x：默认仅显示图标，hover 或点击时展开文字说明，避免长期占据左侧顶部视觉焦点。
  */
 function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
+  const [expanded, setExpanded] = useState(false);
+
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Bot className="size-3.5 text-primary" />
-      <span>系统默认路由 · {automationLevel === "L2" ? "半自动执行" : "建议模式"}</span>
+    <div
+      className="group relative inline-flex items-center"
+      onMouseEnter={() => setExpanded(true)}
+      onMouseLeave={() => setExpanded(false)}
+    >
+      <button
+        type="button"
+        aria-label="系统默认运行状态"
+        title="系统默认 > L2 半自动"
+        onClick={() => setExpanded((v) => !v)}
+        className="inline-flex items-center justify-center size-7 rounded-full border border-border/60 bg-background/60 text-primary hover:bg-accent/50 transition-colors"
+      >
+        <Bot className="size-3.5" />
+      </button>
+
+      {/* 展开的文字说明（hover 或聚焦/点击时显示） */}
+      <div
+        role="tooltip"
+        className={cn(
+          "pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-2 whitespace-nowrap",
+          "rounded-md border border-border/60 bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-sm",
+          "transition-all duration-150",
+          expanded
+            ? "opacity-100 translate-x-0"
+            : "opacity-0 -translate-x-1"
+        )}
+      >
+        系统默认 &gt; L2 半自动
+      </div>
     </div>
   );
 }
@@ -148,9 +177,14 @@ function NewTopicPageInner() {
   useEffect(() => {
     const loadId = searchParams.get("load");
     if (loadId) {
-      loadConversation(loadId);
+      loadConversation(loadId).then(() => {
+        // 关键修复：加载成功后清除 URL 中的 load 参数，防止后续 URL 变化时重复加载旧对话
+        const url = new URL(window.location.href);
+        url.searchParams.delete("load");
+        router.replace(url.pathname + url.search + url.hash);
+      });
     }
-  }, [searchParams, loadConversation]);
+  }, [searchParams, loadConversation, router]);
 
   // 从其他页面（如智能体仓库）点击对话跳转时通过 ?agent=agentId 自动在输入框最前面引入智能体名称
   useEffect(() => {
@@ -654,6 +688,38 @@ function NewTopicPageInner() {
     const workflowRunId = searchParams.get("workflowRunId");
     const intent = searchParams.get("intent");
 
+    // 特殊处理：create_automation 意图 — 预填定时任务创建引导
+    if (intent === "create_automation" && !workflowAutoTriggeredRef.current) {
+      workflowAutoTriggeredRef.current = true;
+
+      const automationPrompt = `我想创建一个定时任务，请帮我配置。`;
+      const automationSystemPrompt = `用户希望创建一个定时任务。请严格按照以下步骤在 3 个问题内完成：
+
+**第 1 问**：这个定时任务叫什么？（任务名称）
+**第 2 问**：多久执行一次？（如：每天 09:00、每周一 10:00、每小时等）
+**第 3 问**：这个任务要做什么？（可选，任务描述）
+
+收集完所有信息后，立即调用 /api/schedules 接口创建任务，不要追问额外问题。
+
+当前支持的 cron 表达式示例：
+- 每天 09:00 → 0 9 * * *
+- 每天 20:00 → 0 20 * * *
+- 每周一 10:00 → 0 10 * * 1
+- 工作日 08:00 → 0 8 * * 1-5
+- 每小时 → 0 * * * *`;
+
+      setInput(automationPrompt);
+      setPendingSystemPrompt(automationSystemPrompt);
+
+      // 清除 URL 参数
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("intent");
+      const qs = nextParams.toString();
+      router.replace(`/workspace/chat${qs ? `?${qs}` : ""}`);
+      return;
+    }
+
+    // 常规工作流桥接
     if (!workflowRunId || workflowAutoTriggeredRef.current) return;
 
     workflowAutoTriggeredRef.current = true;
@@ -677,7 +743,7 @@ function NewTopicPageInner() {
     nextParams.delete("intent");
     const qs = nextParams.toString();
     router.replace(`/workspace/chat${qs ? `?${qs}` : ""}`);
-  }, [searchParams, setInput, router]);
+  }, [searchParams, setInput, setPendingSystemPrompt, router]);
 
   // 用户手动发送后关闭确认卡片（在 handleSend 内部 setWorkflowContextCard(null)）
 
@@ -701,8 +767,12 @@ function NewTopicPageInner() {
       <div className="h-full flex bg-background">
         {/* 左栏：整个中栏设为可滚动 */}
         <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
-          {/* 顶部操作控制栏（常驻，已精简） */}
-          <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/95 backdrop-blur z-20 shrink-0">
+          {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
+              backdrop-blur，避免 sticky 元素 + backdrop-filter 合成层
+              hit-test 错位 bug。修复 v3.44.05-dev：移除 border-b
+              （用户反馈线框干扰视觉），视觉分层仅靠 bg-background/90
+              半透明背景。 */}
+          <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
             {/* 左侧：轻量状态提示（默认推断，不再暴露选择器） */}
             <StatusHint automationLevel={automationLevel} />
 
@@ -762,12 +832,19 @@ function NewTopicPageInner() {
             </div>
           )}
 
-          {/* 输入框 + 快捷入口 — 使用 sticky 悬浮在底部 */}
+          {/* 输入框 + 快捷入口 — 使用 sticky 悬浮在底部
+              修复 v3.44.03-dev：移除 `backdrop-blur`，避免 sticky 元素
+              + backdrop-filter 已知 CSS bug（Chrome ≤110 / Firefox / Safari
+              均报告：sticky 合成层 + backdrop-filter 会导致子元素 hit-test
+              区域与视觉位置错位，工具栏底部 8-16px 区域点击穿透）。
+              修复 v3.44.05-dev：移除 border-t（用户反馈线框干扰视觉）。
+              视觉分层：CommandBox 自身 bg-card rounded-2xl border 已提供
+              足够视觉边界，sticky 外层不再需要 border。 */}
           <div
             className={cn(
               "px-4 md:px-8 w-full",
               hasMessages
-                ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/95 backdrop-blur z-10"
+                ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/90 z-10"
                 : "flex-1 flex flex-col items-center justify-center min-h-full",
             )}
           >

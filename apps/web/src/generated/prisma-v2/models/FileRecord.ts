@@ -321,6 +321,7 @@ export type FileRecordWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"FileRecord"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"FileRecord"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
+  project?: Prisma.XOR<Prisma.ProjectNullableScalarRelationFilter, Prisma.ProjectWhereInput> | null
 }
 
 export type FileRecordOrderByWithRelationInput = {
@@ -343,6 +344,7 @@ export type FileRecordOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
+  project?: Prisma.ProjectOrderByWithRelationInput
 }
 
 export type FileRecordWhereUniqueInput = Prisma.AtLeast<{
@@ -368,6 +370,7 @@ export type FileRecordWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"FileRecord"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"FileRecord"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
+  project?: Prisma.XOR<Prisma.ProjectNullableScalarRelationFilter, Prisma.ProjectWhereInput> | null
 }, "id">
 
 export type FileRecordOrderByWithAggregationInput = {
@@ -432,13 +435,13 @@ export type FileRecordCreateInput = {
   vectorIndexStatus?: string
   parseSummary?: string | null
   tags?: string
-  relatedProjectId?: string | null
   versions?: string
   operatedBy?: string
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutFileRecordsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutProjectFilesInput
 }
 
 export type FileRecordUncheckedCreateInput = {
@@ -474,13 +477,13 @@ export type FileRecordUpdateInput = {
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
-  relatedProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
   deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutFileRecordsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutProjectFilesNestedInput
 }
 
 export type FileRecordUncheckedUpdateInput = {
@@ -537,7 +540,6 @@ export type FileRecordUpdateManyMutationInput = {
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
-  relatedProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
   deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -689,6 +691,48 @@ export type FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput = {
   deleteMany?: Prisma.FileRecordScalarWhereInput | Prisma.FileRecordScalarWhereInput[]
 }
 
+export type FileRecordCreateNestedManyWithoutProjectInput = {
+  create?: Prisma.XOR<Prisma.FileRecordCreateWithoutProjectInput, Prisma.FileRecordUncheckedCreateWithoutProjectInput> | Prisma.FileRecordCreateWithoutProjectInput[] | Prisma.FileRecordUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.FileRecordCreateOrConnectWithoutProjectInput | Prisma.FileRecordCreateOrConnectWithoutProjectInput[]
+  createMany?: Prisma.FileRecordCreateManyProjectInputEnvelope
+  connect?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+}
+
+export type FileRecordUncheckedCreateNestedManyWithoutProjectInput = {
+  create?: Prisma.XOR<Prisma.FileRecordCreateWithoutProjectInput, Prisma.FileRecordUncheckedCreateWithoutProjectInput> | Prisma.FileRecordCreateWithoutProjectInput[] | Prisma.FileRecordUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.FileRecordCreateOrConnectWithoutProjectInput | Prisma.FileRecordCreateOrConnectWithoutProjectInput[]
+  createMany?: Prisma.FileRecordCreateManyProjectInputEnvelope
+  connect?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+}
+
+export type FileRecordUpdateManyWithoutProjectNestedInput = {
+  create?: Prisma.XOR<Prisma.FileRecordCreateWithoutProjectInput, Prisma.FileRecordUncheckedCreateWithoutProjectInput> | Prisma.FileRecordCreateWithoutProjectInput[] | Prisma.FileRecordUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.FileRecordCreateOrConnectWithoutProjectInput | Prisma.FileRecordCreateOrConnectWithoutProjectInput[]
+  upsert?: Prisma.FileRecordUpsertWithWhereUniqueWithoutProjectInput | Prisma.FileRecordUpsertWithWhereUniqueWithoutProjectInput[]
+  createMany?: Prisma.FileRecordCreateManyProjectInputEnvelope
+  set?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  disconnect?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  delete?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  connect?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  update?: Prisma.FileRecordUpdateWithWhereUniqueWithoutProjectInput | Prisma.FileRecordUpdateWithWhereUniqueWithoutProjectInput[]
+  updateMany?: Prisma.FileRecordUpdateManyWithWhereWithoutProjectInput | Prisma.FileRecordUpdateManyWithWhereWithoutProjectInput[]
+  deleteMany?: Prisma.FileRecordScalarWhereInput | Prisma.FileRecordScalarWhereInput[]
+}
+
+export type FileRecordUncheckedUpdateManyWithoutProjectNestedInput = {
+  create?: Prisma.XOR<Prisma.FileRecordCreateWithoutProjectInput, Prisma.FileRecordUncheckedCreateWithoutProjectInput> | Prisma.FileRecordCreateWithoutProjectInput[] | Prisma.FileRecordUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.FileRecordCreateOrConnectWithoutProjectInput | Prisma.FileRecordCreateOrConnectWithoutProjectInput[]
+  upsert?: Prisma.FileRecordUpsertWithWhereUniqueWithoutProjectInput | Prisma.FileRecordUpsertWithWhereUniqueWithoutProjectInput[]
+  createMany?: Prisma.FileRecordCreateManyProjectInputEnvelope
+  set?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  disconnect?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  delete?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  connect?: Prisma.FileRecordWhereUniqueInput | Prisma.FileRecordWhereUniqueInput[]
+  update?: Prisma.FileRecordUpdateWithWhereUniqueWithoutProjectInput | Prisma.FileRecordUpdateWithWhereUniqueWithoutProjectInput[]
+  updateMany?: Prisma.FileRecordUpdateManyWithWhereWithoutProjectInput | Prisma.FileRecordUpdateManyWithWhereWithoutProjectInput[]
+  deleteMany?: Prisma.FileRecordScalarWhereInput | Prisma.FileRecordScalarWhereInput[]
+}
+
 export type FileRecordCreateWithoutWorkspaceInput = {
   id?: string
   name: string
@@ -701,12 +745,12 @@ export type FileRecordCreateWithoutWorkspaceInput = {
   vectorIndexStatus?: string
   parseSummary?: string | null
   tags?: string
-  relatedProjectId?: string | null
   versions?: string
   operatedBy?: string
   deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  project?: Prisma.ProjectCreateNestedOneWithoutProjectFilesInput
 }
 
 export type FileRecordUncheckedCreateWithoutWorkspaceInput = {
@@ -779,6 +823,72 @@ export type FileRecordScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"FileRecord"> | Date | string
 }
 
+export type FileRecordCreateWithoutProjectInput = {
+  id?: string
+  name: string
+  type: string
+  mimeType: string
+  category?: string
+  size: number
+  url: string
+  parseStatus?: string
+  vectorIndexStatus?: string
+  parseSummary?: string | null
+  tags?: string
+  versions?: string
+  operatedBy?: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutFileRecordsInput
+}
+
+export type FileRecordUncheckedCreateWithoutProjectInput = {
+  id?: string
+  workspaceId: string
+  name: string
+  type: string
+  mimeType: string
+  category?: string
+  size: number
+  url: string
+  parseStatus?: string
+  vectorIndexStatus?: string
+  parseSummary?: string | null
+  tags?: string
+  versions?: string
+  operatedBy?: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type FileRecordCreateOrConnectWithoutProjectInput = {
+  where: Prisma.FileRecordWhereUniqueInput
+  create: Prisma.XOR<Prisma.FileRecordCreateWithoutProjectInput, Prisma.FileRecordUncheckedCreateWithoutProjectInput>
+}
+
+export type FileRecordCreateManyProjectInputEnvelope = {
+  data: Prisma.FileRecordCreateManyProjectInput | Prisma.FileRecordCreateManyProjectInput[]
+  skipDuplicates?: boolean
+}
+
+export type FileRecordUpsertWithWhereUniqueWithoutProjectInput = {
+  where: Prisma.FileRecordWhereUniqueInput
+  update: Prisma.XOR<Prisma.FileRecordUpdateWithoutProjectInput, Prisma.FileRecordUncheckedUpdateWithoutProjectInput>
+  create: Prisma.XOR<Prisma.FileRecordCreateWithoutProjectInput, Prisma.FileRecordUncheckedCreateWithoutProjectInput>
+}
+
+export type FileRecordUpdateWithWhereUniqueWithoutProjectInput = {
+  where: Prisma.FileRecordWhereUniqueInput
+  data: Prisma.XOR<Prisma.FileRecordUpdateWithoutProjectInput, Prisma.FileRecordUncheckedUpdateWithoutProjectInput>
+}
+
+export type FileRecordUpdateManyWithWhereWithoutProjectInput = {
+  where: Prisma.FileRecordScalarWhereInput
+  data: Prisma.XOR<Prisma.FileRecordUpdateManyMutationInput, Prisma.FileRecordUncheckedUpdateManyWithoutProjectInput>
+}
+
 export type FileRecordCreateManyWorkspaceInput = {
   id?: string
   name: string
@@ -811,12 +921,12 @@ export type FileRecordUpdateWithoutWorkspaceInput = {
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
-  relatedProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
   deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  project?: Prisma.ProjectUpdateOneWithoutProjectFilesNestedInput
 }
 
 export type FileRecordUncheckedUpdateWithoutWorkspaceInput = {
@@ -859,6 +969,86 @@ export type FileRecordUncheckedUpdateManyWithoutWorkspaceInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
+export type FileRecordCreateManyProjectInput = {
+  id?: string
+  workspaceId: string
+  name: string
+  type: string
+  mimeType: string
+  category?: string
+  size: number
+  url: string
+  parseStatus?: string
+  vectorIndexStatus?: string
+  parseSummary?: string | null
+  tags?: string
+  versions?: string
+  operatedBy?: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type FileRecordUpdateWithoutProjectInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  mimeType?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  size?: Prisma.IntFieldUpdateOperationsInput | number
+  url?: Prisma.StringFieldUpdateOperationsInput | string
+  parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  versions?: Prisma.StringFieldUpdateOperationsInput | string
+  operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutFileRecordsNestedInput
+}
+
+export type FileRecordUncheckedUpdateWithoutProjectInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  mimeType?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  size?: Prisma.IntFieldUpdateOperationsInput | number
+  url?: Prisma.StringFieldUpdateOperationsInput | string
+  parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  versions?: Prisma.StringFieldUpdateOperationsInput | string
+  operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type FileRecordUncheckedUpdateManyWithoutProjectInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  mimeType?: Prisma.StringFieldUpdateOperationsInput | string
+  category?: Prisma.StringFieldUpdateOperationsInput | string
+  size?: Prisma.IntFieldUpdateOperationsInput | number
+  url?: Prisma.StringFieldUpdateOperationsInput | string
+  parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  versions?: Prisma.StringFieldUpdateOperationsInput | string
+  operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
 
 
 export type FileRecordSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -881,6 +1071,7 @@ export type FileRecordSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.FileRecord$projectArgs<ExtArgs>
 }, ExtArgs["result"]["fileRecord"]>
 
 export type FileRecordSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -903,6 +1094,7 @@ export type FileRecordSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.FileRecord$projectArgs<ExtArgs>
 }, ExtArgs["result"]["fileRecord"]>
 
 export type FileRecordSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -925,6 +1117,7 @@ export type FileRecordSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.FileRecord$projectArgs<ExtArgs>
 }, ExtArgs["result"]["fileRecord"]>
 
 export type FileRecordSelectScalar = {
@@ -951,18 +1144,25 @@ export type FileRecordSelectScalar = {
 export type FileRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "mimeType" | "category" | "size" | "url" | "parseStatus" | "vectorIndexStatus" | "parseSummary" | "tags" | "relatedProjectId" | "versions" | "operatedBy" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["fileRecord"]>
 export type FileRecordInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.FileRecord$projectArgs<ExtArgs>
 }
 export type FileRecordIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.FileRecord$projectArgs<ExtArgs>
 }
 export type FileRecordIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.FileRecord$projectArgs<ExtArgs>
 }
 
 export type $FileRecordPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "FileRecord"
   objects: {
     workspace: Prisma.$WorkspacePayload<ExtArgs>
+    /**
+     * 关联项目（项目空间文件）
+     */
+    project: Prisma.$ProjectPayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1420,6 +1620,7 @@ readonly fields: FileRecordFieldRefs;
 export interface Prisma__FileRecordClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   workspace<T extends Prisma.WorkspaceDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkspaceDefaultArgs<ExtArgs>>): Prisma.Prisma__WorkspaceClient<runtime.Types.Result.GetResult<Prisma.$WorkspacePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  project<T extends Prisma.FileRecord$projectArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.FileRecord$projectArgs<ExtArgs>>): Prisma.Prisma__ProjectClient<runtime.Types.Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1865,6 +2066,25 @@ export type FileRecordDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.In
    * Limit how many FileRecords to delete.
    */
   limit?: number
+}
+
+/**
+ * FileRecord.project
+ */
+export type FileRecord$projectArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Project
+   */
+  select?: Prisma.ProjectSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Project
+   */
+  omit?: Prisma.ProjectOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectInclude<ExtArgs> | null
+  where?: Prisma.ProjectWhereInput
 }
 
 /**

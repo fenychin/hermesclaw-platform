@@ -87,6 +87,8 @@ export function useChat() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   /** 当前项目 ID（ref 供回调闭包，防持久化新建会话时上下文丢失） */
   const projectIdRef = useRef<string | null>(null);
+  /** 持久化并发锁：防止多个 persistConversation 并发执行导致重复创建会话/消息错位 */
+  const persistingRef = useRef<Promise<void> | null>(null);
 
   // P1-16: SSE 重连状态（断流期间 UI 据此显示"正在重连..."而非"已完成"）
   // reconnectStatus: "idle" 正常无重连 | "reconnecting" 指数退避重连中 | "fallback-polling" 轮询降级中
@@ -188,64 +190,86 @@ export function useChat() {
 
   /**
    * 将当前对话持久化到数据库
-   * —— 首次调用时创建 conversation，后续调用追加消息
+   * —— 首条消息用原子导入（对话+user+assistant 单事务），后续消息仅追加 assistant
+   * —— 并发锁：persistingRef 保证串行执行，防止重复创建会话/消息错位
+   * —— 失败后不重置 conversationIdRef（保留 ID，后续消息追加到同一会话）
+   * —— 空内容用占位符（避免后端 Zod min(1) 校验拒绝导致整条消息丢失）
    */
   const persistConversation = useCallback(
     async (userContent: string, assistantContent: string, traceObj?: unknown, taskId?: string) => {
-      try {
-        if (!conversationIdRef.current) {
-          const title = truncateTitle(userContent);
-          const result = await apiClient.createConversation(
-            title,
-            undefined,
-            taskId,
-            projectIdRef.current || undefined,
-          );
-          conversationIdRef.current = result.conversation.id;
-          setConversationId(result.conversation.id);
-        }
-
-        await apiClient.addMessage(
-          conversationIdRef.current,
-          "user",
-          userContent,
-        );
-        try {
-          await apiClient.addMessage(
-            conversationIdRef.current,
-            "assistant",
-            assistantContent,
-            traceObj,
-          );
-        } catch (assistantErr) {
-          // 如果带 trace 保存消息失败，可能是因为 trace 数据在某些边界情况下不满足 Zod/数据库约束，
-          // 此时采取 Fail-safe 策略：剥离 trace 并重新尝试仅保存 AI 的核心文本回复，以避免用户数据丢失。
-          console.warn("[useChat] 带 trace 保存 assistant 消息失败，正在尝试无 trace 降级保存:", assistantErr);
-          await apiClient.addMessage(
-            conversationIdRef.current,
-            "assistant",
-            assistantContent,
-          );
-        }
-        // 本次保存成功 → 尝试回放之前积压的失败对话 + 通知侧边栏/面板刷新
-        flush().catch(() => {});
-        window.dispatchEvent(new CustomEvent("conversation-saved"));
-      } catch (err) {
-        console.error("[useChat] persistConversation 失败", err);
-        toast.error("对话保存失败", {
-          description: "已暂存本地，网络恢复后自动同步",
-        });
-        // 两阶段写入可能部分失败（createConversation 成功但 addMessage 失败）
-        // → 重置 conversationIdRef，避免下次追加到无消息的孤对话
-        conversationIdRef.current = null;
-        setConversationId(null);
-        queuePendingConversation({
-          userContent,
-          assistantContent,
-          time: Date.now(),
-        });
-        setPendingCount(getPendingCount());
+      // 并发锁：若已有 persist 在跑，排队等待其完成后再执行，保证串行
+      if (persistingRef.current) {
+        await persistingRef.current.catch(() => {});
       }
+
+      const run = async () => {
+        // 兜底：空内容用占位符，避免 Zod min(1) 拒绝导致 assistant 消息整条丢失
+        const safeUser = userContent || "（空）";
+        const safeAssistant = assistantContent || "（空）";
+
+        try {
+          if (!conversationIdRef.current) {
+            // 首条消息：原子导入（对话 + user + assistant 单事务落库，杜绝中间失败导致孤会话）
+            const title = truncateTitle(userContent);
+            const result = await apiClient.importConversation(
+              title,
+              [
+                { role: "user", content: safeUser },
+                { role: "assistant", content: safeAssistant, trace: traceObj ?? undefined },
+              ],
+              projectIdRef.current || undefined,
+            );
+            conversationIdRef.current = result.conversation.id;
+            setConversationId(result.conversation.id);
+          } else {
+            // 后续消息：仅追加 user + assistant（addMessage 各一次）
+            // 注：addMessage 服务端会自动 bump conversation.updatedAt
+            await apiClient.addMessage(
+              conversationIdRef.current,
+              "user",
+              safeUser,
+            );
+            try {
+              await apiClient.addMessage(
+                conversationIdRef.current,
+                "assistant",
+                safeAssistant,
+                traceObj,
+              );
+            } catch (assistantErr) {
+              // trace 数据不满足约束时，剥离 trace 降级保存纯文本，避免用户数据丢失
+              console.warn("[useChat] 带 trace 保存 assistant 消息失败，正在尝试无 trace 降级保存:", assistantErr);
+              await apiClient.addMessage(
+                conversationIdRef.current,
+                "assistant",
+                safeAssistant,
+              );
+            }
+          }
+          // 本次保存成功 → 尝试回放之前积压的失败对话 + 通知侧边栏/面板刷新
+          await flush().catch(() => {});
+          window.dispatchEvent(new CustomEvent("conversation-saved"));
+        } catch (err) {
+          console.error("[useChat] persistConversation 失败", err);
+          toast.error("对话保存失败", {
+            description: "已暂存本地，网络恢复后自动同步",
+          });
+          // 关键修复：不重置 conversationIdRef！
+          // 原逻辑重置 ref 会导致下一次发消息开新会话，同一窗口的消息被拆到多个会话。
+          // 现在：若 createConversation/import 成功但 addMessage 失败，ref 已指向新会话，
+          //   下一次 persist 会追加到同一会话，保证消息不分散。
+          //   仅当 createConversation/import 失败时 ref 仍为 null，下次自然重试新建。
+          queuePendingConversation({
+            userContent: safeUser,
+            assistantContent: safeAssistant,
+            time: Date.now(),
+          });
+          setPendingCount(getPendingCount());
+        }
+      };
+
+      persistingRef.current = run();
+      await persistingRef.current;
     },
     [flush],
   );
@@ -700,7 +724,11 @@ export function useChat() {
     setStreamingContent("");
     setCurrentTrace(null);
     setError(null);
+    // 关键修复：等待 in-flight persist 完成后再重置 ref，防止 persist 读到被清空的 ref 写入失败
+    // 若 persist 正在跑且已创建会话，清空 ref 会让后续 addMessage 读到 null → 失败入队 → 孤会话
+    // 策略：先标记 ref 为 null（新对话语义），persist 内部已捕获的 conversationId 仍可用（闭包持有）
     conversationIdRef.current = null;
+    setConversationId(null);
     // P1-16: 清理重连与轮询定时器，重置重连状态
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);

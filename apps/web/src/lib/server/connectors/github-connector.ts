@@ -586,7 +586,7 @@ export async function searchDuckDuckGo(input: SearchDuckDuckGoInput | string): P
     const outputText =
       results.length === 0
         ? "未搜索到相关的互联网页面。"
-        : results.map((r, i) => `[${i + 1}] 标题: ${r.title}\\n链接: ${r.link}\\n摘要: ${r.snippet}`).join("\\n\\n");
+        : results.map((r, i) => `[${i + 1}] 标题: ${r.title}\n链接: ${r.link}\n摘要: ${r.snippet}`).join("\n\n");
 
     if (workspaceId) {
       await storeConnectorReceipt({

@@ -33,6 +33,10 @@
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
+import { callDeepSeekText } from "@/lib/server/llm-provider";
+import { findTemplate } from "@/lib/server/scheduler/automation-templates";
+import { searchWeb, isTavilyAvailable } from "@hermesclaw/openclaw-adapter";
+import { searchDuckDuckGo } from "@/lib/server/connectors/github-connector";
 
 /** 单 tick 最多处理的任务数（防雪崩） */
 const MAX_TASKS_PER_TICK = 50;
@@ -173,6 +177,15 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
       },
       take: MAX_TASKS_PER_TICK,
       orderBy: { nextRunAt: "asc" },
+      select: {
+        id: true,
+        workspaceId: true,
+        name: true,
+        description: true,
+        cronExpression: true,
+        targetWorkflowTemplateId: true,
+        templateId: true,
+      },
     });
 
     result.scanned = dueTasks.length;
@@ -248,8 +261,10 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           data: { nextRunAt },
         });
 
-        // Phase 3：若有 targetWorkflowTemplateId，启动 WorkflowRun
+        // Phase 3：若有 targetWorkflowTemplateId，启动 WorkflowRun；否则通过 LLM 生成输出
         let workflowRunId: string | null = null;
+        let executionOutput: string | null = null;
+
         if (task.targetWorkflowTemplateId) {
           try {
             const { startWorkflowRun } = await import("@/lib/server/workflow/runtime-engine");
@@ -296,6 +311,96 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
             });
             continue;
           }
+        } else if (task.templateId) {
+          // 无 Workflow 时，通过模板执行：真实全网搜索 + LLM 摘要
+          // 复用对话框三层搜索链路：Tavily → DuckDuckGo → 降级提示
+          const tpl = findTemplate(task.templateId);
+          if (tpl) {
+            try {
+              // 从 inputTemplate 提取搜索关键词
+              const searchQuery = (tpl.inputTemplate as Record<string, unknown>)?.searchQuery as string
+                ?? (tpl.inputTemplate as Record<string, unknown>)?.keywords as string
+                ?? tpl.description;
+
+              // Step 1: 三层搜索（与对话框 injectExternalContext 同链路）
+              let searchContext = "";
+              let searchMode = "";
+
+              if (isTavilyAvailable()) {
+                try {
+                  const searchResult = await searchWeb({
+                    query: searchQuery,
+                    topic: "news",
+                    days: 1,
+                    maxResults: 8,
+                    searchDepth: "basic",
+                    includeAnswer: true,
+                    timeoutMs: 15000,
+                  });
+                  searchMode = "Tavily";
+                  const items = searchResult.results.map((r, i) =>
+                    `${i + 1}. [${r.title}](${r.url})\n   ${r.content?.slice(0, 200) ?? ""}`
+                  ).join("\n\n");
+                  searchContext = `## 搜索结果（${searchResult.results.length} 条，来源：${searchMode}）\n\n${items}`;
+                  if (searchResult.answer) {
+                    searchContext = `## AI 摘要\n${searchResult.answer}\n\n${searchContext}`;
+                  }
+                } catch (tavilyErr: any) {
+                  // Tavily 失败 → 降级到 DuckDuckGo
+                  logger.warn("[user-cron-runner] Tavily 搜索失败，降级到 DuckDuckGo", {
+                    scheduleId: task.id,
+                    error: tavilyErr?.message,
+                  });
+                  try {
+                    const ddgRaw = await searchDuckDuckGo(searchQuery);
+                    searchMode = "DuckDuckGo";
+                    searchContext = `## 搜索结果（来源：${searchMode}）\n\n${ddgRaw}`;
+                  } catch (ddgErr: any) {
+                    logger.warn("[user-cron-runner] DuckDuckGo 也失败", {
+                      scheduleId: task.id,
+                      error: ddgErr?.message,
+                    });
+                    searchContext = `（全网搜索不可用，以下内容为 AI 推断，非实时数据）`;
+                  }
+                }
+              } else {
+                // Tavily 未配置 → 直接用 DuckDuckGo
+                try {
+                  const ddgRaw = await searchDuckDuckGo(searchQuery);
+                  searchMode = "DuckDuckGo";
+                  searchContext = `## 搜索结果（来源：${searchMode}）\n\n${ddgRaw}`;
+                } catch (ddgErr: any) {
+                  logger.warn("[user-cron-runner] DuckDuckGo 搜索失败", {
+                    scheduleId: task.id,
+                    error: ddgErr?.message,
+                  });
+                  searchContext = `（全网搜索不可用，以下内容为 AI 推断，非实时数据）`;
+                }
+              }
+
+              // Step 2: LLM 基于真实搜索结果生成摘要
+              const systemPrompt = `你是一个自动化任务执行引擎。基于提供的真实搜索结果，生成简洁的中文摘要（不超过 300 字）。
+要求：
+- 只基于提供的搜索结果撰写，不编造不存在的信息
+- 每条新闻注明来源和链接
+- 如果搜索结果为空或不可用，明确标注"搜索不可用"`;
+              const userPrompt = `执行定时任务「${task.name}」\n\n任务描述：${task.description ?? tpl.description}\n\n${searchContext}`;
+              executionOutput = await callDeepSeekText({
+                systemPrompt,
+                userPrompt,
+                maxTokens: 800,
+              });
+              if (executionOutput.length > 500) {
+                executionOutput = executionOutput.slice(0, 500) + "…";
+              }
+            } catch (llmErr: any) {
+              logger.warn("[user-cron-runner] LLM 调用失败，降级为模板描述", {
+                scheduleId: task.id,
+                error: llmErr?.message,
+              });
+              executionOutput = ` 任务已触发：${tpl.description}`;
+            }
+          }
         }
 
         // 标记成功
@@ -305,6 +410,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
             status: "success",
             finishedAt: new Date(),
             ...(workflowRunId ? { workflowRunId } : {}),
+            ...(executionOutput ? { output: executionOutput } : {}),
           },
         });
         result.succeeded++;

@@ -251,6 +251,10 @@ model Project {
   updatedAt     DateTime  @updatedAt
   memories      Memory[]
   tasks         Task[]
+  contextPolicy ProjectContextPolicy?
+  projectFiles  FileRecord[]
+  skillBindings ProjectSkillBinding[]
+  connectors    ProjectConnectorPolicy[]
 
   @@index([workspaceId])
   @@index([status])
@@ -289,6 +293,8 @@ model FileRecord {
   tags              String    @default("[]")
   /// 关联项目 ID（可选）
   relatedProjectId  String?
+  /// 关联项目（项目空间文件）
+  project           Project?  @relation(fields: [relatedProjectId], references: [id], onDelete: SetNull)
   /// 版本历史（JSON 数组字符串，含 {id, fileName, size, operator, createdAt, note}）
   versions          String    @default("[]")
   /// 操作者（用户邮箱/名）
@@ -303,6 +309,59 @@ model FileRecord {
   @@index([workspaceId, parseStatus])
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([deletedAt])
+  @@index([relatedProjectId])
+}
+
+// ============================================================
+// 项目空间治理对象（AGENTS.md §4.1 Harness Runtime）
+// —— ContextPolicy / ProjectSkillBinding / ProjectConnectorPolicy
+// —— 将右侧面板的 localStorage 假数据迁移为数据库持久化
+// ============================================================
+
+/// 项目指令（ContextPolicy）—— 项目级最高规则提示词
+model ProjectContextPolicy {
+  id          String   @id @default(cuid())
+  projectId   String   @unique
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspaceId String   @default("default")
+  content     String   @db.Text
+  version     String   @default("1.0.0")
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId])
+}
+
+/// 项目级技能绑定（project-scoped，区别于 Agent 级的 SkillBinding）
+model ProjectSkillBinding {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  skillId     String
+  skill       Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  workspaceId String   @default("default")
+  createdAt   DateTime @default(now())
+
+  @@unique([projectId, skillId])
+  @@index([projectId])
+  @@index([skillId])
+  @@index([workspaceId])
+}
+
+/// 项目级连接器策略（优先连接）
+model ProjectConnectorPolicy {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspaceId String   @default("default")
+  title       String
+  url         String
+  connectorId String?  // 关联真实 Connector 表（可选，未关联时为纯 URL 引用）
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@index([workspaceId])
 }
 
 // ============================================================
@@ -476,6 +535,7 @@ model Skill {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   bindings        SkillBinding[]
+  projectBindings ProjectSkillBinding[]
 
   @@unique([workspaceId, name])
   @@index([workspaceId])
@@ -2412,8 +2472,10 @@ model UserSchedule {
   workspaceId             String
   workspace               Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   name                    String
+  description             String?
   cronExpression          String
   targetWorkflowTemplateId String?
+  templateId              String?      // 来源模板 ID（用于触发时查找 inputTemplate）
   enabled                 Boolean   @default(true)
   lastRunAt               DateTime?
   nextRunAt               DateTime?
@@ -2455,6 +2517,7 @@ model ScheduleExecution {
   triggerType     String       @default("cron")   // cron | manual | template
   workflowRunId   String?      // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
   errorMessage    String?
+  output          String?      // 执行输出摘要（LLM 生成或模板描述）
   createdAt       DateTime      @default(now())
 
   @@index([workspaceId, triggeredAt])

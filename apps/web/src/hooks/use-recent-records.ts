@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { apiClient, type RecentRecordItem } from "@/lib/api-client";
 import { classifyTimeGroup, type TimeGroup } from "@/lib/date-utils";
 
@@ -111,8 +112,24 @@ function inferSource(record: RecentRecordItem): string {
  * 共享 Hook：从 /api/recent 获取聚合最近记录（AuditLog 真相源）
  * —— TanStack Query 缓存，staleTime 5s，refetchInterval 10s
  * —— enabled 参数控制是否发起查询（侧边栏折叠时禁用）
+ * —— 监听 conversation-saved 事件即时刷新（解决新对话创建后延时 10s 才可见的问题）
  */
 export function useRecentRecords(type = "all", enabled = true) {
+  const queryClient = useQueryClient();
+
+  // 监听对话保存事件 → 即时 invalidate 缓存，无需等待轮询
+  useEffect(() => {
+    if (!enabled) return;
+    const onConversationSaved = () => {
+      queryClient.invalidateQueries({
+        queryKey: ["recent-records", type],
+      });
+    };
+    window.addEventListener("conversation-saved", onConversationSaved);
+    return () =>
+      window.removeEventListener("conversation-saved", onConversationSaved);
+  }, [enabled, type, queryClient]);
+
   return useQuery({
     queryKey: ["recent-records", type],
     queryFn: async () => {

@@ -4,18 +4,25 @@
  * 作用：在 react-markdown 解析前，对内容做兜底规整，避免未闭合语法被解析器降级为纯文本。
  *
  * 处理场景（按调用顺序）：
+ * 0. 修复 **** 加粗泄漏（fixQuadAsterisk）
+ *    —— 处理 LLM 输出 **** 作为 malformed bold 标记（如 ****：**text**）
+ *    —— 必须在所有其他步骤之前，因为后续 closeUnclosedBold 依赖正确的 ** 计数
  * 1. 重建压缩表格（reconstructCompressedTable）
  *    —— 处理"整个表格被压缩成单行"的极端情况（不同 LLM 模型输出风格差异）
  *    —— 必须最先执行，因为后续步骤都假设表格已按 \n 分行
- * 2. 修复表格行内压缩（repairMarkdownTables，由 markdown-renderer-impl.tsx 调用）
- *    —— 处理"部分行被压缩到同一行"（如表头+分隔行+数据行在一行）
- * 3. 修复 ATX 标题 `##` 后缺空格（fixAtxHeadingSpacing）
+ * 1b. 修复分隔行空格损坏（fixSeparatorRowSpacing）
+ *    —— 处理分隔行被空格拆碎（如 |---| |---| → |---|---|）
+ * 2. 修复 ATX 标题 `##` 后缺空格（fixAtxHeadingSpacing）
  *    —— 处理 `##一、` → `## 一、`，CommonMark 要求 # 后必须有空格
- * 4. 包裹 ASCII art 框线图（wrapAsciiArt）
+ * 2b. 修复列表项 `-` 后缺空格（fixListItemSpacing）
+ *    —— 处理 `-每个技能` → `- 每个技能`，CommonMark 要求列表标记后必须有空格
+ * 3. 包裹 ASCII art 框线图（wrapAsciiArt）
  *    —— 检测连续的 Unicode 框线字符（┌─┐│└─┘），自动用 ``` 包裹
  *    —— 必须在代码块围栏闭合之前执行，否则会把已闭合的代码块拆散
- * 5. 闭合未配对的代码块围栏 ```
- * 6. 闭合未配对的加粗 **
+ * 4. 闭合未配对的代码块围栏 ```
+ * 5. 闭合未配对的加粗 **
+ * 6. 代码块闭合后补空行（ensureCodeBlockBlankLines）
+ *    —— 解决 ``` 后紧跟非空内容时 react-markdown 无法正确解析后续语法
  * 7. 表格前后补空行
  *    —— 必须在表格已分行后执行，否则无法判断"表格前后"
  *
@@ -37,10 +44,21 @@ export function normalizeMarkdown(content: string): string {
 
   let result = content;
 
+  // 步骤0：修复 **** 加粗泄漏（必须在所有其他步骤之前）
+  // 解决：LLM 输出 **** 作为 malformed bold 标记（如 ****：**text**）
+  // 策略：将 **** 替换为 **（仅当后面紧跟非 * 字符时，避免破坏 ****** bold+italic）
+  // 为什么最先：后续 closeUnclosedBold 依赖正确的 ** 计数
+  result = fixQuadAsterisk(result);
+
   // 步骤1：重建压缩表格（必须在所有其他步骤之前）
   // 解决：整个表格被压缩成单行，行与行之间无 \n
   // 为什么最先：后续步骤都基于"表格已分行"假设
   result = reconstructCompressedTable(result);
+
+  // 步骤1b：修复分隔行空格损坏（如 |---| |---| → |---|---|）
+  // 解决：LLM 输出分隔行时被空格拆碎，GFM 无法识别为表格分隔行
+  // 为什么在 reconstructCompressedTable 之后：需要先重建表格行结构
+  result = fixSeparatorRowSpacing(result);
 
   // 步骤2：修复 ATX 标题 # 后缺空格
   // 解决：`##一、` → `## 一、`，CommonMark 要求 # 后必须有空格
@@ -66,12 +84,128 @@ export function normalizeMarkdown(content: string): string {
   // 解决：LLM 输出 ** 计数为奇数时未闭合
   result = closeUnclosedBold(result);
 
-  // 步骤6：表格前后补空行
+  // 步骤6：代码块后补空行
+  // 解决：``` 闭合后紧跟非空内容时，react-markdown 无法正确解析后续语法（如 **加粗**）
+  result = ensureCodeBlockBlankLines(result);
+
+  // 步骤7：表格前后补空行
   // 解决：表格紧邻其他内容时 remark-gfm 无法识别
   // 为什么最后：需要表格已分行才能判断"表格前后"
   result = ensureTableBlankLines(result);
 
   return result;
+}
+
+/**
+ * 修复 **** 加粗泄漏
+ * —— LLM 输出 **** 作为 malformed bold 标记（如 ****：**text**）
+ *    4 个星号被解析为"空bold + 开bold"，导致后续内容泄漏
+ *
+ * 策略：
+ * - 将 **** 替换为 **（当后面紧跟非 * 字符时）
+ * - 不破坏 ******（bold+italic）等合法模式
+ * - 幂等性：已有 ** 的不会被二次修改
+ *
+ * 安全性：
+ * - 只处理独立的 ****（前后都不是 *），不处理 ***（bold+italic）或 *****（5个星号）
+ * - 跳过代码块内的行
+ */
+function fixQuadAsterisk(content: string): string {
+  const lines = content.split("\n");
+  let inCodeBlock = false;
+  const result: string[] = [];
+
+  for (const line of lines) {
+    if (/^`{3,}/.test(line.trim())) {
+      inCodeBlock = !inCodeBlock;
+      result.push(line);
+      continue;
+    }
+    if (inCodeBlock) {
+      result.push(line);
+      continue;
+    }
+    // **** 前后都不是 * → 替换为 **（独立的 4 星号错误标记）
+    // 使用函数替换检查前后字符，确保不修改 ******（bold+italic）
+    const fixed = line.replace(/\*\*\*\*/g, (match, offset, str) => {
+      const before = offset > 0 ? str[offset - 1] : "";
+      const after = offset + match.length < str.length ? str[offset + match.length] : "";
+      // 前后有 * → 不修改（属于 ****** 等合法格式）
+      if (before === "*" || after === "*") {
+        return match;
+      }
+      // 独立的 **** → 替换为 **
+      return "**";
+    });
+    result.push(fixed);
+  }
+
+  return result.join("\n");
+}
+
+/**
+ * 修复分隔行空格损坏
+ * —— LLM 输出的表格分隔行可能被空格拆碎，如 |---| |---| |---|
+ *    GFM 要求分隔行必须是连续的 |---|---| 格式，中间不允许有空格
+ *
+ * 策略：
+ * - 按行扫描，跳过代码块内的行
+ * - 检测"看起来像分隔行但被空格拆碎"的行
+ * - 统计列数，重建为标准格式 | ------ | ------ | ... |
+ * - 幂等性：标准分隔行不会被修改
+ *
+ * 安全性：
+ * - 只处理"包含 - 且以 | 开头结尾"的行
+ * - 不处理数据行（数据行包含非分隔符字符）
+ */
+function fixSeparatorRowSpacing(content: string): string {
+  const lines = content.split("\n");
+  let inCodeBlock = false;
+  const result: string[] = [];
+
+  for (const line of lines) {
+    if (/^`{3,}/.test(line.trim())) {
+      inCodeBlock = !inCodeBlock;
+      result.push(line);
+      continue;
+    }
+    if (inCodeBlock) {
+      result.push(line);
+      continue;
+    }
+
+    const trimmed = line.trim();
+    // 先检查是否已经是标准分隔行（不含空格），是则跳过（保证幂等性）
+    if (!/\s/.test(trimmed.slice(1, -1))) {
+      result.push(line);
+      continue;
+    }
+    // 检测：以 | 开头，以 | 结尾，中间包含 - 和 |（允许空格）
+    // 但不包含字母/数字/中文等数据字符
+    if (
+      trimmed.startsWith("|") &&
+      trimmed.endsWith("|") &&
+      /[\s:|-]*-[\s:|-|]*$/.test(trimmed.slice(1, -1)) &&
+      !/[a-zA-Z0-9\u4e00-\u9fff]/.test(trimmed.slice(1, -1))
+    ) {
+      // 统计列数：去掉空格后按 | 分割
+      const compacted = trimmed.replace(/\s+/g, "");
+      const inner = compacted.slice(1, -1); // 去掉首尾 |
+      const segments = inner.split("|");
+      const colCount = segments.filter((s) => s.includes("-")).length;
+
+      if (colCount >= 2) {
+        // 重建为标准格式 | ------ | ------ | ... |
+        const rebuilt = "| " + Array(colCount).fill("------").join(" | ") + " |";
+        result.push(rebuilt);
+        continue;
+      }
+    }
+
+    result.push(line);
+  }
+
+  return result.join("\n");
 }
 
 /**
@@ -284,83 +418,71 @@ function closeUnclosedCodeFences(content: string): string {
 }
 
 /**
- * 闭合未配对的加粗 **（逐行状态机，2026-07-09 修复）
+ * 闭合未配对的加粗 **
+ * —— 统计 ** 出现次数（排除代码块内的），奇数时在末尾补一个 **
  *
- * 旧版问题：只统计全局 ** 总数，偶数时不做处理。
- * 但 LLM 常见输出模式是每行各有一个 **（一行开、一行关），
- * 全局偶数 ≠ 每行正确配对，导致 ** 泄漏到后续行显示为原文。
- *
- * 新策略：逐行跟踪 bold 开/关状态
- * - 行内 ** 为奇数 → bold 状态翻转
- * - 行结束时 bold 仍开启 → 行尾补 ** 闭合
- * - 下一行开始时若 bold 应开启 → 行首补 ** 重新打开
- * - 空行重置 bold 状态（段落边界）
- *
- * 安全性：
- * - 跳过代码块内的行
- * - 幂等：已正确配对的 ** 不受影响
+ * 设计决策（2026-07-09）：
+ *   曾尝试逐行状态机（每行行尾补 **），但会误伤正常内容（如列表项内跨行加粗），
+ *   导致"渲染不完整"问题。回滚为简单的全局计数方案——只处理最明显的未闭合情况，
+ *   避免误伤。跨行加粗泄漏由渲染层兜底（p renderer fallback）处理，不在预处理层强行修复。
  */
 function closeUnclosedBold(content: string): string {
   const lines = content.split("\n");
   let inCodeBlock = false;
-  let boldOpen = false; // 跨行 bold 状态
-  const result: string[] = [];
+  let boldCount = 0;
 
   for (const line of lines) {
-    // 检测代码块围栏切换
     if (/^`{3,}/.test(line.trim())) {
-      // 代码块边界：重置 bold 状态
-      if (boldOpen) {
-        result.push("**");
-        boldOpen = false;
-      }
       inCodeBlock = !inCodeBlock;
-      result.push(line);
       continue;
     }
+    if (inCodeBlock) continue;
 
-    // 代码块内的行不处理
-    if (inCodeBlock) {
-      result.push(line);
-      continue;
+    const matches = line.match(/\*\*/g);
+    if (matches) {
+      boldCount += matches.length;
     }
-
-    // 空行 = 段落边界，重置 bold 状态
-    if (line.trim() === "") {
-      if (boldOpen) {
-        result.push("**");
-        boldOpen = false;
-      }
-      result.push(line);
-      continue;
-    }
-
-    let processed = line;
-
-    // 如果上一行 bold 未关闭，本行行首补 ** 重新打开
-    if (boldOpen) {
-      processed = "**" + processed;
-    }
-
-    // 统计本行 ** 数量（含可能刚补的行首 **）
-    const matches = processed.match(/\*\*/g);
-    const count = matches ? matches.length : 0;
-
-    if (count % 2 === 1) {
-      // 本行 ** 为奇数 → bold 未闭合，行尾补 **
-      processed = processed + "**";
-      boldOpen = false;
-    } else {
-      // 本行 ** 为偶数 → 配对完整，bold 关闭
-      boldOpen = false;
-    }
-
-    result.push(processed);
   }
 
-  // 文件末尾若 bold 仍开启，补闭合
-  if (boldOpen) {
-    result.push("**");
+  if (boldCount % 2 === 1) {
+    return content + "**";
+  }
+  return content;
+}
+
+/**
+ * 代码块闭合后补空行
+ * —— 当 ``` 闭合围栏后紧跟非空内容时，react-markdown 无法正确解析后续语法
+ *    如 **加粗**、列表、标题等会被当作代码块的延续而非独立元素
+ *
+ * 策略：
+ * - 扫描所有 ``` 闭合行
+ * - 若下一行非空，则在之间补空行
+ * - 幂等性：已有空行的不会被重复补
+ */
+function ensureCodeBlockBlankLines(content: string): string {
+  const lines = content.split("\n");
+  const result: string[] = [];
+  let inCodeBlock = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const nextLine = i < lines.length - 1 ? lines[i + 1] : "";
+
+    const isFence = /^`{3,}/.test(line.trim());
+
+    if (isFence) {
+      inCodeBlock = !inCodeBlock;
+      result.push(line);
+
+      // 仅在闭合围栏后、下一行非空时补空行
+      if (!inCodeBlock && nextLine.trim() !== "") {
+        result.push("");
+      }
+      continue;
+    }
+
+    result.push(line);
   }
 
   return result.join("\n");

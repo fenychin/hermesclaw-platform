@@ -11,6 +11,7 @@ import { searchWebBatch, isTavilyAvailable, type TavilySearchResultItem } from "
 import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import { searchDuckDuckGo } from "../connectors/github-connector"
 
 // ─── 常量 ─────────────────────────────────────────────────────────────
 
@@ -50,7 +51,7 @@ export interface DeepResearchResult {
   /** 总耗时 ms */
   totalDurationMs: number
   /** 执行模式 */
-  mode: "llm+tavily" | "db-fallback"
+  mode: "llm+tavily" | "llm+duckduckgo" | "db-fallback"
 }
 
 export interface DeepResearchOptions {
@@ -96,14 +97,45 @@ const SYNTHESIS_SCHEMA = {
   required: ["report", "sourceUrls"],
 } as const
 
-// ─── 降级路径 ─────────────────────────────────────────────────────────
+// ─── DuckDuckGo 降级搜索 ──────────────────────────────────────────────────
+
+/**
+ * 无 Tavily 时的降级搜索：用 DuckDuckGo HTML 版替代。
+ * 返回与 Tavily 兼容的结构，供多轮迭代引擎统一消费。
+ */
+async function searchDuckDuckGoAsTavily(query: string): Promise<{ results: TavilySearchResultItem[] } | null> {
+  try {
+    const raw = await searchDuckDuckGo(query)
+    // 解析 DuckDuckGo 返回的文本格式："[N] 标题\n链接: xxx\n摘要: xxx"
+    const items: TavilySearchResultItem[] = []
+    const blocks = raw.split(/\n\n+/)
+    for (const block of blocks) {
+      const titleMatch = block.match(/\[\d+\]\s*(.+)/)
+      const linkMatch = block.match(/链接:\s*(https?:\/\/\S+)/)
+      const snippetMatch = block.match(/摘要:\s*(.+)/)
+      if (titleMatch && linkMatch) {
+        items.push({
+          title: titleMatch[1].trim(),
+          url: linkMatch[1].trim(),
+          content: snippetMatch?.[1]?.trim() ?? "",
+          score: 0.5,
+        })
+      }
+    }
+    return { results: items }
+  } catch {
+    return null
+  }
+}
+
+// ─── 降级路径（LLM 不可用时）──────────────────────────────────────────────
 
 function deepResearchFallback(topic: string): DeepResearchResult {
   return {
     topic,
     totalRounds: 0,
     rounds: [],
-    synthesis: `## ${topic}\n\n> 深度研究功能暂时不可用（Tavily 或 LLM 未配置）。\n\n建议：\n1. 手动访问相关网站，将关键页面文本复制粘贴给我\n2. 提供其他可公开访问的链接\n3. 配置 TAVILY_API_KEY 和 DeepSeek API Key 以启用自动深度研究`,
+    synthesis: `## ${topic}\n\n> 深度研究功能暂时不可用（LLM 未配置）。\n\n建议：\n1. 手动访问相关网站，将关键页面文本复制粘贴给我\n2. 提供其他可公开访问的链接`,
     sourceUrls: [],
     totalDurationMs: 0,
     mode: "db-fallback",
@@ -120,6 +152,10 @@ function deepResearchFallback(topic: string): DeepResearchResult {
  * 2. LLM 分析结果 → 判断是否需要深入
  * 3. 若需要 → 生成新 query → 回到步骤 1（最多 MAX_ITERATIONS 轮）
  * 4. 综合所有轮次结果 → 生成最终报告
+ *
+ * 降级策略：
+ * - Tavily 不可用 → 使用 DuckDuckGo HTML 版替代
+ * - LLM 不可用 → 返回简单降级提示
  */
 export async function executeDeepResearch(
   topic: string,
@@ -128,14 +164,15 @@ export async function executeDeepResearch(
   const tavilyOk = isTavilyAvailable()
   const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
 
-  if (!tavilyOk || !llmOk) {
-    logger.warn("[DeepResearch] Tavily 或 LLM 未配置，降级到简单模式", { tavilyOk, llmOk })
+  // LLM 不可用时直接降级
+  if (!llmOk) {
+    logger.warn("[DeepResearch] LLM 未配置，降级到简单模式", { llmOk })
     void writeAuditLog({
       actor: "system",
       action: "deep_research.fallback",
       targetType: "search",
       targetId: `dr-${topic.slice(0, 32)}`,
-      detail: `Tavily/LLM 未配置，降级到简单模式`,
+      detail: `LLM 未配置，降级到简单模式`,
       riskLevel: "low",
       workspaceId: "system",
     }).catch(() => {})
@@ -157,14 +194,33 @@ export async function executeDeepResearch(
   for (let round = 1; round <= maxIterations; round++) {
     const roundStart = Date.now()
 
-    // Step 1: 执行搜索
-    const searchResults = await searchWebBatch(currentQueries, {
-      searchDepth,
-      topic: "general",
-      days,
-      maxResults: 5,
-      includeAnswer: true,
-    })
+    // Step 1: 执行搜索（Tavily 优先，降级到 DuckDuckGo）
+    let searchResults: Array<{ results: TavilySearchResultItem[] } | null> = []
+    let searchMode: "tavily" | "duckduckgo" = "tavily"
+
+    if (tavilyOk) {
+      try {
+        searchResults = await searchWebBatch(currentQueries, {
+          searchDepth,
+          topic: "general",
+          days,
+          maxResults: 5,
+          includeAnswer: true,
+        })
+      } catch (err) {
+        logger.warn("[DeepResearch] Tavily 搜索失败，降级到 DuckDuckGo", {
+          round,
+          error: err instanceof Error ? err.message : String(err),
+        })
+        // 降级到 DuckDuckGo
+        searchMode = "duckduckgo"
+        searchResults = await Promise.all(currentQueries.map((q) => searchDuckDuckGoAsTavily(q)))
+      }
+    } else {
+      // Tavily 未配置，直接使用 DuckDuckGo
+      searchMode = "duckduckgo"
+      searchResults = await Promise.all(currentQueries.map((q) => searchDuckDuckGoAsTavily(q)))
+    }
 
     // Step 2: 拼接本轮搜索结果
     const resultsSummary = searchResults
@@ -175,7 +231,7 @@ export async function executeDeepResearch(
           if (r.url) allSourceUrls.add(r.url)
           return `  ${j + 1}. ${r.title}\n     ${r.content.slice(0, 300)}${r.publishedDate ? ` [${r.publishedDate}]` : ""}\n     URL: ${r.url}`
         })
-        return `### Query ${i + 1}: ${currentQueries[i]}\n${lines.join("\n")}\n`
+        return `### Query ${i + 1}: ${currentQueries[i]}${searchMode === "duckduckgo" ? " [DuckDuckGo]" : ""}\n${lines.join("\n")}\n`
       })
       .join("\n")
 
@@ -285,7 +341,7 @@ ${allRoundsSummary}
     synthesis,
     sourceUrls: [...allSourceUrls],
     totalDurationMs: Date.now() - totalStart,
-    mode: "llm+tavily",
+    mode: tavilyOk ? "llm+tavily" : "llm+duckduckgo",
   }
 }
 
