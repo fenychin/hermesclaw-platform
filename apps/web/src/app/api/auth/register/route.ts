@@ -82,14 +82,40 @@ export async function POST(req: NextRequest) {
     const saltRounds = parseInt(process.env.BCRYPT_SALT_ROUNDS || "10", 10);
     const hashedPassword = await bcrypt.hash(password, saltRounds);
 
-    // 写入数据库
-    const user = await prisma.user.create({
-      data: {
-        email,
-        password: hashedPassword,
-        role: process.env.DEFAULT_USER_ROLE || "member",
-      },
-    });
+    // P1 MVP 修复：注册后自动加入 default workspace（共享 admin 已 seed 的智能体/连接器）
+    //   解决"新用户跨 workspace 数据访问被拒绝"与"智能体/连接器不可用"问题
+    const defaultRole = process.env.DEFAULT_USER_ROLE || "member"
+    // 复用 seed workspace（其中已有 agent / connector / workflow）
+    const defaultWorkspaceId = "default"
+
+    // 写入数据库（含 workspace member）
+    const user = await prisma.$transaction(async (tx) => {
+      // 1. 创建用户
+      const created = await tx.user.create({
+        data: {
+          email,
+          password: hashedPassword,
+          role: defaultRole,
+        },
+      })
+
+      // 2. 创建 WorkspaceMember（绑定 userId → default workspace）
+      //    注意：用 create 不要用 upsert，避免更新 admin 的 OWNER 角色
+      try {
+        await tx.workspaceMember.create({
+          data: {
+            workspaceId: defaultWorkspaceId,
+            userId: created.id,
+            role: defaultRole.toUpperCase(),
+          },
+        })
+      } catch (err: any) {
+        // 已存在（unique conflict）→ 跳过；常见的二次注册情况
+        if (err?.code !== "P2002") throw err
+      }
+
+      return created
+    })
 
     // 如果带有邀请码，进行营销激励归因
     if (inviteCode) {
@@ -172,6 +198,8 @@ export async function POST(req: NextRequest) {
         id: user.id,
         email: user.email,
       },
+      workspaceId: defaultWorkspaceId,
+      note: "MVP: 加入 seed 好的 default workspace 以共享智能体与连接器",
     });
   } catch (error) {
     console.error("Register API error:", error);
