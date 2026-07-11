@@ -145,7 +145,8 @@ export const ModelName = {
   InviteToken: 'InviteToken',
   TesterWorkspaceBinding: 'TesterWorkspaceBinding',
   InviteOnboardingOutbox: 'InviteOnboardingOutbox',
-  InviteEmailOutbox: 'InviteEmailOutbox'
+  InviteEmailOutbox: 'InviteEmailOutbox',
+  InviteRecipientBatch: 'InviteRecipientBatch'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -1998,8 +1999,8 @@ export const InviteEmailOutboxScalarFieldEnum = {
   workspaceId: 'workspaceId',
   campaignId: 'campaignId',
   tokenId: 'tokenId',
-  recipientEmail: 'recipientEmail',
   recipientFingerprint: 'recipientFingerprint',
+  recipientEncrypted: 'recipientEncrypted',
   taskId: 'taskId',
   workflowRunId: 'workflowRunId',
   status: 'status',
@@ -2018,6 +2019,22 @@ export const InviteEmailOutboxScalarFieldEnum = {
 } as const
 
 export type InviteEmailOutboxScalarFieldEnum = (typeof InviteEmailOutboxScalarFieldEnum)[keyof typeof InviteEmailOutboxScalarFieldEnum]
+
+
+export const InviteRecipientBatchScalarFieldEnum = {
+  batchId: 'batchId',
+  workspaceId: 'workspaceId',
+  campaignId: 'campaignId',
+  batchEncrypted: 'batchEncrypted',
+  fingerprintSet: 'fingerprintSet',
+  count: 'count',
+  approvalCheckpointId: 'approvalCheckpointId',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  consumedAt: 'consumedAt'
+} as const
+
+export type InviteRecipientBatchScalarFieldEnum = (typeof InviteRecipientBatchScalarFieldEnum)[keyof typeof InviteRecipientBatchScalarFieldEnum]
 
 
 export const SortOrder = {

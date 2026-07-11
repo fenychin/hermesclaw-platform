@@ -195,6 +195,9 @@ export default function HarnessGovernancePage() {
     <PageTransition>
       {/* §L.20：统一「记忆体版式规范」 */}
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        {activeProposals.length > 0 && (
+          <GovernanceEvidencePanel proposalId={activeProposals[0].proposalId} compact />
+        )}
         <PageHeader
           title="Harness 治理中心"
           description="Harness Bundle 生命周期管理、Canary 灰度观察与回滚控制"

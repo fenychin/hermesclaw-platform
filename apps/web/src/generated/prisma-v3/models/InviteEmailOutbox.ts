@@ -14,7 +14,7 @@ import type * as Prisma from "../internal/prismaNamespace"
 
 /**
  * Model InviteEmailOutbox
- * InviteEmailOutbox — 邮件投递 outbox（Stage 1 P1）
+ * InviteEmailOutbox — 邮件投递 outbox（Stage 1 P1 / PII 整改）
  * 状态机：PENDING → DISPATCHING → DISPATCHED → COMPLETED | FAILED | CANCELLED
  * PENDING / DISPATCHING → CANCELLED（Campaign 关闭 / 过期 / 审批拒绝）
  * DISPATCHED / COMPLETED 不可取消
@@ -22,7 +22,10 @@ import type * as Prisma from "../internal/prismaNamespace"
  * 与 InviteOnboardingOutbox 不同：
  * - 本 outbox 专用于外部邮件投递（SMTP）
  * - 必须关联 emailSendId / receiptId 以形成 ActionReceipt 证据链
- * - 包含 recipientEmail / recipientFingerprint 用于邮件发送与审计
+ * - PII 整改：原始 email 仅以 AES-GCM 加密 blob（recipientEncrypted）持久化
+ * + recipientFingerprint（用于 AuditLog/跨实体追溯）
+ * - 任何日志、AuditLog、API response 一律使用 recipientFingerprint
+ * - decrypt 调用仅在 sendEmail 瞬时发生，由 recipient-crypto.ts 强制
  * - idempotencyKey 唯一约束：invite-email:${campaignId}:${tokenId}
  */
 export type InviteEmailOutboxModel = runtime.Types.Result.DefaultSelection<Prisma.$InviteEmailOutboxPayload>
@@ -48,8 +51,8 @@ export type InviteEmailOutboxMinAggregateOutputType = {
   workspaceId: string | null
   campaignId: string | null
   tokenId: string | null
-  recipientEmail: string | null
   recipientFingerprint: string | null
+  recipientEncrypted: string | null
   taskId: string | null
   workflowRunId: string | null
   status: string | null
@@ -72,8 +75,8 @@ export type InviteEmailOutboxMaxAggregateOutputType = {
   workspaceId: string | null
   campaignId: string | null
   tokenId: string | null
-  recipientEmail: string | null
   recipientFingerprint: string | null
+  recipientEncrypted: string | null
   taskId: string | null
   workflowRunId: string | null
   status: string | null
@@ -96,8 +99,8 @@ export type InviteEmailOutboxCountAggregateOutputType = {
   workspaceId: number
   campaignId: number
   tokenId: number
-  recipientEmail: number
   recipientFingerprint: number
+  recipientEncrypted: number
   taskId: number
   workflowRunId: number
   status: number
@@ -130,8 +133,8 @@ export type InviteEmailOutboxMinAggregateInputType = {
   workspaceId?: true
   campaignId?: true
   tokenId?: true
-  recipientEmail?: true
   recipientFingerprint?: true
+  recipientEncrypted?: true
   taskId?: true
   workflowRunId?: true
   status?: true
@@ -154,8 +157,8 @@ export type InviteEmailOutboxMaxAggregateInputType = {
   workspaceId?: true
   campaignId?: true
   tokenId?: true
-  recipientEmail?: true
   recipientFingerprint?: true
+  recipientEncrypted?: true
   taskId?: true
   workflowRunId?: true
   status?: true
@@ -178,8 +181,8 @@ export type InviteEmailOutboxCountAggregateInputType = {
   workspaceId?: true
   campaignId?: true
   tokenId?: true
-  recipientEmail?: true
   recipientFingerprint?: true
+  recipientEncrypted?: true
   taskId?: true
   workflowRunId?: true
   status?: true
@@ -289,8 +292,8 @@ export type InviteEmailOutboxGroupByOutputType = {
   workspaceId: string
   campaignId: string
   tokenId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId: string | null
   status: string
@@ -336,8 +339,8 @@ export type InviteEmailOutboxWhereInput = {
   workspaceId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   campaignId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   tokenId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
-  recipientEmail?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   recipientFingerprint?: Prisma.StringFilter<"InviteEmailOutbox"> | string
+  recipientEncrypted?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   taskId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   workflowRunId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   status?: Prisma.StringFilter<"InviteEmailOutbox"> | string
@@ -363,8 +366,8 @@ export type InviteEmailOutboxOrderByWithRelationInput = {
   workspaceId?: Prisma.SortOrder
   campaignId?: Prisma.SortOrder
   tokenId?: Prisma.SortOrder
-  recipientEmail?: Prisma.SortOrder
   recipientFingerprint?: Prisma.SortOrder
+  recipientEncrypted?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -394,8 +397,8 @@ export type InviteEmailOutboxWhereUniqueInput = Prisma.AtLeast<{
   workspaceId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   campaignId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   tokenId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
-  recipientEmail?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   recipientFingerprint?: Prisma.StringFilter<"InviteEmailOutbox"> | string
+  recipientEncrypted?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   taskId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   workflowRunId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   status?: Prisma.StringFilter<"InviteEmailOutbox"> | string
@@ -420,8 +423,8 @@ export type InviteEmailOutboxOrderByWithAggregationInput = {
   workspaceId?: Prisma.SortOrder
   campaignId?: Prisma.SortOrder
   tokenId?: Prisma.SortOrder
-  recipientEmail?: Prisma.SortOrder
   recipientFingerprint?: Prisma.SortOrder
+  recipientEncrypted?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -452,8 +455,8 @@ export type InviteEmailOutboxScalarWhereWithAggregatesInput = {
   workspaceId?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
   campaignId?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
   tokenId?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
-  recipientEmail?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
   recipientFingerprint?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
+  recipientEncrypted?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
   taskId?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
   workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"InviteEmailOutbox"> | string | null
   status?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
@@ -473,8 +476,8 @@ export type InviteEmailOutboxScalarWhereWithAggregatesInput = {
 
 export type InviteEmailOutboxCreateInput = {
   outboxId?: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -500,8 +503,8 @@ export type InviteEmailOutboxUncheckedCreateInput = {
   workspaceId: string
   campaignId: string
   tokenId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -521,8 +524,8 @@ export type InviteEmailOutboxUncheckedCreateInput = {
 
 export type InviteEmailOutboxUpdateInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -548,8 +551,8 @@ export type InviteEmailOutboxUncheckedUpdateInput = {
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   tokenId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -572,8 +575,8 @@ export type InviteEmailOutboxCreateManyInput = {
   workspaceId: string
   campaignId: string
   tokenId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -593,8 +596,8 @@ export type InviteEmailOutboxCreateManyInput = {
 
 export type InviteEmailOutboxUpdateManyMutationInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -617,8 +620,8 @@ export type InviteEmailOutboxUncheckedUpdateManyInput = {
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   tokenId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -651,8 +654,8 @@ export type InviteEmailOutboxCountOrderByAggregateInput = {
   workspaceId?: Prisma.SortOrder
   campaignId?: Prisma.SortOrder
   tokenId?: Prisma.SortOrder
-  recipientEmail?: Prisma.SortOrder
   recipientFingerprint?: Prisma.SortOrder
+  recipientEncrypted?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -679,8 +682,8 @@ export type InviteEmailOutboxMaxOrderByAggregateInput = {
   workspaceId?: Prisma.SortOrder
   campaignId?: Prisma.SortOrder
   tokenId?: Prisma.SortOrder
-  recipientEmail?: Prisma.SortOrder
   recipientFingerprint?: Prisma.SortOrder
+  recipientEncrypted?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -703,8 +706,8 @@ export type InviteEmailOutboxMinOrderByAggregateInput = {
   workspaceId?: Prisma.SortOrder
   campaignId?: Prisma.SortOrder
   tokenId?: Prisma.SortOrder
-  recipientEmail?: Prisma.SortOrder
   recipientFingerprint?: Prisma.SortOrder
+  recipientEncrypted?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -854,8 +857,8 @@ export type InviteEmailOutboxUncheckedUpdateManyWithoutTokenNestedInput = {
 
 export type InviteEmailOutboxCreateWithoutWorkspaceInput = {
   outboxId?: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -879,8 +882,8 @@ export type InviteEmailOutboxUncheckedCreateWithoutWorkspaceInput = {
   outboxId?: string
   campaignId: string
   tokenId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -932,8 +935,8 @@ export type InviteEmailOutboxScalarWhereInput = {
   workspaceId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   campaignId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   tokenId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
-  recipientEmail?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   recipientFingerprint?: Prisma.StringFilter<"InviteEmailOutbox"> | string
+  recipientEncrypted?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   taskId?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   workflowRunId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   status?: Prisma.StringFilter<"InviteEmailOutbox"> | string
@@ -953,8 +956,8 @@ export type InviteEmailOutboxScalarWhereInput = {
 
 export type InviteEmailOutboxCreateWithoutCampaignInput = {
   outboxId?: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -978,8 +981,8 @@ export type InviteEmailOutboxUncheckedCreateWithoutCampaignInput = {
   outboxId?: string
   workspaceId: string
   tokenId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -1025,8 +1028,8 @@ export type InviteEmailOutboxUpdateManyWithWhereWithoutCampaignInput = {
 
 export type InviteEmailOutboxCreateWithoutTokenInput = {
   outboxId?: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -1050,8 +1053,8 @@ export type InviteEmailOutboxUncheckedCreateWithoutTokenInput = {
   outboxId?: string
   workspaceId: string
   campaignId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -1099,8 +1102,8 @@ export type InviteEmailOutboxCreateManyWorkspaceInput = {
   outboxId?: string
   campaignId: string
   tokenId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -1120,8 +1123,8 @@ export type InviteEmailOutboxCreateManyWorkspaceInput = {
 
 export type InviteEmailOutboxUpdateWithoutWorkspaceInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1145,8 +1148,8 @@ export type InviteEmailOutboxUncheckedUpdateWithoutWorkspaceInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   tokenId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1168,8 +1171,8 @@ export type InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   tokenId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1191,8 +1194,8 @@ export type InviteEmailOutboxCreateManyCampaignInput = {
   outboxId?: string
   workspaceId: string
   tokenId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -1212,8 +1215,8 @@ export type InviteEmailOutboxCreateManyCampaignInput = {
 
 export type InviteEmailOutboxUpdateWithoutCampaignInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1237,8 +1240,8 @@ export type InviteEmailOutboxUncheckedUpdateWithoutCampaignInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   tokenId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1260,8 +1263,8 @@ export type InviteEmailOutboxUncheckedUpdateManyWithoutCampaignInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   tokenId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1283,8 +1286,8 @@ export type InviteEmailOutboxCreateManyTokenInput = {
   outboxId?: string
   workspaceId: string
   campaignId: string
-  recipientEmail: string
   recipientFingerprint: string
+  recipientEncrypted: string
   taskId: string
   workflowRunId?: string | null
   status?: string
@@ -1304,8 +1307,8 @@ export type InviteEmailOutboxCreateManyTokenInput = {
 
 export type InviteEmailOutboxUpdateWithoutTokenInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1329,8 +1332,8 @@ export type InviteEmailOutboxUncheckedUpdateWithoutTokenInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1352,8 +1355,8 @@ export type InviteEmailOutboxUncheckedUpdateManyWithoutTokenInput = {
   outboxId?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
-  recipientEmail?: Prisma.StringFieldUpdateOperationsInput | string
   recipientFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
+  recipientEncrypted?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1378,8 +1381,8 @@ export type InviteEmailOutboxSelect<ExtArgs extends runtime.Types.Extensions.Int
   workspaceId?: boolean
   campaignId?: boolean
   tokenId?: boolean
-  recipientEmail?: boolean
   recipientFingerprint?: boolean
+  recipientEncrypted?: boolean
   taskId?: boolean
   workflowRunId?: boolean
   status?: boolean
@@ -1405,8 +1408,8 @@ export type InviteEmailOutboxSelectCreateManyAndReturn<ExtArgs extends runtime.T
   workspaceId?: boolean
   campaignId?: boolean
   tokenId?: boolean
-  recipientEmail?: boolean
   recipientFingerprint?: boolean
+  recipientEncrypted?: boolean
   taskId?: boolean
   workflowRunId?: boolean
   status?: boolean
@@ -1432,8 +1435,8 @@ export type InviteEmailOutboxSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   workspaceId?: boolean
   campaignId?: boolean
   tokenId?: boolean
-  recipientEmail?: boolean
   recipientFingerprint?: boolean
+  recipientEncrypted?: boolean
   taskId?: boolean
   workflowRunId?: boolean
   status?: boolean
@@ -1459,8 +1462,8 @@ export type InviteEmailOutboxSelectScalar = {
   workspaceId?: boolean
   campaignId?: boolean
   tokenId?: boolean
-  recipientEmail?: boolean
   recipientFingerprint?: boolean
+  recipientEncrypted?: boolean
   taskId?: boolean
   workflowRunId?: boolean
   status?: boolean
@@ -1478,7 +1481,7 @@ export type InviteEmailOutboxSelectScalar = {
   updatedAt?: boolean
 }
 
-export type InviteEmailOutboxOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"outboxId" | "workspaceId" | "campaignId" | "tokenId" | "recipientEmail" | "recipientFingerprint" | "taskId" | "workflowRunId" | "status" | "attemptCount" | "claimedAt" | "claimedBy" | "dispatchedAt" | "completedAt" | "nextRetryAt" | "failureReason" | "emailSendId" | "receiptId" | "idempotencyKey" | "createdAt" | "updatedAt", ExtArgs["result"]["inviteEmailOutbox"]>
+export type InviteEmailOutboxOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"outboxId" | "workspaceId" | "campaignId" | "tokenId" | "recipientFingerprint" | "recipientEncrypted" | "taskId" | "workflowRunId" | "status" | "attemptCount" | "claimedAt" | "claimedBy" | "dispatchedAt" | "completedAt" | "nextRetryAt" | "failureReason" | "emailSendId" | "receiptId" | "idempotencyKey" | "createdAt" | "updatedAt", ExtArgs["result"]["inviteEmailOutbox"]>
 export type InviteEmailOutboxInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   campaign?: boolean | Prisma.InviteCampaignDefaultArgs<ExtArgs>
@@ -1508,13 +1511,14 @@ export type $InviteEmailOutboxPayload<ExtArgs extends runtime.Types.Extensions.I
     campaignId: string
     tokenId: string
     /**
-     * 实际发送到的邮箱地址（规范化：trim + toLowerCase）
-     */
-    recipientEmail: string
-    /**
-     * sha256(recipientEmail) — AuditLog / 追溯专用
+     * sha256(normalizeEmail(email)) — AuditLog / 跨实体追溯专用（明文 email 永不落库）
      */
     recipientFingerprint: string
+    /**
+     * AES-GCM 加密的规范化 email（base64(IV || authTag || ciphertext)）
+     * PII 整改：替换原 recipientEmail 字段，明文 email 不再持久化
+     */
+    recipientEncrypted: string
     /**
      * TaskEnvelope.taskId（Hermes 创建的邮件投递任务）
      */
@@ -1978,8 +1982,8 @@ export interface InviteEmailOutboxFieldRefs {
   readonly workspaceId: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly campaignId: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly tokenId: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
-  readonly recipientEmail: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly recipientFingerprint: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
+  readonly recipientEncrypted: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly taskId: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly workflowRunId: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly status: Prisma.FieldRef<"InviteEmailOutbox", 'String'>

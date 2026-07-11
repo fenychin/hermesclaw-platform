@@ -196,16 +196,26 @@ export type InviteOnboardingOutbox = z.infer<
  * 与 InviteOnboardingOutbox 不同，本 outbox 专用于外部邮件投递，
  * 必须关联 emailSendId 和 receiptId 以形成 ActionReceipt 证据链。
  */
+/**
+ * 邮件投递 Outbox（Stage 1 P1 / PII 整改）
+ *
+ * 状态机：PENDING → DISPATCHING → DISPATCHED → COMPLETED | FAILED | CANCELLED
+ *
+ * PII 整改：原始 email 不得持久化，仅以 AES-GCM 加密 blob + fingerprint 形式存储
+ * - recipientEncrypted：base64(IV || authTag || ciphertext)
+ * - recipientFingerprint：sha256(normalizeEmail)
+ * - decrypt 调用仅在 sendEmail 瞬时发生（apps/web/src/lib/server/invite/recipient-crypto.ts）
+ */
 export const InviteEmailOutboxSchema = z.object({
   outboxId: IdSchema,
   workspaceId: IdSchema,
   campaignId: IdSchema,
   tokenId: IdSchema,
 
-  /** 实际发送到的邮箱地址（规范化） */
-  recipientEmail: z.string().email(),
-  /** sha256(recipientEmail) — AuditLog / 追溯专用 */
+  /** sha256(normalizeEmail) — AuditLog / 跨实体追溯专用 */
   recipientFingerprint: z.string().min(64),
+  /** AES-GCM 加密的规范化 email（base64 字符串） */
+  recipientEncrypted: z.string().min(1),
 
   /** TaskEnvelope.taskId（Hermes 创建的邮件投递任务） */
   taskId: IdSchema,

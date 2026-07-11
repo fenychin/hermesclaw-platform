@@ -607,6 +607,9 @@ export default function IndustryPacksPage() {
   return (
     <PageTransition>
       <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
+        {installations.length > 0 && (
+          <GovernanceEvidencePanel compact />
+        )}
         <PageHeader
           title="行业包"
           description="安装、激活与卸载 Industry Pack，每个行业包包含能力组件、工作流模板与连接器映射"

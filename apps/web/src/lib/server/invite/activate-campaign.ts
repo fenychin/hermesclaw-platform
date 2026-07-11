@@ -25,6 +25,10 @@ import {
   hashToken,
   fingerprintEmail,
 } from "@/lib/server/invite/token-hash"
+import {
+  encryptRecipient,
+  decryptRecipientBatch,
+} from "@/lib/server/invite/recipient-crypto"
 
 export type ActivateResult =
   | { kind: "activated"; campaignId: string; approvedBy: string; tokensIssued?: number; emailOutboxesCreated?: number }
@@ -157,8 +161,62 @@ export async function activateInviteCampaign(
         })
 
         const snapshot = checkpoint?.inputSnapshot as any
-        const emailList: string[] =
-          snapshot?.emailRecipients ?? []
+
+        // PII 整改：从 InviteRecipientBatch 解密恢复原始 email 列表
+        // 不再从 ApprovalCheckpoint.inputSnapshot.emailRecipients 读取
+        const batchId: string | undefined =
+          snapshot?.recipientBatchId
+        const fingerprintList: string[] =
+          snapshot?.emailRecipientsFingerprints ?? []
+
+        let emailList: string[] = []
+        if (batchId) {
+          const batch = await tx.inviteRecipientBatch.findUnique({
+            where: { batchId },
+            select: { batchEncrypted: true, consumedAt: true },
+          })
+          if (!batch) {
+            throw new Error(
+              `RecipientBatch ${batchId} 不存在；无法恢复 email 列表`,
+            )
+          }
+          emailList = decryptRecipientBatch(batch.batchEncrypted)
+
+          // 幂等：若 batch 已 consumed（恢复已执行），跳过 token 签发
+          if (batch.consumedAt) {
+            // 仅审计，不重复签发
+            await tx.auditLog.create({
+              data: {
+                workspaceId: campaign.workspaceId,
+                actor: approvedBy,
+                action: AuditAction.INVITE_CAMPAIGN_ACTIVATE,
+                targetType: "InviteRecipientBatch",
+                targetId: batchId,
+                detail: `RecipientBatch 已 consumed，跳过 token 签发（幂等保护）`,
+                riskLevel: "low",
+                status: "success",
+                contextSnapshot: {
+                  campaignId,
+                  batchId,
+                  idempotent: true,
+                },
+              },
+            })
+            return {
+              kind: "activated",
+              campaignId,
+              approvedBy,
+              tokensIssued: 0,
+              emailOutboxesCreated: 0,
+            } as const
+          }
+        } else if (fingerprintList.length > 0) {
+          // 降级路径：仅 fingerprint 但无 batch → 无法恢复原始 email，
+          //   仅补建缺失的 email outbox（依赖 token.email 已存在）
+          //   此分支仅在旧 P1 数据兼容时使用；新 Campaign 全部走 batch 路径
+          emailList = []
+        }
+
         const campaignName: string =
           snapshot?.campaignName ?? "InviteCampaign"
         const targetScenarioIds: string[] =
@@ -202,8 +260,8 @@ export async function activateInviteCampaign(
                   workspaceId: campaign.workspaceId,
                   campaignId,
                   tokenId: existingToken.tokenId,
-                  recipientEmail: normalizedEmail,
                   recipientFingerprint: fp,
+                  recipientEncrypted: encryptRecipient(normalizedEmail),
                   taskId: emailTaskId,
                   status: "PENDING",
                   attemptCount: 0,
@@ -250,7 +308,7 @@ export async function activateInviteCampaign(
             },
           })
 
-          // 创建 email outbox
+          // 创建 email outbox（PII 整改：recipientEncrypted）
           const outboxId = `email-${crypto.randomUUID()}`
           const emailTaskId = `task-email-${crypto.randomUUID()}`
           await tx.inviteEmailOutbox.create({
@@ -259,8 +317,8 @@ export async function activateInviteCampaign(
               workspaceId: campaign.workspaceId,
               campaignId,
               tokenId: tokenRow.tokenId,
-              recipientEmail: normalizedEmail,
               recipientFingerprint: fp,
+              recipientEncrypted: encryptRecipient(normalizedEmail),
               taskId: emailTaskId,
               status: "PENDING",
               attemptCount: 0,
@@ -268,6 +326,14 @@ export async function activateInviteCampaign(
             },
           })
           emailOutboxesCreated++
+        }
+
+        // PII 整改：标记 batch 已消费，cron 可清理
+        if (batchId && (emailOutboxesCreated > 0 || tokensIssued > 0)) {
+          await tx.inviteRecipientBatch.update({
+            where: { batchId },
+            data: { consumedAt: new Date() },
+          })
         }
 
         if (emailOutboxesCreated > 0 || tokensIssued > 0) {
