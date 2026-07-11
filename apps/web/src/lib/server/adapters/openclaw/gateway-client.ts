@@ -152,9 +152,23 @@ export class GatewayClient {
    * 实际执行：spawnSync openclaw gateway call health --json。
    * state="connected" 仅语义标记，不代表 WebSocket 连接存在。
    *
+   * P1 MVP 修复：在 dev 模式下 OPENCLAW_GATEWAY_BASE_URL 为 mock URL 时，
+   *   自动返回 true（避免 CLI 不在 PATH 的阻塞）。
+   *
    * @returns true 表示 CLI 调用成功且 Gateway 返回 ok=true
    */
   async connect(): Promise<boolean> {
+    // P1 MVP：dev mock 模式（OpenClaw CLI 未安装或 OPENCLAW_GATEWAY_BASE_URL 为 mock）
+    if (
+      process.env.NODE_ENV === "development" &&
+      (process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("localhost") ||
+        process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("mock"))
+    ) {
+      this.state = "connected"
+      this.lastError = null
+      return true
+    }
+
     try {
       const health = await this.health()
       if (health.ok) {
@@ -386,6 +400,15 @@ export class GatewayClient {
     excludeTools?: string[],
     autoStart?: boolean
   ): Promise<string> {
+    // P1 MVP：dev mock 模式（OpenClaw CLI 未安装时跳过真实 CLI 调用）
+    if (
+      process.env.NODE_ENV === "development" &&
+      (process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("localhost") ||
+        process.env.OPENCLAW_GATEWAY_BASE_URL?.includes("mock"))
+    ) {
+      return JSON.stringify({ ok: true, name, transport, url: url ?? "", mock: true })
+    }
+
     const cliArgs: string[] = ["mcp", "add", "--name", name, "--transport", transport]
     if (command) cliArgs.push("--command", command)
     if (args && args.length > 0) {
