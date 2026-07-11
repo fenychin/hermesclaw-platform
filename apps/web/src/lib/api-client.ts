@@ -194,6 +194,15 @@ export const apiClient = {
       body: JSON.stringify({ action, reviewedBy, confirm }),
     }),
 
+  /** v3.00.07-beta 数据链补完：手动启动 approved proposal 的 Canary 观察期
+   *  - 后端强校验 proposal.status === 'approved'，否则 400
+   *  - 启动成功返回 { status: 'canary', canaryStartedAt, canaryEndAt } */
+  startProposalCanary: (id: string) =>
+    apiFetch<{ proposalId: string; status: "canary"; canaryStartedAt: string; canaryEndAt: string }>(
+      `/api/harness/proposals/${id}/canary`,
+      { method: "POST" },
+    ),
+
   // ---- Harness 自演化引擎 ----
   /** 获取 Harness 演化引擎实时状态 */
   getHarnessStatus: () => apiFetch<HarnessStatus>("/api/harness/status"),

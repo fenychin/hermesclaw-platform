@@ -8,6 +8,8 @@ import {
   Settings,
   Timer,
   ClipboardCheck,
+  TestTube2,
+  Megaphone,
   // 智慧大脑二级图标
   Database,
   Puzzle,
@@ -25,6 +27,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** 简短描述（用于 tooltip 与占位页） */
   description?: string;
+  /** 可见角色限制；未填 = 所有角色可见 */
+  roles?: string[];
 }
 
 /** 一级主导航（左侧栏业务层）
@@ -38,6 +42,7 @@ export const mainNav: NavItem[] = [
   { href: "/workspace/automations", label: "自动化", icon: Timer, description: "定时任务、执行历史与任务模板的控制面" },
   { href: "/brain/agents", label: "智能体", icon: Bot, description: "管理 HermeClaw 数字员工 —— 查看、配置与监控智能体运行状态" },
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
+  { href: "/invite-onboarding", label: "测试中心", icon: TestTube2, description: "受邀测试用户的场景体验与执行证据入口" },
   { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
 ];
 
@@ -55,6 +60,7 @@ export const recentNav: NavItem[] = [];
  */
 export const bottomNav: NavItem[] = [
   { href: "/approvals", label: "审批", icon: ClipboardCheck, description: "任务拦截审批与 Harness 升级提案" },
+  { href: "/invite-campaigns", label: "邀约管理", icon: Megaphone, description: "测试邀约 Campaign 创建、审批与监控", roles: ["ADMIN", "OWNER"] },
   { href: "/settings", label: "设置", icon: Settings, description: "企业、团队、模型路由与升级审批" },
 ];
 

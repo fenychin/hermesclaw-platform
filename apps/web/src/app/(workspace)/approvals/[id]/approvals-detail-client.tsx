@@ -226,6 +226,52 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                 </>
               )}
 
+              {/* ── v3.00.07-beta 数据链补完：approved 状态提供「启动 Canary」入口
+               *  修复前：approved proposal 在 detail 页无任何操作按钮，无法进入 canary
+               *  修复后：调 POST /api/harness/proposals/[id]/canary → status=canary */}
+              {proposal.status === "approved" && (
+                <>
+                  <button
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      setIsSubmitting(true);
+                      const tid = toast.loading("正在启动 Canary 观察期...");
+                      try {
+                        const result = await apiClient.startProposalCanary(id);
+                        toast.success(
+                          `Canary 已启动，${result.canaryStartedAt ? "进入" : ""}灰度观察期`,
+                          { id: tid },
+                        );
+                        // 刷新本地 proposal 状态
+                        const updatedData = await apiClient.getProposals();
+                        const found = ((updatedData.proposals || []) as HarnessProposal[]).find(
+                          (p) => p.id === id,
+                        );
+                        if (found) {
+                          setProposal(found);
+                          if (found.status === "canary") fetchMetrics(id);
+                        }
+                      } catch (err: any) {
+                        toast.error(`Canary 启动失败: ${err?.message || "未知错误"}`, { id: tid });
+                      } finally {
+                        setIsSubmitting(false);
+                      }
+                    }}
+                    className="bg-info hover:bg-info/95 text-info-foreground rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
+                    title="启动 Canary 灰度观察期（必填）"
+                  >
+                    <Activity className="size-4" /> 启动 Canary 灰度观察
+                  </button>
+                  <button
+                    disabled={isSubmitting}
+                    onClick={() => handleAction("reject")}
+                    className="bg-card hover:bg-accent border border-border text-foreground hover:text-danger rounded-xl px-4 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    <XCircle className="size-4" /> 拒绝提案
+                  </button>
+                </>
+              )}
+
               {proposal.status === "canary" && (
                 <>
                   <button

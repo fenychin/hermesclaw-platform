@@ -67,19 +67,6 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     tier: "mid",
     badge: "new",
   },
-  {
-    id: "claude-haiku-4-5",
-    provider: "anthropic",
-    label: "Claude",
-    version: "Haiku 4.5",
-    feature: "快速回复与轻量任务",
-    color: "bg-warning",
-    modelId: "claude-haiku-4-5",
-    available: true,
-    tier: "low",
-    badge: null,
-  },
-
   // ===== Google =====
   {
     id: "gemini-3-1-pro",
@@ -108,15 +95,27 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
 
   // ===== OpenAI =====
   {
-    id: "gpt-5-5",
+    id: "gpt-5-6-terra",
     provider: "openai",
     label: "GPT",
-    version: "5.5",
+    version: "5.6 Terra",
     feature: "严谨编程与多步推理",
     color: "bg-emerald-500",
-    modelId: "gpt-5.5",
+    modelId: "gpt-5.6-terra",
     available: true,
     tier: "mid",
+    badge: "new",
+  },
+  {
+    id: "gpt-5-6-luna",
+    provider: "openai",
+    label: "GPT",
+    version: "5.6 Luna",
+    feature: "创意写作与轻量推理",
+    color: "bg-emerald-500",
+    modelId: "gpt-5.6-luna",
+    available: true,
+    tier: "low",
     badge: "new",
   },
 

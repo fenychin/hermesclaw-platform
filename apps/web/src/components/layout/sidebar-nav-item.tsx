@@ -31,7 +31,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
     prewarmWorkspaceRoute(item.href);
   };
 
-  const isAgents = item.href === "/workspace/agents";
+  const isAgents = item.href === "/brain/agents";
 
   return (
     <Link

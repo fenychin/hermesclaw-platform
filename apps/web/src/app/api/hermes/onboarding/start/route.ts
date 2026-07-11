@@ -29,6 +29,8 @@ import {
 } from "@hermesclaw/industry-pack-sdk"
 import { AuditAction } from "@hermesclaw/event-contracts"
 import { ensureOnboardingWorkflow } from "@/lib/server/invite/onboarding-workflow"
+import { validateScenarioInput } from "@/lib/server/invite/scenario-validator"
+import { budgetGuard } from "@/lib/server/invite/budget-guard"
 
 const StartOnboardingRequestSchema = z.object({
   campaignId: z.string().min(1),
@@ -144,13 +146,104 @@ export const POST = withRBAC(
       )
     }
 
-    // 5. 确保 onboarding workflow（基于 scenario 真实 DAG）
+    // 4a. 字段级 inputSchema 校验（required / type / enum / minLength 等）
+    const inputValidation = validateScenarioInput(
+      input.input,
+      resolution.scenario.inputSchema,
+    )
+    if (!inputValidation.valid) {
+      await prisma.auditLog
+        .create({
+          data: {
+            workspaceId: binding.workspace.id,
+            actor,
+            action: AuditAction.INVITE_ONBOARDING_SCENARIO_FAILED,
+            targetType: "TesterWorkspaceBinding",
+            targetId: binding.bindingId,
+            detail: `Scenario input 校验失败: ${inputValidation.errors
+              .map((e) => `${e.field}(${e.code})`)
+              .join(", ")}`,
+            riskLevel: "low",
+            status: "failed",
+            contextSnapshot: {
+              campaignId: input.campaignId,
+              scenarioId: input.scenarioId,
+              errors: inputValidation.errors as unknown as Record<
+                string,
+                string
+              >[],
+            },
+          },
+        })
+        .catch(() => {
+          // 审计写入失败不阻塞校验拒绝响应
+        })
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVALID_SCENARIO_INPUT",
+          message: "Scenario 输入校验失败",
+          errors: inputValidation.errors,
+        },
+        { status: 400 },
+      )
+    }
+
+    // 5. 预算守卫检查（在 ensureOnboardingWorkflow 之前）
+    const budgetResult = await budgetGuard({
+      workspaceId: binding.workspace.id,
+      campaignId: input.campaignId,
+      kind: "task",
+      actor,
+    })
+
+    if (!budgetResult.allowed) {
+      // 预算耗尽，fast-fail 拦截
+      await prisma.auditLog.create({
+        data: {
+          workspaceId: binding.workspace.id,
+          actor,
+          action: AuditAction.INVITE_ONBOARDING_BUDGET_BLOCKED,
+          targetType: "TesterWorkspaceBinding",
+          targetId: binding.bindingId,
+          detail: `onboarding 被预算拦截: campaign=${input.campaignId}, reason=${budgetResult.reason}`,
+          riskLevel: "high",
+          status: "success",
+          contextSnapshot: {
+            campaignId: input.campaignId,
+            scenarioId: input.scenarioId,
+            budgetReason: budgetResult.reason,
+            budgetDecision: {
+              allowed: budgetResult.decision.allowed,
+              degraded: budgetResult.decision.degraded,
+              reason: budgetResult.decision.reason,
+              currentUsage: budgetResult.decision.currentUsage,
+              quota: Number.isFinite(budgetResult.decision.quota)
+                ? budgetResult.decision.quota
+                : "Infinity",
+            },
+          },
+        },
+      })
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "BUDGET_EXHAUSTED",
+          message: `每日任务配额已耗尽（reason: ${budgetResult.reason}）`,
+          budgetReason: budgetResult.reason,
+        },
+        { status: 429 },
+      )
+    }
+
+    // 6. 确保 onboarding workflow（基于 scenario 真实 DAG）
     const ensured = await ensureOnboardingWorkflow(
       binding.workspace.id,
       input.campaignId,
     )
 
-    // 6. 写 AuditLog
+    // 7. 写 AuditLog
     await prisma.auditLog.create({
       data: {
         workspaceId: binding.workspace.id,
@@ -187,8 +280,8 @@ export const POST = withRBAC(
         displaySchema: resolution.scenario.displaySchema,
         automationLevel: resolution.scenario.automationLevel,
         riskLevel: resolution.scenario.riskLevel,
-        // nextSteps：用户需访问 /workspace/invite-onboarding/[bindingId]/scenarios/[scenarioId]
-        nextPath: `/workspace/invite-onboarding/${binding.bindingId}/scenarios/${input.scenarioId}`,
+        // nextSteps：用户需访问 /invite-onboarding/[bindingId]/scenarios/[scenarioId]
+        nextPath: `/invite-onboarding/${binding.bindingId}/scenarios/${input.scenarioId}`,
       },
       { status: 200 },
     )

@@ -217,12 +217,19 @@ function parseYahoo(html: string): SearchResult[] {
 // ─── 引擎注册表 ─────────────────────────────────────────────────────────────
 
 const CN_ENGINES: SearchEngine[] = [
-  // 必应RSS 首位：实测对中英文均返回稳定 XML 10 条结果，含 description（正文摘要）+ pubDate。
-  // 国内引擎普遍问题：百度返回"安全验证"反爬页、BingCN HTML 结构已变（无 b_algo 标记）、
-  // 360/搜狗 反爬严重。DuckDuckGo html/lite 端点对中文查询返回首页空壳（不支持中文）。
-  // Bing RSS 是当前唯一对中文查询返回真实结构化数据的可达引擎。
+  // SEARCH-V3-#C3：双 Bing RSS 通道保障国内必通
+  // 1. cn.bing.com（国内版必应 RSS）— 国内直连最稳定
+  // 2. www.bing.com（国际版必应 RSS）— cn.bing.com 失败时的保障通道
+  // 3. 百度 — 补充国内结果（但反爬严重，可能返回安全验证页）
+  // Bing RSS 是当前对中文查询返回真实结构化数据的唯一稳定引擎。
   {
-    name: "必应RSS",
+    name: "必应RSS(国内)",
+    region: "cn",
+    buildUrl: (q) => `https://cn.bing.com/search?format=rss&q=${encodeURIComponent(q)}&setlang=zh-CN`,
+    parseResults: parseBingRss,
+  },
+  {
+    name: "必应RSS(国际)",
     region: "cn",
     buildUrl: (q) => `https://www.bing.com/search?format=rss&q=${encodeURIComponent(q)}&setlang=zh-CN`,
     parseResults: parseBingRss,
@@ -236,6 +243,13 @@ const CN_ENGINES: SearchEngine[] = [
 ];
 
 const GLOBAL_ENGINES: SearchEngine[] = [
+  // SEARCH-V3-#C3：Bing RSS 首位保障（国内国际均可达）
+  {
+    name: "必应RSS",
+    region: "global",
+    buildUrl: (q) => `https://www.bing.com/search?format=rss&q=${encodeURIComponent(q)}`,
+    parseResults: parseBingRss,
+  },
   {
     name: "Google",
     region: "global",

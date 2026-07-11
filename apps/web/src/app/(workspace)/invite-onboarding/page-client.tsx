@@ -191,7 +191,7 @@ function ScenarioOption({
 
   return (
     <Link
-      href={`/workspace/invite-onboarding/${bindingId}/scenarios/${encodeURIComponent(scenarioRef)}`}
+      href={`/invite-onboarding/${bindingId}/scenarios/${encodeURIComponent(scenarioRef)}`}
       className="block rounded border border-border bg-card p-4 transition hover:border-primary hover:shadow-sm"
     >
       <div className="flex items-start justify-between">

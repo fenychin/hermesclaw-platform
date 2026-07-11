@@ -21,7 +21,7 @@ export function AgentRecommendCard({ agent }: { agent: AgentItem }) {
 
   return (
     <Link
-      href={`/workspace/agents/${agent.id}`}
+      href={`/brain/agents/${agent.id}`}
       className={cn(
         "bg-card rounded-xl border border-border p-3.5",
         "hover:border-primary/40 hover:shadow-sm",
@@ -161,7 +161,7 @@ export function RecommendedResourcesCard({
   )
 
   const viewAllLinks = {
-    agents: "/workspace/agents",
+    agents: "/brain/agents",
     skills: "/brain/skills",
     connectors: "/brain/connectors",
   }

@@ -14,7 +14,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Card,
   CardContent,
@@ -24,6 +24,17 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Mail,
   Users,
@@ -37,6 +48,10 @@ import {
   Loader2,
   Eye,
   Send,
+  Plus,
+  Copy,
+  Check,
+  ExternalLink,
 } from "lucide-react";
 
 interface CampaignSummary {
@@ -103,6 +118,8 @@ const statusIcons: Record<string, React.ElementType> = {
 export default function InviteCampaignsClient() {
   const [filter, setFilter] = useState<string>("ALL");
   const [refreshing, setRefreshing] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   const {
     data: listData,
@@ -127,6 +144,11 @@ export default function InviteCampaignsClient() {
     setRefreshing(false);
   }
 
+  function handleCreated() {
+    setCreateOpen(false);
+    queryClient.invalidateQueries({ queryKey: ["invite-campaigns", "list"] });
+  }
+
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       {/* 顶部 Header */}
@@ -143,6 +165,10 @@ export default function InviteCampaignsClient() {
               className={`size-4 ${refreshing ? "animate-spin" : ""}`}
             />
             刷新
+          </Button>
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-4" />
+            创建 Campaign
           </Button>
         </div>
       </div>
@@ -187,6 +213,13 @@ export default function InviteCampaignsClient() {
           )}
         </div>
       )}
+
+      {/* 创建 Campaign 弹窗 */}
+      <CreateCampaignDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={handleCreated}
+      />
     </div>
   );
 }
@@ -202,7 +235,7 @@ function CampaignRow({ campaign }: { campaign: CampaignSummary }) {
 
   return (
     <Link
-      href={`/workspace/invite-campaigns/${campaign.campaignId}`}
+      href={`/invite-campaigns/${campaign.campaignId}`}
       className="block transition hover:opacity-90"
     >
       <Card className="cursor-pointer">
@@ -282,5 +315,336 @@ function Stat({
         <div className="text-xs text-muted-foreground">{subtext}</div>
       )}
     </div>
+  );
+}
+
+// ─── 创建 Campaign 弹窗 ─────────────────────────────────────────────
+
+interface BudgetPolicyOption {
+  policyId: string;
+  dailyTaskQuota: number;
+  dailyRealLlmCallQuota: number;
+  connectorCallQuota: number;
+  isDefault: boolean;
+}
+
+function CreateCampaignDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [budgetPolicyId, setBudgetPolicyId] = useState("");
+  const [targetScenarioIds, setTargetScenarioIds] = useState("foreign-trade:inquiry-triage-v1:1.0.0");
+  const [emailRecipients, setEmailRecipients] = useState("");
+  const [expiresInDays, setExpiresInDays] = useState("30");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [createdResult, setCreatedResult] = useState<{
+    campaignId: string;
+    status: string;
+    inviteTokens: Array<{ tokenId: string; emailFingerprint: string; redeemUrl: string }>;
+  } | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+
+  // 加载 BudgetPolicy 列表
+  const { data: budgetPolicies } = useQuery<{ policies: BudgetPolicyOption[] }>({
+    queryKey: ["budget-policies"],
+    queryFn: async () => {
+      const res = await fetch("/api/governance/budget-policies");
+      if (!res.ok) throw new Error("加载预算策略失败");
+      return res.json();
+    },
+    enabled: open,
+  });
+
+  // 默认选中 isDefault 的策略
+  const defaultPolicy = budgetPolicies?.policies.find((p) => p.isDefault);
+  if (defaultPolicy && !budgetPolicyId) {
+    setBudgetPolicyId(defaultPolicy.policyId);
+  }
+
+  async function handleSubmit() {
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const emails = emailRecipients
+        .split(/[\n,;]/)
+        .map((e) => e.trim())
+        .filter((e) => e.length > 0);
+
+      if (!name.trim()) {
+        setSubmitError("请输入 Campaign 名称");
+        setSubmitting(false);
+        return;
+      }
+      if (!budgetPolicyId) {
+        setSubmitError("请选择预算策略");
+        setSubmitting(false);
+        return;
+      }
+      if (emails.length === 0) {
+        setSubmitError("请输入至少一个收件人邮箱");
+        setSubmitting(false);
+        return;
+      }
+
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + parseInt(expiresInDays || "30", 10));
+
+      const res = await fetch("/api/governance/invite-campaigns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          budgetPolicyId,
+          targetScenarioIds: targetScenarioIds
+            .split(/[\n,;]/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 0),
+          emailRecipients: emails,
+          expiresAt: expiresAt.toISOString(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.message || `创建失败 (${res.status})`);
+      }
+
+      // 成功 — 保存结果展示邀请链接（不直接关闭弹窗）
+      setCreatedResult({
+        campaignId: json.campaignId,
+        status: json.status,
+        inviteTokens: json.inviteTokens ?? [],
+      });
+      setSubmitError(null);
+    } catch (e) {
+      setSubmitError((e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleDialogClose(nextOpen: boolean) {
+    if (!nextOpen) {
+      // 关闭时重置全部状态
+      if (createdResult) {
+        onCreated();
+      }
+      setName("");
+      setEmailRecipients("");
+      setSubmitError(null);
+      setCreatedResult(null);
+      setCopiedUrl(null);
+    }
+    onOpenChange(nextOpen);
+  }
+
+  async function copyToClipboard(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedUrl(text);
+      setTimeout(() => setCopiedUrl(null), 2000);
+    } catch {
+      // fallback
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleDialogClose}>
+      <DialogContent className="max-w-lg">
+        {/* 创建成功 — 展示邀请链接 */}
+        {createdResult && (
+          <div className="space-y-4">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <CheckCircle2 className="size-5 text-emerald-500" />
+                Campaign 创建成功
+              </DialogTitle>
+              <DialogDescription>
+                {createdResult.status === "ACTIVE"
+                  ? "以下为邀请链接，发送给受邀人即可开始测试。链接仅此一次展示，请妥善保存。"
+                  : "Campaign 已提交审批，审批通过后将签发邀请链接。请在审批页面查看进度。"}
+              </DialogDescription>
+            </DialogHeader>
+
+            {createdResult.status === "ACTIVE" && createdResult.inviteTokens.length > 0 ? (
+              <div className="max-h-[300px] space-y-2 overflow-y-auto">
+                {createdResult.inviteTokens.map((token, idx) => (
+                  <div
+                    key={token.tokenId}
+                    className="rounded-lg border border-border bg-muted/30 p-3"
+                  >
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Token #{idx + 1} · {token.emailFingerprint}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => copyToClipboard(token.redeemUrl)}
+                        >
+                          {copiedUrl === token.redeemUrl ? (
+                            <>
+                              <Check className="mr-1 size-3 text-emerald-500" />
+                              已复制
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="mr-1 size-3" />
+                              复制链接
+                            </>
+                          )}
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" asChild>
+                          <a href={token.redeemUrl} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="mr-1 size-3" />
+                            打开
+                          </a>
+                        </Button>
+                      </div>
+                    </div>
+                    <code className="block break-all rounded bg-background px-2 py-1.5 text-xs text-foreground">
+                      {token.redeemUrl}
+                    </code>
+                  </div>
+                ))}
+              </div>
+            ) : createdResult.status === "PENDING_APPROVAL" ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
+                <AlertCircle className="mr-2 inline size-4" />
+                该 Campaign 需要 OWNER 审批（收件人 ≥ 10 或非默认预算策略）。
+                审批通过后邀请链接将通过邮件发送。
+              </div>
+            ) : null}
+
+            <DialogFooter>
+              <Button onClick={() => handleDialogClose(false)} className="w-full">
+                完成
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* 创建表单 */}
+        {!createdResult && (
+          <>
+        <DialogHeader>
+          <DialogTitle>创建邀约 Campaign</DialogTitle>
+          <DialogDescription>
+            创建后将根据收件人数量和预算策略自动判定是否需要 OWNER 审批。
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* 名称 */}
+          <div>
+            <Label className="mb-1 block">Campaign 名称 *</Label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="例如：7 月外贸询盘场景内测"
+            />
+          </div>
+
+          {/* 预算策略 */}
+          <div>
+            <Label className="mb-1 block">预算策略 *</Label>
+            <select
+              className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
+              value={budgetPolicyId}
+              onChange={(e) => setBudgetPolicyId(e.target.value)}
+            >
+              <option value="">请选择…</option>
+              {budgetPolicies?.policies.map((p) => (
+                <option key={p.policyId} value={p.policyId}>
+                  {p.isDefault ? "⭐ " : ""}
+
+                  {p.dailyTaskQuota} 任务 / {p.dailyRealLlmCallQuota} LLM / {p.connectorCallQuota} 连接器
+                </option>
+              ))}
+            </select>
+            {budgetPolicies?.policies.length === 0 && (
+              <p className="mt-1 text-xs text-amber-600">
+                当前 workspace 无预算策略，请先在设置中创建。
+              </p>
+            )}
+          </div>
+
+          {/* 场景 */}
+          <div>
+            <Label className="mb-1 block">目标场景（ScenarioPack 引用）*</Label>
+            <Input
+              value={targetScenarioIds}
+              onChange={(e) => setTargetScenarioIds(e.target.value)}
+              placeholder="packId:scenarioId:version（多个用逗号分隔）"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              格式：foreign-trade:inquiry-triage-v1:1.0.0
+            </p>
+          </div>
+
+          {/* 收件人 */}
+          <div>
+            <Label className="mb-1 block">收件人邮箱 *（每行一个或逗号分隔）</Label>
+            <Textarea
+              value={emailRecipients}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setEmailRecipients(e.target.value)}
+              placeholder={"user1@example.com\nuser2@example.com"}
+              rows={4}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              收件人 &ge; 10 人时自动触发 OWNER 审批。
+            </p>
+          </div>
+
+          {/* 有效期 */}
+          <div>
+            <Label className="mb-1 block">有效期（天）</Label>
+            <Input
+              type="number"
+              value={expiresInDays}
+              onChange={(e) => setExpiresInDays(e.target.value)}
+              min="1"
+              max="90"
+            />
+          </div>
+
+          {/* 错误提示 */}
+          {submitError && (
+            <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+              <AlertCircle className="mr-2 inline size-4" />
+              {submitError}
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => handleDialogClose(false)}
+            disabled={submitting}
+          >
+            取消
+          </Button>
+          <Button onClick={handleSubmit} disabled={submitting}>
+            {submitting ? (
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            ) : (
+              <Plus className="mr-2 size-4" />
+            )}
+            创建
+          </Button>
+        </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

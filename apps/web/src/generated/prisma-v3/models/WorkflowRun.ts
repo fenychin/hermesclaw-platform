@@ -101,6 +101,7 @@ export type WorkflowRunCountAggregateOutputType = {
   inputContext: number
   outputContext: number
   envelopeSnapshot: number
+  stepLogs: number
   errorMessage: number
   startedAt: number
   completedAt: number
@@ -194,6 +195,7 @@ export type WorkflowRunCountAggregateInputType = {
   inputContext?: true
   outputContext?: true
   envelopeSnapshot?: true
+  stepLogs?: true
   errorMessage?: true
   startedAt?: true
   completedAt?: true
@@ -310,6 +312,7 @@ export type WorkflowRunGroupByOutputType = {
   inputContext: runtime.JsonValue
   outputContext: runtime.JsonValue | null
   envelopeSnapshot: runtime.JsonValue | null
+  stepLogs: runtime.JsonValue
   errorMessage: string | null
   startedAt: Date | null
   completedAt: Date | null
@@ -362,6 +365,7 @@ export type WorkflowRunWhereInput = {
   inputContext?: Prisma.JsonFilter<"WorkflowRun">
   outputContext?: Prisma.JsonNullableFilter<"WorkflowRun">
   envelopeSnapshot?: Prisma.JsonNullableFilter<"WorkflowRun">
+  stepLogs?: Prisma.JsonFilter<"WorkflowRun">
   errorMessage?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   startedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
   completedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
@@ -398,6 +402,7 @@ export type WorkflowRunOrderByWithRelationInput = {
   inputContext?: Prisma.SortOrder
   outputContext?: Prisma.SortOrderInput | Prisma.SortOrder
   envelopeSnapshot?: Prisma.SortOrderInput | Prisma.SortOrder
+  stepLogs?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   startedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   completedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -437,6 +442,7 @@ export type WorkflowRunWhereUniqueInput = Prisma.AtLeast<{
   inputContext?: Prisma.JsonFilter<"WorkflowRun">
   outputContext?: Prisma.JsonNullableFilter<"WorkflowRun">
   envelopeSnapshot?: Prisma.JsonNullableFilter<"WorkflowRun">
+  stepLogs?: Prisma.JsonFilter<"WorkflowRun">
   errorMessage?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   startedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
   completedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
@@ -473,6 +479,7 @@ export type WorkflowRunOrderByWithAggregationInput = {
   inputContext?: Prisma.SortOrder
   outputContext?: Prisma.SortOrderInput | Prisma.SortOrder
   envelopeSnapshot?: Prisma.SortOrderInput | Prisma.SortOrder
+  stepLogs?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   startedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   completedAt?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -510,6 +517,7 @@ export type WorkflowRunScalarWhereWithAggregatesInput = {
   inputContext?: Prisma.JsonWithAggregatesFilter<"WorkflowRun">
   outputContext?: Prisma.JsonNullableWithAggregatesFilter<"WorkflowRun">
   envelopeSnapshot?: Prisma.JsonNullableWithAggregatesFilter<"WorkflowRun">
+  stepLogs?: Prisma.JsonWithAggregatesFilter<"WorkflowRun">
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
   startedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WorkflowRun"> | Date | string | null
   completedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WorkflowRun"> | Date | string | null
@@ -537,6 +545,7 @@ export type WorkflowRunCreateInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -573,6 +582,7 @@ export type WorkflowRunUncheckedCreateInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -605,6 +615,7 @@ export type WorkflowRunUpdateInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -641,6 +652,7 @@ export type WorkflowRunUncheckedUpdateInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -675,6 +687,7 @@ export type WorkflowRunCreateManyInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -702,6 +715,7 @@ export type WorkflowRunUpdateManyMutationInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -731,6 +745,7 @@ export type WorkflowRunUncheckedUpdateManyInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -775,6 +790,7 @@ export type WorkflowRunCountOrderByAggregateInput = {
   inputContext?: Prisma.SortOrder
   outputContext?: Prisma.SortOrder
   envelopeSnapshot?: Prisma.SortOrder
+  stepLogs?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   startedAt?: Prisma.SortOrder
   completedAt?: Prisma.SortOrder
@@ -1029,6 +1045,7 @@ export type WorkflowRunCreateWithoutWorkspaceInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1063,6 +1080,7 @@ export type WorkflowRunUncheckedCreateWithoutWorkspaceInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1126,6 +1144,7 @@ export type WorkflowRunScalarWhereInput = {
   inputContext?: Prisma.JsonFilter<"WorkflowRun">
   outputContext?: Prisma.JsonNullableFilter<"WorkflowRun">
   envelopeSnapshot?: Prisma.JsonNullableFilter<"WorkflowRun">
+  stepLogs?: Prisma.JsonFilter<"WorkflowRun">
   errorMessage?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   startedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
   completedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
@@ -1153,6 +1172,7 @@ export type WorkflowRunCreateWithoutMemoriesInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1188,6 +1208,7 @@ export type WorkflowRunUncheckedCreateWithoutMemoriesInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1235,6 +1256,7 @@ export type WorkflowRunUpdateWithoutMemoriesInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1270,6 +1292,7 @@ export type WorkflowRunUncheckedUpdateWithoutMemoriesInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1301,6 +1324,7 @@ export type WorkflowRunCreateWithoutWorkflowInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1335,6 +1359,7 @@ export type WorkflowRunUncheckedCreateWithoutWorkflowInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1393,6 +1418,7 @@ export type WorkflowRunCreateWithoutNodeRunsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1428,6 +1454,7 @@ export type WorkflowRunUncheckedCreateWithoutNodeRunsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1475,6 +1502,7 @@ export type WorkflowRunUpdateWithoutNodeRunsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1510,6 +1538,7 @@ export type WorkflowRunUncheckedUpdateWithoutNodeRunsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1541,6 +1570,7 @@ export type WorkflowRunCreateWithoutStepsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1576,6 +1606,7 @@ export type WorkflowRunUncheckedCreateWithoutStepsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1623,6 +1654,7 @@ export type WorkflowRunUpdateWithoutStepsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1658,6 +1690,7 @@ export type WorkflowRunUncheckedUpdateWithoutStepsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1689,6 +1722,7 @@ export type WorkflowRunCreateWithoutSearchTasksInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1724,6 +1758,7 @@ export type WorkflowRunUncheckedCreateWithoutSearchTasksInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1771,6 +1806,7 @@ export type WorkflowRunUpdateWithoutSearchTasksInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1806,6 +1842,7 @@ export type WorkflowRunUncheckedUpdateWithoutSearchTasksInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1837,6 +1874,7 @@ export type WorkflowRunCreateWithoutLiveBrowserSessionsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1872,6 +1910,7 @@ export type WorkflowRunUncheckedCreateWithoutLiveBrowserSessionsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -1919,6 +1958,7 @@ export type WorkflowRunUpdateWithoutLiveBrowserSessionsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1954,6 +1994,7 @@ export type WorkflowRunUncheckedUpdateWithoutLiveBrowserSessionsInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1986,6 +2027,7 @@ export type WorkflowRunCreateManyWorkspaceInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -2013,6 +2055,7 @@ export type WorkflowRunUpdateWithoutWorkspaceInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2047,6 +2090,7 @@ export type WorkflowRunUncheckedUpdateWithoutWorkspaceInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2080,6 +2124,7 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkspaceInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2108,6 +2153,7 @@ export type WorkflowRunCreateManyWorkflowInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: string | null
   startedAt?: Date | string | null
   completedAt?: Date | string | null
@@ -2135,6 +2181,7 @@ export type WorkflowRunUpdateWithoutWorkflowInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2169,6 +2216,7 @@ export type WorkflowRunUncheckedUpdateWithoutWorkflowInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2202,6 +2250,7 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkflowInput = {
   inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2298,6 +2347,7 @@ export type WorkflowRunSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   inputContext?: boolean
   outputContext?: boolean
   envelopeSnapshot?: boolean
+  stepLogs?: boolean
   errorMessage?: boolean
   startedAt?: boolean
   completedAt?: boolean
@@ -2335,6 +2385,7 @@ export type WorkflowRunSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   inputContext?: boolean
   outputContext?: boolean
   envelopeSnapshot?: boolean
+  stepLogs?: boolean
   errorMessage?: boolean
   startedAt?: boolean
   completedAt?: boolean
@@ -2366,6 +2417,7 @@ export type WorkflowRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   inputContext?: boolean
   outputContext?: boolean
   envelopeSnapshot?: boolean
+  stepLogs?: boolean
   errorMessage?: boolean
   startedAt?: boolean
   completedAt?: boolean
@@ -2397,6 +2449,7 @@ export type WorkflowRunSelectScalar = {
   inputContext?: boolean
   outputContext?: boolean
   envelopeSnapshot?: boolean
+  stepLogs?: boolean
   errorMessage?: boolean
   startedAt?: boolean
   completedAt?: boolean
@@ -2413,7 +2466,7 @@ export type WorkflowRunSelectScalar = {
   finishedAt?: boolean
 }
 
-export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "createdAt" | "updatedAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt", ExtArgs["result"]["workflowRun"]>
+export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "stepLogs" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "createdAt" | "updatedAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt", ExtArgs["result"]["workflowRun"]>
 export type WorkflowRunInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
@@ -2457,6 +2510,7 @@ export type $WorkflowRunPayload<ExtArgs extends runtime.Types.Extensions.Interna
     inputContext: runtime.JsonValue
     outputContext: runtime.JsonValue | null
     envelopeSnapshot: runtime.JsonValue | null
+    stepLogs: runtime.JsonValue
     errorMessage: string | null
     startedAt: Date | null
     completedAt: Date | null
@@ -2913,6 +2967,7 @@ export interface WorkflowRunFieldRefs {
   readonly inputContext: Prisma.FieldRef<"WorkflowRun", 'Json'>
   readonly outputContext: Prisma.FieldRef<"WorkflowRun", 'Json'>
   readonly envelopeSnapshot: Prisma.FieldRef<"WorkflowRun", 'Json'>
+  readonly stepLogs: Prisma.FieldRef<"WorkflowRun", 'Json'>
   readonly errorMessage: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly startedAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>
   readonly completedAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>

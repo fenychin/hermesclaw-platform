@@ -9,6 +9,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { mainNav, bottomNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
+import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
@@ -35,6 +36,15 @@ export function Sidebar() {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const mobileSidebarOpen = useUiStore((s) => s.mobileSidebarOpen);
   const setMobileSidebarOpen = useUiStore((s) => s.setMobileSidebarOpen);
+
+  // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见
+  const { role } = useCurrentWorkspaceRole();
+  const visibleMainNav = mainNav.filter(
+    (item) => !item.roles || item.roles.includes(role),
+  );
+  const visibleBottomNav = bottomNav.filter(
+    (item) => !item.roles || item.roles.includes(role),
+  );
 
   /** 响应式检测：< 1024px 为移动端 */
   const [isMobile, setIsMobile] = useState(false);
@@ -75,7 +85,7 @@ export function Sidebar() {
   // ✅ pathname 变化时一次性计算所有激活项，O(N) 而非每个 item 单独判断
   const activeSet = useMemo(() => {
     const set = new Set<string>();
-    [...mainNav, ...bottomNav].forEach((item) => {
+    [...visibleMainNav, ...visibleBottomNav].forEach((item) => {
       if (item.href === "/workspace/chat") {
         if (pathname.startsWith("/workspace/") && !pathname.startsWith("/workspace/agents")) {
           set.add(item.href);
@@ -106,7 +116,7 @@ export function Sidebar() {
       }
     });
     return set;
-  }, [pathname]);
+  }, [pathname, visibleMainNav, visibleBottomNav]);
 
   // ✅ 稳定引用：activeSet 不变时 isActive 引用不变
   // → SidebarNavItem 收到相同 boolean 时 memo 浅比较通过，跳过重渲染
@@ -163,7 +173,7 @@ export function Sidebar() {
 
       {/* 主导航（业务层） */}
       <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-2">
-        {mainNav.map((item) => {
+        {visibleMainNav.map((item) => {
           // "最近"使用可展开面板（SidebarRecent），其余用标准导航项
           if (item.href === "/recent") {
             return (
@@ -196,7 +206,7 @@ export function Sidebar() {
 
       {/* 底部固定块：决策层（审批 / 设置）— mt-auto 贴底 */}
       <div className="mt-auto space-y-1 px-3 py-3 shrink-0">
-        {bottomNav.map((item) => {
+        {visibleBottomNav.map((item) => {
           // "审批"项带待处理数量 badge
           if (item.href === "/approvals") {
             return (

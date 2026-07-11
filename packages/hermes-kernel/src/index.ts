@@ -108,6 +108,36 @@ export type {
   BuildSearchTaskInput,
   // SEARCH-P2-#100：前端一级 mode 类型，让 dispatch-core.ts 能窄化入参
   SearchFrontendPrimary,
+  // SEARCH-V3-#C5：研究预算生成器
+  BudgetTier,
+  ResearchBudgetInput,
+  CreateResearchBudgetOptions,
+} from './search'
+
+// SEARCH-V3-#C5：研究预算生成器（运行时导出）
+export {
+  createResearchBudget,
+  createBudgetFromIntent,
+  resolveBudgetTier,
+  BudgetTracker,
+} from './search'
+
+// SEARCH-V3-#C5：ResearchBudget 类型从 event-contracts re-export
+export type { ResearchBudget } from '@hermesclaw/event-contracts'
+
+// SEARCH-V3-#C3：社交媒体意图映射器
+export {
+  createSocialIntentMapper,
+  buildSiteQuery,
+  DEFAULT_SOCIAL_PLATFORM_MAPPINGS,
+} from './search'
+export type {
+  SocialCapability,
+  SocialAccessMode,
+  SocialPlatformMapping,
+  SocialIntentResult,
+  SocialIntentMapper,
+  SocialIntentMapperDeps,
 } from './search'
 
 // Budget — 预算判定纯函数（Stage 1 P0 新增）

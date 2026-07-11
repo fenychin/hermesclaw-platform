@@ -155,7 +155,44 @@ export const POST = withRBAC(
             },
           })
         }
-        return { revokedCount: revokedTokens.count }
+
+        // P1 联动：撤销该 Campaign 下所有 ACTIVE 的 TesterWorkspaceBinding
+        // —— 条件 updateMany WHERE status='ACTIVE' → REVOKED（防并发）
+        const revokedBindings = await tx.testerWorkspaceBinding.updateMany({
+          where: { campaignId, status: "ACTIVE" },
+          data: {
+            status: "REVOKED",
+            revokedAt: new Date(),
+            revokedBy: "system",
+          },
+        })
+
+        if (revokedBindings.count > 0) {
+          await tx.auditLog.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              actor: "system",
+              action: AuditAction.TESTER_BINDING_REVOKE,
+              targetType: "TesterWorkspaceBinding",
+              targetId: `${campaignId}:summary`,
+              detail: `Campaign 关闭，联动撤销 ${revokedBindings.count} 个 ACTIVE TesterWorkspaceBinding`,
+              riskLevel: "medium",
+              status: "success",
+              contextSnapshot: {
+                campaignId,
+                revokedCount: revokedBindings.count,
+                reason: `campaign_closed:${campaignId}`,
+                revokedBy: "system",
+                previousStatus: "ACTIVE",
+              },
+            },
+          })
+        }
+
+        return {
+          revokedCount: revokedTokens.count,
+          revokedBindingCount: revokedBindings.count,
+        }
       })
 
       return NextResponse.json(
@@ -163,6 +200,7 @@ export const POST = withRBAC(
           success: true,
           campaignId,
           revokedTokenCount: result.revokedCount,
+          revokedBindingCount: result.revokedBindingCount,
         },
         { status: 200 },
       )

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest } from "next/server";
+import { randomUUID } from "crypto";
 import { rateLimit } from "@/lib/rate-limit";
 import { ChatMessageSchema, validateBody } from "@/lib/server/validators";
 import { buildWorkspaceContext } from "@/lib/workspace";
@@ -14,6 +15,7 @@ import { createSseResponse } from "@hermesclaw/hermes-kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
+import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
@@ -134,6 +136,33 @@ export async function POST(req: NextRequest) {
           }).catch((err) => {
             console.error("[chat/route] llm.output.format.violation 审计写入失败:", err);
           });
+        }
+
+        // P0-004 修复：Chat 完成后写入 ExecutionEvent（AGENTS.md §3.2 OpenClaw 作为 Execution Truth Source）
+        // 仅当 taskId 和 workflowRunId 同时存在时写入，确保四层日志链关联完整
+        if (p.taskId && p.workflowRunId) {
+          try {
+            await prisma.executionEvent.create({
+              data: {
+                eventId: `evt-${randomUUID()}`,
+                taskId: p.taskId,
+                workflowRunId: p.workflowRunId,
+                runtimeId: "hermes-chat",
+                eventType: "chat.completed",
+                status: "completed",
+                timestamp: new Date(),
+                payload: {
+                  contentLength: content.length,
+                  formatValid: validation.ok,
+                  workspaceId: ctx.workspaceId,
+                },
+                version: "1.0",
+                workspaceId: ctx.workspaceId,
+              },
+            });
+          } catch (err) {
+            console.error("[chat/route] ExecutionEvent 写入失败:", err);
+          }
         }
       },
       SSE_DONE: "data: [DONE]\n\n",

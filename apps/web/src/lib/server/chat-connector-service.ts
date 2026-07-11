@@ -25,6 +25,11 @@ import {
   type OpenClawChatExecuteInput,
   type ChatExecutorAction,
 } from "@/lib/server/connectors/openclaw-chat-executor";
+// SEARCH-V3-#C1：chat → SearchTask 桥接路径
+import {
+  bridgeChatSearch,
+  isChatSearchTaskEnabled,
+} from "@/lib/server/search/chat-search-bridge";
 const BUILTIN_WEB_SCRAPER_ID = "conn-builtin-web-scraper";
 const BUILTIN_SEARCH_ID = "conn-builtin-search";
 const GITHUB_CONNECTOR_ID = "conn-010";
@@ -61,10 +66,38 @@ export interface InjectExternalContextResult {
  * 返回 InjectExternalContextResult：
  * - userText: 注入到用户消息的简短提示
  * - systemContext: 注入到 system prompt 的完整上下文（深度研究合成等）
+ *
+ * SEARCH-V3-#C1：当 SEARCH_CHAT_SEARCHTASK_ENABLED=true 时，
+ * 走 chat-search-bridge 统一 SearchTask 闭环路径（Hermes 策略 + OpenClaw 执行 + 治理）。
+ * 否则回退到旧路径（runConnectorCall → executeChatConnectorAction）。
  */
 export async function injectExternalContext(
   input: InjectExternalContextInput,
 ): Promise<InjectExternalContextResult> {
+  // SEARCH-V3-#C1：feature flag 开启时走统一 SearchTask 桥接路径
+  if (isChatSearchTaskEnabled()) {
+    try {
+      const bridgeResult = await bridgeChatSearch({
+        content: input.content,
+        workspaceId: input.workspaceId,
+        industryId: input.industryId,
+        frontendPrimary: input.frontendPrimary,
+        ctx: input.ctx,
+        taskId: input.taskId,
+        workflowRunId: input.workflowRunId,
+        actor: input.actor,
+      })
+      return {
+        userText: bridgeResult.userText,
+        systemContext: bridgeResult.systemContext,
+      }
+    } catch (err) {
+      // 桥接失败时降级到旧路径，确保可用性
+      console.error("[chat-connector] bridgeChatSearch 失败，降级到旧路径:", err)
+    }
+  }
+
+  // 旧路径（feature flag 关闭或桥接失败时降级）
   const { content, workspaceId, industryId, taskId, workflowRunId, actor, ctx, frontendPrimary } = input;
   const urls = extractUrls(content);
   let userText = "";

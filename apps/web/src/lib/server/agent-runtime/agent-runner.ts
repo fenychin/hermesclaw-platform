@@ -168,7 +168,8 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   const dagNodes = buildDagFromWorkflowTemplate(workflowSteps)
 
   // 5. 注入真实 action（传入 prisma 以便 skill 读取真实数据）
-  const skillCtx: SkillExecContext = { workspaceId, industryId: packId, agentId, prisma }
+  // P1-001 修复：传入 taskId + workflowRunId 供搜索溯源（AGENTS.md §3.4/§3.5）
+  const skillCtx: SkillExecContext = { workspaceId, industryId: packId, agentId, prisma, taskId, workflowRunId: runId }
   const dagWithActions: DagNode[] = dagNodes.map((node) => ({
     ...node,
     action: (() => {

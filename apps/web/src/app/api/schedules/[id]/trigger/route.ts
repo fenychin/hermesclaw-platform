@@ -18,11 +18,36 @@ import { checkConfirmValue } from "@/lib/server/guardrail";
 import { logger } from "@/lib/logger";
 import { callDeepSeekText } from "@/lib/server/llm-provider";
 import { findTemplate } from "@/lib/server/scheduler/automation-templates";
-import { searchWeb, isTavilyAvailable, type TavilySearchResultItem } from "@hermesclaw/openclaw-adapter";
+import { searchWeb, isTavilyAvailable } from "@hermesclaw/openclaw-adapter";
+import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
 import { searchDuckDuckGo } from "@/lib/server/connectors/github-connector";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+/**
+ * 从模板 description/title 中提炼搜索关键词。
+ *
+ * 当 inputTemplate 中无 topic/searchQuery/keywords 字段时，
+ * 从 description 中提取核心搜索词（去除"自动/定期/生成/输出"等动作动词），
+ * 避免用整句描述作为搜索词导致搜索引擎无结果。
+ */
+function extractSearchQueryFromDescription(description: string, title: string): string {
+  // 优先用 title（通常更简短、更聚焦）
+  const base = title || description;
+
+  // 去除常见动作动词和模板化后缀
+  const cleaned = base
+    .replace(/自动|定期|定时|生成|输出|汇总|搜集|追踪|监控|扫描|分析|发现|补充|发送|通知|邮件|简报|周报|日报|报告|摘要/g, "")
+    .replace(/并.*$/g, "") // 去除"并发送邮件通知"等后缀
+    .replace(/[，。、；：]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // 如果清理后太短，回退到原始 title
+  if (cleaned.length < 3) return title || description;
+  return cleaned;
+}
 
 export const POST = withRBAC(
   async (req, ctx, routeContext: { params: Promise<{ id: string }> }) => {
@@ -118,68 +143,65 @@ export const POST = withRBAC(
         }
       } else if (schedule.templateId) {
         // 无 Workflow 时，通过模板执行：真实全网搜索 + LLM 摘要
-        // 复用对话框三层搜索链路：Tavily → DuckDuckGo → 降级提示
+        // 复用对话框 multiSearch 搜索链路（16 引擎聚合，与 chat-search-bridge 同链路）
         const tpl = findTemplate(schedule.templateId);
         if (tpl) {
           try {
-            // 从 inputTemplate 提取搜索关键词
-            const searchQuery = (tpl.inputTemplate as Record<string, unknown>)?.searchQuery as string
-              ?? (tpl.inputTemplate as Record<string, unknown>)?.keywords as string
-              ?? tpl.description;
+            // 从 inputTemplate 提取搜索关键词（优先级：topic > searchQuery > keywords > 从 description 提炼）
+            const input = tpl.inputTemplate as Record<string, unknown>;
+            const searchQuery = (input?.topic as string)
+              ?? (input?.searchQuery as string)
+              ?? (input?.keywords as string)
+              ?? extractSearchQueryFromDescription(tpl.description ?? "", tpl.title ?? "");
 
-            // Step 1: 三层搜索（与对话框 injectExternalContext 同链路）
+            // Step 1: 多引擎聚合搜索（与对话框 multiSearch 同链路）
             let searchContext = "";
             let searchMode = "";
 
-            if (isTavilyAvailable()) {
-              try {
-                const searchResult = await searchWeb({
-                  query: searchQuery,
-                  topic: "news",
-                  days: 1,
-                  maxResults: 8,
-                  searchDepth: "basic",
-                  includeAnswer: true,
-                  timeoutMs: 15000,
-                });
-                searchMode = "Tavily";
-                const items = searchResult.results.map((r, i) =>
-                  `${i + 1}. [${r.title}](${r.url})\n   ${r.content?.slice(0, 200) ?? ""}`
-                ).join("\n\n");
-                searchContext = `## 搜索结果（${searchResult.results.length} 条，来源：${searchMode}）\n\n${items}`;
-                if (searchResult.answer) {
-                  searchContext = `## AI 摘要\n${searchResult.answer}\n\n${searchContext}`;
-                }
-              } catch (tavilyErr: any) {
-                // Tavily 失败 → 降级到 DuckDuckGo
-                logger.warn("[trigger] Tavily 搜索失败，降级到 DuckDuckGo", {
-                  scheduleId: id,
-                  error: tavilyErr?.message,
-                });
+            try {
+              const multiResult = await multiSearch(searchQuery, 3, false);
+              searchMode = `multiSearch(${multiResult.enginesUsed.join("+")})`;
+              searchContext = formatMultiSearchResult(multiResult, searchQuery);
+            } catch (multiErr: any) {
+              // multiSearch 全部引擎失败 → 降级到 Tavily → DuckDuckGo
+              logger.warn("[trigger] multiSearch 全部引擎失败，降级到 Tavily/DDG", {
+                scheduleId: id,
+                error: multiErr?.message,
+              });
+
+              if (isTavilyAvailable()) {
                 try {
+                  const tavilyResult = await searchWeb({
+                    query: searchQuery,
+                    topic: "news",
+                    days: 1,
+                    maxResults: 8,
+                    searchDepth: "basic",
+                    includeAnswer: true,
+                    timeoutMs: 15000,
+                  });
+                  searchMode = "Tavily";
+                  const items = tavilyResult.results.map((r, i) =>
+                    `${i + 1}. [${r.title}](${r.url})\n   ${r.content?.slice(0, 200) ?? ""}`
+                  ).join("\n\n");
+                  searchContext = `## 搜索结果（${tavilyResult.results.length} 条，来源：${searchMode}）\n\n${items}`;
+                  if (tavilyResult.answer) {
+                    searchContext = `## AI 摘要\n${tavilyResult.answer}\n\n${searchContext}`;
+                  }
+                } catch (tavilyErr: any) {
+                  logger.warn("[trigger] Tavily 也失败，最终降级到 DuckDuckGo", {
+                    scheduleId: id,
+                    error: tavilyErr?.message,
+                  });
                   const ddgRaw = await searchDuckDuckGo(searchQuery);
                   searchMode = "DuckDuckGo";
                   searchContext = `## 搜索结果（来源：${searchMode}）\n\n${ddgRaw}`;
-                } catch (ddgErr: any) {
-                  logger.warn("[trigger] DuckDuckGo 也失败", {
-                    scheduleId: id,
-                    error: ddgErr?.message,
-                  });
-                  searchContext = `（全网搜索不可用，以下内容为 AI 推断，非实时数据）`;
                 }
-              }
-            } else {
-              // Tavily 未配置 → 直接用 DuckDuckGo
-              try {
+              } else {
+                // Tavily 未配置 → 直接用 DuckDuckGo
                 const ddgRaw = await searchDuckDuckGo(searchQuery);
                 searchMode = "DuckDuckGo";
                 searchContext = `## 搜索结果（来源：${searchMode}）\n\n${ddgRaw}`;
-              } catch (ddgErr: any) {
-                logger.warn("[trigger] DuckDuckGo 搜索失败", {
-                  scheduleId: id,
-                  error: ddgErr?.message,
-                });
-                searchContext = `（全网搜索不可用，以下内容为 AI 推断，非实时数据）`;
               }
             }
 
@@ -188,22 +210,20 @@ export const POST = withRBAC(
 要求：
 - 只基于提供的搜索结果撰写，不编造不存在的信息
 - 每条新闻注明来源和链接
-- 如果搜索结果为空或不可用，明确标注"搜索不可用"`;
+- 如果搜索结果为空或不可用，明确标注"搜索不可用"并说明原因`;
             const userPrompt = `执行定时任务「${schedule.name}」\n\n任务描述：${schedule.description ?? tpl.description}\n\n${searchContext}`;
             executionOutput = await callDeepSeekText({
               systemPrompt,
               userPrompt,
               maxTokens: 800,
             });
-            if (executionOutput.length > 500) {
-              executionOutput = executionOutput.slice(0, 500) + "…";
-            }
+            // 不截断输出，保留完整内容供弹窗查看
           } catch (llmErr: any) {
             logger.warn("[trigger] LLM 调用失败，降级为模板描述", {
               scheduleId: id,
               error: llmErr?.message,
             });
-            executionOutput = ` 任务已触发：${tpl.description}`;
+            executionOutput = `任务已触发：${tpl.description}`;
           }
         }
       }

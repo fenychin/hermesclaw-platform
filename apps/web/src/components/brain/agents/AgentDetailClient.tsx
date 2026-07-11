@@ -970,7 +970,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       )}
                       {log.workflowRunId && (
                         <Link
-                          href={`/workspace/agents/${currentAgent.id}`}
+                          href={`/brain/agents/${currentAgent.id}`}
                           className="text-slate-400 hover:underline shrink-0 text-[10px]"
                         >
                           <ExternalLink className="size-3 inline mr-0.5" />

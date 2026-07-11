@@ -3,10 +3,10 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { 
+import {
   ClipboardCheck,
   Clock,
-  ArrowRight, 
+  ArrowRight,
   AlertCircle,
   CheckCircle2,
   XCircle,
@@ -18,7 +18,8 @@ import {
   RefreshCw,
   User,
   Shield,
-  ExternalLink
+  ExternalLink,
+  Activity,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -360,7 +361,11 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                    proposalFilter === "active" ? "暂无已激活提案" :
                    "暂无可归档的提案"}
                 </h3>
-                <p className="text-xs text-muted-foreground mt-1">当前工作区所有智能体边界与配置运行状况良好</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {proposalFilter === "approved"
+                    ? "已批准提案需要手动点击「启动 Canary」进入灰度观察期"
+                    : "当前工作区所有智能体边界与配置运行状况良好"}
+                </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -425,12 +430,38 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                           <Clock className="size-3" />
                           <span>{new Date(proposal.createdAt).toLocaleDateString()}</span>
                         </div>
-                        <Link 
-                          href={`/approvals/${proposal.id}`}
-                          className="text-primary hover:text-primary/80 text-xs font-semibold flex items-center gap-1 group"
-                        >
-                          去处理 <ArrowRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          {/* v3.00.07-beta 数据链补完：approved 状态提供「启动 Canary」按钮
+                           *  修复前：approved proposal 卡在 approved 永远无法进入 canary 观察期
+                           *  修复后：调 POST /api/harness/proposals/[id]/canary → status=canary */}
+                          {proposal.status === "approved" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const tid = toast.loading("正在启动 Canary 观察期...");
+                                try {
+                                  await apiClient.startProposalCanary(proposal.id);
+                                  toast.success("Canary 已启动，提案进入灰度观察期", { id: tid });
+                                  // 刷新列表，把这条 approved 卡片从「已批准」移到「灰度中」
+                                  fetchProposals(true);
+                                } catch (err: any) {
+                                  toast.error(`Canary 启动失败: ${err?.message || "未知错误"}`, { id: tid });
+                                }
+                              }}
+                              className="bg-info/10 hover:bg-info/20 border border-info/30 text-info rounded-lg px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                              title="启动 Canary 灰度观察期"
+                            >
+                              <Activity className="size-3" />
+                              启动 Canary
+                            </button>
+                          )}
+                          <Link
+                            href={`/approvals/${proposal.id}`}
+                            className="text-primary hover:text-primary/80 text-xs font-semibold flex items-center gap-1 group"
+                          >
+                            去处理 <ArrowRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
+                          </Link>
+                        </div>
                       </div>
                     </div>
                   );

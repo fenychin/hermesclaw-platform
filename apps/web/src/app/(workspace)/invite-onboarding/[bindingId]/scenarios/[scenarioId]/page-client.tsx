@@ -86,6 +86,18 @@ interface ScenarioStatus {
   entrypoint: string | null;
   entrypointId: string | null;
   resolvedWorkflowId: string | null;
+  requiresApproval: boolean | null;
+  displaySchema: {
+    title: string;
+    summary: string;
+    steps: Array<{
+      id: string;
+      title: string;
+      description: string;
+      order: number;
+    }>;
+  } | null;
+  inputSchema: Record<string, unknown> | null;
   errors: string[];
 }
 
@@ -204,7 +216,7 @@ export default function ScenarioStartClient({
         throw new Error(json.message || `启动失败 (${res.status})`);
       }
       // 跳转证据页
-      router.push(`/workspace/invite-onboarding/${binding!.bindingId}/scenarios/${encodeURIComponent(scenarioId)}/evidence`);
+      router.push(`/invite-onboarding/${binding!.bindingId}/scenarios/${encodeURIComponent(scenarioId)}/evidence`);
     } catch (e) {
       setSubmitError((e as Error).message);
     } finally {
@@ -279,7 +291,10 @@ export default function ScenarioStartClient({
             {scenarioSummary.displayName ?? scenarioId}
           </div>
           {/* 显示 step 列表（来自 displaySchema） */}
-          <StepsPreview scenarioRef={scenarioId} />
+          <StepsPreview
+            steps={resolution.displaySchema?.steps ?? null}
+            fallbackName={scenarioSummary.displayName ?? scenarioId}
+          />
 
           {/* 提示入口 workflow template ID */}
           <div className="mt-3 text-xs text-muted-foreground">
@@ -299,12 +314,12 @@ export default function ScenarioStartClient({
         </CardHeader>
         <CardContent>
           <SchemaDrivenForm
-            schema={null}
+            inputSchema={resolution.inputSchema}
             onChange={setFormData}
             data={formData}
           />
           <div className="mt-2 text-xs text-muted-foreground">
-            说明：完整 inputSchema 校验在 start API 中执行；此处仅展示核心字段。
+            说明：完整 inputSchema 校验在 start API 中执行；此处仅展示 schema 定义字段。
           </div>
         </CardContent>
       </Card>
@@ -320,7 +335,7 @@ export default function ScenarioStartClient({
       {/* 启动按钮 */}
       <div className="flex items-center justify-end gap-2">
         <Button variant="outline" asChild>
-          <a href="/workspace/invite-onboarding">取消</a>
+          <a href="/invite-onboarding">取消</a>
         </Button>
         <Button onClick={handleStart} disabled={submitting}>
           {submitting ? (
@@ -336,17 +351,32 @@ export default function ScenarioStartClient({
   );
 }
 
-function StepsPreview({ scenarioRef }: { scenarioRef: string }) {
-  // 简化：从 inputSchema 推断步骤（如有）；否则显示通用步骤
+function StepsPreview({
+  steps,
+  fallbackName,
+}: {
+  steps: Array<{
+    id: string;
+    title: string;
+    description: string;
+    order: number;
+  }> | null;
+  fallbackName: string;
+}) {
+  if (!steps || steps.length === 0) {
+    return (
+      <div className="rounded border border-dashed border-border/60 bg-muted/20 p-4 text-center text-sm text-muted-foreground">
+        该场景未定义 displaySchema.steps，步骤预览不可用。
+        <div className="mt-1 text-xs">{fallbackName}</div>
+      </div>
+    );
+  }
+
+  const sorted = [...steps].sort((a, b) => a.order - b.order);
+
   return (
     <ol className="space-y-2">
-      {[
-        { id: "input", title: "输入场景信息", description: "填写受控字段" },
-        { id: "analysis", title: "AI 分析中", description: "AI 解析输入内容" },
-        { id: "draft", title: "生成草稿", description: "AI 生成结果草稿" },
-        { id: "approval", title: "人工审批", description: "审阅 AI 输出" },
-        { id: "summary", title: "完成与评估", description: "查看执行证据" },
-      ].map((step, idx) => (
+      {sorted.map((step, idx) => (
         <li
           key={step.id}
           className="flex items-start gap-3 rounded border border-border/40 bg-background p-2"
@@ -386,96 +416,123 @@ function KeyValueCard({
 }
 
 function SchemaDrivenForm({
-  schema,
+  inputSchema,
   data,
   onChange,
 }: {
-  schema: unknown;
+  inputSchema: Record<string, unknown> | null;
   data: Record<string, unknown>;
   onChange: (data: Record<string, unknown>) => void;
 }) {
-  // 简化渲染：展示 ScenarioPack 的最小表单
-  // 真实实现中应从 schema.properties 渲染
-  const fields: Array<{
-    key: string;
-    label: string;
-    type: "text" | "textarea" | "select";
-    options?: string[];
-    required?: boolean;
-  }> = [
-    {
-      key: "inquiryText",
-      label: "客户询盘原文",
-      type: "textarea",
-      required: true,
-    },
-    {
-      key: "productCategory",
-      label: "产品类别",
-      type: "select",
-      options: [
-        "电子产品",
-        "机械设备",
-        "化工产品",
-        "纺织服装",
-        "家居建材",
-        "其他",
-      ],
-      required: true,
-    },
-    {
-      key: "targetMarket",
-      label: "目标市场",
-      type: "text",
-    },
-    {
-      key: "additionalNotes",
-      label: "补充说明",
-      type: "textarea",
-    },
-  ];
+  // 从 inputSchema（JSON Schema 格式）动态解析字段定义
+  if (!inputSchema || typeof inputSchema !== "object") {
+    return (
+      <div className="rounded border border-dashed border-border/60 bg-muted/20 p-4 text-center text-sm text-muted-foreground">
+        该场景未定义 inputSchema，无法渲染表单。
+      </div>
+    );
+  }
+
+  const properties = (inputSchema.properties ?? {}) as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const requiredList = Array.isArray(inputSchema.required)
+    ? (inputSchema.required as string[])
+    : [];
+  const fieldKeys = Object.keys(properties);
+
+  if (fieldKeys.length === 0) {
+    return (
+      <div className="rounded border border-dashed border-border/60 bg-muted/20 p-4 text-center text-sm text-muted-foreground">
+        inputSchema.properties 为空，无可渲染字段。
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
-      {fields.map((f) => (
-        <div key={f.key}>
-          <Label className="mb-1 flex items-center gap-1">
-            {f.label}
-            {f.required && <span className="text-rose-500">*</span>}
-          </Label>
-          {f.type === "textarea" ? (
-            <Textarea
-              value={(data[f.key] as string) ?? ""}
-              onChange={(e) =>
-                onChange({ ...data, [f.key]: e.target.value })
-              }
-              rows={4}
-            />
-          ) : f.type === "select" ? (
-            <select
-              className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
-              value={(data[f.key] as string) ?? ""}
-              onChange={(e) =>
-                onChange({ ...data, [f.key]: e.target.value })
-              }
-            >
-              <option value="">请选择…</option>
-              {f.options?.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <Input
-              value={(data[f.key] as string) ?? ""}
-              onChange={(e) =>
-                onChange({ ...data, [f.key]: e.target.value })
-              }
-            />
-          )}
-        </div>
-      ))}
+      {fieldKeys.map((key) => {
+        const prop = properties[key] ?? {};
+        const label =
+          (prop.title as string) ?? key;
+        const description = (prop.description as string) ?? "";
+        const widget = (prop["ui:widget"] as string) ?? "";
+        const enumOptions = Array.isArray(prop.enum)
+          ? (prop.enum as string[])
+          : undefined;
+        const required = requiredList.includes(key);
+
+        // 推断渲染类型：优先 ui:widget，其次根据 enum / type
+        let renderType: "text" | "textarea" | "select" | "number";
+        if (widget === "textarea") {
+          renderType = "textarea";
+        } else if (widget === "select" || enumOptions) {
+          renderType = "select";
+        } else if ((prop.type as string) === "number") {
+          renderType = "number";
+        } else {
+          renderType = "text";
+        }
+
+        const defaultValue = (prop.default as string) ?? "";
+        const currentValue =
+          (data[key] as string | number) ?? defaultValue ?? "";
+
+        return (
+          <div key={key}>
+            <Label className="mb-1 flex items-center gap-1">
+              {label}
+              {required && <span className="text-rose-500">*</span>}
+            </Label>
+            {description && (
+              <p className="mb-1 text-xs text-muted-foreground">{description}</p>
+            )}
+            {renderType === "textarea" ? (
+              <Textarea
+                value={String(currentValue ?? "")}
+                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                  onChange({ ...data, [key]: e.target.value })
+                }
+                rows={4}
+              />
+            ) : renderType === "select" ? (
+              <select
+                className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
+                value={String(currentValue ?? "")}
+                onChange={(e) =>
+                  onChange({ ...data, [key]: e.target.value })
+                }
+              >
+                <option value="">请选择…</option>
+                {enumOptions?.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            ) : renderType === "number" ? (
+              <Input
+                type="number"
+                value={String(currentValue ?? "")}
+                onChange={(e) =>
+                  onChange({
+                    ...data,
+                    [key]: e.target.value === "" ? "" : Number(e.target.value),
+                  })
+                }
+              />
+            ) : (
+              <Input
+                value={String(currentValue ?? "")}
+                onChange={(e) =>
+                  onChange({ ...data, [key]: e.target.value })
+                }
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   Activity,
   Plus,
   RefreshCw,
+  Play,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -42,9 +43,9 @@ function AgentCard({ agent }: { agent: Agent }) {
   const hasCanary = !!agent.activeCanaryId;
 
   return (
-    <Link
-      href={`/brain/agents/${agent.id}`}
-      className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group"
+    <div
+      onClick={() => window.location.href = `/brain/agents/${agent.id}`}
+      className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer flex flex-col"
     >
       <div className="flex items-start gap-3">
         <div
@@ -104,7 +105,23 @@ function AgentCard({ agent }: { agent: Agent }) {
           </div>
         </div>
       </div>
-    </Link>
+
+      {/* 底部：运行智能体按钮 */}
+      <div className="flex justify-end mt-auto pt-3">
+        <Link
+          href={`/workspace/chat?agent=${agent.id}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Button
+            size="sm"
+            className="rounded-full bg-white text-black hover:bg-white/90 h-7 px-3 text-xs font-medium flex items-center gap-1 shadow-sm"
+          >
+            <Play className="size-3" fill="currentColor" />
+            运行智能体
+          </Button>
+        </Link>
+      </div>
+    </div>
   );
 }
 

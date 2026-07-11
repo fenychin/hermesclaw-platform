@@ -61,6 +61,16 @@ interface WorkflowRun {
   eventCount: number;
 }
 
+interface ScenarioStatus {
+  scenarioRef: string;
+  resolved: boolean;
+  displayName: string | null;
+  riskLevel: string | null;
+  automationLevel: string | null;
+  requiresApproval: boolean | null;
+  errors: string[];
+}
+
 interface ExecutionEvent {
   eventId: string;
   taskId: string;
@@ -82,6 +92,13 @@ interface ExecutionSummary {
   receiptHashes: string[];
   error?: string;
 }
+
+const riskLevelColors: Record<string, string> = {
+  low: "bg-emerald-100 text-emerald-700",
+  medium: "bg-amber-100 text-amber-700",
+  high: "bg-orange-100 text-orange-700",
+  critical: "bg-rose-100 text-rose-700",
+};
 
 export default function ScenarioEvidenceClient({
   bindingId,
@@ -111,6 +128,77 @@ export default function ScenarioEvidenceClient({
   });
 
   const binding = bindings?.bindings.find((b) => b.bindingId === bindingId);
+
+  // 获取 scenario resolution（automationLevel / riskLevel / requiresApproval）
+  const { data: scenarioData } = useQuery<{
+    scenarioStatuses: ScenarioStatus[];
+  }>({
+    queryKey: ["scenario-resolution-evidence", binding?.campaignId],
+    queryFn: async () => {
+      if (!binding) throw new Error("no binding");
+      const res = await fetch(
+        `/api/governance/invite-campaigns/${binding.campaignId}/scenarios`,
+      );
+      if (!res.ok) throw new Error("加载 scenario 失败");
+      return res.json();
+    },
+    enabled: !!binding,
+  });
+
+  const resolution = scenarioData?.scenarioStatuses.find(
+    (s) => s.scenarioRef === scenarioId,
+  );
+
+  // 获取 campaign 详情以推导 budgetPolicyId
+  const { data: campaignDetail } = useQuery<{
+    campaigns: Array<{
+      campaignId: string;
+      budgetPolicyId: string;
+    }>;
+  }>({
+    queryKey: ["invite-campaigns-for-budget", binding?.campaignId],
+    queryFn: async () => {
+      const res = await fetch("/api/governance/invite-campaigns");
+      if (!res.ok) throw new Error("加载 Campaign 失败");
+      return res.json();
+    },
+    enabled: !!binding,
+  });
+
+  const budgetPolicyId = campaignDetail?.campaigns?.find(
+    (c) => c.campaignId === binding?.campaignId,
+  )?.budgetPolicyId;
+
+  // 获取预算用量
+  const { data: budgetUsage } = useQuery<{
+    policy: {
+      dailyTaskQuota: number;
+      dailyRealLlmCallQuota: number;
+      connectorCallQuota: number;
+    };
+    usage: {
+      taskCount: number;
+      realLlmCallCount: number;
+      connectorCallCount: number;
+    };
+    remaining: {
+      task: number;
+      realLlmCall: number;
+      connectorCall: number;
+    };
+    degraded: boolean;
+  }>({
+    queryKey: ["budget-usage", budgetPolicyId],
+    queryFn: async () => {
+      if (!budgetPolicyId) throw new Error("no policy");
+      const res = await fetch(
+        `/api/governance/budget-policies/${budgetPolicyId}/usage`,
+      );
+      if (!res.ok) throw new Error("加载预算失败");
+      return res.json();
+    },
+    enabled: !!budgetPolicyId,
+  });
 
   const { data: workflowRuns } = useQuery<{ runs: WorkflowRun[] }>({
     queryKey: ["workflow-runs-by-binding", bindingId],
@@ -162,13 +250,77 @@ export default function ScenarioEvidenceClient({
     );
   }
 
+  // 推导 approvalStatus：结合 requiresApproval 与 WorkflowRun 状态
+  const latestRun = workflowRuns?.runs?.[0];
+  const requiresApproval = resolution?.requiresApproval ?? false;
+  let approvalStatusNode: React.ReactNode;
+  if (!latestRun) {
+    approvalStatusNode = (
+      <span className="text-xs text-muted-foreground">未派发</span>
+    );
+  } else if (!requiresApproval) {
+    approvalStatusNode = (
+      <Badge variant="outline" className="gap-1">
+        <CheckCircle2 className="size-3" />
+        无需审批
+      </Badge>
+    );
+  } else if (latestRun.status === "waiting") {
+    approvalStatusNode = (
+      <Badge variant="secondary" className="gap-1">
+        <Clock className="size-3" />
+        待审批
+      </Badge>
+    );
+  } else if (latestRun.status === "completed") {
+    approvalStatusNode = (
+      <Badge variant="secondary" className="gap-1">
+        <CheckCircle2 className="size-3" />
+        已审批
+      </Badge>
+    );
+  } else if (latestRun.status === "failed" || latestRun.status === "cancelled") {
+    approvalStatusNode = (
+      <Badge variant="destructive" className="gap-1">
+        <XCircle className="size-3" />
+        已拒绝
+      </Badge>
+    );
+  } else {
+    approvalStatusNode = (
+      <span className="text-xs text-muted-foreground">—</span>
+    );
+  }
+
+  // 推导 budgetStatus：从预算用量 API 获取
+  let budgetStatusNode: React.ReactNode;
+  if (!budgetPolicyId) {
+    budgetStatusNode = (
+      <span className="text-xs text-muted-foreground">未配置</span>
+    );
+  } else if (!budgetUsage) {
+    budgetStatusNode = (
+      <Loader2 className="size-3 animate-spin text-muted-foreground" />
+    );
+  } else {
+    budgetStatusNode = (
+      <Badge
+        variant={budgetUsage.degraded ? "destructive" : "outline"}
+        className="gap-1"
+      >
+        <Database className="size-3" />
+        任务 {budgetUsage.remaining.task}/{budgetUsage.policy.dailyTaskQuota}
+      </Badge>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
           <Button variant="ghost" size="sm" asChild>
-            <Link href={`/workspace/invite-onboarding/${bindingId}`}>
+            <Link href={`/invite-onboarding/${bindingId}`}>
               <ArrowLeft className="size-3" />
               返回
             </Link>
@@ -189,27 +341,38 @@ export default function ScenarioEvidenceClient({
         <StatusCard
           icon={Activity}
           label="automationLevel"
-          value="L2"
+          value={
+            resolution?.automationLevel ? (
+              <Badge variant="outline">{resolution.automationLevel}</Badge>
+            ) : (
+              <span className="text-xs text-muted-foreground">—</span>
+            )
+          }
         />
         <StatusCard
           icon={AlertTriangle}
           label="riskLevel"
-          value="medium"
+          value={
+            resolution?.riskLevel ? (
+              <span
+                className={`rounded px-2 py-0.5 text-xs ${riskLevelColors[resolution.riskLevel] ?? "bg-zinc-100 text-zinc-700"}`}
+              >
+                {resolution.riskLevel}
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">—</span>
+            )
+          }
         />
         <StatusCard
           icon={Lock}
           label="approvalStatus"
-          value={
-            <Badge variant="secondary" className="gap-1">
-              <Lock className="size-3" />
-              已审批
-            </Badge>
-          }
+          value={approvalStatusNode}
         />
         <StatusCard
           icon={Database}
           label="budgetStatus"
-          value={<Badge variant="outline">剩余 80/100</Badge>}
+          value={budgetStatusNode}
         />
       </div>
 

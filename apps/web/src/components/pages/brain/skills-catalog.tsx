@@ -249,7 +249,7 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind }: SkillCard
                       className="flex items-center gap-2 text-xs p-1.5 rounded bg-accent/20"
                     >
                       <Link
-                        href={`/workspace/agents/${agentId}`}
+                        href={`/brain/agents/${agentId}`}
                         className="text-brand hover:underline truncate flex-1"
                       >
                         {agent?.name ?? agentId}

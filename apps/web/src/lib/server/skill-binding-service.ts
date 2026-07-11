@@ -413,6 +413,10 @@ export class SkillBindingService {
    * 复审要求：approved bindings must be recoverable to schedulable state。
    * 本方法在 ApprovalCheckpoint 审批通过后调用，将 SkillBinding 从 pending → approved。
    *
+   * v3.00.07-beta 修复：同步更新 Agent.bindSkills JSON 数组（这是 agent detail page
+   * 「技能绑定」Tab 的真实数据源）。原 bug：审批通过后 SkillBinding 表更新了，
+   * 但 Agent.bindSkills 没刷，导致前端 agent 详情页仍显示「暂无绑定技能」。
+   *
    * @param checkpointId L4 绑定创建时生成的 ApprovalCheckpoint ID（acp- 前缀）
    * @param approvedBy 审批人
    */
@@ -438,6 +442,32 @@ export class SkillBindingService {
         approvedBy,
       },
     })
+
+    // ── v3.00.07-beta 数据链补完：同步 Agent.bindSkills JSON 数组
+    let boundSkillIds: string[] = []
+    try {
+      const agent = await prisma.agent.findUnique({
+        where: { id: binding.agentId },
+        select: { bindSkills: true },
+      })
+      if (agent?.bindSkills) {
+        try { boundSkillIds = JSON.parse(agent.bindSkills) } catch { boundSkillIds = [] }
+      }
+      if (!boundSkillIds.includes(binding.skillId)) {
+        boundSkillIds = [...boundSkillIds, binding.skillId]
+      }
+      await prisma.agent.update({
+        where: { id: binding.agentId },
+        data: { bindSkills: JSON.stringify(boundSkillIds) },
+      })
+    } catch (syncErr) {
+      // Agent.bindSkills 同步失败不阻断审批主流程（best-effort）
+      console.warn('[SkillBindingService] 同步 Agent.bindSkills 失败（不阻断审批）', {
+        agentId: binding.agentId,
+        skillId: binding.skillId,
+        error: syncErr instanceof Error ? syncErr.message : String(syncErr),
+      })
+    }
 
     await writeAuditLog({
       actor: approvedBy,

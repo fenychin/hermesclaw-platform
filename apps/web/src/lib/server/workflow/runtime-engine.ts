@@ -14,6 +14,7 @@ import {
   GuardrailError,
   GuardrailViolationError
 } from "@/lib/server/exceptions"
+import { BudgetExhaustedError } from "@/lib/server/invite/budget-guard"
 import { emitEvent, createExecutionEvent } from "@hermesclaw/openclaw-adapter"
 
 function resolveEngineDeps(deps?: RuntimeEngineDeps) {
@@ -941,6 +942,7 @@ export async function executeStep(
           err instanceof ToolGrantMissingException ||
           err instanceof GuardrailError ||
           err instanceof GuardrailViolationError ||
+          err instanceof BudgetExhaustedError ||
           err.name.includes('Grant') ||
           err.name.includes('Policy')
         )
