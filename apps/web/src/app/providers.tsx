@@ -1,71 +1,10 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState, useEffect, useCallback, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { SessionProvider } from "next-auth/react";
 import type { Session } from "next-auth";
 import { TooltipProvider } from "@/components/ui/tooltip";
-
-/**
- * 全局客户端 Providers：
- * - DevAuthGate：dev 模式下先轮询 /api/auth/session 直到 Turbopack 编译完成，
- *                解析 session JSON 并透传给 SessionProvider.session prop，
- *                彻底消除 SessionProvider 挂载后的二次 fetch 导致的 ClientFetchError
- * - SessionProvider：Auth.js 会话上下文
- *   - dev 模式：通过预热得到的 session 初始化，禁用 refetch 避免二次请求
- *   - prod 模式：refetchOnWindowFocus=true + refetchInterval=5min
- * - TanStack Query：统一管理服务端状态（缓存、失效、重试）
- * - TooltipProvider：shadcn Tooltip 全局上下文
- */
-export function Providers({ children }: { children: ReactNode }) {
-  const isDev = process.env.NODE_ENV === "development";
-
-  // 惰性初始化，确保每个客户端实例仅创建一个 QueryClient（避免 SSR 间共享）
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 60_000,
-            gcTime: 5 * 60_000, // 缓存保留 5 分钟（跨页面导航复用，减少重复请求）
-            refetchOnWindowFocus: false,
-            refetchOnMount: (query) => {
-              // 已有数据的查询不自动重新拉取（staleTime 控制刷新时机）
-              return query.state.data === undefined;
-            },
-          },
-        },
-      }),
-  );
-
-  // dev 模式：DevAuthGate 预热得到的 session 数据，传入 SessionProvider 避免二次 fetch
-  const [warmSession, setWarmSession] = useState<Session | null | undefined>(
-    isDev ? undefined : undefined,
-  );
-
-  const handleSessionReady = useCallback((s: Session | null) => {
-    setWarmSession(s);
-  }, []);
-
-  return (
-    <DevAuthGate enabled={isDev} onSessionReady={handleSessionReady}>
-      <SessionProvider
-        session={isDev ? warmSession : undefined}
-        refetchOnWindowFocus={!isDev}
-        refetchInterval={isDev ? 0 : 5 * 60}
-        refetchWhenOffline={false}
-      >
-        <QueryClientProvider client={queryClient}>
-          <TooltipProvider delay={200}>{children}</TooltipProvider>
-        </QueryClientProvider>
-      </SessionProvider>
-    </DevAuthGate>
-  );
-}
-
-// ============================================================
-// DevAuthGate —— Turbopack 冷编译防护门
-// ============================================================
 
 /** 轮询间隔（ms） */
 const WARM_POLL_INTERVAL = 500;
@@ -73,32 +12,46 @@ const WARM_POLL_INTERVAL = 500;
 const WARM_MAX_RETRIES = 60;
 
 /**
- * dev 模式专用：在 SessionProvider 挂载前预热 /api/auth/session 端点。
+ * 全局客户端 Providers。
  *
- * —— 背景：Turbopack dev 模式首次请求 /api/auth/session 触发 5-15s 冷编译，
- *          此期间 Next.js 返回 HTML 占位页（<!DOCTYPE html>...），Auth.js
- *          SessionProvider 尝试 JSON.parse() → ClientFetchError。
- * —— 方案：在 SessionProvider 之前轮询端点，解析 session JSON 并通过
- *          onSessionReady 回调透传给父组件，父组件将其作为 SessionProvider
- *          的 session prop 传入，从而完全跳过 SessionProvider 的初始 fetch。
- * —— 超时：30s 后强制放行（避免端点真崩时永久卡白屏）。
- * —— prod 模式：enabled=false，直接渲染 children，零开销。
+ * 架构（v3.44.04-dev 修复）：
+ *   —— 预热逻辑始终执行（不依赖 process.env.NODE_ENV，防止 Turbopack 替换失败）
+ *   —— 预热期间 dev 模式显示 DevAuthLoading 加载态
+ *   —— 预热完成后将 session 数据直接传入 SessionProvider.session prop
+ *   —— SessionProvider 收到 session prop 后跳过初始 fetch，根除 ClientFetchError
+ *
+ * 为什么始终预热：
+ *   Turbopack 可能未正确替换客户端 process.env.NODE_ENV，
+ *   导致 isDev 误判为 false → 跳过预热 → SessionProvider 以 session={undefined}
+ *   挂载 → _getSession() 触发 fetch → 拿到编译中的 HTML → ClientFetchError。
+ *   始终预热即可消除此依赖，在 prod 环境下预热也会在首次请求后立即完成。
  */
-function DevAuthGate({
-  enabled,
-  children,
-  onSessionReady,
-}: {
-  enabled: boolean;
-  children: ReactNode;
-  onSessionReady?: (session: Session | null) => void;
-}) {
-  // prod 模式：永远 ready；dev 模式：等待预热确认
-  const [ready, setReady] = useState(!enabled);
+export function Providers({ children }: { children: ReactNode }) {
+  const isDev = process.env.NODE_ENV === "development";
+
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 60_000,
+            gcTime: 5 * 60_000,
+            refetchOnWindowFocus: false,
+            refetchOnMount: (query) => {
+              return query.state.data === undefined;
+            },
+          },
+        },
+      }),
+  );
+
+  // ---- warm-up state（始终启用，不依赖 isDev） ----
+  const [devReady, setDevReady] = useState(false);
+  const [devSession, setDevSession] = useState<Session | null | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
-    if (!enabled) return;
-
     let cancelled = false;
 
     const warm = async () => {
@@ -110,37 +63,34 @@ function DevAuthGate({
           });
           if (r.ok) {
             const text = await r.text();
-            // 确认是 JSON（以 { 开头），而非 Turbopack 的 HTML 编译占位页
-            if (text.trimStart().startsWith("{")) {
+            const trimmed = text.trimStart();
+            // 接受 JSON object（{}）和 JSON null
+            if (trimmed.startsWith("{") || trimmed === "null") {
               if (!cancelled) {
-                // 解析 session JSON 并回传，使 SessionProvider 无需二次 fetch
                 let sessionData: Session | null = null;
                 try {
                   sessionData = JSON.parse(text);
-                  // 空对象 {} 表示未登录，也应视为有效 session
                 } catch {
-                  // JSON 解析失败（极端情况），回退到 null
+                  // JSON parse failed (edge case), fallback to null
                 }
-                onSessionReady?.(sessionData);
-                setReady(true);
+                setDevSession(sessionData);
+                setDevReady(true);
               }
               return;
             }
-            // 拿到 HTML → 冷编译进行中，继续轮询
           }
         } catch {
-          // 网络异常（端点尚未就绪），继续轮询
+          // network error, retry
         }
-        await new Promise((resolve) => setTimeout(resolve, WARM_POLL_INTERVAL));
+        await new Promise((r) => setTimeout(r, WARM_POLL_INTERVAL));
       }
-      // 超时兜底：30s 仍未就绪，强制放行避免永久白屏
-      // 同时传递 null session，使 SessionProvider 跳过初始 fetch（避免 ClientFetchError）
+      // timeout fallback: force proceed with null session to prevent infinite loading
       if (!cancelled) {
         console.warn(
-          "[DevAuthGate] auth endpoint not ready after 30s, proceeding anyway",
+          "[Providers] auth endpoint not ready after 30s, proceeding with null session",
         );
-        onSessionReady?.(null);
-        setReady(true);
+        setDevSession(null);
+        setDevReady(true);
       }
     };
 
@@ -148,13 +98,30 @@ function DevAuthGate({
     return () => {
       cancelled = true;
     };
-  }, [enabled, onSessionReady]);
+  }, []);
 
-  if (!ready) {
+  // ---- loading screen during warm-up（仅 dev 模式显示 spinner） ----
+  if (isDev && !devReady) {
     return <DevAuthLoading />;
   }
 
-  return <>{children}</>;
+  // prod 模式：预热未完成时返回 null（通常瞬间完成，不会可见）
+  if (!devReady) {
+    return null;
+  }
+
+  return (
+    <SessionProvider
+      session={devSession}
+      refetchOnWindowFocus={!isDev}
+      refetchInterval={isDev ? 0 : 5 * 60}
+      refetchWhenOffline={false}
+    >
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider delay={200}>{children}</TooltipProvider>
+      </QueryClientProvider>
+    </SessionProvider>
+  );
 }
 
 /**
