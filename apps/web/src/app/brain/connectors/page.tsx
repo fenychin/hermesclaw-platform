@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
-import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
+
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
 import {
@@ -1592,9 +1592,6 @@ export default function ConnectorsPage() {
   return (
     <PageTransition>
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
-        {selectedConnector && (
-          <GovernanceEvidencePanel compact />
-        )}
         <PageHeader
           title="连接器"
           description="邮件、IM、CRM、ERP、文档与 API 的统一接入授权管理"

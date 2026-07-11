@@ -1,5 +1,5 @@
 /**
- * POST /api/governance/invite-campaigns/[id]/revoke
+ * POST /api/governance/invite-campaigns/[campaignId]/revoke
  *
  * 三域归属：Hermes / Governance
  *
@@ -25,10 +25,10 @@ export const POST = withRBAC(
   async (
     request: Request,
     ctx,
-    routeContext: RouteContext<{ id: string }>,
+    routeContext: RouteContext<{ campaignId: string }>,
   ) => {
     const actor = ctx.userId ?? "system"
-    const { id: campaignId } = await routeContext.params
+    const { campaignId } = await routeContext.params
 
     const body = await request.json().catch(() => null)
     const parsed = RevokeRequestSchema.safeParse(body)

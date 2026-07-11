@@ -26,55 +26,74 @@ declare module "next-auth" {
   }
 }
 
+// P1 修复：仅当 GOOGLE_CLIENT_ID 与 SECRET 都存在且非占位时才注册 Google provider
+//   避免 "google-oauth-not-configured" 占位字符串导致 OAuth 流程死循环
+const googleClientId = process.env.GOOGLE_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+const googleConfigured =
+  !!googleClientId &&
+  !!googleClientSecret &&
+  googleClientId !== "google-oauth-not-configured" &&
+  googleClientSecret !== "google-oauth-not-configured" &&
+  googleClientId.length > 0 &&
+  googleClientSecret.length > 0;
+
+const providers: any[] = [
+  Credentials({
+    name: "credentials",
+    credentials: {
+      email: { label: "邮箱", type: "email" },
+      password: { label: "密码", type: "password" },
+    },
+    async authorize(credentials) {
+      if (!credentials?.email || !credentials?.password) {
+        return null;
+      }
+
+      const email = credentials.email as string;
+      const password = credentials.password as string;
+
+      const user = await prisma.user.findUnique({
+        where: { email },
+      });
+
+      if (!user || !user.password) {
+        return null;
+      }
+
+      const isValid = await bcrypt.compare(password, user.password);
+      if (!isValid) {
+        return null;
+      }
+
+      return {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        image: user.image,
+        role: user.role,
+      };
+    },
+  }),
+];
+
+if (googleConfigured) {
+  providers.push(
+    Google({
+      clientId: googleClientId!,
+      clientSecret: googleClientSecret!,
+      allowDangerousEmailAccountLinking: true, // 允许自动关联：相同邮箱的 Google 登录将与现有凭证账户合并
+    }),
+  );
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   /** 集成 PrismaAdapter 以持久化 OAuth 用户 */
   adapter: PrismaAdapter(prisma),
   /** 信任请求中的 Host 头（本地开发/反向代理环境必需） */
   trustHost: true,
   secret: resolveAuthSecret(),
-  providers: [
-    Google({
-      clientId: process.env.GOOGLE_CLIENT_ID || "google-oauth-not-configured",
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || "google-oauth-not-configured",
-      allowDangerousEmailAccountLinking: true, // 允许自动关联：相同邮箱的 Google 登录将与现有凭证账户合并
-    }),
-    Credentials({
-      name: "credentials",
-      credentials: {
-        email: { label: "邮箱", type: "email" },
-        password: { label: "密码", type: "password" },
-      },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          return null;
-        }
-
-        const email = credentials.email as string;
-        const password = credentials.password as string;
-
-        const user = await prisma.user.findUnique({
-          where: { email },
-        });
-
-        if (!user || !user.password) {
-          return null;
-        }
-
-        const isValid = await bcrypt.compare(password, user.password);
-        if (!isValid) {
-          return null;
-        }
-
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          image: user.image,
-          role: user.role,
-        };
-      },
-    }),
-  ],
+  providers,
   session: {
     strategy: "jwt",
   },
