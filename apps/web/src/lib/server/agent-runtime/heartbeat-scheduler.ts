@@ -12,6 +12,8 @@
  * - 输出写入 WorkflowRun.outputContext，供 getKpiSnapshot/getKnowledgeGraph 消费
  *
  * 三域原则：此模块为 apps/web 集成层，负责 Prisma ↔ SDK ↔ AgentRunner 桥接。
+ *
+ * P1-002 修复：添加 maintenance.heartbeat-scheduler.completed/failed 审计日志（AGENTS.md §3.5）
  */
 import { prisma } from "../../prisma"
 import { loadIndustryManifest } from "@hermesclaw/industry-pack-sdk"
@@ -19,6 +21,7 @@ import type { IndustryManifest } from "@hermesclaw/event-contracts"
 import { logger } from "../../logger"
 import { runAgent } from "./agent-runner"
 import { startIntelMockGenerator, isIntelMockRunning } from "@hermesclaw/openclaw-adapter"
+import { writeAuditLog } from "@/lib/server/audit"
 
 // ─── Agent 绑定信息 ─────────────────────────────────────────────────
 
@@ -77,10 +80,43 @@ async function executeAgent(agentId: string): Promise<void> {
       durationMs: duration,
       nodeCount: result.nodeCount,
     })
+
+    // P1-002 修复：写入审计日志（AGENTS.md §3.5）
+    void writeAuditLog({
+      actor: "system",
+      action: "maintenance.heartbeat-scheduler.completed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Agent ${agentId} heartbeat execution completed (status=${result.status}, durationMs=${duration}, nodeCount=${result.nodeCount})`,
+      riskLevel: "low",
+      workspaceId: "default",
+      contextSnapshot: {
+        agentId,
+        status: result.status,
+        durationMs: duration,
+        nodeCount: result.nodeCount,
+        runCount: state?.runCount ?? 0,
+      },
+    }).catch(() => {})
   } catch (err) {
     logger.error(`[Scheduler] Agent ${agentId} 执行异常`, {
       error: err instanceof Error ? err.message : String(err),
     })
+
+    // P1-002 修复：写入失败审计日志
+    void writeAuditLog({
+      actor: "system",
+      action: "maintenance.heartbeat-scheduler.failed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Agent ${agentId} heartbeat execution failed: ${err instanceof Error ? err.message : String(err)}`,
+      riskLevel: "medium",
+      workspaceId: "default",
+      contextSnapshot: {
+        agentId,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    }).catch(() => {})
   }
 }
 

@@ -258,6 +258,15 @@ export const AuditAction = {
   INVITE_ONBOARDING_SCENARIO_FAILED: "invite.onboarding.scenario.failed",
   INVITE_ONBOARDING_APPROVAL_REQUESTED: "invite.onboarding.approval_requested",
   INVITE_ONBOARDING_BUDGET_BLOCKED: "invite.onboarding.budget_blocked",
+
+  // ─── 邀约治理（P0-P2 补齐）───────────────────────────────
+  // 预算检查结果
+  BUDGET_CHECK_PASSED: "budget.check.passed",
+  BUDGET_EXHAUSTED: "budget.exhausted",
+  // Binding 撤销
+  TESTER_BINDING_REVOKE: "tester.binding.revoke",
+  // 场景放弃
+  SCENARIO_ABANDONED: "scenario.abandoned",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]

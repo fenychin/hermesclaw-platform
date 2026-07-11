@@ -54,7 +54,7 @@ export function WorkspaceSidebar() {
     [...mainNav, ...bottomNav].forEach((item) => {
       if (item.href === "/workspace/chat") {
         if (mode === "session") set.add(item.href);
-      } else if (item.href === "/workspace/agents") {
+      } else if (item.href === "/brain/agents") {
         if (mode === "config") set.add(item.href);
       } else {
         if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
@@ -73,7 +73,7 @@ export function WorkspaceSidebar() {
   const handleNavClick = (href: string) => {
     if (href === "/workspace/chat") {
       setMode("session");
-    } else if (href === "/workspace/agents") {
+    } else if (href === "/brain/agents") {
       setMode("config");
     }
     if (isMobile) {

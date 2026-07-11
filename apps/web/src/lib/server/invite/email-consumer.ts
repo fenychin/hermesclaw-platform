@@ -153,7 +153,7 @@ async function processEmailOne(
       baseUrl ??
       process.env.NEXT_PUBLIC_BASE_URL ??
       "http://localhost:3000"
-    const redeemUrl = `${resolvedBaseUrl}/invite/redeem?tokenId=${encodeURIComponent(row.tokenId)}`
+    const redeemUrl = `${resolvedBaseUrl}/invite/redeem?token=${encodeURIComponent(row.tokenId)}`
 
     // 4. 构建邮件内容
     const subject = `邀请您体验 HermesClaw — ${campaign.name}`

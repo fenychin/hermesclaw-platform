@@ -290,7 +290,7 @@ function buildResourceLink(
     workflow: workflowRunId
       ? `/workspace/workflows/runs/${workflowRunId}`
       : `/workspace/workflows`,
-    agent: `/workspace/agents/${targetId}`,
+    agent: `/brain/agents/${targetId}`,
     connector: `/workspace/brain/connectors`,
     approval: `/workspace/approvals`,
     file: `/files`,

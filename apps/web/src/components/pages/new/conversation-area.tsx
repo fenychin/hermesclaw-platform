@@ -33,6 +33,8 @@ import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
 // SEARCH-P2-#102：研究报告 artifact 渲染
 import { SearchReportBodySchema, SEARCH_REPORT_MARKER_REGEX } from "@hermesclaw/event-contracts";
+// SEARCH-V3-#C7：研究上下文投影（受控证据上下文 UI）
+import type { ResearchContextProjection } from "@hermesclaw/event-contracts";
 import { ResearchReportCard } from "./research-report-card";
 
 /** 执行轨迹数据源 */
@@ -58,6 +60,8 @@ interface ExecutionTrace {
   traceId?: string;
   agentId?: string;
   steps?: ExecutionTraceStep[];
+  /** SEARCH-V3-#C7：研究上下文投影（受控证据上下文，供 UI 展示引擎/证据/预算/降级） */
+  researchProjection?: ResearchContextProjection;
 }
 
 /** AI-first 智能体规格 */
@@ -71,6 +75,128 @@ interface AgentSpec {
   memoryPermission?: string;
   canDo?: string[];
   cannotDo?: string[];
+}
+
+/**
+ * SEARCH-V3-#C7：受控证据上下文徽章
+ *
+ * 在 AI 消息下方展示：
+ * - 状态（success / partial / failed / degraded）
+ * - 引擎尝试数 + 缓存命中
+ * - 证据数（区分 page-content / indexed-snippet）
+ * - 预算消耗（connectorCalls / cacheHits）
+ * - 审批状态 + 风险等级
+ * - 降级说明（如有）
+ * - traceId（可复制）
+ *
+ * 不展示：cookie / Authorization / 代理地址 / 完整页面 HTML
+ */
+function EvidenceContextBadge({ projection }: { projection: ResearchContextProjection }) {
+  const statusColor: Record<string, string> = {
+    success: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+    partial: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+    failed: "bg-red-500/10 text-red-400 border-red-500/20",
+    degraded: "bg-orange-500/10 text-orange-400 border-orange-500/20",
+  };
+  const statusLabel: Record<string, string> = {
+    success: "成功",
+    partial: "部分",
+    failed: "失败",
+    degraded: "降级",
+  };
+
+  const pageContentCount = projection.evidence.filter((e) => e.sourceKind === "page-content").length;
+  const indexedSnippetCount = projection.evidence.filter((e) => e.sourceKind === "indexed-snippet").length;
+  const officialApiCount = projection.evidence.filter((e) => e.sourceKind === "official-api").length;
+  const humanCapturedCount = projection.evidence.filter((e) => e.sourceKind === "human-captured").length;
+
+  const engineSuccessCount = projection.engineAttempts.filter((a) => a.outcome === "success").length;
+  const cacheHitCount = projection.engineAttempts.filter((a) => a.cacheHit).length;
+
+  const approvalLabel: Record<string, string> = {
+    not_required: "无需审批",
+    pending: "审批中",
+    approved: "已批准",
+    rejected: "已拒绝",
+    expired: "已过期",
+  };
+
+  const riskColor: Record<string, string> = {
+    low: "text-emerald-400",
+    medium: "text-amber-400",
+    high: "text-orange-400",
+    critical: "text-red-400",
+  };
+
+  return (
+    <div
+      data-testid="evidence-context-badge"
+      className="mt-2 p-2 rounded-md border border-border/40 bg-muted/20 text-[11px] space-y-1"
+    >
+      {/* 第一行：状态 + 引擎 + 证据数 + 预算 */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={`px-1.5 py-0.5 rounded border font-medium ${statusColor[projection.status] ?? statusColor.success}`}>
+          {statusLabel[projection.status] ?? projection.status}
+        </span>
+        <span className="text-muted-foreground">
+          引擎 <span className="text-foreground font-medium">{engineSuccessCount}/{projection.engineAttempts.length}</span>
+        </span>
+        {cacheHitCount > 0 && (
+          <span className="text-muted-foreground">
+            缓存 <span className="text-emerald-400 font-medium">{cacheHitCount}</span>
+          </span>
+        )}
+        <span className="text-muted-foreground">
+          证据 <span className="text-foreground font-medium">{projection.evidence.length}</span>
+        </span>
+        {pageContentCount > 0 && (
+          <span className="text-muted-foreground">
+            正文 <span className="text-foreground font-medium">{pageContentCount}</span>
+          </span>
+        )}
+        {indexedSnippetCount > 0 && (
+          <span className="text-muted-foreground">
+            摘要 <span className="text-foreground font-medium">{indexedSnippetCount}</span>
+          </span>
+        )}
+        {officialApiCount > 0 && (
+          <span className="text-muted-foreground">
+            API <span className="text-foreground font-medium">{officialApiCount}</span>
+          </span>
+        )}
+        {humanCapturedCount > 0 && (
+          <span className="text-muted-foreground">
+            人工 <span className="text-foreground font-medium">{humanCapturedCount}</span>
+          </span>
+        )}
+      </div>
+
+      {/* 第二行：审批 + 风险 + traceId */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-muted-foreground">
+          审批: <span className="text-foreground font-medium">{approvalLabel[projection.approvalStatus] ?? projection.approvalStatus}</span>
+        </span>
+        <span className="text-muted-foreground">
+          风险: <span className={`font-medium ${riskColor[projection.riskLevel] ?? riskColor.medium}`}>{projection.riskLevel}</span>
+        </span>
+        <span className="text-muted-foreground">
+          连接器调用: <span className="text-foreground font-medium">{projection.budget.connectorCalls}</span>
+        </span>
+        {projection.traceId && (
+          <span className="text-muted-foreground/60 font-mono text-[10px]" title="traceId（可复制用于审计追溯）">
+            {projection.traceId.slice(0, 24)}…
+          </span>
+        )}
+      </div>
+
+      {/* 降级说明（如有） */}
+      {projection.degradationNote && (
+        <div className="text-orange-400/80 text-[10px] leading-relaxed pt-1 border-t border-border/20">
+          降级说明: {projection.degradationNote}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function CopyButton({ content }: { content: string }) {
@@ -502,6 +628,11 @@ export function ConversationArea({
                         return null;
                       }
                     })()}
+
+                    {/* SEARCH-V3-#C7：受控证据上下文徽章（展示引擎/证据/预算/降级/审批） */}
+                    {msgTrace?.researchProjection && (
+                      <EvidenceContextBadge projection={msgTrace.researchProjection} />
+                    )}
                   </div>
                 )}
               </motion.div>

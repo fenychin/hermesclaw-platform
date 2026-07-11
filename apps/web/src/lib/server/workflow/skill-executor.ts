@@ -35,6 +35,7 @@ import type {
 // 迁移至 @hermesclaw/openclaw-adapter 属于 P2+ 工作项，本次仅在注释中澄清现状，
 // 不变更 openclawClient 调用契约，避免引入无关风险。
 import { openclawClient } from '@/lib/server/adapters/openclaw/client'
+import { budgetGuard, BudgetExhaustedError } from '@/lib/server/invite/budget-guard'
 import type { TaskEnvelope } from '@hermesclaw/event-contracts'
 import type { ActionReceipt, LlmResponse } from '@hermesclaw/event-contracts'
 import crypto from 'node:crypto'
@@ -318,6 +319,57 @@ export async function executeSkillNode(
   }
 
   logger.info(`[skill-executor] 发送 TaskEnvelope 至 OpenClaw 执行面: taskId=${envelope.taskId}, actionType=${envelope.actionType}`)
+
+  // 预算守卫：在真实 LLM 调用前检查 BudgetPolicy（kind=real_llm_call）
+  // - node_not_whitelisted → 降级路径，跳过 LLM 调用（mode: "db-fallback"）
+  // - quota_exhausted → 抛出 BudgetExhaustedError，由 runtime-engine fast-fail 拦截
+  const budgetResult = await budgetGuard({
+    workspaceId,
+    kind: "real_llm_call",
+    nodeType: node.id,
+    workflowRunId: ctx.runId,
+    actor: currentAgentId,
+  })
+
+  if (!budgetResult.allowed && budgetResult.degraded && budgetResult.reason === "node_not_whitelisted") {
+    // 降级路径：节点不在白名单，跳过真实 LLM 调用（AGENTS.md §9.4）
+    logger.warn(
+      `[skill-executor] 技能 ${skill.name} 节点 ${node.id} 不在 LLM 白名单，降级为 db-fallback 模式`,
+      { skillId, nodeId: node.id, workspaceId },
+    )
+    return {
+      status: 'completed',
+      output: {
+        result: {
+          mode: "db-fallback",
+          message: `节点 ${node.id} 不在 LLM 调用白名单，已降级为演示模式`,
+          skillId,
+          skillName: skill.name,
+        },
+        summary: `技能「${skill.name}」以降级模式执行（节点不在 LLM 白名单）`,
+        _meta: {
+          skillId,
+          skillName: skill.name,
+          automationLevel,
+          duration: '0s',
+          provider: 'db-fallback',
+          model: 'none',
+          riskLevel,
+          warnings: [`节点 ${node.id} 不在 llmNodeWhitelist，跳过真实 LLM 调用`],
+        },
+      },
+      riskLevel,
+    }
+  }
+
+  if (!budgetResult.allowed) {
+    // 配额耗尽：fast-fail，抛出 BudgetExhaustedError
+    throw new BudgetExhaustedError(
+      workspaceId,
+      "real_llm_call",
+      `技能「${skill.name}」LLM 调用预算耗尽：${budgetResult.reason}（usage=${budgetResult.decision?.currentUsage}/${budgetResult.decision?.quota}）`,
+    )
+  }
 
   let receipt: ActionReceipt
   try {

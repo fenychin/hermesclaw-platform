@@ -241,6 +241,7 @@ export type WorkspaceWhereInput = {
   fileRecords?: Prisma.FileRecordListRelationFilter
   searchTasks?: Prisma.SearchTaskListRelationFilter
   searchReports?: Prisma.SearchReportListRelationFilter
+  searchCacheEntries?: Prisma.SearchCacheEntryListRelationFilter
   browserProfiles?: Prisma.BrowserProfileListRelationFilter
   runtimePools?: Prisma.RuntimePoolListRelationFilter
   runtimeInstances?: Prisma.RuntimeInstanceListRelationFilter
@@ -302,6 +303,7 @@ export type WorkspaceOrderByWithRelationInput = {
   fileRecords?: Prisma.FileRecordOrderByRelationAggregateInput
   searchTasks?: Prisma.SearchTaskOrderByRelationAggregateInput
   searchReports?: Prisma.SearchReportOrderByRelationAggregateInput
+  searchCacheEntries?: Prisma.SearchCacheEntryOrderByRelationAggregateInput
   browserProfiles?: Prisma.BrowserProfileOrderByRelationAggregateInput
   runtimePools?: Prisma.RuntimePoolOrderByRelationAggregateInput
   runtimeInstances?: Prisma.RuntimeInstanceOrderByRelationAggregateInput
@@ -366,6 +368,7 @@ export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
   fileRecords?: Prisma.FileRecordListRelationFilter
   searchTasks?: Prisma.SearchTaskListRelationFilter
   searchReports?: Prisma.SearchReportListRelationFilter
+  searchCacheEntries?: Prisma.SearchCacheEntryListRelationFilter
   browserProfiles?: Prisma.BrowserProfileListRelationFilter
   runtimePools?: Prisma.RuntimePoolListRelationFilter
   runtimeInstances?: Prisma.RuntimeInstanceListRelationFilter
@@ -455,6 +458,7 @@ export type WorkspaceCreateInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -516,6 +520,7 @@ export type WorkspaceUncheckedCreateInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -577,6 +582,7 @@ export type WorkspaceUpdateInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -638,6 +644,7 @@ export type WorkspaceUncheckedUpdateInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1250,6 +1257,20 @@ export type WorkspaceUpdateOneRequiredWithoutSearchTasksNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutSearchTasksInput, Prisma.WorkspaceUpdateWithoutSearchTasksInput>, Prisma.WorkspaceUncheckedUpdateWithoutSearchTasksInput>
 }
 
+export type WorkspaceCreateNestedOneWithoutSearchCacheEntriesInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutSearchCacheEntriesInput, Prisma.WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutSearchCacheEntriesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutSearchCacheEntriesNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutSearchCacheEntriesInput, Prisma.WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutSearchCacheEntriesInput
+  upsert?: Prisma.WorkspaceUpsertWithoutSearchCacheEntriesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutSearchCacheEntriesInput, Prisma.WorkspaceUpdateWithoutSearchCacheEntriesInput>, Prisma.WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput>
+}
+
 export type WorkspaceCreateNestedOneWithoutBrowserProfilesInput = {
   create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutBrowserProfilesInput, Prisma.WorkspaceUncheckedCreateWithoutBrowserProfilesInput>
   connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutBrowserProfilesInput
@@ -1479,6 +1500,7 @@ export type WorkspaceCreateWithoutSettingsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -1539,6 +1561,7 @@ export type WorkspaceUncheckedCreateWithoutSettingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1615,6 +1638,7 @@ export type WorkspaceUpdateWithoutSettingsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -1675,6 +1699,7 @@ export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1735,6 +1760,7 @@ export type WorkspaceCreateWithoutMembersInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -1795,6 +1821,7 @@ export type WorkspaceUncheckedCreateWithoutMembersInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1871,6 +1898,7 @@ export type WorkspaceUpdateWithoutMembersInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -1931,6 +1959,7 @@ export type WorkspaceUncheckedUpdateWithoutMembersInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1991,6 +2020,7 @@ export type WorkspaceCreateWithoutAgentsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -2051,6 +2081,7 @@ export type WorkspaceUncheckedCreateWithoutAgentsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2127,6 +2158,7 @@ export type WorkspaceUpdateWithoutAgentsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -2187,6 +2219,7 @@ export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2247,6 +2280,7 @@ export type WorkspaceCreateWithoutAgentLogsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -2307,6 +2341,7 @@ export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2383,6 +2418,7 @@ export type WorkspaceUpdateWithoutAgentLogsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -2443,6 +2479,7 @@ export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2503,6 +2540,7 @@ export type WorkspaceCreateWithoutProjectsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -2563,6 +2601,7 @@ export type WorkspaceUncheckedCreateWithoutProjectsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2639,6 +2678,7 @@ export type WorkspaceUpdateWithoutProjectsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -2699,6 +2739,7 @@ export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2759,6 +2800,7 @@ export type WorkspaceCreateWithoutFileRecordsInput = {
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -2819,6 +2861,7 @@ export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
   skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2895,6 +2938,7 @@ export type WorkspaceUpdateWithoutFileRecordsInput = {
   skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -2955,6 +2999,7 @@ export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
   skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3015,6 +3060,7 @@ export type WorkspaceCreateWithoutMemoriesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -3075,6 +3121,7 @@ export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3151,6 +3198,7 @@ export type WorkspaceUpdateWithoutMemoriesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -3211,6 +3259,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3271,6 +3320,7 @@ export type WorkspaceCreateWithoutMemoryRevisionsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -3331,6 +3381,7 @@ export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3407,6 +3458,7 @@ export type WorkspaceUpdateWithoutMemoryRevisionsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -3467,6 +3519,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3527,6 +3580,7 @@ export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -3587,6 +3641,7 @@ export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3663,6 +3718,7 @@ export type WorkspaceUpdateWithoutMemoryAccessLogsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -3723,6 +3779,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3783,6 +3840,7 @@ export type WorkspaceCreateWithoutKnowledgeGapsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -3843,6 +3901,7 @@ export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3919,6 +3978,7 @@ export type WorkspaceUpdateWithoutKnowledgeGapsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -3979,6 +4039,7 @@ export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4039,6 +4100,7 @@ export type WorkspaceCreateWithoutConnectorsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -4099,6 +4161,7 @@ export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4175,6 +4238,7 @@ export type WorkspaceUpdateWithoutConnectorsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -4235,6 +4299,7 @@ export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4295,6 +4360,7 @@ export type WorkspaceCreateWithoutSkillsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -4355,6 +4421,7 @@ export type WorkspaceUncheckedCreateWithoutSkillsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4431,6 +4498,7 @@ export type WorkspaceUpdateWithoutSkillsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -4491,6 +4559,7 @@ export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4551,6 +4620,7 @@ export type WorkspaceCreateWithoutSkillBindingsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -4611,6 +4681,7 @@ export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4687,6 +4758,7 @@ export type WorkspaceUpdateWithoutSkillBindingsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -4747,6 +4819,7 @@ export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4807,6 +4880,7 @@ export type WorkspaceCreateWithoutHarnessProposalsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -4867,6 +4941,7 @@ export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4943,6 +5018,7 @@ export type WorkspaceUpdateWithoutHarnessProposalsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -5003,6 +5079,7 @@ export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5063,6 +5140,7 @@ export type WorkspaceCreateWithoutConversationsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -5123,6 +5201,7 @@ export type WorkspaceUncheckedCreateWithoutConversationsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5199,6 +5278,7 @@ export type WorkspaceUpdateWithoutConversationsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -5259,6 +5339,7 @@ export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5319,6 +5400,7 @@ export type WorkspaceCreateWithoutConversationMessagesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -5379,6 +5461,7 @@ export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5455,6 +5538,7 @@ export type WorkspaceUpdateWithoutConversationMessagesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -5515,6 +5599,7 @@ export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5575,6 +5660,7 @@ export type WorkspaceCreateWithoutAuditLogsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -5635,6 +5721,7 @@ export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5711,6 +5798,7 @@ export type WorkspaceUpdateWithoutAuditLogsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -5771,6 +5859,7 @@ export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5831,6 +5920,7 @@ export type WorkspaceCreateWithoutInquiriesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -5891,6 +5981,7 @@ export type WorkspaceUncheckedCreateWithoutInquiriesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5967,6 +6058,7 @@ export type WorkspaceUpdateWithoutInquiriesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -6027,6 +6119,7 @@ export type WorkspaceUncheckedUpdateWithoutInquiriesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6087,6 +6180,7 @@ export type WorkspaceCreateWithoutMarketIntelligencesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -6147,6 +6241,7 @@ export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6223,6 +6318,7 @@ export type WorkspaceUpdateWithoutMarketIntelligencesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -6283,6 +6379,7 @@ export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6343,6 +6440,7 @@ export type WorkspaceCreateWithoutExchangeRatesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -6403,6 +6501,7 @@ export type WorkspaceUncheckedCreateWithoutExchangeRatesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6479,6 +6578,7 @@ export type WorkspaceUpdateWithoutExchangeRatesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -6539,6 +6639,7 @@ export type WorkspaceUncheckedUpdateWithoutExchangeRatesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6599,6 +6700,7 @@ export type WorkspaceCreateWithoutQuotationsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -6659,6 +6761,7 @@ export type WorkspaceUncheckedCreateWithoutQuotationsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6735,6 +6838,7 @@ export type WorkspaceUpdateWithoutQuotationsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -6795,6 +6899,7 @@ export type WorkspaceUncheckedUpdateWithoutQuotationsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6855,6 +6960,7 @@ export type WorkspaceCreateWithoutEvolutionLogsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -6915,6 +7021,7 @@ export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6991,6 +7098,7 @@ export type WorkspaceUpdateWithoutEvolutionLogsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -7051,6 +7159,7 @@ export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7111,6 +7220,7 @@ export type WorkspaceCreateWithoutToolRegistriesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -7171,6 +7281,7 @@ export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7247,6 +7358,7 @@ export type WorkspaceUpdateWithoutToolRegistriesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -7307,6 +7419,7 @@ export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7367,6 +7480,7 @@ export type WorkspaceCreateWithoutToolGrantsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -7427,6 +7541,7 @@ export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7503,6 +7618,7 @@ export type WorkspaceUpdateWithoutToolGrantsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -7563,6 +7679,7 @@ export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7623,6 +7740,7 @@ export type WorkspaceCreateWithoutWorkflowsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -7683,6 +7801,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7759,6 +7878,7 @@ export type WorkspaceUpdateWithoutWorkflowsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -7819,6 +7939,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7879,6 +8000,7 @@ export type WorkspaceCreateWithoutWorkflowRunsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -7939,6 +8061,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8015,6 +8138,7 @@ export type WorkspaceUpdateWithoutWorkflowRunsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -8075,6 +8199,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8135,6 +8260,7 @@ export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -8195,6 +8321,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8271,6 +8398,7 @@ export type WorkspaceUpdateWithoutWorkflowNodeRunsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -8331,6 +8459,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8391,6 +8520,7 @@ export type WorkspaceCreateWithoutStepRunsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -8451,6 +8581,7 @@ export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8527,6 +8658,7 @@ export type WorkspaceUpdateWithoutStepRunsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -8587,6 +8719,7 @@ export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8647,6 +8780,7 @@ export type WorkspaceCreateWithoutTasksInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -8707,6 +8841,7 @@ export type WorkspaceUncheckedCreateWithoutTasksInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8783,6 +8918,7 @@ export type WorkspaceUpdateWithoutTasksInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -8843,6 +8979,7 @@ export type WorkspaceUncheckedUpdateWithoutTasksInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8903,6 +9040,7 @@ export type WorkspaceCreateWithoutReportsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -8963,6 +9101,7 @@ export type WorkspaceUncheckedCreateWithoutReportsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9039,6 +9178,7 @@ export type WorkspaceUpdateWithoutReportsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -9099,6 +9239,7 @@ export type WorkspaceUncheckedUpdateWithoutReportsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9160,6 +9301,7 @@ export type WorkspaceCreateWithoutRuntimePoolsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
   runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
@@ -9220,6 +9362,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9296,6 +9439,7 @@ export type WorkspaceUpdateWithoutRuntimePoolsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
   runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
@@ -9356,6 +9500,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9416,6 +9561,7 @@ export type WorkspaceCreateWithoutRuntimeInstancesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
@@ -9476,6 +9622,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9552,6 +9699,7 @@ export type WorkspaceUpdateWithoutRuntimeInstancesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
@@ -9612,6 +9760,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9672,6 +9821,7 @@ export type WorkspaceCreateWithoutRuntimeLeasesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -9732,6 +9882,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9808,6 +9959,7 @@ export type WorkspaceUpdateWithoutRuntimeLeasesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -9868,6 +10020,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9928,6 +10081,7 @@ export type WorkspaceCreateWithoutRuntimeBindingsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -9988,6 +10142,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10064,6 +10219,7 @@ export type WorkspaceUpdateWithoutRuntimeBindingsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -10124,6 +10280,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10184,6 +10341,7 @@ export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -10244,6 +10402,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10320,6 +10479,7 @@ export type WorkspaceUpdateWithoutRuntimeHeartbeatsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -10380,6 +10540,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10440,6 +10601,7 @@ export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -10500,6 +10662,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10576,6 +10739,7 @@ export type WorkspaceUpdateWithoutRuntimeIncidentsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -10636,6 +10800,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10695,6 +10860,7 @@ export type WorkspaceCreateWithoutSearchTasksInput = {
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -10755,6 +10921,7 @@ export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
   skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10831,6 +10998,7 @@ export type WorkspaceUpdateWithoutSearchTasksInput = {
   skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -10890,6 +11058,267 @@ export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
   settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
   skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutSearchCacheEntriesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutSearchCacheEntriesInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutSearchCacheEntriesInput, Prisma.WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput>
+}
+
+export type WorkspaceUpsertWithoutSearchCacheEntriesInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutSearchCacheEntriesInput, Prisma.WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutSearchCacheEntriesInput, Prisma.WorkspaceUncheckedCreateWithoutSearchCacheEntriesInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutSearchCacheEntriesInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutSearchCacheEntriesInput, Prisma.WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput>
+}
+
+export type WorkspaceUpdateWithoutSearchCacheEntriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutSearchCacheEntriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10952,6 +11381,7 @@ export type WorkspaceCreateWithoutBrowserProfilesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
   runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
@@ -11012,6 +11442,7 @@ export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11088,6 +11519,7 @@ export type WorkspaceUpdateWithoutBrowserProfilesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
   runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
@@ -11148,6 +11580,7 @@ export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11207,6 +11640,7 @@ export type WorkspaceCreateWithoutSearchReportsInput = {
   skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -11267,6 +11701,7 @@ export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
   skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11343,6 +11778,7 @@ export type WorkspaceUpdateWithoutSearchReportsInput = {
   skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -11403,6 +11839,7 @@ export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
   skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11464,6 +11901,7 @@ export type WorkspaceCreateWithoutCognitiveSessionsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -11524,6 +11962,7 @@ export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11600,6 +12039,7 @@ export type WorkspaceUpdateWithoutCognitiveSessionsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -11660,6 +12100,7 @@ export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11720,6 +12161,7 @@ export type WorkspaceCreateWithoutDeliverySessionsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -11780,6 +12222,7 @@ export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11856,6 +12299,7 @@ export type WorkspaceUpdateWithoutDeliverySessionsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -11916,6 +12360,7 @@ export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11976,6 +12421,7 @@ export type WorkspaceCreateWithoutWorkflowSessionsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -12036,6 +12482,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12112,6 +12559,7 @@ export type WorkspaceUpdateWithoutWorkflowSessionsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -12172,6 +12620,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12231,6 +12680,7 @@ export type WorkspaceCreateWithoutUserSchedulesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -12291,6 +12741,7 @@ export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12367,6 +12818,7 @@ export type WorkspaceUpdateWithoutUserSchedulesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -12427,6 +12879,7 @@ export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12488,6 +12941,7 @@ export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -12548,6 +13002,7 @@ export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12624,6 +13079,7 @@ export type WorkspaceUpdateWithoutLearnedSkillDraftsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -12684,6 +13140,7 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12743,6 +13200,7 @@ export type WorkspaceCreateWithoutBudgetPoliciesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -12803,6 +13261,7 @@ export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12879,6 +13338,7 @@ export type WorkspaceUpdateWithoutBudgetPoliciesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -12939,6 +13399,7 @@ export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12999,6 +13460,7 @@ export type WorkspaceCreateWithoutInviteCampaignsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -13059,6 +13521,7 @@ export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13135,6 +13598,7 @@ export type WorkspaceUpdateWithoutInviteCampaignsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -13195,6 +13659,7 @@ export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13255,6 +13720,7 @@ export type WorkspaceCreateWithoutTesterBindingsInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -13315,6 +13781,7 @@ export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13391,6 +13858,7 @@ export type WorkspaceUpdateWithoutTesterBindingsInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -13451,6 +13919,7 @@ export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13511,6 +13980,7 @@ export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -13571,6 +14041,7 @@ export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13647,6 +14118,7 @@ export type WorkspaceUpdateWithoutOnboardingOutboxesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -13707,6 +14179,7 @@ export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13767,6 +14240,7 @@ export type WorkspaceCreateWithoutEmailOutboxesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -13827,6 +14301,7 @@ export type WorkspaceUncheckedCreateWithoutEmailOutboxesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13903,6 +14378,7 @@ export type WorkspaceUpdateWithoutEmailOutboxesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -13963,6 +14439,7 @@ export type WorkspaceUncheckedUpdateWithoutEmailOutboxesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -14023,6 +14500,7 @@ export type WorkspaceCreateWithoutRecipientBatchesInput = {
   fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
@@ -14083,6 +14561,7 @@ export type WorkspaceUncheckedCreateWithoutRecipientBatchesInput = {
   fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
   searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedCreateNestedManyWithoutWorkspaceInput
   browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -14159,6 +14638,7 @@ export type WorkspaceUpdateWithoutRecipientBatchesInput = {
   fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
@@ -14219,6 +14699,7 @@ export type WorkspaceUncheckedUpdateWithoutRecipientBatchesInput = {
   fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
   searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchCacheEntries?: Prisma.SearchCacheEntryUncheckedUpdateManyWithoutWorkspaceNestedInput
   browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
   runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -14276,6 +14757,7 @@ export type WorkspaceCountOutputType = {
   fileRecords: number
   searchTasks: number
   searchReports: number
+  searchCacheEntries: number
   browserProfiles: number
   runtimePools: number
   runtimeInstances: number
@@ -14328,6 +14810,7 @@ export type WorkspaceCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensi
   fileRecords?: boolean | WorkspaceCountOutputTypeCountFileRecordsArgs
   searchTasks?: boolean | WorkspaceCountOutputTypeCountSearchTasksArgs
   searchReports?: boolean | WorkspaceCountOutputTypeCountSearchReportsArgs
+  searchCacheEntries?: boolean | WorkspaceCountOutputTypeCountSearchCacheEntriesArgs
   browserProfiles?: boolean | WorkspaceCountOutputTypeCountBrowserProfilesArgs
   runtimePools?: boolean | WorkspaceCountOutputTypeCountRuntimePoolsArgs
   runtimeInstances?: boolean | WorkspaceCountOutputTypeCountRuntimeInstancesArgs
@@ -14620,6 +15103,13 @@ export type WorkspaceCountOutputTypeCountSearchReportsArgs<ExtArgs extends runti
 /**
  * WorkspaceCountOutputType without action
  */
+export type WorkspaceCountOutputTypeCountSearchCacheEntriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.SearchCacheEntryWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
 export type WorkspaceCountOutputTypeCountBrowserProfilesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.BrowserProfileWhereInput
 }
@@ -14743,6 +15233,7 @@ export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   fileRecords?: boolean | Prisma.Workspace$fileRecordsArgs<ExtArgs>
   searchTasks?: boolean | Prisma.Workspace$searchTasksArgs<ExtArgs>
   searchReports?: boolean | Prisma.Workspace$searchReportsArgs<ExtArgs>
+  searchCacheEntries?: boolean | Prisma.Workspace$searchCacheEntriesArgs<ExtArgs>
   browserProfiles?: boolean | Prisma.Workspace$browserProfilesArgs<ExtArgs>
   runtimePools?: boolean | Prisma.Workspace$runtimePoolsArgs<ExtArgs>
   runtimeInstances?: boolean | Prisma.Workspace$runtimeInstancesArgs<ExtArgs>
@@ -14831,6 +15322,7 @@ export type WorkspaceInclude<ExtArgs extends runtime.Types.Extensions.InternalAr
   fileRecords?: boolean | Prisma.Workspace$fileRecordsArgs<ExtArgs>
   searchTasks?: boolean | Prisma.Workspace$searchTasksArgs<ExtArgs>
   searchReports?: boolean | Prisma.Workspace$searchReportsArgs<ExtArgs>
+  searchCacheEntries?: boolean | Prisma.Workspace$searchCacheEntriesArgs<ExtArgs>
   browserProfiles?: boolean | Prisma.Workspace$browserProfilesArgs<ExtArgs>
   runtimePools?: boolean | Prisma.Workspace$runtimePoolsArgs<ExtArgs>
   runtimeInstances?: boolean | Prisma.Workspace$runtimeInstancesArgs<ExtArgs>
@@ -14889,6 +15381,7 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     fileRecords: Prisma.$FileRecordPayload<ExtArgs>[]
     searchTasks: Prisma.$SearchTaskPayload<ExtArgs>[]
     searchReports: Prisma.$SearchReportPayload<ExtArgs>[]
+    searchCacheEntries: Prisma.$SearchCacheEntryPayload<ExtArgs>[]
     browserProfiles: Prisma.$BrowserProfilePayload<ExtArgs>[]
     runtimePools: Prisma.$RuntimePoolPayload<ExtArgs>[]
     runtimeInstances: Prisma.$RuntimeInstancePayload<ExtArgs>[]
@@ -15351,6 +15844,7 @@ export interface Prisma__WorkspaceClient<T, Null = never, ExtArgs extends runtim
   fileRecords<T extends Prisma.Workspace$fileRecordsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$fileRecordsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FileRecordPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   searchTasks<T extends Prisma.Workspace$searchTasksArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$searchTasksArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SearchTaskPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   searchReports<T extends Prisma.Workspace$searchReportsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$searchReportsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SearchReportPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  searchCacheEntries<T extends Prisma.Workspace$searchCacheEntriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$searchCacheEntriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SearchCacheEntryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   browserProfiles<T extends Prisma.Workspace$browserProfilesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$browserProfilesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$BrowserProfilePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   runtimePools<T extends Prisma.Workspace$runtimePoolsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$runtimePoolsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$RuntimePoolPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   runtimeInstances<T extends Prisma.Workspace$runtimeInstancesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$runtimeInstancesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$RuntimeInstancePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -16720,6 +17214,30 @@ export type Workspace$searchReportsArgs<ExtArgs extends runtime.Types.Extensions
   take?: number
   skip?: number
   distinct?: Prisma.SearchReportScalarFieldEnum | Prisma.SearchReportScalarFieldEnum[]
+}
+
+/**
+ * Workspace.searchCacheEntries
+ */
+export type Workspace$searchCacheEntriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the SearchCacheEntry
+   */
+  select?: Prisma.SearchCacheEntrySelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the SearchCacheEntry
+   */
+  omit?: Prisma.SearchCacheEntryOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.SearchCacheEntryInclude<ExtArgs> | null
+  where?: Prisma.SearchCacheEntryWhereInput
+  orderBy?: Prisma.SearchCacheEntryOrderByWithRelationInput | Prisma.SearchCacheEntryOrderByWithRelationInput[]
+  cursor?: Prisma.SearchCacheEntryWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.SearchCacheEntryScalarFieldEnum | Prisma.SearchCacheEntryScalarFieldEnum[]
 }
 
 /**

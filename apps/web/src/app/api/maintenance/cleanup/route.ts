@@ -1,10 +1,33 @@
-import { prisma } from "@/lib/prisma"; import { logger } from "@/lib/logger"; import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 export const runtime = "nodejs"
 
-export async function POST() {
+/**
+ * CRON_SECRET 鉴权校验
+ * 与其他 cron route 保持一致，防止未认证调用执行数据清理
+ */
+function validateCronSecret(request: Request): boolean {
+  const authHeader = request.headers.get("authorization")
+  const bearerToken = authHeader?.replace("Bearer ", "")
+  const queryToken = new URL(request.url).searchParams.get("secret")
+  const expected = process.env.CRON_SECRET
+  if (!expected) {
+    // CRON_SECRET 未配置时拒绝所有请求，防止误开放
+    return false
+  }
+  return bearerToken === expected || queryToken === expected
+}
+
+export async function POST(request: Request) {
+  // P0-003 修复：添加 CRON_SECRET 鉴权（AGENTS.md §6.1 RBAC + §6.2 审计必备）
+  if (!validateCronSecret(request)) {
+    return Response.json({ success: false, error: "Unauthorized: CRON_SECRET required" }, { status: 401 })
+  }
+
   // AGENTS.md §3.5 维护清理约定：清理前写预审计，清理后更新状态
   const auditEntry = await createAuditEntry({
-    actor: "system",
+    actor: "cron",
     action: "maintenance.cleanup.started",
     targetType: "system",
     targetId: "cleanup",

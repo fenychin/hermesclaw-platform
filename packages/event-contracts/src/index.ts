@@ -337,6 +337,14 @@ export {
   SearchFrontendPrimarySchema,
   SearchRiskLevelSchema,
   SearchFailureReasonSchema,
+  // SEARCH-V3-#C1：访问模式与来源类型
+  SearchAccessModeSchema,
+  SearchSourceKindSchema,
+  // SEARCH-V3-#C2：内容质量与引擎尝试
+  ContentQualitySchema,
+  EngineAttemptSchema,
+  // SEARCH-V3-#C5：研究预算
+  ResearchBudgetSchema,
   SearchTargetSchema,
   SearchExecutionPlanSchema,
   BrowserSessionProfileSchema,
@@ -357,6 +365,14 @@ export type {
   SearchFrontendPrimary,
   SearchRiskLevel,
   SearchFailureReason,
+  // SEARCH-V3-#C1：访问模式与来源类型
+  SearchAccessMode,
+  SearchSourceKind,
+  // SEARCH-V3-#C2：内容质量与引擎尝试
+  ContentQuality,
+  EngineAttempt,
+  // SEARCH-V3-#C5：研究预算
+  ResearchBudget,
   SearchTarget,
   SearchExecutionPlan,
   BrowserSessionProfile,
@@ -369,6 +385,21 @@ export type {
   // SEARCH-P2-#102：深度研究报告 body 类型
   SearchReportBody,
 } from "./search"
+
+// research-projection (SEARCH-V3-#C7 研究上下文投影)
+export {
+  RESEARCH_PROJECTION_VERSION,
+  EvidenceContextItemSchema,
+  EngineAttemptProjectionSchema,
+  BudgetProjectionSchema,
+  ResearchContextProjectionSchema,
+} from "./research-projection"
+export type {
+  EvidenceContextItem,
+  EngineAttemptProjection,
+  BudgetProjection,
+  ResearchContextProjection,
+} from "./research-projection"
 
 // M11.2 #10: SkillDraft（Skill 自学习产出契约）
 export {

@@ -86,6 +86,115 @@ export const SearchFailureReasonSchema = z.enum([
 export type SearchFailureReason = z.infer<typeof SearchFailureReasonSchema>
 
 /**
+ * 搜索访问模式（SEARCH-V3-#C1）。
+ * 区分「已抓取页面正文」与「搜索引擎索引摘要」与「官方 API」与「人工回灌」，
+ * 避免 LLM 把索引摘要当作已验证网页全文（AGENTS.md C3/C7 要求）。
+ *
+ * - public-page：L0/L1/L2 抓取的公开页面正文
+ * - indexed-snippet：搜索引擎索引摘要（Tavily/DuckDuckGo 结果）
+ * - official-api：官方 API 返回（经 ConnectorLease + scope 校验）
+ * - human-handoff：人工接管回灌的 captured content
+ * - unavailable：平台不支持自动化访问
+ */
+export const SearchAccessModeSchema = z.enum([
+  "public-page",
+  "indexed-snippet",
+  "official-api",
+  "human-handoff",
+  "unavailable",
+])
+export type SearchAccessMode = z.infer<typeof SearchAccessModeSchema>
+
+/**
+ * 搜索证据来源类型（SEARCH-V3-#C1）。
+ * 与 SearchAccessMode 正交：accessMode 描述「怎么拿到」，sourceKind 描述「拿到的是什么」。
+ */
+export const SearchSourceKindSchema = z.enum([
+  "page-content",
+  "indexed-snippet",
+  "official-api",
+  "human-captured",
+])
+export type SearchSourceKind = z.infer<typeof SearchSourceKindSchema>
+
+/**
+ * 内容质量指标（SEARCH-V3-#C2）。
+ * L0 静态抓取后必须计算，用于判断是否需要降级到 L1 浏览器引擎。
+ * - contentChars：原始 HTML 字符数
+ * - readableChars：正文文本字符数（去导航/页脚/脚本后）
+ * - boilerplateRatio：(contentChars - readableChars) / contentChars，越低越好
+ * - titlePresent：是否存在 <title> 或 <h1>
+ * - contentHash：正文内容的 SHA-256 hash，用于去重与缓存校验
+ * - isLikelyBlockedPage：是否识别为 Cloudflare/CAPTCHA/登录墙挑战页
+ */
+export const ContentQualitySchema = z.object({
+  contentChars: z.number().int().nonnegative(),
+  readableChars: z.number().int().nonnegative(),
+  boilerplateRatio: z.number().min(0).max(1),
+  titlePresent: z.boolean(),
+  language: z.string().optional(),
+  contentHash: z.string().min(1),
+  isLikelyBlockedPage: z.boolean(),
+})
+export type ContentQuality = z.infer<typeof ContentQualitySchema>
+
+/**
+ * 研究预算（SEARCH-V3-#C5）。
+ * Hermes 决策、OpenClaw 执行的边界对象。
+ * 所有字段必须为正整数（deadlineMs 除外，允许任意正数）。
+ * 预算耗尽时必须产生 partial/degraded summary，禁止超预算继续。
+ */
+export const ResearchBudgetSchema = z.object({
+  /** 最大迭代轮数（0=单次搜索，4=高复杂研究上限） */
+  maxRounds: z.number().int().nonnegative().max(4),
+  /** 每轮最大查询数 */
+  maxQueriesPerRound: z.number().int().positive().max(5),
+  /** 每个查询最大结果数 */
+  maxResultsPerQuery: z.number().int().positive().max(10),
+  /** 每条结果 snippet 最大字符数（代码侧压缩） */
+  maxSnippetChars: z.number().int().positive(),
+  /** 每轮 LLM 决策最大 token */
+  maxDecisionTokens: z.number().int().positive(),
+  /** 综合 LLM synthesis 最大 token */
+  maxSynthesisTokens: z.number().int().positive(),
+  /** 整个研究总 LLM token 上限 */
+  maxTotalLlmTokens: z.number().int().positive(),
+  /** 连接器调用总次数上限 */
+  maxConnectorCalls: z.number().int().positive(),
+  /** 研究整体超时（毫秒） */
+  deadlineMs: z.number().int().positive(),
+  /** 缓存模式 */
+  cacheMode: z.enum(["prefer-cache", "network-only", "cache-only"]),
+})
+export type ResearchBudget = z.infer<typeof ResearchBudgetSchema>
+
+/**
+ * 引擎尝试记录（SEARCH-V3-#C2）。
+ * 每次 L0/L1/L2/索引摘要尝试都生成一条，写入 receipt 与 summary。
+ */
+export const EngineAttemptSchema = z.object({
+  /** 引擎标识（static / playwright-stealth / patchright / tavily-index 等） */
+  engineId: z.string().min(1),
+  /** 引擎类型 */
+  engineType: SearchEngineTypeSchema,
+  /** 尝试序号（从 1 开始） */
+  attempt: z.number().int().positive(),
+  /** 结果 */
+  outcome: z.enum(["success", "failure"]),
+  /** 访问模式 */
+  accessMode: SearchAccessModeSchema,
+  /** 是否缓存命中 */
+  cacheHit: z.boolean(),
+  /** 失败原因（outcome=failure 时必填） */
+  failureReason: SearchFailureReasonSchema.optional(),
+  /** 耗时（毫秒） */
+  durationMs: z.number().int().nonnegative(),
+  /** 内容质量（outcome=success 且 accessMode=public-page 时提供） */
+  contentQuality: ContentQualitySchema.optional(),
+})
+export type EngineAttempt = z.infer<typeof EngineAttemptSchema>
+
+/**
  * 搜索目标 —— 描述一次搜索要回答什么问题、查什么实体。
  */
 export const SearchTargetSchema = z.object({
@@ -178,6 +287,8 @@ export const SearchTaskEnvelopeSchema = z.object({
   riskLevel: SearchRiskLevelSchema,
   /** 首选搜索引擎。 */
   engineType: SearchEngineTypeSchema,
+  /** 研究预算（SEARCH-V3-#C5，可选；deep_research 模式下由 Hermes 注入）。 */
+  budget: ResearchBudgetSchema.optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })
@@ -211,6 +322,16 @@ export const SearchActionReceiptSchema = z.object({
   errorMessage: z.string().optional(),
   /** 执行耗时（毫秒）。 */
   durationMs: z.number().int().nonnegative().optional(),
+  /** 访问模式（SEARCH-V3-#C1，可选；旧 receipt 不携带，向后兼容）。 */
+  accessMode: SearchAccessModeSchema.optional(),
+  /** 是否缓存命中（SEARCH-V3-#C6，可选；cacheHit=true 时仍生成 receipt 但不重复网络请求）。 */
+  cacheHit: z.boolean().optional(),
+  /** 内容质量（SEARCH-V3-#C2，可选；public-page 成功时提供）。 */
+  contentQuality: ContentQualitySchema.optional(),
+  /** 尝试序号（SEARCH-V3-#C2，可选；从 1 开始，标识降级链中的第几次尝试）。 */
+  attempt: z.number().int().positive().optional(),
+  /** 引擎标识（SEARCH-V3-#C2，可选；如 static / playwright-stealth / patchright / tavily-index）。 */
+  engineId: z.string().optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })
@@ -237,6 +358,12 @@ export const SearchEvidencePackSchema = z.object({
     url: z.string().url(),
     title: z.string(),
     snippet: z.string(),
+    /** 证据来源类型（SEARCH-V3-#C1，可选；区分 page-content 与 indexed-snippet）。 */
+    sourceKind: SearchSourceKindSchema.optional(),
+    /** 访问模式（SEARCH-V3-#C1，可选）。 */
+    accessMode: SearchAccessModeSchema.optional(),
+    /** 相关性评分 0-1（SEARCH-V3-#C5，可选；代码侧计算，用于 top-k 筛选）。 */
+    relevanceScore: z.number().min(0).max(1).optional(),
   })),
   /** 证据包生成时刻。 */
   generatedAt: TimestampSchema,
@@ -273,6 +400,17 @@ export const SearchExecutionSummarySchema = z.object({
   startedAt: TimestampSchema,
   /** 执行结束时刻。 */
   completedAt: TimestampSchema,
+  /** 预算消耗（SEARCH-V3-#C5，可选；deep_research 模式提供）。 */
+  budget: z.object({
+    plannedTokens: z.number().int().nonnegative(),
+    actualTokens: z.number().int().nonnegative().optional(),
+    connectorCalls: z.number().int().nonnegative(),
+    cacheHits: z.number().int().nonnegative(),
+  }).optional(),
+  /** 引擎尝试记录（SEARCH-V3-#C2，可选；降级链每步一条）。 */
+  engineAttempts: z.array(EngineAttemptSchema).optional(),
+  /** 是否降级模式（SEARCH-V3-#C5，可选；LLM 不可用/budget 耗尽时 true）。 */
+  degraded: z.boolean().optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })

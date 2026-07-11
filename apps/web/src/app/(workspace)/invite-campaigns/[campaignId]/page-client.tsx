@@ -47,6 +47,9 @@ import {
   ChevronRight,
   Eye,
   Lock,
+  Database,
+  Zap,
+  Cpu,
 } from "lucide-react";
 
 interface ScenarioStatus {
@@ -275,6 +278,7 @@ export default function CampaignDetailClient({
           <TabsTrigger value="scenarios">Scenario</TabsTrigger>
           <TabsTrigger value="emails">邮件投递</TabsTrigger>
           <TabsTrigger value="onboarding">Onboarding</TabsTrigger>
+          <TabsTrigger value="budget">预算</TabsTrigger>
           <TabsTrigger value="audit">审计</TabsTrigger>
         </TabsList>
 
@@ -295,6 +299,10 @@ export default function CampaignDetailClient({
 
         <TabsContent value="onboarding" className="space-y-4">
           <OnboardingTab tokens={detail.tokens} />
+        </TabsContent>
+
+        <TabsContent value="budget" className="space-y-4">
+          <BudgetTab budgetPolicyId={campaign.budgetPolicyId} />
         </TabsContent>
 
         <TabsContent value="audit" className="space-y-4">
@@ -632,7 +640,7 @@ function OnboardingTab({
                 {t.status === "REDEEMED" && (
                   <Button variant="ghost" size="sm" asChild>
                     <a
-                      href={`/workspace/invite-onboarding/${t.tokenId}`}
+                      href={`/invite-onboarding/${t.tokenId}`}
                       target="_blank"
                     >
                       <Eye className="size-3" />
@@ -671,6 +679,186 @@ function AuditTab({ campaignId }: { campaignId: string }) {
           <div className="mt-2 font-mono text-xs">
             filter: action ⊃ invite.campaign.{campaignId.slice(0, 8)}*
           </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function BudgetTab({ budgetPolicyId }: { budgetPolicyId: string }) {
+  const { data, isLoading } = useQuery<{
+    policy: {
+      policyId: string;
+      dailyTaskQuota: number;
+      dailyRealLlmCallQuota: number;
+      connectorCallQuota: number;
+      llmNodeWhitelist: string[];
+      isDefault: boolean;
+    };
+    usage: {
+      taskCount: number;
+      realLlmCallCount: number;
+      connectorCallCount: number;
+    };
+    remaining: {
+      task: number;
+      realLlmCall: number;
+      connectorCall: number;
+    };
+    degraded: boolean;
+  }>({
+    queryKey: ["budget-usage", budgetPolicyId],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/governance/budget-policies/${budgetPolicyId}/usage`,
+      );
+      if (!res.ok) throw new Error("加载预算用量失败");
+      return res.json();
+    },
+    enabled: !!budgetPolicyId,
+    refetchInterval: 10000,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Card>
+        <CardContent className="pt-6 text-center text-sm text-muted-foreground">
+          <AlertTriangle className="mx-auto mb-3 size-8 text-amber-500" />
+          BudgetPolicy 用量数据不可用
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const { policy, usage, remaining, degraded } = data;
+
+  return (
+    <div className="space-y-4">
+      {degraded && (
+        <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <AlertTriangle className="mr-2 inline size-4" />
+          预算降级中：至少一项配额已耗尽，新请求将被拦截。
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {/* 任务配额 */}
+        <BudgetQuotaCard
+          icon={Package}
+          label="任务配额 (dailyTaskQuota)"
+          quota={policy.dailyTaskQuota}
+          used={usage.taskCount}
+          remaining={remaining.task}
+        />
+        {/* LLM 调用配额 */}
+        <BudgetQuotaCard
+          icon={Zap}
+          label="真实 LLM 调用 (dailyRealLlmCallQuota)"
+          quota={policy.dailyRealLlmCallQuota}
+          used={usage.realLlmCallCount}
+          remaining={remaining.realLlmCall}
+        />
+        {/* 连接器调用配额 */}
+        <BudgetQuotaCard
+          icon={Cpu}
+          label="连接器调用 (connectorCallQuota)"
+          quota={policy.connectorCallQuota}
+          used={usage.connectorCallCount}
+          remaining={remaining.connectorCall}
+        />
+      </div>
+
+      {/* LLM 节点白名单 */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">LLM 节点白名单</CardTitle>
+          <CardDescription>
+            llmNodeWhitelist — 仅这些节点类型允许调用真实 LLM
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {policy.llmNodeWhitelist.length === 0 ? (
+            <div className="text-sm text-muted-foreground">未配置白名单</div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {policy.llmNodeWhitelist.map((node) => (
+                <Badge key={node} variant="outline" className="gap-1">
+                  <Zap className="size-3" />
+                  {node}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 策略元信息 */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">策略信息</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <Row k="policyId" v={policy.policyId} mono />
+          <Row
+            k="isDefault"
+            v={
+              <Badge variant={policy.isDefault ? "default" : "outline"}>
+                {policy.isDefault ? "默认" : "非默认"}
+              </Badge>
+            }
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function BudgetQuotaCard({
+  icon: Icon,
+  label,
+  quota,
+  used,
+  remaining,
+}: {
+  icon: React.ElementType;
+  label: string;
+  quota: number;
+  used: number;
+  remaining: number;
+}) {
+  const percent = quota > 0 ? Math.min(100, Math.round((used / quota) * 100)) : 0;
+  const exhausted = remaining === 0;
+
+  return (
+    <Card>
+      <CardContent className="pt-4">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Icon className="size-3.5" />
+          <span>{label}</span>
+        </div>
+        <div className="mt-2 flex items-baseline gap-1">
+          <span className="text-2xl font-semibold">{used}</span>
+          <span className="text-sm text-muted-foreground">/ {quota}</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded bg-muted">
+          <div
+            className={`h-full ${exhausted ? "bg-rose-500" : percent > 80 ? "bg-amber-500" : "bg-emerald-500"}`}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        <div className="mt-1 text-xs text-muted-foreground">
+          剩余 {remaining}
+          {exhausted && (
+            <span className="ml-1 text-rose-600">（已耗尽）</span>
+          )}
         </div>
       </CardContent>
     </Card>

@@ -62,8 +62,40 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           ? JSON.parse(proposal.affectedAgents) || []
           : Array.isArray(proposal.affectedAgents) ? proposal.affectedAgents : [];
       } catch {};
+      // v3.00.07-beta 修复：捕获快照失败不再让整个审批接口 500。
+      // 原 bug：captureSnapshot 内部调 resolveWorkflowRunId（fail-closed）
+      // 第一次 GovernanceRun 还没创建时可能抛错，事务内调用导致 500。
+      // 现在：best-effort 兜底（与 activateSkillBindingByApproval 同级保护），
+      // 快照失败审计落库，前端仍可继续推进。
+      const failureAudits: Array<{ agentId: string; reason: string }> = [];
       for (const agentId of agentIds.length > 0 ? agentIds : ["default"]) {
-        await captureSnapshot({ workspaceId: proposal.workspaceId, agentId, proposalId, snapshotType: "pre-canary", createdBy: "system" });
+        try {
+          await captureSnapshot({ workspaceId: proposal.workspaceId, agentId, proposalId, snapshotType: "pre-canary", createdBy: "system" });
+        } catch (snapErr: any) {
+          const errMsg = snapErr?.message || String(snapErr);
+          console.warn("[decide] captureSnapshot 失败（best-effort，不阻断审批）", {
+            proposalId,
+            agentId,
+            error: errMsg,
+          });
+          failureAudits.push({ agentId, reason: errMsg });
+        }
+      }
+      // 把快照失败汇总成可观测审计
+      if (failureAudits.length > 0) {
+        try {
+          const { writeAuditLog } = await import("@/lib/server/audit");
+          await writeAuditLog({
+            actor: decidedBy,
+            action: AuditAction.CANARY_SKIPPED,
+            targetType: "proposal",
+            targetId: proposalId,
+            detail: `Pre-canary 快照捕获失败，共 ${failureAudits.length} 个 agentId 失败；Canary 启动将继续但缺少回滚基线`,
+            riskLevel: "medium",
+            workspaceId: ctx.workspaceId,
+            contextSnapshot: { failures: failureAudits },
+          });
+        } catch { /* ignore secondary failure */ }
       }
     },
     triggerCanary: async (proposalId: string) => {

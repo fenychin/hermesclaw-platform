@@ -7,12 +7,28 @@
  * 三域原则：OpenClaw Execution Runtime（观测层）
  * - 仅做数据采集与告警发射
  * - 不做策略决策（如自动禁用搜索功能）
+ *
+ * P1-004 修复：添加 CRON_SECRET 鉴权（AGENTS.md §6.1 RBAC）
  */
 
 import { NextResponse } from "next/server"
+import type { NextRequest } from "next/server"
 import { getTavilyUsageStats, getTavilyCacheStats, isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+
+// ─── 鉴权 ─────────────────────────────────────────────────────────────
+// P1-004 修复：与其他 cron route 保持一致的 CRON_SECRET 校验
+const CRON_SECRET = process.env.CRON_SECRET || "dev_secret"
+
+function checkCronSecret(request: NextRequest): boolean {
+  const authHeader = request.headers.get("authorization")
+  const url = new URL(request.url)
+  const querySecret = url.searchParams.get("secret")
+  if (authHeader === `Bearer ${CRON_SECRET}`) return true
+  if (querySecret === CRON_SECRET) return true
+  return false
+}
 
 // ─── 告警阈值 ─────────────────────────────────────────────────────────
 
@@ -25,7 +41,15 @@ const CACHE_HIT_RATE_THRESHOLD = 0.3 // 30%
 
 export const dynamic = "force-dynamic"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // P1-004 修复：CRON_SECRET 鉴权
+  if (!checkCronSecret(request)) {
+    return NextResponse.json(
+      { status: "error", message: "Unauthorized: CRON_SECRET required" },
+      { status: 401 },
+    )
+  }
+
   try {
     if (!isTavilyAvailable()) {
       return NextResponse.json(

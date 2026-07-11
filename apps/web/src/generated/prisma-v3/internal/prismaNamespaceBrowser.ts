@@ -130,6 +130,7 @@ export const ModelName = {
   SearchTask: 'SearchTask',
   SearchActionReceipt: 'SearchActionReceipt',
   SearchEvidenceRecord: 'SearchEvidenceRecord',
+  SearchCacheEntry: 'SearchCacheEntry',
   BrowserProfile: 'BrowserProfile',
   LiveBrowserSession: 'LiveBrowserSession',
   SearchReport: 'SearchReport',
@@ -775,6 +776,7 @@ export const WorkflowRunScalarFieldEnum = {
   inputContext: 'inputContext',
   outputContext: 'outputContext',
   envelopeSnapshot: 'envelopeSnapshot',
+  stepLogs: 'stepLogs',
   errorMessage: 'errorMessage',
   startedAt: 'startedAt',
   completedAt: 'completedAt',
@@ -1671,6 +1673,10 @@ export const SearchActionReceiptScalarFieldEnum = {
   failureReason: 'failureReason',
   errorMessage: 'errorMessage',
   durationMs: 'durationMs',
+  cacheHit: 'cacheHit',
+  accessMode: 'accessMode',
+  engineId: 'engineId',
+  attempt: 'attempt',
   version: 'version',
   createdAt: 'createdAt'
 } as const
@@ -1693,6 +1699,30 @@ export const SearchEvidenceRecordScalarFieldEnum = {
 } as const
 
 export type SearchEvidenceRecordScalarFieldEnum = (typeof SearchEvidenceRecordScalarFieldEnum)[keyof typeof SearchEvidenceRecordScalarFieldEnum]
+
+
+export const SearchCacheEntryScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  cacheKey: 'cacheKey',
+  cacheType: 'cacheType',
+  sourceUrl: 'sourceUrl',
+  accessMode: 'accessMode',
+  excerpt: 'excerpt',
+  contentHash: 'contentHash',
+  title: 'title',
+  qualityJson: 'qualityJson',
+  evidenceRef: 'evidenceRef',
+  etag: 'etag',
+  lastModified: 'lastModified',
+  fetchedAt: 'fetchedAt',
+  expiresAt: 'expiresAt',
+  forceRefresh: 'forceRefresh',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SearchCacheEntryScalarFieldEnum = (typeof SearchCacheEntryScalarFieldEnum)[keyof typeof SearchCacheEntryScalarFieldEnum]
 
 
 export const BrowserProfileScalarFieldEnum = {

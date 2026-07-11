@@ -28,10 +28,12 @@ export type AggregateSearchActionReceipt = {
 
 export type SearchActionReceiptAvgAggregateOutputType = {
   durationMs: number | null
+  attempt: number | null
 }
 
 export type SearchActionReceiptSumAggregateOutputType = {
   durationMs: number | null
+  attempt: number | null
 }
 
 export type SearchActionReceiptMinAggregateOutputType = {
@@ -48,6 +50,10 @@ export type SearchActionReceiptMinAggregateOutputType = {
   failureReason: string | null
   errorMessage: string | null
   durationMs: number | null
+  cacheHit: boolean | null
+  accessMode: string | null
+  engineId: string | null
+  attempt: number | null
   version: string | null
   createdAt: Date | null
 }
@@ -66,6 +72,10 @@ export type SearchActionReceiptMaxAggregateOutputType = {
   failureReason: string | null
   errorMessage: string | null
   durationMs: number | null
+  cacheHit: boolean | null
+  accessMode: string | null
+  engineId: string | null
+  attempt: number | null
   version: string | null
   createdAt: Date | null
 }
@@ -84,6 +94,10 @@ export type SearchActionReceiptCountAggregateOutputType = {
   failureReason: number
   errorMessage: number
   durationMs: number
+  cacheHit: number
+  accessMode: number
+  engineId: number
+  attempt: number
   version: number
   createdAt: number
   _all: number
@@ -92,10 +106,12 @@ export type SearchActionReceiptCountAggregateOutputType = {
 
 export type SearchActionReceiptAvgAggregateInputType = {
   durationMs?: true
+  attempt?: true
 }
 
 export type SearchActionReceiptSumAggregateInputType = {
   durationMs?: true
+  attempt?: true
 }
 
 export type SearchActionReceiptMinAggregateInputType = {
@@ -112,6 +128,10 @@ export type SearchActionReceiptMinAggregateInputType = {
   failureReason?: true
   errorMessage?: true
   durationMs?: true
+  cacheHit?: true
+  accessMode?: true
+  engineId?: true
+  attempt?: true
   version?: true
   createdAt?: true
 }
@@ -130,6 +150,10 @@ export type SearchActionReceiptMaxAggregateInputType = {
   failureReason?: true
   errorMessage?: true
   durationMs?: true
+  cacheHit?: true
+  accessMode?: true
+  engineId?: true
+  attempt?: true
   version?: true
   createdAt?: true
 }
@@ -148,6 +172,10 @@ export type SearchActionReceiptCountAggregateInputType = {
   failureReason?: true
   errorMessage?: true
   durationMs?: true
+  cacheHit?: true
+  accessMode?: true
+  engineId?: true
+  attempt?: true
   version?: true
   createdAt?: true
   _all?: true
@@ -253,6 +281,10 @@ export type SearchActionReceiptGroupByOutputType = {
   failureReason: string | null
   errorMessage: string | null
   durationMs: number | null
+  cacheHit: boolean
+  accessMode: string | null
+  engineId: string | null
+  attempt: number | null
   version: string
   createdAt: Date
   _count: SearchActionReceiptCountAggregateOutputType | null
@@ -294,6 +326,10 @@ export type SearchActionReceiptWhereInput = {
   failureReason?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
   durationMs?: Prisma.IntNullableFilter<"SearchActionReceipt"> | number | null
+  cacheHit?: Prisma.BoolFilter<"SearchActionReceipt"> | boolean
+  accessMode?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
+  engineId?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
+  attempt?: Prisma.IntNullableFilter<"SearchActionReceipt"> | number | null
   version?: Prisma.StringFilter<"SearchActionReceipt"> | string
   createdAt?: Prisma.DateTimeFilter<"SearchActionReceipt"> | Date | string
   task?: Prisma.XOR<Prisma.SearchTaskScalarRelationFilter, Prisma.SearchTaskWhereInput>
@@ -313,6 +349,10 @@ export type SearchActionReceiptOrderByWithRelationInput = {
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   durationMs?: Prisma.SortOrderInput | Prisma.SortOrder
+  cacheHit?: Prisma.SortOrder
+  accessMode?: Prisma.SortOrderInput | Prisma.SortOrder
+  engineId?: Prisma.SortOrderInput | Prisma.SortOrder
+  attempt?: Prisma.SortOrderInput | Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   task?: Prisma.SearchTaskOrderByWithRelationInput
@@ -335,6 +375,10 @@ export type SearchActionReceiptWhereUniqueInput = Prisma.AtLeast<{
   failureReason?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
   durationMs?: Prisma.IntNullableFilter<"SearchActionReceipt"> | number | null
+  cacheHit?: Prisma.BoolFilter<"SearchActionReceipt"> | boolean
+  accessMode?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
+  engineId?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
+  attempt?: Prisma.IntNullableFilter<"SearchActionReceipt"> | number | null
   version?: Prisma.StringFilter<"SearchActionReceipt"> | string
   createdAt?: Prisma.DateTimeFilter<"SearchActionReceipt"> | Date | string
   task?: Prisma.XOR<Prisma.SearchTaskScalarRelationFilter, Prisma.SearchTaskWhereInput>
@@ -354,6 +398,10 @@ export type SearchActionReceiptOrderByWithAggregationInput = {
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   durationMs?: Prisma.SortOrderInput | Prisma.SortOrder
+  cacheHit?: Prisma.SortOrder
+  accessMode?: Prisma.SortOrderInput | Prisma.SortOrder
+  engineId?: Prisma.SortOrderInput | Prisma.SortOrder
+  attempt?: Prisma.SortOrderInput | Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.SearchActionReceiptCountOrderByAggregateInput
@@ -380,6 +428,10 @@ export type SearchActionReceiptScalarWhereWithAggregatesInput = {
   failureReason?: Prisma.StringNullableWithAggregatesFilter<"SearchActionReceipt"> | string | null
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"SearchActionReceipt"> | string | null
   durationMs?: Prisma.IntNullableWithAggregatesFilter<"SearchActionReceipt"> | number | null
+  cacheHit?: Prisma.BoolWithAggregatesFilter<"SearchActionReceipt"> | boolean
+  accessMode?: Prisma.StringNullableWithAggregatesFilter<"SearchActionReceipt"> | string | null
+  engineId?: Prisma.StringNullableWithAggregatesFilter<"SearchActionReceipt"> | string | null
+  attempt?: Prisma.IntNullableWithAggregatesFilter<"SearchActionReceipt"> | number | null
   version?: Prisma.StringWithAggregatesFilter<"SearchActionReceipt"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"SearchActionReceipt"> | Date | string
 }
@@ -397,6 +449,10 @@ export type SearchActionReceiptCreateInput = {
   failureReason?: string | null
   errorMessage?: string | null
   durationMs?: number | null
+  cacheHit?: boolean
+  accessMode?: string | null
+  engineId?: string | null
+  attempt?: number | null
   version?: string
   createdAt?: Date | string
   task: Prisma.SearchTaskCreateNestedOneWithoutReceiptsInput
@@ -416,6 +472,10 @@ export type SearchActionReceiptUncheckedCreateInput = {
   failureReason?: string | null
   errorMessage?: string | null
   durationMs?: number | null
+  cacheHit?: boolean
+  accessMode?: string | null
+  engineId?: string | null
+  attempt?: number | null
   version?: string
   createdAt?: Date | string
 }
@@ -433,6 +493,10 @@ export type SearchActionReceiptUpdateInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cacheHit?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  accessMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  engineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  attempt?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   task?: Prisma.SearchTaskUpdateOneRequiredWithoutReceiptsNestedInput
@@ -452,6 +516,10 @@ export type SearchActionReceiptUncheckedUpdateInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cacheHit?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  accessMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  engineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  attempt?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -470,6 +538,10 @@ export type SearchActionReceiptCreateManyInput = {
   failureReason?: string | null
   errorMessage?: string | null
   durationMs?: number | null
+  cacheHit?: boolean
+  accessMode?: string | null
+  engineId?: string | null
+  attempt?: number | null
   version?: string
   createdAt?: Date | string
 }
@@ -487,6 +559,10 @@ export type SearchActionReceiptUpdateManyMutationInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cacheHit?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  accessMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  engineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  attempt?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -505,6 +581,10 @@ export type SearchActionReceiptUncheckedUpdateManyInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cacheHit?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  accessMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  engineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  attempt?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -533,12 +613,17 @@ export type SearchActionReceiptCountOrderByAggregateInput = {
   failureReason?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  cacheHit?: Prisma.SortOrder
+  accessMode?: Prisma.SortOrder
+  engineId?: Prisma.SortOrder
+  attempt?: Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
 export type SearchActionReceiptAvgOrderByAggregateInput = {
   durationMs?: Prisma.SortOrder
+  attempt?: Prisma.SortOrder
 }
 
 export type SearchActionReceiptMaxOrderByAggregateInput = {
@@ -555,6 +640,10 @@ export type SearchActionReceiptMaxOrderByAggregateInput = {
   failureReason?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  cacheHit?: Prisma.SortOrder
+  accessMode?: Prisma.SortOrder
+  engineId?: Prisma.SortOrder
+  attempt?: Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -573,12 +662,17 @@ export type SearchActionReceiptMinOrderByAggregateInput = {
   failureReason?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  cacheHit?: Prisma.SortOrder
+  accessMode?: Prisma.SortOrder
+  engineId?: Prisma.SortOrder
+  attempt?: Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
 export type SearchActionReceiptSumOrderByAggregateInput = {
   durationMs?: Prisma.SortOrder
+  attempt?: Prisma.SortOrder
 }
 
 export type SearchActionReceiptCreateNestedManyWithoutTaskInput = {
@@ -636,6 +730,10 @@ export type SearchActionReceiptCreateWithoutTaskInput = {
   failureReason?: string | null
   errorMessage?: string | null
   durationMs?: number | null
+  cacheHit?: boolean
+  accessMode?: string | null
+  engineId?: string | null
+  attempt?: number | null
   version?: string
   createdAt?: Date | string
 }
@@ -653,6 +751,10 @@ export type SearchActionReceiptUncheckedCreateWithoutTaskInput = {
   failureReason?: string | null
   errorMessage?: string | null
   durationMs?: number | null
+  cacheHit?: boolean
+  accessMode?: string | null
+  engineId?: string | null
+  attempt?: number | null
   version?: string
   createdAt?: Date | string
 }
@@ -700,6 +802,10 @@ export type SearchActionReceiptScalarWhereInput = {
   failureReason?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
   durationMs?: Prisma.IntNullableFilter<"SearchActionReceipt"> | number | null
+  cacheHit?: Prisma.BoolFilter<"SearchActionReceipt"> | boolean
+  accessMode?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
+  engineId?: Prisma.StringNullableFilter<"SearchActionReceipt"> | string | null
+  attempt?: Prisma.IntNullableFilter<"SearchActionReceipt"> | number | null
   version?: Prisma.StringFilter<"SearchActionReceipt"> | string
   createdAt?: Prisma.DateTimeFilter<"SearchActionReceipt"> | Date | string
 }
@@ -717,6 +823,10 @@ export type SearchActionReceiptCreateManyTaskInput = {
   failureReason?: string | null
   errorMessage?: string | null
   durationMs?: number | null
+  cacheHit?: boolean
+  accessMode?: string | null
+  engineId?: string | null
+  attempt?: number | null
   version?: string
   createdAt?: Date | string
 }
@@ -734,6 +844,10 @@ export type SearchActionReceiptUpdateWithoutTaskInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cacheHit?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  accessMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  engineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  attempt?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -751,6 +865,10 @@ export type SearchActionReceiptUncheckedUpdateWithoutTaskInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cacheHit?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  accessMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  engineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  attempt?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -768,6 +886,10 @@ export type SearchActionReceiptUncheckedUpdateManyWithoutTaskInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  cacheHit?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  accessMode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  engineId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  attempt?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -788,6 +910,10 @@ export type SearchActionReceiptSelect<ExtArgs extends runtime.Types.Extensions.I
   failureReason?: boolean
   errorMessage?: boolean
   durationMs?: boolean
+  cacheHit?: boolean
+  accessMode?: boolean
+  engineId?: boolean
+  attempt?: boolean
   version?: boolean
   createdAt?: boolean
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
@@ -807,6 +933,10 @@ export type SearchActionReceiptSelectCreateManyAndReturn<ExtArgs extends runtime
   failureReason?: boolean
   errorMessage?: boolean
   durationMs?: boolean
+  cacheHit?: boolean
+  accessMode?: boolean
+  engineId?: boolean
+  attempt?: boolean
   version?: boolean
   createdAt?: boolean
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
@@ -826,6 +956,10 @@ export type SearchActionReceiptSelectUpdateManyAndReturn<ExtArgs extends runtime
   failureReason?: boolean
   errorMessage?: boolean
   durationMs?: boolean
+  cacheHit?: boolean
+  accessMode?: boolean
+  engineId?: boolean
+  attempt?: boolean
   version?: boolean
   createdAt?: boolean
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
@@ -845,11 +979,15 @@ export type SearchActionReceiptSelectScalar = {
   failureReason?: boolean
   errorMessage?: boolean
   durationMs?: boolean
+  cacheHit?: boolean
+  accessMode?: boolean
+  engineId?: boolean
+  attempt?: boolean
   version?: boolean
   createdAt?: boolean
 }
 
-export type SearchActionReceiptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "receiptId" | "searchTaskId" | "workspaceId" | "workflowRunId" | "traceId" | "engineType" | "outcome" | "executedAt" | "sourceUrls" | "failureReason" | "errorMessage" | "durationMs" | "version" | "createdAt", ExtArgs["result"]["searchActionReceipt"]>
+export type SearchActionReceiptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "receiptId" | "searchTaskId" | "workspaceId" | "workflowRunId" | "traceId" | "engineType" | "outcome" | "executedAt" | "sourceUrls" | "failureReason" | "errorMessage" | "durationMs" | "cacheHit" | "accessMode" | "engineId" | "attempt" | "version" | "createdAt", ExtArgs["result"]["searchActionReceipt"]>
 export type SearchActionReceiptInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
 }
@@ -879,6 +1017,22 @@ export type $SearchActionReceiptPayload<ExtArgs extends runtime.Types.Extensions
     failureReason: string | null
     errorMessage: string | null
     durationMs: number | null
+    /**
+     * SEARCH-V3-#C6：缓存命中标记（cacheHit=true 时不重复网络请求，仍生成 receipt）
+     */
+    cacheHit: boolean
+    /**
+     * SEARCH-V3-#C1：访问模式（public-page | indexed-snippet | official-api | human-handoff | unavailable）
+     */
+    accessMode: string | null
+    /**
+     * SEARCH-V3-#C2：引擎标识（static-fast-path | playwright-stealth | patchright | tavily-index 等）
+     */
+    engineId: string | null
+    /**
+     * SEARCH-V3-#C2：尝试序号（从 1 开始，标识降级链中的第几次尝试）
+     */
+    attempt: number | null
     version: string
     createdAt: Date
   }, ExtArgs["result"]["searchActionReceipt"]>
@@ -1318,6 +1472,10 @@ export interface SearchActionReceiptFieldRefs {
   readonly failureReason: Prisma.FieldRef<"SearchActionReceipt", 'String'>
   readonly errorMessage: Prisma.FieldRef<"SearchActionReceipt", 'String'>
   readonly durationMs: Prisma.FieldRef<"SearchActionReceipt", 'Int'>
+  readonly cacheHit: Prisma.FieldRef<"SearchActionReceipt", 'Boolean'>
+  readonly accessMode: Prisma.FieldRef<"SearchActionReceipt", 'String'>
+  readonly engineId: Prisma.FieldRef<"SearchActionReceipt", 'String'>
+  readonly attempt: Prisma.FieldRef<"SearchActionReceipt", 'Int'>
   readonly version: Prisma.FieldRef<"SearchActionReceipt", 'String'>
   readonly createdAt: Prisma.FieldRef<"SearchActionReceipt", 'DateTime'>
 }

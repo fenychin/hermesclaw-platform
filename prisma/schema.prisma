@@ -81,6 +81,7 @@ model Workspace {
   fileRecords          FileRecord[]
   searchTasks          SearchTask[]
   searchReports        SearchReport[]
+  searchCacheEntries   SearchCacheEntry[]
   browserProfiles      BrowserProfile[]
   runtimePools         RuntimePool[]
   runtimeInstances     RuntimeInstance[]
@@ -940,6 +941,7 @@ model WorkflowRun {
   inputContext     Json    @default(dbgenerated("'{}'"))
   outputContext    Json?
   envelopeSnapshot Json? // TD-004: TaskEnvelope snapshot from dispatchEnvelope
+  stepLogs         Json    @default(dbgenerated("'[]'")) // DAG 引擎步骤审计日志数组（StepLogEntry[]，hermes-kernel appendStepLog push）
   errorMessage     String?
 
   startedAt   DateTime?
@@ -2179,6 +2181,14 @@ model SearchActionReceipt {
   failureReason String?
   errorMessage  String?
   durationMs    Int?
+  /// SEARCH-V3-#C6：缓存命中标记（cacheHit=true 时不重复网络请求，仍生成 receipt）
+  cacheHit      Boolean    @default(false)
+  /// SEARCH-V3-#C1：访问模式（public-page | indexed-snippet | official-api | human-handoff | unavailable）
+  accessMode    String?
+  /// SEARCH-V3-#C2：引擎标识（static-fast-path | playwright-stealth | patchright | tavily-index 等）
+  engineId      String?
+  /// SEARCH-V3-#C2：尝试序号（从 1 开始，标识降级链中的第几次尝试）
+  attempt       Int?
   version       String     @default("1.0.0")
 
   createdAt DateTime @default(now())
@@ -2205,6 +2215,67 @@ model SearchEvidenceRecord {
 
   @@index([workspaceId, searchTaskId])
   @@index([workflowRunId])
+}
+
+// ============================================================
+// 搜索缓存（SEARCH-V3-#C6）
+// —— URL 抓取缓存 + 搜索查询缓存
+// —— 缓存命中时仍生成 receipt（标记 cacheHit=true），不重复网络请求
+// —— 不缓存认证私密内容到共享 workspace 范围
+// ============================================================
+model SearchCacheEntry {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  /// 缓存键：canonical URL + 内容协商关键字段 + access mode 的 hash
+  cacheKey     String   @unique
+
+  /// 缓存类型：url_fetch | search_query
+  cacheType    String
+
+  /// 原始 URL 或规范化查询（用于审计与调试，不作为 cache key）
+  sourceUrl    String
+
+  /// 访问模式：public-page | indexed-snippet | official-api | human-handoff
+  accessMode   String
+
+  /// 缓存的正文摘要（已脱敏，不含 Cookie/Auth）
+  excerpt      String
+
+  /// 内容指纹（SHA-256 前 16 字符，用于去重）
+  contentHash  String
+
+  /// 页面标题
+  title        String?
+
+  /// 内容质量 JSON（ContentQuality）
+  qualityJson  Json     @default(dbgenerated("'{}'"))
+
+  /// 原始证据引用（evidencePackId / receiptId，用于关联回溯）
+  evidenceRef  String?
+
+  /// ETag / Last-Modified（如有，用于条件请求）
+  etag         String?
+  lastModified String?
+
+  /// 抓取时间
+  fetchedAt    DateTime @default(now())
+
+  /// 过期时间（按内容类型配置 TTL）
+  expiresAt    DateTime
+
+  /// 是否强制刷新跳过缓存（审计用）
+  forceRefresh Boolean  @default(false)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([workspaceId, cacheType])
+  @@index([workspaceId, sourceUrl])
+  @@index([expiresAt])
+  @@index([contentHash])
+  @@map("search_cache_entry")
 }
 
 // 浏览器 Profile —— cookie 与会话画像严格按 user+workspace 隔离

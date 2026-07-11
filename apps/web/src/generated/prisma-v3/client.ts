@@ -437,6 +437,11 @@ export type SearchActionReceipt = Prisma.SearchActionReceiptModel
  */
 export type SearchEvidenceRecord = Prisma.SearchEvidenceRecordModel
 /**
+ * Model SearchCacheEntry
+ * 
+ */
+export type SearchCacheEntry = Prisma.SearchCacheEntryModel
+/**
  * Model BrowserProfile
  * 
  */

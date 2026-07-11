@@ -1,5 +1,5 @@
 /**
- * CodeExecutorConnector 测试（M11.2 #4）
+ * CodeExecutorConnector 测试（M11.2 #4 + P0-001 修复）
  * ========================================================================
  *
  * 覆盖：
@@ -10,8 +10,9 @@
  * 5. 入参 zod 校验失败抛错
  * 6. 租约 maxRiskLevel < "high" 时拒绝执行
  * 7. 租约 status !== "active" 时拒绝执行
+ * 8. P0-001：合规链路（validateLeaseToken / validateChannelConfig / createAuditEntry / storeReceipt）mock 验证
  */
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import {
   executeCode,
   CodeExecutorConnector,
@@ -19,6 +20,24 @@ import {
   CODE_EXECUTOR_HARD_TIMEOUT_MS,
 } from "../code-executor-connector"
 import type { ConnectorLease } from "@hermesclaw/event-contracts"
+
+// Mock 治理链路依赖（P0-001 修复：新增 validateLeaseToken / createAuditEntry / storeReceipt）
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateLeaseToken: vi.fn().mockResolvedValue(undefined),
+  validateChannelConfig: vi.fn().mockResolvedValue(true),
+  LeaseTokenValidationError: class extends Error {},
+}))
+vi.mock("@/lib/server/audit", () => ({
+  createAuditEntry: vi.fn().mockResolvedValue({ auditId: "audit-test-001" }),
+  updateAuditEntry: vi.fn().mockResolvedValue(undefined),
+  actorFromSession: vi.fn().mockResolvedValue("test-actor"),
+}))
+vi.mock("@/lib/server/receipt-store", () => ({
+  storeReceipt: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock("@/lib/logger", () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+}))
 
 // 在测试环境下，默认使用 echo/python3/node 等系统命令。
 // 注意：如果 python3/node 未安装，对应测试会被跳过（避免环境耦合）。
@@ -188,27 +207,47 @@ describe("executeCode — 错误处理", () => {
 })
 
 describe("CodeExecutorConnector — 租约治理", () => {
-  it("合法高风险 active 租约可执行 python 代码", async () => {
+  it("合法高风险 active 租约可执行 python 代码（返回 ActionReceipt）", async () => {
     const connector = new CodeExecutorConnector(buildHighRiskLease())
-    const result = await connector.run({
-      category: "code-executor",
-      connectorId: "conn_codexec_001",
-      language: "python",
-      code: "print(1+1)",
-    })
-    expect(result.language).toBe("python")
+    const receipt = await connector.run(
+      {
+        category: "code-executor",
+        connectorId: "conn_codexec_001",
+        language: "python",
+        code: "print(1+1)",
+      },
+      "wfr-test-001",
+      "idem-test-001",
+    )
+    // P0-001 修复：run 方法返回 ActionReceipt 而非 CodeExecutorResult
+    expect(receipt.connectorId).toBe("conn_codexec_001")
+    expect(receipt.taskId).toBe("task_codexec_001")
+    expect(receipt.workflowRunId).toBe("wfr-test-001")
+    expect(receipt.idempotencyKey).toBe("idem-test-001")
+    expect(receipt.version).toBe("1.0.0")
+    expect(receipt.compensationStrategy).toContain("non-reversible")
+    // outcome 可能 success（python 可用）或 failure（python 不可用）
+    expect(["success", "failure"]).toContain(receipt.outcome)
+    // response 包含执行结果字段
+    expect(receipt.response).toHaveProperty("stdout")
+    expect(receipt.response).toHaveProperty("exitCode")
+    expect(receipt.response).toHaveProperty("language")
   })
 
   it("maxRiskLevel=medium 的租约拒绝执行（要求 L0/high/critical）", async () => {
     const lease = { ...buildHighRiskLease(), maxRiskLevel: "medium" as const }
     const connector = new CodeExecutorConnector(lease)
     await expect(
-      connector.run({
-        category: "code-executor",
-        connectorId: "conn_codexec_001",
-        language: "python",
-        code: "print(1)",
-      }),
+      connector.run(
+        {
+          category: "code-executor",
+          connectorId: "conn_codexec_001",
+          language: "python",
+          code: "print(1)",
+        },
+        "wfr-test-002",
+        "idem-test-002",
+      ),
     ).rejects.toThrow(/maxRiskLevel/)
   })
 
@@ -216,12 +255,16 @@ describe("CodeExecutorConnector — 租约治理", () => {
     const lease = { ...buildHighRiskLease(), maxRiskLevel: "low" as const }
     const connector = new CodeExecutorConnector(lease)
     await expect(
-      connector.run({
-        category: "code-executor",
-        connectorId: "conn_codexec_001",
-        language: "bash",
-        code: "echo hi",
-      }),
+      connector.run(
+        {
+          category: "code-executor",
+          connectorId: "conn_codexec_001",
+          language: "bash",
+          code: "echo hi",
+        },
+        "wfr-test-003",
+        "idem-test-003",
+      ),
     ).rejects.toThrow(/maxRiskLevel/)
   })
 
@@ -229,12 +272,16 @@ describe("CodeExecutorConnector — 租约治理", () => {
     const lease = { ...buildHighRiskLease(), status: "expired" as const }
     const connector = new CodeExecutorConnector(lease)
     await expect(
-      connector.run({
-        category: "code-executor",
-        connectorId: "conn_codexec_001",
-        language: "python",
-        code: "print(1)",
-      }),
+      connector.run(
+        {
+          category: "code-executor",
+          connectorId: "conn_codexec_001",
+          language: "python",
+          code: "print(1)",
+        },
+        "wfr-test-004",
+        "idem-test-004",
+      ),
     ).rejects.toThrow(/租约状态非 active/)
   })
 
@@ -242,13 +289,103 @@ describe("CodeExecutorConnector — 租约治理", () => {
     const lease = { ...buildHighRiskLease(), status: "revoked" as const }
     const connector = new CodeExecutorConnector(lease)
     await expect(
-      connector.run({
+      connector.run(
+        {
+          category: "code-executor",
+          connectorId: "conn_codexec_001",
+          language: "python",
+          code: "print(1)",
+        },
+        "wfr-test-005",
+        "idem-test-005",
+      ),
+    ).rejects.toThrow(/租约状态非 active/)
+  })
+})
+
+describe("CodeExecutorConnector — P0-001 合规链路验证", () => {
+  it("acp- 前缀租约触发 validateLeaseToken", async () => {
+    const { validateLeaseToken } = await import("@/lib/server/adapters/openclaw/channel-config")
+    const lease = { ...buildHighRiskLease(), leaseId: "acp-test-checkpoint" }
+    const connector = new CodeExecutorConnector(lease)
+    await connector.run(
+      {
         category: "code-executor",
         connectorId: "conn_codexec_001",
         language: "python",
         code: "print(1)",
+      },
+      "wfr-acp-test",
+      "idem-acp-test",
+    )
+    expect(validateLeaseToken).toHaveBeenCalledWith(
+      "acp-test-checkpoint",
+      "ws-test",
+      expect.objectContaining({ workflowRunId: "wfr-acp-test" }),
+    )
+  })
+
+  it("非 acp-/lease- 前缀租约不触发 validateLeaseToken", async () => {
+    const { validateLeaseToken } = await import("@/lib/server/adapters/openclaw/channel-config")
+    vi.mocked(validateLeaseToken).mockClear()
+    const connector = new CodeExecutorConnector(buildHighRiskLease())
+    await connector.run(
+      {
+        category: "code-executor",
+        connectorId: "conn_codexec_001",
+        language: "python",
+        code: "print(1)",
+      },
+      "wfr-no-acp",
+      "idem-no-acp",
+    )
+    expect(validateLeaseToken).not.toHaveBeenCalled()
+  })
+
+  it("createAuditEntry 被调用且 workflowRunId 作为顶层字段", async () => {
+    const { createAuditEntry } = await import("@/lib/server/audit")
+    vi.mocked(createAuditEntry).mockClear()
+    const connector = new CodeExecutorConnector(buildHighRiskLease())
+    await connector.run(
+      {
+        category: "code-executor",
+        connectorId: "conn_codexec_001",
+        language: "python",
+        code: "print(1)",
+      },
+      "wfr-audit-test",
+      "idem-audit-test",
+    )
+    expect(createAuditEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "connector.execute",
+        workflowRunId: "wfr-audit-test",
+        workspaceId: "ws-test",
       }),
-    ).rejects.toThrow(/租约状态非 active/)
+    )
+  })
+
+  it("storeReceipt 被调用且包含 workspaceId + traceId", async () => {
+    const { storeReceipt } = await import("@/lib/server/receipt-store")
+    vi.mocked(storeReceipt).mockClear()
+    const connector = new CodeExecutorConnector(buildHighRiskLease())
+    await connector.run(
+      {
+        category: "code-executor",
+        connectorId: "conn_codexec_001",
+        language: "python",
+        code: "print(1)",
+      },
+      "wfr-receipt-test",
+      "idem-receipt-test",
+    )
+    expect(storeReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: "ws-test",
+        workflowRunId: "wfr-receipt-test",
+        idempotencyKey: "idem-receipt-test",
+      }),
+    )
   })
 })
 

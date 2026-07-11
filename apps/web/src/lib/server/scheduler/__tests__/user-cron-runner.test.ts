@@ -43,6 +43,41 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
+// Mock llm-provider（防止 Anthropic SDK 在测试环境初始化失败）
+vi.mock("@/lib/server/llm-provider", () => ({
+  callDeepSeekText: vi.fn().mockResolvedValue("mocked LLM output"),
+}));
+
+// Mock multi-search-engine
+vi.mock("@/lib/server/search/multi-search-engine", () => ({
+  multiSearch: vi.fn().mockResolvedValue({
+    results: [
+      { title: "Test Result 1", link: "https://example.com/1", snippet: "Test snippet 1", engine: "必应RSS" },
+      { title: "Test Result 2", link: "https://example.com/2", snippet: "Test snippet 2", engine: "必应RSS" },
+    ],
+    enginesUsed: ["必应RSS"],
+    enginesFailed: [],
+    totalDurationMs: 500,
+  }),
+  formatMultiSearchResult: vi.fn().mockReturnValue("\n\n【多引擎聚合搜索结果】\n查询：test\n\n[1] [必应RSS] Test Result 1\n    链接: https://example.com/1\n    内容摘要: Test snippet 1"),
+}));
+
+// Mock openclaw-adapter（Tavily）
+vi.mock("@hermesclaw/openclaw-adapter", () => ({
+  searchWeb: vi.fn(),
+  isTavilyAvailable: vi.fn().mockReturnValue(false),
+}));
+
+// Mock github-connector（DuckDuckGo）
+vi.mock("@/lib/server/connectors/github-connector", () => ({
+  searchDuckDuckGo: vi.fn().mockResolvedValue("[1] DDG Result\n链接: https://ddg.example.com"),
+}));
+
+// Mock automation-templates
+vi.mock("@/lib/server/scheduler/automation-templates", () => ({
+  findTemplate: vi.fn(),
+}));
+
 import { tickUserCronSchedules } from "../user-cron-runner";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
@@ -236,5 +271,104 @@ describe("tickUserCronSchedules", () => {
       expect.objectContaining({ take: 50 }),
     );
     expect(result.scanned).toBe(50);
+  });
+
+  // ============================================================
+  // 测试 7：templateId 任务 → multiSearch 搜索链路（[长期红线]）
+  // 验证搜索关键词从 inputTemplate.topic 正确提取，
+  // 且调用 multiSearch 而非仅 DuckDuckGo
+  // ============================================================
+  it("templateId 任务应调用 multiSearch 进行聚合搜索", async () => {
+    const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
+    const mockFindTemplate = findTemplate as any;
+    mockFindTemplate.mockReturnValue({
+      id: "tpl-daily-news",
+      title: "每日 AI 新闻简报",
+      description: "自动搜集 AI 行业新闻与动态，生成简报并发送邮件通知",
+      icon: "Newspaper",
+      defaultCron: "0 9 * * *",
+      defaultCronLabel: "每天 09:00",
+      riskLevel: "low",
+      requiredAutomationLevel: "L2",
+      capabilityKey: "intel-news-daily",
+      targetWorkflowTemplateId: null,
+      inputTemplate: {
+        action: "collect_news",
+        topic: "AI industry news",
+        output_format: "daily_brief",
+        notify_email: true,
+      },
+      enabled: true,
+    });
+
+    const task = {
+      id: "sched-tpl",
+      workspaceId: "ws-1",
+      name: "每日 AI 新闻简报",
+      cronExpression: "0 9 * * *",
+      targetWorkflowTemplateId: null,
+      templateId: "tpl-daily-news",
+      enabled: true,
+    };
+    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
+    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-tpl" });
+    mockPrisma.userSchedule.update.mockResolvedValue({});
+
+    const result = await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
+
+    expect(result.succeeded).toBe(1);
+    expect(result.failed).toBe(0);
+
+    // 验证 multiSearch 被调用（而非直接调用 DuckDuckGo）
+    const { multiSearch } = await import("@/lib/server/search/multi-search-engine");
+    expect(multiSearch).toHaveBeenCalled();
+    const callArgs = (multiSearch as any).mock.calls[0];
+    // searchQuery 应从 inputTemplate.topic 提取，而非 description
+    expect(callArgs[0]).toBe("AI industry news");
+  });
+
+  // ============================================================
+  // 测试 8：templateId 无 topic 时 → 从 title 提炼搜索词（[长期红线]）
+  // ============================================================
+  it("inputTemplate 无 topic 时应从 title 提炼搜索关键词", async () => {
+    // mock findTemplate 返回一个无 topic 的模板
+    const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
+    const mockFindTemplate = findTemplate as any;
+    mockFindTemplate.mockReturnValue({
+      id: "tpl-custom",
+      title: "AI 行业竞品动态",
+      description: "定期追踪竞品官网与产品发布",
+      icon: "Crosshair",
+      defaultCron: "0 8 * * 1-5",
+      defaultCronLabel: "工作日 08:00",
+      riskLevel: "low",
+      requiredAutomationLevel: "L2",
+      capabilityKey: "custom",
+      targetWorkflowTemplateId: null,
+      inputTemplate: { action: "track" }, // 无 topic/searchQuery/keywords
+      enabled: true,
+    });
+
+    const task = {
+      id: "sched-custom",
+      workspaceId: "ws-1",
+      name: "自定义任务",
+      cronExpression: "0 9 * * *",
+      targetWorkflowTemplateId: null,
+      templateId: "tpl-custom",
+      enabled: true,
+    };
+    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
+    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-custom" });
+    mockPrisma.userSchedule.update.mockResolvedValue({});
+
+    await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
+
+    const { multiSearch } = await import("@/lib/server/search/multi-search-engine");
+    expect(multiSearch).toHaveBeenCalled();
+    const callArgs = (multiSearch as any).mock.calls[0];
+    // 应从 title "AI 行业竞品动态" 提炼（去除动作词后）
+    expect(callArgs[0]).toBeTruthy();
+    expect(callArgs[0].length).toBeGreaterThan(0);
   });
 });

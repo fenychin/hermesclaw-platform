@@ -463,6 +463,7 @@ export const ModelName = {
   SearchTask: 'SearchTask',
   SearchActionReceipt: 'SearchActionReceipt',
   SearchEvidenceRecord: 'SearchEvidenceRecord',
+  SearchCacheEntry: 'SearchCacheEntry',
   BrowserProfile: 'BrowserProfile',
   LiveBrowserSession: 'LiveBrowserSession',
   SearchReport: 'SearchReport',
@@ -495,7 +496,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -6345,6 +6346,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    SearchCacheEntry: {
+      payload: Prisma.$SearchCacheEntryPayload<ExtArgs>
+      fields: Prisma.SearchCacheEntryFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.SearchCacheEntryFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.SearchCacheEntryFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>
+        }
+        findFirst: {
+          args: Prisma.SearchCacheEntryFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.SearchCacheEntryFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>
+        }
+        findMany: {
+          args: Prisma.SearchCacheEntryFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>[]
+        }
+        create: {
+          args: Prisma.SearchCacheEntryCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>
+        }
+        createMany: {
+          args: Prisma.SearchCacheEntryCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.SearchCacheEntryCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>[]
+        }
+        delete: {
+          args: Prisma.SearchCacheEntryDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>
+        }
+        update: {
+          args: Prisma.SearchCacheEntryUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>
+        }
+        deleteMany: {
+          args: Prisma.SearchCacheEntryDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.SearchCacheEntryUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.SearchCacheEntryUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>[]
+        }
+        upsert: {
+          args: Prisma.SearchCacheEntryUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchCacheEntryPayload>
+        }
+        aggregate: {
+          args: Prisma.SearchCacheEntryAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateSearchCacheEntry>
+        }
+        groupBy: {
+          args: Prisma.SearchCacheEntryGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SearchCacheEntryGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.SearchCacheEntryCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SearchCacheEntryCountAggregateOutputType> | number
+        }
+      }
+    }
     BrowserProfile: {
       payload: Prisma.$BrowserProfilePayload<ExtArgs>
       fields: Prisma.BrowserProfileFieldRefs
@@ -8252,6 +8327,7 @@ export const WorkflowRunScalarFieldEnum = {
   inputContext: 'inputContext',
   outputContext: 'outputContext',
   envelopeSnapshot: 'envelopeSnapshot',
+  stepLogs: 'stepLogs',
   errorMessage: 'errorMessage',
   startedAt: 'startedAt',
   completedAt: 'completedAt',
@@ -9148,6 +9224,10 @@ export const SearchActionReceiptScalarFieldEnum = {
   failureReason: 'failureReason',
   errorMessage: 'errorMessage',
   durationMs: 'durationMs',
+  cacheHit: 'cacheHit',
+  accessMode: 'accessMode',
+  engineId: 'engineId',
+  attempt: 'attempt',
   version: 'version',
   createdAt: 'createdAt'
 } as const
@@ -9170,6 +9250,30 @@ export const SearchEvidenceRecordScalarFieldEnum = {
 } as const
 
 export type SearchEvidenceRecordScalarFieldEnum = (typeof SearchEvidenceRecordScalarFieldEnum)[keyof typeof SearchEvidenceRecordScalarFieldEnum]
+
+
+export const SearchCacheEntryScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  cacheKey: 'cacheKey',
+  cacheType: 'cacheType',
+  sourceUrl: 'sourceUrl',
+  accessMode: 'accessMode',
+  excerpt: 'excerpt',
+  contentHash: 'contentHash',
+  title: 'title',
+  qualityJson: 'qualityJson',
+  evidenceRef: 'evidenceRef',
+  etag: 'etag',
+  lastModified: 'lastModified',
+  fetchedAt: 'fetchedAt',
+  expiresAt: 'expiresAt',
+  forceRefresh: 'forceRefresh',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SearchCacheEntryScalarFieldEnum = (typeof SearchCacheEntryScalarFieldEnum)[keyof typeof SearchCacheEntryScalarFieldEnum]
 
 
 export const BrowserProfileScalarFieldEnum = {
@@ -9936,6 +10040,7 @@ export type GlobalOmitConfig = {
   searchTask?: Prisma.SearchTaskOmit
   searchActionReceipt?: Prisma.SearchActionReceiptOmit
   searchEvidenceRecord?: Prisma.SearchEvidenceRecordOmit
+  searchCacheEntry?: Prisma.SearchCacheEntryOmit
   browserProfile?: Prisma.BrowserProfileOmit
   liveBrowserSession?: Prisma.LiveBrowserSessionOmit
   searchReport?: Prisma.SearchReportOmit

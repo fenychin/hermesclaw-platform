@@ -50,6 +50,9 @@ export const GET = withRBAC(
         entrypoint: resolution.scenario?.entrypoint ?? null,
         entrypointId: resolution.scenario?.entrypointId ?? null,
         resolvedWorkflowId: resolution.resolvedWorkflowId ?? null,
+        requiresApproval: resolution.scenario?.requiresApproval ?? null,
+        displaySchema: resolution.scenario?.displaySchema ?? null,
+        inputSchema: resolution.scenario?.inputSchema ?? null,
         errors: resolution.errors,
       }
     })

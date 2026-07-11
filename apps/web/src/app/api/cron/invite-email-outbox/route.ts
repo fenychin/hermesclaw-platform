@@ -8,9 +8,13 @@
  * 委派：emailConsumerTick(workerId)
  *
  * 此端点驱动 InviteEmailOutbox 的消费——真正发送邀约邮件。
+ *
+ * P1-003 修复：添加 maintenance.invite-email-outbox.completed/failed 审计日志（AGENTS.md §3.5）
  */
 import { NextRequest, NextResponse } from "next/server"
 import { emailConsumerTick } from "@/lib/server/invite/email-consumer"
+import { writeAuditLog } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
 
 const CRON_SECRET = process.env.CRON_SECRET || "dev_secret"
 
@@ -44,6 +48,26 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await emailConsumerTick(workerId, baseUrl, templateId)
+
+    // P1-003 修复：写入审计日志（AGENTS.md §3.5 维护清理约定）
+    void writeAuditLog({
+      actor: "cron",
+      action: "maintenance.invite-email-outbox.completed",
+      targetType: "system",
+      targetId: "invite-email-outbox",
+      detail: `Email outbox tick completed: claimed=${result.claimed}, completed=${result.completed}, failed=${result.failed}`,
+      riskLevel: "low",
+      workspaceId: "system",
+      contextSnapshot: {
+        workerId,
+        claimed: result.claimed,
+        completed: result.completed,
+        failed: result.failed,
+      },
+    }).catch((err) => {
+      logger.error("[invite-email-outbox] 审计写入失败", { error: err })
+    })
+
     return NextResponse.json(
       {
         success: true,
@@ -56,10 +80,25 @@ export async function POST(request: NextRequest) {
       { status: 200 },
     )
   } catch (error) {
-    console.error(
-      "[POST /api/cron/invite-email-outbox] consumer tick failed",
-      error,
-    )
+    logger.error("[POST /api/cron/invite-email-outbox] consumer tick failed", { error })
+
+    // P1-003 修复：写入失败审计日志
+    void writeAuditLog({
+      actor: "cron",
+      action: "maintenance.invite-email-outbox.failed",
+      targetType: "system",
+      targetId: "invite-email-outbox",
+      detail: `Email outbox tick failed: ${error instanceof Error ? error.message : String(error)}`,
+      riskLevel: "medium",
+      workspaceId: "system",
+      contextSnapshot: {
+        workerId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+    }).catch((err) => {
+      logger.error("[invite-email-outbox] 失败审计写入失败", { error: err })
+    })
+
     return NextResponse.json(
       {
         success: false,

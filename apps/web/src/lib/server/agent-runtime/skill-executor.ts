@@ -76,6 +76,10 @@ export interface SkillExecContext {
   agentId: string
   /** Prisma 客户端，供 skill 读取 DB 真实数据 */
   prisma: PrismaClient
+  /** P1-001 修复：taskId 用于搜索溯源（AGENTS.md §3.4 幂等与回执） */
+  taskId?: string
+  /** P1-001 修复：workflowRunId 用于搜索溯源（AGENTS.md §3.5 四层日志链） */
+  workflowRunId?: string
 }
 
 export interface SkillExecResult {
@@ -190,6 +194,8 @@ export async function execRadarScoreCompute(
   // ─── Step 3: 8 维度并发全网搜索（每维度 1 个 query，控制 quota） ──
   const searchQueries = RADAR_DIMENSIONS.map((d) => d.queries[0])
   const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志（AGENTS.md §3.4/§3.5）
+  logger.info("[RadarScore] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
   const searchResults = await searchWebBatch(searchQueries, {
     searchDepth: "basic",
     topic: "news",
@@ -442,6 +448,8 @@ export async function execPolicyNlpScan(
     "中国 政策法规 最新发布 跨境 监管",
   ]
   const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志
+  logger.info("[PolicyNlpScan] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: policyQueries.length })
   const searchResults = await searchWebBatch(policyQueries, {
     searchDepth: "basic",
     topic: "news",
@@ -654,6 +662,8 @@ export async function execEventSignalClassify(
     "compliance risk regulation sanction trade policy update",
   ]
   const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志
+  logger.info("[EventSignalClassify] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
   const searchResults = await searchWebBatch(searchQueries, {
     searchDepth: "basic",
     topic: "news",
@@ -801,6 +811,8 @@ async function refreshMarketBaseline(): Promise<MarketBaseline | null> {
     "global market capital flow stock bond ETF this week",
     "市场成交量 资金流向 北向 南向 港股 美股 最新",
   ]
+  // P1-001 修复：搜索溯源日志
+  logger.info("[MarketBaseline] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: queries.length })
   const searchResults = await searchWebBatch(queries, {
     searchDepth: "basic",
     topic: "news",
@@ -1048,6 +1060,8 @@ export async function execEntityGraphUpdate(
     "中国 海外市场 产能 投资 并购 战略",
   ]
   const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志
+  logger.info("[EntityGraph] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: queries.length })
   const searchResults = await searchWebBatch(queries, {
     searchDepth: "basic",
     topic: "news",
@@ -1511,6 +1525,8 @@ export async function execScenarioTreeBuild(
   // ─── Step 1: 用 scenario+hypothesis 搜索背景 ──────────────
   const t0 = Date.now()
   const backgroundQuery = `${scenario} ${hypothesis}`.slice(0, 200)
+  // P1-001 修复：搜索溯源日志
+  logger.info("[ScenarioTree] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, query: backgroundQuery })
   const searchResults = await searchWebBatch([backgroundQuery], {
     searchDepth: "advanced",
     topic: "news",

@@ -640,6 +640,8 @@ function ConfiguredTab({ onEdit }: { onEdit: (task: UserSchedule) => void }) {
       return body.data ?? [];
     },
     retry: 1,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
   });
 
   const toggleMutation = useMutation({
@@ -938,6 +940,7 @@ function ConfiguredTab({ onEdit }: { onEdit: (task: UserSchedule) => void }) {
 interface ScheduleExecutionSummary {
   id: string;
   scheduleId: string;
+  scheduleName?: string;
   triggeredAt: string;
   finishedAt: string | null;
   status: string;
@@ -948,6 +951,8 @@ interface ScheduleExecutionSummary {
 }
 
 function HistoryTab() {
+  const [selectedExec, setSelectedExec] = useState<ScheduleExecutionSummary | null>(null);
+
   const { data, isLoading, isError, error, refetch } = useQuery<{
     executions: ScheduleExecutionSummary[];
     total: number;
@@ -968,7 +973,9 @@ function HistoryTab() {
             const r = await fetch(`/api/schedules/${s.id}/executions?limit=5`);
             if (!r.ok) return [];
             const b = await r.json();
-            return (b.data?.executions ?? []) as ScheduleExecutionSummary[];
+            const execs = (b.data?.executions ?? []) as ScheduleExecutionSummary[];
+            // 注入 scheduleName 便于弹窗展示
+            return execs.map((e) => ({ ...e, scheduleName: s.name }));
           }),
         );
         for (const list of results) {
@@ -1035,69 +1042,164 @@ function HistoryTab() {
   }
 
   return (
-    <div className="space-y-2">
-      {list.map((exec) => {
-        const status = exec.status as "pending" | "running" | "success" | "failed" | "skipped";
-        const statusStyles = {
-          pending: "bg-muted/30 text-muted-foreground",
-          running: "bg-primary/10 text-primary",
-          success: "bg-success/10 text-success",
-          failed: "bg-danger/10 text-danger",
-          skipped: "bg-warning/10 text-warning",
-        };
-        const statusLabels = {
-          pending: "等待中",
-          running: "执行中",
-          success: "成功",
-          failed: "失败",
-          skipped: "跳过",
-        };
-        const triggerLabels: Record<string, string> = {
-          cron: "自动",
-          manual: "手动",
-          template: "模板",
-        };
-        return (
-          <div
-            key={exec.id}
-            className="border border-border/50 rounded-xl bg-card p-3 flex items-start gap-3"
-          >
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded", statusStyles[status] ?? statusStyles.pending)}>
-                  {statusLabels[status] ?? status}
-                </span>
-                <span className="text-[10px] text-muted-foreground">
-                  {triggerLabels[exec.triggerType] ?? exec.triggerType}
-                </span>
-                <span className="text-[10px] text-muted-foreground">
-                  · {formatTime(exec.triggeredAt)}
-                </span>
-                {exec.finishedAt && (
-                  <span className="text-[10px] text-muted-foreground">
-                    → {formatTime(exec.finishedAt)}
+    <>
+      <div className="space-y-2">
+        {list.map((exec) => {
+          const status = exec.status as "pending" | "running" | "success" | "failed" | "skipped";
+          const statusStyles = {
+            pending: "bg-muted/30 text-muted-foreground",
+            running: "bg-primary/10 text-primary",
+            success: "bg-success/10 text-success",
+            failed: "bg-danger/10 text-danger",
+            skipped: "bg-warning/10 text-warning",
+          };
+          const statusLabels = {
+            pending: "等待中",
+            running: "执行中",
+            success: "成功",
+            failed: "失败",
+            skipped: "跳过",
+          };
+          const triggerLabels: Record<string, string> = {
+            cron: "自动",
+            manual: "手动",
+            template: "模板",
+          };
+          return (
+            <button
+              key={exec.id}
+              type="button"
+              onClick={() => setSelectedExec(exec)}
+              className="w-full text-left border border-border/50 rounded-xl bg-card p-3 flex items-start gap-3 hover:border-primary/30 hover:bg-primary/[0.02] transition-all group cursor-pointer"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded", statusStyles[status] ?? statusStyles.pending)}>
+                    {statusLabels[status] ?? status}
                   </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {triggerLabels[exec.triggerType] ?? exec.triggerType}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    · {formatTime(exec.triggeredAt)}
+                  </span>
+                  {exec.finishedAt && (
+                    <span className="text-[10px] text-muted-foreground">
+                      → {formatTime(exec.finishedAt)}
+                    </span>
+                  )}
+                </div>
+                {exec.scheduleName && (
+                  <div className="text-[10px] text-foreground/70 mt-0.5 font-medium">
+                    {exec.scheduleName}
+                  </div>
                 )}
+                {exec.workflowRunId && (
+                  <div className="text-[10px] text-muted-foreground mt-0.5">
+                    WorkflowRun: <code className="font-mono">{exec.workflowRunId}</code>
+                  </div>
+                )}
+                {exec.errorMessage && (
+                  <div className="text-[10px] text-danger mt-0.5 line-clamp-2">
+                    {exec.errorMessage}
+                  </div>
+                )}
+                {exec.output && (
+                  <div className="text-[10px] mt-1 rounded px-2 py-1 bg-muted/30 text-foreground/80 leading-relaxed line-clamp-3">
+                    {exec.output}
+                  </div>
+                )}
+                <div className="text-[9px] text-muted-foreground mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  点击查看完整输出 →
+                </div>
               </div>
-              {exec.workflowRunId && (
-                <div className="text-[10px] text-muted-foreground mt-0.5">
-                  WorkflowRun: <code className="font-mono">{exec.workflowRunId}</code>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 执行详情弹窗 */}
+      <Dialog open={!!selectedExec} onOpenChange={(open) => !open && setSelectedExec(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {selectedExec?.scheduleName ?? "执行详情"}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedExec && (
+                <span className="flex items-center gap-2 flex-wrap">
+                  <ExecutionStatusBadge status={selectedExec.status} />
+                  <span>{selectedExec.triggerType === "cron" ? "自动触发" : selectedExec.triggerType === "manual" ? "手动触发" : selectedExec.triggerType}</span>
+                  <span>·</span>
+                  <span>{formatTime(selectedExec.triggeredAt)}</span>
+                  {selectedExec.finishedAt && (
+                    <>
+                      <span>→</span>
+                      <span>{formatTime(selectedExec.finishedAt)}</span>
+                    </>
+                  )}
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedExec && (
+            <div className="space-y-3">
+              {selectedExec.workflowRunId && (
+                <div className="text-xs text-muted-foreground">
+                  WorkflowRun: <code className="font-mono bg-muted/50 px-1.5 py-0.5 rounded">{selectedExec.workflowRunId}</code>
                 </div>
               )}
-              {exec.errorMessage && (
-                <div className="text-[10px] text-danger mt-0.5 line-clamp-2">
-                  {exec.errorMessage}
+
+              {selectedExec.errorMessage && (
+                <div className="rounded-lg border border-danger/30 bg-danger/5 p-3">
+                  <div className="text-xs font-semibold text-danger mb-1">错误信息</div>
+                  <div className="text-xs text-danger/90 whitespace-pre-wrap break-words">
+                    {selectedExec.errorMessage}
+                  </div>
                 </div>
               )}
-              {exec.output && (
-                <div className="text-[10px] mt-1 rounded px-2 py-1 bg-muted/30 text-foreground/80 leading-relaxed">
-                  {exec.output}
+
+              {selectedExec.output ? (
+                <div>
+                  <div className="text-xs font-semibold text-foreground mb-1.5">执行输出</div>
+                  <div className="rounded-lg border border-border/50 bg-muted/20 p-3">
+                    <pre className="text-xs text-foreground/90 whitespace-pre-wrap break-words leading-relaxed font-sans">
+                      {selectedExec.output}
+                    </pre>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-border/30 bg-muted/10 p-4 text-center text-xs text-muted-foreground">
+                  本次执行无输出内容
                 </div>
               )}
             </div>
-          </div>
-        );
-      })}
-    </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function ExecutionStatusBadge({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    pending: "bg-muted/30 text-muted-foreground",
+    running: "bg-primary/10 text-primary",
+    success: "bg-success/10 text-success",
+    failed: "bg-danger/10 text-danger",
+    skipped: "bg-warning/10 text-warning",
+  };
+  const labels: Record<string, string> = {
+    pending: "等待中",
+    running: "执行中",
+    success: "成功",
+    failed: "失败",
+    skipped: "跳过",
+  };
+  return (
+    <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded", styles[status] ?? styles.pending)}>
+      {labels[status] ?? status}
+    </span>
   );
 }

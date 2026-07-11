@@ -15,6 +15,50 @@
 | 003 | 计划中 | #1 Session 会话循环 L1 升级路径（与 §3.6 v3.43.00-dev Session 三表拆分整合）| TBD | TBD | TBD | 📝 待立项 |
 | 004 | 2026-07-10 | LibreChat 渲染器架构部分克隆（分块 memo + 插件链）| split-markdown-into-blocks.ts / markdown-blocks.tsx / markdown-config.ts | 上游 react-markdown 原生支持分块 memo 时 | Workspace ADMIN | ✅ 已生效（v3.44.03-dev）|
 | 005 | 2026-07-10 | Auth.js ClientFetchError dev 模式防御 | providers.tsx + middleware.ts | Next.js dev 模式不再返回冷编译 HTML 占位 | Workspace ADMIN | ✅ 已生效 v3.44.04-dev |
+| 006 | 2026-07-11 | Chat 路径 LLM 推理不经过 Hermes 认知会话循环 | apps/web/src/app/api/chat/route.ts + chat-handler.ts | Phase 2 接入 HermesCognitiveSession 完整认知循环 | Workspace ADMIN | ✅ 已生效 v3.44.05-dev |
+
+---
+
+## #006 | 2026-07-11 | Chat 路径 LLM 推理不经过 Hermes 认知会话循环
+
+- **触发需求**：
+  MVP 上线前总控审计发现，Chat 路径（`POST /api/chat`）的 LLM 推理直接调用 `openChatStream()` → `selectModel()` → DeepSeek/Anthropic SSE 透传，**不经过 Hermes 的 memory / skills / session compression 等认知机制**。Hermes 仅负责任务调度层（意图解析、风险门禁、审计），但不负责实际推理的认知循环。
+
+  这意味着 §2.1 规定的 Hermes「Memory 管理权」和「Model Router 策略权」在 Chat 路径上**仅部分行使**：Model Router 通过 `selectModel()` 行使了路由权，但 Memory 管理权未行使（Chat 不读写 `HermesCognitiveSession.memoryRefs`，不经过 `MemoryPolicy`）。
+
+- **上游版本**：
+  - Hermes Agent v2.x（skills / sessions / memory / tools / plugins）
+  - OpenClaw v3.x（CLI + HTTP + MCP 协议）
+
+- **审查结论**：
+  1. **上游 Hermes Agent 的 Session 会话循环（§C.9 #1）当前为 L1（代码占位），无生产调用链**——即上游本身也没有完整的认知会话循环可复用。
+  2. HermesClaw 自建的 `HermesCognitiveSession`（§3.6 v3.43.00-dev）已物理拆表，但尚未与 Chat SSE 流绑定。
+  3. MVP 阶段 Chat 路径的 LLM 推理直接调 `openChatStream()` 是**可接受的降级**，因为：
+     - 已有 `ReasoningTrace` 记录推理过程（观察性数据）
+     - 已有 `AgentLog` 记录执行日志
+     - 已有 `AuditLog`（`chat.started`）记录入口
+     - P0-004 修复后已有 `ExecutionEvent`（`chat.completed`）持久化
+  4. 但此架构**不符合 §2.1 的完整契约**：Memory 管理权未行使，Chat 不经过 `MemoryPolicy` 的 topK 检索和写入。
+
+- **兜底方案**（本次自研路径）：
+  - MVP 阶段保持 `openChatStream()` 直接调用模式
+  - P0-004 修复后已添加 `ExecutionEvent` 持久化（`chat.completed`）确保执行证据可追溯
+  - 已通过 `injectExternalContext()` 注入行业 prompt + 治理条款 + 外部上下文（部分替代 Memory 检索功能）
+  - 已通过 `validateLlmMarkdownOutput()` 对 LLM 输出进行格式校验
+
+- **退出条件**：
+  Phase 2 接入 `HermesCognitiveSession` 完整认知循环，包括：
+  1. Chat 入口创建/绑定 `HermesCognitiveSession`
+  2. 推理前执行 `MemoryPolicy.topK` 检索，将相关记忆注入 systemPrompt
+  3. 推理后执行记忆写入（`Memory` 表 + `MemoryRevision`）
+  4. 支持 `HermesCognitiveSession.memoryRefs` 的读写与压缩
+  5. 与 §3.6 `WorkflowSession` 完整绑定（认知→投递→工作流三层会话串联）
+
+  当上游 Hermes Agent 的 Session 会话循环（§C.9 #1）升级到 L3 后，应评估是否切换回上游接口。
+
+- **决策人**：Workspace ADMIN
+
+- **决策跟踪**：每 6 个月 review 一次，必要上升为上游 PR。下一次 review：2027-01-11。
 
 ---
 
