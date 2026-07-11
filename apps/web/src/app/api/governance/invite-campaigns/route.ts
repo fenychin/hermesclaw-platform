@@ -38,6 +38,7 @@ import {
   hashToken,
   fingerprintEmail,
 } from "@/lib/server/invite/token-hash"
+import { encryptRecipientBatch, encryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
 import { PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 
@@ -165,13 +166,39 @@ export const POST = withRBAC(
                 ownerUserIds,
                 budgetPolicyIsDefault: policy.isDefault,
                 recipientCount: input.emailRecipients.length,
+                recipientFingerprints: input.emailRecipients.map((e) =>
+                  fingerprintEmail(e),
+                ),
               },
             },
           })
 
+          // P1 PII 整改：高风险路径把原始 email 加密存储到 InviteRecipientBatch
+          //   ApprovalCheckpoint.inputSnapshot 仅引用 batchId + fingerprint set
+          //   原始 email 不进入 ApprovalCheckpoint（避免 checkpoint.snapshot 含 PII）
+          const normalizedEmails = input.emailRecipients.map((e) =>
+            normalizeEmail(e),
+          )
+          const batchEncrypted = encryptRecipientBatch(normalizedEmails)
+          const fingerprintSet = JSON.stringify(
+            normalizedEmails
+              .map((e) => fingerprintEmail(e))
+              .sort(),
+          )
+          const batch = await tx.inviteRecipientBatch.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              campaignId: campaign.campaignId,
+              batchEncrypted,
+              fingerprintSet,
+              count: normalizedEmails.length,
+              approvalCheckpointId: null, // 创建 checkpoint 后回填
+              createdBy: actor,
+            },
+          })
+
           // 创建 ApprovalCheckpoint（用既有 createApprovalCheckpoint 函数）
-          // P1 修复：inputSnapshot 必须包含原始 emailRecipients 列表，
-          // 确保审批通过后 activateInviteCampaign 可恢复 token 签发与 email outbox。
+          // PII 整改：inputSnapshot 仅引用 batchId 与 fingerprint set，绝不含原始 email
           const acp = await createApprovalCheckpoint(
             {
               workspaceId: ctx.workspaceId,
@@ -185,11 +212,9 @@ export const POST = withRBAC(
                 campaignName: input.name,
                 budgetPolicyId: input.budgetPolicyId,
                 emailRecipientsCount: input.emailRecipients.length,
-                // P1 修复：存规范化 email 列表，审批恢复时签发 token
-                emailRecipients: input.emailRecipients.map((e) =>
-                  normalizeEmail(e),
-                ),
-                emailRecipientsFingerprints: input.emailRecipients.map((e) =>
+                // PII 整改：仅引用 batchId + fingerprint set，原始 email 不入 snapshot
+                recipientBatchId: batch.batchId,
+                emailRecipientsFingerprints: normalizedEmails.map((e) =>
                   fingerprintEmail(e),
                 ),
                 targetScenarioIds: input.targetScenarioIds,
@@ -207,7 +232,33 @@ export const POST = withRBAC(
             },
           )
 
-          return { campaign, acp }
+          // 回填 batch 的 approvalCheckpointId
+          await tx.inviteRecipientBatch.update({
+            where: { batchId: batch.batchId },
+            data: { approvalCheckpointId: acp.checkpointId },
+          })
+
+          // 记录 AuditLog：batch 创建
+          await tx.auditLog.create({
+            data: {
+              workspaceId: ctx.workspaceId,
+              actor,
+              action: AuditAction.INVITE_CAMPAIGN_CREATE,
+              targetType: "InviteRecipientBatch",
+              targetId: batch.batchId,
+              detail: `加密存储收件人 batch (PII 整改): batchId=${batch.batchId}, count=${batch.count}, approvalCheckpointId=${acp.checkpointId}`,
+              riskLevel: "medium",
+              status: "success",
+              contextSnapshot: {
+                campaignId: campaign.campaignId,
+                fingerprintCount: batch.count,
+                approvalCheckpointId: acp.checkpointId,
+                piiProtection: "AES-GCM-encrypted blob",
+              },
+            },
+          })
+
+          return { campaign, acp, batch }
         })
 
         const bodyResp: CreateInviteCampaignResponse = {
@@ -314,9 +365,13 @@ export const POST = withRBAC(
         }
 
         // P1：批量插入 InviteEmailOutbox（PENDING 邮件待发）
+        // PII 整改：原始 email 仅以 AES-GCM 加密 blob 持久化（recipientEncrypted）
         const emailOutboxRows: Array<{ outboxId: string; emailFingerprint: string }> = []
         for (const email of emails) {
           const fp = fingerprintEmail(email)
+          const normalizedEmail = normalizeEmail(email)
+          const recipientTokenId =
+            tokens.find((t) => t.emailFingerprint === fp)?.tokenId ?? ""
           const outboxId = `email-${crypto.randomUUID()}`
           const emailTaskId = `task-email-${crypto.randomUUID()}`
           await tx.inviteEmailOutbox.create({
@@ -324,15 +379,13 @@ export const POST = withRBAC(
               outboxId,
               workspaceId: ctx.workspaceId,
               campaignId: campaign.campaignId,
-              tokenId: tokens.find(
-                (t) => t.emailFingerprint === fp,
-              )?.tokenId ?? "",
-              recipientEmail: normalizeEmail(email),
+              tokenId: recipientTokenId,
               recipientFingerprint: fp,
+              recipientEncrypted: encryptRecipient(normalizedEmail),
               taskId: emailTaskId,
               status: "PENDING",
               attemptCount: 0,
-              idempotencyKey: `invite-email:${campaign.campaignId}:${tokenRow.tokenId}`,
+              idempotencyKey: `invite-email:${campaign.campaignId}:${recipientTokenId}`,
             },
           })
           emailOutboxRows.push({ outboxId, emailFingerprint: fp })

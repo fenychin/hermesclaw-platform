@@ -1063,6 +1063,12 @@ export default function IndustryPacksPage() {
   return (
     <PageTransition>
       <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
+        {installations.find((i) => i.status === "installed") && (
+          <GovernanceEvidencePanel
+            proposalId={installations.find((i) => i.status === "installed")?.packId}
+            compact
+          />
+        )}
         <PageHeader
           title="行业包"
           description="安装、激活与回滚 Industry Pack。每个行业包包含数字员工、技能组件、工作流模板与系统连接器，安装后自动注册到能力注册表。"

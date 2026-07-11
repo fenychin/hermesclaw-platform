@@ -22,6 +22,8 @@ export async function cleanWorkspace(workspaceId: string): Promise<void> {
 
     // Stage 5 P0：邀约治理对象清理（顺序：outbox → binding → token → campaign → policy）
     await prisma.inviteOnboardingOutbox.deleteMany({ where: { workspaceId } })
+    await prisma.inviteEmailOutbox.deleteMany({ where: { workspaceId } })
+    await prisma.inviteRecipientBatch.deleteMany({ where: { workspaceId } })
     await prisma.testerWorkspaceBinding.deleteMany({ where: { workspaceId } })
     await prisma.inviteToken.deleteMany({
       where: { campaign: { workspaceId } },

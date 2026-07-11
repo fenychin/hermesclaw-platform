@@ -42,6 +42,7 @@ import {
   AuditAction,
 } from "@hermesclaw/event-contracts"
 import { claimPendingEmailOutboxes } from "@/lib/server/invite/email-outbox-claim"
+import { decryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import {
   EMAIL_CONNECTOR_CAPABILITY_ID,
 } from "@/lib/server/connectors/email-connector"
@@ -97,8 +98,8 @@ async function processEmailOne(
     campaignId: string
     tokenId: string
     taskId: string
-    recipientEmail: string
     recipientFingerprint: string
+    recipientEncrypted: string
     attemptCount: number
     idempotencyKey: string
   },
@@ -107,6 +108,17 @@ async function processEmailOne(
   templateId?: string,
 ): Promise<EmailConsumerTickResult["details"][number]> {
   try {
+    // PII 整改：在执行瞬时 decrypt recipient email
+    // 失败 → throw 进入 FAILED 分支（不再标记 COMPLETED）
+    let recipientEmail: string
+    try {
+      recipientEmail = decryptRecipient(row.recipientEncrypted)
+    } catch (decryptErr) {
+      throw new Error(
+        `recipient decrypt failed (outboxId=${row.outboxId}): ${(decryptErr as Error).message}`,
+      )
+    }
+    const normalizedRecipientEmail = recipientEmail.trim().toLowerCase()
     // ── Hermes 控制面：编排阶段 ──
 
     // 1. 获取 campaign 信息
@@ -195,7 +207,7 @@ async function processEmailOne(
       {
         campaignId: row.campaignId,
         tokenId: row.tokenId,
-        recipientEmail: row.recipientEmail,
+        recipientEmail: normalizedRecipientEmail,
         recipientFingerprint: row.recipientFingerprint,
         campaignName: campaign.name,
         subject,
@@ -220,7 +232,7 @@ async function processEmailOne(
                 process.env.SMTP_FROM_ADDRESS ?? "noreply@hermesclaw.dev",
               name: "HermesClaw",
             },
-            to: [{ address: input.recipientEmail as string }],
+            to: [{ address: normalizedRecipientEmail }],
             subject: input.subject as string,
             bodyHtml: input.bodyHtml as string,
             taskId: emailTaskId,
@@ -270,7 +282,7 @@ async function processEmailOne(
       const recentLog = await prisma.emailSendLog.findFirst({
         where: {
           connectorId: EMAIL_CONNECTOR_CAPABILITY_ID,
-          toAddresses: { contains: row.recipientEmail },
+          toAddresses: { contains: normalizedRecipientEmail },
         },
         orderBy: { createdAt: "desc" },
         select: { sendId: true },

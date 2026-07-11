@@ -280,6 +280,7 @@ export type InviteCampaignWhereInput = {
   bindings?: Prisma.TesterWorkspaceBindingListRelationFilter
   outboxes?: Prisma.InviteOnboardingOutboxListRelationFilter
   emailOutboxes?: Prisma.InviteEmailOutboxListRelationFilter
+  recipientBatches?: Prisma.InviteRecipientBatchListRelationFilter
 }
 
 export type InviteCampaignOrderByWithRelationInput = {
@@ -305,6 +306,7 @@ export type InviteCampaignOrderByWithRelationInput = {
   bindings?: Prisma.TesterWorkspaceBindingOrderByRelationAggregateInput
   outboxes?: Prisma.InviteOnboardingOutboxOrderByRelationAggregateInput
   emailOutboxes?: Prisma.InviteEmailOutboxOrderByRelationAggregateInput
+  recipientBatches?: Prisma.InviteRecipientBatchOrderByRelationAggregateInput
 }
 
 export type InviteCampaignWhereUniqueInput = Prisma.AtLeast<{
@@ -333,6 +335,7 @@ export type InviteCampaignWhereUniqueInput = Prisma.AtLeast<{
   bindings?: Prisma.TesterWorkspaceBindingListRelationFilter
   outboxes?: Prisma.InviteOnboardingOutboxListRelationFilter
   emailOutboxes?: Prisma.InviteEmailOutboxListRelationFilter
+  recipientBatches?: Prisma.InviteRecipientBatchListRelationFilter
 }, "campaignId">
 
 export type InviteCampaignOrderByWithAggregationInput = {
@@ -400,6 +403,7 @@ export type InviteCampaignCreateInput = {
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUncheckedCreateInput = {
@@ -423,6 +427,7 @@ export type InviteCampaignUncheckedCreateInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUpdateInput = {
@@ -446,6 +451,7 @@ export type InviteCampaignUpdateInput = {
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateInput = {
@@ -469,6 +475,7 @@ export type InviteCampaignUncheckedUpdateInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignCreateManyInput = {
@@ -738,6 +745,20 @@ export type InviteCampaignUpdateOneRequiredWithoutEmailOutboxesNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.InviteCampaignUpdateToOneWithWhereWithoutEmailOutboxesInput, Prisma.InviteCampaignUpdateWithoutEmailOutboxesInput>, Prisma.InviteCampaignUncheckedUpdateWithoutEmailOutboxesInput>
 }
 
+export type InviteCampaignCreateNestedOneWithoutRecipientBatchesInput = {
+  create?: Prisma.XOR<Prisma.InviteCampaignCreateWithoutRecipientBatchesInput, Prisma.InviteCampaignUncheckedCreateWithoutRecipientBatchesInput>
+  connectOrCreate?: Prisma.InviteCampaignCreateOrConnectWithoutRecipientBatchesInput
+  connect?: Prisma.InviteCampaignWhereUniqueInput
+}
+
+export type InviteCampaignUpdateOneRequiredWithoutRecipientBatchesNestedInput = {
+  create?: Prisma.XOR<Prisma.InviteCampaignCreateWithoutRecipientBatchesInput, Prisma.InviteCampaignUncheckedCreateWithoutRecipientBatchesInput>
+  connectOrCreate?: Prisma.InviteCampaignCreateOrConnectWithoutRecipientBatchesInput
+  upsert?: Prisma.InviteCampaignUpsertWithoutRecipientBatchesInput
+  connect?: Prisma.InviteCampaignWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.InviteCampaignUpdateToOneWithWhereWithoutRecipientBatchesInput, Prisma.InviteCampaignUpdateWithoutRecipientBatchesInput>, Prisma.InviteCampaignUncheckedUpdateWithoutRecipientBatchesInput>
+}
+
 export type InviteCampaignCreateWithoutWorkspaceInput = {
   campaignId?: string
   name: string
@@ -758,6 +779,7 @@ export type InviteCampaignCreateWithoutWorkspaceInput = {
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUncheckedCreateWithoutWorkspaceInput = {
@@ -780,6 +802,7 @@ export type InviteCampaignUncheckedCreateWithoutWorkspaceInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignCreateOrConnectWithoutWorkspaceInput = {
@@ -850,6 +873,7 @@ export type InviteCampaignCreateWithoutBudgetPolicyInput = {
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUncheckedCreateWithoutBudgetPolicyInput = {
@@ -872,6 +896,7 @@ export type InviteCampaignUncheckedCreateWithoutBudgetPolicyInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignCreateOrConnectWithoutBudgetPolicyInput = {
@@ -920,6 +945,7 @@ export type InviteCampaignCreateWithoutTokensInput = {
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUncheckedCreateWithoutTokensInput = {
@@ -942,6 +968,7 @@ export type InviteCampaignUncheckedCreateWithoutTokensInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignCreateOrConnectWithoutTokensInput = {
@@ -980,6 +1007,7 @@ export type InviteCampaignUpdateWithoutTokensInput = {
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateWithoutTokensInput = {
@@ -1002,6 +1030,7 @@ export type InviteCampaignUncheckedUpdateWithoutTokensInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignCreateWithoutBindingsInput = {
@@ -1024,6 +1053,7 @@ export type InviteCampaignCreateWithoutBindingsInput = {
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUncheckedCreateWithoutBindingsInput = {
@@ -1046,6 +1076,7 @@ export type InviteCampaignUncheckedCreateWithoutBindingsInput = {
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignCreateOrConnectWithoutBindingsInput = {
@@ -1084,6 +1115,7 @@ export type InviteCampaignUpdateWithoutBindingsInput = {
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateWithoutBindingsInput = {
@@ -1106,6 +1138,7 @@ export type InviteCampaignUncheckedUpdateWithoutBindingsInput = {
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignCreateWithoutOutboxesInput = {
@@ -1128,6 +1161,7 @@ export type InviteCampaignCreateWithoutOutboxesInput = {
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUncheckedCreateWithoutOutboxesInput = {
@@ -1150,6 +1184,7 @@ export type InviteCampaignUncheckedCreateWithoutOutboxesInput = {
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignCreateOrConnectWithoutOutboxesInput = {
@@ -1188,6 +1223,7 @@ export type InviteCampaignUpdateWithoutOutboxesInput = {
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateWithoutOutboxesInput = {
@@ -1210,6 +1246,7 @@ export type InviteCampaignUncheckedUpdateWithoutOutboxesInput = {
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignCreateWithoutEmailOutboxesInput = {
@@ -1232,6 +1269,7 @@ export type InviteCampaignCreateWithoutEmailOutboxesInput = {
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignUncheckedCreateWithoutEmailOutboxesInput = {
@@ -1254,6 +1292,7 @@ export type InviteCampaignUncheckedCreateWithoutEmailOutboxesInput = {
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutCampaignInput
 }
 
 export type InviteCampaignCreateOrConnectWithoutEmailOutboxesInput = {
@@ -1292,6 +1331,7 @@ export type InviteCampaignUpdateWithoutEmailOutboxesInput = {
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateWithoutEmailOutboxesInput = {
@@ -1314,6 +1354,115 @@ export type InviteCampaignUncheckedUpdateWithoutEmailOutboxesInput = {
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutCampaignNestedInput
+}
+
+export type InviteCampaignCreateWithoutRecipientBatchesInput = {
+  campaignId?: string
+  name: string
+  targetScenarioIds: string
+  workspaceTemplateId?: string | null
+  emailRecipients?: string
+  expiresAt: Date | string
+  status?: string
+  createdBy: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
+  closedAt?: Date | string | null
+  closedReason?: string | null
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
+  budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
+  tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
+  bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
+  outboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutCampaignInput
+  emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutCampaignInput
+}
+
+export type InviteCampaignUncheckedCreateWithoutRecipientBatchesInput = {
+  campaignId?: string
+  workspaceId: string
+  name: string
+  targetScenarioIds: string
+  budgetPolicyId: string
+  workspaceTemplateId?: string | null
+  emailRecipients?: string
+  expiresAt: Date | string
+  status?: string
+  createdBy: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
+  closedAt?: Date | string | null
+  closedReason?: string | null
+  tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
+  bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
+  outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
+}
+
+export type InviteCampaignCreateOrConnectWithoutRecipientBatchesInput = {
+  where: Prisma.InviteCampaignWhereUniqueInput
+  create: Prisma.XOR<Prisma.InviteCampaignCreateWithoutRecipientBatchesInput, Prisma.InviteCampaignUncheckedCreateWithoutRecipientBatchesInput>
+}
+
+export type InviteCampaignUpsertWithoutRecipientBatchesInput = {
+  update: Prisma.XOR<Prisma.InviteCampaignUpdateWithoutRecipientBatchesInput, Prisma.InviteCampaignUncheckedUpdateWithoutRecipientBatchesInput>
+  create: Prisma.XOR<Prisma.InviteCampaignCreateWithoutRecipientBatchesInput, Prisma.InviteCampaignUncheckedCreateWithoutRecipientBatchesInput>
+  where?: Prisma.InviteCampaignWhereInput
+}
+
+export type InviteCampaignUpdateToOneWithWhereWithoutRecipientBatchesInput = {
+  where?: Prisma.InviteCampaignWhereInput
+  data: Prisma.XOR<Prisma.InviteCampaignUpdateWithoutRecipientBatchesInput, Prisma.InviteCampaignUncheckedUpdateWithoutRecipientBatchesInput>
+}
+
+export type InviteCampaignUpdateWithoutRecipientBatchesInput = {
+  campaignId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  targetScenarioIds?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emailRecipients?: Prisma.StringFieldUpdateOperationsInput | string
+  expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdBy?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
+  budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
+  tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
+  bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
+  outboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutCampaignNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutCampaignNestedInput
+}
+
+export type InviteCampaignUncheckedUpdateWithoutRecipientBatchesInput = {
+  campaignId?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  targetScenarioIds?: Prisma.StringFieldUpdateOperationsInput | string
+  budgetPolicyId?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  emailRecipients?: Prisma.StringFieldUpdateOperationsInput | string
+  expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdBy?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
+  bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
+  outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignCreateManyWorkspaceInput = {
@@ -1354,6 +1503,7 @@ export type InviteCampaignUpdateWithoutWorkspaceInput = {
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateWithoutWorkspaceInput = {
@@ -1376,6 +1526,7 @@ export type InviteCampaignUncheckedUpdateWithoutWorkspaceInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateManyWithoutWorkspaceInput = {
@@ -1434,6 +1585,7 @@ export type InviteCampaignUpdateWithoutBudgetPolicyInput = {
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateWithoutBudgetPolicyInput = {
@@ -1456,6 +1608,7 @@ export type InviteCampaignUncheckedUpdateWithoutBudgetPolicyInput = {
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutCampaignNestedInput
 }
 
 export type InviteCampaignUncheckedUpdateManyWithoutBudgetPolicyInput = {
@@ -1486,6 +1639,7 @@ export type InviteCampaignCountOutputType = {
   bindings: number
   outboxes: number
   emailOutboxes: number
+  recipientBatches: number
 }
 
 export type InviteCampaignCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1493,6 +1647,7 @@ export type InviteCampaignCountOutputTypeSelect<ExtArgs extends runtime.Types.Ex
   bindings?: boolean | InviteCampaignCountOutputTypeCountBindingsArgs
   outboxes?: boolean | InviteCampaignCountOutputTypeCountOutboxesArgs
   emailOutboxes?: boolean | InviteCampaignCountOutputTypeCountEmailOutboxesArgs
+  recipientBatches?: boolean | InviteCampaignCountOutputTypeCountRecipientBatchesArgs
 }
 
 /**
@@ -1533,6 +1688,13 @@ export type InviteCampaignCountOutputTypeCountEmailOutboxesArgs<ExtArgs extends 
   where?: Prisma.InviteEmailOutboxWhereInput
 }
 
+/**
+ * InviteCampaignCountOutputType without action
+ */
+export type InviteCampaignCountOutputTypeCountRecipientBatchesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.InviteRecipientBatchWhereInput
+}
+
 
 export type InviteCampaignSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   campaignId?: boolean
@@ -1557,6 +1719,7 @@ export type InviteCampaignSelect<ExtArgs extends runtime.Types.Extensions.Intern
   bindings?: boolean | Prisma.InviteCampaign$bindingsArgs<ExtArgs>
   outboxes?: boolean | Prisma.InviteCampaign$outboxesArgs<ExtArgs>
   emailOutboxes?: boolean | Prisma.InviteCampaign$emailOutboxesArgs<ExtArgs>
+  recipientBatches?: boolean | Prisma.InviteCampaign$recipientBatchesArgs<ExtArgs>
   _count?: boolean | Prisma.InviteCampaignCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["inviteCampaign"]>
 
@@ -1629,6 +1792,7 @@ export type InviteCampaignInclude<ExtArgs extends runtime.Types.Extensions.Inter
   bindings?: boolean | Prisma.InviteCampaign$bindingsArgs<ExtArgs>
   outboxes?: boolean | Prisma.InviteCampaign$outboxesArgs<ExtArgs>
   emailOutboxes?: boolean | Prisma.InviteCampaign$emailOutboxesArgs<ExtArgs>
+  recipientBatches?: boolean | Prisma.InviteCampaign$recipientBatchesArgs<ExtArgs>
   _count?: boolean | Prisma.InviteCampaignCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type InviteCampaignIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1649,6 +1813,7 @@ export type $InviteCampaignPayload<ExtArgs extends runtime.Types.Extensions.Inte
     bindings: Prisma.$TesterWorkspaceBindingPayload<ExtArgs>[]
     outboxes: Prisma.$InviteOnboardingOutboxPayload<ExtArgs>[]
     emailOutboxes: Prisma.$InviteEmailOutboxPayload<ExtArgs>[]
+    recipientBatches: Prisma.$InviteRecipientBatchPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     campaignId: string
@@ -2083,6 +2248,7 @@ export interface Prisma__InviteCampaignClient<T, Null = never, ExtArgs extends r
   bindings<T extends Prisma.InviteCampaign$bindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.InviteCampaign$bindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TesterWorkspaceBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   outboxes<T extends Prisma.InviteCampaign$outboxesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.InviteCampaign$outboxesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteOnboardingOutboxPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   emailOutboxes<T extends Prisma.InviteCampaign$emailOutboxesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.InviteCampaign$emailOutboxesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteEmailOutboxPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  recipientBatches<T extends Prisma.InviteCampaign$recipientBatchesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.InviteCampaign$recipientBatchesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteRecipientBatchPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2622,6 +2788,30 @@ export type InviteCampaign$emailOutboxesArgs<ExtArgs extends runtime.Types.Exten
   take?: number
   skip?: number
   distinct?: Prisma.InviteEmailOutboxScalarFieldEnum | Prisma.InviteEmailOutboxScalarFieldEnum[]
+}
+
+/**
+ * InviteCampaign.recipientBatches
+ */
+export type InviteCampaign$recipientBatchesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the InviteRecipientBatch
+   */
+  select?: Prisma.InviteRecipientBatchSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the InviteRecipientBatch
+   */
+  omit?: Prisma.InviteRecipientBatchOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.InviteRecipientBatchInclude<ExtArgs> | null
+  where?: Prisma.InviteRecipientBatchWhereInput
+  orderBy?: Prisma.InviteRecipientBatchOrderByWithRelationInput | Prisma.InviteRecipientBatchOrderByWithRelationInput[]
+  cursor?: Prisma.InviteRecipientBatchWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.InviteRecipientBatchScalarFieldEnum | Prisma.InviteRecipientBatchScalarFieldEnum[]
 }
 
 /**

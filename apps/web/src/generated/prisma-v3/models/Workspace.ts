@@ -207,6 +207,7 @@ export type WorkspaceWhereInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingListRelationFilter
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxListRelationFilter
   emailOutboxes?: Prisma.InviteEmailOutboxListRelationFilter
+  recipientBatches?: Prisma.InviteRecipientBatchListRelationFilter
   memories?: Prisma.MemoryListRelationFilter
   memoryRevisions?: Prisma.MemoryRevisionListRelationFilter
   memoryAccessLogs?: Prisma.MemoryAccessLogListRelationFilter
@@ -266,6 +267,7 @@ export type WorkspaceOrderByWithRelationInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingOrderByRelationAggregateInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxOrderByRelationAggregateInput
   emailOutboxes?: Prisma.InviteEmailOutboxOrderByRelationAggregateInput
+  recipientBatches?: Prisma.InviteRecipientBatchOrderByRelationAggregateInput
   memories?: Prisma.MemoryOrderByRelationAggregateInput
   memoryRevisions?: Prisma.MemoryRevisionOrderByRelationAggregateInput
   memoryAccessLogs?: Prisma.MemoryAccessLogOrderByRelationAggregateInput
@@ -328,6 +330,7 @@ export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
   testerBindings?: Prisma.TesterWorkspaceBindingListRelationFilter
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxListRelationFilter
   emailOutboxes?: Prisma.InviteEmailOutboxListRelationFilter
+  recipientBatches?: Prisma.InviteRecipientBatchListRelationFilter
   memories?: Prisma.MemoryListRelationFilter
   memoryRevisions?: Prisma.MemoryRevisionListRelationFilter
   memoryAccessLogs?: Prisma.MemoryAccessLogListRelationFilter
@@ -413,6 +416,7 @@ export type WorkspaceCreateInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -472,6 +476,7 @@ export type WorkspaceUncheckedCreateInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -531,6 +536,7 @@ export type WorkspaceUpdateInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -590,6 +596,7 @@ export type WorkspaceUncheckedUpdateInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1395,6 +1402,20 @@ export type WorkspaceUpdateOneRequiredWithoutEmailOutboxesNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutEmailOutboxesInput, Prisma.WorkspaceUpdateWithoutEmailOutboxesInput>, Prisma.WorkspaceUncheckedUpdateWithoutEmailOutboxesInput>
 }
 
+export type WorkspaceCreateNestedOneWithoutRecipientBatchesInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutRecipientBatchesInput, Prisma.WorkspaceUncheckedCreateWithoutRecipientBatchesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutRecipientBatchesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+}
+
+export type WorkspaceUpdateOneRequiredWithoutRecipientBatchesNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkspaceCreateWithoutRecipientBatchesInput, Prisma.WorkspaceUncheckedCreateWithoutRecipientBatchesInput>
+  connectOrCreate?: Prisma.WorkspaceCreateOrConnectWithoutRecipientBatchesInput
+  upsert?: Prisma.WorkspaceUpsertWithoutRecipientBatchesInput
+  connect?: Prisma.WorkspaceWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.WorkspaceUpdateToOneWithWhereWithoutRecipientBatchesInput, Prisma.WorkspaceUpdateWithoutRecipientBatchesInput>, Prisma.WorkspaceUncheckedUpdateWithoutRecipientBatchesInput>
+}
+
 export type WorkspaceCreateWithoutSettingsInput = {
   id?: string
   name: string
@@ -1412,6 +1433,7 @@ export type WorkspaceCreateWithoutSettingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -1470,6 +1492,7 @@ export type WorkspaceUncheckedCreateWithoutSettingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1544,6 +1567,7 @@ export type WorkspaceUpdateWithoutSettingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -1602,6 +1626,7 @@ export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1659,6 +1684,7 @@ export type WorkspaceCreateWithoutMembersInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -1717,6 +1743,7 @@ export type WorkspaceUncheckedCreateWithoutMembersInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1791,6 +1818,7 @@ export type WorkspaceUpdateWithoutMembersInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -1849,6 +1877,7 @@ export type WorkspaceUncheckedUpdateWithoutMembersInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1907,6 +1936,7 @@ export type WorkspaceCreateWithoutAgentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -1965,6 +1995,7 @@ export type WorkspaceUncheckedCreateWithoutAgentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2039,6 +2070,7 @@ export type WorkspaceUpdateWithoutAgentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -2097,6 +2129,7 @@ export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2155,6 +2188,7 @@ export type WorkspaceCreateWithoutAgentLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -2213,6 +2247,7 @@ export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2287,6 +2322,7 @@ export type WorkspaceUpdateWithoutAgentLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -2345,6 +2381,7 @@ export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2403,6 +2440,7 @@ export type WorkspaceCreateWithoutProjectsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -2461,6 +2499,7 @@ export type WorkspaceUncheckedCreateWithoutProjectsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2535,6 +2574,7 @@ export type WorkspaceUpdateWithoutProjectsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -2593,6 +2633,7 @@ export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2652,6 +2693,7 @@ export type WorkspaceCreateWithoutFileRecordsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -2710,6 +2752,7 @@ export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2784,6 +2827,7 @@ export type WorkspaceUpdateWithoutFileRecordsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -2842,6 +2886,7 @@ export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2900,6 +2945,7 @@ export type WorkspaceCreateWithoutMemoriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
@@ -2958,6 +3004,7 @@ export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3032,6 +3079,7 @@ export type WorkspaceUpdateWithoutMemoriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
@@ -3090,6 +3138,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3148,6 +3197,7 @@ export type WorkspaceCreateWithoutMemoryRevisionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
@@ -3206,6 +3256,7 @@ export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3280,6 +3331,7 @@ export type WorkspaceUpdateWithoutMemoryRevisionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
@@ -3338,6 +3390,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3396,6 +3449,7 @@ export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
@@ -3454,6 +3508,7 @@ export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3528,6 +3583,7 @@ export type WorkspaceUpdateWithoutMemoryAccessLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
@@ -3586,6 +3642,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3644,6 +3701,7 @@ export type WorkspaceCreateWithoutKnowledgeGapsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -3702,6 +3760,7 @@ export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3776,6 +3835,7 @@ export type WorkspaceUpdateWithoutKnowledgeGapsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -3834,6 +3894,7 @@ export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3892,6 +3953,7 @@ export type WorkspaceCreateWithoutConnectorsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -3950,6 +4012,7 @@ export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4024,6 +4087,7 @@ export type WorkspaceUpdateWithoutConnectorsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4082,6 +4146,7 @@ export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4140,6 +4205,7 @@ export type WorkspaceCreateWithoutSkillsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4198,6 +4264,7 @@ export type WorkspaceUncheckedCreateWithoutSkillsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4272,6 +4339,7 @@ export type WorkspaceUpdateWithoutSkillsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4330,6 +4398,7 @@ export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4388,6 +4457,7 @@ export type WorkspaceCreateWithoutSkillBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4446,6 +4516,7 @@ export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4520,6 +4591,7 @@ export type WorkspaceUpdateWithoutSkillBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4578,6 +4650,7 @@ export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4636,6 +4709,7 @@ export type WorkspaceCreateWithoutHarnessProposalsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4694,6 +4768,7 @@ export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4768,6 +4843,7 @@ export type WorkspaceUpdateWithoutHarnessProposalsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -4826,6 +4902,7 @@ export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4884,6 +4961,7 @@ export type WorkspaceCreateWithoutConversationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -4942,6 +5020,7 @@ export type WorkspaceUncheckedCreateWithoutConversationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5016,6 +5095,7 @@ export type WorkspaceUpdateWithoutConversationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5074,6 +5154,7 @@ export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5132,6 +5213,7 @@ export type WorkspaceCreateWithoutConversationMessagesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5190,6 +5272,7 @@ export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5264,6 +5347,7 @@ export type WorkspaceUpdateWithoutConversationMessagesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5322,6 +5406,7 @@ export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5380,6 +5465,7 @@ export type WorkspaceCreateWithoutAuditLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5438,6 +5524,7 @@ export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5512,6 +5599,7 @@ export type WorkspaceUpdateWithoutAuditLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5570,6 +5658,7 @@ export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5628,6 +5717,7 @@ export type WorkspaceCreateWithoutInquiriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5686,6 +5776,7 @@ export type WorkspaceUncheckedCreateWithoutInquiriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5760,6 +5851,7 @@ export type WorkspaceUpdateWithoutInquiriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -5818,6 +5910,7 @@ export type WorkspaceUncheckedUpdateWithoutInquiriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5876,6 +5969,7 @@ export type WorkspaceCreateWithoutMarketIntelligencesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -5934,6 +6028,7 @@ export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6008,6 +6103,7 @@ export type WorkspaceUpdateWithoutMarketIntelligencesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6066,6 +6162,7 @@ export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6124,6 +6221,7 @@ export type WorkspaceCreateWithoutExchangeRatesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6182,6 +6280,7 @@ export type WorkspaceUncheckedCreateWithoutExchangeRatesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6256,6 +6355,7 @@ export type WorkspaceUpdateWithoutExchangeRatesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6314,6 +6414,7 @@ export type WorkspaceUncheckedUpdateWithoutExchangeRatesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6372,6 +6473,7 @@ export type WorkspaceCreateWithoutQuotationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6430,6 +6532,7 @@ export type WorkspaceUncheckedCreateWithoutQuotationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6504,6 +6607,7 @@ export type WorkspaceUpdateWithoutQuotationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6562,6 +6666,7 @@ export type WorkspaceUncheckedUpdateWithoutQuotationsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6620,6 +6725,7 @@ export type WorkspaceCreateWithoutEvolutionLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6678,6 +6784,7 @@ export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6752,6 +6859,7 @@ export type WorkspaceUpdateWithoutEvolutionLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -6810,6 +6918,7 @@ export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6868,6 +6977,7 @@ export type WorkspaceCreateWithoutToolRegistriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -6926,6 +7036,7 @@ export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7000,6 +7111,7 @@ export type WorkspaceUpdateWithoutToolRegistriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7058,6 +7170,7 @@ export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7116,6 +7229,7 @@ export type WorkspaceCreateWithoutToolGrantsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7174,6 +7288,7 @@ export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7248,6 +7363,7 @@ export type WorkspaceUpdateWithoutToolGrantsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7306,6 +7422,7 @@ export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7364,6 +7481,7 @@ export type WorkspaceCreateWithoutWorkflowsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7422,6 +7540,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7496,6 +7615,7 @@ export type WorkspaceUpdateWithoutWorkflowsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7554,6 +7674,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7612,6 +7733,7 @@ export type WorkspaceCreateWithoutWorkflowRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7670,6 +7792,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7744,6 +7867,7 @@ export type WorkspaceUpdateWithoutWorkflowRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -7802,6 +7926,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7860,6 +7985,7 @@ export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -7918,6 +8044,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7992,6 +8119,7 @@ export type WorkspaceUpdateWithoutWorkflowNodeRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8050,6 +8178,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8108,6 +8237,7 @@ export type WorkspaceCreateWithoutStepRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8166,6 +8296,7 @@ export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8240,6 +8371,7 @@ export type WorkspaceUpdateWithoutStepRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8298,6 +8430,7 @@ export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8356,6 +8489,7 @@ export type WorkspaceCreateWithoutTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8414,6 +8548,7 @@ export type WorkspaceUncheckedCreateWithoutTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8488,6 +8623,7 @@ export type WorkspaceUpdateWithoutTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8546,6 +8682,7 @@ export type WorkspaceUncheckedUpdateWithoutTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8604,6 +8741,7 @@ export type WorkspaceCreateWithoutReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8662,6 +8800,7 @@ export type WorkspaceUncheckedCreateWithoutReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8736,6 +8875,7 @@ export type WorkspaceUpdateWithoutReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -8794,6 +8934,7 @@ export type WorkspaceUncheckedUpdateWithoutReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8852,6 +8993,7 @@ export type WorkspaceCreateWithoutRuntimePoolsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -8910,6 +9052,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8984,6 +9127,7 @@ export type WorkspaceUpdateWithoutRuntimePoolsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9042,6 +9186,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9100,6 +9245,7 @@ export type WorkspaceCreateWithoutRuntimeInstancesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9158,6 +9304,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9232,6 +9379,7 @@ export type WorkspaceUpdateWithoutRuntimeInstancesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9290,6 +9438,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9348,6 +9497,7 @@ export type WorkspaceCreateWithoutRuntimeLeasesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9406,6 +9556,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9480,6 +9631,7 @@ export type WorkspaceUpdateWithoutRuntimeLeasesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9538,6 +9690,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9596,6 +9749,7 @@ export type WorkspaceCreateWithoutRuntimeBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9654,6 +9808,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9728,6 +9883,7 @@ export type WorkspaceUpdateWithoutRuntimeBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -9786,6 +9942,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9844,6 +10001,7 @@ export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -9902,6 +10060,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9976,6 +10135,7 @@ export type WorkspaceUpdateWithoutRuntimeHeartbeatsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10034,6 +10194,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10092,6 +10253,7 @@ export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10150,6 +10312,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10224,6 +10387,7 @@ export type WorkspaceUpdateWithoutRuntimeIncidentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10282,6 +10446,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10340,6 +10505,7 @@ export type WorkspaceCreateWithoutSearchTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10398,6 +10564,7 @@ export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10472,6 +10639,7 @@ export type WorkspaceUpdateWithoutSearchTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10530,6 +10698,7 @@ export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10588,6 +10757,7 @@ export type WorkspaceCreateWithoutBrowserProfilesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10646,6 +10816,7 @@ export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10720,6 +10891,7 @@ export type WorkspaceUpdateWithoutBrowserProfilesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -10778,6 +10950,7 @@ export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10836,6 +11009,7 @@ export type WorkspaceCreateWithoutSearchReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -10894,6 +11068,7 @@ export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10968,6 +11143,7 @@ export type WorkspaceUpdateWithoutSearchReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -11026,6 +11202,7 @@ export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11084,6 +11261,7 @@ export type WorkspaceCreateWithoutCognitiveSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -11142,6 +11320,7 @@ export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11216,6 +11395,7 @@ export type WorkspaceUpdateWithoutCognitiveSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -11274,6 +11454,7 @@ export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11332,6 +11513,7 @@ export type WorkspaceCreateWithoutDeliverySessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -11390,6 +11572,7 @@ export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11464,6 +11647,7 @@ export type WorkspaceUpdateWithoutDeliverySessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -11522,6 +11706,7 @@ export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11580,6 +11765,7 @@ export type WorkspaceCreateWithoutWorkflowSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -11638,6 +11824,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11712,6 +11899,7 @@ export type WorkspaceUpdateWithoutWorkflowSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -11770,6 +11958,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11828,6 +12017,7 @@ export type WorkspaceCreateWithoutUserSchedulesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -11886,6 +12076,7 @@ export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11960,6 +12151,7 @@ export type WorkspaceUpdateWithoutUserSchedulesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -12018,6 +12210,7 @@ export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12076,6 +12269,7 @@ export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -12134,6 +12328,7 @@ export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12208,6 +12403,7 @@ export type WorkspaceUpdateWithoutLearnedSkillDraftsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -12266,6 +12462,7 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12323,6 +12520,7 @@ export type WorkspaceCreateWithoutBudgetPoliciesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -12381,6 +12579,7 @@ export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12455,6 +12654,7 @@ export type WorkspaceUpdateWithoutBudgetPoliciesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -12513,6 +12713,7 @@ export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12571,6 +12772,7 @@ export type WorkspaceCreateWithoutInviteCampaignsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -12629,6 +12831,7 @@ export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12703,6 +12906,7 @@ export type WorkspaceUpdateWithoutInviteCampaignsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -12761,6 +12965,7 @@ export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12819,6 +13024,7 @@ export type WorkspaceCreateWithoutTesterBindingsInput = {
   budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -12877,6 +13083,7 @@ export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
   budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12951,6 +13158,7 @@ export type WorkspaceUpdateWithoutTesterBindingsInput = {
   budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -13009,6 +13217,7 @@ export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
   budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13067,6 +13276,7 @@ export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -13125,6 +13335,7 @@ export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13199,6 +13410,7 @@ export type WorkspaceUpdateWithoutOnboardingOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -13257,6 +13469,7 @@ export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13315,6 +13528,7 @@ export type WorkspaceCreateWithoutEmailOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
   testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
@@ -13373,6 +13587,7 @@ export type WorkspaceUncheckedCreateWithoutEmailOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedCreateNestedManyWithoutWorkspaceInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13447,6 +13662,7 @@ export type WorkspaceUpdateWithoutEmailOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
   testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
@@ -13505,6 +13721,259 @@ export type WorkspaceUncheckedUpdateWithoutEmailOutboxesInput = {
   budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
   testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
   onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  recipientBatches?: Prisma.InviteRecipientBatchUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUncheckedUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUncheckedUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUncheckedUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUncheckedUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUncheckedUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUncheckedUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUncheckedUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceCreateWithoutRecipientBatchesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceUncheckedCreateWithoutRecipientBatchesInput = {
+  id?: string
+  name: string
+  plan?: string
+  automationLevel?: string
+  status?: string
+  kind?: $Enums.WorkspaceKind
+  createdAt?: Date | string
+  members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
+  agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
+  agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  projects?: Prisma.ProjectUncheckedCreateNestedManyWithoutWorkspaceInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedCreateNestedManyWithoutWorkspaceInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedCreateNestedManyWithoutWorkspaceInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutWorkspaceInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryRevisions?: Prisma.MemoryRevisionUncheckedCreateNestedManyWithoutWorkspaceInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  knowledgeGaps?: Prisma.KnowledgeGapUncheckedCreateNestedManyWithoutWorkspaceInput
+  connectors?: Prisma.ConnectorUncheckedCreateNestedManyWithoutWorkspaceInput
+  skills?: Prisma.SkillUncheckedCreateNestedManyWithoutWorkspaceInput
+  harnessProposals?: Prisma.HarnessProposalUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversations?: Prisma.ConversationUncheckedCreateNestedManyWithoutWorkspaceInput
+  conversationMessages?: Prisma.ConversationMessageUncheckedCreateNestedManyWithoutWorkspaceInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  inquiries?: Prisma.InquiryUncheckedCreateNestedManyWithoutWorkspaceInput
+  marketIntelligences?: Prisma.MarketIntelligenceUncheckedCreateNestedManyWithoutWorkspaceInput
+  quotations?: Prisma.QuotationUncheckedCreateNestedManyWithoutWorkspaceInput
+  exchangeRates?: Prisma.ExchangeRateUncheckedCreateNestedManyWithoutWorkspaceInput
+  evolutionLogs?: Prisma.EvolutionLogUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolRegistries?: Prisma.ToolRegistryUncheckedCreateNestedManyWithoutWorkspaceInput
+  toolGrants?: Prisma.ToolGrantUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflows?: Prisma.WorkflowUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  stepRuns?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkspaceInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  userSchedules?: Prisma.UserScheduleUncheckedCreateNestedManyWithoutWorkspaceInput
+  reports?: Prisma.ReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  settings?: Prisma.WorkspaceSettingsUncheckedCreateNestedOneWithoutWorkspaceInput
+  skillBindings?: Prisma.SkillBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  fileRecords?: Prisma.FileRecordUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkspaceInput
+  searchReports?: Prisma.SearchReportUncheckedCreateNestedManyWithoutWorkspaceInput
+  browserProfiles?: Prisma.BrowserProfileUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimePools?: Prisma.RuntimePoolUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeInstances?: Prisma.RuntimeInstanceUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeLeases?: Prisma.RuntimeLeaseUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeBindings?: Prisma.RuntimeBindingUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUncheckedCreateNestedManyWithoutWorkspaceInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUncheckedCreateNestedManyWithoutWorkspaceInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  workflowSessions?: Prisma.WorkflowSessionUncheckedCreateNestedManyWithoutWorkspaceInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUncheckedCreateNestedManyWithoutWorkspaceInput
+}
+
+export type WorkspaceCreateOrConnectWithoutRecipientBatchesInput = {
+  where: Prisma.WorkspaceWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutRecipientBatchesInput, Prisma.WorkspaceUncheckedCreateWithoutRecipientBatchesInput>
+}
+
+export type WorkspaceUpsertWithoutRecipientBatchesInput = {
+  update: Prisma.XOR<Prisma.WorkspaceUpdateWithoutRecipientBatchesInput, Prisma.WorkspaceUncheckedUpdateWithoutRecipientBatchesInput>
+  create: Prisma.XOR<Prisma.WorkspaceCreateWithoutRecipientBatchesInput, Prisma.WorkspaceUncheckedCreateWithoutRecipientBatchesInput>
+  where?: Prisma.WorkspaceWhereInput
+}
+
+export type WorkspaceUpdateToOneWithWhereWithoutRecipientBatchesInput = {
+  where?: Prisma.WorkspaceWhereInput
+  data: Prisma.XOR<Prisma.WorkspaceUpdateWithoutRecipientBatchesInput, Prisma.WorkspaceUncheckedUpdateWithoutRecipientBatchesInput>
+}
+
+export type WorkspaceUpdateWithoutRecipientBatchesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUpdateManyWithoutWorkspaceNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkspaceNestedInput
+  memoryRevisions?: Prisma.MemoryRevisionUpdateManyWithoutWorkspaceNestedInput
+  memoryAccessLogs?: Prisma.MemoryAccessLogUpdateManyWithoutWorkspaceNestedInput
+  knowledgeGaps?: Prisma.KnowledgeGapUpdateManyWithoutWorkspaceNestedInput
+  connectors?: Prisma.ConnectorUpdateManyWithoutWorkspaceNestedInput
+  skills?: Prisma.SkillUpdateManyWithoutWorkspaceNestedInput
+  harnessProposals?: Prisma.HarnessProposalUpdateManyWithoutWorkspaceNestedInput
+  conversations?: Prisma.ConversationUpdateManyWithoutWorkspaceNestedInput
+  conversationMessages?: Prisma.ConversationMessageUpdateManyWithoutWorkspaceNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutWorkspaceNestedInput
+  inquiries?: Prisma.InquiryUpdateManyWithoutWorkspaceNestedInput
+  marketIntelligences?: Prisma.MarketIntelligenceUpdateManyWithoutWorkspaceNestedInput
+  quotations?: Prisma.QuotationUpdateManyWithoutWorkspaceNestedInput
+  exchangeRates?: Prisma.ExchangeRateUpdateManyWithoutWorkspaceNestedInput
+  evolutionLogs?: Prisma.EvolutionLogUpdateManyWithoutWorkspaceNestedInput
+  toolRegistries?: Prisma.ToolRegistryUpdateManyWithoutWorkspaceNestedInput
+  toolGrants?: Prisma.ToolGrantUpdateManyWithoutWorkspaceNestedInput
+  workflows?: Prisma.WorkflowUpdateManyWithoutWorkspaceNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutWorkspaceNestedInput
+  workflowNodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutWorkspaceNestedInput
+  stepRuns?: Prisma.StepRunUpdateManyWithoutWorkspaceNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutWorkspaceNestedInput
+  userSchedules?: Prisma.UserScheduleUpdateManyWithoutWorkspaceNestedInput
+  reports?: Prisma.ReportUpdateManyWithoutWorkspaceNestedInput
+  settings?: Prisma.WorkspaceSettingsUpdateOneWithoutWorkspaceNestedInput
+  skillBindings?: Prisma.SkillBindingUpdateManyWithoutWorkspaceNestedInput
+  fileRecords?: Prisma.FileRecordUpdateManyWithoutWorkspaceNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkspaceNestedInput
+  searchReports?: Prisma.SearchReportUpdateManyWithoutWorkspaceNestedInput
+  browserProfiles?: Prisma.BrowserProfileUpdateManyWithoutWorkspaceNestedInput
+  runtimePools?: Prisma.RuntimePoolUpdateManyWithoutWorkspaceNestedInput
+  runtimeInstances?: Prisma.RuntimeInstanceUpdateManyWithoutWorkspaceNestedInput
+  runtimeLeases?: Prisma.RuntimeLeaseUpdateManyWithoutWorkspaceNestedInput
+  runtimeBindings?: Prisma.RuntimeBindingUpdateManyWithoutWorkspaceNestedInput
+  runtimeHeartbeats?: Prisma.RuntimeHeartbeatUpdateManyWithoutWorkspaceNestedInput
+  runtimeIncidents?: Prisma.RuntimeIncidentUpdateManyWithoutWorkspaceNestedInput
+  cognitiveSessions?: Prisma.HermesCognitiveSessionUpdateManyWithoutWorkspaceNestedInput
+  deliverySessions?: Prisma.OpenClawDeliverySessionUpdateManyWithoutWorkspaceNestedInput
+  workflowSessions?: Prisma.WorkflowSessionUpdateManyWithoutWorkspaceNestedInput
+  learnedSkillDrafts?: Prisma.LearnedSkillDraftUpdateManyWithoutWorkspaceNestedInput
+}
+
+export type WorkspaceUncheckedUpdateWithoutRecipientBatchesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  plan?: Prisma.StringFieldUpdateOperationsInput | string
+  automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
+  agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
+  projects?: Prisma.ProjectUncheckedUpdateManyWithoutWorkspaceNestedInput
+  inviteCampaigns?: Prisma.InviteCampaignUncheckedUpdateManyWithoutWorkspaceNestedInput
+  budgetPolicies?: Prisma.BudgetPolicyUncheckedUpdateManyWithoutWorkspaceNestedInput
+  testerBindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceNestedInput
+  onboardingOutboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
+  emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryRevisions?: Prisma.MemoryRevisionUncheckedUpdateManyWithoutWorkspaceNestedInput
   memoryAccessLogs?: Prisma.MemoryAccessLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13562,6 +14031,7 @@ export type WorkspaceCountOutputType = {
   testerBindings: number
   onboardingOutboxes: number
   emailOutboxes: number
+  recipientBatches: number
   memories: number
   memoryRevisions: number
   memoryAccessLogs: number
@@ -13613,6 +14083,7 @@ export type WorkspaceCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensi
   testerBindings?: boolean | WorkspaceCountOutputTypeCountTesterBindingsArgs
   onboardingOutboxes?: boolean | WorkspaceCountOutputTypeCountOnboardingOutboxesArgs
   emailOutboxes?: boolean | WorkspaceCountOutputTypeCountEmailOutboxesArgs
+  recipientBatches?: boolean | WorkspaceCountOutputTypeCountRecipientBatchesArgs
   memories?: boolean | WorkspaceCountOutputTypeCountMemoriesArgs
   memoryRevisions?: boolean | WorkspaceCountOutputTypeCountMemoryRevisionsArgs
   memoryAccessLogs?: boolean | WorkspaceCountOutputTypeCountMemoryAccessLogsArgs
@@ -13725,6 +14196,13 @@ export type WorkspaceCountOutputTypeCountOnboardingOutboxesArgs<ExtArgs extends 
  */
 export type WorkspaceCountOutputTypeCountEmailOutboxesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.InviteEmailOutboxWhereInput
+}
+
+/**
+ * WorkspaceCountOutputType without action
+ */
+export type WorkspaceCountOutputTypeCountRecipientBatchesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.InviteRecipientBatchWhereInput
 }
 
 /**
@@ -14018,6 +14496,7 @@ export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   testerBindings?: boolean | Prisma.Workspace$testerBindingsArgs<ExtArgs>
   onboardingOutboxes?: boolean | Prisma.Workspace$onboardingOutboxesArgs<ExtArgs>
   emailOutboxes?: boolean | Prisma.Workspace$emailOutboxesArgs<ExtArgs>
+  recipientBatches?: boolean | Prisma.Workspace$recipientBatchesArgs<ExtArgs>
   memories?: boolean | Prisma.Workspace$memoriesArgs<ExtArgs>
   memoryRevisions?: boolean | Prisma.Workspace$memoryRevisionsArgs<ExtArgs>
   memoryAccessLogs?: boolean | Prisma.Workspace$memoryAccessLogsArgs<ExtArgs>
@@ -14102,6 +14581,7 @@ export type WorkspaceInclude<ExtArgs extends runtime.Types.Extensions.InternalAr
   testerBindings?: boolean | Prisma.Workspace$testerBindingsArgs<ExtArgs>
   onboardingOutboxes?: boolean | Prisma.Workspace$onboardingOutboxesArgs<ExtArgs>
   emailOutboxes?: boolean | Prisma.Workspace$emailOutboxesArgs<ExtArgs>
+  recipientBatches?: boolean | Prisma.Workspace$recipientBatchesArgs<ExtArgs>
   memories?: boolean | Prisma.Workspace$memoriesArgs<ExtArgs>
   memoryRevisions?: boolean | Prisma.Workspace$memoryRevisionsArgs<ExtArgs>
   memoryAccessLogs?: boolean | Prisma.Workspace$memoryAccessLogsArgs<ExtArgs>
@@ -14159,6 +14639,7 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     testerBindings: Prisma.$TesterWorkspaceBindingPayload<ExtArgs>[]
     onboardingOutboxes: Prisma.$InviteOnboardingOutboxPayload<ExtArgs>[]
     emailOutboxes: Prisma.$InviteEmailOutboxPayload<ExtArgs>[]
+    recipientBatches: Prisma.$InviteRecipientBatchPayload<ExtArgs>[]
     memories: Prisma.$MemoryPayload<ExtArgs>[]
     memoryRevisions: Prisma.$MemoryRevisionPayload<ExtArgs>[]
     memoryAccessLogs: Prisma.$MemoryAccessLogPayload<ExtArgs>[]
@@ -14615,6 +15096,7 @@ export interface Prisma__WorkspaceClient<T, Null = never, ExtArgs extends runtim
   testerBindings<T extends Prisma.Workspace$testerBindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$testerBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TesterWorkspaceBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   onboardingOutboxes<T extends Prisma.Workspace$onboardingOutboxesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$onboardingOutboxesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteOnboardingOutboxPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   emailOutboxes<T extends Prisma.Workspace$emailOutboxesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$emailOutboxesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteEmailOutboxPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  recipientBatches<T extends Prisma.Workspace$recipientBatchesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$recipientBatchesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$InviteRecipientBatchPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   memories<T extends Prisma.Workspace$memoriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$memoriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   memoryRevisions<T extends Prisma.Workspace$memoryRevisionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$memoryRevisionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryRevisionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   memoryAccessLogs<T extends Prisma.Workspace$memoryAccessLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Workspace$memoryAccessLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryAccessLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -15297,6 +15779,30 @@ export type Workspace$emailOutboxesArgs<ExtArgs extends runtime.Types.Extensions
   take?: number
   skip?: number
   distinct?: Prisma.InviteEmailOutboxScalarFieldEnum | Prisma.InviteEmailOutboxScalarFieldEnum[]
+}
+
+/**
+ * Workspace.recipientBatches
+ */
+export type Workspace$recipientBatchesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the InviteRecipientBatch
+   */
+  select?: Prisma.InviteRecipientBatchSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the InviteRecipientBatch
+   */
+  omit?: Prisma.InviteRecipientBatchOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.InviteRecipientBatchInclude<ExtArgs> | null
+  where?: Prisma.InviteRecipientBatchWhereInput
+  orderBy?: Prisma.InviteRecipientBatchOrderByWithRelationInput | Prisma.InviteRecipientBatchOrderByWithRelationInput[]
+  cursor?: Prisma.InviteRecipientBatchWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.InviteRecipientBatchScalarFieldEnum | Prisma.InviteRecipientBatchScalarFieldEnum[]
 }
 
 /**

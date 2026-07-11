@@ -534,7 +534,7 @@ export type TesterWorkspaceBinding = Prisma.TesterWorkspaceBindingModel
 export type InviteOnboardingOutbox = Prisma.InviteOnboardingOutboxModel
 /**
  * Model InviteEmailOutbox
- * InviteEmailOutbox — 邮件投递 outbox（Stage 1 P1）
+ * InviteEmailOutbox — 邮件投递 outbox（Stage 1 P1 / PII 整改）
  * 状态机：PENDING → DISPATCHING → DISPATCHED → COMPLETED | FAILED | CANCELLED
  * PENDING / DISPATCHING → CANCELLED（Campaign 关闭 / 过期 / 审批拒绝）
  * DISPATCHED / COMPLETED 不可取消
@@ -542,7 +542,29 @@ export type InviteOnboardingOutbox = Prisma.InviteOnboardingOutboxModel
  * 与 InviteOnboardingOutbox 不同：
  * - 本 outbox 专用于外部邮件投递（SMTP）
  * - 必须关联 emailSendId / receiptId 以形成 ActionReceipt 证据链
- * - 包含 recipientEmail / recipientFingerprint 用于邮件发送与审计
+ * - PII 整改：原始 email 仅以 AES-GCM 加密 blob（recipientEncrypted）持久化
+ * + recipientFingerprint（用于 AuditLog/跨实体追溯）
+ * - 任何日志、AuditLog、API response 一律使用 recipientFingerprint
+ * - decrypt 调用仅在 sendEmail 瞬时发生，由 recipient-crypto.ts 强制
  * - idempotencyKey 唯一约束：invite-email:${campaignId}:${tokenId}
  */
 export type InviteEmailOutbox = Prisma.InviteEmailOutboxModel
+/**
+ * Model InviteRecipientBatch
+ * InviteRecipientBatch — 收件人批量加密存储（PII 整改 / Stage 1 P1）
+ * 
+ * 目的：承载高风险 Campaign 审批流程中需要的原始 email 列表，
+ * 但**绝不持久化原始明文 email**。每次 Campaign 创建时产生一条，
+ * 保存加密 blob + 规范化 email 列表的指纹集合。
+ * 
+ * 生命周期：
+ * - create 时生成（AES-GCM 加密 blob + fingerprint 数组）
+ * - approve/activate 时由 token-hash + fingerprint 反查
+ * - revoke 后可由 cron 清理（已落 outbox 与 token 之后失去意义）
+ * 
+ * 安全约束：
+ * - 任何原始 email 操作（decrypt）仅在 sendEmail 瞬时发生
+ * - 缺失 INVITE_RECIPIENT_KEY 时禁止创建（写入前 throw）
+ * - AuditLog 仅引用 batchId + fingerprint 集合
+ */
+export type InviteRecipientBatch = Prisma.InviteRecipientBatchModel

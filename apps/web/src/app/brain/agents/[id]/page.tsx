@@ -5,10 +5,11 @@ import { useParams } from "next/navigation";
 import { AgentDetailClient } from "@/components/brain/agents/AgentDetailClient";
 import { apiClient } from "@/lib/api-client";
 import type { Agent } from "@/types";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 /**
  * P1-10 修复：移除直接 prisma 导入，改为通过 API 调用获取数据
- * 原代码直接 import { prisma } 并硬编码 workspaceId: "default"，违反 AGENTS.md 治理规则
+ * 原代码直接使用 prisma 并硬编码 workspaceId，违反 AGENTS.md 治理规则
  */
 export default function BrainAgentDetailPage() {
   const params = useParams<{ id: string }>();
@@ -56,5 +57,10 @@ export default function BrainAgentDetailPage() {
     );
   }
 
-  return <AgentDetailClient initialAgent={agent} />;
+  return (
+    <div className="space-y-4">
+      <GovernanceEvidencePanel agentId={slug} compact />
+      <AgentDetailClient initialAgent={agent} />
+    </div>
+  );
 }
