@@ -314,6 +314,9 @@ export async function decideApprovalCheckpoint(
       }
     }
 
+    // v3.44.03-dev: 联动拒绝 L4 SkillBinding（pending → rejected）
+    await rejectSkillBindingByApproval(checkpointId, decidedBy);
+
     return mapDbToCheckpoint(updatedRecord);
   }
 
@@ -378,6 +381,9 @@ export async function decideApprovalCheckpoint(
 
       // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
       await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
+
+      // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
+      await activateSkillBindingByApproval(checkpointId, decidedBy);
 
       return mapDbToCheckpoint(updatedRecord);
     } else {
@@ -454,6 +460,9 @@ export async function decideApprovalCheckpoint(
     // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
     await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
 
+    // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
+    await activateSkillBindingByApproval(checkpointId, decidedBy);
+
     return mapDbToCheckpoint(updatedRecord);
   }
 }
@@ -507,6 +516,60 @@ async function activateConnectorLeaseByApproval(
         traceId: lease.traceId ?? null,
       },
     });
+  }
+}
+
+/**
+ * v3.44.03-dev: 审批通过后激活关联的 pending SkillBinding（L4 状态机）。
+ *
+ * - 仅作用于 approvalCheckpointId === checkpointId 且 approvalStatus === 'pending' 的 SkillBinding
+ * - 调用 SkillBindingService.approveBinding 将状态从 pending → approved（恢复可调度）
+ * - 0 个命中是合法的（审批流可能与 SkillBinding 无关）
+ * - 任何错误不阻断审批主流程（仅 warn 日志）
+ */
+async function activateSkillBindingByApproval(
+  checkpointId: string,
+  decidedBy: string,
+): Promise<void> {
+  try {
+    const { SkillBindingService } = await import('./skill-binding-service')
+    await SkillBindingService.approveBinding(checkpointId, decidedBy)
+  } catch (err: any) {
+    // 未找到匹配的 pending SkillBinding 是合法的（不是所有审批都关联 SkillBinding）
+    // 其他错误也不阻断审批主流程（best-effort 联动）
+    if (!err.message?.includes('未找到')) {
+      console.warn('[approval] activateSkillBindingByApproval failed (non-blocking)', {
+        checkpointId,
+        decidedBy,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+}
+
+/**
+ * v3.44.03-dev: 审批拒绝后将关联的 pending SkillBinding 标记为 rejected。
+ *
+ * - 仅作用于 approvalCheckpointId === checkpointId 且 approvalStatus === 'pending' 的 SkillBinding
+ * - 调用 SkillBindingService.rejectBinding 将状态从 pending → rejected
+ * - 0 个命中是合法的
+ * - 任何错误不阻断审批主流程（仅 warn 日志）
+ */
+async function rejectSkillBindingByApproval(
+  checkpointId: string,
+  rejectedBy: string,
+): Promise<void> {
+  try {
+    const { SkillBindingService } = await import('./skill-binding-service')
+    await SkillBindingService.rejectBinding(checkpointId, rejectedBy)
+  } catch (err: any) {
+    if (!err.message?.includes('未找到')) {
+      console.warn('[approval] rejectSkillBindingByApproval failed (non-blocking)', {
+        checkpointId,
+        rejectedBy,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
   }
 }
 

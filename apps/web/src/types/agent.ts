@@ -6,7 +6,7 @@
 import type { AutomationLevel } from "@hermesclaw/event-contracts"
 
 export type AgentStatus = 'running' | 'idle' | 'error' | 'paused'
-export type AgentSource = 'builtin' | 'custom' | 'industry'
+export type AgentSource = 'builtin' | 'custom' | 'industry' | 'pack'
 export type { AutomationLevel }
 
 /**

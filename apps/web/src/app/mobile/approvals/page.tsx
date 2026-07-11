@@ -134,7 +134,7 @@ export default function MobileApprovalsPage() {
       ? proposals
       : proposals.filter((p) => p.status === filter);
 
-  const pendingCount = proposals.filter((p) => p.status === "pending").length;
+  const pendingCount = proposals.filter((p) => p.status === "draft" || p.status === "pending").length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -298,7 +298,7 @@ export default function MobileApprovalsPage() {
                 </div>
 
                 {/* 待审批状态下显示快捷操作按钮 */}
-                {proposal.status === "pending" && (
+                {(proposal.status === "draft" || proposal.status === "pending") && (
                   <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border/50">
                     <button
                       type="button"

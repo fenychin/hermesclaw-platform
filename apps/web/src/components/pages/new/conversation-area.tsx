@@ -26,6 +26,9 @@ import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { ReasoningTracePanel } from "@/components/reasoning-trace-panel";
 import { DeliveryReportCard } from "@/components/pages/new/delivery-report-card";
 import { ExecutionCollapser } from "@/components/pages/new/execution-collapser";
+import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
+import { useEventStreamStatus } from "@/components/common/evidence-badges";
+import { useActionReceipts } from "@/hooks/use-action-receipts";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
 // SEARCH-P2-#102：研究报告 artifact 渲染
@@ -115,6 +118,16 @@ interface ConversationAreaProps {
   onEditMessage?: (content: string) => void;
   /** 一键在当前会话激活智能体（AI-first 接棒） */
   onActivateAgent?: (spec: AgentSpec, requirement: string) => Promise<void>;
+  /** v3.44 治理元数据：自动化等级 */
+  automationLevel?: string | null;
+  /** v3.44 治理元数据：风险等级 */
+  riskLevel?: string | null;
+  /** v3.44 治理元数据：审批状态 */
+  approvalStatus?: string | null;
+  /** v3.44 关联 WorkflowRun ID（用于查询 ActionReceipt） */
+  workflowRunId?: string | null;
+  /** v3.44 审计追踪 ID */
+  traceId?: string | null;
 }
 
 /**
@@ -131,9 +144,22 @@ export function ConversationArea({
   onClearMessages,
   onEditMessage,
   onActivateAgent,
+  automationLevel,
+  riskLevel,
+  approvalStatus,
+  workflowRunId,
+  traceId,
 }: ConversationAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+
+  // v3.44 SSE 状态 + ActionReceipt 查询
+  const sseStatus = useEventStreamStatus();
+  const { data: receipts } = useActionReceipts(workflowRunId ?? undefined, {
+    enabled: !!workflowRunId,
+  });
+  const receiptCount = receipts?.filter((r) => r.outcome === "success").length ?? 0;
+  const totalReceipts = receipts?.length ?? 0;
 
   // 沉淀为技能 / 创建项目 — 异步状态
   const [savingSkill, setSavingSkill] = useState(false);
@@ -276,6 +302,20 @@ export function ConversationArea({
   return (
     // 内容溢出时由外部容器滚动
     <div className="pb-40">
+      {/* v3.44 执行状态栏：6 字段统一展示 */}
+      {(automationLevel || riskLevel || approvalStatus || traceId || workflowRunId) && (
+        <div className="px-3 py-2 border-b border-border bg-muted/20">
+          <ExecutionStatusBar
+            automationLevel={automationLevel}
+            riskLevel={riskLevel}
+            approvalStatus={approvalStatus}
+            sseStatus={sseStatus}
+            receiptCount={receiptCount}
+            totalReceipts={totalReceipts}
+            traceId={traceId}
+          />
+        </div>
+      )}
       <div className="space-y-6 py-3">
         <AnimatePresence initial={false}>
           {messages.map((msg) => {

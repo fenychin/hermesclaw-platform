@@ -684,6 +684,7 @@ export async function generateHarnessBundle(
     midTermTtl: 86400,
     longTermRetention: "forever",
     retrievalStrategy: "hybrid",
+    topK: 20,
     version: "1.0.0",
   }
 

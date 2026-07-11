@@ -27,6 +27,7 @@
  * @module apps/web
  */
 
+import crypto from "crypto"
 import type { GatewayClient } from "./gateway-client"
 
 // ============================================================
@@ -50,6 +51,88 @@ export interface ChannelConfig {
   token?: string
   /** 账户 ID（多账户场景下区分 — CLI 版本暂不消费，仅作为入参透传以便上层记录）。 */
   accountId?: string
+}
+
+// ============================================================
+// Connector Channel 注册契约（v3.44 — 统一 channel registry 与 connector executor）
+// 对齐 AGENTS.md §12.2.3 统一方向：A 套（channel-config）作为 registry，
+// B 套（email/http/openclaw-gateway connector）作为 executor，
+// 通过 ConnectorLease 桥接（§3.1.1 CapabilityRegistration）。
+// ============================================================
+
+/**
+ * Connector Channel 类型枚举（与 chat channel 区分）。
+ *
+ * - http: HTTP 出站连接器（http-connector.ts）
+ * - email: SMTP 出站连接器（email-connector.ts）
+ * - openclaw-gateway: OpenClaw Gateway 桥接连接器（openclaw-gateway-connector.ts）
+ */
+export type ConnectorChannelType = "http" | "email" | "openclaw-gateway"
+
+/**
+ * Channel 注册输入契约。
+ *
+ * v3.44.03-dev 修正：taskId / workflowRunId / traceId / idempotencyKey / agentId
+ * 改为必填（复审要求：所有执行操作必须绑定 workflowRunId/taskId）。
+ */
+export interface ChannelConfigInput {
+  /** 渠道 ID（通常等于 Connector.id）。 */
+  channelId: string
+  /** Connector channel 类型（http/email/openclaw-gateway）。 */
+  channelType: ConnectorChannelType
+  /** 渠道配置（SMTP host/port、HTTP baseURL、Gateway endpoint 等）。 */
+  config: Record<string, unknown>
+  /** 工作空间 ID（RBAC 租户隔离）。 */
+  workspaceId: string
+  /** 发起该动作的 Agent ID（§3.3 TaskEnvelope 必备字段）。 */
+  agentId: string
+  /** 行业包 ID（§3.3 TaskEnvelope 必备字段，缺省为 "default"）。 */
+  industryId?: string
+  /** 关联任务 ID（§3.3 必备字段，贯穿四层日志链）。 */
+  taskId: string
+  /** 关联工作流运行 ID（§v3.28 四层日志链顶层关联）。 */
+  workflowRunId: string
+  /** 端到端追踪 ID（贯穿 ConnectorLease → AuditLog → ActionReceipt）。 */
+  traceId: string
+  /** 幂等键（§3.4：所有动作必须具备）。 */
+  idempotencyKey: string
+  /** 请求发起人（用于审计 actor）。 */
+  actor?: string
+}
+
+/**
+ * Channel 注册结果契约。
+ *
+ * v3.44.03-dev：扩展为包含闭环证据（taskId/workflowRunId/traceId/eventId/receiptId）。
+ */
+export interface ChannelRegistration {
+  /** 渠道 ID。 */
+  channelId: string
+  /** Connector channel 类型。 */
+  channelType: ConnectorChannelType
+  /** 注册状态：active=已激活，pending_approval=等待审批，error=注册失败。 */
+  status: "active" | "pending_approval" | "error"
+  /** 签发的 ConnectorLease token（status=active 时可用）。 */
+  leaseToken?: string
+  /** 关联的 ApprovalCheckpoint ID（status=pending_approval 时返回）。 */
+  approvalCheckpointId?: string
+  /** 注册时刻（ISO-8601）。 */
+  registeredAt: string
+  /** 错误信息（status=error 时返回）。 */
+  error?: string
+  // ─── v3.44.03-dev 闭环证据 ──────────────────────────────────
+  /** 关联任务 ID（贯穿四层日志链）。 */
+  taskId: string
+  /** 关联工作流运行 ID。 */
+  workflowRunId: string
+  /** 端到端追踪 ID。 */
+  traceId: string
+  /** 幂等键。 */
+  idempotencyKey: string
+  /** 注册完成 ExecutionEvent ID。 */
+  eventId?: string
+  /** 注册完成 ActionReceipt ID（成功/失败均产生）。 */
+  receiptId?: string
 }
 
 /** Channel 健康状态。 */
@@ -335,6 +418,584 @@ export class ChannelConfigAdapter {
         sentAt: new Date().toISOString(),
       }
     }
+  }
+
+  // ============================================================
+  // Connector Channel 注册（v3.44 — 统一 channel registry 与 connector executor）
+  //
+  // 对齐 AGENTS.md §12.2.3：A 套（本类）作为 channel registry，
+  // B 套（email/http/openclaw-gateway connector）作为 executor，
+  // 通过 ConnectorLease 桥接（§3.1.1 CapabilityRegistration）。
+  // ============================================================
+
+  /**
+   * 注册一个 connector channel 并签发 ConnectorLease。
+   *
+   * 流程：
+   * 1. 校验 channelId 存在于 Connector 表（若不存在则创建占位记录）
+   * 2. 对 openclaw-gateway 类型创建 ApprovalCheckpoint（§6.5 OWNER 审批）
+   * 3. 创建 ConnectorLease 记录（status=active 或 pending_approval）
+   * 4. 写入 AuditLog action='channel.config.registered'
+   * 5. 失败时 deleteMany ChannelConfig + 写 channel.config.rollback
+   *
+   * @param input - Channel 注册输入
+   * @returns ChannelRegistration 结果
+   */
+  async register(input: ChannelConfigInput): Promise<ChannelRegistration> {
+    return registerChannelConfig(input)
+  }
+
+  /**
+   * 校验 channelId 是否有活跃的 ConnectorLease。
+   *
+   * 检查项：
+   * - ConnectorLease.status === 'active'
+   * - ConnectorLease.expiresAt > now
+   * - workspaceId 匹配（若提供）
+   *
+   * @param channelId - 渠道 ID
+   * @param workspaceId - 工作空间 ID（可选，用于租户隔离校验）
+   * @returns true 表示有活跃租约
+   */
+  async validate(channelId: string, workspaceId?: string): Promise<boolean> {
+    return validateChannelConfig(channelId, workspaceId)
+  }
+}
+
+// ============================================================
+// 独立导出函数（供 connectors/email-connector.ts、http-connector.ts 引用）
+//
+// 不需要 GatewayClient 实例，直接操作 Prisma + AuditLog + ApprovalCheckpoint。
+// ============================================================
+
+/**
+ * 默认租约有效期（24 小时，对齐 HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS）。
+ */
+const DEFAULT_LEASE_DURATION_MS = 24 * 60 * 60 * 1000
+
+/**
+ * 注册 connector channel 并签发 ConnectorLease — Hermes 闭环实现。
+ *
+ * v3.44.03-dev 重构：从 API 直连执行改为 Hermes 控制面闭环。
+ *
+ * 闭环流程（复审要求）：
+ * 1. 构建 TaskEnvelope（13 必备字段，§3.3）
+ * 2. 创建 WorkflowRun 记录
+ * 3. 执行 validateTaskAutomationLevel 护栏检查（§5.2）
+ * 4. 若 GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式，返回 pending_approval）
+ * 5. 审批通过/低风险 → 执行注册（Connector + ConnectorLease）
+ * 6. 创建 ExecutionEvent（run.started + run.completed/failed）
+ * 7. 创建 ActionReceipt（成功/失败均产生）
+ * 8. 写 AuditLog channel.config.registered / channel.config.rollback
+ *
+ * 治理对齐：
+ * - §3.1 核心契约：TaskEnvelope + ExecutionEvent + ActionReceipt
+ * - §3.4 幂等与补偿：idempotencyKey + ConnectorLease
+ * - §6.2 审计必备：channel.config.registered
+ * - §6.5 审批防线：openclaw-gateway 触发审批
+ * - §v3.28 四层日志链：workflowRunId + traceId 顶层关联
+ */
+export async function registerChannelConfig(
+  input: ChannelConfigInput,
+): Promise<ChannelRegistration> {
+  const { prisma } = await import("@/lib/prisma")
+  const { writeAuditLog } = await import("@/lib/server/audit")
+  const { validateTaskAutomationLevel } = await import("@/lib/server/guardrail")
+  const { storeReceipt } = await import("@/lib/server/receipt-store")
+  const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
+
+  const registeredAt = new Date().toISOString()
+  const leaseId = `lease-${crypto.randomUUID()}`
+  const { taskId, workflowRunId, traceId, idempotencyKey } = input
+  const actor = input.actor ?? "system"
+  const industryId = input.industryId ?? "default"
+
+  // openclaw-gateway 类型需要 OWNER 审批（§6.5）
+  const requiresApproval = input.channelType === "openclaw-gateway"
+  const riskLevel = requiresApproval ? "high" : "medium"
+  const automationLevel = requiresApproval ? "L3" : "L2"
+
+  // ─── 1. 构建 TaskEnvelope（§3.3 13 必备字段） ───────────────────────
+  const envelope = {
+    taskId,
+    workflowRunId,
+    workspaceId: input.workspaceId,
+    industryId,
+    agentId: input.agentId,
+    actionType: "channel.register",
+    input: {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      config: input.config,
+    } as Record<string, unknown>,
+    automationLevel,
+    riskLevel,
+    idempotencyKey,
+    callbackTarget: "workflow-callback",
+    policySnapshotVersion: "1.0.0",
+    version: "1.0",
+  } as any
+
+  // ─── 2. 创建 WorkflowRun 记录 ──────────────────────────────────────
+  try {
+    // 查找或创建关联 Workflow
+    let workflow = await prisma.workflow.findFirst({
+      where: { workspaceId: input.workspaceId, name: { contains: "channel-register" } },
+    })
+    if (!workflow) {
+      workflow = await prisma.workflow.create({
+        data: {
+          id: `wf-chreg-${crypto.randomUUID()}`,
+          workspaceId: input.workspaceId,
+          name: "channel-register",
+          status: "active",
+          nodes: JSON.stringify([{ id: "register", type: "data-write" }]),
+          edges: "[]",
+        },
+      })
+    }
+
+    await prisma.workflowRun.create({
+      data: {
+        id: workflowRunId,
+        runId: workflowRunId,
+        workspaceId: input.workspaceId,
+        workflowId: workflow.id,
+        status: "running",
+        mode: "sequential",
+        triggeredBy: actor,
+        envelopeSnapshot: envelope as any,
+        startedAt: new Date(),
+      },
+    })
+  } catch (err) {
+    // WorkflowRun 创建失败 → 直接返回 error（不继续执行）
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    return {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      status: "error",
+      registeredAt,
+      error: `WorkflowRun 创建失败: ${errorMessage}`,
+      taskId,
+      workflowRunId,
+      traceId,
+      idempotencyKey,
+    }
+  }
+
+  // ─── 3. 执行护栏检查（§5.2 automation gate） ───────────────────────
+  try {
+    await validateTaskAutomationLevel(envelope, actor)
+  } catch (err: any) {
+    // ─── 4. GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式） ───
+    if (err.name === "GuardrailViolationError" || err.message?.includes("安全护栏拦截")) {
+      const { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } = await import("@/lib/server/approval")
+      let checkpointId: string
+      try {
+        const checkpoint = await createApprovalCheckpoint({
+          workspaceId: input.workspaceId,
+          taskId,
+          workflowRunId,
+          triggerReason: "risk.level.high",
+          riskLevel,
+          automationLevel,
+          actionSummary: `Register ${input.channelType} channel ${input.channelId} (需人工审批)`,
+          inputSnapshot: envelope.input,
+          policySnapshotVersion: "1.0.0",
+          expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS),
+          creator: actor,
+        } as any)
+        checkpointId = checkpoint.checkpointId
+      } catch (e) {
+        // 审批点创建失败 → 更新 WorkflowRun 为 failed 并返回
+        await prisma.workflowRun.update({
+          where: { id: workflowRunId },
+          data: { status: "failed", completedAt: new Date(), errorMessage: `审批点创建失败: ${e instanceof Error ? e.message : String(e)}` },
+        }).catch(() => {})
+        return {
+          channelId: input.channelId,
+          channelType: input.channelType,
+          status: "error",
+          registeredAt,
+          error: `审批点创建失败: ${e instanceof Error ? e.message : String(e)}`,
+          taskId,
+          workflowRunId,
+          traceId,
+          idempotencyKey,
+        }
+      }
+
+      // 阻塞式：返回 pending_approval，不继续执行注册
+      // 更新 WorkflowRun 状态为 paused（等待审批）
+      await prisma.workflowRun.update({
+        where: { id: workflowRunId },
+        data: { status: "paused", errorMessage: `等待审批: ${checkpointId}` },
+      }).catch(() => {})
+
+      await writeAuditLog({
+        actor,
+        action: "channel.config.registered",
+        targetType: "connector",
+        targetId: input.channelId,
+        detail: `Channel registration pending approval: ${input.channelType} ${input.channelId} (checkpoint=${checkpointId})`,
+        riskLevel,
+        workspaceId: input.workspaceId,
+        workflowRunId,
+        traceId,
+      })
+
+      return {
+        channelId: input.channelId,
+        channelType: input.channelType,
+        status: "pending_approval",
+        approvalCheckpointId: checkpointId,
+        registeredAt,
+        taskId,
+        workflowRunId,
+        traceId,
+        idempotencyKey,
+      }
+    }
+    // 非护栏错误 → 抛出
+    throw err
+  }
+
+  // ─── 5. 审批通过/低风险 → 执行注册 ──────────────────────────────────
+  // 创建 ExecutionEvent: run.started
+  const startEvent = createExecutionEvent({
+    taskId,
+    workflowRunId,
+    runtimeId: "openclaw-channel-adapter",
+    eventType: "run.started" as any,
+    status: "started",
+    payload: { channelId: input.channelId, channelType: input.channelType },
+    connectorId: input.channelId,
+  })
+  await prisma.executionEvent.create({
+    data: {
+      eventId: startEvent.eventId,
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-channel-adapter",
+      eventType: "run.started",
+      status: "started",
+      timestamp: new Date(),
+      payload: startEvent.payload as any,
+      connectorId: input.channelId,
+      version: "1.0",
+      workspaceId: input.workspaceId,
+    },
+  }).catch(() => {})
+
+  let receiptId: string | undefined
+  let eventId: string | undefined
+
+  try {
+    // 确保 Connector 记录存在
+    const existingConn = await prisma.connector.findUnique({
+      where: { id: input.channelId },
+    })
+    if (!existingConn) {
+      await prisma.connector.create({
+        data: {
+          id: input.channelId,
+          workspaceId: input.workspaceId,
+          name: `${input.channelType}-connector`,
+          iconEmoji: input.channelType === "email" ? "📧" : input.channelType === "http" ? "🌐" : "🔌",
+          description: `Auto-registered ${input.channelType} connector`,
+          status: "available",
+          category: input.channelType === "openclaw-gateway" ? "im" : input.channelType,
+          permissions: JSON.stringify(["execute"]),
+          usedByAgents: JSON.stringify([]),
+          config: input.config as import("@/generated/prisma-v3/client").Prisma.InputJsonValue,
+        },
+      })
+    }
+
+    // 创建 ConnectorLease
+    await prisma.connectorLease.create({
+      data: {
+        leaseId,
+        workspaceId: input.workspaceId,
+        connectorId: input.channelId,
+        taskId,
+        runtimeId: "openclaw-runtime",
+        expiresAt: new Date(Date.now() + DEFAULT_LEASE_DURATION_MS),
+        scope: JSON.stringify(["execute"]),
+        maxRiskLevel: requiresApproval ? "high" : "medium",
+        status: "active",
+        traceId,
+        approvalSnapshotId: null,
+      },
+    })
+
+    // ─── 6. 创建 ExecutionEvent: run.completed ──────────────────────
+    const completeEvent = createExecutionEvent({
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-channel-adapter",
+      eventType: "run.completed" as any,
+      status: "completed",
+      payload: { channelId: input.channelId, leaseId },
+      connectorId: input.channelId,
+    })
+    await prisma.executionEvent.create({
+      data: {
+        eventId: completeEvent.eventId,
+        taskId,
+        workflowRunId,
+        runtimeId: "openclaw-channel-adapter",
+        eventType: "run.completed",
+        status: "completed",
+        timestamp: new Date(),
+        payload: completeEvent.payload as any,
+        connectorId: input.channelId,
+        version: "1.0",
+        workspaceId: input.workspaceId,
+      },
+    }).catch(() => {})
+    eventId = completeEvent.eventId
+
+    // ─── 7. 创建 ActionReceipt（成功） ──────────────────────────────
+    receiptId = `rcpt-${crypto.randomUUID()}`
+    await storeReceipt({
+      receiptId,
+      taskId,
+      workflowRunId,
+      connectorId: input.channelId,
+      idempotencyKey,
+      outcome: "success",
+      executedAt: new Date().toISOString(),
+      response: { channelId: input.channelId, leaseId, channelType: input.channelType },
+      compensationStrategy: "delete_connector_lease",
+      workspaceId: input.workspaceId,
+      traceId,
+    })
+
+    // ─── 8. 写 AuditLog ─────────────────────────────────────────────
+    await writeAuditLog({
+      actor,
+      action: "channel.config.registered",
+      targetType: "connector",
+      targetId: input.channelId,
+      detail: `Registered ${input.channelType} channel ${input.channelId} with lease ${leaseId}`,
+      riskLevel,
+      workspaceId: input.workspaceId,
+      workflowRunId,
+      traceId,
+    })
+
+    // 更新 WorkflowRun 为 completed
+    await prisma.workflowRun.update({
+      where: { id: workflowRunId },
+      data: { status: "completed", completedAt: new Date() },
+    }).catch(() => {})
+
+    return {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      status: "active",
+      leaseToken: leaseId,
+      registeredAt,
+      taskId,
+      workflowRunId,
+      traceId,
+      idempotencyKey,
+      eventId,
+      receiptId,
+    }
+  } catch (err) {
+    // ─── 注册失败 → 创建失败 Event + Receipt + 回滚 ──────────────────
+    const errorMessage = err instanceof Error ? err.message : String(err)
+
+    const failEvent = createExecutionEvent({
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-channel-adapter",
+      eventType: "run.failed" as any,
+      status: "failed",
+      payload: { channelId: input.channelId, error: errorMessage },
+      connectorId: input.channelId,
+      error: errorMessage,
+    })
+    await prisma.executionEvent.create({
+      data: {
+        eventId: failEvent.eventId,
+        taskId,
+        workflowRunId,
+        runtimeId: "openclaw-channel-adapter",
+        eventType: "run.failed",
+        status: "failed",
+        timestamp: new Date(),
+        payload: failEvent.payload as any,
+        connectorId: input.channelId,
+        version: "1.0",
+        workspaceId: input.workspaceId,
+      },
+    }).catch(() => {})
+    eventId = failEvent.eventId
+
+    // 失败 Receipt
+    receiptId = `rcpt-${crypto.randomUUID()}`
+    await storeReceipt({
+      receiptId,
+      taskId,
+      workflowRunId,
+      connectorId: input.channelId,
+      idempotencyKey,
+      outcome: "failure",
+      executedAt: new Date().toISOString(),
+      failureReason: errorMessage,
+      retryable: true,
+      compensationStrategy: "delete_connector_lease",
+      workspaceId: input.workspaceId,
+      traceId,
+    }).catch(() => {})
+
+    // 回滚 ConnectorLease
+    try {
+      await prisma.connectorLease.deleteMany({
+        where: { leaseId, workspaceId: input.workspaceId },
+      })
+    } catch {
+      // 回滚失败不阻断错误传播
+    }
+
+    await writeAuditLog({
+      actor,
+      action: "channel.config.rollback",
+      targetType: "connector",
+      targetId: input.channelId,
+      detail: `Channel registration rollback: ${errorMessage}`,
+      riskLevel: "high",
+      workspaceId: input.workspaceId,
+      workflowRunId,
+      traceId,
+    }).catch(() => {})
+
+    // 更新 WorkflowRun 为 failed
+    await prisma.workflowRun.update({
+      where: { id: workflowRunId },
+      data: { status: "failed", completedAt: new Date(), errorMessage },
+    }).catch(() => {})
+
+    return {
+      channelId: input.channelId,
+      channelType: input.channelType,
+      status: "error",
+      registeredAt,
+      error: errorMessage,
+      taskId,
+      workflowRunId,
+      traceId,
+      idempotencyKey,
+      eventId,
+      receiptId,
+    }
+  }
+}
+
+/**
+ * 校验 channelId 是否有活跃的 ConnectorLease。
+ *
+ * 供 connectors/email-connector.ts、http-connector.ts 在执行前调用，
+ * 确保渠道已注册且有有效租约。
+ */
+export async function validateChannelConfig(
+  channelId: string,
+  workspaceId?: string,
+): Promise<boolean> {
+  const { prisma } = await import("@/lib/prisma")
+
+  const where: Record<string, unknown> = {
+    connectorId: channelId,
+    status: "active",
+    expiresAt: { gt: new Date() },
+  }
+  if (workspaceId) {
+    where.workspaceId = workspaceId
+  }
+
+  const count = await prisma.connectorLease.count({ where })
+  return count > 0
+}
+
+/**
+ * 校验 leaseToken 格式与 ApprovalCheckpoint 状态。
+ *
+ * 供 connectors 中的 acp- 前缀租约校验复用（提取自 email-connector.ts、http-connector.ts）。
+ * 对齐 §6.6 物理写连接器租约回校验：必须在调用发送网络 IO 前物理反向查验。
+ */
+export async function validateLeaseToken(
+  leaseToken: string,
+  workspaceId: string,
+  options?: {
+    workflowRunId?: string
+    traceId?: string
+    actor?: string
+  },
+): Promise<void> {
+  const { prisma } = await import("@/lib/prisma")
+  const { writeAuditLog } = await import("@/lib/server/audit")
+
+  // lease- 前缀：内存临时租约，格式校验放行
+  if (leaseToken.startsWith("lease-")) {
+    return
+  }
+
+  // acp- 前缀：审批检查点授权，查询数据库状态（§6.6）
+  if (leaseToken.startsWith("acp-")) {
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId: leaseToken },
+    })
+
+    if (!checkpoint || checkpoint.decision !== "approved") {
+      throw new LeaseTokenValidationError(
+        `ConnectorLease token is invalid or not approved: ${leaseToken}`,
+      )
+    }
+
+    if (checkpoint.expiresAt.getTime() < Date.now()) {
+      throw new LeaseTokenValidationError(
+        `ConnectorLease token has expired: ${leaseToken}`,
+      )
+    }
+
+    if (checkpoint.workspaceId !== workspaceId) {
+      throw new LeaseTokenValidationError(
+        `ConnectorLease does not match workspace: ${leaseToken}`,
+      )
+    }
+
+    // 写入对账审计日志（§6.6 approval.verified）
+    await writeAuditLog({
+      actor: options?.actor ?? "system",
+      action: "approval.verified",
+      targetType: "approval",
+      targetId: leaseToken,
+      detail: `Verified and consumed approval checkpoint token ${leaseToken} for connector execution.`,
+      riskLevel: "low",
+      workspaceId,
+      workflowRunId: options?.workflowRunId,
+      traceId: options?.traceId,
+    })
+    return
+  }
+
+  // 未知前缀
+  throw new LeaseTokenValidationError(
+    `Invalid leaseToken format: ${leaseToken}`,
+  )
+}
+
+/**
+ * 租约校验失败异常。
+ */
+export class LeaseTokenValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "LeaseTokenValidationError"
   }
 }
 

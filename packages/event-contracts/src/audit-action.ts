@@ -49,6 +49,7 @@ export const AuditAction = {
   // ─── 提案生命周期 ──────────────────────────────────
   PROPOSAL_CREATE: "proposal.create",
   PROPOSAL_APPROVE: "proposal.approve",
+  PROPOSAL_REJECT: "proposal.reject",
   PROPOSAL_ROLLBACK: "proposal.rollback",
   PROPOSAL_VIEW: "proposal.view",
   PROPOSAL_GENERATION_FALLBACK: "proposal.generation.fallback",
@@ -63,6 +64,10 @@ export const AuditAction = {
   APPROVAL_EXPIRED: "approval.expired",
   APPROVAL_SIGNED: "approval.signed",
   APPROVAL_VERIFIED: "approval.verified",
+  /** 审批检查点最终决策审计（high/critical 风险强写） */
+  APPROVAL_DECISION: "approval.decision",
+  /** 审批通过后 WorkflowRun 唤醒失败的兜底审计 */
+  WORKFLOW_RESUME_FAILED: "workflow.resume.failed",
 
   // ─── 自动化级别变更 ────────────────────────────────
   AUTOMATION_LEVEL_CHANGE: "automation.level.change",
@@ -78,6 +83,10 @@ export const AuditAction = {
   CANARY_PROMOTED: "canary.promoted",
   CANARY_ABORTED: "canary.aborted",
   CANARY_AMBIGUOUS: "canary.ambiguous",
+  /** Canary 启动失败兜底审计（如 ProposalNotApprovedError / Snapshot 缺失等） */
+  CANARY_START_FAILED: "canary.start.failed",
+  /** Canary 启动被跳过（如 proposal 不存在 / snapshot==null / ProposalAlreadyApproved 等前置条件不满足） */
+  CANARY_SKIPPED: "canary.skipped",
   HARNESS_CANARY_STARTED: "harness.canary.started",
   HARNESS_CANARY_ACTIVATED: "harness.canary.activated",
 
@@ -209,6 +218,10 @@ export const AuditAction = {
   BUDGET_POLICY_CREATE: "budget.policy.create",
   INVITE_CAMPAIGN_CREATE: "invite.campaign.create",
   INVITE_CAMPAIGN_ACTIVATE: "invite.campaign.activate",
+  INVITE_CAMPAIGN_ACTIVATE_NOOP: "invite.campaign.activate.noop",
+  INVITE_CAMPAIGN_ACTIVATE_SKIPPED: "invite.campaign.activate.skipped",
+  INVITE_CAMPAIGN_ACTIVATE_FAILED: "invite.campaign.activate.failed",
+  INVITE_CAMPAIGN_REJECT_FAILED: "invite.campaign.reject.failed",
   INVITE_CAMPAIGN_CLOSE: "invite.campaign.close",
   INVITE_TOKEN_ISSUE: "invite.token.issue",
   INVITE_TOKEN_REDEEM: "invite.token.redeem",

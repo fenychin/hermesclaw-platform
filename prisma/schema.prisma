@@ -580,6 +580,15 @@ model SkillBinding {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // L4 审批状态机（v3.44.03-dev）：
+  // - approved: 已批准（默认值，向后兼容历史数据）
+  // - pending: L4 技能绑定待审批，不可被调度执行
+  // - rejected: 审批被拒绝，绑定不可用（可清理）
+  approvalStatus        String   @default("approved")
+  approvalCheckpointId  String?
+  approvedAt            DateTime?
+  approvedBy            String?
+
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   agent     Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
   skill     Skill     @relation(fields: [skillId], references: [id], onDelete: Cascade)
@@ -588,6 +597,7 @@ model SkillBinding {
   @@index([workspaceId])
   @@index([agentId])
   @@index([skillId])
+  @@index([approvalStatus])
 }
 
 // ============================================================

@@ -69,7 +69,7 @@ export function ProposalCard({
   onReject,
 }: ProposalCardProps) {
   const { proposedChange, status } = proposal;
-  const isPending = status === "pending";
+  const isPending = status === "draft" || status === "pending";
 
   // 解析自动化授权等级（AGENTS.md §4.7）—— L4 禁用审批按钮
   const automationLevel = resolveAutomationLevel(

@@ -5,11 +5,9 @@ import { useParams } from "next/navigation";
 import { AgentDetailClient } from "@/components/brain/agents/AgentDetailClient";
 import { apiClient } from "@/lib/api-client";
 import type { Agent } from "@/types";
-import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
-
 /**
- * P1-10 修复：移除直接 prisma 导入，改为通过 API 调用获取数据
- * 原代码直接使用 prisma 并硬编码 workspaceId，违反 AGENTS.md 治理规则
+ * 智能体详情页 — Brain Agent Detail
+ * 治理证据已在 GovernanceTab 中完整展示，不在头部冗余渲染。
  */
 export default function BrainAgentDetailPage() {
   const params = useParams<{ id: string }>();
@@ -24,7 +22,6 @@ export default function BrainAgentDetailPage() {
         setLoading(true);
         const data = await apiClient.getAgent(slug);
         if (data) {
-          // API 返回 { agent: {...evidence} } 结构，取 agent 字段
           const agentData = (data as Record<string, unknown>).agent ?? data;
           setAgent(agentData as unknown as Agent);
         } else {
@@ -59,7 +56,6 @@ export default function BrainAgentDetailPage() {
 
   return (
     <div className="space-y-4">
-      <GovernanceEvidencePanel agentId={slug} compact />
       <AgentDetailClient initialAgent={agent} />
     </div>
   );
