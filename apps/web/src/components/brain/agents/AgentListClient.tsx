@@ -43,7 +43,7 @@ function AgentCard({ agent }: { agent: Agent }) {
 
   return (
     <Link
-      href={`/brain/agents/${agent.id.split(":").pop()}`}
+      href={`/brain/agents/${agent.id}`}
       className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group"
     >
       <div className="flex items-start gap-3">
@@ -60,7 +60,7 @@ function AgentCard({ agent }: { agent: Agent }) {
             <span className="text-foreground truncate text-sm font-medium group-hover:text-primary transition-colors">
               {agent.name}
             </span>
-            {agent.source === "builtin" && (
+            {(agent.source === "builtin" || agent.source === "pack") && (
               <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-md shrink-0">
                 官方
               </span>

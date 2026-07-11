@@ -18,6 +18,7 @@ import {
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
+import { SkillsCatalog } from "@/components/pages/brain/skills-catalog";
 import { SkillDetailPanel } from "@/components/brain/skills/SkillDetailPanel";
 import { CreateSkillModal } from "@/components/brain/skills/CreateSkillModal";
 import { useSkillStore } from "@/stores/skill-store";
@@ -83,6 +84,8 @@ export default function SkillsPage() {
   const [search, setSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  /** 视图模式：tree（文件树）/ catalog（目录卡片 + 绑定） */
+  const [viewMode, setViewMode] = useState<"tree" | "catalog">("tree");
 
   // 创建按钮的回调：暴露给详情面板顶部右上角使用
   const handleOpenCreate = useCallback(() => setShowCreateModal(true), []);
@@ -194,7 +197,7 @@ export default function SkillsPage() {
           }
         />
 
-        {/* 来源 Tab + 创建技能：同一行水平排列 */}
+        {/* 来源 Tab + 视图切换 + 创建技能：同一行水平排列 */}
         <div className="flex items-center gap-3">
           <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
             {SOURCE_TABS.map((tab) => (
@@ -217,6 +220,34 @@ export default function SkillsPage() {
             共 {filteredSkills.length} 项
           </span>
 
+          {/* 视图切换：文件树 / 目录卡片 */}
+          <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode("tree")}
+              className={cn(
+                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
+                viewMode === "tree"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              文件树
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("catalog")}
+              className={cn(
+                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
+                viewMode === "catalog"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              目录与绑定
+            </button>
+          </div>
+
           {/* 创建技能：放在分类 Tab 行最右侧，与分类显示框同一水平线 */}
           <button
             type="button"
@@ -229,7 +260,11 @@ export default function SkillsPage() {
           </button>
         </div>
 
-        {/* 双栏布局 */}
+        {/* Catalog 模式：目录卡片 + 绑定操作 */}
+        {viewMode === "catalog" && <SkillsCatalog />}
+
+        {/* 双栏布局（tree 模式） */}
+        {viewMode === "tree" && (
         <div className="flex gap-6 items-start">
           {/* 左侧：折叠式技能文件树 */}
           <div className="w-72 shrink-0 space-y-4 max-h-[75vh] overflow-y-auto pr-2 border-r border-border/40">
@@ -373,6 +408,7 @@ export default function SkillsPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
       <CreateSkillModal
         open={showCreateModal}

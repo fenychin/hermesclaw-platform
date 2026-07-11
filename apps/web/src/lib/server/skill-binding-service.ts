@@ -1,0 +1,577 @@
+/**
+ * SkillBinding 业务逻辑服务层
+ *
+ * —— 管理 Agent ↔ Skill 绑定关系，含 L4 审批门禁、审计与回滚。
+ * —— 符合 AGENTS.md §2.1（Hermes 拥有 SkillBinding 解释权）、§4.1（Harness 治理对象）、
+ *    §6.5（审批防线）、§5.2（L4 自动化等级）。
+ *
+ * UIRR 结论：✅ 复用 L2 SkillBinding 治理对象 + L5 approval.ts；
+ *           🆕 自研单条直接绑定 + 解绑 + 失败回滚审计（现有 PUT 走全量提案流程，不适用单条操作）。
+ */
+import { prisma } from "@/lib/prisma"
+import crypto from "crypto"
+import { writeAuditLog } from "./audit"
+import { logger } from "@/lib/logger"
+
+// ==============================
+// 常量
+// ==============================
+
+/** L4 自动化等级：绑定此类 Skill 必须人工审批（AGENTS.md §5.2） */
+export const L4_AUTOMATION_LEVEL = "L4"
+
+/** 审批检查点有效期：24 小时（AGENTS.md §3.5 高危动作默认 24h） */
+export const SKILL_BINDING_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000
+
+// ==============================
+// 类型
+// ==============================
+
+export interface CreateSkillBindingInput {
+  agentId: string
+  skillId: string
+  workspaceId: string
+  actor: string
+  /** 触发此绑定的工作流运行 ID（用于审计追溯） */
+  workflowRunId?: string
+}
+
+export interface CreateSkillBindingResult {
+  bindingId: string
+  agentId: string
+  skillId: string
+  /** 审计日志关联的 traceId（UUID） */
+  auditTraceId: string
+  /** 若 skill.automationLevel=L4，创建的审批检查点 ID（acp- 前缀）；否则为 null */
+  approvalCheckpointId: string | null
+  /** 审批状态：pending_approval 表示已创建审批点但绑定尚未生效 */
+  approvalStatus: "none" | "pending_approval"
+}
+
+export interface DeleteSkillBindingResult {
+  bindingId: string
+  auditTraceId: string
+}
+
+// ==============================
+// 核心服务
+// ==============================
+
+export class SkillBindingService {
+  /**
+   * 绑定 Skill 到 Agent
+   *
+   * 治理流程（AGENTS.md §6.5 审批防线）：
+   * 1. 校验 Agent + Skill 存在且同 workspace
+   * 2. 幂等检查：已存在绑定则直接返回
+   * 3. skill.automationLevel=L4 → 创建 ApprovalCheckpoint（riskLevel: high, automationLevel: L2）
+   * 4. 创建 SkillBinding 记录
+   * 5. 同步更新 Agent.bindSkills JSON 数组（向后兼容）
+   * 6. 写 AuditLog（skill.binding.created），顶层绑定 workflowRunId
+   * 7. 失败时回滚：deleteMany SkillBinding，写 AuditLog（skill.binding.rollback）
+   *
+   * @returns 绑定结果（含 auditTraceId + 审批信息）
+   */
+  static async createBinding(
+    input: CreateSkillBindingInput,
+  ): Promise<CreateSkillBindingResult> {
+    const { agentId, skillId, workspaceId, actor, workflowRunId } = input
+    const auditTraceId = crypto.randomUUID()
+
+    // 1. 校验 Agent + Skill 存在且同 workspace
+    const [agent, skill] = await Promise.all([
+      prisma.agent.findUnique({
+        where: { id: agentId },
+        select: { id: true, workspaceId: true, name: true, bindSkills: true },
+      }),
+      prisma.skill.findUnique({
+        where: { id: skillId },
+        select: {
+          id: true,
+          workspaceId: true,
+          name: true,
+          automationLevel: true,
+          version: true,
+        },
+      }),
+    ])
+
+    if (!agent) {
+      throw new Error(`Agent 不存在: ${agentId}`)
+    }
+    if (agent.workspaceId !== workspaceId) {
+      throw new Error("Agent 不属于当前 workspace（跨租户访问被拒绝）")
+    }
+    if (!skill) {
+      throw new Error(`Skill 不存在: ${skillId}`)
+    }
+    if (skill.workspaceId !== workspaceId) {
+      throw new Error("Skill 不属于当前 workspace（跨租户访问被拒绝）")
+    }
+
+    // 2. 幂等检查：已存在绑定则直接返回
+    const existing = await prisma.skillBinding.findUnique({
+      where: { agentId_skillId: { agentId, skillId } },
+    })
+    if (existing) {
+      return {
+        bindingId: existing.id,
+        agentId,
+        skillId,
+        auditTraceId,
+        approvalCheckpointId: null,
+        approvalStatus: "none",
+      }
+    }
+
+    // 3. L4 自动化等级 → 创建 ApprovalCheckpoint（fail-closed：创建失败则拒绝绑定）
+    let approvalCheckpointId: string | null = null
+    let approvalStatus: "none" | "pending_approval" = "none"
+    /** L4 绑定的行级状态：pending 不可调度，approved 才可执行 */
+    let bindingApprovalStatus: "approved" | "pending" = "approved"
+
+    if (skill.automationLevel === L4_AUTOMATION_LEVEL) {
+      approvalCheckpointId = `acp-${crypto.randomUUID()}`
+      approvalStatus = "pending_approval"
+      bindingApprovalStatus = "pending"
+
+      // fail-closed：审批点创建失败必须拒绝绑定，禁止静默降级为非 L4（AGENTS.md §6.5）
+      const { createApprovalCheckpoint } = await import("./approval")
+      await createApprovalCheckpoint({
+        checkpointId: approvalCheckpointId,
+        workspaceId,
+        taskId: null,
+        workflowRunId: workflowRunId ?? null,
+        proposalId: null,
+        triggerReason: "skill_binding_l4_approval",
+        riskLevel: "high",
+        automationLevel: "L2",
+        actionSummary: `L4 Skill 绑定审批：${skill.name} → Agent ${agent.name}`,
+        inputSnapshot: {
+          agentId,
+          skillId,
+          skillName: skill.name,
+          skillVersion: skill.version,
+          automationLevel: skill.automationLevel,
+          auditTraceId,
+        },
+        policySnapshotVersion: "1.0.0",
+        expiresAt: new Date(Date.now() + SKILL_BINDING_APPROVAL_EXPIRY_MS),
+        creator: actor,
+      } as any, {
+        writeAuditLog: async (auditInput) => {
+          await writeAuditLog(auditInput)
+        },
+      })
+    }
+
+    // 4. 创建 SkillBinding 记录（L4 → pending，非 L4 → approved；带失败回滚）
+    const bindingId = crypto.randomUUID()
+    try {
+      await prisma.$transaction(async (tx) => {
+        // 创建绑定记录（L4 绑定以 pending 状态创建，不可被调度执行）
+        await tx.skillBinding.create({
+          data: {
+            id: bindingId,
+            workspaceId,
+            agentId,
+            skillId,
+            approvalStatus: bindingApprovalStatus,
+            approvalCheckpointId,
+          },
+        })
+
+        // 同步更新 Agent.bindSkills JSON 数组（向后兼容旧代码读取）
+        let currentBoundIds: string[] = []
+        try {
+          currentBoundIds = JSON.parse(agent.bindSkills || "[]")
+        } catch {}
+        if (!currentBoundIds.includes(skillId)) {
+          currentBoundIds.push(skillId)
+          await tx.agent.update({
+            where: { id: agentId },
+            data: { bindSkills: JSON.stringify(currentBoundIds) },
+          })
+        }
+      })
+    } catch (err) {
+      // 失败回滚：deleteMany SkillBinding + 写 AuditLog skill.binding.rollback
+      logger.error("[SkillBindingService] 绑定创建失败，执行回滚", {
+        workspaceId,
+        bindingId,
+        auditTraceId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+
+      try {
+        await prisma.skillBinding.deleteMany({
+          where: { id: bindingId, workspaceId },
+        })
+      } catch (rollbackErr) {
+        logger.error("[SkillBindingService] 回滚 deleteMany 失败", {
+          bindingId,
+          error: rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr),
+        })
+      }
+
+      await writeAuditLog({
+        actor,
+        action: "skill.binding.rollback",
+        targetType: "skill_binding",
+        targetId: bindingId,
+        detail: `Skill 绑定失败，已回滚 (agent: ${agentId}, skill: ${skillId})`,
+        riskLevel: "medium",
+        workspaceId,
+        workflowRunId,
+        traceId: auditTraceId,
+        contextSnapshot: {
+          agentId,
+          skillId,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      }).catch(() => {})
+
+      throw new Error(
+        `Skill 绑定失败，已回滚: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
+
+    // 5. 写审计日志 skill.binding.created
+    await writeAuditLog({
+      actor,
+      action: "skill.binding.created",
+      targetType: "skill_binding",
+      targetId: bindingId,
+      detail: `绑定 Skill「${skill.name}」到 Agent「${agent.name}」`,
+      riskLevel: skill.automationLevel === L4_AUTOMATION_LEVEL ? "high" : "low",
+      workspaceId,
+      workflowRunId,
+      traceId: auditTraceId,
+      contextSnapshot: {
+        agentId,
+        skillId,
+        skillName: skill.name,
+        skillAutomationLevel: skill.automationLevel,
+        approvalCheckpointId,
+        approvalStatus,
+      },
+    }).catch((err: unknown) => {
+      logger.warn("[SkillBindingService] 审计日志写入失败（不阻断主链路）", {
+        workspaceId,
+        auditTraceId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
+
+    return {
+      bindingId,
+      agentId,
+      skillId,
+      auditTraceId,
+      approvalCheckpointId,
+      approvalStatus,
+    }
+  }
+
+  /**
+   * 解绑 Skill 从 Agent
+   *
+   * 治理流程：
+   * 1. 校验绑定存在且同 workspace
+   * 2. 删除 SkillBinding 记录
+   * 3. 同步更新 Agent.bindSkills JSON 数组
+   * 4. 写 AuditLog（skill.binding.deleted）
+   *
+   * @returns 解绑结果（含 auditTraceId）
+   */
+  static async deleteBinding(
+    bindingId: string,
+    workspaceId: string,
+    actor: string,
+    workflowRunId?: string,
+  ): Promise<DeleteSkillBindingResult> {
+    const auditTraceId = crypto.randomUUID()
+
+    // 1. 校验绑定存在且同 workspace
+    const binding = await prisma.skillBinding.findUnique({
+      where: { id: bindingId },
+    })
+
+    if (!binding) {
+      throw new Error(`SkillBinding 不存在: ${bindingId}`)
+    }
+    if (binding.workspaceId !== workspaceId) {
+      throw new Error("SkillBinding 不属于当前 workspace（跨租户访问被拒绝）")
+    }
+
+    const { agentId, skillId } = binding
+
+    // 2. 删除绑定 + 同步 Agent.bindSkills
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.skillBinding.delete({
+          where: { id: bindingId },
+        })
+
+        // 同步更新 Agent.bindSkills JSON 数组
+        const agent = await tx.agent.findUnique({
+          where: { id: agentId },
+          select: { bindSkills: true },
+        })
+        if (agent?.bindSkills) {
+          let currentBoundIds: string[] = []
+          try {
+            currentBoundIds = JSON.parse(agent.bindSkills)
+          } catch {}
+          if (currentBoundIds.includes(skillId)) {
+            currentBoundIds = currentBoundIds.filter((id) => id !== skillId)
+            await tx.agent.update({
+              where: { id: agentId },
+              data: { bindSkills: JSON.stringify(currentBoundIds) },
+            })
+          }
+        }
+      })
+    } catch (err) {
+      logger.error("[SkillBindingService] 解绑失败", {
+        workspaceId,
+        bindingId,
+        auditTraceId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      throw new Error(
+        `Skill 解绑失败: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    }
+
+    // 3. 写审计日志 skill.binding.deleted
+    await writeAuditLog({
+      actor,
+      action: "skill.binding.deleted",
+      targetType: "skill_binding",
+      targetId: bindingId,
+      detail: `解绑 Skill（agent: ${agentId}, skill: ${skillId}）`,
+      riskLevel: "low",
+      workspaceId,
+      workflowRunId,
+      traceId: auditTraceId,
+      contextSnapshot: {
+        agentId,
+        skillId,
+      },
+    }).catch((err: unknown) => {
+      logger.warn("[SkillBindingService] 解绑审计日志写入失败（不阻断主链路）", {
+        workspaceId,
+        auditTraceId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
+
+    return {
+      bindingId,
+      auditTraceId,
+    }
+  }
+
+  /**
+   * 查询 Agent 已绑定的 Skill 列表
+   *
+   * 包含 approvalStatus 字段，前端可区分 pending / approved / rejected。
+   */
+  static async listBindingsByAgent(agentId: string, workspaceId: string) {
+    return prisma.skillBinding.findMany({
+      where: { agentId, workspaceId },
+      select: {
+        id: true,
+        agentId: true,
+        skillId: true,
+        approvalStatus: true,
+        approvalCheckpointId: true,
+        approvedAt: true,
+        approvedBy: true,
+        createdAt: true,
+        updatedAt: true,
+        skill: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            version: true,
+            category: true,
+            automationLevel: true,
+            status: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    })
+  }
+
+  /**
+   * 审批通过：将 pending 绑定恢复为可调度状态（v3.44.03-dev）。
+   *
+   * 复审要求：approved bindings must be recoverable to schedulable state。
+   * 本方法在 ApprovalCheckpoint 审批通过后调用，将 SkillBinding 从 pending → approved。
+   *
+   * @param checkpointId L4 绑定创建时生成的 ApprovalCheckpoint ID（acp- 前缀）
+   * @param approvedBy 审批人
+   */
+  static async approveBinding(checkpointId: string, approvedBy: string): Promise<{
+    bindingId: string
+    agentId: string
+    skillId: string
+    approvalStatus: string
+  }> {
+    const binding = await prisma.skillBinding.findFirst({
+      where: { approvalCheckpointId: checkpointId, approvalStatus: "pending" },
+    })
+
+    if (!binding) {
+      throw new Error(`未找到 checkpointId=${checkpointId} 对应的 pending SkillBinding`)
+    }
+
+    await prisma.skillBinding.update({
+      where: { id: binding.id },
+      data: {
+        approvalStatus: "approved",
+        approvedAt: new Date(),
+        approvedBy,
+      },
+    })
+
+    await writeAuditLog({
+      actor: approvedBy,
+      action: "skill.binding.approved",
+      targetType: "skill_binding",
+      targetId: binding.id,
+      detail: `L4 Skill 绑定审批通过，恢复为可调度状态 (agent: ${binding.agentId}, skill: ${binding.skillId})`,
+      riskLevel: "high",
+      workspaceId: binding.workspaceId,
+      traceId: crypto.randomUUID(),
+      contextSnapshot: {
+        agentId: binding.agentId,
+        skillId: binding.skillId,
+        checkpointId,
+      },
+    }).catch((err: unknown) => {
+      logger.warn("[SkillBindingService] 审批通过审计日志写入失败", {
+        bindingId: binding.id,
+        checkpointId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
+
+    return {
+      bindingId: binding.id,
+      agentId: binding.agentId,
+      skillId: binding.skillId,
+      approvalStatus: "approved",
+    }
+  }
+
+  /**
+   * 审批拒绝：将 pending 绑定标记为 rejected（v3.44.03-dev）。
+   *
+   * 绑定记录保留（审计可追溯），但 approvalStatus=rejected 不可被调度执行。
+   *
+   * @param checkpointId L4 绑定创建时生成的 ApprovalCheckpoint ID（acp- 前缀）
+   * @param rejectedBy 审批人
+   */
+  static async rejectBinding(checkpointId: string, rejectedBy: string): Promise<{
+    bindingId: string
+    agentId: string
+    skillId: string
+    approvalStatus: string
+  }> {
+    const binding = await prisma.skillBinding.findFirst({
+      where: { approvalCheckpointId: checkpointId, approvalStatus: "pending" },
+    })
+
+    if (!binding) {
+      throw new Error(`未找到 checkpointId=${checkpointId} 对应的 pending SkillBinding`)
+    }
+
+    await prisma.skillBinding.update({
+      where: { id: binding.id },
+      data: {
+        approvalStatus: "rejected",
+        approvedBy: rejectedBy,
+      },
+    })
+
+    // 从 Agent.bindSkills 中移除（向后兼容数组）
+    try {
+      const agent = await prisma.agent.findUnique({
+        where: { id: binding.agentId },
+        select: { bindSkills: true },
+      })
+      if (agent?.bindSkills) {
+        let currentBoundIds: string[] = []
+        try {
+          currentBoundIds = JSON.parse(agent.bindSkills)
+        } catch {}
+        if (currentBoundIds.includes(binding.skillId)) {
+          currentBoundIds = currentBoundIds.filter((id) => id !== binding.skillId)
+          await prisma.agent.update({
+            where: { id: binding.agentId },
+            data: { bindSkills: JSON.stringify(currentBoundIds) },
+          })
+        }
+      }
+    } catch (err) {
+      logger.warn("[SkillBindingService] 拒绝后清理 Agent.bindSkills 失败", {
+        bindingId: binding.id,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+
+    await writeAuditLog({
+      actor: rejectedBy,
+      action: "skill.binding.rejected",
+      targetType: "skill_binding",
+      targetId: binding.id,
+      detail: `L4 Skill 绑定审批被拒绝 (agent: ${binding.agentId}, skill: ${binding.skillId})`,
+      riskLevel: "high",
+      workspaceId: binding.workspaceId,
+      traceId: crypto.randomUUID(),
+      contextSnapshot: {
+        agentId: binding.agentId,
+        skillId: binding.skillId,
+        checkpointId,
+      },
+    }).catch((err: unknown) => {
+      logger.warn("[SkillBindingService] 审批拒绝审计日志写入失败", {
+        bindingId: binding.id,
+        checkpointId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
+
+    return {
+      bindingId: binding.id,
+      agentId: binding.agentId,
+      skillId: binding.skillId,
+      approvalStatus: "rejected",
+    }
+  }
+
+  /**
+   * 查询可调度的 SkillBinding（approvalStatus = approved）。
+   *
+   * Skill 执行路径应使用此方法，排除 pending / rejected 绑定。
+   */
+  static async listSchedulableBindings(agentId: string, workspaceId: string) {
+    return prisma.skillBinding.findMany({
+      where: { agentId, workspaceId, approvalStatus: "approved" },
+      include: {
+        skill: {
+          select: {
+            id: true,
+            name: true,
+            automationLevel: true,
+          },
+        },
+      },
+    })
+  }
+}

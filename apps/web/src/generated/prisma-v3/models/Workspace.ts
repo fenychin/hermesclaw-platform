@@ -51,6 +51,7 @@ export type WorkspaceCountAggregateOutputType = {
   automationLevel: number
   status: number
   kind: number
+  memoryPolicy: number
   createdAt: number
   _all: number
 }
@@ -83,6 +84,7 @@ export type WorkspaceCountAggregateInputType = {
   automationLevel?: true
   status?: true
   kind?: true
+  memoryPolicy?: true
   createdAt?: true
   _all?: true
 }
@@ -166,6 +168,7 @@ export type WorkspaceGroupByOutputType = {
   automationLevel: string
   status: string
   kind: $Enums.WorkspaceKind
+  memoryPolicy: runtime.JsonValue | null
   createdAt: Date
   _count: WorkspaceCountAggregateOutputType | null
   _min: WorkspaceMinAggregateOutputType | null
@@ -197,6 +200,7 @@ export type WorkspaceWhereInput = {
   automationLevel?: Prisma.StringFilter<"Workspace"> | string
   status?: Prisma.StringFilter<"Workspace"> | string
   kind?: Prisma.EnumWorkspaceKindFilter<"Workspace"> | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.JsonNullableFilter<"Workspace">
   createdAt?: Prisma.DateTimeFilter<"Workspace"> | Date | string
   members?: Prisma.WorkspaceMemberListRelationFilter
   agents?: Prisma.AgentListRelationFilter
@@ -257,6 +261,7 @@ export type WorkspaceOrderByWithRelationInput = {
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
+  memoryPolicy?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   members?: Prisma.WorkspaceMemberOrderByRelationAggregateInput
   agents?: Prisma.AgentOrderByRelationAggregateInput
@@ -320,6 +325,7 @@ export type WorkspaceWhereUniqueInput = Prisma.AtLeast<{
   automationLevel?: Prisma.StringFilter<"Workspace"> | string
   status?: Prisma.StringFilter<"Workspace"> | string
   kind?: Prisma.EnumWorkspaceKindFilter<"Workspace"> | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.JsonNullableFilter<"Workspace">
   createdAt?: Prisma.DateTimeFilter<"Workspace"> | Date | string
   members?: Prisma.WorkspaceMemberListRelationFilter
   agents?: Prisma.AgentListRelationFilter
@@ -380,6 +386,7 @@ export type WorkspaceOrderByWithAggregationInput = {
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
+  memoryPolicy?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.WorkspaceCountOrderByAggregateInput
   _max?: Prisma.WorkspaceMaxOrderByAggregateInput
@@ -396,6 +403,7 @@ export type WorkspaceScalarWhereWithAggregatesInput = {
   automationLevel?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
   status?: Prisma.StringWithAggregatesFilter<"Workspace"> | string
   kind?: Prisma.EnumWorkspaceKindWithAggregatesFilter<"Workspace"> | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.JsonNullableWithAggregatesFilter<"Workspace">
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Workspace"> | Date | string
 }
 
@@ -406,6 +414,7 @@ export type WorkspaceCreateInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -466,6 +475,7 @@ export type WorkspaceUncheckedCreateInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -526,6 +536,7 @@ export type WorkspaceUpdateInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -586,6 +597,7 @@ export type WorkspaceUncheckedUpdateInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -646,6 +658,7 @@ export type WorkspaceCreateManyInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -656,6 +669,7 @@ export type WorkspaceUpdateManyMutationInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -666,6 +680,7 @@ export type WorkspaceUncheckedUpdateManyInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -676,6 +691,7 @@ export type WorkspaceCountOrderByAggregateInput = {
   automationLevel?: Prisma.SortOrder
   status?: Prisma.SortOrder
   kind?: Prisma.SortOrder
+  memoryPolicy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -1423,6 +1439,7 @@ export type WorkspaceCreateWithoutSettingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -1482,6 +1499,7 @@ export type WorkspaceUncheckedCreateWithoutSettingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1557,6 +1575,7 @@ export type WorkspaceUpdateWithoutSettingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -1616,6 +1635,7 @@ export type WorkspaceUncheckedUpdateWithoutSettingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1675,6 +1695,7 @@ export type WorkspaceCreateWithoutMembersInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
@@ -1734,6 +1755,7 @@ export type WorkspaceUncheckedCreateWithoutMembersInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -1809,6 +1831,7 @@ export type WorkspaceUpdateWithoutMembersInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
@@ -1868,6 +1891,7 @@ export type WorkspaceUncheckedUpdateWithoutMembersInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -1927,6 +1951,7 @@ export type WorkspaceCreateWithoutAgentsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogCreateNestedManyWithoutWorkspaceInput
@@ -1986,6 +2011,7 @@ export type WorkspaceUncheckedCreateWithoutAgentsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agentLogs?: Prisma.AgentLogUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2061,6 +2087,7 @@ export type WorkspaceUpdateWithoutAgentsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUpdateManyWithoutWorkspaceNestedInput
@@ -2120,6 +2147,7 @@ export type WorkspaceUncheckedUpdateWithoutAgentsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agentLogs?: Prisma.AgentLogUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2179,6 +2207,7 @@ export type WorkspaceCreateWithoutAgentLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -2238,6 +2267,7 @@ export type WorkspaceUncheckedCreateWithoutAgentLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2313,6 +2343,7 @@ export type WorkspaceUpdateWithoutAgentLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -2372,6 +2403,7 @@ export type WorkspaceUncheckedUpdateWithoutAgentLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2431,6 +2463,7 @@ export type WorkspaceCreateWithoutProjectsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -2490,6 +2523,7 @@ export type WorkspaceUncheckedCreateWithoutProjectsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2565,6 +2599,7 @@ export type WorkspaceUpdateWithoutProjectsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -2624,6 +2659,7 @@ export type WorkspaceUncheckedUpdateWithoutProjectsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2683,6 +2719,7 @@ export type WorkspaceCreateWithoutFileRecordsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -2742,6 +2779,7 @@ export type WorkspaceUncheckedCreateWithoutFileRecordsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -2817,6 +2855,7 @@ export type WorkspaceUpdateWithoutFileRecordsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -2876,6 +2915,7 @@ export type WorkspaceUncheckedUpdateWithoutFileRecordsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -2935,6 +2975,7 @@ export type WorkspaceCreateWithoutMemoriesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -2994,6 +3035,7 @@ export type WorkspaceUncheckedCreateWithoutMemoriesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3069,6 +3111,7 @@ export type WorkspaceUpdateWithoutMemoriesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -3128,6 +3171,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoriesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3187,6 +3231,7 @@ export type WorkspaceCreateWithoutMemoryRevisionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -3246,6 +3291,7 @@ export type WorkspaceUncheckedCreateWithoutMemoryRevisionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3321,6 +3367,7 @@ export type WorkspaceUpdateWithoutMemoryRevisionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -3380,6 +3427,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoryRevisionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3439,6 +3487,7 @@ export type WorkspaceCreateWithoutMemoryAccessLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -3498,6 +3547,7 @@ export type WorkspaceUncheckedCreateWithoutMemoryAccessLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3573,6 +3623,7 @@ export type WorkspaceUpdateWithoutMemoryAccessLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -3632,6 +3683,7 @@ export type WorkspaceUncheckedUpdateWithoutMemoryAccessLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3691,6 +3743,7 @@ export type WorkspaceCreateWithoutKnowledgeGapsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -3750,6 +3803,7 @@ export type WorkspaceUncheckedCreateWithoutKnowledgeGapsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -3825,6 +3879,7 @@ export type WorkspaceUpdateWithoutKnowledgeGapsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -3884,6 +3939,7 @@ export type WorkspaceUncheckedUpdateWithoutKnowledgeGapsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -3943,6 +3999,7 @@ export type WorkspaceCreateWithoutConnectorsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -4002,6 +4059,7 @@ export type WorkspaceUncheckedCreateWithoutConnectorsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4077,6 +4135,7 @@ export type WorkspaceUpdateWithoutConnectorsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -4136,6 +4195,7 @@ export type WorkspaceUncheckedUpdateWithoutConnectorsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4195,6 +4255,7 @@ export type WorkspaceCreateWithoutSkillsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -4254,6 +4315,7 @@ export type WorkspaceUncheckedCreateWithoutSkillsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4329,6 +4391,7 @@ export type WorkspaceUpdateWithoutSkillsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -4388,6 +4451,7 @@ export type WorkspaceUncheckedUpdateWithoutSkillsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4447,6 +4511,7 @@ export type WorkspaceCreateWithoutSkillBindingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -4506,6 +4571,7 @@ export type WorkspaceUncheckedCreateWithoutSkillBindingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4581,6 +4647,7 @@ export type WorkspaceUpdateWithoutSkillBindingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -4640,6 +4707,7 @@ export type WorkspaceUncheckedUpdateWithoutSkillBindingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4699,6 +4767,7 @@ export type WorkspaceCreateWithoutHarnessProposalsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -4758,6 +4827,7 @@ export type WorkspaceUncheckedCreateWithoutHarnessProposalsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -4833,6 +4903,7 @@ export type WorkspaceUpdateWithoutHarnessProposalsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -4892,6 +4963,7 @@ export type WorkspaceUncheckedUpdateWithoutHarnessProposalsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -4951,6 +5023,7 @@ export type WorkspaceCreateWithoutConversationsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -5010,6 +5083,7 @@ export type WorkspaceUncheckedCreateWithoutConversationsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5085,6 +5159,7 @@ export type WorkspaceUpdateWithoutConversationsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -5144,6 +5219,7 @@ export type WorkspaceUncheckedUpdateWithoutConversationsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5203,6 +5279,7 @@ export type WorkspaceCreateWithoutConversationMessagesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -5262,6 +5339,7 @@ export type WorkspaceUncheckedCreateWithoutConversationMessagesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5337,6 +5415,7 @@ export type WorkspaceUpdateWithoutConversationMessagesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -5396,6 +5475,7 @@ export type WorkspaceUncheckedUpdateWithoutConversationMessagesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5455,6 +5535,7 @@ export type WorkspaceCreateWithoutAuditLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -5514,6 +5595,7 @@ export type WorkspaceUncheckedCreateWithoutAuditLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5589,6 +5671,7 @@ export type WorkspaceUpdateWithoutAuditLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -5648,6 +5731,7 @@ export type WorkspaceUncheckedUpdateWithoutAuditLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5707,6 +5791,7 @@ export type WorkspaceCreateWithoutInquiriesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -5766,6 +5851,7 @@ export type WorkspaceUncheckedCreateWithoutInquiriesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -5841,6 +5927,7 @@ export type WorkspaceUpdateWithoutInquiriesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -5900,6 +5987,7 @@ export type WorkspaceUncheckedUpdateWithoutInquiriesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -5959,6 +6047,7 @@ export type WorkspaceCreateWithoutMarketIntelligencesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -6018,6 +6107,7 @@ export type WorkspaceUncheckedCreateWithoutMarketIntelligencesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6093,6 +6183,7 @@ export type WorkspaceUpdateWithoutMarketIntelligencesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -6152,6 +6243,7 @@ export type WorkspaceUncheckedUpdateWithoutMarketIntelligencesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6211,6 +6303,7 @@ export type WorkspaceCreateWithoutExchangeRatesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -6270,6 +6363,7 @@ export type WorkspaceUncheckedCreateWithoutExchangeRatesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6345,6 +6439,7 @@ export type WorkspaceUpdateWithoutExchangeRatesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -6404,6 +6499,7 @@ export type WorkspaceUncheckedUpdateWithoutExchangeRatesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6463,6 +6559,7 @@ export type WorkspaceCreateWithoutQuotationsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -6522,6 +6619,7 @@ export type WorkspaceUncheckedCreateWithoutQuotationsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6597,6 +6695,7 @@ export type WorkspaceUpdateWithoutQuotationsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -6656,6 +6755,7 @@ export type WorkspaceUncheckedUpdateWithoutQuotationsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6715,6 +6815,7 @@ export type WorkspaceCreateWithoutEvolutionLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -6774,6 +6875,7 @@ export type WorkspaceUncheckedCreateWithoutEvolutionLogsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -6849,6 +6951,7 @@ export type WorkspaceUpdateWithoutEvolutionLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -6908,6 +7011,7 @@ export type WorkspaceUncheckedUpdateWithoutEvolutionLogsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -6967,6 +7071,7 @@ export type WorkspaceCreateWithoutToolRegistriesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -7026,6 +7131,7 @@ export type WorkspaceUncheckedCreateWithoutToolRegistriesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7101,6 +7207,7 @@ export type WorkspaceUpdateWithoutToolRegistriesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -7160,6 +7267,7 @@ export type WorkspaceUncheckedUpdateWithoutToolRegistriesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7219,6 +7327,7 @@ export type WorkspaceCreateWithoutToolGrantsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -7278,6 +7387,7 @@ export type WorkspaceUncheckedCreateWithoutToolGrantsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7353,6 +7463,7 @@ export type WorkspaceUpdateWithoutToolGrantsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -7412,6 +7523,7 @@ export type WorkspaceUncheckedUpdateWithoutToolGrantsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7471,6 +7583,7 @@ export type WorkspaceCreateWithoutWorkflowsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -7530,6 +7643,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7605,6 +7719,7 @@ export type WorkspaceUpdateWithoutWorkflowsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -7664,6 +7779,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7723,6 +7839,7 @@ export type WorkspaceCreateWithoutWorkflowRunsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -7782,6 +7899,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowRunsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -7857,6 +7975,7 @@ export type WorkspaceUpdateWithoutWorkflowRunsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -7916,6 +8035,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowRunsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -7975,6 +8095,7 @@ export type WorkspaceCreateWithoutWorkflowNodeRunsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -8034,6 +8155,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowNodeRunsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8109,6 +8231,7 @@ export type WorkspaceUpdateWithoutWorkflowNodeRunsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -8168,6 +8291,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowNodeRunsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8227,6 +8351,7 @@ export type WorkspaceCreateWithoutStepRunsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -8286,6 +8411,7 @@ export type WorkspaceUncheckedCreateWithoutStepRunsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8361,6 +8487,7 @@ export type WorkspaceUpdateWithoutStepRunsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -8420,6 +8547,7 @@ export type WorkspaceUncheckedUpdateWithoutStepRunsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8479,6 +8607,7 @@ export type WorkspaceCreateWithoutTasksInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -8538,6 +8667,7 @@ export type WorkspaceUncheckedCreateWithoutTasksInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8613,6 +8743,7 @@ export type WorkspaceUpdateWithoutTasksInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -8672,6 +8803,7 @@ export type WorkspaceUncheckedUpdateWithoutTasksInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8731,6 +8863,7 @@ export type WorkspaceCreateWithoutReportsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -8790,6 +8923,7 @@ export type WorkspaceUncheckedCreateWithoutReportsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -8865,6 +8999,7 @@ export type WorkspaceUpdateWithoutReportsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -8924,6 +9059,7 @@ export type WorkspaceUncheckedUpdateWithoutReportsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -8983,6 +9119,7 @@ export type WorkspaceCreateWithoutRuntimePoolsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -9042,6 +9179,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimePoolsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9117,6 +9255,7 @@ export type WorkspaceUpdateWithoutRuntimePoolsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -9176,6 +9315,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimePoolsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9235,6 +9375,7 @@ export type WorkspaceCreateWithoutRuntimeInstancesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -9294,6 +9435,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeInstancesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9369,6 +9511,7 @@ export type WorkspaceUpdateWithoutRuntimeInstancesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -9428,6 +9571,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeInstancesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9487,6 +9631,7 @@ export type WorkspaceCreateWithoutRuntimeLeasesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -9546,6 +9691,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeLeasesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9621,6 +9767,7 @@ export type WorkspaceUpdateWithoutRuntimeLeasesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -9680,6 +9827,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeLeasesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9739,6 +9887,7 @@ export type WorkspaceCreateWithoutRuntimeBindingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -9798,6 +9947,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeBindingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -9873,6 +10023,7 @@ export type WorkspaceUpdateWithoutRuntimeBindingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -9932,6 +10083,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeBindingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -9991,6 +10143,7 @@ export type WorkspaceCreateWithoutRuntimeHeartbeatsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -10050,6 +10203,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeHeartbeatsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10125,6 +10279,7 @@ export type WorkspaceUpdateWithoutRuntimeHeartbeatsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -10184,6 +10339,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeHeartbeatsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10243,6 +10399,7 @@ export type WorkspaceCreateWithoutRuntimeIncidentsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -10302,6 +10459,7 @@ export type WorkspaceUncheckedCreateWithoutRuntimeIncidentsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10377,6 +10535,7 @@ export type WorkspaceUpdateWithoutRuntimeIncidentsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -10436,6 +10595,7 @@ export type WorkspaceUncheckedUpdateWithoutRuntimeIncidentsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10495,6 +10655,7 @@ export type WorkspaceCreateWithoutSearchTasksInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -10554,6 +10715,7 @@ export type WorkspaceUncheckedCreateWithoutSearchTasksInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10629,6 +10791,7 @@ export type WorkspaceUpdateWithoutSearchTasksInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -10688,6 +10851,7 @@ export type WorkspaceUncheckedUpdateWithoutSearchTasksInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10747,6 +10911,7 @@ export type WorkspaceCreateWithoutBrowserProfilesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -10806,6 +10971,7 @@ export type WorkspaceUncheckedCreateWithoutBrowserProfilesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -10881,6 +11047,7 @@ export type WorkspaceUpdateWithoutBrowserProfilesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -10940,6 +11107,7 @@ export type WorkspaceUncheckedUpdateWithoutBrowserProfilesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -10999,6 +11167,7 @@ export type WorkspaceCreateWithoutSearchReportsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -11058,6 +11227,7 @@ export type WorkspaceUncheckedCreateWithoutSearchReportsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11133,6 +11303,7 @@ export type WorkspaceUpdateWithoutSearchReportsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -11192,6 +11363,7 @@ export type WorkspaceUncheckedUpdateWithoutSearchReportsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11251,6 +11423,7 @@ export type WorkspaceCreateWithoutCognitiveSessionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -11310,6 +11483,7 @@ export type WorkspaceUncheckedCreateWithoutCognitiveSessionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11385,6 +11559,7 @@ export type WorkspaceUpdateWithoutCognitiveSessionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -11444,6 +11619,7 @@ export type WorkspaceUncheckedUpdateWithoutCognitiveSessionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11503,6 +11679,7 @@ export type WorkspaceCreateWithoutDeliverySessionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -11562,6 +11739,7 @@ export type WorkspaceUncheckedCreateWithoutDeliverySessionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11637,6 +11815,7 @@ export type WorkspaceUpdateWithoutDeliverySessionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -11696,6 +11875,7 @@ export type WorkspaceUncheckedUpdateWithoutDeliverySessionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -11755,6 +11935,7 @@ export type WorkspaceCreateWithoutWorkflowSessionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -11814,6 +11995,7 @@ export type WorkspaceUncheckedCreateWithoutWorkflowSessionsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -11889,6 +12071,7 @@ export type WorkspaceUpdateWithoutWorkflowSessionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -11948,6 +12131,7 @@ export type WorkspaceUncheckedUpdateWithoutWorkflowSessionsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12007,6 +12191,7 @@ export type WorkspaceCreateWithoutUserSchedulesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -12066,6 +12251,7 @@ export type WorkspaceUncheckedCreateWithoutUserSchedulesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12141,6 +12327,7 @@ export type WorkspaceUpdateWithoutUserSchedulesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -12200,6 +12387,7 @@ export type WorkspaceUncheckedUpdateWithoutUserSchedulesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12259,6 +12447,7 @@ export type WorkspaceCreateWithoutLearnedSkillDraftsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -12318,6 +12507,7 @@ export type WorkspaceUncheckedCreateWithoutLearnedSkillDraftsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12393,6 +12583,7 @@ export type WorkspaceUpdateWithoutLearnedSkillDraftsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -12452,6 +12643,7 @@ export type WorkspaceUncheckedUpdateWithoutLearnedSkillDraftsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12511,6 +12703,7 @@ export type WorkspaceCreateWithoutBudgetPoliciesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -12570,6 +12763,7 @@ export type WorkspaceUncheckedCreateWithoutBudgetPoliciesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12645,6 +12839,7 @@ export type WorkspaceUpdateWithoutBudgetPoliciesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -12704,6 +12899,7 @@ export type WorkspaceUncheckedUpdateWithoutBudgetPoliciesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -12763,6 +12959,7 @@ export type WorkspaceCreateWithoutInviteCampaignsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -12822,6 +13019,7 @@ export type WorkspaceUncheckedCreateWithoutInviteCampaignsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -12897,6 +13095,7 @@ export type WorkspaceUpdateWithoutInviteCampaignsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -12956,6 +13155,7 @@ export type WorkspaceUncheckedUpdateWithoutInviteCampaignsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13015,6 +13215,7 @@ export type WorkspaceCreateWithoutTesterBindingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -13074,6 +13275,7 @@ export type WorkspaceUncheckedCreateWithoutTesterBindingsInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13149,6 +13351,7 @@ export type WorkspaceUpdateWithoutTesterBindingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -13208,6 +13411,7 @@ export type WorkspaceUncheckedUpdateWithoutTesterBindingsInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13267,6 +13471,7 @@ export type WorkspaceCreateWithoutOnboardingOutboxesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -13326,6 +13531,7 @@ export type WorkspaceUncheckedCreateWithoutOnboardingOutboxesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13401,6 +13607,7 @@ export type WorkspaceUpdateWithoutOnboardingOutboxesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -13460,6 +13667,7 @@ export type WorkspaceUncheckedUpdateWithoutOnboardingOutboxesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13519,6 +13727,7 @@ export type WorkspaceCreateWithoutEmailOutboxesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -13578,6 +13787,7 @@ export type WorkspaceUncheckedCreateWithoutEmailOutboxesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13653,6 +13863,7 @@ export type WorkspaceUpdateWithoutEmailOutboxesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -13712,6 +13923,7 @@ export type WorkspaceUncheckedUpdateWithoutEmailOutboxesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -13771,6 +13983,7 @@ export type WorkspaceCreateWithoutRecipientBatchesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentCreateNestedManyWithoutWorkspaceInput
@@ -13830,6 +14043,7 @@ export type WorkspaceUncheckedCreateWithoutRecipientBatchesInput = {
   automationLevel?: string
   status?: string
   kind?: $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   members?: Prisma.WorkspaceMemberUncheckedCreateNestedManyWithoutWorkspaceInput
   agents?: Prisma.AgentUncheckedCreateNestedManyWithoutWorkspaceInput
@@ -13905,6 +14119,7 @@ export type WorkspaceUpdateWithoutRecipientBatchesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUpdateManyWithoutWorkspaceNestedInput
@@ -13964,6 +14179,7 @@ export type WorkspaceUncheckedUpdateWithoutRecipientBatchesInput = {
   automationLevel?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
   kind?: Prisma.EnumWorkspaceKindFieldUpdateOperationsInput | $Enums.WorkspaceKind
+  memoryPolicy?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   members?: Prisma.WorkspaceMemberUncheckedUpdateManyWithoutWorkspaceNestedInput
   agents?: Prisma.AgentUncheckedUpdateManyWithoutWorkspaceNestedInput
@@ -14486,6 +14702,7 @@ export type WorkspaceSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   automationLevel?: boolean
   status?: boolean
   kind?: boolean
+  memoryPolicy?: boolean
   createdAt?: boolean
   members?: boolean | Prisma.Workspace$membersArgs<ExtArgs>
   agents?: boolean | Prisma.Workspace$agentsArgs<ExtArgs>
@@ -14547,6 +14764,7 @@ export type WorkspaceSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   automationLevel?: boolean
   status?: boolean
   kind?: boolean
+  memoryPolicy?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["workspace"]>
 
@@ -14557,6 +14775,7 @@ export type WorkspaceSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   automationLevel?: boolean
   status?: boolean
   kind?: boolean
+  memoryPolicy?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["workspace"]>
 
@@ -14567,10 +14786,11 @@ export type WorkspaceSelectScalar = {
   automationLevel?: boolean
   status?: boolean
   kind?: boolean
+  memoryPolicy?: boolean
   createdAt?: boolean
 }
 
-export type WorkspaceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "plan" | "automationLevel" | "status" | "kind" | "createdAt", ExtArgs["result"]["workspace"]>
+export type WorkspaceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "plan" | "automationLevel" | "status" | "kind" | "memoryPolicy" | "createdAt", ExtArgs["result"]["workspace"]>
 export type WorkspaceInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   members?: boolean | Prisma.Workspace$membersArgs<ExtArgs>
   agents?: boolean | Prisma.Workspace$agentsArgs<ExtArgs>
@@ -14692,6 +14912,11 @@ export type $WorkspacePayload<ExtArgs extends runtime.Types.Extensions.InternalA
      * TesterWorkspaceBinding 触发创建时设为 TESTER
      */
     kind: $Enums.WorkspaceKind
+    /**
+     * Workspace 级 MemoryPolicy JSON（AGENTS.md §4.1 Harness 治理对象）
+     * 存储 { policyId, topK, retrievalStrategy, shortTermTtl, midTermTtl, longTermRetention, version }
+     */
+    memoryPolicy: runtime.JsonValue | null
     createdAt: Date
   }, ExtArgs["result"]["workspace"]>
   composites: {}
@@ -15172,6 +15397,7 @@ export interface WorkspaceFieldRefs {
   readonly automationLevel: Prisma.FieldRef<"Workspace", 'String'>
   readonly status: Prisma.FieldRef<"Workspace", 'String'>
   readonly kind: Prisma.FieldRef<"Workspace", 'WorkspaceKind'>
+  readonly memoryPolicy: Prisma.FieldRef<"Workspace", 'Json'>
   readonly createdAt: Prisma.FieldRef<"Workspace", 'DateTime'>
 }
     

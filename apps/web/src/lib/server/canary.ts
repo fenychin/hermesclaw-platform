@@ -4,6 +4,7 @@ import { writeAuditLog } from "@/lib/server/audit"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import { logger } from "@/lib/logger"
 import { DEFAULT_CANARY_THRESHOLDS } from "@hermesclaw/hermes-kernel"
+import { AuditAction } from "@hermesclaw/event-contracts"
 
 // ==============================
 // 顶层常量定义
@@ -222,7 +223,7 @@ export async function startCanary(
   // P1-9: resolvedRunId 已在上方解析并持久化到 HarnessCanary.workflowRunId
   await activeDeps.writeAuditLog({
     actor: startedBy,
-    action: 'canary.started',
+    action: AuditAction.CANARY_STARTED,
     targetType: 'canary',
     targetId: canaryId,
     detail: `Canary started for proposal ${proposalId} (agent: ${agentId}, traffic: ${trafficPercent}%, endsAt: ${endsAt.toISOString()})`,
@@ -351,7 +352,7 @@ export async function evaluateCanaryHealth(
         })
         await activeDeps.writeAuditLog({
           actor: 'system',
-          action: 'canary.ambiguous',
+          action: AuditAction.CANARY_AMBIGUOUS,
           targetType: 'canary',
           targetId: canary.canaryId,
           detail: `Canary observation window ended but metrics are ambiguous. errorRate: ${metrics.errorRate.toFixed(3)}, successRate: ${metrics.successRate.toFixed(3)}. Manual intervention needed.`,
@@ -424,7 +425,7 @@ export async function promoteCanary(
   })
   await activeDeps.writeAuditLog({
     actor: promotedBy,
-    action: 'canary.promoted',
+    action: AuditAction.CANARY_PROMOTED,
     targetType: 'canary',
     targetId: canaryId,
     detail: `Canary ${canaryId} promoted to active by ${promotedBy}.`,
@@ -516,7 +517,7 @@ export async function abortCanary(
   })
   await activeDeps.writeAuditLog({
     actor: abortedBy,
-    action: 'canary.aborted',
+    action: AuditAction.CANARY_ABORTED,
     targetType: 'canary',
     targetId: canaryId,
     detail: `Canary ${canaryId} aborted by ${abortedBy}. Reason: ${reason}`,

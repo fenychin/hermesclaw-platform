@@ -2,10 +2,11 @@
  * /api/openclaw/mcp/[name]
  *
  * - GET    查询单个 MCP Server 配置详情（VIEWER）
- * - DELETE 删除一个 MCP Server（ADMIN）
+ * - DELETE 删除一个 MCP Server 配置 + 停止关联进程实例（ADMIN）
  * - POST   探测 MCP Server 连接性与能力（VIEWER）
  *
  * P2-2（2026-07-07）：新增 API 路由，打通 MCPRegistryAdapter 与前端的连接。
+ * v3.44：DELETE 增加停止 stdio 进程实例（stopMcpInstance）+ mcp.server.stopped 审计。
  * 符合 AGENTS.md §6.1 租户边界要求，使用 withRBAC 包装。
  *
  * 三域归属：OpenClaw 执行域（MCP Server 注册表由 OpenClaw Gateway 管理）。
@@ -13,8 +14,13 @@
 
 import { NextResponse } from "next/server"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
-import { createMCPRegistryAdapter } from "@/lib/server/adapters/openclaw/mcp-registry"
+import {
+  createMCPRegistryAdapter,
+  listMcpInstances,
+  stopMcpInstance,
+} from "@/lib/server/adapters/openclaw/mcp-registry"
 import { withRBAC } from "@/lib/server/api-handler"
+import { actorFromSession } from "@/lib/server/audit"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
@@ -80,7 +86,7 @@ export const GET = withRBAC<RouteCtx>(async (
 
 export const DELETE = withRBAC<RouteCtx>(async (
   _req: Request,
-  _ctx: WorkspaceContext,
+  ctx: WorkspaceContext,
   routeCtx: RouteCtx,
 ): Promise<Response> => {
   const { name } = await routeCtx.params
@@ -93,8 +99,24 @@ export const DELETE = withRBAC<RouteCtx>(async (
   }
 
   try {
+    const actor = await actorFromSession()
     const gateway = createGatewayClient()
     const adapter = createMCPRegistryAdapter(gateway)
+
+    // v3.44.03-dev: listMcpInstances 已改为 async（查询 Prisma RuntimeInstance）
+    const allInstances = await listMcpInstances(ctx.workspaceId || undefined)
+    const relatedInstances = allInstances.filter(
+      (inst) => inst.serverId === name && inst.status === "running"
+    )
+    const stoppedInstances: string[] = []
+    for (const inst of relatedInstances) {
+      const stopResult = await stopMcpInstance(inst.instanceId, actor)
+      if (stopResult.ok) {
+        stoppedInstances.push(inst.instanceId)
+      }
+    }
+
+    // 再删除 Gateway 中的 Server 配置
     const result = await adapter.removeServer(name)
 
     if (!result.ok) {
@@ -113,7 +135,11 @@ export const DELETE = withRBAC<RouteCtx>(async (
 
     return NextResponse.json({
       ok: true,
-      data: { name, removedAt: new Date().toISOString() },
+      data: {
+        name,
+        removedAt: new Date().toISOString(),
+        stoppedInstances: stoppedInstances.length > 0 ? stoppedInstances : undefined,
+      },
     })
   } catch (err) {
     return NextResponse.json(

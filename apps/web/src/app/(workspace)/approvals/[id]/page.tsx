@@ -4,7 +4,6 @@ import Link from "next/link";
 import ApprovalsDetailClient from "./approvals-detail-client";
 import { DEFAULT_CANARY_THRESHOLDS } from "@hermesclaw/hermes-kernel";
 import { getWorkspaceIdFromSession } from "@/lib/server/workspace-session";
-import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 export default async function ApprovalDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -46,7 +45,6 @@ export default async function ApprovalDetailPage({ params }: { params: Promise<{
 
   return (
     <div className="space-y-4">
-      <GovernanceEvidencePanel proposalId={id} compact />
       <ApprovalsDetailClient
         initialProposal={serialized as any}
         id={id}

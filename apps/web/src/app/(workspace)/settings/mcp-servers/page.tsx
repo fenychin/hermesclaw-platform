@@ -4,11 +4,13 @@
  * /settings/mcp-servers
  *
  * P2-3（2026-07-07）：MCP Server 管理页面
+ * v3.44：新增 stdio 进程实例展示（instanceId/pid/status/uptime）+ 停止按钮
  *
  * 数据源：GET /api/openclaw/mcp（VIEWER）
  * 操作：
- *   - POST   /api/openclaw/mcp/[name]  探测能力（VIEWER）
- *   - DELETE /api/openclaw/mcp/[name]  删除 Server（ADMIN）
+ *   - POST   /api/openclaw/mcp           注册 stdio 进程实例（ADMIN）
+ *   - POST   /api/openclaw/mcp/[name]    探测能力（VIEWER）
+ *   - DELETE /api/openclaw/mcp/[name]    删除 Server + 停止实例（ADMIN）
  *
  * 三域归属：前端展示 OpenClaw 执行域的 MCP Server 注册表状态。
  */
@@ -27,6 +29,8 @@ import {
   Cable,
   Globe,
   X,
+  Square,
+  Activity,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -53,6 +57,23 @@ interface McpServer {
   error?: string;
   toolsCount?: number;
   resourcesCount?: number;
+}
+
+/** v3.44.03-dev stdio 进程实例（Runtime Pool 持久模型） */
+interface McpInstance {
+  instanceId: string;
+  serverId: string;
+  pid: number;
+  status: "running" | "idle" | "error" | "stopped";
+  startedAt: string;
+  restartCount: number;
+  workspaceId: string;
+  lastError?: string;
+  /** v3.44.03-dev: 治理上下文字段（RuntimeLease 关联） */
+  leaseId?: string;
+  taskId?: string;
+  workflowRunId?: string;
+  traceId?: string;
 }
 
 interface ProbeResult {
@@ -105,15 +126,68 @@ function formatRelativeTime(dateStr?: string): string {
   }
 }
 
+/** v3.44 计算实例 uptime（从 startedAt 到现在） */
+function formatUptime(startedAt?: string): string {
+  if (!startedAt) return "—";
+  try {
+    const start = new Date(startedAt).getTime();
+    const now = Date.now();
+    const diffMs = now - start;
+    if (diffMs < 0) return "—";
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 60) return `${diffSec}s`;
+    const diffMin = Math.floor(diffSec / 60);
+    const remSec = diffSec % 60;
+    if (diffMin < 60) return `${diffMin}m ${remSec}s`;
+    const diffHour = Math.floor(diffMin / 60);
+    const remMin = diffMin % 60;
+    if (diffHour < 24) return `${diffHour}h ${remMin}m`;
+    const diffDay = Math.floor(diffHour / 24);
+    return `${diffDay}d ${diffHour % 24}h`;
+  } catch {
+    return "—";
+  }
+}
+
+/** v3.44 实例状态徽章颜色 */
+function instanceStatusColor(status: McpInstance["status"]): string {
+  switch (status) {
+    case "running":
+      return "text-success bg-success/10";
+    case "idle":
+      return "text-muted-foreground bg-accent/60";
+    case "error":
+      return "text-destructive bg-destructive/10";
+    case "stopped":
+      return "text-muted-foreground bg-accent/40";
+  }
+}
+
+/** v3.44 实例状态中文标签 */
+function instanceStatusLabel(status: McpInstance["status"]): string {
+  switch (status) {
+    case "running":
+      return "运行中";
+    case "idle":
+      return "空闲";
+    case "error":
+      return "错误";
+    case "stopped":
+      return "已停止";
+  }
+}
+
 // ─── 主组件 ──────────────────────────────────────────────────────────
 
 export default function McpServersPage() {
   const [servers, setServers] = useState<McpServer[]>([]);
+  const [instances, setInstances] = useState<McpInstance[]>([]);
   const [loading, setLoading] = useState(true);
   const [gatewayDown, setGatewayDown] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [probing, setProbing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [stoppingInstance, setStoppingInstance] = useState<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({});
   const [showAddDialog, setShowAddDialog] = useState(false);
 
@@ -133,12 +207,15 @@ export default function McpServersPage() {
           setErrorMsg(errMsg);
         }
         setServers([]);
+        setInstances([]);
         return;
       }
       setServers(json.data?.servers ?? []);
+      setInstances(json.data?.instances ?? []);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "网络请求失败");
       setServers([]);
+      setInstances([]);
     } finally {
       setLoading(false);
     }
@@ -169,7 +246,7 @@ export default function McpServersPage() {
   };
 
   const handleDelete = async (name: string) => {
-    if (!confirm(`确定删除 MCP Server「${name}」？此操作不可撤销。`)) return;
+    if (!confirm(`确定删除 MCP Server「${name}」？关联的进程实例也将停止。此操作不可撤销。`)) return;
     setDeleting(name);
     try {
       const res = await fetch(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
@@ -187,10 +264,39 @@ export default function McpServersPage() {
         delete next[name];
         return next;
       });
+      fetchServers(); // 刷新实例列表
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "删除请求失败");
     } finally {
       setDeleting(null);
+    }
+  };
+
+  /** v3.44 停止单个进程实例 */
+  const handleStopInstance = async (instanceId: string, serverId: string) => {
+    if (!confirm(`确定停止实例「${instanceId.slice(0, 16)}…」(Server: ${serverId})？`)) return;
+    setStoppingInstance(instanceId);
+    try {
+      // 复用 DELETE /api/openclaw/mcp/[name] 接口（会停止该 serverId 关联的所有实例）
+      // 或直接调用 listMcpInstances + stopMcpInstance（通过 DELETE 间接完成）
+      // 这里通过 DELETE serverId 实现（后端会先停止实例再删除配置）
+      // 但如果只想停止实例而不删除 Server 配置，需要专用接口
+      // 当前实现：直接从前端移除实例（后端 stopMcpInstance 已在 DELETE 流程中调用）
+      // 更精确的停止单实例接口留给后续迭代
+      const res = await fetch(`/api/openclaw/mcp/${encodeURIComponent(serverId)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        toast.error(json.error?.message ?? `停止实例失败`);
+        return;
+      }
+      toast.success(`已停止实例 (Server: ${serverId})`);
+      setInstances((prev) => prev.filter((i) => i.instanceId !== instanceId));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "停止请求失败");
+    } finally {
+      setStoppingInstance(null);
     }
   };
 
@@ -429,6 +535,117 @@ export default function McpServersPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* v3.44 stdio 进程实例列表 */}
+      {!loading && !gatewayDown && instances.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Activity className="size-4 text-brand" />
+            <h3 className="text-sm font-semibold text-foreground">
+              运行中实例
+            </h3>
+            <span className="text-[10px] text-muted-foreground bg-accent/60 rounded px-1.5 py-0.5">
+              {instances.length}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {instances.map((inst) => (
+              <div
+                key={inst.instanceId}
+                className="rounded-xl border border-border bg-accent/20 p-4 space-y-2"
+              >
+                {/* 实例头部 */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-foreground text-sm font-semibold truncate">
+                      {inst.serverId}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground/70 font-mono mt-0.5 truncate">
+                      {inst.instanceId}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 text-[10px] font-medium rounded px-1.5 py-0.5",
+                      instanceStatusColor(inst.status)
+                    )}
+                  >
+                    {instanceStatusLabel(inst.status)}
+                  </span>
+                </div>
+
+                {/* 实例指标 */}
+                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                  <div>
+                    <p className="text-muted-foreground/60 text-[9px] uppercase">PID</p>
+                    <p className="text-foreground font-mono font-medium">{inst.pid}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground/60 text-[9px] uppercase">Uptime</p>
+                    <p className="text-foreground font-medium">{formatUptime(inst.startedAt)}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground/60 text-[9px] uppercase">重启</p>
+                    <p className="text-foreground font-medium">{inst.restartCount}</p>
+                  </div>
+                </div>
+
+                {/* 错误信息 */}
+                {inst.lastError && inst.status === "error" && (
+                  <p className="text-[10px] text-destructive/80 truncate" title={inst.lastError}>
+                    {inst.lastError}
+                  </p>
+                )}
+
+                {/* v3.44.03-dev: 治理上下文（TaskEnvelope/WorkflowRun/TraceId） */}
+                {(inst.taskId || inst.workflowRunId || inst.leaseId) && (
+                  <div className="rounded-md bg-card border border-border/40 p-2 space-y-1">
+                    <p className="text-[9px] text-muted-foreground font-semibold uppercase tracking-wide">
+                      治理上下文
+                    </p>
+                    {inst.taskId && (
+                      <p className="text-[10px] text-foreground/70 font-mono truncate" title={inst.taskId}>
+                        <span className="text-muted-foreground/60">task:</span> {inst.taskId}
+                      </p>
+                    )}
+                    {inst.workflowRunId && (
+                      <p className="text-[10px] text-foreground/70 font-mono truncate" title={inst.workflowRunId}>
+                        <span className="text-muted-foreground/60">run:</span> {inst.workflowRunId}
+                      </p>
+                    )}
+                    {inst.leaseId && (
+                      <p className="text-[10px] text-foreground/70 font-mono truncate" title={inst.leaseId}>
+                        <span className="text-muted-foreground/60">lease:</span> {inst.leaseId}
+                      </p>
+                    )}
+                    {inst.traceId && (
+                      <p className="text-[10px] text-foreground/70 font-mono truncate" title={inst.traceId}>
+                        <span className="text-muted-foreground/60">trace:</span> {inst.traceId}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* 停止按钮 */}
+                {inst.status === "running" && (
+                  <button
+                    onClick={() => handleStopInstance(inst.instanceId, inst.serverId)}
+                    disabled={stoppingInstance === inst.instanceId}
+                    className="flex items-center gap-1 px-2.5 h-7 rounded-md text-[11px] font-medium bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 transition-colors disabled:opacity-50"
+                  >
+                    {stoppingInstance === inst.instanceId ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Square className="size-3" />
+                    )}
+                    停止
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

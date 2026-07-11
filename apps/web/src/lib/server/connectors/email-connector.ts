@@ -37,6 +37,7 @@ import crypto from "crypto"
 import net from "net"
 import tls from "tls"
 import { logger } from "@/lib/logger"
+import { validateChannelConfig, validateLeaseToken } from "@/lib/server/adapters/openclaw/channel-config"
 
 // 邮件速率限制（顶层常量，不得内联）
 export const EMAIL_DEFAULT_RATE_LIMIT_PER_HOUR = 100
@@ -589,6 +590,7 @@ export async function sendEmail(
   }
 
   // 2. 若为高风险批量发送，校验 leaseToken
+  // v3.44：委托给 ChannelConfigAdapter.validateLeaseToken（统一 channel registry 与 connector executor）
   if (input.to.length > 10) {
     if (!input.leaseToken) {
       await activeWriteAuditLog({
@@ -604,81 +606,43 @@ export async function sendEmail(
       })
       throw new LeaseTokenValidationError('Batch sending requires a valid ConnectorLease leaseToken')
     }
-    if (input.leaseToken.startsWith('lease-')) {
-      // 内存临时租约，格式校验放行
-    } else if (input.leaseToken.startsWith('acp-')) {
-      // 审批检查点授权，查询数据库状态
-      const checkpoint = await activePrisma.approvalCheckpoint.findUnique({
-        where: { checkpointId: input.leaseToken }
-      })
-      if (!checkpoint || checkpoint.decision !== 'approved') {
-        await activeWriteAuditLog({
-          actor: input.agentId || 'system',
-          action: 'email.failed',
-          targetType: 'email',
-          targetId: sendId,
-          detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} not found or not approved.`,
-          riskLevel: 'high',
-          workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId,
-          traceId: input.traceId
-        })
-        throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
-      }
-      if (checkpoint.expiresAt.getTime() < Date.now()) {
-        await activeWriteAuditLog({
-          actor: input.agentId || 'system',
-          action: 'email.failed',
-          targetType: 'email',
-          targetId: sendId,
-          detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} has expired.`,
-          riskLevel: 'high',
-          workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId,
-          traceId: input.traceId
-        })
-        throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
-      }
-      if (checkpoint.workspaceId !== input.workspaceId) {
-        await activeWriteAuditLog({
-          actor: input.agentId || 'system',
-          action: 'email.failed',
-          targetType: 'email',
-          targetId: sendId,
-          detail: `Rejected batch email sending: Checkpoint ${input.leaseToken} workspace mismatch.`,
-          riskLevel: 'high',
-          workspaceId: input.workspaceId,
-          workflowRunId: input.workflowRunId,
-          traceId: input.traceId
-        })
-        throw new LeaseTokenValidationError('ConnectorLease does not match connector or workspace')
-      }
-      // 写入审计对账日志 (AGENTS.md §3.5；M11.1：透传 traceId 建立"审批-租约-物理执行"链条)
-      await activeWriteAuditLog({
-        actor: input.agentId || 'system',
-        action: 'approval.verified',
-        targetType: 'approval',
-        targetId: input.leaseToken,
-        detail: `Verified and consumed approval checkpoint token ${input.leaseToken} for batch email sending.`,
-        riskLevel: 'low',
-        workspaceId: input.workspaceId,
+    try {
+      await validateLeaseToken(input.leaseToken, input.workspaceId, {
         workflowRunId: input.workflowRunId,
-        traceId: input.traceId
+        traceId: input.traceId,
+        actor: input.agentId || 'system',
       })
-    } else {
+    } catch (err) {
       await activeWriteAuditLog({
         actor: input.agentId || 'system',
         action: 'email.failed',
         targetType: 'email',
         targetId: sendId,
-        detail: 'Rejected batch email sending: Invalid leaseToken format.',
+        detail: `Rejected batch email sending: ${(err as Error).message}`,
         riskLevel: 'high',
         workspaceId: input.workspaceId,
         workflowRunId: input.workflowRunId,
         traceId: input.traceId
       })
-      throw new LeaseTokenValidationError('ConnectorLease token is invalid or expired')
+      throw new LeaseTokenValidationError((err as Error).message)
     }
+  }
+
+  // 2.5 渠道注册校验（v3.44 — 确保 connectorId 有活跃的 ConnectorLease）
+  const isChannelRegistered = await validateChannelConfig(input.connectorId, input.workspaceId)
+  if (!isChannelRegistered) {
+    await activeWriteAuditLog({
+      actor: input.agentId || 'system',
+      action: 'email.failed',
+      targetType: 'email',
+      targetId: sendId,
+      detail: `Rejected email sending: Channel ${input.connectorId} has no active ConnectorLease. Register it via POST /api/openclaw/channels first.`,
+      riskLevel: 'high',
+      workspaceId: input.workspaceId,
+      workflowRunId: input.workflowRunId,
+      traceId: input.traceId
+    })
+    throw new LeaseTokenValidationError(`Channel ${input.connectorId} has no active ConnectorLease`)
   }
 
   let finalSubject = input.subject

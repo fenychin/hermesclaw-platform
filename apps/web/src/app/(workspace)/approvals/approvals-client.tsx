@@ -48,7 +48,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   
   // Proposals 状态
   const [proposals, setProposals] = useState<HarnessProposal[]>(initialProposals);
-  const [proposalFilter, setProposalFilter] = useState<"all" | "draft" | "canary">("all");
+  const [proposalFilter, setProposalFilter] = useState<"all" | "pending" | "canary" | "approved" | "active" | "archived">("all");
   const [isProposalsLoading, setIsProposalsLoading] = useState(false);
 
   // Checkpoints 状态
@@ -192,11 +192,22 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   };
 
   const filteredProposals = proposals.filter((p) => {
-    const isApprovalState = p.status === "draft" || p.status === "canary";
-    if (!isApprovalState) return false;
-    
-    if (proposalFilter === "all") return true;
-    return p.status === proposalFilter;
+    switch (proposalFilter) {
+      case "all":
+        return true;
+      case "pending":
+        return p.status === "draft" || p.status === "pending";
+      case "canary":
+        return p.status === "canary";
+      case "approved":
+        return p.status === "approved";
+      case "active":
+        return p.status === "active";
+      case "archived":
+        return p.status === "rejected" || p.status === "rolled-back" || p.status === "deprecated";
+      default:
+        return true;
+    }
   });
 
   return (
@@ -220,18 +231,27 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
           </div>
         </div>
 
-        {/* 分类 Tabs */}
+        {/* 分类 Tabs ── v3.00.07-beta 视觉解耦：为两个面板各自加独立徽章，让数据源清晰可辨 */}
         <div className="flex gap-6 border-b border-border/60 pb-1 text-sm font-semibold">
           <button
             onClick={() => setActiveCategory("proposals")}
             className={cn(
-              "pb-2.5 border-b-2 px-1 transition-all",
+              "pb-2.5 border-b-2 px-1 transition-all flex items-center gap-1.5",
               activeCategory === "proposals"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             Harness 升级提案
+            {(() => {
+              // "需要关注" = 待审批 + 灰度中（不算已批准/已归档/历史）
+              const attention = proposals.filter(p => p.status === "draft" || p.status === "pending" || p.status === "canary").length;
+              return attention > 0 ? (
+                <span className="inline-flex items-center justify-center size-5 rounded-full bg-info/15 text-info text-xs font-bold">
+                  {attention}
+                </span>
+              ) : null;
+            })()}
           </button>
           <button
             onClick={() => setActiveCategory("checkpoints")}
@@ -254,39 +274,72 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
         {/* Harness 升级提案面板 */}
         {activeCategory === "proposals" ? (
           <>
-            <div className="flex items-center gap-2 border-b border-border pb-3">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
               <button
                 onClick={() => setProposalFilter("all")}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
-                  proposalFilter === "all" 
-                    ? "bg-primary text-primary-foreground shadow-sm" 
+                  proposalFilter === "all"
+                    ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-muted-foreground hover:bg-accent/40"
                 )}
               >
-                全部待办 ({proposals.filter(p => p.status === "draft" || p.status === "canary").length})
+                全部 ({proposals.length})
               </button>
               <button
-                onClick={() => setProposalFilter("draft")}
+                onClick={() => setProposalFilter("pending")}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
-                  proposalFilter === "draft" 
-                    ? "bg-warning/20 text-warning border border-warning/30" 
+                  proposalFilter === "pending"
+                    ? "bg-warning/20 text-warning border border-warning/30"
                     : "text-muted-foreground hover:bg-accent/40"
                 )}
               >
-                待审批 ({proposals.filter(p => p.status === "draft").length})
+                待审批 ({proposals.filter(p => p.status === "draft" || p.status === "pending").length})
               </button>
               <button
                 onClick={() => setProposalFilter("canary")}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
-                  proposalFilter === "canary" 
-                    ? "bg-info/20 text-info border border-info/30" 
+                  proposalFilter === "canary"
+                    ? "bg-info/20 text-info border border-info/30"
                     : "text-muted-foreground hover:bg-accent/40"
                 )}
               >
                 灰度中 ({proposals.filter(p => p.status === "canary").length})
+              </button>
+              <button
+                onClick={() => setProposalFilter("approved")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
+                  proposalFilter === "approved"
+                    ? "bg-info/15 text-info border border-info/20"
+                    : "text-muted-foreground hover:bg-accent/40"
+                )}
+              >
+                已批准 ({proposals.filter(p => p.status === "approved").length})
+              </button>
+              <button
+                onClick={() => setProposalFilter("active")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
+                  proposalFilter === "active"
+                    ? "bg-success/20 text-success border border-success/30"
+                    : "text-muted-foreground hover:bg-accent/40"
+                )}
+              >
+                已激活 ({proposals.filter(p => p.status === "active").length})
+              </button>
+              <button
+                onClick={() => setProposalFilter("archived")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
+                  proposalFilter === "archived"
+                    ? "bg-accent text-foreground border border-border"
+                    : "text-muted-foreground hover:bg-accent/40"
+                )}
+              >
+                已归档 ({proposals.filter(p => p.status === "rejected" || p.status === "rolled-back" || p.status === "deprecated").length})
               </button>
             </div>
 
@@ -299,15 +352,33 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
             ) : filteredProposals.length === 0 ? (
               <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-2xl bg-card/10 text-center">
                 <ClipboardCheck className="size-10 text-muted-foreground opacity-50 mb-3" />
-                <h3 className="text-sm font-semibold text-foreground">暂无待审批提案</h3>
+                <h3 className="text-sm font-semibold text-foreground">
+                  {proposalFilter === "all" ? "暂无任何提案" :
+                   proposalFilter === "pending" ? "暂无待审批提案" :
+                   proposalFilter === "canary" ? "暂无灰度中提案" :
+                   proposalFilter === "approved" ? "暂无已批准提案" :
+                   proposalFilter === "active" ? "暂无已激活提案" :
+                   "暂无可归档的提案"}
+                </h3>
                 <p className="text-xs text-muted-foreground mt-1">当前工作区所有智能体边界与配置运行状况良好</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredProposals.map((proposal) => {
-                  const isDraft = proposal.status === "draft";
+                  // ── v3.00.07-beta 修复：8 个 status 全部映射文案，消灭 fallthrough 错位
+                  const badgeByStatus: Record<string, { label: string; className: string }> = {
+                    draft:        { label: "待审批 (Draft)",   className: "bg-warning/10 text-warning border-warning/20" },
+                    pending:      { label: "待审批 (Pending)", className: "bg-warning/10 text-warning border-warning/20" },
+                    approved:     { label: "已批准",            className: "bg-info/10 text-info border-info/20" },
+                    canary:       { label: "灰度中 (Canary)",   className: "bg-info/10 text-info border-info/20 animate-pulse" },
+                    active:       { label: "已激活",            className: "bg-success/10 text-success border-success/20" },
+                    rejected:     { label: "已拒绝",            className: "bg-danger/10 text-danger border-danger/20" },
+                    "rolled-back":{ label: "已回滚",            className: "bg-danger/10 text-danger border-danger/20" },
+                    deprecated:   { label: "已弃用",            className: "bg-accent text-hint border-border" },
+                  };
+                  const statusBadge = badgeByStatus[proposal.status] ?? { label: proposal.status, className: "bg-accent text-hint border-border" };
                   return (
-                    <div 
+                    <div
                       key={proposal.id}
                       className={cn(
                         "bg-card border border-border rounded-xl p-5",
@@ -322,11 +393,9 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                           </span>
                           <span className={cn(
                             "text-[10px] px-2 py-0.5 rounded-full font-semibold border",
-                            isDraft 
-                              ? "bg-warning/10 text-warning border-warning/20" 
-                              : "bg-info/10 text-info border-info/20"
+                            statusBadge.className
                           )}>
-                            {isDraft ? "待审批" : "灰度中 (Canary)"}
+                            {statusBadge.label}
                           </span>
                         </div>
 

@@ -70,9 +70,63 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       const { prisma } = await import("@/lib/prisma");
       const proposal = await prisma.harnessProposal.findUnique({
         where: { id: proposalId },
-        select: { workspaceId: true, affectedAgents: true }
+        select: { workspaceId: true, affectedAgents: true, status: true, proposedChange: true }
       });
-      if (!proposal) return;
+
+      // 写审计的便捷闭包（route 顶部 audit 用 AuditAction 枚举，此处统一）
+      // 从 record 上层抓 workflowRunId（如有），让 canary 启动的所有审计都能溯源到顶层 workflowRun
+      const linkedWorkflowRunId = record?.workflowRunId ?? undefined;
+      const writeTriggerAudit = async (
+        action: string,
+        detail: string,
+        riskLevel: "low" | "medium" | "high" | "critical",
+        targetType: string = "proposal",
+        contextSnapshot?: Record<string, unknown>,
+      ) => {
+        const { writeAuditLog } = await import("@/lib/server/audit");
+        await writeAuditLog({
+          actor: decidedBy,
+          action,
+          targetType,
+          targetId: proposalId,
+          detail,
+          riskLevel,
+          workspaceId: ctx.workspaceId,
+          contextSnapshot,
+          workflowRunId: linkedWorkflowRunId,
+        });
+      };
+
+      if (!proposal) {
+        await writeTriggerAudit(
+          AuditAction.CANARY_SKIPPED,
+          `提案不存在，跳过 canary 启动`,
+          "low",
+        );
+        return;
+      }
+
+      // ── X 策略核心 v3.00.07-beta：调 startCanary 之前先把 HarnessProposal.status
+      //    从 pending/draft 推到 approved，避免 canary.ts:160 强校验 ProposalNotApprovedError
+      if (proposal.status === "pending" || proposal.status === "draft") {
+        await prisma.harnessProposal.update({
+          where: { id: proposalId },
+          data: {
+            status: "approved",
+            reviewedBy: decidedBy,
+            reviewedAt: new Date(),
+          },
+        });
+        // 写一条审计留痕：明确「status 推进」动作，让审批闭环可追踪
+        await writeTriggerAudit(
+          AuditAction.APPROVAL_GRANTED,
+          `审批通过后联动将 HarnessProposal.status 从 ${proposal.status} 推进到 approved，准备启动 Canary`,
+          "low",
+          "proposal",
+          { stage: "x-strategy-status-push", fromStatus: proposal.status, toStatus: "approved" },
+        );
+      }
+
       const { startCanary } = await import("@/lib/server/canary");
       const { getLatestSnapshot } = await import("@/lib/server/harness-snapshot");
       let agentIds: string[] = [];
@@ -83,8 +137,35 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       } catch {};
       const targetAgentId = agentIds.length > 0 ? agentIds[0] : "default";
       const snapshot = await getLatestSnapshot(proposal.workspaceId, targetAgentId);
-      if (!snapshot) return;
-      await startCanary({ proposalId, workspaceId: proposal.workspaceId, agentId: targetAgentId, snapshotId: snapshot.snapshotId, startedBy: "system" });
+      if (!snapshot) {
+        await writeTriggerAudit(
+          AuditAction.CANARY_SKIPPED,
+          `未找到 active 快照（agentId: ${targetAgentId}），跳过 canary 启动`,
+          "medium",
+        );
+        return;
+      }
+
+      // ── 启动 canary，失败兜底不再 500 ──
+      try {
+        await startCanary({
+          proposalId,
+          workspaceId: proposal.workspaceId,
+          agentId: targetAgentId,
+          snapshotId: snapshot.snapshotId,
+          startedBy: decidedBy,
+        });
+      } catch (canaryErr: any) {
+        const errMsg = canaryErr?.message || String(canaryErr);
+        await writeTriggerAudit(
+          AuditAction.CANARY_START_FAILED,
+          `Canary 启动失败: ${errMsg}`,
+          "high",
+          "proposal",
+          { errorName: canaryErr?.name, errorMessage: errMsg },
+        );
+        // 静默吞掉：审批本身已成功落库，canary 失败不应回滚 approval.decision
+      }
     },
   });
 
@@ -93,7 +174,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       data: {
         workspaceId: ctx.workspaceId,
         actor: ctx.userId || decidedBy || "system",
-        action: "approval.decision",
+        action: AuditAction.APPROVAL_DECISION,
         targetType: "approval",
         targetId: checkpoint.checkpointId,
         detail: `管理员决策高危审批点 (${checkpoint.riskLevel}) -> [${decision}]. 审批摘要: ${checkpoint.actionSummary}`,
@@ -129,7 +210,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         data: {
           workspaceId: ctx.workspaceId,
           actor: decidedBy,
-          action: "workflow.resume.failed",
+          action: AuditAction.WORKFLOW_RESUME_FAILED,
           targetType: "workflow_run",
           targetId: checkpoint.workflowRunId,
           detail: `审批通过但 WorkflowRun 恢复失败：${String(resumeErr)}`,
@@ -181,7 +262,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           data: {
             workspaceId: ctx.workspaceId,
             actor: decidedBy,
-            action: "invite.campaign.activate.noop",
+            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_NOOP,
             targetType: "InviteCampaign",
             targetId: campaignIdFromSnapshot,
             detail: `InviteCampaign 已是 ACTIVE 状态，本次审批已为幂等 noop`,
@@ -198,7 +279,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           data: {
             workspaceId: ctx.workspaceId,
             actor: decidedBy,
-            action: "invite.campaign.activate.skipped",
+            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
             targetType: "InviteCampaign",
             targetId: campaignIdFromSnapshot,
             detail: `InviteCampaign 状态为 ${result.status}，跳过激活`,
@@ -217,7 +298,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           data: {
             workspaceId: ctx.workspaceId,
             actor: decidedBy,
-            action: "invite.campaign.activate.skipped",
+            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
             targetType: "InviteCampaign",
             targetId: campaignIdFromSnapshot,
             detail: `InviteCampaign 不存在`,
@@ -239,7 +320,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         data: {
           workspaceId: ctx.workspaceId,
           actor: decidedBy,
-          action: "invite.campaign.activate.failed",
+          action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_FAILED,
           targetType: "InviteCampaign",
           targetId: campaignIdFromSnapshot ?? "unknown",
           detail: `审批通过但 InviteCampaign 激活失败：${String(activateErr)}`,
@@ -280,7 +361,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         data: {
           workspaceId: ctx.workspaceId,
           actor: decidedBy,
-          action: "invite.campaign.reject.failed",
+          action: AuditAction.INVITE_CAMPAIGN_REJECT_FAILED,
           targetType: "InviteCampaign",
           targetId: campaignIdFromSnapshot ?? "unknown",
           detail: `审批拒绝但 InviteCampaign 状态写入失败：${String(rejectErr)}`,

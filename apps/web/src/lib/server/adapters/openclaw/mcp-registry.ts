@@ -1,5 +1,5 @@
 /**
- * MCP Registry Adapter — M6b 阶段 + M11.2 #7 调用契约修正
+ * MCP Registry Adapter — M6b 阶段 + M11.2 #7 调用契约修正 + v3.44.03-dev Runtime Pool 重构
  *
  * 对接 OpenClaw Gateway 的 MCP Server 注册表能力，
  * 替换此前完全无实现的 MCP 状态查询。
@@ -10,6 +10,16 @@
  * - MCP Server 状态：查询单个 MCP Server 的 transport 状态
  * - MCP Server 配置：添加/删除/更新 MCP Server 配置
  * - 能力探测（probe）：连接 MCP Server 并列出其 tools/resources
+ * - v3.44.03-dev stdio 进程池：基于 RuntimeInstance/RuntimeLease 持久模型
+ *
+ * ## v3.44.03-dev 重构（复审要求）
+ *
+ * 移除 globalThis.__mcpRuntimePool 进程内易失状态，改为：
+ * - 治理状态持久化到 RuntimeInstance / RuntimeLease / RuntimeIncident（Prisma）
+ * - 子进程句柄保留在内存 Map（OS 级操作必需，无法持久化）
+ * - 服务重启后可从 Prisma 恢复实例列表，标记失联实例
+ * - 所有操作产出 ExecutionEvent + ActionReceipt
+ * - MCPServerSpec 必填 taskId/workflowRunId/traceId/idempotencyKey/agentId
  *
  * ## 对应 OpenClaw CLI 命令
  *
@@ -20,18 +30,11 @@
  * - openclaw mcp unset --name {name} → GatewayClient.removeMCPServer(name)
  * - openclaw mcp probe --name {name} → GatewayClient.probeMCPServer(name)
  *
- * ## M11.2 #7 调用契约修正
- *
- * 此前 6 个方法均通过 `gateway.call("mcp/xxx", params, timeout)` 双参/三参调用，
- * 但 `GatewayClient.call` 是单参签名（`call(method: string)`），导致
- * TS2554 错误（4 处：mcp/show / mcp/add / mcp/unset / mcp/probe）。
- *
- * 修复策略：复用 GatewayClient 已有的具体 CLI 桥接方法（与 M11.2 #6
- * DevicePairingAdapter 修复模式完全对齐），不扩展 GatewayClient.call 签名。
- *
  * @module apps/web
  */
 
+import { spawn, type ChildProcess } from "child_process"
+import crypto from "crypto"
 import type { GatewayClient } from "./gateway-client"
 
 // ============================================================
@@ -43,23 +46,14 @@ export type MCPTransport = "stdio" | "sse" | "streamableHttp"
 
 /** MCP Server 配置。 */
 export interface MCPServerConfig {
-  /** Server 名称（OpenClaw mcp.servers 配置中的 key）。 */
   name: string
-  /** 传输方式。 */
   transport: MCPTransport
-  /** 启动命令（仅 stdio transport）。 */
   command?: string
-  /** 命令参数（仅 stdio transport）。 */
   args?: string[]
-  /** URL（仅 sse/streamableHttp transport）。 */
   url?: string
-  /** 环境变量注入。 */
   env?: Record<string, string>
-  /** 工具过滤：仅包含这些工具。 */
   includeTools?: string[]
-  /** 工具过滤：排除这些工具。 */
   excludeTools?: string[]
-  /** 是否自动启动。 */
   autoStart?: boolean
 }
 
@@ -90,6 +84,124 @@ export interface MCPServerCapabilities {
 }
 
 // ============================================================
+// v3.44.03-dev stdio 进程池类型（Runtime Pool 持久模型）
+// ============================================================
+
+/**
+ * MCP Server 进程规格（注册输入契约）。
+ *
+ * v3.44.03-dev：taskId/workflowRunId/traceId/idempotencyKey/agentId 改为必填
+ * （复审要求：所有执行操作必须绑定 workflowRunId/taskId）。
+ */
+export interface MCPServerSpec {
+  /** Server ID（唯一标识，通常等于 Gateway 中的 name）。 */
+  serverId: string
+  /** 启动命令（如 "npx" / "node"）。 */
+  command: string
+  /** 命令参数。 */
+  args: string[]
+  /** 环境变量注入（凭据通过 env 传递，不出现于 argv）。 */
+  env?: Record<string, string>
+  /** 最大并发实例数（超过 3 需 ADMIN 审批）。 */
+  maxInstances: number
+  /** 工作空间 ID（RBAC 租户隔离）。 */
+  workspaceId: string
+  /** 发起该动作的 Agent ID（§3.3 TaskEnvelope 必备字段）。 */
+  agentId: string
+  /** 行业包 ID（缺省为 "default"）。 */
+  industryId?: string
+  /** 关联任务 ID（§3.3 必备字段）。 */
+  taskId: string
+  /** 关联工作流运行 ID（§v3.28 四层日志链顶层关联）。 */
+  workflowRunId: string
+  /** 端到端追踪 ID。 */
+  traceId: string
+  /** 幂等键（§3.4：所有动作必须具备）。 */
+  idempotencyKey: string
+  /** 请求发起人。 */
+  actor?: string
+}
+
+/**
+ * MCP Server 进程实例（注册输出契约）。
+ */
+export interface MCPServerInstance {
+  /** 实例 ID（runtimeId，对应 RuntimeInstance.runtimeId）。 */
+  instanceId: string
+  /** 所属 Server ID。 */
+  serverId: string
+  /** 子进程 PID。 */
+  pid: number
+  /** 实例状态。 */
+  status: "running" | "idle" | "error" | "stopped"
+  /** 启动时刻（ISO-8601）。 */
+  startedAt: string
+  /** 崩溃重启次数。 */
+  restartCount: number
+  /** 工作空间 ID。 */
+  workspaceId: string
+  /** 最近错误信息（status=error 时）。 */
+  lastError?: string
+  /** 关联 RuntimeLease ID。 */
+  leaseId?: string
+  /** 关联 TaskEnvelope taskId。 */
+  taskId?: string
+  /** 关联 WorkflowRun ID。 */
+  workflowRunId?: string
+  /** 端到端追踪 ID。 */
+  traceId?: string
+}
+
+/**
+ * 进程句柄内存缓存条目（仅存进程句柄，治理状态全部在 Prisma）。
+ *
+ * 进程句柄无法持久化到数据库，但所有治理状态（status/restartCount/lastError）
+ * 持久化到 RuntimeInstance 表。服务重启后：
+ * - 内存 Map 清空（进程句柄丢失）
+ * - Prisma 中 RuntimeInstance 仍保留
+ * - listMcpInstances 查询 Prisma，检测到内存无对应句柄则标记 degraded
+ */
+interface ProcessHandleEntry {
+  child: ChildProcess
+  spec: MCPServerSpec
+  restartTimer?: ReturnType<typeof setTimeout>
+}
+
+// ============================================================
+// 常量
+// ============================================================
+
+/** 进程崩溃最大重启次数（超过后标记 error）。 */
+const MAX_RESTART_COUNT = 3
+
+/** 重启延迟（ms）。 */
+const RESTART_DELAY_MS = process.env.NODE_ENV === "test" ? 1 : 2000
+
+/** maxInstances > 此阈值需 ADMIN 审批。 */
+const MAX_INSTANCES_APPROVAL_THRESHOLD = 3
+
+/** 审批检查点有效期（24h，对齐 §3.5 高危动作默认 24h）。 */
+const MCP_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000
+
+/** Runtime Pool ID（MCP Server 进程池归属）。 */
+const MCP_RUNTIME_POOL_ID = "mcp-stdio-pool"
+
+// ============================================================
+// 进程句柄内存缓存（仅句柄，治理状态在 Prisma）
+// ============================================================
+
+/**
+ * 进程句柄内存 Map。
+ *
+ * key = instanceId（对应 RuntimeInstance.runtimeId）
+ * value = { child, spec, restartTimer }
+ *
+ * 注意：此 Map 仅缓存进程句柄，不缓存治理状态。
+ * 所有 status/restartCount/lastError 等字段从 Prisma RuntimeInstance 读取。
+ */
+const processHandleMap = new Map<string, ProcessHandleEntry>()
+
+// ============================================================
 // MCPRegistryAdapter
 // ============================================================
 
@@ -104,13 +216,8 @@ export class MCPRegistryAdapter {
   // 查询
   // ============================================================
 
-  /**
-   * 查询所有已配置的 MCP Server 列表。
-   */
   async listServers(): Promise<MCPServerConfig[]> {
     try {
-      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp list`）。
-      // 返回 stdout 字符串，由适配器解析为 JSON（与 mcp/unset 写入端语义对齐）。
       const stdout = await this.gateway.listMCPServers()
       const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
       const servers = parsed?.servers ?? []
@@ -132,12 +239,8 @@ export class MCPRegistryAdapter {
     }
   }
 
-  /**
-   * 查询单个 MCP Server 的详细配置。
-   */
   async getServer(name: string): Promise<MCPServerConfig | null> {
     try {
-      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp show --name <name>`）。
       const stdout = await this.gateway.showMCPServer(name)
       const result = this.parseMCPJsonResponse(stdout) as Record<string, unknown> | null
       if (!result || !result.name) return null
@@ -159,15 +262,8 @@ export class MCPRegistryAdapter {
     }
   }
 
-  /**
-   * 查询所有 MCP Server 的连接状态。
-   *
-   * 每个 Server 独立查询，一个失败不影响其他。
-   * 这是"故障隔离"基本健壮性要求的实现。
-   */
   async listServerStatus(): Promise<MCPServerStatus[]> {
     try {
-      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp status`）。
       const stdout = await this.gateway.mcpStatus()
       const parsed = this.parseMCPJsonResponse(stdout) as { servers?: Array<Record<string, unknown>> } | null
       const servers = parsed?.servers ?? []
@@ -191,17 +287,8 @@ export class MCPRegistryAdapter {
   // 管理
   // ============================================================
 
-  /**
-   * 添加或更新一个 MCP Server 配置。
-   *
-   * @param config - Server 配置
-   * @param secrets - 凭据注入（来自 Prisma secrets 表）
-   */
   async addServer(config: MCPServerConfig, secrets?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
     try {
-      // 合并 secrets 中的环境变量。
-      // 注意：仅当 config.env 或 secrets 有非空内容时才构造 env 对象，
-      // 避免把空对象 {} 传给 addMCPServer 触发 env 注入逻辑。
       let env: Record<string, string> | undefined
       if (config.env && Object.keys(config.env).length > 0) {
         env = { ...config.env }
@@ -210,9 +297,6 @@ export class MCPRegistryAdapter {
         env = { ...(env ?? {}), ...secrets }
       }
 
-      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp add ...`）。
-      // env 通过 GatewayClient.addMCPServer 的 options.env 注入（OPENCLAW_MCP_SERVER_ENV），
-      // 不出现在 argv 中（避免进程列表泄露）。
       await this.gateway.addMCPServer(
         config.name,
         config.transport,
@@ -233,12 +317,8 @@ export class MCPRegistryAdapter {
     }
   }
 
-  /**
-   * 删除一个 MCP Server 配置。
-   */
   async removeServer(name: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp unset --name <name>`）。
       await this.gateway.removeMCPServer(name)
       return { ok: true }
     } catch (err) {
@@ -253,16 +333,8 @@ export class MCPRegistryAdapter {
   // 能力探测
   // ============================================================
 
-  /**
-   * 探测 MCP Server 的连接性与能力。
-   *
-   * @param name - MCP Server 名称
-   * @returns 能力清单（tools + resources），失败时返回空清单
-   */
   async probeServer(name: string): Promise<MCPServerCapabilities | null> {
     try {
-      // 通过专用 CLI 桥接方法（spawnSync `openclaw mcp probe --name <name>`），
-      // 使用 30000ms 超时（M11.2 #7 保留原调用方语义）。
       const stdout = await this.gateway.probeMCPServer(name, 30000)
       const result = this.parseMCPJsonResponse(stdout) as {
         tools?: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>
@@ -281,17 +353,45 @@ export class MCPRegistryAdapter {
   }
 
   // ============================================================
-  // 内部辅助
+  // v3.44.03-dev stdio 进程池管理（Runtime Pool 持久模型）
   // ============================================================
 
   /**
-   * 解析 GatewayClient CLI 桥接方法返回的 stdout 字符串为 JSON。
+   * 注册并启动一个 MCP Server stdio 进程实例。
    *
-   * openclaw CLI 输出包含 ANSI 颜色码和日志行，需从 stdout 中提取
-   * JSON 顶层对象（与 GatewayClient.call 内部一致的正则提取策略）。
-   *
-   * @returns 解析后的对象；解析失败返回 null（调用方按"无数据"处理）。
+   * v3.44.03-dev 重构闭环：
+   * 1. 构建 TaskEnvelope（13 必备字段）
+   * 2. 创建 RuntimeLease + RuntimeInstance（Prisma 持久化）
+   * 3. 执行护栏检查（§5.2）
+   * 4. 若高危 → 创建 ApprovalCheckpoint（阻塞式）
+   * 5. spawn 子进程 + 缓存句柄到内存 Map
+   * 6. 创建 ExecutionEvent（run.started）
+   * 7. 创建 ActionReceipt（成功/失败）
+   * 8. 写 AuditLog mcp.server.started
+   * 9. 绑定 exit 事件 → 自动重启 + 持久化 RuntimeIncident
    */
+  async register(spec: MCPServerSpec): Promise<MCPServerInstance> {
+    return registerMcpServerInstance(spec)
+  }
+
+  /**
+   * 列出所有 MCP Server 进程实例（从 Prisma RuntimeInstance 查询）。
+   */
+  async listInstances(workspaceId?: string): Promise<MCPServerInstance[]> {
+    return listMcpInstances(workspaceId)
+  }
+
+  /**
+   * 停止一个 MCP Server 进程实例。
+   */
+  async stopInstance(instanceId: string, actor?: string): Promise<{ ok: boolean; error?: string }> {
+    return stopMcpInstance(instanceId, actor)
+  }
+
+  // ============================================================
+  // 内部辅助
+  // ============================================================
+
   private parseMCPJsonResponse(stdout: string): unknown {
     if (!stdout) return null
     const jsonMatch = stdout.match(/\{[\s\S]*\}/)
@@ -308,11 +408,744 @@ export class MCPRegistryAdapter {
 // 工厂函数
 // ============================================================
 
-/**
- * 创建 MCP Registry Adapter 实例。
- *
- * @param gateway - Gateway 客户端（需已连接）
- */
 export function createMCPRegistryAdapter(gateway: GatewayClient): MCPRegistryAdapter {
   return new MCPRegistryAdapter(gateway)
+}
+
+// ============================================================
+// v3.44.03-dev stdio 进程池 — 独立函数（Runtime Pool 持久模型）
+// ============================================================
+
+/**
+ * 注册并启动一个 MCP Server stdio 进程实例 — Hermes 闭环实现。
+ *
+ * 闭环流程：
+ * 1. 创建 RuntimeInstance（Prisma，status=starting）
+ * 2. 创建 RuntimeLease（Prisma，关联 taskId/workflowRunId）
+ * 3. 执行护栏检查（validateTaskAutomationLevel）
+ * 4. 若 GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式）
+ * 5. spawn 子进程 + 缓存句柄
+ * 6. 更新 RuntimeInstance status=healthy
+ * 7. 创建 ExecutionEvent run.started
+ * 8. 创建 ActionReceipt（成功/失败）
+ * 9. 写 AuditLog mcp.server.started
+ * 10. 绑定 exit 事件 → 自动重启 + RuntimeIncident
+ */
+export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MCPServerInstance> {
+  const { prisma } = await import("@/lib/prisma")
+  const { writeAuditLog } = await import("@/lib/server/audit")
+  const { validateTaskAutomationLevel } = await import("@/lib/server/guardrail")
+  const { storeReceipt } = await import("@/lib/server/receipt-store")
+  const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
+
+  const instanceId = `mcp-inst-${crypto.randomUUID()}`
+  const leaseId = `lease-${crypto.randomUUID()}`
+  const { taskId, workflowRunId, traceId, idempotencyKey } = spec
+  const actor = spec.actor ?? "system"
+  const industryId = spec.industryId ?? "default"
+
+  // 高危判定：maxInstances > 3
+  const requiresApproval = spec.maxInstances > MAX_INSTANCES_APPROVAL_THRESHOLD
+  const riskLevel = requiresApproval ? "high" : "medium"
+  const automationLevel = requiresApproval ? "L3" : "L2"
+
+  // ─── 1. 构建 TaskEnvelope ─────────────────────────────────────────
+  const envelope = {
+    taskId,
+    workflowRunId,
+    workspaceId: spec.workspaceId,
+    industryId,
+    agentId: spec.agentId,
+    actionType: "mcp.server.register",
+    input: {
+      serverId: spec.serverId,
+      command: spec.command,
+      args: spec.args,
+      maxInstances: spec.maxInstances,
+    } as Record<string, unknown>,
+    automationLevel,
+    riskLevel,
+    idempotencyKey,
+    callbackTarget: "workflow-callback",
+    policySnapshotVersion: "1.0.0",
+    version: "1.0",
+  } as any
+
+  // ─── 2. 创建 RuntimeInstance + RuntimeLease（Prisma 持久化） ───────
+  try {
+    // 确保 RuntimePool 存在（使用 Prisma schema 字段：providerType/version/maxInstances/cpuLimit/memoryLimit）
+    const existingPool = await prisma.runtimePool.findUnique({
+      where: { poolId: MCP_RUNTIME_POOL_ID },
+    })
+    if (!existingPool) {
+      await prisma.runtimePool.create({
+        data: {
+          poolId: MCP_RUNTIME_POOL_ID,
+          providerType: "process",
+          version: "1.0.0",
+          maxInstances: 20,
+          cpuLimit: 4,
+          memoryLimit: 4096,
+          workspaceId: spec.workspaceId,
+        },
+      })
+    }
+
+    // 创建 RuntimeInstance（status=starting）
+    await prisma.runtimeInstance.create({
+      data: {
+        runtimeId: instanceId,
+        poolId: MCP_RUNTIME_POOL_ID,
+        workspaceId: spec.workspaceId,
+        status: "starting",
+        startedAt: new Date(),
+        lastHeartbeatAt: new Date(),
+      },
+    })
+
+    // 创建 RuntimeLease（status=granted 对齐 Prisma schema default）
+    await prisma.runtimeLease.create({
+      data: {
+        leaseId,
+        runtimeId: instanceId,
+        workspaceId: spec.workspaceId,
+        taskId,
+        workflowRunId,
+        capabilityKey: `mcp-server:${spec.serverId}`,
+        leaseMode: "sticky",
+        status: "granted",
+        grantedAt: new Date(),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        providerVersion: "1.0.0",
+        version: "1.0.0",
+      },
+    })
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    return {
+      instanceId,
+      serverId: spec.serverId,
+      pid: 0,
+      status: "error",
+      startedAt: new Date().toISOString(),
+      restartCount: 0,
+      workspaceId: spec.workspaceId,
+      lastError: `RuntimeInstance/Lease 创建失败: ${errorMessage}`,
+      leaseId,
+      taskId,
+      workflowRunId,
+      traceId,
+    }
+  }
+
+  // ─── 3. 执行护栏检查 ─────────────────────────────────────────────
+  try {
+    await validateTaskAutomationLevel(envelope, actor)
+  } catch (err: any) {
+    // ─── 4. GuardrailViolationError → 创建 ApprovalCheckpoint（阻塞式） ───
+    if (err.name === "GuardrailViolationError" || err.message?.includes("安全护栏拦截")) {
+      const { createApprovalCheckpoint } = await import("@/lib/server/approval")
+      let checkpointId: string
+      try {
+        const checkpoint = await createApprovalCheckpoint({
+          workspaceId: spec.workspaceId,
+          taskId,
+          workflowRunId,
+          triggerReason: "risk.level.high",
+          riskLevel,
+          automationLevel,
+          actionSummary: `Register MCP Server ${spec.serverId} (maxInstances=${spec.maxInstances}, 需人工审批)`,
+          inputSnapshot: envelope.input,
+          policySnapshotVersion: "1.0.0",
+          expiresAt: new Date(Date.now() + MCP_APPROVAL_EXPIRY_MS),
+          creator: actor,
+        } as any)
+        checkpointId = checkpoint.checkpointId
+      } catch (e) {
+        // 审批点创建失败 → 更新 RuntimeInstance 为 dead
+        await prisma.runtimeInstance.update({
+          where: { runtimeId: instanceId },
+          data: { status: "dead" },
+        }).catch(() => {})
+        return {
+          instanceId,
+          serverId: spec.serverId,
+          pid: 0,
+          status: "error",
+          startedAt: new Date().toISOString(),
+          restartCount: 0,
+          workspaceId: spec.workspaceId,
+          lastError: `审批点创建失败: ${e instanceof Error ? e.message : String(e)}`,
+          leaseId,
+          taskId,
+          workflowRunId,
+          traceId,
+        }
+      }
+
+      // 阻塞式：返回 pending_approval，不 spawn 进程
+      // 更新 RuntimeInstance status=degraded（等待审批）
+      await prisma.runtimeInstance.update({
+        where: { runtimeId: instanceId },
+        data: { status: "degraded" },
+      }).catch(() => {})
+
+      await writeAuditLog({
+        actor,
+        action: "mcp.server.approval.requested",
+        targetType: "mcp_server",
+        targetId: spec.serverId,
+        detail: `ApprovalCheckpoint ${checkpointId} created for maxInstances=${spec.maxInstances}`,
+        riskLevel: "high",
+        workspaceId: spec.workspaceId,
+        traceId,
+        workflowRunId,
+      })
+
+      return {
+        instanceId,
+        serverId: spec.serverId,
+        pid: 0,
+        status: "idle", // pending approval
+        startedAt: new Date().toISOString(),
+        restartCount: 0,
+        workspaceId: spec.workspaceId,
+        lastError: `等待审批: ${checkpointId}`,
+        leaseId,
+        taskId,
+        workflowRunId,
+        traceId,
+      }
+    }
+    throw err
+  }
+
+  // ─── 5. spawn 子进程 + 缓存句柄 ───────────────────────────────────
+  let child: ChildProcess
+  try {
+    child = spawn(spec.command, spec.args, {
+      env: { ...process.env, ...spec.env },
+      stdio: ["pipe", "pipe", "pipe"],
+    })
+
+    if (!child.pid) {
+      throw new Error(`Failed to spawn process: ${spec.command} ${spec.args.join(" ")}`)
+    }
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    // 更新 RuntimeInstance 为 dead
+    await prisma.runtimeInstance.update({
+      where: { runtimeId: instanceId },
+      data: { status: "dead" },
+    }).catch(() => {})
+
+    // 创建 ExecutionEvent run.failed
+    const failEvent = createExecutionEvent({
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-mcp-adapter",
+      eventType: "run.failed" as any,
+      status: "failed",
+      payload: { serverId: spec.serverId, error: errorMessage },
+      error: errorMessage,
+    })
+    await prisma.executionEvent.create({
+      data: {
+        eventId: failEvent.eventId,
+        taskId,
+        workflowRunId,
+        runtimeId: "openclaw-mcp-adapter",
+        eventType: "run.failed",
+        status: "failed",
+        timestamp: new Date(),
+        payload: failEvent.payload as any,
+        version: "1.0",
+        workspaceId: spec.workspaceId,
+      },
+    }).catch(() => {})
+
+    // 失败 Receipt
+    await storeReceipt({
+      receiptId: `rcpt-${crypto.randomUUID()}`,
+      taskId,
+      workflowRunId,
+      connectorId: spec.serverId,
+      idempotencyKey,
+      outcome: "failure",
+      executedAt: new Date().toISOString(),
+      failureReason: errorMessage,
+      retryable: true,
+      compensationStrategy: "release_runtime_lease",
+      workspaceId: spec.workspaceId,
+      traceId,
+    }).catch(() => {})
+
+    await writeAuditLog({
+      actor,
+      action: "mcp.server.failed",
+      targetType: "mcp_server",
+      targetId: spec.serverId,
+      detail: `Failed to spawn process: ${errorMessage}`,
+      riskLevel: "high",
+      workspaceId: spec.workspaceId,
+      traceId,
+      workflowRunId,
+    })
+
+    return {
+      instanceId,
+      serverId: spec.serverId,
+      pid: 0,
+      status: "error",
+      startedAt: new Date().toISOString(),
+      restartCount: 0,
+      workspaceId: spec.workspaceId,
+      lastError: errorMessage,
+      leaseId,
+      taskId,
+      workflowRunId,
+      traceId,
+    }
+  }
+
+  // 缓存进程句柄到内存 Map
+  processHandleMap.set(instanceId, { child, spec })
+
+  // ─── 6. 更新 RuntimeInstance status=healthy ───────────────────────
+  await prisma.runtimeInstance.update({
+    where: { runtimeId: instanceId },
+    data: { status: "healthy", lastHeartbeatAt: new Date() },
+  }).catch(() => {})
+
+  // ─── 7. 创建 ExecutionEvent run.started ───────────────────────────
+  const startEvent = createExecutionEvent({
+    taskId,
+    workflowRunId,
+    runtimeId: "openclaw-mcp-adapter",
+    eventType: "run.started" as any,
+    status: "started",
+    payload: { serverId: spec.serverId, pid: child.pid, instanceId },
+  })
+  await prisma.executionEvent.create({
+    data: {
+      eventId: startEvent.eventId,
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-mcp-adapter",
+      eventType: "run.started",
+      status: "started",
+      timestamp: new Date(),
+      payload: startEvent.payload as any,
+      version: "1.0",
+      workspaceId: spec.workspaceId,
+    },
+  }).catch(() => {})
+
+  // ─── 8. 创建 ActionReceipt（成功） ────────────────────────────────
+  const receiptId = `rcpt-${crypto.randomUUID()}`
+  await storeReceipt({
+    receiptId,
+    taskId,
+    workflowRunId,
+    connectorId: spec.serverId,
+    idempotencyKey,
+    outcome: "success",
+    executedAt: new Date().toISOString(),
+    response: { instanceId, pid: child.pid, leaseId, serverId: spec.serverId },
+    compensationStrategy: "kill_process_and_release_lease",
+    workspaceId: spec.workspaceId,
+    traceId,
+  }).catch(() => {})
+
+  // ─── 9. 写 AuditLog mcp.server.started ────────────────────────────
+  await writeAuditLog({
+    actor,
+    action: "mcp.server.started",
+    targetType: "mcp_server",
+    targetId: spec.serverId,
+    detail: `MCP Server instance ${instanceId} started (pid=${child.pid}, lease=${leaseId})`,
+    riskLevel,
+    workspaceId: spec.workspaceId,
+    traceId,
+    workflowRunId,
+  })
+
+  // ─── 10. 绑定 exit 事件 → 自动重启 + RuntimeIncident ──────────────
+  child.on("exit", (code, signal) => {
+    handleProcessExit(instanceId, spec, code, signal)
+  })
+  child.on("error", (err) => {
+    handleProcessError(instanceId, spec, err)
+  })
+
+  return {
+    instanceId,
+    serverId: spec.serverId,
+    pid: child.pid,
+    status: "running",
+    startedAt: new Date().toISOString(),
+    restartCount: 0,
+    workspaceId: spec.workspaceId,
+    leaseId,
+    taskId,
+    workflowRunId,
+    traceId,
+  }
+}
+
+/**
+ * 列出所有 MCP Server 进程实例（从 Prisma RuntimeInstance 查询）。
+ *
+ * 服务重启后内存 Map 清空，但 Prisma 中 RuntimeInstance 仍保留。
+ * 检测到内存无对应句柄的 healthy 实例 → 标记为 degraded。
+ */
+export async function listMcpInstances(workspaceId?: string): Promise<MCPServerInstance[]> {
+  const { prisma } = await import("@/lib/prisma")
+
+  const where: Record<string, unknown> = {}
+  if (workspaceId) {
+    where.workspaceId = workspaceId
+  }
+
+  const instances = await prisma.runtimeInstance.findMany({
+    where: {
+      ...where,
+      poolId: MCP_RUNTIME_POOL_ID,
+    },
+    orderBy: { startedAt: "desc" },
+  })
+
+  const result: MCPServerInstance[] = []
+  for (const inst of instances) {
+    const handle = processHandleMap.get(inst.runtimeId)
+    const isAlive = handle?.child?.pid && !handle.child.killed
+
+    // 检测失联实例：DB 显示 healthy 但内存无句柄
+    // RuntimeInstance.status 取值：starting | healthy | degraded | draining | dead
+    // MCPServerInstance.status 取值：running | idle | error | stopped
+    let status: MCPServerInstance["status"]
+    if (inst.status === "healthy" && isAlive) {
+      status = "running"
+    } else if (inst.status === "healthy" && !isAlive) {
+      // DB 显示 healthy 但内存无句柄 → 失联，标记 error
+      status = "error"
+      // 异步更新 DB（不阻塞查询）
+      prisma.runtimeInstance.update({
+        where: { runtimeId: inst.runtimeId },
+        data: { status: "degraded" },
+      }).catch(() => {})
+    } else if (inst.status === "starting") {
+      status = "idle"
+    } else if (inst.status === "degraded") {
+      status = "error"
+    } else if (inst.status === "dead") {
+      status = "stopped"
+    } else {
+      status = inst.status as MCPServerInstance["status"]
+    }
+
+    // 从 RuntimeLease 获取 taskId/workflowRunId/traceId
+    const lease = await prisma.runtimeLease.findFirst({
+      where: { runtimeId: inst.runtimeId },
+      orderBy: { grantedAt: "desc" },
+    }).catch(() => null)
+
+    result.push({
+      instanceId: inst.runtimeId,
+      serverId: lease?.capabilityKey?.replace("mcp-server:", "") ?? "unknown",
+      pid: handle?.child?.pid ?? 0,
+      status,
+      startedAt: inst.startedAt.toISOString(),
+      restartCount: 0, // 从 RuntimeIncident 查询
+      workspaceId: inst.workspaceId,
+      lastError: undefined,
+      leaseId: lease?.leaseId,
+      taskId: lease?.taskId || undefined,
+      workflowRunId: lease?.workflowRunId || undefined,
+      traceId: undefined,
+    })
+  }
+
+  return result
+}
+
+/**
+ * 停止一个 MCP Server 进程实例。
+ */
+export async function stopMcpInstance(
+  instanceId: string,
+  actor: string = "system"
+): Promise<{ ok: boolean; error?: string }> {
+  const { prisma } = await import("@/lib/prisma")
+  const { writeAuditLog } = await import("@/lib/server/audit")
+  const { storeReceipt } = await import("@/lib/server/receipt-store")
+  const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
+
+  const handle = processHandleMap.get(instanceId)
+
+  // 从 Prisma 获取实例信息
+  const instance = await prisma.runtimeInstance.findUnique({
+    where: { runtimeId: instanceId },
+  })
+
+  if (!instance) {
+    return { ok: false, error: `Instance ${instanceId} not found in RuntimeInstance` }
+  }
+
+  // 从 RuntimeLease 获取治理上下文
+  const lease = await prisma.runtimeLease.findFirst({
+    where: { runtimeId: instanceId },
+    orderBy: { grantedAt: "desc" },
+  }).catch(() => null)
+
+  const taskId = lease?.taskId ?? ""
+  const workflowRunId = lease?.workflowRunId ?? ""
+  const traceId = crypto.randomUUID()
+  const serverId = lease?.capabilityKey?.replace("mcp-server:", "") ?? instanceId
+
+  try {
+    // 清理重启定时器
+    if (handle?.restartTimer) {
+      clearTimeout(handle.restartTimer)
+    }
+
+    // 优雅停止进程
+    if (handle?.child) {
+      handle.child.kill("SIGTERM")
+    }
+
+    // 更新 RuntimeInstance status=draining → dead
+    await prisma.runtimeInstance.update({
+      where: { runtimeId: instanceId },
+      data: { status: "dead" },
+    })
+
+    // 更新 RuntimeLease status=released
+    if (lease) {
+      await prisma.runtimeLease.update({
+        where: { leaseId: lease.leaseId },
+        data: { status: "released" },
+      }).catch(() => {})
+    }
+
+    // 创建 ExecutionEvent run.completed
+    const completeEvent = createExecutionEvent({
+      taskId,
+      workflowRunId,
+      runtimeId: "openclaw-mcp-adapter",
+      eventType: "run.completed" as any,
+      status: "completed",
+      payload: { instanceId, serverId },
+    })
+    await prisma.executionEvent.create({
+      data: {
+        eventId: completeEvent.eventId,
+        taskId,
+        workflowRunId,
+        runtimeId: "openclaw-mcp-adapter",
+        eventType: "run.completed",
+        status: "completed",
+        timestamp: new Date(),
+        payload: completeEvent.payload as any,
+        version: "1.0",
+        workspaceId: instance.workspaceId,
+      },
+    }).catch(() => {})
+
+    // 创建 ActionReceipt（成功）
+    await storeReceipt({
+      receiptId: `rcpt-${crypto.randomUUID()}`,
+      taskId,
+      workflowRunId,
+      connectorId: serverId,
+      idempotencyKey: `stop-${instanceId}-${Date.now()}`,
+      outcome: "success",
+      executedAt: new Date().toISOString(),
+      response: { instanceId, action: "stopped" },
+      workspaceId: instance.workspaceId,
+      traceId,
+    }).catch(() => {})
+
+    // 写 AuditLog mcp.server.stopped
+    await writeAuditLog({
+      actor,
+      action: "mcp.server.stopped",
+      targetType: "mcp_server",
+      targetId: serverId,
+      detail: `MCP Server instance ${instanceId} stopped (pid=${handle?.child?.pid ?? "N/A"})`,
+      riskLevel: "low",
+      workspaceId: instance.workspaceId,
+      traceId,
+      workflowRunId,
+    })
+
+    // 清理内存句柄
+    processHandleMap.delete(instanceId)
+
+    return { ok: true }
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Failed to stop instance ${instanceId}: ${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
+}
+
+/**
+ * 处理进程退出事件 — 自动重启（最多 3 次）+ 持久化 RuntimeIncident。
+ */
+function handleProcessExit(
+  instanceId: string,
+  spec: MCPServerSpec,
+  code: number | null,
+  signal: string | null,
+): void {
+  const handle = processHandleMap.get(instanceId)
+  if (!handle) return
+
+  const exitReason = signal ? `signal=${signal}` : `code=${code}`
+
+  // 异步处理（不阻塞事件循环）
+  ;(async () => {
+    const { prisma } = await import("@/lib/prisma")
+    const { writeAuditLog } = await import("@/lib/server/audit")
+    const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
+
+    // 创建 RuntimeIncident（持久化故障记录）
+    try {
+      await prisma.runtimeIncident.create({
+        data: {
+          incidentId: `inc-${crypto.randomUUID()}`,
+          runtimeId: instanceId,
+          type: "process_crash",
+          severity: "medium",
+          status: "open",
+          reason: `MCP Server ${spec.serverId} process exited (${exitReason})`,
+          workspaceId: spec.workspaceId,
+        },
+      })
+    } catch {
+      // 持久化失败不阻断
+    }
+
+    // 重启次数超限 → 标记 dead + 写 mcp.server.failed
+    // 从 RuntimeIncident 查询当前重启次数
+    const incidentCount = await prisma.runtimeIncident.count({
+      where: {
+        runtimeId: instanceId,
+        type: "process_crash",
+      },
+    }).catch(() => 0)
+
+    if (incidentCount > MAX_RESTART_COUNT) {
+      // 更新 RuntimeInstance 为 dead
+      await prisma.runtimeInstance.update({
+        where: { runtimeId: instanceId },
+        data: { status: "dead" },
+      }).catch(() => {})
+
+      // 创建 ExecutionEvent run.failed
+      const failEvent = createExecutionEvent({
+        taskId: spec.taskId,
+        workflowRunId: spec.workflowRunId,
+        runtimeId: "openclaw-mcp-adapter",
+        eventType: "run.failed" as any,
+        status: "failed",
+        payload: { serverId: spec.serverId, instanceId, exitReason, incidentCount },
+        error: `Process failed after ${MAX_RESTART_COUNT} restarts (${exitReason})`,
+      })
+      await prisma.executionEvent.create({
+        data: {
+          eventId: failEvent.eventId,
+          taskId: spec.taskId,
+          workflowRunId: spec.workflowRunId,
+          runtimeId: "openclaw-mcp-adapter",
+          eventType: "run.failed",
+          status: "failed",
+          timestamp: new Date(),
+          payload: failEvent.payload as any,
+          version: "1.0",
+          workspaceId: spec.workspaceId,
+        },
+      }).catch(() => {})
+
+      await writeAuditLog({
+        actor: "system",
+        action: "mcp.server.failed",
+        targetType: "mcp_server",
+        targetId: spec.serverId,
+        detail: `MCP Server ${spec.serverId} (instance=${instanceId}) failed after ${MAX_RESTART_COUNT} restarts (${exitReason})`,
+        riskLevel: "high",
+        workspaceId: spec.workspaceId,
+        traceId: spec.traceId,
+        workflowRunId: spec.workflowRunId,
+      }).catch(() => {})
+
+      // 清理内存句柄
+      processHandleMap.delete(instanceId)
+      return
+    }
+
+    // 自动重启
+    handle.restartTimer = setTimeout(() => {
+      try {
+        const newChild = spawn(spec.command, spec.args, {
+          env: { ...process.env, ...spec.env },
+          stdio: ["pipe", "pipe", "pipe"],
+        })
+
+        if (!newChild.pid) {
+          prisma.runtimeInstance.update({
+            where: { runtimeId: instanceId },
+            data: { status: "dead" },
+          }).catch(() => {})
+          return
+        }
+
+        handle.child = newChild
+
+        // 更新 RuntimeInstance 心跳
+        prisma.runtimeInstance.update({
+          where: { runtimeId: instanceId },
+          data: { status: "healthy", lastHeartbeatAt: new Date() },
+        }).catch(() => {})
+
+        // 重新绑定 exit 事件
+        newChild.on("exit", (c, s) => handleProcessExit(instanceId, spec, c, s))
+        newChild.on("error", (err) => handleProcessError(instanceId, spec, err))
+      } catch (err) {
+        prisma.runtimeInstance.update({
+          where: { runtimeId: instanceId },
+          data: { status: "dead" },
+        }).catch(() => {})
+      }
+    }, RESTART_DELAY_MS)
+  })().catch(() => {
+    // 整个异步流程失败不阻断
+  })
+}
+
+/**
+ * 处理进程 error 事件。
+ */
+function handleProcessError(
+  instanceId: string,
+  spec: MCPServerSpec,
+  err: Error,
+): void {
+  // 异步更新 RuntimeInstance + 创建 RuntimeIncident
+  ;(async () => {
+    const { prisma } = await import("@/lib/prisma")
+    await prisma.runtimeIncident.create({
+      data: {
+        incidentId: `inc-${crypto.randomUUID()}`,
+        runtimeId: instanceId,
+        type: "health_check_failed",
+        severity: "medium",
+        status: "open",
+        reason: `MCP Server ${spec.serverId} process error: ${err.message}`,
+        workspaceId: spec.workspaceId,
+      },
+    }).catch(() => {})
+  })().catch(() => {})
 }

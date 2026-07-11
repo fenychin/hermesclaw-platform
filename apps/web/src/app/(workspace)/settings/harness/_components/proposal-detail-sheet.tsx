@@ -46,7 +46,7 @@ export function ProposalDetailSheet({
   const { targetComponent, description, riskLevel } = proposedChange;
   const automationLevel = resolveAutomationLevel(proposedChange.automationLevel, riskLevel);
 
-  const isPending = status === "pending";
+  const isPending = status === "draft" || status === "pending";
   const isL4 = automationLevel === "L4";
 
   return (

@@ -31,6 +31,10 @@ export type SkillBindingMinAggregateOutputType = {
   skillId: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  approvalStatus: string | null
+  approvalCheckpointId: string | null
+  approvedAt: Date | null
+  approvedBy: string | null
 }
 
 export type SkillBindingMaxAggregateOutputType = {
@@ -40,6 +44,10 @@ export type SkillBindingMaxAggregateOutputType = {
   skillId: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  approvalStatus: string | null
+  approvalCheckpointId: string | null
+  approvedAt: Date | null
+  approvedBy: string | null
 }
 
 export type SkillBindingCountAggregateOutputType = {
@@ -49,6 +57,10 @@ export type SkillBindingCountAggregateOutputType = {
   skillId: number
   createdAt: number
   updatedAt: number
+  approvalStatus: number
+  approvalCheckpointId: number
+  approvedAt: number
+  approvedBy: number
   _all: number
 }
 
@@ -60,6 +72,10 @@ export type SkillBindingMinAggregateInputType = {
   skillId?: true
   createdAt?: true
   updatedAt?: true
+  approvalStatus?: true
+  approvalCheckpointId?: true
+  approvedAt?: true
+  approvedBy?: true
 }
 
 export type SkillBindingMaxAggregateInputType = {
@@ -69,6 +85,10 @@ export type SkillBindingMaxAggregateInputType = {
   skillId?: true
   createdAt?: true
   updatedAt?: true
+  approvalStatus?: true
+  approvalCheckpointId?: true
+  approvedAt?: true
+  approvedBy?: true
 }
 
 export type SkillBindingCountAggregateInputType = {
@@ -78,6 +98,10 @@ export type SkillBindingCountAggregateInputType = {
   skillId?: true
   createdAt?: true
   updatedAt?: true
+  approvalStatus?: true
+  approvalCheckpointId?: true
+  approvedAt?: true
+  approvedBy?: true
   _all?: true
 }
 
@@ -160,6 +184,10 @@ export type SkillBindingGroupByOutputType = {
   skillId: string
   createdAt: Date
   updatedAt: Date
+  approvalStatus: string
+  approvalCheckpointId: string | null
+  approvedAt: Date | null
+  approvedBy: string | null
   _count: SkillBindingCountAggregateOutputType | null
   _min: SkillBindingMinAggregateOutputType | null
   _max: SkillBindingMaxAggregateOutputType | null
@@ -190,6 +218,10 @@ export type SkillBindingWhereInput = {
   skillId?: Prisma.StringFilter<"SkillBinding"> | string
   createdAt?: Prisma.DateTimeFilter<"SkillBinding"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"SkillBinding"> | Date | string
+  approvalStatus?: Prisma.StringFilter<"SkillBinding"> | string
+  approvalCheckpointId?: Prisma.StringNullableFilter<"SkillBinding"> | string | null
+  approvedAt?: Prisma.DateTimeNullableFilter<"SkillBinding"> | Date | string | null
+  approvedBy?: Prisma.StringNullableFilter<"SkillBinding"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   agent?: Prisma.XOR<Prisma.AgentScalarRelationFilter, Prisma.AgentWhereInput>
   skill?: Prisma.XOR<Prisma.SkillScalarRelationFilter, Prisma.SkillWhereInput>
@@ -202,6 +234,10 @@ export type SkillBindingOrderByWithRelationInput = {
   skillId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  approvalStatus?: Prisma.SortOrder
+  approvalCheckpointId?: Prisma.SortOrderInput | Prisma.SortOrder
+  approvedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  approvedBy?: Prisma.SortOrderInput | Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
   agent?: Prisma.AgentOrderByWithRelationInput
   skill?: Prisma.SkillOrderByWithRelationInput
@@ -218,6 +254,10 @@ export type SkillBindingWhereUniqueInput = Prisma.AtLeast<{
   skillId?: Prisma.StringFilter<"SkillBinding"> | string
   createdAt?: Prisma.DateTimeFilter<"SkillBinding"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"SkillBinding"> | Date | string
+  approvalStatus?: Prisma.StringFilter<"SkillBinding"> | string
+  approvalCheckpointId?: Prisma.StringNullableFilter<"SkillBinding"> | string | null
+  approvedAt?: Prisma.DateTimeNullableFilter<"SkillBinding"> | Date | string | null
+  approvedBy?: Prisma.StringNullableFilter<"SkillBinding"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   agent?: Prisma.XOR<Prisma.AgentScalarRelationFilter, Prisma.AgentWhereInput>
   skill?: Prisma.XOR<Prisma.SkillScalarRelationFilter, Prisma.SkillWhereInput>
@@ -230,6 +270,10 @@ export type SkillBindingOrderByWithAggregationInput = {
   skillId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  approvalStatus?: Prisma.SortOrder
+  approvalCheckpointId?: Prisma.SortOrderInput | Prisma.SortOrder
+  approvedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  approvedBy?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.SkillBindingCountOrderByAggregateInput
   _max?: Prisma.SkillBindingMaxOrderByAggregateInput
   _min?: Prisma.SkillBindingMinOrderByAggregateInput
@@ -245,12 +289,20 @@ export type SkillBindingScalarWhereWithAggregatesInput = {
   skillId?: Prisma.StringWithAggregatesFilter<"SkillBinding"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"SkillBinding"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"SkillBinding"> | Date | string
+  approvalStatus?: Prisma.StringWithAggregatesFilter<"SkillBinding"> | string
+  approvalCheckpointId?: Prisma.StringNullableWithAggregatesFilter<"SkillBinding"> | string | null
+  approvedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"SkillBinding"> | Date | string | null
+  approvedBy?: Prisma.StringNullableWithAggregatesFilter<"SkillBinding"> | string | null
 }
 
 export type SkillBindingCreateInput = {
   id?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
   agent: Prisma.AgentCreateNestedOneWithoutSkillBindingsInput
   skill: Prisma.SkillCreateNestedOneWithoutBindingsInput
@@ -263,12 +315,20 @@ export type SkillBindingUncheckedCreateInput = {
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSkillBindingsNestedInput
   agent?: Prisma.AgentUpdateOneRequiredWithoutSkillBindingsNestedInput
   skill?: Prisma.SkillUpdateOneRequiredWithoutBindingsNestedInput
@@ -281,6 +341,10 @@ export type SkillBindingUncheckedUpdateInput = {
   skillId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingCreateManyInput = {
@@ -290,12 +354,20 @@ export type SkillBindingCreateManyInput = {
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingUncheckedUpdateManyInput = {
@@ -305,6 +377,10 @@ export type SkillBindingUncheckedUpdateManyInput = {
   skillId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingListRelationFilter = {
@@ -329,6 +405,10 @@ export type SkillBindingCountOrderByAggregateInput = {
   skillId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  approvalStatus?: Prisma.SortOrder
+  approvalCheckpointId?: Prisma.SortOrder
+  approvedAt?: Prisma.SortOrder
+  approvedBy?: Prisma.SortOrder
 }
 
 export type SkillBindingMaxOrderByAggregateInput = {
@@ -338,6 +418,10 @@ export type SkillBindingMaxOrderByAggregateInput = {
   skillId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  approvalStatus?: Prisma.SortOrder
+  approvalCheckpointId?: Prisma.SortOrder
+  approvedAt?: Prisma.SortOrder
+  approvedBy?: Prisma.SortOrder
 }
 
 export type SkillBindingMinOrderByAggregateInput = {
@@ -347,6 +431,10 @@ export type SkillBindingMinOrderByAggregateInput = {
   skillId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  approvalStatus?: Prisma.SortOrder
+  approvalCheckpointId?: Prisma.SortOrder
+  approvedAt?: Prisma.SortOrder
+  approvedBy?: Prisma.SortOrder
 }
 
 export type SkillBindingCreateNestedManyWithoutWorkspaceInput = {
@@ -479,6 +567,10 @@ export type SkillBindingCreateWithoutWorkspaceInput = {
   id?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
   agent: Prisma.AgentCreateNestedOneWithoutSkillBindingsInput
   skill: Prisma.SkillCreateNestedOneWithoutBindingsInput
 }
@@ -489,6 +581,10 @@ export type SkillBindingUncheckedCreateWithoutWorkspaceInput = {
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingCreateOrConnectWithoutWorkspaceInput = {
@@ -527,12 +623,20 @@ export type SkillBindingScalarWhereInput = {
   skillId?: Prisma.StringFilter<"SkillBinding"> | string
   createdAt?: Prisma.DateTimeFilter<"SkillBinding"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"SkillBinding"> | Date | string
+  approvalStatus?: Prisma.StringFilter<"SkillBinding"> | string
+  approvalCheckpointId?: Prisma.StringNullableFilter<"SkillBinding"> | string | null
+  approvedAt?: Prisma.DateTimeNullableFilter<"SkillBinding"> | Date | string | null
+  approvedBy?: Prisma.StringNullableFilter<"SkillBinding"> | string | null
 }
 
 export type SkillBindingCreateWithoutAgentInput = {
   id?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
   skill: Prisma.SkillCreateNestedOneWithoutBindingsInput
 }
@@ -543,6 +647,10 @@ export type SkillBindingUncheckedCreateWithoutAgentInput = {
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingCreateOrConnectWithoutAgentInput = {
@@ -575,6 +683,10 @@ export type SkillBindingCreateWithoutSkillInput = {
   id?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutSkillBindingsInput
   agent: Prisma.AgentCreateNestedOneWithoutSkillBindingsInput
 }
@@ -585,6 +697,10 @@ export type SkillBindingUncheckedCreateWithoutSkillInput = {
   agentId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingCreateOrConnectWithoutSkillInput = {
@@ -619,12 +735,20 @@ export type SkillBindingCreateManyWorkspaceInput = {
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingUpdateWithoutWorkspaceInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   agent?: Prisma.AgentUpdateOneRequiredWithoutSkillBindingsNestedInput
   skill?: Prisma.SkillUpdateOneRequiredWithoutBindingsNestedInput
 }
@@ -635,6 +759,10 @@ export type SkillBindingUncheckedUpdateWithoutWorkspaceInput = {
   skillId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingUncheckedUpdateManyWithoutWorkspaceInput = {
@@ -643,6 +771,10 @@ export type SkillBindingUncheckedUpdateManyWithoutWorkspaceInput = {
   skillId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingCreateManyAgentInput = {
@@ -651,12 +783,20 @@ export type SkillBindingCreateManyAgentInput = {
   skillId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingUpdateWithoutAgentInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSkillBindingsNestedInput
   skill?: Prisma.SkillUpdateOneRequiredWithoutBindingsNestedInput
 }
@@ -667,6 +807,10 @@ export type SkillBindingUncheckedUpdateWithoutAgentInput = {
   skillId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingUncheckedUpdateManyWithoutAgentInput = {
@@ -675,6 +819,10 @@ export type SkillBindingUncheckedUpdateManyWithoutAgentInput = {
   skillId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingCreateManySkillInput = {
@@ -683,12 +831,20 @@ export type SkillBindingCreateManySkillInput = {
   agentId: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  approvalStatus?: string
+  approvalCheckpointId?: string | null
+  approvedAt?: Date | string | null
+  approvedBy?: string | null
 }
 
 export type SkillBindingUpdateWithoutSkillInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSkillBindingsNestedInput
   agent?: Prisma.AgentUpdateOneRequiredWithoutSkillBindingsNestedInput
 }
@@ -699,6 +855,10 @@ export type SkillBindingUncheckedUpdateWithoutSkillInput = {
   agentId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type SkillBindingUncheckedUpdateManyWithoutSkillInput = {
@@ -707,6 +867,10 @@ export type SkillBindingUncheckedUpdateManyWithoutSkillInput = {
   agentId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -718,6 +882,10 @@ export type SkillBindingSelect<ExtArgs extends runtime.Types.Extensions.Internal
   skillId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  approvalStatus?: boolean
+  approvalCheckpointId?: boolean
+  approvedAt?: boolean
+  approvedBy?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   agent?: boolean | Prisma.AgentDefaultArgs<ExtArgs>
   skill?: boolean | Prisma.SkillDefaultArgs<ExtArgs>
@@ -730,6 +898,10 @@ export type SkillBindingSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   skillId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  approvalStatus?: boolean
+  approvalCheckpointId?: boolean
+  approvedAt?: boolean
+  approvedBy?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   agent?: boolean | Prisma.AgentDefaultArgs<ExtArgs>
   skill?: boolean | Prisma.SkillDefaultArgs<ExtArgs>
@@ -742,6 +914,10 @@ export type SkillBindingSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   skillId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  approvalStatus?: boolean
+  approvalCheckpointId?: boolean
+  approvedAt?: boolean
+  approvedBy?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   agent?: boolean | Prisma.AgentDefaultArgs<ExtArgs>
   skill?: boolean | Prisma.SkillDefaultArgs<ExtArgs>
@@ -754,9 +930,13 @@ export type SkillBindingSelectScalar = {
   skillId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  approvalStatus?: boolean
+  approvalCheckpointId?: boolean
+  approvedAt?: boolean
+  approvedBy?: boolean
 }
 
-export type SkillBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "agentId" | "skillId" | "createdAt" | "updatedAt", ExtArgs["result"]["skillBinding"]>
+export type SkillBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "agentId" | "skillId" | "createdAt" | "updatedAt" | "approvalStatus" | "approvalCheckpointId" | "approvedAt" | "approvedBy", ExtArgs["result"]["skillBinding"]>
 export type SkillBindingInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   agent?: boolean | Prisma.AgentDefaultArgs<ExtArgs>
@@ -787,6 +967,10 @@ export type $SkillBindingPayload<ExtArgs extends runtime.Types.Extensions.Intern
     skillId: string
     createdAt: Date
     updatedAt: Date
+    approvalStatus: string
+    approvalCheckpointId: string | null
+    approvedAt: Date | null
+    approvedBy: string | null
   }, ExtArgs["result"]["skillBinding"]>
   composites: {}
 }
@@ -1219,6 +1403,10 @@ export interface SkillBindingFieldRefs {
   readonly skillId: Prisma.FieldRef<"SkillBinding", 'String'>
   readonly createdAt: Prisma.FieldRef<"SkillBinding", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"SkillBinding", 'DateTime'>
+  readonly approvalStatus: Prisma.FieldRef<"SkillBinding", 'String'>
+  readonly approvalCheckpointId: Prisma.FieldRef<"SkillBinding", 'String'>
+  readonly approvedAt: Prisma.FieldRef<"SkillBinding", 'DateTime'>
+  readonly approvedBy: Prisma.FieldRef<"SkillBinding", 'String'>
 }
     
 

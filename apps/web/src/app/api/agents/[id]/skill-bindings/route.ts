@@ -4,6 +4,7 @@ import type { RouteContext } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { ApiResponse } from "@/lib/server/api-response"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { SkillBindingService } from "@/lib/server/skill-binding-service"
 import crypto from "crypto"
 
 export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ id: string }>) => {
@@ -93,8 +94,10 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
         problemStatement: `智能体 ${agent.name} 需要重新绑定技能`,
         evidence: JSON.stringify(["用户在智能体编辑器中手动提交变更"]),
         proposedChange: {
-          targetComponent: "skill_binding",
+          targetComponent: "工具接入",
           description: `将智能体「${agent.name}」的技能绑定修改为 ${skillNames.join(", ") || "无"}`,
+          riskLevel: "medium",
+          automationLevel: "L3",
           agentId: agent.id,
           skillBindings: finalSkillIds
         },
@@ -102,7 +105,7 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
         estimatedImpact: "更新智能体可用技能范围",
         affectedAgents: JSON.stringify([agent.id]),
         rollbackPlan: "一键恢复关联 Agent 至之前的 Harness 快照版本",
-        status: "pending",
+        status: "draft",
         previousSnapshot: {
           agentId: agent.id,
           bindSkills: JSON.parse(agent.bindSkills || "[]"),
@@ -151,3 +154,102 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
 
 // 兼容 PATCH 请求
 export const PATCH = PUT
+
+/**
+ * GET /api/agents/[id]/skill-bindings —— 查询 Agent 已绑定的 Skill 列表
+ */
+export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
+  async (_request: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ id: string }>) => {
+    try {
+      const { id: agentId } = await routeContext.params
+      const bindings = await SkillBindingService.listBindingsByAgent(
+        agentId,
+        ctx.workspaceId,
+      )
+      return ApiResponse.ok(bindings)
+    } catch (error) {
+      return ApiResponse.apiError(
+        error instanceof Error ? error.message : "查询 Skill 绑定列表失败",
+        500,
+      )
+    }
+  },
+  "VIEWER",
+)
+
+/**
+ * POST /api/agents/[id]/skill-bindings —— 绑定单个 Skill 到 Agent
+ *
+ * 治理流程（AGENTS.md §6.5）：
+ * - skill.automationLevel=L4 → 创建 ApprovalCheckpoint（riskLevel: high）
+ * - 写 AuditLog（skill.binding.created），顶层绑定 workflowRunId
+ * - 失败回滚：deleteMany SkillBinding + 写 skill.binding.rollback
+ *
+ * Body: { skillId: string, workflowRunId?: string }
+ */
+export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
+  async (request: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ id: string }>) => {
+    try {
+      const { id: agentId } = await routeContext.params
+      const actor = await actorFromSession()
+
+      let body: { skillId?: string; workflowRunId?: string } = {}
+      try {
+        body = await request.json()
+      } catch {
+        return ApiResponse.apiError("请求体解析失败", 400)
+      }
+
+      if (!body.skillId || typeof body.skillId !== "string") {
+        return ApiResponse.apiError("参数 'skillId' 必须为非空字符串", 400)
+      }
+
+      const result = await SkillBindingService.createBinding({
+        agentId,
+        skillId: body.skillId,
+        workspaceId: ctx.workspaceId,
+        actor,
+        workflowRunId: body.workflowRunId,
+      })
+
+      return ApiResponse.ok(result)
+    } catch (error) {
+      return ApiResponse.apiError(
+        error instanceof Error ? error.message : "Skill 绑定失败",
+        500,
+      )
+    }
+  },
+  "MEMBER",
+)
+
+/**
+ * DELETE /api/agents/[id]/skill-bindings?bindingId=xxx —— 解绑 Skill
+ */
+export const DELETE = withRBAC<{ params: Promise<{ id: string }> }>(
+  async (request: Request, ctx: WorkspaceContext, routeContext: RouteContext<{ id: string }>) => {
+    try {
+      const { id: agentId } = await routeContext.params
+      const actor = await actorFromSession()
+      const url = new URL(request.url)
+      const bindingId = url.searchParams.get("bindingId")
+
+      if (!bindingId) {
+        return ApiResponse.apiError("参数 'bindingId' 必填", 400)
+      }
+
+      const result = await SkillBindingService.deleteBinding(
+        bindingId,
+        ctx.workspaceId,
+        actor,
+      )
+      return ApiResponse.ok(result)
+    } catch (error) {
+      return ApiResponse.apiError(
+        error instanceof Error ? error.message : "Skill 解绑失败",
+        500,
+      )
+    }
+  },
+  "MEMBER",
+)
