@@ -34,6 +34,9 @@ model Workspace {
   /// Stage 1 P0：邀约受邀测试 workspace 隔离标志；默认 STANDARD
   /// TesterWorkspaceBinding 触发创建时设为 TESTER
   kind            WorkspaceKind     @default(STANDARD)
+  /// Workspace 级 MemoryPolicy JSON（AGENTS.md §4.1 Harness 治理对象）
+  /// 存储 { policyId, topK, retrievalStrategy, shortTermTtl, midTermTtl, longTermRetention, version }
+  memoryPolicy    Json?
   createdAt       DateTime          @default(now())
   members         WorkspaceMember[]
 
