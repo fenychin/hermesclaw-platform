@@ -149,4 +149,11 @@ export type {
   OpenClawSyncDataRequest,
   OpenClawSyncResult,
   OpenClawSyncStatus,
+  // Cron 调度
+  OpenClawCronJob,
+  OpenClawCronCreateRequest,
+  OpenClawCronListRequest,
+  OpenClawCronListResult,
+  OpenClawCronJobResult,
+  OpenClawCronDeleteResult,
 } from './types'

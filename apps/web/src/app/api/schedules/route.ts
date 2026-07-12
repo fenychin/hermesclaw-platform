@@ -88,63 +88,65 @@ export const POST = withRBAC(async (req, ctx) => {
       return ApiResponse.apiError("cron 表达式不能为空", 400);
     }
 
-    // 计算下次执行时间（心跳机制闭环关键）
-    const { computeNextRunAt } = await import("@/lib/server/scheduler/cron-utils");
-    const nextRunAt = computeNextRunAt(resolvedCron.trim());
-
     const actor = await actorFromSession();
 
-    const schedule = await prisma.userSchedule.create({
-      data: {
-        workspaceId: ctx.workspaceId,
-        name: resolvedName.trim(),
-        description: description?.trim() || null,
-        cronExpression: resolvedCron.trim(),
-        targetWorkflowTemplateId: resolvedWorkflowTemplateId,
-        templateId: templateId ?? null,
-        enabled: true,
-        nextRunAt, // 设置下次执行时间，确保 cron tick 能正确触发
-      },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        cronExpression: true,
-        targetWorkflowTemplateId: true,
-        templateId: true,
-        enabled: true,
-        lastRunAt: true,
-        nextRunAt: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+    // 优先走 OpenClaw Cron API，失败自动降级到本地 Prisma
+    const { createScheduleViaOpenClaw } = await import("@/lib/server/adapters/openclaw/cron-adapter");
+    const result = await createScheduleViaOpenClaw({
+      name: resolvedName.trim(),
+      cronExpression: resolvedCron.trim(),
+      description: description?.trim() || undefined,
+      workspaceId: ctx.workspaceId,
+      workflowId: resolvedWorkflowTemplateId ?? undefined,
+      enabled: templateId !== "__ai_generated__", // AI 生成的待确认
     });
+
+    // 回填 templateId 和 targetWorkflowTemplateId（OpenClaw Cron 不存储这些）
+    if (templateId || resolvedWorkflowTemplateId) {
+      await prisma.userSchedule.update({
+        where: { id: result.id },
+        data: {
+          templateId: templateId ?? null,
+          targetWorkflowTemplateId: resolvedWorkflowTemplateId,
+        },
+      }).catch(() => {}); // 非关键，静默失败
+    }
 
     await writeAuditLog({
       actor,
       action: "schedule.created",
       targetType: "userSchedule",
-      targetId: schedule.id,
-      detail: `创建定时任务 "${schedule.name}"，cron: ${schedule.cronExpression}${templateId ? `，模板: ${templateId}` : ""}`,
+      targetId: result.id,
+      detail: `创建定时任务 "${result.name}"，cron: ${result.cronExpression}，来源: ${result.source}${templateId ? `，模板: ${templateId}` : ""}`,
       riskLevel: "low",
       workspaceId: ctx.workspaceId,
       contextSnapshot: {
-        name: schedule.name,
-        description: schedule.description,
-        cronExpression: schedule.cronExpression,
-        targetWorkflowTemplateId: schedule.targetWorkflowTemplateId,
+        name: result.name,
+        description: result.description,
+        cronExpression: result.cronExpression,
+        source: result.source,
+        openclawJobId: result.openclawJobId,
         templateId: templateId ?? null,
       },
     });
 
     logger.info("[POST /api/schedules] 定时任务创建成功", {
-      scheduleId: schedule.id,
+      scheduleId: result.id,
       workspaceId: ctx.workspaceId,
       actor,
+      source: result.source,
       templateId: templateId ?? null,
     });
 
-    return ApiResponse.ok(schedule);
+    return ApiResponse.ok({
+      id: result.id,
+      name: result.name,
+      description: result.description,
+      cronExpression: result.cronExpression,
+      enabled: result.enabled,
+      source: result.source,
+      openclawJobId: result.openclawJobId,
+    });
   } catch (error) {
     logger.error("[POST /api/schedules] 创建失败", {
       workspaceId: ctx.workspaceId,

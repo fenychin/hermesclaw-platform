@@ -108,6 +108,10 @@ interface AutomationTemplate {
   requiredAutomationLevel: "L1" | "L2" | "L3" | "L4";
   capabilityKey: string;
   targetWorkflowTemplateId: string | null;
+  /** 模板来源：static=8张系统模板，ai_generated=对话中创建的待确认模板 */
+  source?: "static" | "ai_generated";
+  /** AI 生成的模板关联的 UserSchedule ID，用于确认启用 */
+  scheduleId?: string;
 }
 
 // ============================================================
@@ -121,6 +125,8 @@ interface CreateDialogState {
   name: string;
   cronExpression: string;
   description: string;
+  /** 手动新建时用户选择的模板 ID（独立于 templateId，避免与模板快速创建混淆） */
+  selectedTemplateId: string | null;
 }
 
 const EMPTY_DIALOG: CreateDialogState = {
@@ -130,6 +136,7 @@ const EMPTY_DIALOG: CreateDialogState = {
   name: "",
   cronExpression: "0 9 * * *",
   description: "",
+  selectedTemplateId: null,
 };
 
 // ============================================================
@@ -150,6 +157,8 @@ function CreateScheduleDialog({
   const [desc, setDesc] = useState(state.description);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 手动新建时用户选择的模板（独立于 state.templateId）
+  const [manualTemplateId, setManualTemplateId] = useState<string | null>(state.selectedTemplateId);
 
   // 当 state 变化时同步内部状态（编辑模式切换 + 手动新建数据链闭环）
   useEffect(() => {
@@ -157,9 +166,22 @@ function CreateScheduleDialog({
     setCron(state.cronExpression);
     setDesc(state.description);
     setError(null);
-  }, [state.open, state.scheduleId, state.name, state.cronExpression, state.description]);
+    setManualTemplateId(state.selectedTemplateId);
+  }, [state.open, state.scheduleId, state.name, state.cronExpression, state.description, state.selectedTemplateId]);
+
+  // 加载可用模板列表（用于手动新建时的模板选择器）
+  const [availableTemplates, setAvailableTemplates] = useState<AutomationTemplate[]>([]);
+  useEffect(() => {
+    if (!state.open) return;
+    fetch("/api/schedules/templates")
+      .then((r) => r.json())
+      .then((body) => setAvailableTemplates(body.data?.templates ?? []))
+      .catch(() => setAvailableTemplates([]));
+  }, [state.open]);
 
   const isEditMode = !!state.scheduleId;
+  // 模板来源：优先 state.templateId（从模板 tab 点击），其次 manualTemplateId（手动选择）
+  const effectiveTemplateId = state.templateId || manualTemplateId;
 
   const cronPresets = [
     { label: "每天 09:00", value: "0 9 * * *" },
@@ -168,6 +190,19 @@ function CreateScheduleDialog({
     { label: "工作日 08:00", value: "0 8 * * 1-5" },
     { label: "每小时", value: "0 * * * *" },
   ];
+
+  // 选中模板时自动预填名称、cron、描述
+  const handleTemplateSelect = (tplId: string | null) => {
+    setManualTemplateId(tplId);
+    if (tplId) {
+      const tpl = availableTemplates.find((t) => t.id === tplId);
+      if (tpl) {
+        setName(tpl.title);
+        setCron(tpl.defaultCron);
+        setDesc(tpl.description);
+      }
+    }
+  };
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -189,8 +224,9 @@ function CreateScheduleDialog({
         description: desc.trim() || null,
         confirm: true,
       };
-      if (state.templateId) {
-        body.templateId = state.templateId;
+      // 传入模板 ID（优先 state.templateId，其次手动选择的模板）
+      if (effectiveTemplateId) {
+        body.templateId = effectiveTemplateId;
       }
 
       let res: Response;
@@ -224,6 +260,10 @@ function CreateScheduleDialog({
     }
   };
 
+  const selectedTemplate = effectiveTemplateId
+    ? availableTemplates.find((t) => t.id === effectiveTemplateId)
+    : null;
+
   const dialogTitle = isEditMode
     ? "编辑定时任务"
     : state.templateId
@@ -234,7 +274,7 @@ function CreateScheduleDialog({
     ? "修改任务名称、触发时间与描述"
     : state.templateId
       ? `基于「${state.name}」模板创建，可修改名称、触发时间与描述`
-      : "配置一个定时任务，系统将按计划自动执行";
+      : "选择任务模板并配置定时规则，系统将按计划自动搜索并生成摘要";
 
   return (
     <Dialog open={state.open} onOpenChange={(open) => !open && onClose()}>
@@ -245,6 +285,40 @@ function CreateScheduleDialog({
         </DialogHeader>
 
         <div className="space-y-4">
+          {/* 模板选择器（仅在创建模式且非模板卡点击时显示） */}
+          {!isEditMode && !state.templateId && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <LayoutTemplate className="size-3" />
+                  任务模板
+                </span>
+              </label>
+              <select
+                value={manualTemplateId ?? ""}
+                onChange={(e) => handleTemplateSelect(e.target.value || null)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+              >
+                <option value="">无模板（仅定时记录）</option>
+                {availableTemplates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.title}
+                  </option>
+                ))}
+              </select>
+              {selectedTemplate && (
+                <p className="text-[10px] text-muted-foreground mt-1">
+                  选择模板后，触发时将自动执行全网搜索 + AI 摘要生成
+                </p>
+              )}
+              {!selectedTemplate && (
+                <p className="text-[10px] text-muted-foreground mt-1">
+                  不选择模板时，触发后将使用任务描述调用 AI 生成执行结果
+                </p>
+              )}
+            </div>
+          )}
+
           {/* 任务名称 */}
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-foreground">任务名称</label>
@@ -369,8 +443,31 @@ export function AutomationsPageClient() {
 
   const handleDialogSuccess = () => {
     queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
+    queryClient.invalidateQueries({ queryKey: ["schedules", "templates"] });
     // 创建成功后自动切换到"已配置" tab，让用户立即看到新任务
     setActiveTab("configured");
+  };
+
+  /** AI 生成的模板：直接确认启用（PATCH enabled=true），跳过对话框 */
+  const handleConfirmAiTemplate = async (tpl: AutomationTemplate) => {
+    if (!tpl.scheduleId) return;
+    try {
+      const res = await fetch(`/api/schedules/${tpl.scheduleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: true, confirm: true }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error?.message ?? `HTTP ${res.status}`);
+      }
+      queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
+      queryClient.invalidateQueries({ queryKey: ["schedules", "templates"] });
+      setActiveTab("configured");
+    } catch (err: any) {
+      // 静默失败，用户可以重试
+      console.error("确认AI模板失败:", err);
+    }
   };
 
   const openManualCreate = () => {
@@ -381,6 +478,7 @@ export function AutomationsPageClient() {
       name: "",
       cronExpression: "0 9 * * *",
       description: "",
+      selectedTemplateId: null,
     });
   };
 
@@ -392,6 +490,7 @@ export function AutomationsPageClient() {
       name: task.name,
       cronExpression: task.cronExpression,
       description: task.description ?? "",
+      selectedTemplateId: null,
     });
   };
 
@@ -442,14 +541,23 @@ export function AutomationsPageClient() {
           </TabsList>
 
           <TabsContent value="templates" className="mt-4">
-            <TemplatesTab onUseTemplate={(tpl) => setDialog({
-              open: true,
-              templateId: tpl.id,
-              scheduleId: null,
-              name: tpl.title,
-              cronExpression: tpl.defaultCron,
-              description: tpl.description,
-            })} />
+            <TemplatesTab
+              onUseTemplate={(tpl) => {
+                if (tpl.source === "ai_generated") {
+                  handleConfirmAiTemplate(tpl);
+                } else {
+                  setDialog({
+                    open: true,
+                    templateId: tpl.id,
+                    scheduleId: null,
+                    name: tpl.title,
+                    cronExpression: tpl.defaultCron,
+                    description: tpl.description,
+                    selectedTemplateId: null,
+                  });
+                }
+              }}
+            />
           </TabsContent>
 
           <TabsContent value="configured" className="mt-4">
@@ -539,13 +647,71 @@ function TemplatesTab({
     );
   }
 
+  const aiTemplates = templates.filter((t) => t.source === "ai_generated");
+  const staticTemplates = templates.filter((t) => t.source !== "ai_generated");
+
   return (
     <div>
+      {/* AI 建议区 */}
+      {aiTemplates.length > 0 && (
+        <div className="mb-6">
+          <div className="flex items-center gap-2 mb-3">
+            <Sparkles className="size-4 text-amber-500" />
+            <span className="text-sm font-semibold text-foreground">AI 建议</span>
+            <span className="text-[10px] text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded">
+              对话中生成，待你确认
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {aiTemplates.map((tpl) => (
+              <div
+                key={tpl.id}
+                className="border border-amber-500/30 rounded-xl bg-amber-500/[0.02] p-4 hover:border-amber-500/50 transition-all group"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="bg-amber-500/10 rounded-lg p-2 shrink-0">
+                    <Sparkles className="size-4 text-amber-500" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-foreground truncate">
+                        {tpl.title}
+                      </h3>
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                        待确认
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                      {tpl.description}
+                    </p>
+                    <div className="flex items-center gap-2 mt-3 text-[10px] text-muted-foreground">
+                      <Clock className="size-3" />
+                      <code className="font-mono bg-muted/30 px-1.5 py-0.5 rounded">
+                        {tpl.defaultCron}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onUseTemplate(tpl)}
+                      className="mt-3 w-full inline-flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors"
+                    >
+                      <Check className="size-3" />
+                      确认启用
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 系统模板区 */}
       <div className="mb-4 text-xs text-muted-foreground">
-        点击任务标题可查看详情，点击「使用此模板」可快速创建定时任务
+        点击「使用此模板」可快速创建定时任务
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {templates.map((tpl) => (
+        {staticTemplates.map((tpl) => (
           <div
             key={tpl.id}
             className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group"

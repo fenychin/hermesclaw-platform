@@ -110,6 +110,64 @@ export interface OpenClawSyncResult {
   completedAt?: string
 }
 
+// ─── Cron 调度 ──────────────────────────────────────────────
+
+/** Cron 任务定义 */
+export interface OpenClawCronJob {
+  id?: string
+  name: string
+  /** 5 段 Unix cron 表达式 */
+  cronExpression: string
+  /** 任务描述 */
+  description?: string
+  /** 是否启用 */
+  enabled?: boolean
+  /** 关联的工作流 ID */
+  workflowId?: string
+  /** 关联的 Agent ID */
+  agentId?: string
+  /** 自定义元数据 */
+  metadata?: Record<string, unknown>
+  /** 上次执行时间 */
+  lastRunAt?: string
+  /** 下次执行时间 */
+  nextRunAt?: string
+  /** 创建时间 */
+  createdAt?: string
+}
+
+/** 创建 Cron 任务的请求 */
+export interface OpenClawCronCreateRequest {
+  name: string
+  cronExpression: string
+  description?: string
+  workflowId?: string
+  agentId?: string
+  metadata?: Record<string, unknown>
+}
+
+/** 列出 Cron 任务的查询参数 */
+export interface OpenClawCronListRequest {
+  enabled?: boolean
+  limit?: number
+  offset?: number
+}
+
+/** Cron API 响应包装 */
+export interface OpenClawCronListResult {
+  jobs: OpenClawCronJob[]
+  total: number
+}
+
+export interface OpenClawCronJobResult {
+  job: OpenClawCronJob
+}
+
+export interface OpenClawCronDeleteResult {
+  id: string
+  deleted: boolean
+}
+
 // ─── 适配器配置 ──────────────────────────────────────────────
 
 /** OpenClaw Adapter 配置 */

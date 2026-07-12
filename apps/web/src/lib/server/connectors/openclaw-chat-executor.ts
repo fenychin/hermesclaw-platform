@@ -36,7 +36,8 @@ export type ChatExecutorAction =
   | "web.scraper.fetch"
   | "web.search"
   | "web.multi_search"
-  | "web.deep_research";
+  | "web.deep_research"
+  | "cron.schedule";
 
 export interface OpenClawChatExecuteInput {
   action: ChatExecutorAction;
@@ -50,6 +51,11 @@ export interface OpenClawChatExecuteInput {
   query?: string;
   /** 深度研究参数 */
   topic?: string;
+  /** Cron 调度参数 */
+  cronName?: string;
+  cronExpression?: string;
+  cronDescription?: string;
+  cronWorkspaceId?: string;
 }
 
 export interface OpenClawChatExecuteResult {
@@ -261,6 +267,21 @@ async function performExternalIO(
       if (!input.query) throw new Error("web.multi_search 需要 query 参数");
       const result = await multiSearch(input.query);
       return formatMultiSearchResult(result, input.query);
+    }
+
+    case "cron.schedule": {
+      if (!input.cronName || !input.cronExpression) {
+        throw new Error("cron.schedule 需要 cronName 和 cronExpression 参数");
+      }
+      const { createScheduleViaOpenClaw } = await import("@/lib/server/adapters/openclaw/cron-adapter");
+      const result = await createScheduleViaOpenClaw({
+        name: input.cronName,
+        cronExpression: input.cronExpression,
+        description: input.cronDescription,
+        workspaceId: input.cronWorkspaceId || lease.workspaceId,
+        enabled: true,
+      });
+      return `✅ 定时任务「${result.name}」已创建（来源: ${result.source}）。Cron: ${result.cronExpression}。可在 http://localhost:3000/workspace/automations 查看和管理。`;
     }
 
     case "web.deep_research": {

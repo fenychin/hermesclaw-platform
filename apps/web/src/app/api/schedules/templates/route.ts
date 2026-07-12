@@ -5,8 +5,9 @@
  *
  * 安全约束：
  *   - 最低角色 VIEWER
- *   - 返回模板列表（不含敏感信息）
+ *   - 返回模板列表：8 张静态模板 + AI 对话生成的待确认模板
  */
+import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { getEnabledTemplates } from "@/lib/server/scheduler/automation-templates";
@@ -14,8 +15,9 @@ import { getEnabledTemplates } from "@/lib/server/scheduler/automation-templates
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export const GET = withRBAC(async () => {
-  const templates = getEnabledTemplates().map((t) => ({
+export const GET = withRBAC(async (_req, ctx) => {
+  // 静态模板
+  const staticTemplates = getEnabledTemplates().map((t) => ({
     id: t.id,
     title: t.title,
     description: t.description,
@@ -26,6 +28,43 @@ export const GET = withRBAC(async () => {
     requiredAutomationLevel: t.requiredAutomationLevel,
     capabilityKey: t.capabilityKey,
     targetWorkflowTemplateId: t.targetWorkflowTemplateId,
+    source: "static" as const,
   }));
-  return ApiResponse.ok({ templates, total: templates.length });
+
+  // AI 对话生成的待确认模板
+  const aiSchedules = await prisma.userSchedule.findMany({
+    where: {
+      workspaceId: ctx.workspaceId,
+      templateId: "__ai_generated__",
+      enabled: false,
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      cronExpression: true,
+      createdAt: true,
+    },
+  });
+
+  const aiTemplates = aiSchedules.map((s) => ({
+    id: `ai-${s.id}`,
+    title: s.name,
+    description: s.description ?? "AI 根据对话生成的定时任务模板",
+    icon: "Sparkles",
+    defaultCron: s.cronExpression,
+    defaultCronLabel: s.cronExpression,
+    riskLevel: "low" as const,
+    requiredAutomationLevel: "L2" as const,
+    capabilityKey: "ai-generated",
+    targetWorkflowTemplateId: null,
+    source: "ai_generated" as const,
+    /** 原始 UserSchedule ID，用于确认启用时 PATCH */
+    scheduleId: s.id,
+  }));
+
+  const allTemplates = [...aiTemplates, ...staticTemplates];
+
+  return ApiResponse.ok({ templates: allTemplates, total: allTemplates.length });
 }, "VIEWER");

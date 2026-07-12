@@ -39,6 +39,12 @@ const CHAT_CONNECTOR_POLICY_VERSION = "chat-default-v1";
 const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/;
 /** 普通搜索关键词正则 */
 const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率/;
+/** 定时任务创建确认关键词 — 检测到后触发 OpenClaw Cron 执行 */
+const CRON_SCHEDULE_CONFIRM_RE = /(?:确认执行|确认创建定时任务|创建这个定时任务|方案\d.*创建|执行方案\d|就按方案\d|按这个方案|就这个方案)/;
+/** 从文本中提取 cron 表达式（5 段 Unix cron） */
+const CRON_EXPRESSION_RE = /(?:cron|Cron)[:\s]*[`]?([0-9*/,\-]+\s+[0-9*/,\-]+\s+[0-9*/,\-]+\s+[0-9*/,\-]+\s+[0-9*/,\-]+)/;
+/** 从文本中提取任务名称 */
+const SCHEDULE_NAME_RE = /(?:任务名称|名称)[：:]\s*(.+?)(?:\n|$|，|。)/;
 
 export interface InjectExternalContextInput {
   content: string;
@@ -102,6 +108,52 @@ export async function injectExternalContext(
   const urls = extractUrls(content);
   let userText = "";
   let systemContext = "";
+
+  // ─── Cron 调度意图检测 → 触发 OpenClaw Agent Cron 执行 ───
+  if (CRON_SCHEDULE_CONFIRM_RE.test(content)) {
+    try {
+      const { extractAutomationJson, extractAutomationViaLLM } = await import("@/lib/server/chat/automation-extractor");
+      let schedulePayload = extractAutomationJson(content);
+      if (!schedulePayload) {
+        schedulePayload = await extractAutomationViaLLM(content);
+      }
+
+      if (schedulePayload) {
+        const cronLeaseId = `lease-cron-${crypto.randomUUID()}`;
+        const cronTaskId = taskId || `chat-cron-${crypto.randomUUID()}`;
+        const cronResult = await executeChatConnectorAction(
+          {
+            leaseId: cronLeaseId,
+            taskId: cronTaskId,
+            workspaceId,
+            connectorId: "conn-builtin-cron",
+            runtimeId: "openclaw-runtime",
+            grantedAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 30_000).toISOString(),
+            scope: ["write"],
+            maxRiskLevel: "low",
+            status: "active",
+            version: "1.0.0",
+            traceId: `trace-cron-${crypto.randomUUID()}`,
+          },
+          {
+            action: "cron.schedule",
+            connectorId: "conn-builtin-cron",
+            cronName: schedulePayload.name,
+            cronExpression: schedulePayload.cronExpression,
+            cronDescription: schedulePayload.description || content.slice(0, 200),
+            cronWorkspaceId: workspaceId,
+          },
+          workflowRunId || `cron-wf-${crypto.randomUUID()}`,
+          `idem-cron-${taskId || crypto.randomUUID()}`,
+          `trace-cron-${crypto.randomUUID()}`,
+        );
+        userText += `\n\n${cronResult.resultText}`;
+      }
+    } catch (err) {
+      console.error("[chat-connector] Cron 调度执行失败:", err);
+    }
+  }
 
   if (urls && urls.length > 0) {
     for (const url of urls) {
