@@ -60,6 +60,9 @@ export interface ProjectFile {
   name: string
   size: number
   type: string
+  url?: string
+  /** 文本提取状态："parsed" | "failed" | "parsing" | "unparsed" | "unindexed" */
+  parseStatus?: string
   uploadedAt: string
   /** 完整提取文本（LLM 上下文注入用，最大 12,000 字符） */
   content?: string | null
