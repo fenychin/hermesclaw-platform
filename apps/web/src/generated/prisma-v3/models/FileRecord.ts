@@ -46,6 +46,7 @@ export type FileRecordMinAggregateOutputType = {
   parseStatus: string | null
   vectorIndexStatus: string | null
   parseSummary: string | null
+  parseContent: string | null
   tags: string | null
   relatedProjectId: string | null
   versions: string | null
@@ -67,6 +68,7 @@ export type FileRecordMaxAggregateOutputType = {
   parseStatus: string | null
   vectorIndexStatus: string | null
   parseSummary: string | null
+  parseContent: string | null
   tags: string | null
   relatedProjectId: string | null
   versions: string | null
@@ -88,6 +90,7 @@ export type FileRecordCountAggregateOutputType = {
   parseStatus: number
   vectorIndexStatus: number
   parseSummary: number
+  parseContent: number
   tags: number
   relatedProjectId: number
   versions: number
@@ -119,6 +122,7 @@ export type FileRecordMinAggregateInputType = {
   parseStatus?: true
   vectorIndexStatus?: true
   parseSummary?: true
+  parseContent?: true
   tags?: true
   relatedProjectId?: true
   versions?: true
@@ -140,6 +144,7 @@ export type FileRecordMaxAggregateInputType = {
   parseStatus?: true
   vectorIndexStatus?: true
   parseSummary?: true
+  parseContent?: true
   tags?: true
   relatedProjectId?: true
   versions?: true
@@ -161,6 +166,7 @@ export type FileRecordCountAggregateInputType = {
   parseStatus?: true
   vectorIndexStatus?: true
   parseSummary?: true
+  parseContent?: true
   tags?: true
   relatedProjectId?: true
   versions?: true
@@ -269,6 +275,7 @@ export type FileRecordGroupByOutputType = {
   parseStatus: string
   vectorIndexStatus: string
   parseSummary: string | null
+  parseContent: string | null
   tags: string
   relatedProjectId: string | null
   versions: string
@@ -313,6 +320,7 @@ export type FileRecordWhereInput = {
   parseStatus?: Prisma.StringFilter<"FileRecord"> | string
   vectorIndexStatus?: Prisma.StringFilter<"FileRecord"> | string
   parseSummary?: Prisma.StringNullableFilter<"FileRecord"> | string | null
+  parseContent?: Prisma.StringNullableFilter<"FileRecord"> | string | null
   tags?: Prisma.StringFilter<"FileRecord"> | string
   relatedProjectId?: Prisma.StringNullableFilter<"FileRecord"> | string | null
   versions?: Prisma.StringFilter<"FileRecord"> | string
@@ -336,6 +344,7 @@ export type FileRecordOrderByWithRelationInput = {
   parseStatus?: Prisma.SortOrder
   vectorIndexStatus?: Prisma.SortOrder
   parseSummary?: Prisma.SortOrderInput | Prisma.SortOrder
+  parseContent?: Prisma.SortOrderInput | Prisma.SortOrder
   tags?: Prisma.SortOrder
   relatedProjectId?: Prisma.SortOrderInput | Prisma.SortOrder
   versions?: Prisma.SortOrder
@@ -362,6 +371,7 @@ export type FileRecordWhereUniqueInput = Prisma.AtLeast<{
   parseStatus?: Prisma.StringFilter<"FileRecord"> | string
   vectorIndexStatus?: Prisma.StringFilter<"FileRecord"> | string
   parseSummary?: Prisma.StringNullableFilter<"FileRecord"> | string | null
+  parseContent?: Prisma.StringNullableFilter<"FileRecord"> | string | null
   tags?: Prisma.StringFilter<"FileRecord"> | string
   relatedProjectId?: Prisma.StringNullableFilter<"FileRecord"> | string | null
   versions?: Prisma.StringFilter<"FileRecord"> | string
@@ -385,6 +395,7 @@ export type FileRecordOrderByWithAggregationInput = {
   parseStatus?: Prisma.SortOrder
   vectorIndexStatus?: Prisma.SortOrder
   parseSummary?: Prisma.SortOrderInput | Prisma.SortOrder
+  parseContent?: Prisma.SortOrderInput | Prisma.SortOrder
   tags?: Prisma.SortOrder
   relatedProjectId?: Prisma.SortOrderInput | Prisma.SortOrder
   versions?: Prisma.SortOrder
@@ -414,6 +425,7 @@ export type FileRecordScalarWhereWithAggregatesInput = {
   parseStatus?: Prisma.StringWithAggregatesFilter<"FileRecord"> | string
   vectorIndexStatus?: Prisma.StringWithAggregatesFilter<"FileRecord"> | string
   parseSummary?: Prisma.StringNullableWithAggregatesFilter<"FileRecord"> | string | null
+  parseContent?: Prisma.StringNullableWithAggregatesFilter<"FileRecord"> | string | null
   tags?: Prisma.StringWithAggregatesFilter<"FileRecord"> | string
   relatedProjectId?: Prisma.StringNullableWithAggregatesFilter<"FileRecord"> | string | null
   versions?: Prisma.StringWithAggregatesFilter<"FileRecord"> | string
@@ -434,6 +446,7 @@ export type FileRecordCreateInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   versions?: string
   operatedBy?: string
@@ -456,6 +469,7 @@ export type FileRecordUncheckedCreateInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   relatedProjectId?: string | null
   versions?: string
@@ -476,6 +490,7 @@ export type FileRecordUpdateInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
@@ -498,6 +513,7 @@ export type FileRecordUncheckedUpdateInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   relatedProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   versions?: Prisma.StringFieldUpdateOperationsInput | string
@@ -519,6 +535,7 @@ export type FileRecordCreateManyInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   relatedProjectId?: string | null
   versions?: string
@@ -539,6 +556,7 @@ export type FileRecordUpdateManyMutationInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
@@ -559,6 +577,7 @@ export type FileRecordUncheckedUpdateManyInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   relatedProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   versions?: Prisma.StringFieldUpdateOperationsInput | string
@@ -590,6 +609,7 @@ export type FileRecordCountOrderByAggregateInput = {
   parseStatus?: Prisma.SortOrder
   vectorIndexStatus?: Prisma.SortOrder
   parseSummary?: Prisma.SortOrder
+  parseContent?: Prisma.SortOrder
   tags?: Prisma.SortOrder
   relatedProjectId?: Prisma.SortOrder
   versions?: Prisma.SortOrder
@@ -615,6 +635,7 @@ export type FileRecordMaxOrderByAggregateInput = {
   parseStatus?: Prisma.SortOrder
   vectorIndexStatus?: Prisma.SortOrder
   parseSummary?: Prisma.SortOrder
+  parseContent?: Prisma.SortOrder
   tags?: Prisma.SortOrder
   relatedProjectId?: Prisma.SortOrder
   versions?: Prisma.SortOrder
@@ -636,6 +657,7 @@ export type FileRecordMinOrderByAggregateInput = {
   parseStatus?: Prisma.SortOrder
   vectorIndexStatus?: Prisma.SortOrder
   parseSummary?: Prisma.SortOrder
+  parseContent?: Prisma.SortOrder
   tags?: Prisma.SortOrder
   relatedProjectId?: Prisma.SortOrder
   versions?: Prisma.SortOrder
@@ -744,6 +766,7 @@ export type FileRecordCreateWithoutWorkspaceInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   versions?: string
   operatedBy?: string
@@ -764,6 +787,7 @@ export type FileRecordUncheckedCreateWithoutWorkspaceInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   relatedProjectId?: string | null
   versions?: string
@@ -814,6 +838,7 @@ export type FileRecordScalarWhereInput = {
   parseStatus?: Prisma.StringFilter<"FileRecord"> | string
   vectorIndexStatus?: Prisma.StringFilter<"FileRecord"> | string
   parseSummary?: Prisma.StringNullableFilter<"FileRecord"> | string | null
+  parseContent?: Prisma.StringNullableFilter<"FileRecord"> | string | null
   tags?: Prisma.StringFilter<"FileRecord"> | string
   relatedProjectId?: Prisma.StringNullableFilter<"FileRecord"> | string | null
   versions?: Prisma.StringFilter<"FileRecord"> | string
@@ -834,6 +859,7 @@ export type FileRecordCreateWithoutProjectInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   versions?: string
   operatedBy?: string
@@ -855,6 +881,7 @@ export type FileRecordUncheckedCreateWithoutProjectInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   versions?: string
   operatedBy?: string
@@ -900,6 +927,7 @@ export type FileRecordCreateManyWorkspaceInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   relatedProjectId?: string | null
   versions?: string
@@ -920,6 +948,7 @@ export type FileRecordUpdateWithoutWorkspaceInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
@@ -940,6 +969,7 @@ export type FileRecordUncheckedUpdateWithoutWorkspaceInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   relatedProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   versions?: Prisma.StringFieldUpdateOperationsInput | string
@@ -960,6 +990,7 @@ export type FileRecordUncheckedUpdateManyWithoutWorkspaceInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   relatedProjectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   versions?: Prisma.StringFieldUpdateOperationsInput | string
@@ -981,6 +1012,7 @@ export type FileRecordCreateManyProjectInput = {
   parseStatus?: string
   vectorIndexStatus?: string
   parseSummary?: string | null
+  parseContent?: string | null
   tags?: string
   versions?: string
   operatedBy?: string
@@ -1000,6 +1032,7 @@ export type FileRecordUpdateWithoutProjectInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1021,6 +1054,7 @@ export type FileRecordUncheckedUpdateWithoutProjectInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1041,6 +1075,7 @@ export type FileRecordUncheckedUpdateManyWithoutProjectInput = {
   parseStatus?: Prisma.StringFieldUpdateOperationsInput | string
   vectorIndexStatus?: Prisma.StringFieldUpdateOperationsInput | string
   parseSummary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parseContent?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tags?: Prisma.StringFieldUpdateOperationsInput | string
   versions?: Prisma.StringFieldUpdateOperationsInput | string
   operatedBy?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1063,6 +1098,7 @@ export type FileRecordSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   parseStatus?: boolean
   vectorIndexStatus?: boolean
   parseSummary?: boolean
+  parseContent?: boolean
   tags?: boolean
   relatedProjectId?: boolean
   versions?: boolean
@@ -1086,6 +1122,7 @@ export type FileRecordSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   parseStatus?: boolean
   vectorIndexStatus?: boolean
   parseSummary?: boolean
+  parseContent?: boolean
   tags?: boolean
   relatedProjectId?: boolean
   versions?: boolean
@@ -1109,6 +1146,7 @@ export type FileRecordSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   parseStatus?: boolean
   vectorIndexStatus?: boolean
   parseSummary?: boolean
+  parseContent?: boolean
   tags?: boolean
   relatedProjectId?: boolean
   versions?: boolean
@@ -1132,6 +1170,7 @@ export type FileRecordSelectScalar = {
   parseStatus?: boolean
   vectorIndexStatus?: boolean
   parseSummary?: boolean
+  parseContent?: boolean
   tags?: boolean
   relatedProjectId?: boolean
   versions?: boolean
@@ -1141,7 +1180,7 @@ export type FileRecordSelectScalar = {
   updatedAt?: boolean
 }
 
-export type FileRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "mimeType" | "category" | "size" | "url" | "parseStatus" | "vectorIndexStatus" | "parseSummary" | "tags" | "relatedProjectId" | "versions" | "operatedBy" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["fileRecord"]>
+export type FileRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "mimeType" | "category" | "size" | "url" | "parseStatus" | "vectorIndexStatus" | "parseSummary" | "parseContent" | "tags" | "relatedProjectId" | "versions" | "operatedBy" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["fileRecord"]>
 export type FileRecordInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   project?: boolean | Prisma.FileRecord$projectArgs<ExtArgs>
@@ -1200,9 +1239,13 @@ export type $FileRecordPayload<ExtArgs extends runtime.Types.Extensions.Internal
      */
     vectorIndexStatus: string
     /**
-     * AI 解析摘要（解析完成后写入）
+     * AI 解析摘要（解析完成后写入，前 500 字符预览）
      */
     parseSummary: string | null
+    /**
+     * 完整提取文本（用于 LLM 上下文注入，最大 12,000 字符）
+     */
+    parseContent: string | null
     /**
      * 标签列表（JSON 数组字符串）
      */
@@ -1661,6 +1704,7 @@ export interface FileRecordFieldRefs {
   readonly parseStatus: Prisma.FieldRef<"FileRecord", 'String'>
   readonly vectorIndexStatus: Prisma.FieldRef<"FileRecord", 'String'>
   readonly parseSummary: Prisma.FieldRef<"FileRecord", 'String'>
+  readonly parseContent: Prisma.FieldRef<"FileRecord", 'String'>
   readonly tags: Prisma.FieldRef<"FileRecord", 'String'>
   readonly relatedProjectId: Prisma.FieldRef<"FileRecord", 'String'>
   readonly versions: Prisma.FieldRef<"FileRecord", 'String'>

@@ -48,10 +48,12 @@ async function apiFetch<T>(
     } as any,
   })
 
-  const json: ApiResponse<T> = await res.json().catch(async (err) => {
-    // 捕获实际响应内容用于调试
-    let text = ""
-    try { text = await res.text() } catch { /* ignore */ }
+  // 先读 text，再 parse JSON —— Fetch body 只能读取一次
+  const text = await res.text()
+  let json: ApiResponse<T>
+  try {
+    json = JSON.parse(text)
+  } catch (err) {
     console.error("[apiFetch] JSON 解析失败:", {
       status: res.status,
       statusText: res.statusText,
@@ -62,8 +64,8 @@ async function apiFetch<T>(
     return {
       success: false,
       error: `响应解析失败 (HTTP ${res.status})`,
-    }
-  })
+    } as any
+  }
 
   if (!res.ok || !json.success) {
     // 409 + requiresConfirmation：抛专用错误，供 UI 触发二次确认

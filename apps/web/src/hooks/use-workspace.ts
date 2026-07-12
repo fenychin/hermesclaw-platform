@@ -28,6 +28,14 @@ export interface WorkspaceData {
   members: WorkspaceMember[];
 }
 
+/** API 实际返回的成员 DTO 形态（来自 workspace-member-service.ts） */
+interface MemberDTO {
+  id: string;
+  role: WorkspaceRole;
+  createdAt: string;
+  user: { id: string; name: string | null; email: string } | null;
+}
+
 // ==============================
 // API 调用
 // ==============================
@@ -37,7 +45,28 @@ async function fetchWorkspaceData(): Promise<WorkspaceData> {
   if (!res.ok) throw new Error("获取成员列表失败");
   const json = await res.json();
   if (!json.success) throw new Error(json.error ?? "未知错误");
-  return json.data as WorkspaceData;
+
+  // API 实际返回 { items: MemberDTO[], total, page, limit }
+  const raw = json.data as { items?: MemberDTO[]; total?: number; page?: number; limit?: number };
+  const items = raw.items ?? [];
+
+  // 将 MemberDTO 映射为前端期望的 WorkspaceMember 格式
+  const members: WorkspaceMember[] = items
+    .filter((m) => m.user != null)
+    .map((m) => ({
+      userId: m.user!.id,
+      name: m.user!.name ?? m.user!.email.split("@")[0],
+      email: m.user!.email,
+      image: null,
+      role: m.role as WorkspaceRole,
+    }));
+
+  // workspace 信息：从 workspace-provider 的 context 或独立 API 获取
+  // 这里先返回一个最小占位，workspaceId 由 WorkspaceProvider 注入
+  return {
+    workspace: { id: "", name: "", plan: "free", createdAt: "" },
+    members,
+  };
 }
 
 async function inviteMember(email: string, role: string) {

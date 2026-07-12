@@ -250,6 +250,8 @@ export const ChatMessageSchema = z.object({
   projectId: z.string().max(100).nullish(),
   // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
   frontendPrimary: z.enum(["search", "deep_research"]).optional(),
+  /** 项目空间上下文（项目指令/文件/技能/连接，由前端构建，后端注入 system prompt） */
+  projectContext: z.string().max(50000).optional(),
 });
 
 export const TaskExecuteSchema = z.object({

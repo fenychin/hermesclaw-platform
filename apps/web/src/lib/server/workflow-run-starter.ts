@@ -10,6 +10,7 @@ import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { validateTaskAutomationLevel } from "@/lib/server/guardrail"
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service"
+import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import crypto from "crypto"
 
 const idempotencyMap = new Map<string, { taskId?: string; workflowRunId?: string; checkpointId?: string; status: 'running' | 'pending_approval'; timestamp: number }>()
@@ -210,12 +211,54 @@ export async function startAgentWorkflowRun(opts: {
     console.warn("[startAgentWorkflowRun] Task auto-create failed:", e)
   }
 
+  // P0-3 修复：预执行审计 — 在 executeWorkflowRun 前写入（AGENTS.md §3.5 预执行审计约定）
+  const auditResult = await createAuditEntry({
+    actor: opts.userId || "system",
+    action: "workflow.run.started",
+    targetType: "workflowRun",
+    targetId: run.runId,
+    detail: `工作流运行启动: ${envelope.actionType || "workflow"}，agentId=${opts.agentId}`,
+    riskLevel: envelope.riskLevel || "low",
+    workspaceId: opts.workspaceId,
+    workflowRunId: run.runId,
+    contextSnapshot: {
+      taskId: envelope.taskId,
+      workflowRunId: run.runId,
+      agentId: opts.agentId,
+      actionType: envelope.actionType,
+      automationLevel: envelope.automationLevel,
+      riskLevel: envelope.riskLevel,
+      idempotencyKey: opts.idempotencyKey ?? null,
+    },
+  })
+
+  // P0-3 修复：idempotencyKey 持久化 — 写入审计日志以确保重启后仍可追溯
+  if (opts.idempotencyKey && auditResult.ok) {
+    updateAuditEntry({
+      auditId: auditResult.auditId,
+      status: "success",
+      detail: `idempotencyKey=${opts.idempotencyKey} 已记录，防止重复执行`,
+      workspaceId: opts.workspaceId,
+    }).catch((e) => logger.error("[workflow-run-starter] idempotencyKey 审计更新失败", { error: String(e) }))
+  }
+
   executeWorkflowRun(run.runId, opts.workspaceId).catch((err) => {
+    const errorMessage = err instanceof Error ? err.message : String(err)
     logger.error("[workflow-run-starter] WorkflowRun 异步执行失败", {
       runId: run.runId,
       workspaceId: opts.workspaceId,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage,
     })
+    // P0-3 修复：异步执行失败时更新审计状态为 failed
+    if (auditResult.ok) {
+      updateAuditEntry({
+        auditId: auditResult.auditId,
+        status: "failed",
+        detail: `工作流运行异步执行失败: ${errorMessage}`,
+        contextSnapshot: { error: errorMessage },
+        workspaceId: opts.workspaceId,
+      }).catch((e) => logger.error("[workflow-run-starter] 审计失败更新失败", { error: String(e) }))
+    }
   })
   if (opts.idempotencyKey) idempotencyMap.set(opts.idempotencyKey, { taskId: envelope.taskId, workflowRunId: run.runId, status: 'running', timestamp: Date.now() })
   return { workflowRunId: run.runId, status: 'running', taskId: envelope.taskId }

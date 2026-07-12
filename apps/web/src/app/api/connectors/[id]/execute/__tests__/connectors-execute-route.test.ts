@@ -25,6 +25,9 @@ const mockCreateAuditEntry = vi.fn().mockResolvedValue({ auditId: "mock-audit-id
 const mockUpdateAuditEntry = vi.fn().mockResolvedValue({})
 const mockActorFromSession = vi.fn().mockResolvedValue("system")
 
+// === Mock guardrail（P0-5 修复：checkAutomationGate 需要 mock）===
+const mockCheckAutomationGate = vi.fn().mockResolvedValue({ ok: true, response: null })
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     connector: {
@@ -44,6 +47,10 @@ vi.mock("@/lib/server/audit", () => ({
   createAuditEntry: (...args: unknown[]) => mockCreateAuditEntry(...args),
   updateAuditEntry: (...args: unknown[]) => mockUpdateAuditEntry(...args),
   actorFromSession: () => mockActorFromSession(),
+}))
+
+vi.mock("@/lib/server/guardrail", () => ({
+  checkAutomationGate: (...args: unknown[]) => mockCheckAutomationGate(...args),
 }))
 
 // === Mock receipt-store ===
@@ -114,6 +121,7 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
     const req = buildReq({
       input: { body: { foo: "bar" } }, // ← 缺 url
       taskId: "task-001",
+      workflowRunId: "wf-run-001",
     })
 
     const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })
@@ -131,6 +139,7 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
   it("url 非法（非 URL） → 400 INVALID_CONNECTOR_INPUT", async () => {
     const req = buildReq({
       input: { url: "not-a-url" },
+      workflowRunId: "wf-run-001",
     })
 
     const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })
@@ -142,6 +151,7 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
   it("method 枚举非法 → 400 INVALID_CONNECTOR_INPUT", async () => {
     const req = buildReq({
       input: { url: "https://api.example.com", method: "INVALID" },
+      workflowRunId: "wf-run-001",
     })
 
     const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })
@@ -151,7 +161,7 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
   })
 
   it("input 为空对象 → 400 INVALID_CONNECTOR_INPUT（缺 url）", async () => {
-    const req = buildReq({ input: {} })
+    const req = buildReq({ input: {}, workflowRunId: "wf-run-001" })
 
     const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })
     expect(res.status).toBe(400)
@@ -168,6 +178,7 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
         to: "openid",
         body: "hi",
       },
+      workflowRunId: "wf-run-001",
     })
 
     const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })
@@ -176,8 +187,8 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
     expect(res.status).toBe(400)
   })
 
-  it("request body 为非法 JSON → 400（catch 失败默认 {}）", async () => {
-    // req.json() 失败时 body 会兜底为 {}，然后因缺 url 报 400
+  it("request body 为非法 JSON → 400（P0-5 修复：workflowRunId 必填）", async () => {
+    // req.json() 失败时 body 会兜底为 {}，workflowRunId 缺失 → 400 WORKFLOW_RUN_ID_REQUIRED
     const req = new Request("http://localhost:3000/api/connectors/conn_http_001/execute", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -186,5 +197,7 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
 
     const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })
     expect(res.status).toBe(400)
+    const body = (await res.json()) as { success: boolean; error: { code: string } }
+    expect(body.error.code).toBe("WORKFLOW_RUN_ID_REQUIRED")
   })
 })

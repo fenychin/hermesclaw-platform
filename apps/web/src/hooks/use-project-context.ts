@@ -78,7 +78,7 @@ export function useProjectContext(projectId: string) {
 
   // 添加文件
   const addFile = useCallback(
-    async (file: { name: string; type: string; mimeType: string; size: number; url: string }) => {
+    async (file: { id?: string; name: string; type: string; mimeType: string; size: number; url: string }) => {
       try {
         const res = await fetch(`/api/projects/${projectId}/files`, {
           method: "POST",

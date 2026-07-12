@@ -43,27 +43,32 @@ const WorkflowDonutChart = dynamic(() => import("./_components/workflow-donut-ch
   loading: () => <div className="h-[220px] flex items-center justify-center text-hint text-xs">图表加载中...</div>,
 });
 
+interface PlatformKpiData {
+  activeWorkspaces: number;
+  avgDailyTasks: number;
+  installedPackCount: number;
+  proposalApprovalRate: number;
+  rollbackRate: number;
+}
+
+interface ExecutionKpiData {
+  taskCompletionRate: number;
+  connectorSuccessRate: number;
+  avgEventLatencyMs: number;
+  humanInterventionRate: number;
+  receiptCompletenessRate: number;
+}
+
+interface EvolutionKpiData {
+  proposalAdoptionRate: number;
+  canarySuccessRate: number;
+  avgMemoryHitRate: number;
+}
+
 export interface DashboardData {
-  platform: {
-    activeWorkspaces: number;
-    avgDailyTasks: number;
-    workflowRunsByStatus: { completed: number; failed: number; running: number; cancelled: number };
-    installedPackCount: number;
-    proposalApprovalRate: number;
-    rollbackRate: number;
-  };
-  execution: {
-    taskCompletionRate: number;
-    connectorSuccessRate: number;
-    avgEventLatencyMs: number;
-    humanInterventionRate: number;
-    receiptCompletenessRate: number;
-  };
-  evolution: {
-    proposalAdoptionRate: number;
-    canarySuccessRate: number;
-    avgMemoryHitRate: number;
-  };
+  platform: PlatformKpiData & { workflowRunsByStatus: { completed: number; failed: number; running: number; cancelled: number } };
+  execution: ExecutionKpiData;
+  evolution: EvolutionKpiData;
   prev: {
     platform: Record<string, number>;
     execution: Record<string, number>;
@@ -380,9 +385,9 @@ export default function DashboardClient({
 
         {/* 3 列 KPI 指标网格 */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <KpiColumn title="平台治理指标 (Platform)" icon={Layers} color="text-primary" kpis={platformKpis} data={m.platform} prev={m.prev.platform} />
-          <KpiColumn title="执行可靠指标 (Execution)" icon={Zap} color="text-warning" kpis={executionKpis} data={m.execution} prev={m.prev.execution} />
-          <KpiColumn title="进化演化指标 (Evolution)" icon={Cpu} color="text-success" kpis={evolutionKpis} data={m.evolution} prev={m.prev.evolution} />
+          <KpiColumn title="平台治理指标 (Platform)" icon={Layers} color="text-primary" kpis={platformKpis} data={m.platform as unknown as Record<string, number>} prev={m.prev.platform as Record<string, number>} />
+          <KpiColumn title="执行可靠指标 (Execution)" icon={Zap} color="text-warning" kpis={executionKpis} data={m.execution as unknown as Record<string, number>} prev={m.prev.execution as Record<string, number>} />
+          <KpiColumn title="进化演化指标 (Evolution)" icon={Cpu} color="text-success" kpis={evolutionKpis} data={m.evolution as unknown as Record<string, number>} prev={m.prev.evolution as Record<string, number>} />
         </div>
 
         {/* 下方图表网格 */}

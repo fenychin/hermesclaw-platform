@@ -140,6 +140,8 @@ model User {
   password             String?
   image                String?
   role                 String            @default("member")
+  /// ACTIVE | DISABLED —— 账户状态；DISABLED 时用户无法登录
+  status               String            @default("ACTIVE")
   createdAt            DateTime          @default(now())
   accounts             Account[]
   sessions             Session[]
@@ -315,8 +317,10 @@ model FileRecord {
   parseStatus       String    @default("unparsed")
   /// 向量索引状态：unindexed | indexed
   vectorIndexStatus String    @default("unindexed")
-  /// AI 解析摘要（解析完成后写入）
+  /// AI 解析摘要（解析完成后写入，前 500 字符预览）
   parseSummary      String?
+  /// 完整提取文本（用于 LLM 上下文注入，最大 12,000 字符）
+  parseContent      String?
   /// 标签列表（JSON 数组字符串）
   tags              String    @default("[]")
   /// 关联项目 ID（可选）
@@ -3041,4 +3045,29 @@ model InviteRecipientBatch {
   @@index([campaignId])
   @@index([approvalCheckpointId])
   @@index([consumedAt])
+}
+
+/// 用户意见反馈记录（仅管理员可查看，普通用户不可见）
+/// —— 用户在左侧栏【意见反馈】入口提交，LLM 介入识别意图并引导澄清
+model FeedbackRecord {
+  feedbackId       String   @id @default(cuid())
+  userId           String
+  workspaceId      String
+  /// LLM 识别的反馈意图：bug / feature / question / complaint / other
+  intent           String   @default("other")
+  /// 用户原始输入文本
+  rawContent       String
+  /// LLM 澄清后用户确认的最终文本
+  clarifiedContent String
+  /// LLM 完整分析结果（JSON）
+  llmAnalysis      Json?
+  /// 处理状态：new / reviewed / resolved
+  status           String   @default("new")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
 }

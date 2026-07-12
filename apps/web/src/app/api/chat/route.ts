@@ -11,10 +11,12 @@ import { getGovernanceClause } from "@/lib/server/agents-md";
 import { createTrace, addTraceStep, completeTraceStep } from "@/lib/server/reasoning-trace";
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { checkAutomationGate } from "@/lib/server/guardrail";
 import { createSseResponse } from "@hermesclaw/hermes-kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
+import { checkConfidentialLeak } from "@/lib/server/confidential-output-filter";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -29,6 +31,10 @@ export async function POST(req: NextRequest) {
 
   const ctx = await buildWorkspaceContext(req);
 
+  // P0-2 修复：始终生成 taskId 和 workflowRunId，确保审计+ExecutionEvent 链路完整
+  const resolvedTaskId = p.taskId || `chat-${randomUUID()}`;
+  const resolvedWorkflowRunId = p.workflowRunId || `chat-wf-${randomUUID()}`;
+
   const lastMessage = p.messages[p.messages.length - 1];
   let systemContextAppend = "";
   if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
@@ -36,8 +42,8 @@ export async function POST(req: NextRequest) {
       content: lastMessage.content,
       workspaceId: ctx.workspaceId,
       industryId: ctx.industryId,
-      taskId: p.taskId ?? undefined,
-      workflowRunId: p.workflowRunId ?? undefined,
+      taskId: resolvedTaskId,
+      workflowRunId: resolvedWorkflowRunId,
       actor: (await actorFromSession()) ?? undefined,
       ctx,
       frontendPrimary: p.frontendPrimary, // 透传 deep_research 标识
@@ -62,23 +68,35 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // P0-2 修复：始终写入 chat.started 审计（不再依赖 p.taskId）
+  writeAuditLog({
+    actor: await actorFromSession(),
+    action: "chat.started",
+    targetType: "task",
+    targetId: resolvedTaskId,
+    detail: `Chat 会话已启动${p.taskId ? `，关联任务: ${p.taskId}` : "（自动生成 taskId）"}`,
+    riskLevel: "low",
+    workspaceId: ctx.workspaceId,
+    workflowRunId: resolvedWorkflowRunId,
+    contextSnapshot: {
+      taskId: resolvedTaskId,
+      workflowRunId: resolvedWorkflowRunId,
+      originalTaskId: p.taskId ?? null,
+    },
+  }).catch((err) => {
+    console.error("[chat/route] chat.started 审计写入失败:", err);
+  });
+
+  // P1-4 修复：审批门禁 — 工作流发起的聊天必须过自动化门禁
+  // 仅当原始 p.taskId 存在时（即工作流触发），执行门禁检查
   if (p.taskId) {
-    writeAuditLog({
-      actor: await actorFromSession(),
-      action: "chat.started",
-      targetType: "task",
-      targetId: p.taskId,
-      detail: `Chat 会话已启动，关联任务: ${p.taskId}`,
-      riskLevel: "low",
-      workspaceId: ctx.workspaceId,
-      workflowRunId: p.workflowRunId ?? undefined,
-      contextSnapshot: {
-        taskId: p.taskId,
-        workflowRunId: p.workflowRunId ?? null,
-      },
-    }).catch((err) => {
-      console.error("[chat/route] chat.started 审计写入失败:", err);
+    const gate = await checkAutomationGate({
+      automationLevel: 'L2',
+      riskLevel: 'low',
+      confirmed: true,
+      actionName: `Chat 对话: ${resolvedTaskId}`,
     });
+    if (!gate.ok) return gate.response;
   }
 
   const chatPromptKey = p.frontendPrimary === "deep_research" ? "deep-research" : "hermes";
@@ -89,13 +107,18 @@ export async function POST(req: NextRequest) {
       workspaceId: ctx.workspaceId,
       industryId: ctx.industryId,
       systemPrompt: chatPromptKey,
+      // 项目空间上下文（项目指令/文件/技能/连接）
+      // 通过 ChatInput.projectContext 传递，由 chat-handler.ts 直接组装到 fullSystem
+      projectContext: p.projectContext,
     },
     {
       openStream: (o: any, od: any) => openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, od),
       loadPrompt: (_id: any, k: any) => {
         const base = loadIndustryPrompt(ctx.industryId ?? "default", k);
         // 深度研究完整合成 → 追加到 system prompt（LLM 可见，用户不可见）
-        return systemContextAppend ? `${base ?? ""}\n\n${systemContextAppend}` : base;
+        let result = base ?? "";
+        if (systemContextAppend) result += `\n\n${systemContextAppend}`;
+        return result;
       },
       loadGovernance: () => getGovernanceClause(),
       selectModel: (c: any, t: any) =>
@@ -117,20 +140,45 @@ export async function POST(req: NextRequest) {
         return isDeliveryReportContent(content) ? "delivery-report" : null;
       },
       onComplete: async (content: string) => {
+        // AGENTS.md §6.7.3 item 5：对话输出机密泄露检测与审计
+        const confidentialCheck = checkConfidentialLeak(content);
+        if (confidentialCheck.blocked) {
+          await writeAuditLog({
+            actor: await actorFromSession(),
+            action: "dialog.confidential.leak.blocked",
+            targetType: "conversation",
+            targetId: resolvedTaskId,
+            detail: `对话输出疑似机密泄露已审计。原因: ${confidentialCheck.reason}，匹配模式: ${confidentialCheck.matchedPattern}`,
+            riskLevel: "high",
+            workspaceId: ctx.workspaceId,
+            workflowRunId: resolvedWorkflowRunId,
+            contextSnapshot: {
+              taskId: resolvedTaskId,
+              workflowRunId: resolvedWorkflowRunId,
+              reason: confidentialCheck.reason,
+              matchedPattern: confidentialCheck.matchedPattern,
+              contentSnippet: content.substring(0, 200),
+            },
+          }).catch((err) => {
+            console.error("[chat/route] dialog.confidential.leak.blocked 审计写入失败:", err);
+          });
+        }
+
         const validation = validateLlmMarkdownOutput(content);
-        if (!validation.ok && (p.taskId || p.workflowRunId)) {
+        // P0-2 修复：始终使用 resolvedTaskId/resolvedWorkflowRunId（不再依赖 p.taskId）
+        if (!validation.ok) {
           await writeAuditLog({
             actor: await actorFromSession(),
             action: "llm.output.format.violation",
             targetType: "task",
-            targetId: p.taskId ?? p.workflowRunId ?? "unknown",
+            targetId: resolvedTaskId,
             detail: `LLM 输出违反 Markdown 格式协议：${validation.issues.map((i) => i.type).join(", ")}`,
             riskLevel: "low",
             workspaceId: ctx.workspaceId,
-            workflowRunId: p.workflowRunId ?? undefined,
+            workflowRunId: resolvedWorkflowRunId,
             contextSnapshot: {
-              taskId: p.taskId ?? null,
-              workflowRunId: p.workflowRunId ?? null,
+              taskId: resolvedTaskId,
+              workflowRunId: resolvedWorkflowRunId,
               issues: validation.issues.map((i) => ({ type: i.type, message: i.message, snippet: i.snippet })),
             },
           }).catch((err) => {
@@ -138,31 +186,30 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        // P0-004 修复：Chat 完成后写入 ExecutionEvent（AGENTS.md §3.2 OpenClaw 作为 Execution Truth Source）
-        // 仅当 taskId 和 workflowRunId 同时存在时写入，确保四层日志链关联完整
-        if (p.taskId && p.workflowRunId) {
-          try {
-            await prisma.executionEvent.create({
-              data: {
-                eventId: `evt-${randomUUID()}`,
-                taskId: p.taskId,
-                workflowRunId: p.workflowRunId,
-                runtimeId: "hermes-chat",
-                eventType: "chat.completed",
-                status: "completed",
-                timestamp: new Date(),
-                payload: {
-                  contentLength: content.length,
-                  formatValid: validation.ok,
-                  workspaceId: ctx.workspaceId,
-                },
-                version: "1.0",
+        // P0-2 修复：始终写入 ExecutionEvent（AGENTS.md §3.2），不再依赖 p.taskId
+        try {
+          await prisma.executionEvent.create({
+            data: {
+              eventId: `evt-${randomUUID()}`,
+              taskId: resolvedTaskId,
+              workflowRunId: resolvedWorkflowRunId,
+              runtimeId: "hermes-chat",
+              eventType: "chat.completed",
+              status: "completed",
+              timestamp: new Date(),
+              payload: {
+                contentLength: content.length,
+                formatValid: validation.ok,
                 workspaceId: ctx.workspaceId,
+                originalTaskId: p.taskId ?? null,
+                originalWorkflowRunId: p.workflowRunId ?? null,
               },
-            });
-          } catch (err) {
-            console.error("[chat/route] ExecutionEvent 写入失败:", err);
-          }
+              version: "1.0",
+              workspaceId: ctx.workspaceId,
+            },
+          });
+        } catch (err) {
+          console.error("[chat/route] ExecutionEvent 写入失败:", err);
         }
       },
       SSE_DONE: "data: [DONE]\n\n",

@@ -61,6 +61,12 @@ const providers: any[] = [
         return null;
       }
 
+      // 检查账户状态：DISABLED 的账户不允许登录
+      if (user.status === "DISABLED") {
+        // 返回特殊标记，让前端识别为"账户已禁用"
+        return null as any;
+      }
+
       const isValid = await bcrypt.compare(password, user.password);
       if (!isValid) {
         return null;
@@ -101,16 +107,35 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     signIn: "/login",
   },
   callbacks: {
-    /** 将自定义字段（id / role）写入 JWT */
+    /** 将自定义字段（id / role）写入 JWT，并检查账户状态 */
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id!;
         token.role = (user as any).role || "member";
       }
+      // 每次 JWT 刷新时检查数据库中的账户状态
+      if (token.id) {
+        try {
+          const dbUser = await prisma.user.findUnique({
+            where: { id: token.id as string },
+            select: { status: true },
+          })
+          if (dbUser && dbUser.status === "DISABLED") {
+            // 账户已禁用，返回空 token 使 session 失效
+            return {}
+          }
+        } catch {
+          // 数据库查询失败时放行，避免阻断正常请求
+        }
+      }
       return token;
     },
     /** 将自定义字段从 JWT 同步到 session */
     async session({ session, token }) {
+      // 如果 token 为空（账户已禁用），返回空 session
+      if (!token.id) {
+        return null as any;
+      }
       session.user.id = token.id as string;
       session.user.role = (token as any).role ?? "member";
       return session;

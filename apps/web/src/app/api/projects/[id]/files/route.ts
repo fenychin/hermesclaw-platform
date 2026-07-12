@@ -28,11 +28,12 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
     const project = await findProjectOrThrow(projectId, ctx)
     if (project instanceof Response) return project
     const body = await req.json()
-    const { name, type, mimeType, size, url } = body
+    const { id: fileId, name, type, mimeType, size, url } = body
     if (!name || !type || !size || !url) {
       return errorResponse("name / type / size / url 为必填字段")
     }
     const file = await addProjectFile(projectId, ctx.workspaceId, {
+      id: fileId,
       name,
       type,
       mimeType: mimeType ?? "application/octet-stream",

@@ -15,7 +15,6 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import {
   Card,
   CardContent,
@@ -111,8 +110,8 @@ export default function RedeemClient({ token, error }: RedeemClientProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="text-center">
-            <Button asChild variant="outline">
-              <Link href="/">返回首页</Link>
+            <Button variant="outline" onClick={() => router.push("/")}>
+              返回首页
             </Button>
           </CardContent>
         </Card>
@@ -137,14 +136,12 @@ export default function RedeemClient({ token, error }: RedeemClientProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Button asChild className="w-full">
-              <Link href={loginUrl}>
-                <LogIn className="mr-2 size-4" />
-                登录账户
-              </Link>
+            <Button className="w-full" onClick={() => router.push(loginUrl)}>
+              <LogIn className="mr-2 size-4" />
+              登录账户
             </Button>
-            <Button asChild variant="outline" className="w-full">
-              <Link href={registerUrl}>注册新账户</Link>
+            <Button variant="outline" className="w-full" onClick={() => router.push(registerUrl)}>
+              注册新账户
             </Button>
           </CardContent>
         </Card>
@@ -183,14 +180,12 @@ export default function RedeemClient({ token, error }: RedeemClientProps) {
               正在跳转到测试中心…
             </p>
             <Button
-              asChild
               variant="outline"
               className="mt-4"
+              onClick={() => router.push("/invite-onboarding")}
             >
-              <Link href="/invite-onboarding">
-                <Sparkles className="mr-2 size-4" />
-                进入测试中心
-              </Link>
+              <Sparkles className="mr-2 size-4" />
+              进入测试中心
             </Button>
           </CardContent>
         </Card>
@@ -222,8 +217,8 @@ export default function RedeemClient({ token, error }: RedeemClientProps) {
                 请先在账户设置中完成邮箱验证，然后重新点击邀约链接。
               </p>
             )}
-            <Button asChild variant="outline">
-              <Link href="/">返回首页</Link>
+            <Button variant="outline" onClick={() => router.push("/")}>
+              返回首页
             </Button>
           </CardContent>
         </Card>

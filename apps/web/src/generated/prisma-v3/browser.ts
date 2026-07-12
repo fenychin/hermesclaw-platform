@@ -549,3 +549,9 @@ export type InviteEmailOutbox = Prisma.InviteEmailOutboxModel
  * - AuditLog 仅引用 batchId + fingerprint 集合
  */
 export type InviteRecipientBatch = Prisma.InviteRecipientBatchModel
+/**
+ * Model FeedbackRecord
+ * 用户意见反馈记录（仅管理员可查看，普通用户不可见）
+ * —— 用户在左侧栏【意见反馈】入口提交，LLM 介入识别意图并引导澄清
+ */
+export type FeedbackRecord = Prisma.FeedbackRecordModel

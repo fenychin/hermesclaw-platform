@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma"
 import { actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { extractFileText } from "@/lib/server/extract-file-text"
+import { logger } from "@/lib/logger"
 
 const ALLOWED_MIME_TYPES = new Set(["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv","text/markdown","application/json","text/html","text/xml","image/png","image/jpeg","image/gif","image/webp","image/svg+xml","video/mp4","video/quicktime","video/x-msvideo","video/webm","audio/mpeg","audio/mp4","audio/wav","audio/ogg","audio/x-m4a","application/zip","application/x-rar-compressed","application/gzip"])
 const ALLOWED_EXTENSIONS = new Set([".pdf",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".txt",".csv",".md",".json",".html",".xml",".png",".jpg",".jpeg",".gif",".webp",".svg",".mp4",".mov",".avi",".webm",".mp3",".m4a",".wav",".ogg",".zip",".rar",".gz"])
@@ -94,22 +95,34 @@ export async function uploadFile(
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `文件已上传: ${url}` })
     void writeAgentLog({ source: "hermes-chat", taskName: "文件上传", status: "success", duration: elapsed(), detail: `${file.name} (${sizeMB}MB)`, riskLevel: "low" })
 
-    // 异步文本提取（不阻塞上传响应）
+    // 同步文本提取（等待完成后再返回，确保前端 reload 时 parseContent 已填充）
+    let extractedResult: { ok: boolean; content?: string; note?: string } | undefined
+    let finalParseStatus = fileRecord.parseStatus
+
     if (autoParse) {
-      void (async () => {
-        try {
-          const extractResult = await extractFileText(buffer, file.type, file.name)
-          await prisma.fileRecord.update({
-            where: { id: fileId },
-            data: {
-              parseStatus: extractResult.ok ? "parsed" : "failed",
-              parseSummary: extractResult.ok ? extractResult.content?.slice(0, 500) : extractResult.note,
-            }
-          })
-        } catch {
-          await prisma.fileRecord.update({ where: { id: fileId }, data: { parseStatus: "failed", parseSummary: "文本提取异常" } }).catch(() => {})
+      try {
+        const extractResult = await extractFileText(buffer, file.type, file.name)
+        logger.info("extractFileText 结果", { fileId, fileName: file.name, mimeType: file.type, ok: extractResult.ok, note: extractResult.note, contentLen: extractResult.content?.length })
+        extractedResult = {
+          ok: extractResult.ok,
+          content: extractResult.content,
+          note: extractResult.note,
         }
-      })()
+        finalParseStatus = extractResult.ok ? "parsed" : "failed"
+        await prisma.fileRecord.update({
+          where: { id: fileId },
+          data: {
+            parseStatus: finalParseStatus,
+            parseSummary: extractResult.ok ? extractResult.content?.slice(0, 500) : extractResult.note,
+            parseContent: extractResult.ok ? extractResult.content : null,
+          },
+        })
+      } catch (extractErr) {
+        logger.error("文本提取异常", { fileId, error: extractErr instanceof Error ? extractErr.message : "未知" })
+        finalParseStatus = "failed"
+        extractedResult = { ok: false, note: "文本提取异常" }
+        await prisma.fileRecord.update({ where: { id: fileId }, data: { parseStatus: "failed", parseSummary: "文本提取异常" } }).catch(() => {})
+      }
     }
 
     return {
@@ -119,7 +132,8 @@ export async function uploadFile(
       size: file.size,
       type: file.type || "application/octet-stream",
       category,
-      parseStatus: fileRecord.parseStatus,
+      parseStatus: finalParseStatus,
+      extracted: extractedResult,
     }
   } catch (writeError) {
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `写入失败: ${writeError instanceof Error ? writeError.message : "未知错误"}` })

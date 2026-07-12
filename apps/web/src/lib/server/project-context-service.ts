@@ -40,6 +40,9 @@ export async function getProjectContext(projectId: string, workspaceId: string) 
       type: f.type,
       url: f.url,
       uploadedAt: f.createdAt.toISOString(),
+      // 完整提取文本（LLM 上下文注入用，最大 12,000 字符）
+      // fallback: parseContent 为空时降级到 parseSummary（旧文件兼容）
+      content: f.parseStatus === "parsed" ? (f.parseContent || f.parseSummary || null) : null,
     })),
     skills: skillBindings.map((b) => ({
       id: b.id,
@@ -91,21 +94,44 @@ export async function updateProjectInstruction(
 export async function addProjectFile(
   projectId: string,
   workspaceId: string,
-  data: { name: string; type: string; mimeType: string; size: number; url: string },
+  data: { id?: string; name: string; type: string; mimeType: string; size: number; url: string },
 ) {
   const actor = await actorFromSession()
-  const file = await prisma.fileRecord.create({
-    data: {
-      workspaceId,
-      name: data.name,
-      type: data.type,
-      mimeType: data.mimeType,
-      size: data.size,
-      url: data.url,
-      relatedProjectId: projectId,
-      operatedBy: actor,
-    },
-  })
+
+  let file
+  if (data.id) {
+    // 上传时已创建 FileRecord（uploadFile 已设置 relatedProjectId）
+    // 只需确认关联存在，不创建重复记录
+    const existing = await prisma.fileRecord.findUnique({
+      where: { id: data.id },
+    })
+    if (!existing) {
+      throw new Error("文件记录不存在")
+    }
+    // 如果 relatedProjectId 未设置（旧数据兼容）或文件被软删除过，则更新
+    if (existing.relatedProjectId !== projectId || existing.deletedAt !== null) {
+      file = await prisma.fileRecord.update({
+        where: { id: data.id },
+        data: { relatedProjectId: projectId, deletedAt: null },
+      })
+    } else {
+      file = existing
+    }
+  } else {
+    // 无 id 时创建新记录（兼容旧逻辑）
+    file = await prisma.fileRecord.create({
+      data: {
+        workspaceId,
+        name: data.name,
+        type: data.type,
+        mimeType: data.mimeType,
+        size: data.size,
+        url: data.url,
+        relatedProjectId: projectId,
+        operatedBy: actor,
+      },
+    })
+  }
 
   void writeAuditLog({
     actor,
@@ -124,6 +150,8 @@ export async function addProjectFile(
     type: file.type,
     url: file.url,
     uploadedAt: file.createdAt.toISOString(),
+    // 返回文件内容（LLM 上下文注入用）
+    content: file.parseStatus === "parsed" ? (file.parseContent || file.parseSummary || null) : null,
   }
 }
 
