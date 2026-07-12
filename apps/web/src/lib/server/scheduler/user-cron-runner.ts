@@ -286,57 +286,38 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
           data: { nextRunAt },
         });
 
-        // Phase 3：若有 targetWorkflowTemplateId，启动 WorkflowRun；否则通过 LLM 生成输出
+        // Phase 3：始终创建 WorkflowRun + 执行业务逻辑
         let workflowRunId: string | null = null;
         let executionOutput: string | null = null;
 
-        if (task.targetWorkflowTemplateId) {
-          try {
-            const { startWorkflowRun } = await import("@/lib/server/workflow/runtime-engine");
-            const run = await startWorkflowRun({
-              workflowId: task.targetWorkflowTemplateId,
-              workspaceId: task.workspaceId,
-              triggeredBy: "system",
-              triggerType: "scheduled",
-            });
-            workflowRunId = run?.runId ?? null;
-
-            // 回填 ScheduleExecution.workflowRunId（AGENTS.md §3.5.1 顶层字段约定）
-            await prisma.scheduleExecution.update({
-              where: { id: execution.id },
-              data: { workflowRunId },
-            });
-          } catch (wfErr: any) {
-            // WorkflowRun 启动失败不阻塞 tick —— 标记 failed 但继续处理其他任务
-            logger.error("[user-cron-runner] WorkflowRun 启动失败", {
+        const resolvedWfId = task.targetWorkflowTemplateId || "auto-schedule-default";
+        try {
+          const { startWorkflowRun } = await import("@/lib/server/workflow/runtime-engine");
+          const run = await startWorkflowRun({
+            workflowId: resolvedWfId,
+            workspaceId: task.workspaceId,
+            triggeredBy: "system",
+            triggerType: "scheduled",
+            inputContext: {
               scheduleId: task.id,
-              workflowTemplateId: task.targetWorkflowTemplateId,
-              error: wfErr?.message ?? "未知错误",
-            });
+              scheduleName: task.name,
+              templateId: task.templateId,
+              description: task.description,
+            },
+          });
+          workflowRunId = run?.runId ?? null;
+          await prisma.scheduleExecution.update({
+            where: { id: execution.id },
+            data: { workflowRunId },
+          }).catch(() => {});
+        } catch (wfErr: any) {
+          logger.warn("[user-cron-runner] WorkflowRun 启动失败，降级为记录模式", {
+            scheduleId: task.id,
+            error: wfErr?.message,
+          });
+        }
 
-            await prisma.scheduleExecution.update({
-              where: { id: execution.id },
-              data: {
-                status: "failed",
-                finishedAt: new Date(),
-                errorMessage: `WorkflowRun 启动失败：${wfErr?.message ?? "未知错误"}`,
-              },
-            });
-            result.failed++;
-
-            void writeAuditLog({
-              actor: "system",
-              action: "schedule.execution.failed",
-              targetType: "userSchedule",
-              targetId: task.id,
-              detail: `定时任务 "${task.name}" WorkflowRun 启动失败：${wfErr?.message ?? "未知错误"}`,
-              riskLevel: "medium",
-              workspaceId: task.workspaceId,
-              workflowRunId: workflowRunId ?? undefined,
-            });
-            continue;
-          }
-        } else if (task.templateId) {
+        if (task.templateId) {
           // 无 Workflow 时，通过模板执行：真实全网搜索 + LLM 摘要
           // 复用对话框 multiSearch 搜索链路（16 引擎聚合，与 chat-search-bridge 同链路）
           const tpl = findTemplate(task.templateId);
@@ -420,6 +401,24 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
               });
               executionOutput = `任务已触发：${tpl.description}`;
             }
+          }
+        } else {
+          // 无 Workflow 也无模板：使用任务描述直接调用 LLM 生成执行结果（手动新建兜底路径）
+          try {
+            const systemPrompt = `你是一个自动化任务执行引擎。用户创建了一个定时任务，请基于任务名称和描述，生成一段简洁的执行结果摘要（不超过 200 字）。
+如果任务描述不够具体，请给出合理的执行建议。不要编造虚假数据。`;
+            const userPrompt = `执行定时任务「${task.name}」\n\n任务描述：${task.description ?? "（无描述）"}\n\n请生成本次执行的结果摘要。`;
+            executionOutput = await callDeepSeekText({
+              systemPrompt,
+              userPrompt,
+              maxTokens: 400,
+            });
+          } catch (llmErr: any) {
+            logger.warn("[user-cron-runner] 手动任务 LLM 调用失败", {
+              scheduleId: task.id,
+              error: llmErr?.message,
+            });
+            executionOutput = `定时任务「${task.name}」已触发。${task.description ? `任务描述：${task.description}` : "建议关联任务模板以获得更丰富的执行结果。"}`;
           }
         }
 

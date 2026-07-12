@@ -65,7 +65,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "low",
     requiredAutomationLevel: "L2",
     capabilityKey: "intel-news-daily",
-    targetWorkflowTemplateId: null, // Phase 4 将关联 intel-news workflow
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "collect_news",
       topic: "AI industry news",
@@ -84,7 +84,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "low",
     requiredAutomationLevel: "L2",
     capabilityKey: "intel-sentiment-weekly",
-    targetWorkflowTemplateId: null,
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "monitor_sentiment",
       scope: "brand",
@@ -103,7 +103,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "low",
     requiredAutomationLevel: "L2",
     capabilityKey: "intel-rival-weekly",
-    targetWorkflowTemplateId: null,
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "track_competitors",
       track_fields: ["website", "products", "pricing"],
@@ -121,7 +121,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "medium",
     requiredAutomationLevel: "L3",
     capabilityKey: "intel-stock-alert",
-    targetWorkflowTemplateId: null,
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "monitor_stock",
       threshold_pct: 5,
@@ -139,7 +139,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "high",
     requiredAutomationLevel: "L3",
     capabilityKey: "security-scan",
-    targetWorkflowTemplateId: null,
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "security_scan",
       scan_scope: "dependencies",
@@ -157,7 +157,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "low",
     requiredAutomationLevel: "L2",
     capabilityKey: "bug-scan",
-    targetWorkflowTemplateId: null,
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "scan_commits",
       lookback_hours: 24,
@@ -176,7 +176,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "low",
     requiredAutomationLevel: "L2",
     capabilityKey: "test-coverage",
-    targetWorkflowTemplateId: null,
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "analyze_coverage",
       generate_drafts: true,
@@ -194,7 +194,7 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
     riskLevel: "low",
     requiredAutomationLevel: "L2",
     capabilityKey: "changelog-daily",
-    targetWorkflowTemplateId: null,
+    targetWorkflowTemplateId: "auto-schedule-default",
     inputTemplate: {
       action: "generate_changelog",
       period: "daily",

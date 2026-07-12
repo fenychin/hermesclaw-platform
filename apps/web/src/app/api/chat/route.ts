@@ -18,6 +18,9 @@ import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
 import { checkConfidentialLeak } from "@/lib/server/confidential-output-filter";
 import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/logger";
+
+import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
 
 export const runtime = "nodejs";
 
@@ -183,6 +186,67 @@ export async function POST(req: NextRequest) {
             },
           }).catch((err) => {
             console.error("[chat/route] llm.output.format.violation 审计写入失败:", err);
+          });
+        }
+
+        // ─── 「在对话中创建」服务端闭环 ───
+        // 第一步：尝试标签/JSON检测（最可靠）
+        // 第二步：若失败，检查是否为调度确认回复，是则用 LLM 提取结构化数据
+        try {
+          let schedulePayload = extractAutomationJson(content);
+
+          if (!schedulePayload && isScheduleConfirmation(content)) {
+            schedulePayload = await extractAutomationViaLLM(content);
+          }
+
+          if (schedulePayload) {
+            let cronExpression = schedulePayload.cronExpression.trim();
+            const parts = cronExpression.split(/\s+/);
+            if (parts.length === 4) cronExpression = cronExpression + " *";
+
+            // 优先 OpenClaw Cron，降级本地 Prisma
+            const { createScheduleViaOpenClaw } = await import("@/lib/server/adapters/openclaw/cron-adapter");
+            const result = await createScheduleViaOpenClaw({
+              name: schedulePayload.name,
+              cronExpression,
+              description: schedulePayload.description,
+              workspaceId: ctx.workspaceId,
+              enabled: false, // AI 生成 → 待确认
+            });
+
+            // 标记为 AI 生成
+            await prisma.userSchedule.update({
+              where: { id: result.id },
+              data: { templateId: "__ai_generated__" },
+            }).catch(() => {});
+
+            await writeAuditLog({
+              actor: await actorFromSession(),
+              action: "schedule.created",
+              targetType: "userSchedule",
+              targetId: result.id,
+              detail: `[对话中创建] 定时任务 "${result.name}"，cron: ${result.cronExpression}，来源: ${result.source}，待用户确认`,
+              riskLevel: "low",
+              workspaceId: ctx.workspaceId,
+              contextSnapshot: {
+                name: result.name,
+                cronExpression: result.cronExpression,
+                source: "chat-ai-generated",
+                taskId: resolvedTaskId,
+              },
+            });
+
+            logger.info("[chat/route] 对话中创建定时任务成功（待确认）", {
+              scheduleId: result.id,
+              name: result.name,
+              workspaceId: ctx.workspaceId,
+              source: result.source,
+            });
+          }
+        } catch (autoErr) {
+          logger.error("[chat/route] 对话中创建定时任务失败", {
+            workspaceId: ctx.workspaceId,
+            error: autoErr instanceof Error ? autoErr.message : "未知错误",
           });
         }
 

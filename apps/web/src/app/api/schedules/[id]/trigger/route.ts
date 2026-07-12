@@ -124,35 +124,36 @@ export const POST = withRBAC(
         data: { lastRunAt: now },
       });
 
-      // Phase 3：若有 targetWorkflowTemplateId，启动 WorkflowRun
+      // Phase 3：启动 WorkflowRun + 执行业务逻辑
       let workflowRunId: string | null = null;
       let executionOutput: string | null = null;
 
-      if (schedule.targetWorkflowTemplateId) {
-        try {
-          const { startWorkflowRun } = await import("@/lib/server/workflow/runtime-engine");
-          const run = await startWorkflowRun({
-            workflowId: schedule.targetWorkflowTemplateId,
-            workspaceId: ctx.workspaceId,
-            triggeredBy: actor,
-            triggerType: "manual",
-          });
-          workflowRunId = run?.runId ?? null;
-        } catch (wfErr: any) {
-          await prisma.scheduleExecution.update({
-            where: { id: execution.id },
-            data: {
-              status: "failed",
-              finishedAt: new Date(),
-              errorMessage: `WorkflowRun 启动失败：${wfErr?.message ?? "未知错误"}`,
-            },
-          });
-          return ApiResponse.apiError(
-            `WorkflowRun 启动失败：${wfErr?.message ?? "未知错误"}`,
-            500,
-          );
-        }
-      } else if (schedule.templateId) {
+      // 始终创建 WorkflowRun（无显式关联时用 auto-schedule-default）
+      const resolvedWfId = schedule.targetWorkflowTemplateId || "auto-schedule-default";
+      try {
+        const { startWorkflowRun } = await import("@/lib/server/workflow/runtime-engine");
+        const run = await startWorkflowRun({
+          workflowId: resolvedWfId,
+          workspaceId: ctx.workspaceId,
+          triggeredBy: actor,
+          triggerType: "manual",
+          inputContext: {
+            scheduleId: schedule.id,
+            scheduleName: schedule.name,
+            templateId: schedule.templateId,
+            description: schedule.description,
+          },
+        });
+        workflowRunId = run?.runId ?? null;
+      } catch (wfErr: any) {
+        logger.warn("[trigger] WorkflowRun 启动失败，降级为记录模式", {
+          scheduleId: id,
+          error: wfErr?.message,
+        });
+      }
+
+      // 执行业务逻辑（所有路径）
+      if (schedule.templateId) {
         // 无 Workflow 时，通过模板执行：真实全网搜索 + LLM 摘要
         // 复用对话框 multiSearch 搜索链路（16 引擎聚合，与 chat-search-bridge 同链路）
         const tpl = findTemplate(schedule.templateId);
@@ -244,6 +245,32 @@ export const POST = withRBAC(
             });
             executionOutput = `任务已触发：${tpl.description}`;
           }
+        }
+      } else {
+        // 无 Workflow 也无模板：使用任务描述直接调用 LLM 生成执行结果（手动新建兜底路径）
+        try {
+          const systemPrompt = `你是一个自动化任务执行引擎。用户创建了一个定时任务，请基于任务名称和描述，生成一段简洁的执行结果摘要（不超过 200 字）。
+如果任务描述不够具体，请给出合理的执行建议。不要编造虚假数据。`;
+          const userPrompt = `执行定时任务「${schedule.name}」\n\n任务描述：${schedule.description ?? "（无描述）"}\n\n请生成本次执行的结果摘要。`;
+          const routing = await selectModel({
+            taskType: 'analysis',
+            riskLevel: 'low',
+            estimatedTokens: 500,
+            workspaceId: ctx.workspaceId,
+          });
+          executionOutput = await callLlmText({
+            provider: routing.provider,
+            model: routing.model,
+            systemPrompt,
+            userPrompt,
+            maxTokens: 400,
+          });
+        } catch (llmErr: any) {
+          logger.warn("[trigger] 手动任务 LLM 调用失败", {
+            scheduleId: id,
+            error: llmErr?.message,
+          });
+          executionOutput = `定时任务「${schedule.name}」已触发。${schedule.description ? `任务描述：${schedule.description}` : "建议关联任务模板以获得更丰富的执行结果。"}`;
         }
       }
 

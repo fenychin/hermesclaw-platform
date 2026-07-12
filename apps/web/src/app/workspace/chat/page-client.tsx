@@ -247,6 +247,11 @@ function NewTopicPageInner() {
   // 智能体自进化向导 Dialog（保留 DOM 占位以备历史 URL 唤起，状态默认为关）
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const wizardDescription = "";
+  // 定时任务创建模式（从 /workspace/automations 「在对话中创建」进入）
+  const [isAutomationMode, setIsAutomationMode] = useState(false);
+  const [showScheduleDialog, setShowScheduleDialog] = useState(false);
+  // 简易创建表单状态
+  const [scheduleForm, setScheduleForm] = useState({ name: "", cron: "0 9 * * *", desc: "" });
   const handleDirectActivateAgent = useCallback(async (
     spec: { name: string; role: string; description: string; bindSkills: string[]; bindConnectors: string[] },
     requirement: string
@@ -691,28 +696,14 @@ function NewTopicPageInner() {
     const workflowRunId = searchParams.get("workflowRunId");
     const intent = searchParams.get("intent");
 
-    // 特殊处理：create_automation 意图 — 预填定时任务创建引导
+    // 特殊处理：create_automation 意图 — 进入「定时任务创建模式」
     if (intent === "create_automation" && !workflowAutoTriggeredRef.current) {
       workflowAutoTriggeredRef.current = true;
+      setIsAutomationMode(true);
 
-      const automationPrompt = `我想创建一个定时任务，请帮我配置。`;
-      const automationSystemPrompt = `用户希望创建一个定时任务。请严格按照以下步骤在 3 个问题内完成：
-
-**第 1 问**：这个定时任务叫什么？（任务名称）
-**第 2 问**：多久执行一次？（如：每天 09:00、每周一 10:00、每小时等）
-**第 3 问**：这个任务要做什么？（可选，任务描述）
-
-收集完所有信息后，立即调用 /api/schedules 接口创建任务，不要追问额外问题。
-
-当前支持的 cron 表达式示例：
-- 每天 09:00 → 0 9 * * *
-- 每天 20:00 → 0 20 * * *
-- 每周一 10:00 → 0 10 * * 1
-- 工作日 08:00 → 0 8 * * 1-5
-- 每小时 → 0 * * * *`;
+      const automationPrompt = `我要创建定时任务。请给3个方案（含cron和优势），我选定后说「确认执行」即可，系统自动创建。`;
 
       setInput(automationPrompt);
-      setPendingSystemPrompt(automationSystemPrompt);
 
       // 清除 URL 参数
       const nextParams = new URLSearchParams(searchParams.toString());
@@ -831,6 +822,113 @@ function NewTopicPageInner() {
                   onEditMessage={setInput}
                   onActivateAgent={handleDirectActivateAgent}
                 />
+
+                {/* 定时任务创建模式浮动栏 */}
+                {isAutomationMode && hasMessages && (
+                  <div className="mt-3 p-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.04] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-amber-600 min-w-0">
+                      <span className="shrink-0 bg-amber-500/15 rounded-full size-5 flex items-center justify-center text-[10px]">⏱</span>
+                      <span className="truncate">与 AI 讨论完毕后，点击右侧按钮创建定时任务</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowScheduleDialog(true)}
+                      className="shrink-0 inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors font-medium"
+                    >
+                      创建任务
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 定时任务快速创建弹窗 */}
+          {showScheduleDialog && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+              <div className="bg-card rounded-2xl border border-border shadow-xl w-full max-w-md mx-4 p-5 space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">创建定时任务</h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[10px] text-muted-foreground">任务名称</label>
+                    <input
+                      type="text"
+                      value={scheduleForm.name}
+                      onChange={(e) => setScheduleForm((f) => ({ ...f, name: e.target.value }))}
+                      placeholder="如：每日工作汇总"
+                      className="w-full mt-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-muted-foreground">触发时间 (Cron)</label>
+                    <select
+                      value={scheduleForm.cron}
+                      onChange={(e) => setScheduleForm((f) => ({ ...f, cron: e.target.value }))}
+                      className="w-full mt-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    >
+                      <option value="0 9 * * *">每天 09:00</option>
+                      <option value="0 20 * * *">每天 20:00</option>
+                      <option value="0 10 * * 1">每周一 10:00</option>
+                      <option value="0 8 * * 1-5">工作日 08:00</option>
+                      <option value="0 * * * *">每小时</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-muted-foreground">任务描述（可选）</label>
+                    <textarea
+                      value={scheduleForm.desc}
+                      onChange={(e) => setScheduleForm((f) => ({ ...f, desc: e.target.value }))}
+                      placeholder="描述这个定时任务要做什么"
+                      rows={2}
+                      className="w-full mt-1 rounded-lg border border-border bg-background px-3 py-2 text-sm resize-none"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowScheduleDialog(false)}
+                    className="text-xs px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-accent/40 transition-colors"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!scheduleForm.name.trim()}
+                    onClick={async () => {
+                      const toastId = toast.loading("正在创建…");
+                      try {
+                        const res = await fetch("/api/schedules", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            name: scheduleForm.name.trim(),
+                            cronExpression: scheduleForm.cron,
+                            description: scheduleForm.desc.trim() || null,
+                            confirm: true,
+                          }),
+                        });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          throw new Error(err?.error?.message ?? `HTTP ${res.status}`);
+                        }
+                        toast.dismiss(toastId);
+                        toast.success(`「${scheduleForm.name}」已创建`, {
+                          description: "任务已出现在自动化列表中",
+                          action: { label: "查看", onClick: () => router.push("/workspace/automations") },
+                        });
+                        setShowScheduleDialog(false);
+                        setScheduleForm({ name: "", cron: "0 9 * * *", desc: "" });
+                      } catch (err: any) {
+                        toast.dismiss(toastId);
+                        toast.error("创建失败", { description: err?.message });
+                      }
+                    }}
+                    className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    确认创建
+                  </button>
+                </div>
               </div>
             </div>
           )}
