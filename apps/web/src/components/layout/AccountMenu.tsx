@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/hooks/use-user";
+import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -19,6 +20,9 @@ import {
   Sparkles,
   User,
   Gift,
+  TestTube2,
+  Megaphone,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -104,6 +108,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   
   // Zustand 全局状态
   const { points, subscriptionPoints, dailyRewardPoints, maxDailyRewardPoints, plan } = useUser();
+
+  // 角色过滤：邀约管理仅 ADMIN/OWNER 可见
+  const { isAdmin } = useCurrentWorkspaceRole();
 
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -267,6 +274,46 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
 
         {/* 菜单项 */}
         <div className="space-y-0.5">
+          {/* 测试中心 */}
+          <button
+            onClick={() => {
+              closeMenu();
+              router.push("/invite-onboarding");
+            }}
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+          >
+            <TestTube2 className="size-4 text-[#B3B3B3]" />
+            <span className="flex-1 text-left">测试中心</span>
+          </button>
+
+          {/* 邀约管理（仅 ADMIN/OWNER 可见） */}
+          {isAdmin && (
+            <button
+              onClick={() => {
+                closeMenu();
+                router.push("/invite-campaigns");
+              }}
+              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            >
+              <Megaphone className="size-4 text-[#B3B3B3]" />
+              <span className="flex-1 text-left">邀约管理</span>
+            </button>
+          )}
+
+          {/* 用户反馈（仅 ADMIN/OWNER 可见）—— 查看普通用户提交的意见反馈 */}
+          {isAdmin && (
+            <button
+              onClick={() => {
+                closeMenu();
+                router.push("/admin/feedback");
+              }}
+              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            >
+              <Inbox className="size-4 text-[#B3B3B3]" />
+              <span className="flex-1 text-left">用户反馈</span>
+            </button>
+          )}
+
           {/* 单一【设置】入口：与侧栏左下角 /settings 一致，
               内部自动跳转到 /settings/profile 落地页，
               工作区配置等子模块通过设置中心左侧二级导航访问 */}

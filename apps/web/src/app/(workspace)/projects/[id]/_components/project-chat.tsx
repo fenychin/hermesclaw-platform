@@ -79,8 +79,19 @@ function ProjectChatInner() {
   const projectContextPrompt = useMemo(() => {
     let s = `你目前正在协助用户处理该项目。以下是当前项目的配置和上下文信息，它是指导你本次会话的最高规则与规范：\n`;
     if (instruction?.content) s += `【项目指令】\n${instruction.content}\n\n`;
-    if (files && files.length > 0) s += `【项目文件】\n${files.map((f) => `- ${f.name} (大小: ${f.size}B, 类型: ${f.type})`).join("\n")}\n\n`;
-    if (skills && skills.length > 0) s += `【绑定技能】\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}\n\n`;
+    if (files && files.length > 0) {
+      s += `【项目文件】\n`;
+      for (const f of files) {
+        s += `--- ${f.name} (大小: ${f.size}B, 类型: ${f.type}) ---\n`;
+        if (f.content) {
+          s += `${f.content}\n`;
+        } else {
+          s += `（文件内容尚未提取或无法提取）\n`;
+        }
+        s += `\n`;
+      }
+    }
+    if (skills && skills.length > 0) s += `【绑定技能】\n${skills.map((sk) => `- ${sk.name}: ${sk.description}`).join("\n")}\n\n`;
     if (connections && connections.length > 0) s += `【优先连接】\n${connections.map((c) => `- ${c.title} (${c.url})`).join("\n")}\n\n`;
     return s;
   }, [instruction, files, skills, connections]);
@@ -95,8 +106,10 @@ function ProjectChatInner() {
     const projectRefs = activePrompt.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
     const slashCommands = activePrompt.match(/\/ft-\S+/g) ?? [];
 
-    // 2. 构建增强的 system prompt（合并项目上下文、命令、智能体上下文、项目引用）
-    let enhancedSystemPrompt = projectContextPrompt;
+    // 2. 构建增强的 system prompt（合并命令、智能体上下文、项目引用）
+    // 注：项目上下文（projectContextPrompt）通过 projectContext 参数传递，不再走 systemPrompt
+    // （systemPrompt 在后端会被 chatPromptKey 覆盖，见 /api/chat/route.ts）
+    let enhancedSystemPrompt = "";
     if (pendingSystemPrompt) {
       enhancedSystemPrompt += `${pendingSystemPrompt}\n\n`;
     }
@@ -110,8 +123,8 @@ function ProjectChatInner() {
       enhancedSystemPrompt += `用户引用了以下项目空间: ${projectRefs.join(", ")}。请将结果关联至对应项目。\n\n`;
     }
 
-    // 调用 useChat sendMessage 并透传 projectId
-    sendMessage(activePrompt, enhancedSystemPrompt, apiModelId, undefined, undefined, projectId);
+    // 调用 useChat sendMessage 并透传 projectId + projectContext
+    sendMessage(activePrompt, enhancedSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, projectContextPrompt);
     clearNewTopicInput();
   }, [
     input,
@@ -232,8 +245,7 @@ function ProjectChatInner() {
         const injected = `${finalPrompt}${truncated}`;
 
         const searchSystemPrompt =
-          projectContextPrompt +
-          (pendingSystemPrompt ? `\n\n${pendingSystemPrompt}\n\n` : "\n\n") +
+          (pendingSystemPrompt ? `${pendingSystemPrompt}\n\n` : "") +
           "用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。";
 
         const searchTaskId = `search-task-${crypto.randomUUID()}`;
@@ -248,6 +260,7 @@ function ProjectChatInner() {
           searchWorkflowRunId,
           projectId,
           chatFrontendPrimary,
+          projectContextPrompt,
         );
         clearNewTopicInput();
       } catch (err) {
@@ -257,7 +270,7 @@ function ProjectChatInner() {
         });
       }
     },
-    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId],
+    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, projectContextPrompt],
   );
 
   const hasMessages = messages.length > 0;

@@ -25,7 +25,7 @@ const connectionString =
       "..",
       "src",
       "generated",
-      "prisma-v2",
+      "prisma-v3",
       "client.js",
     )));
     ({ PrismaPg } = require("@prisma/adapter-pg"));

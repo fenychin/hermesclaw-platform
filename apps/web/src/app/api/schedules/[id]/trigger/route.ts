@@ -14,13 +14,15 @@ import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
-import { checkConfirmValue } from "@/lib/server/guardrail";
+import { checkConfirmValue, checkAutomationGate } from "@/lib/server/guardrail";
 import { logger } from "@/lib/logger";
-import { callDeepSeekText } from "@/lib/server/llm-provider";
+import { selectModel } from "@/lib/server/model-router";
+import { callLlmText } from "@/lib/server/llm-provider";
 import { findTemplate } from "@/lib/server/scheduler/automation-templates";
 import { searchWeb, isTavilyAvailable } from "@hermesclaw/openclaw-adapter";
 import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
 import { searchDuckDuckGo } from "@/lib/server/connectors/github-connector";
+import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -66,6 +68,15 @@ export const POST = withRBAC(
       if (!guard.ok) {
         return ApiResponse.apiError("手动触发需二次确认", 400);
       }
+
+      // P1-2 修复：审批门禁 — 手动触发定时任务必须过自动化门禁
+      const autoGate = await checkAutomationGate({
+        automationLevel: 'L2',
+        riskLevel: 'medium',
+        confirmed: confirm === true,
+        actionName: `手动触发定时任务: ${schedule?.name ?? id}`,
+      });
+      if (!autoGate.ok) return autoGate.response;
 
       // 校验归属
       const schedule = await prisma.userSchedule.findUnique({
@@ -205,14 +216,22 @@ export const POST = withRBAC(
               }
             }
 
-            // Step 2: LLM 基于真实搜索结果生成摘要
+            // Step 2: LLM 基于真实搜索结果生成摘要（P1-2 修复：经 selectModel 策略路由）
             const systemPrompt = `你是一个自动化任务执行引擎。基于提供的真实搜索结果，生成简洁的中文摘要（不超过 300 字）。
 要求：
 - 只基于提供的搜索结果撰写，不编造不存在的信息
 - 每条新闻注明来源和链接
 - 如果搜索结果为空或不可用，明确标注"搜索不可用"并说明原因`;
             const userPrompt = `执行定时任务「${schedule.name}」\n\n任务描述：${schedule.description ?? tpl.description}\n\n${searchContext}`;
-            executionOutput = await callDeepSeekText({
+            const routing = await selectModel({
+              taskType: 'analysis',
+              riskLevel: 'low',
+              estimatedTokens: 1000,
+              workspaceId: ctx.workspaceId,
+            });
+            executionOutput = await callLlmText({
+              provider: routing.provider,
+              model: routing.model,
               systemPrompt,
               userPrompt,
               maxTokens: 800,
@@ -238,6 +257,33 @@ export const POST = withRBAC(
           ...(executionOutput ? { output: executionOutput } : {}),
         },
       });
+
+      // P2-3 修复：写入 ExecutionEvent（AGENTS.md §3.2）
+      try {
+        await prisma.executionEvent.create({
+          data: {
+            eventId: `evt-${crypto.randomUUID()}`,
+            taskId: `schedule-${schedule.id}`,
+            workflowRunId: workflowRunId || `schedule-wf-${schedule.id}`,
+            runtimeId: "hermes-scheduler",
+            eventType: "schedule.execution.completed",
+            status: "completed",
+            timestamp: new Date(),
+            payload: {
+              scheduleId: schedule.id,
+              scheduleName: schedule.name,
+              triggerType: "manual",
+              executionId: execution.id,
+              hasOutput: !!executionOutput,
+              hasWorkflowRun: !!workflowRunId,
+            },
+            version: "1.0",
+            workspaceId: ctx.workspaceId,
+          },
+        });
+      } catch (evtErr: any) {
+        logger.warn("[trigger] ExecutionEvent 写入失败", { scheduleId: id, error: evtErr?.message });
+      }
 
       await writeAuditLog({
         actor,

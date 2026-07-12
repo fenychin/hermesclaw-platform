@@ -87,6 +87,7 @@ export {
   classifyTavilyError,
   clearTavilyCache,
   getTavilyCacheStats,
+  getTavilyUsageStats,
 } from './web-search'
 export type {
   TavilySearchOptions,

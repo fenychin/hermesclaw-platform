@@ -480,7 +480,8 @@ export const ModelName = {
   TesterWorkspaceBinding: 'TesterWorkspaceBinding',
   InviteOnboardingOutbox: 'InviteOnboardingOutbox',
   InviteEmailOutbox: 'InviteEmailOutbox',
-  InviteRecipientBatch: 'InviteRecipientBatch'
+  InviteRecipientBatch: 'InviteRecipientBatch',
+  FeedbackRecord: 'FeedbackRecord'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -496,7 +497,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -7678,6 +7679,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    FeedbackRecord: {
+      payload: Prisma.$FeedbackRecordPayload<ExtArgs>
+      fields: Prisma.FeedbackRecordFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FeedbackRecordFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FeedbackRecordFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>
+        }
+        findFirst: {
+          args: Prisma.FeedbackRecordFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FeedbackRecordFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>
+        }
+        findMany: {
+          args: Prisma.FeedbackRecordFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>[]
+        }
+        create: {
+          args: Prisma.FeedbackRecordCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>
+        }
+        createMany: {
+          args: Prisma.FeedbackRecordCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FeedbackRecordCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>[]
+        }
+        delete: {
+          args: Prisma.FeedbackRecordDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>
+        }
+        update: {
+          args: Prisma.FeedbackRecordUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>
+        }
+        deleteMany: {
+          args: Prisma.FeedbackRecordDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FeedbackRecordUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FeedbackRecordUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>[]
+        }
+        upsert: {
+          args: Prisma.FeedbackRecordUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FeedbackRecordPayload>
+        }
+        aggregate: {
+          args: Prisma.FeedbackRecordAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFeedbackRecord>
+        }
+        groupBy: {
+          args: Prisma.FeedbackRecordGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FeedbackRecordGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FeedbackRecordCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FeedbackRecordCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -7764,6 +7839,7 @@ export const UserScalarFieldEnum = {
   password: 'password',
   image: 'image',
   role: 'role',
+  status: 'status',
   createdAt: 'createdAt'
 } as const
 
@@ -7891,6 +7967,7 @@ export const FileRecordScalarFieldEnum = {
   parseStatus: 'parseStatus',
   vectorIndexStatus: 'vectorIndexStatus',
   parseSummary: 'parseSummary',
+  parseContent: 'parseContent',
   tags: 'tags',
   relatedProjectId: 'relatedProjectId',
   versions: 'versions',
@@ -9623,6 +9700,22 @@ export const InviteRecipientBatchScalarFieldEnum = {
 export type InviteRecipientBatchScalarFieldEnum = (typeof InviteRecipientBatchScalarFieldEnum)[keyof typeof InviteRecipientBatchScalarFieldEnum]
 
 
+export const FeedbackRecordScalarFieldEnum = {
+  feedbackId: 'feedbackId',
+  userId: 'userId',
+  workspaceId: 'workspaceId',
+  intent: 'intent',
+  rawContent: 'rawContent',
+  clarifiedContent: 'clarifiedContent',
+  llmAnalysis: 'llmAnalysis',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FeedbackRecordScalarFieldEnum = (typeof FeedbackRecordScalarFieldEnum)[keyof typeof FeedbackRecordScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -10058,6 +10151,7 @@ export type GlobalOmitConfig = {
   inviteOnboardingOutbox?: Prisma.InviteOnboardingOutboxOmit
   inviteEmailOutbox?: Prisma.InviteEmailOutboxOmit
   inviteRecipientBatch?: Prisma.InviteRecipientBatchOmit
+  feedbackRecord?: Prisma.FeedbackRecordOmit
 }
 
 /* Types for Logging */

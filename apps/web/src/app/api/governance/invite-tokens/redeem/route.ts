@@ -108,15 +108,18 @@ export async function POST(request: NextRequest) {
   })
 
   // 5. token 不存在 → 404
-  if (!tokenRow || tokenRow.campaign.workspaceId !== (await resolveWorkspaceIdFromCtx(request))) {
-    // 注：workspace 上下文由 x-workspace-id header 或 user 默认 workspace 决定
-    //   若 token 关联的 campaign 与当前 session 上下文 workspace 不一致，按"无效"处理
+  //   数据隔离修复：不再校验 tokenRow.campaign.workspaceId 与 user 当前 workspace 一致
+  //   原校验逻辑（resolveWorkspaceIdFromCtx）的语义是"用户当前在哪个 workspace"
+  //   ——这会与新用户注册流程冲突：新用户拥有独立 USER workspace（ws-user-xxx），
+  //   不应被这个校验误判为"无效邀约"。
+  //   真正的 workspace 隔离在 redeemTransaction 中通过创建独立 TESTER workspace + TesterWorkspaceBinding 完成
+  if (!tokenRow) {
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
-      emailFingerprint: tokenRow ? fingerprintEmailRow(tokenRow.email) : null,
-      reason: "token_or_campaign_invalid",
-      tokenId: tokenRow?.tokenId ?? null,
+      emailFingerprint: null,
+      reason: "token_not_found",
+      tokenId: null,
     })
     return NextResponse.json(
       {

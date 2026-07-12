@@ -1,26 +1,18 @@
 "use client";
 
 /**
- * Campaign Detail 客户端（Stage 1 P1）
+ * 邀约详情页（Stage 1 P1）
  *
- * 必须展示（按 plan §10 要求）：
- *   1. 当前输入（targetScenarioIds, emailRecipients）
- *   2. AI 决策（ScenarioPack 解析、风险/自动化等级）
- *   3. 执行证据（邮件投递状态、Receipt、AuditLog）
- *   4. 人工控制点（Approval 状态、审批链）
- *
- * 关键状态字段：
- *   - automationLevel / riskLevel
- *   - approvalStatus
- *   - event stream status
- *   - receipt completeness
- *   - audit trace id
- *   - budget status
- *   - scenario / pack version
+ * 展示内容：
+ *   1. 当前配置（目标场景、收件人列表）
+ *   2. 场景解析结果（解析状态、风险等级、自动化等级）
+ *   3. 执行证据（邮件投递状态、回执、审计日志）
+ *   4. 人工控制点（审批状态、审批链）
  */
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Card,
   CardContent,
@@ -30,7 +22,19 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { PageHeader } from "@/components/common/page-header";
+import { PageTransition } from "@/components/common/PageTransition";
 import {
   Loader2,
   Mail,
@@ -41,15 +45,18 @@ import {
   Clock,
   Send,
   Package,
-  AlertCircle,
   FileText,
   RefreshCw,
-  ChevronRight,
   Eye,
   Lock,
   Database,
   Zap,
   Cpu,
+  ExternalLink,
+  ArrowLeft,
+  Trash2,
+  CalendarPlus,
+  Gauge,
 } from "lucide-react";
 
 interface ScenarioStatus {
@@ -105,14 +112,35 @@ interface CampaignDetail {
   }>;
 }
 
-const riskLevelColors: Record<string, string> = {
-  low: "bg-emerald-100 text-emerald-700",
-  medium: "bg-amber-100 text-amber-700",
-  high: "bg-orange-100 text-orange-700",
-  critical: "bg-rose-100 text-rose-700",
+// ─── 常量 ──────────────────────────────────────────────────────
+
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: "草稿",
+  PENDING_APPROVAL: "待审批",
+  ACTIVE: "进行中",
+  REJECTED: "已驳回",
+  EXPIRED: "已过期",
+  CLOSED: "已关闭",
+  REDEEMED: "已兑换",
 };
 
-const statusColors: Record<string, string> = {
+const RISK_LABEL: Record<string, { label: string; cls: string }> = {
+  low: { label: "低风险", cls: "bg-emerald-100 text-emerald-700" },
+  medium: { label: "中风险", cls: "bg-amber-100 text-amber-700" },
+  high: { label: "高风险", cls: "bg-orange-100 text-orange-700" },
+  critical: { label: "严重风险", cls: "bg-rose-100 text-rose-700" },
+};
+
+const EMAIL_STATUS_LABEL: Record<string, string> = {
+  PENDING: "待发",
+  DISPATCHING: "发送中",
+  DISPATCHED: "已派发",
+  COMPLETED: "已完成",
+  FAILED: "失败",
+  CANCELLED: "已取消",
+};
+
+const EMAIL_STATUS_CLS: Record<string, string> = {
   PENDING: "bg-zinc-100 text-zinc-700",
   DISPATCHING: "bg-blue-100 text-blue-700",
   DISPATCHED: "bg-blue-200 text-blue-800",
@@ -126,7 +154,11 @@ export default function CampaignDetailClient({
 }: {
   campaignId: string;
 }) {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("overview");
+  const [revoking, setRevoking] = useState(false);
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [quotaOpen, setQuotaOpen] = useState(false);
 
   const {
     data: detail,
@@ -136,12 +168,12 @@ export default function CampaignDetailClient({
     queryKey: ["invite-campaign", campaignId, "detail"],
     queryFn: async () => {
       const res = await fetch("/api/governance/invite-campaigns");
-      if (!res.ok) throw new Error("加载 Campaign 失败");
+      if (!res.ok) throw new Error("加载邀约详情失败");
       const json = await res.json();
       const found = json.campaigns?.find(
         (c: CampaignDetail["campaign"]) => c.campaignId === campaignId,
       );
-      if (!found) throw new Error("Campaign 不存在");
+      if (!found) throw new Error("邀约不存在");
       return {
         campaign: found,
         tokens: found.tokens ?? [],
@@ -158,7 +190,7 @@ export default function CampaignDetailClient({
       const res = await fetch(
         `/api/governance/invite-campaigns/${campaignId}/scenarios`,
       );
-      if (!res.ok) throw new Error("加载 Scenario 状态失败");
+      if (!res.ok) throw new Error("加载场景状态失败");
       return res.json();
     },
     enabled: !!campaignId,
@@ -185,8 +217,23 @@ export default function CampaignDetailClient({
       return res.json();
     },
     enabled: !!campaignId,
-    refetchInterval: 5000, // 5s 自动刷新
+    refetchInterval: 5000,
   });
+
+  async function handleRevoke() {
+    if (!confirm("确定要关闭此邀约吗？所有未兑换的凭证将被撤销，未发送的邮件将被取消。此操作不可恢复。")) return;
+    setRevoking(true);
+    try {
+      const res = await fetch(`/api/governance/invite-campaigns/${campaignId}/revoke`, { method: "POST" });
+      if (!res.ok) throw new Error("关闭失败");
+      queryClient.invalidateQueries({ queryKey: ["invite-campaigns", "list"] });
+      refetchDetail();
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setRevoking(false);
+    }
+  }
 
   if (loadingDetail || !detail) {
     return (
@@ -202,114 +249,166 @@ export default function CampaignDetailClient({
   const emailDeliveries = emailData?.deliveries ?? [];
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="text-sm text-muted-foreground">Campaign Detail</div>
-          <h1 className="mt-1 flex items-center gap-2 text-2xl font-semibold">
-            {campaign.name}
-            <Badge>{campaign.status}</Badge>
-          </h1>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">
-            campaignId: {campaign.campaignId}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {campaign.status === "ACTIVE" && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={async () => {
-                await fetch(
-                  `/api/governance/invite-campaigns/${campaignId}/email-dispatch`,
-                  { method: "POST" },
-                );
-                await refetchDetail();
-              }}
-            >
-              <Send className="size-4" />
-              触发邮件投递
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={() => refetchDetail()}>
-            <RefreshCw className="size-4" />
-            刷新
-          </Button>
-        </div>
-      </div>
-
-      {/* 概览卡片 */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <OverviewCard
-          icon={Package}
-          label="目标 Scenario"
-          value={`${campaign.targetScenarioIds.length}`}
-          subtext={`${scenarioStatuses.filter((s) => s.resolved).length} 个已解析`}
-        />
-        <OverviewCard
-          icon={Mail}
-          label="邮件投递"
-          value={`${emailSummary?.completed ?? 0}/${emailSummary?.total ?? 0}`}
-          subtext={`${emailSummary?.pending ?? 0} 待发 · ${emailSummary?.failed ?? 0} 失败`}
-        />
-        <OverviewCard
-          icon={Activity}
-          label="Token 状态"
-          value={`${detail.tokens.filter((t) => t.status === "REDEEMED").length}/${detail.tokens.length}`}
-          subtext="已兑换 / 总数"
-        />
-        <OverviewCard
-          icon={Clock}
-          label="过期时间"
-          value={new Date(campaign.expiresAt).toLocaleString("zh-CN")}
-          subtext={
-            campaign.approvedAt
-              ? `审批通过: ${new Date(campaign.approvedAt).toLocaleString("zh-CN")}`
-              : "未审批"
+    <PageTransition>
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title={campaign.name}
+          description={`创建时间：${new Date(campaign.createdAt).toLocaleString("zh-CN")} · 有效期至：${new Date(campaign.expiresAt).toLocaleDateString("zh-CN")}`}
+          breadcrumb={[{ label: "邀约管理", href: "/invite-campaigns" }]}
+          actions={
+            <div className="flex items-center gap-2">
+              {campaign.status === "ACTIVE" && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setExtendOpen(true)}
+                    className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
+                  >
+                    <CalendarPlus className="size-3.5" />
+                    延长有效期
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setQuotaOpen(true)}
+                    className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
+                  >
+                    <Gauge className="size-3.5" />
+                    调整配额
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      await fetch(
+                        `/api/governance/invite-campaigns/${campaignId}/email-dispatch`,
+                        { method: "POST" },
+                      );
+                      await refetchDetail();
+                    }}
+                    className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
+                  >
+                    <Send className="size-3.5" />
+                    触发邮件投递
+                  </Button>
+                </>
+              )}
+              {(campaign.status === "ACTIVE" || campaign.status === "PENDING_APPROVAL") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRevoke}
+                  disabled={revoking}
+                  className="bg-card border-border h-9 text-xs flex items-center gap-1.5 text-rose-500 hover:text-rose-600"
+                >
+                  <Trash2 className="size-3.5" />
+                  {revoking ? "关闭中…" : "关闭邀约"}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => refetchDetail()}
+                className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
+              >
+                <RefreshCw className="size-3.5" />
+                刷新
+              </Button>
+            </div>
           }
+        >
+          <Badge variant={campaign.status === "ACTIVE" ? "default" : campaign.status === "REJECTED" ? "destructive" : "outline"}>
+            {STATUS_LABEL[campaign.status] ?? campaign.status}
+          </Badge>
+        </PageHeader>
+
+        {/* 概览卡片 */}
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <OverviewCard
+            icon={Package}
+            label="目标场景"
+            value={`${campaign.targetScenarioIds.length}`}
+            subtext={`${scenarioStatuses.filter((s) => s.resolved).length} 个已解析`}
+          />
+          <OverviewCard
+            icon={Mail}
+            label="邮件投递"
+            value={`${emailSummary?.completed ?? 0}/${emailSummary?.total ?? 0}`}
+            subtext={`${emailSummary?.pending ?? 0} 待发 · ${emailSummary?.failed ?? 0} 失败`}
+          />
+          <OverviewCard
+            icon={Activity}
+            label="Token 状态"
+            value={`${detail.tokens.filter((t) => t.status === "REDEEMED").length}/${detail.tokens.length}`}
+            subtext="已兑换 / 总数"
+          />
+          <OverviewCard
+            icon={Clock}
+            label="过期时间"
+            value={new Date(campaign.expiresAt).toLocaleDateString("zh-CN")}
+            subtext={
+              campaign.approvedAt
+                ? `已审批：${new Date(campaign.approvedAt).toLocaleDateString("zh-CN")}`
+                : "未审批"
+            }
+          />
+        </div>
+
+        {/* Tabs */}
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList>
+            <TabsTrigger value="overview">概览</TabsTrigger>
+            <TabsTrigger value="scenarios">场景解析</TabsTrigger>
+            <TabsTrigger value="emails">邮件投递</TabsTrigger>
+            <TabsTrigger value="onboarding">引导进度</TabsTrigger>
+            <TabsTrigger value="budget">预算用量</TabsTrigger>
+            <TabsTrigger value="audit">审计记录</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="overview" className="space-y-4 mt-4">
+            <OverviewTab campaign={campaign} detail={detail} />
+          </TabsContent>
+
+          <TabsContent value="scenarios" className="space-y-4 mt-4">
+            <ScenariosTab statuses={scenarioStatuses} />
+          </TabsContent>
+
+          <TabsContent value="emails" className="space-y-4 mt-4">
+            <EmailsTab summary={emailSummary} deliveries={emailDeliveries} />
+          </TabsContent>
+
+          <TabsContent value="onboarding" className="space-y-4 mt-4">
+            <OnboardingTab tokens={detail.tokens} />
+          </TabsContent>
+
+          <TabsContent value="budget" className="space-y-4 mt-4">
+            <BudgetTab budgetPolicyId={campaign.budgetPolicyId} />
+          </TabsContent>
+
+          <TabsContent value="audit" className="space-y-4 mt-4">
+            <AuditTab campaignId={campaignId} />
+          </TabsContent>
+        </Tabs>
+
+        {/* 延长有效期弹窗 */}
+        <ExtendDialog
+          open={extendOpen}
+          onOpenChange={setExtendOpen}
+          campaignId={campaignId}
+          currentExpiresAt={campaign.expiresAt}
+          onDone={() => refetchDetail()}
+        />
+
+        {/* 调整预算配额弹窗 */}
+        <QuotaDialog
+          open={quotaOpen}
+          onOpenChange={setQuotaOpen}
+          budgetPolicyId={campaign.budgetPolicyId}
+          onDone={() => refetchDetail()}
         />
       </div>
-
-      {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="overview">概览</TabsTrigger>
-          <TabsTrigger value="scenarios">Scenario</TabsTrigger>
-          <TabsTrigger value="emails">邮件投递</TabsTrigger>
-          <TabsTrigger value="onboarding">Onboarding</TabsTrigger>
-          <TabsTrigger value="budget">预算</TabsTrigger>
-          <TabsTrigger value="audit">审计</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="space-y-4">
-          <OverviewTab campaign={campaign} detail={detail} />
-        </TabsContent>
-
-        <TabsContent value="scenarios" className="space-y-4">
-          <ScenariosTab statuses={scenarioStatuses} />
-        </TabsContent>
-
-        <TabsContent value="emails" className="space-y-4">
-          <EmailsTab
-            summary={emailSummary}
-            deliveries={emailDeliveries}
-          />
-        </TabsContent>
-
-        <TabsContent value="onboarding" className="space-y-4">
-          <OnboardingTab tokens={detail.tokens} />
-        </TabsContent>
-
-        <TabsContent value="budget" className="space-y-4">
-          <BudgetTab budgetPolicyId={campaign.budgetPolicyId} />
-        </TabsContent>
-
-        <TabsContent value="audit" className="space-y-4">
-          <AuditTab campaignId={campaignId} />
-        </TabsContent>
-      </Tabs>
-    </div>
+    </PageTransition>
   );
 }
 
@@ -348,27 +447,22 @@ function OverviewTab({
   detail: CampaignDetail;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Campaign 状态</CardTitle>
+          <CardTitle className="text-base">邀约信息</CardTitle>
+          <CardDescription>基本配置与状态</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
-          <Row k="状态" v={<Badge>{campaign.status}</Badge>} />
-          <Row k="BudgetPolicy ID" v={campaign.budgetPolicyId} mono />
+          <Row k="状态" v={<Badge>{STATUS_LABEL[campaign.status] ?? campaign.status}</Badge>} />
+          <Row k="预算策略编号" v={campaign.budgetPolicyId} mono />
           <Row k="创建时间" v={new Date(campaign.createdAt).toLocaleString("zh-CN")} />
           <Row k="过期时间" v={new Date(campaign.expiresAt).toLocaleString("zh-CN")} />
           {campaign.approvedAt && (
-            <Row
-              k="审批时间"
-              v={new Date(campaign.approvedAt).toLocaleString("zh-CN")}
-            />
+            <Row k="审批时间" v={new Date(campaign.approvedAt).toLocaleString("zh-CN")} />
           )}
           {campaign.closedAt && (
-            <Row
-              k="关闭时间"
-              v={new Date(campaign.closedAt).toLocaleString("zh-CN")}
-            />
+            <Row k="关闭时间" v={new Date(campaign.closedAt).toLocaleString("zh-CN")} />
           )}
           {campaign.closedReason && (
             <Row k="关闭原因" v={campaign.closedReason} />
@@ -378,14 +472,14 @@ function OverviewTab({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">受控 Token 列表</CardTitle>
+          <CardTitle className="text-base">邀请凭证</CardTitle>
           <CardDescription>
-            {detail.tokens.length} 个 token，原始 raw token 仅在创建时一次性回显
+            共 {detail.tokens.length} 个凭证，原始链接仅在创建时一次性展示
           </CardDescription>
         </CardHeader>
         <CardContent className="max-h-72 overflow-y-auto">
           {detail.tokens.length === 0 ? (
-            <div className="text-sm text-muted-foreground">暂无 token</div>
+            <div className="text-sm text-muted-foreground">暂无凭证</div>
           ) : (
             <div className="space-y-2">
               {detail.tokens.slice(0, 10).map((t) => (
@@ -397,7 +491,7 @@ function OverviewTab({
                     {t.emailFingerprint.slice(0, 16)}…
                   </div>
                   <Badge variant={t.status === "REDEEMED" ? "default" : "outline"}>
-                    {t.status}
+                    {STATUS_LABEL[t.status] ?? t.status}
                   </Badge>
                 </div>
               ))}
@@ -418,15 +512,15 @@ function ScenariosTab({ statuses }: { statuses: ScenarioStatus[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">ScenarioPack 解析状态</CardTitle>
+        <CardTitle className="text-base">场景包解析状态</CardTitle>
         <CardDescription>
-          Campaign 关联的 ScenarioPack 必须在解析成功后才可激活
+          邀约关联的场景包必须解析成功后方可激活
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {statuses.length === 0 ? (
           <div className="text-sm text-muted-foreground">
-            该 Campaign 未配置 Scenario
+            该邀约未配置场景
           </div>
         ) : (
           statuses.map((s) => (
@@ -443,34 +537,29 @@ function ScenariosTab({ statuses }: { statuses: ScenarioStatus[] }) {
                       <span className="font-medium">
                         {s.displayName ?? s.scenarioRef}
                       </span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        ({s.scenarioRef})
-                      </span>
                     </div>
                     {s.packId && (
                       <div className="mt-1 text-xs text-muted-foreground">
-                        Pack: {s.packId} · Version: {s.version}
+                        行业包: {s.packId} · 版本: {s.version}
                       </div>
                     )}
                   </div>
                   <div className="flex flex-col items-end gap-1 text-xs">
                     {s.riskLevel && (
-                      <span
-                        className={`rounded px-2 py-0.5 ${riskLevelColors[s.riskLevel] ?? "bg-zinc-100"}`}
-                      >
-                        Risk: {s.riskLevel}
+                      <span className={`rounded px-2 py-0.5 ${RISK_LABEL[s.riskLevel]?.cls ?? "bg-zinc-100"}`}>
+                        {RISK_LABEL[s.riskLevel]?.label ?? s.riskLevel}
                       </span>
                     )}
                     {s.automationLevel && (
                       <Badge variant="outline">
-                        Automation: {s.automationLevel}
+                        自动化 {s.automationLevel}
                       </Badge>
                     )}
                   </div>
                 </div>
                 {s.entrypoint && (
                   <div className="mt-2 text-xs text-muted-foreground">
-                    入口: {s.entrypoint} · {s.entrypointId}
+                    入口: {s.entrypoint} · 编号: {s.entrypointId}
                   </div>
                 )}
                 {s.errors.length > 0 && (
@@ -532,7 +621,7 @@ function EmailsTab({
         <CardHeader>
           <CardTitle className="text-base">邮件投递记录</CardTitle>
           <CardDescription>
-            实时刷新（5s）。每行仅展示 recipientFingerprint（不暴露原始 email）
+            实时刷新（5 秒）。仅展示指纹标识，不暴露原始邮箱。
           </CardDescription>
         </CardHeader>
         <CardContent className="max-h-96 overflow-y-auto">
@@ -548,17 +637,15 @@ function EmailsTab({
                   <div className="flex items-center justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded px-2 py-0.5 text-xs ${statusColors[d.status] ?? "bg-zinc-100"}`}
-                        >
-                          {d.status}
+                        <span className={`rounded px-2 py-0.5 text-xs ${EMAIL_STATUS_CLS[d.status] ?? "bg-zinc-100"}`}>
+                          {EMAIL_STATUS_LABEL[d.status] ?? d.status}
                         </span>
                         <span className="font-mono text-xs text-muted-foreground">
-                          fp: {d.recipientFingerprint.slice(0, 20)}…
+                          指纹: {d.recipientFingerprint.slice(0, 20)}…
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">
-                        attempt {d.attemptCount} · taskId:{" "}
+                        尝试 {d.attemptCount} 次 · 任务编号:{" "}
                         <span className="font-mono">
                           {d.outboxId.slice(0, 12)}…
                         </span>
@@ -567,7 +654,7 @@ function EmailsTab({
                     {d.receiptId && (
                       <Badge variant="outline" className="gap-1">
                         <CheckCircle2 className="size-3" />
-                        Receipt OK
+                        已回执
                       </Badge>
                     )}
                   </div>
@@ -582,8 +669,7 @@ function EmailsTab({
                       派发: {new Date(d.dispatchedAt).toLocaleString("zh-CN")}
                       {d.completedAt && (
                         <span className="ml-2">
-                          完成:{" "}
-                          {new Date(d.completedAt).toLocaleString("zh-CN")}
+                          完成: {new Date(d.completedAt).toLocaleString("zh-CN")}
                         </span>
                       )}
                     </div>
@@ -606,14 +692,14 @@ function OnboardingTab({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Onboarding 进度</CardTitle>
+        <CardTitle className="text-base">引导进度</CardTitle>
         <CardDescription>
-          用户兑换 token → Workspace 创建 → Scenario Workflow 启动
+          用户兑换凭证 → 工作空间创建 → 场景工作流启动
         </CardDescription>
       </CardHeader>
       <CardContent>
         {tokens.length === 0 ? (
-          <div className="text-sm text-muted-foreground">暂无 token</div>
+          <div className="text-sm text-muted-foreground">暂无凭证</div>
         ) : (
           <div className="space-y-2">
             {tokens.map((t) => (
@@ -627,25 +713,21 @@ function OnboardingTab({
                       {t.emailFingerprint.slice(0, 20)}…
                     </span>
                     <Badge variant={t.status === "REDEEMED" ? "default" : "outline"}>
-                      {t.status}
+                      {STATUS_LABEL[t.status] ?? t.status}
                     </Badge>
                   </div>
                   {t.redeemedAt && (
                     <div className="mt-1 text-xs text-muted-foreground">
-                      兑换时间:{" "}
-                      {new Date(t.redeemedAt).toLocaleString("zh-CN")}
+                      兑换时间: {new Date(t.redeemedAt).toLocaleString("zh-CN")}
                     </div>
                   )}
                 </div>
                 {t.status === "REDEEMED" && (
-                  <Button variant="ghost" size="sm" asChild>
-                    <a
-                      href={`/invite-onboarding/${t.tokenId}`}
-                      target="_blank"
-                    >
+                  <Button variant="ghost" size="sm" className="h-7 text-xs">
+                    <Link href={`/invite-onboarding/${t.tokenId}`} target="_blank" className="flex items-center gap-1">
                       <Eye className="size-3" />
                       查看证据
-                    </a>
+                    </Link>
                   </Button>
                 )}
               </div>
@@ -661,23 +743,24 @@ function AuditTab({ campaignId }: { campaignId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">审计 Trace</CardTitle>
+        <CardTitle className="text-base">审计追溯</CardTitle>
         <CardDescription>
-          该 Campaign 的所有治理动作；完整记录见 AuditLog API
+          该邀约的所有治理动作记录
         </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="text-sm text-muted-foreground">
           <Lock className="mr-1 inline size-3" />
-          审计面板由独立审计页提供：
-          <a
-            href={`/workspace/settings/audit/receipts`}
-            className="ml-1 text-blue-600 hover:underline"
+          完整审计面板由独立审计中心提供：
+          <Link
+            href="/settings"
+            className="ml-1 text-blue-600 hover:underline inline-flex items-center gap-1"
           >
-            打开审计中心 →
-          </a>
+            打开审计中心
+            <ExternalLink className="size-3" />
+          </Link>
           <div className="mt-2 font-mono text-xs">
-            filter: action ⊃ invite.campaign.{campaignId.slice(0, 8)}*
+            筛选条件: 动作 ⊃ 邀约·{campaignId.slice(0, 8)}*
           </div>
         </div>
       </CardContent>
@@ -732,7 +815,7 @@ function BudgetTab({ budgetPolicyId }: { budgetPolicyId: string }) {
       <Card>
         <CardContent className="pt-6 text-center text-sm text-muted-foreground">
           <AlertTriangle className="mx-auto mb-3 size-8 text-amber-500" />
-          BudgetPolicy 用量数据不可用
+          预算策略用量数据不可用
         </CardContent>
       </Card>
     );
@@ -750,38 +833,35 @@ function BudgetTab({ budgetPolicyId }: { budgetPolicyId: string }) {
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* 任务配额 */}
         <BudgetQuotaCard
           icon={Package}
-          label="任务配额 (dailyTaskQuota)"
+          label="任务配额"
           quota={policy.dailyTaskQuota}
           used={usage.taskCount}
           remaining={remaining.task}
         />
-        {/* LLM 调用配额 */}
         <BudgetQuotaCard
           icon={Zap}
-          label="真实 LLM 调用 (dailyRealLlmCallQuota)"
+          label="大模型调用配额"
           quota={policy.dailyRealLlmCallQuota}
           used={usage.realLlmCallCount}
           remaining={remaining.realLlmCall}
         />
-        {/* 连接器调用配额 */}
         <BudgetQuotaCard
           icon={Cpu}
-          label="连接器调用 (connectorCallQuota)"
+          label="连接器调用配额"
           quota={policy.connectorCallQuota}
           used={usage.connectorCallCount}
           remaining={remaining.connectorCall}
         />
       </div>
 
-      {/* LLM 节点白名单 */}
+      {/* 大模型节点白名单 */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">LLM 节点白名单</CardTitle>
+          <CardTitle className="text-base">大模型节点白名单</CardTitle>
           <CardDescription>
-            llmNodeWhitelist — 仅这些节点类型允许调用真实 LLM
+            仅白名单内的节点类型允许调用真实大模型
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -800,15 +880,15 @@ function BudgetTab({ budgetPolicyId }: { budgetPolicyId: string }) {
         </CardContent>
       </Card>
 
-      {/* 策略元信息 */}
+      {/* 策略信息 */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">策略信息</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          <Row k="policyId" v={policy.policyId} mono />
+          <Row k="策略编号" v={policy.policyId} mono />
           <Row
-            k="isDefault"
+            k="默认策略"
             v={
               <Badge variant={policy.isDefault ? "default" : "outline"}>
                 {policy.isDefault ? "默认" : "非默认"}
@@ -874,7 +954,7 @@ function StatBox({
   value: number;
   tone?: "zinc" | "blue" | "emerald" | "rose";
 }) {
-  const toneClasses = {
+  const toneClasses: Record<string, string> = {
     zinc: "text-zinc-600",
     blue: "text-blue-600",
     emerald: "text-emerald-600",
@@ -883,7 +963,7 @@ function StatBox({
   return (
     <div className="rounded border border-border/40 bg-muted/30 px-3 py-2">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-lg font-semibold ${tone ? toneClasses[tone] : ""}`}>
+      <div className={`text-lg font-semibold ${tone ? (toneClasses[tone] ?? "") : ""}`}>
         {value}
       </div>
     </div>
@@ -904,5 +984,222 @@ function Row({
       <span className="text-muted-foreground">{k}</span>
       <span className={mono ? "font-mono text-xs" : ""}>{v}</span>
     </div>
+  );
+}
+
+// ─── 操作弹窗 ─────────────────────────────────────────────
+
+function ExtendDialog({
+  open,
+  onOpenChange,
+  campaignId,
+  currentExpiresAt,
+  onDone,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  campaignId: string;
+  currentExpiresAt: string;
+  onDone: () => void;
+}) {
+  const [extendDays, setExtendDays] = useState("30");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const newExpiry = new Date(currentExpiresAt);
+  newExpiry.setDate(newExpiry.getDate() + parseInt(extendDays || "0", 10));
+
+  async function handleSubmit() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/governance/invite-campaigns/${campaignId}/extend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ extendDays: parseInt(extendDays || "0", 10) }),
+      });
+      if (!res.ok) {
+        const j = await res.json();
+        throw new Error(j.message || "延长有效期失败");
+      }
+      onDone();
+      onOpenChange(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>延长有效期</DialogTitle>
+          <DialogDescription>
+            当前过期：{new Date(currentExpiresAt).toLocaleDateString("zh-CN")}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label className="mb-1 block">延长天数</Label>
+            <Input
+              type="number"
+              value={extendDays}
+              onChange={(e) => setExtendDays(e.target.value)}
+              min="1"
+              max="365"
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            新过期时间：{newExpiry.toLocaleDateString("zh-CN")}
+          </p>
+          {error && (
+            <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+              <AlertTriangle className="mr-2 inline size-4" />
+              {error}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+            取消
+          </Button>
+          <Button onClick={handleSubmit} disabled={submitting}>
+            {submitting ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            确认延长
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function QuotaDialog({
+  open,
+  onOpenChange,
+  budgetPolicyId,
+  onDone,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  budgetPolicyId: string;
+  onDone: () => void;
+}) {
+  const [dailyTaskQuota, setDailyTaskQuota] = useState("100");
+  const [dailyLlmQuota, setDailyLlmQuota] = useState("50");
+  const [connectorQuota, setConnectorQuota] = useState("200");
+  const [quotaInitialized, setQuotaInitialized] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // 加载当前策略数据初始化
+  const { data: policyData } = useQuery<{
+    policy: { dailyTaskQuota: number; dailyRealLlmCallQuota: number; connectorCallQuota: number };
+  }>({
+    queryKey: ["budget-usage", budgetPolicyId],
+    queryFn: async () => {
+      const res = await fetch(`/api/governance/budget-policies/${budgetPolicyId}/usage`);
+      if (!res.ok) throw new Error("加载策略失败");
+      return res.json();
+    },
+    enabled: open,
+  });
+
+  // 弹窗打开 + 数据加载后初始化默认值（仅一次）
+  useEffect(() => {
+    if (open && policyData && !quotaInitialized) {
+      setDailyTaskQuota(String(policyData.policy.dailyTaskQuota));
+      setDailyLlmQuota(String(policyData.policy.dailyRealLlmCallQuota));
+      setConnectorQuota(String(policyData.policy.connectorCallQuota));
+      setQuotaInitialized(true);
+    }
+    if (!open) {
+      setQuotaInitialized(false);
+    }
+  }, [open, policyData, quotaInitialized]);
+
+  async function handleSubmit() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/governance/budget-policies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dailyTaskQuota: parseInt(dailyTaskQuota, 10),
+          dailyRealLlmCallQuota: parseInt(dailyLlmQuota, 10),
+          connectorCallQuota: parseInt(connectorQuota, 10),
+          llmNodeWhitelist: ["llm_summarize", "llm_classify", "llm_generate"],
+          isDefault: true,
+        }),
+      });
+      if (!res.ok) {
+        const j = await res.json();
+        throw new Error(j.message || "调整配额失败");
+      }
+      onDone();
+      onOpenChange(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>调整预算配额</DialogTitle>
+          <DialogDescription>
+            修改后将创建新的预算策略并设为默认，旧策略保留供审计追溯。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label className="mb-1 block">每日任务配额</Label>
+            <Input
+              type="number"
+              value={dailyTaskQuota}
+              onChange={(e) => setDailyTaskQuota(e.target.value)}
+              min="0"
+            />
+          </div>
+          <div>
+            <Label className="mb-1 block">每日大模型调用配额</Label>
+            <Input
+              type="number"
+              value={dailyLlmQuota}
+              onChange={(e) => setDailyLlmQuota(e.target.value)}
+              min="0"
+            />
+          </div>
+          <div>
+            <Label className="mb-1 block">每日连接器调用配额</Label>
+            <Input
+              type="number"
+              value={connectorQuota}
+              onChange={(e) => setConnectorQuota(e.target.value)}
+              min="0"
+            />
+          </div>
+          {error && (
+            <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+              <AlertTriangle className="mr-2 inline size-4" />
+              {error}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+            取消
+          </Button>
+          <Button onClick={handleSubmit} disabled={submitting}>
+            {submitting ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            确认调整
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

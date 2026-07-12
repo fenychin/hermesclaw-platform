@@ -121,6 +121,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "邮箱或密码错误" }, { status: 400 });
     }
 
+    // 账户状态检查：DISABLED 的账户不允许登录
+    if (user.status === "DISABLED") {
+      return NextResponse.json(
+        { error: "您的账户已被禁用，请升级套餐以恢复使用" },
+        { status: 403 },
+      );
+    }
+
     await recordLoginAttempt(email, true, ip, req.headers.get("user-agent") ?? undefined);
 
     // P1 MVP 修复：登录后确保用户有 WorkspaceMember 绑定

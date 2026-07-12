@@ -61,6 +61,8 @@ export interface ProjectFile {
   size: number
   type: string
   uploadedAt: string
+  /** 完整提取文本（LLM 上下文注入用，最大 12,000 字符） */
+  content?: string | null
 }
 
 /** 项目空间上下文聚合对象 */

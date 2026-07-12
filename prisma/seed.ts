@@ -127,6 +127,25 @@ async function main() {
     console.log('→ 已将管理员添加至默认工作空间 (OWNER)')
   }
 
+  // ---- 默认预算策略（Stage 1 P0）----
+  const existingDefaultPolicy = await prisma.budgetPolicy.findFirst({
+    where: { workspaceId: 'default', isDefault: true },
+  })
+  if (!existingDefaultPolicy) {
+    await prisma.budgetPolicy.create({
+      data: {
+        workspaceId: 'default',
+        dailyTaskQuota: 100,
+        dailyRealLlmCallQuota: 50,
+        connectorCallQuota: 200,
+        llmNodeWhitelist: JSON.stringify(['llm_summarize', 'llm_classify', 'llm_generate']),
+        isDefault: true,
+        createdBy: adminUser?.id ?? 'seed',
+      },
+    })
+    console.log('→ 已创建默认预算策略 (dailyTask=100, llmCall=50, connector=200)')
+  }
+
   // ---- 技能（通用 + 外贸行业模板）----
   const totalSkills = mockSkills.length + foreignTradeSkillTemplates.length
   console.log(`→ 写入技能（${totalSkills} 条：通用 ${mockSkills.length} + 外贸 ${foreignTradeSkillTemplates.length}）...`)

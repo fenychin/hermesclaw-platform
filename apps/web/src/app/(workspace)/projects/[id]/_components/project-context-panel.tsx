@@ -13,6 +13,9 @@ import {
   CheckCircle,
   Pencil,
   Loader2,
+  Upload,
+  Plug,
+  ExternalLink,
 } from "lucide-react";
 import { cn, formatFileSize } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -57,16 +60,21 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
   }, [instruction?.content]);
 
   // 输入临时数据
-  const [tempFileName, setTempFileName] = useState("");
-  const [tempSkillName, setTempSkillName] = useState("");
-  const [tempSkillDesc, setTempSkillDesc] = useState("");
   const [tempConnTitle, setTempConnTitle] = useState("");
   const [tempConnUrl, setTempConnUrl] = useState("");
+
+  // 文件上传状态
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   // 技能选择器状态
   const [showSkillPicker, setShowSkillPicker] = useState(false);
   const [availableSkills, setAvailableSkills] = useState<{ id: string; name: string; description: string }[]>([]);
   const [loadingSkills, setLoadingSkills] = useState(false);
+
+  // 连接器选择器状态
+  const [showConnectorPicker, setShowConnectorPicker] = useState(false);
+  const [availableConnectors, setAvailableConnectors] = useState<{ id: string; name: string; description: string | null }[]>([]);
+  const [loadingConnectors, setLoadingConnectors] = useState(false);
 
   // 加载可用技能列表
   const loadAvailableSkills = async () => {
@@ -75,7 +83,6 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
       const res = await fetch("/api/skills?page=1&pageSize=50");
       const json = await res.json();
       if (json.success && json.data?.skills) {
-        // 过滤掉已绑定的技能
         const boundSkillIds = new Set(skills.map((s) => s.skillId || s.id));
         const filtered = json.data.skills.filter((s: any) => !boundSkillIds.has(s.id));
         setAvailableSkills(filtered);
@@ -84,6 +91,39 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
       // ignore
     } finally {
       setLoadingSkills(false);
+    }
+  };
+
+  // 加载可用连接器列表
+  const loadAvailableConnectors = async () => {
+    setLoadingConnectors(true);
+    try {
+      const res = await fetch("/api/connectors");
+      const json = await res.json();
+      if (json.success && json.data?.connectors) {
+        // 项目连接（ProjectConnection）是网站连接，与系统连接器（Connector）是独立概念
+        // 因此无需过滤，直接显示所有可用连接器
+        setAvailableConnectors(json.data.connectors);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingConnectors(false);
+    }
+  };
+
+  // ---- 从连接器列表选择绑定 ----
+  const handleAddConnectorFromPicker = async (connectorId: string) => {
+    const connector = availableConnectors.find((c) => c.id === connectorId);
+    if (!connector) return;
+    const ok = await addConnection({
+      title: connector.name,
+      url: "https://",
+      connectorId,
+    });
+    if (ok) {
+      setShowConnectorPicker(false);
+      setActiveInput(null);
     }
   };
 
@@ -102,20 +142,30 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
     textareaRef.current?.focus();
   };
 
-  // ---- 增加文件 ----
-  const handleAddFile = async () => {
-    if (!tempFileName.trim()) return;
-    const extension = tempFileName.includes(".") ? tempFileName.split(".").pop() || "txt" : "txt";
-    const ok = await addFile({
-      name: tempFileName.trim(),
-      type: extension,
-      mimeType: "application/octet-stream",
-      size: 0,
-      url: `/uploads/${projectId}/${tempFileName.trim()}`,
-    });
-    if (ok) {
-      setTempFileName("");
+  // ---- 真实文件上传 ----
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingFile(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("projectId", projectId);
+      const uploadRes = await fetch("/api/files/upload", { method: "POST", body: formData });
+      const uploadJson = await uploadRes.json();
+      if (!uploadRes.ok || !uploadJson.success) {
+        alert(uploadJson.error || "文件上传失败");
+        return;
+      }
+      // uploadFile 已通过 relatedProjectId 关联到项目，无需再调用 addFile
+      // 重新加载上下文以获取最新文件列表（含 parseContent）
+      await reload();
       setActiveInput(null);
+    } catch {
+      alert("文件上传失败");
+    } finally {
+      setUploadingFile(false);
+      e.target.value = "";
     }
   };
 
@@ -126,16 +176,6 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
       setShowSkillPicker(false);
       setActiveInput(null);
     }
-  };
-
-  // ---- 手动添加技能（自定义） ----
-  const handleAddSkillManual = async () => {
-    if (!tempSkillName.trim()) return;
-    // 手动添加时先创建技能再绑定（简化路径：直接绑定一个虚拟 ID）
-    // 实际应该走 /api/skills 创建，这里先标记 TODO
-    setTempSkillName("");
-    setTempSkillDesc("");
-    setActiveInput(null);
   };
 
   // ---- 增加连接 ----
@@ -247,19 +287,21 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
 
         {activeInput === "file" && (
           <div className="bg-card border border-border/80 rounded-lg p-2.5 space-y-2">
-            <input
-              type="text"
-              value={tempFileName}
-              onChange={(e) => setTempFileName(e.target.value)}
-              placeholder="请输入文件名（例如：SOP.md）..."
-              className="w-full text-xs bg-transparent border-0 border-b border-border text-foreground pb-1 outline-none placeholder:text-hint"
-            />
+            <label className="flex items-center gap-2 px-3 py-2 border border-dashed border-border rounded-lg cursor-pointer hover:bg-accent/50 transition-colors">
+              <Upload className="size-4 text-brand-blue" />
+              <span className="text-xs text-foreground">
+                {uploadingFile ? "上传中..." : "点击选择文件上传"}
+              </span>
+              <input
+                type="file"
+                className="hidden"
+                onChange={handleFileUpload}
+                disabled={uploadingFile}
+              />
+            </label>
             <div className="flex justify-end gap-1.5">
               <Button size="xs" variant="ghost" onClick={() => setActiveInput(null)}>
                 取消
-              </Button>
-              <Button size="xs" className="bg-brand-blue text-white" onClick={handleAddFile}>
-                上传
               </Button>
             </div>
           </div>
@@ -308,6 +350,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
                 setShowSkillPicker(false);
               } else {
                 setActiveInput("skill");
+                setShowSkillPicker(true);
                 loadAvailableSkills();
               }
             }}
@@ -318,39 +361,22 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
           </button>
         </div>
 
-        {activeInput === "skill" && !showSkillPicker && (
-          <div className="bg-card border border-border/80 rounded-lg p-2.5 space-y-2">
-            <input
-              type="text"
-              value={tempSkillName}
-              onChange={(e) => setTempSkillName(e.target.value)}
-              placeholder="请输入技能名称..."
-              className="w-full text-xs bg-transparent border-0 border-b border-border text-foreground pb-1 outline-none placeholder:text-hint"
-            />
-            <input
-              type="text"
-              value={tempSkillDesc}
-              onChange={(e) => setTempSkillDesc(e.target.value)}
-              placeholder="请输入技能描述..."
-              className="w-full text-xs bg-transparent border-0 border-b border-border text-foreground pb-1 outline-none placeholder:text-hint"
-            />
-            <div className="flex justify-end gap-1.5">
-              <Button size="xs" variant="ghost" onClick={() => setActiveInput(null)}>
-                取消
-              </Button>
-              <Button size="xs" className="bg-success text-white" onClick={handleAddSkillManual}>
-                启用
-              </Button>
-            </div>
-          </div>
-        )}
-
         {activeInput === "skill" && showSkillPicker && (
           <div className="bg-card border border-border/80 rounded-lg p-2.5 space-y-2 max-h-[200px] overflow-y-auto">
             {loadingSkills ? (
               <p className="text-hint text-[11px]">加载中...</p>
             ) : availableSkills.length === 0 ? (
-              <p className="text-hint text-[11px]">没有可绑定的技能</p>
+              <div className="space-y-1.5">
+                <p className="text-hint text-[11px]">没有可绑定的技能</p>
+                <a
+                  href="/brain/skills"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-success text-[10px] hover:underline flex items-center gap-1"
+                >
+                  <ExternalLink className="size-2.5" /> 前往智慧大脑创建技能
+                </a>
+              </div>
             ) : (
               availableSkills.map((skill) => (
                 <button
@@ -366,10 +392,13 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               ))
             )}
             <button
-              onClick={() => setShowSkillPicker(false)}
+              onClick={() => {
+                setShowSkillPicker(false);
+                setActiveInput(null);
+              }}
               className="text-hint text-[10px] hover:text-foreground"
             >
-              ← 返回手动输入
+              ← 取消
             </button>
           </div>
         )}
@@ -415,7 +444,16 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
             优先链接
           </h4>
           <button
-            onClick={() => setActiveInput(activeInput === "connection" ? null : "connection")}
+            onClick={() => {
+              if (activeInput === "connection") {
+                setActiveInput(null);
+                setShowConnectorPicker(false);
+              } else {
+                setActiveInput("connection");
+                setShowConnectorPicker(true);
+                loadAvailableConnectors();
+              }
+            }}
             className="text-warning hover:text-warning/80 text-xs flex items-center gap-0.5"
           >
             <Plus className="size-3" />
@@ -423,7 +461,49 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
           </button>
         </div>
 
-        {activeInput === "connection" && (
+        {activeInput === "connection" && showConnectorPicker && (
+          <div className="bg-card border border-border/80 rounded-lg p-2.5 space-y-2 max-h-[200px] overflow-y-auto">
+            {loadingConnectors ? (
+              <p className="text-hint text-[11px]">加载中...</p>
+            ) : availableConnectors.length === 0 ? (
+              <div className="space-y-1.5">
+                <p className="text-hint text-[11px]">没有可绑定的连接器</p>
+                <a
+                  href="/brain/connectors"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-warning text-[10px] hover:underline flex items-center gap-1"
+                >
+                  <ExternalLink className="size-2.5" /> 前往智慧大脑创建连接器
+                </a>
+              </div>
+            ) : (
+              availableConnectors.map((connector) => (
+                <button
+                  key={connector.id}
+                  onClick={() => handleAddConnectorFromPicker(connector.id)}
+                  className="w-full text-left px-2 py-1.5 hover:bg-accent rounded text-xs group"
+                >
+                  <span className="text-foreground font-medium">{connector.name}</span>
+                  {connector.description && (
+                    <span className="text-hint text-[10px] block truncate">{connector.description}</span>
+                  )}
+                </button>
+              ))
+            )}
+            <button
+              onClick={() => {
+                setShowConnectorPicker(false);
+                setActiveInput(null);
+              }}
+              className="text-hint text-[10px] hover:text-foreground"
+            >
+              ← 取消
+            </button>
+          </div>
+        )}
+
+        {activeInput === "connection" && !showConnectorPicker && (
           <div className="bg-card border border-border/80 rounded-lg p-2.5 space-y-2">
             <input
               type="text"

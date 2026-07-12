@@ -7,13 +7,18 @@
  * 用于管理后台的"发送邀约邮件"按钮。
  *
  * 鉴权：ADMIN+
- * 安全：同一 campaign 的已发邮件不重复投递
+ * 安全：同一 campaign 的已发邮件不重复投递；
+ *       对已有 COMPLETED outbox 的 token 跳过创建，
+ *       仅补建 PENDING outbox（用于之前投递失败或未投递的 token）。
  */
 
+import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import type { RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
+import { fingerprintEmail } from "@/lib/server/invite/token-hash"
+import { encryptRecipient } from "@/lib/server/invite/recipient-crypto"
 
 export const POST = withRBAC(
   async (
@@ -45,11 +50,64 @@ export const POST = withRBAC(
       )
     }
 
-    // 统计现有 email outbox 和可补发数
-    const [existingCount, pendingCount] = await Promise.all([
-      prisma.inviteEmailOutbox.count({ where: { campaignId, workspaceId } }),
-      prisma.inviteEmailOutbox.count({ where: { campaignId, workspaceId, status: "PENDING" } }),
-    ])
+    // 查询所有 ISSUED 状态的 token，排除已有 COMPLETED outbox 的 token
+    const tokens = await prisma.inviteToken.findMany({
+      where: { campaignId, status: "ISSUED" },
+      select: { tokenId: true, email: true },
+    })
+
+    // 获取已存在 COMPLETED outbox 的 tokenId 集合
+    const completedOutboxTokenIds = new Set(
+      (
+        await prisma.inviteEmailOutbox.findMany({
+          where: { campaignId, status: "COMPLETED" },
+          select: { tokenId: true },
+        })
+      ).map((o) => o.tokenId),
+    )
+
+    // 需要补建 outbox 的 token
+    const tokensNeedingOutbox = tokens.filter(
+      (t) => !completedOutboxTokenIds.has(t.tokenId),
+    )
+
+    if (tokensNeedingOutbox.length === 0) {
+      return NextResponse.json(
+        {
+          success: true,
+          campaignId,
+          message: "所有 token 均已投递完成，无需补发。",
+          stats: { newOutboxesCreated: 0, totalTokens: tokens.length },
+        },
+        { status: 200 },
+      )
+    }
+
+    // 批量创建 PENDING outbox
+    const now = new Date()
+    const outboxData = tokensNeedingOutbox.map((token) => {
+      const normalizedEmail = token.email.trim().toLowerCase()
+      const fp = fingerprintEmail(normalizedEmail)
+      return {
+        outboxId: `email-${crypto.randomUUID()}`,
+        workspaceId,
+        campaignId,
+        tokenId: token.tokenId,
+        recipientFingerprint: fp,
+        recipientEncrypted: encryptRecipient(normalizedEmail),
+        taskId: `task-email-${crypto.randomUUID()}`,
+        status: "PENDING" as const,
+        attemptCount: 0,
+        idempotencyKey: `invite-email:${campaignId}:${token.tokenId}`,
+        createdAt: now,
+        updatedAt: now,
+      }
+    })
+
+    // 使用 createMany 批量写入
+    await prisma.inviteEmailOutbox.createMany({
+      data: outboxData,
+    })
 
     // 写审计
     await prisma.auditLog.create({
@@ -59,10 +117,14 @@ export const POST = withRBAC(
         action: "invite.email.dispatch.requested" as any,
         targetType: "InviteCampaign",
         targetId: campaignId,
-        detail: `手动触发邮件投递: campaignId=${campaignId}, name=${campaign.name}, existing=${existingCount}, pending=${pendingCount}`,
+        detail: `手动触发邮件投递: campaignId=${campaignId}, name=${campaign.name}, 新创建 PENDING outbox=${outboxData.length}, 已存在 COMPLETED=${completedOutboxTokenIds.size}`,
         riskLevel: "medium",
         status: "success",
-        contextSnapshot: { campaignId, existingCount, pendingCount },
+        contextSnapshot: {
+          campaignId,
+          newOutboxesCreated: outboxData.length,
+          completedOutboxes: completedOutboxTokenIds.size,
+        },
       },
     })
 
@@ -70,10 +132,11 @@ export const POST = withRBAC(
       {
         success: true,
         campaignId,
-        message: "邮件投递已触发。邮件将由 cron email-consumer 在下一个 tick 中发送。",
+        message: `邮件投递已触发。已为 ${outboxData.length} 个 token 创建 PENDING outbox，邮件将由 cron email-consumer 在下一个 tick 中发送。`,
         stats: {
-          existingEmailOutboxes: existingCount,
-          pendingDelivery: pendingCount,
+          newOutboxesCreated: outboxData.length,
+          totalTokens: tokens.length,
+          completedOutboxes: completedOutboxTokenIds.size,
         },
       },
       { status: 200 },

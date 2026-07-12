@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bot,
@@ -108,18 +107,18 @@ function AgentCard({ agent }: { agent: Agent }) {
 
       {/* 底部：运行智能体按钮 */}
       <div className="flex justify-end mt-auto pt-3">
-        <Link
-          href={`/workspace/chat?agent=${agent.id}`}
-          onClick={(e) => e.stopPropagation()}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            window.location.href = `/workspace/chat?agent=${agent.id}`;
+          }}
+          className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 shadow-sm border border-border"
+          style={{ backgroundColor: "#a1a1aa", color: "#18181b" }}
         >
-          <Button
-            size="sm"
-            className="rounded-full bg-white text-black hover:bg-white/90 h-7 px-3 text-xs font-medium flex items-center gap-1 shadow-sm"
-          >
-            <Play className="size-3" fill="currentColor" />
-            运行智能体
-          </Button>
-        </Link>
+          <Play className="size-3" fill="#18181b" />
+          运行智能体
+        </button>
       </div>
     </div>
   );

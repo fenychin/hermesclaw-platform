@@ -168,6 +168,20 @@ export const POST = withRBAC(
         })
 
         if (revokedBindings.count > 0) {
+          // 获取被撤销 binding 的 userId，禁用其账户
+          const revokedBindingRecords = await tx.testerWorkspaceBinding.findMany({
+            where: { campaignId, status: "REVOKED", revokedAt: { not: null } },
+            select: { userId: true },
+          })
+          const disabledUserIds = [...new Set(revokedBindingRecords.map((r) => r.userId))]
+
+          if (disabledUserIds.length > 0) {
+            await tx.user.updateMany({
+              where: { id: { in: disabledUserIds }, status: "ACTIVE" },
+              data: { status: "DISABLED" },
+            })
+          }
+
           await tx.auditLog.create({
             data: {
               workspaceId: ctx.workspaceId,
@@ -175,12 +189,13 @@ export const POST = withRBAC(
               action: AuditAction.TESTER_BINDING_REVOKE,
               targetType: "TesterWorkspaceBinding",
               targetId: `${campaignId}:summary`,
-              detail: `Campaign 关闭，联动撤销 ${revokedBindings.count} 个 ACTIVE TesterWorkspaceBinding`,
+              detail: `Campaign 关闭，联动撤销 ${revokedBindings.count} 个 ACTIVE TesterWorkspaceBinding，禁用 ${disabledUserIds.length} 个用户账户`,
               riskLevel: "medium",
               status: "success",
               contextSnapshot: {
                 campaignId,
                 revokedCount: revokedBindings.count,
+                disabledUserCount: disabledUserIds.length,
                 reason: `campaign_closed:${campaignId}`,
                 revokedBy: "system",
                 previousStatus: "ACTIVE",

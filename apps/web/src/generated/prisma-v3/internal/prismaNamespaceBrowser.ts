@@ -147,7 +147,8 @@ export const ModelName = {
   TesterWorkspaceBinding: 'TesterWorkspaceBinding',
   InviteOnboardingOutbox: 'InviteOnboardingOutbox',
   InviteEmailOutbox: 'InviteEmailOutbox',
-  InviteRecipientBatch: 'InviteRecipientBatch'
+  InviteRecipientBatch: 'InviteRecipientBatch',
+  FeedbackRecord: 'FeedbackRecord'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -213,6 +214,7 @@ export const UserScalarFieldEnum = {
   password: 'password',
   image: 'image',
   role: 'role',
+  status: 'status',
   createdAt: 'createdAt'
 } as const
 
@@ -340,6 +342,7 @@ export const FileRecordScalarFieldEnum = {
   parseStatus: 'parseStatus',
   vectorIndexStatus: 'vectorIndexStatus',
   parseSummary: 'parseSummary',
+  parseContent: 'parseContent',
   tags: 'tags',
   relatedProjectId: 'relatedProjectId',
   versions: 'versions',
@@ -2070,6 +2073,22 @@ export const InviteRecipientBatchScalarFieldEnum = {
 } as const
 
 export type InviteRecipientBatchScalarFieldEnum = (typeof InviteRecipientBatchScalarFieldEnum)[keyof typeof InviteRecipientBatchScalarFieldEnum]
+
+
+export const FeedbackRecordScalarFieldEnum = {
+  feedbackId: 'feedbackId',
+  userId: 'userId',
+  workspaceId: 'workspaceId',
+  intent: 'intent',
+  rawContent: 'rawContent',
+  clarifiedContent: 'clarifiedContent',
+  llmAnalysis: 'llmAnalysis',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FeedbackRecordScalarFieldEnum = (typeof FeedbackRecordScalarFieldEnum)[keyof typeof FeedbackRecordScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -275,7 +275,7 @@ export function useChat() {
   );
 
   const sendMessage = useCallback(
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research") => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", projectContext?: string) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -325,6 +325,8 @@ export function useChat() {
             projectId,
             // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat
             frontendPrimary,
+            // 项目空间上下文（项目指令/文件/技能/连接）
+            projectContext,
           }),
           signal: abortControllerRef.current!.signal,
         });

@@ -53,6 +53,8 @@ const DEV_BYPASS_ROUTES = [
   "/api/runtime/instances",
   // 联网搜索功能：允许开发环境免认证测试搜索任务派发与执行
   "/api/search",
+  // 用户反馈：允许开发环境免认证测试反馈提交与分析
+  "/api/feedback",
 ];
 
 function isDevAuthBypassEnabled(): boolean {

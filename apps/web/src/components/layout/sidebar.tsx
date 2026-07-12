@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { mainNav, bottomNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
@@ -13,6 +13,7 @@ import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
+import { FeedbackDialog } from "../feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
 
@@ -78,6 +79,9 @@ export function Sidebar() {
     const id = setInterval(tick, 30_000);
     return () => { cancelled = true; clearInterval(id); };
   }, []);
+
+  // ---- 意见反馈对话框 ----
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   // ---- 提升 usePathname 到父组件，减少子组件 context 订阅 re-render ----
   const pathname = usePathname();
@@ -204,8 +208,35 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* 底部固定块：决策层（审批 / 设置）— mt-auto 贴底 */}
+      {/* 底部固定块：意见反馈 + 决策层（审批 / 设置）— mt-auto 贴底 */}
       <div className="mt-auto space-y-1 px-3 py-3 shrink-0">
+        {/* 意见反馈入口（审批上方） */}
+        <button
+          type="button"
+          onClick={() => setFeedbackOpen(true)}
+          title="提交问题或建议"
+          aria-label="意见反馈"
+          className={cn(
+            "flex items-center rounded-xl h-10 text-sm font-medium transition-all duration-150 relative group/feedback w-full",
+            "text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+            sidebarCollapsed ? "gap-0 justify-center px-0" : "gap-3 px-3",
+          )}
+        >
+          <MessageSquarePlus
+            className={cn(
+              "size-[18px] shrink-0 transition-transform duration-200 group-hover/feedback:scale-110 text-muted-foreground",
+            )}
+          />
+          <span
+            className={cn(
+              "truncate overflow-hidden whitespace-nowrap transition-all duration-150 ease-in-out inline-block",
+              sidebarCollapsed ? "opacity-0 w-0" : "opacity-100 w-auto",
+            )}
+          >
+            意见反馈
+          </span>
+        </button>
+
         {visibleBottomNav.map((item) => {
           // "审批"项带待处理数量 badge
           if (item.href === "/approvals") {
@@ -288,6 +319,9 @@ export function Sidebar() {
           )}
         </AnimatePresence>
       )}
+
+      {/* 意见反馈对话框（全局唯一实例，桌面/移动端共用） */}
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </>
   );
 }

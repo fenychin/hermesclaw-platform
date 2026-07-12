@@ -11,6 +11,7 @@ import { successResponse, errorResponse, serializeSkill } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createSkillRecord } from "@/lib/server/skills"
 import * as fs from "fs"
 import * as path from "path"
@@ -53,6 +54,18 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     workspaceId: ctx.workspaceId,
     automationLevel: "L2", triggeredBy: "user"
   })
+
+  // P1-3 修复：审批门禁 — 技能安装必须过自动化门禁
+  const gate = await checkAutomationGate({
+    automationLevel: 'L2',
+    riskLevel: 'medium',
+    confirmed: false,
+    actionName: '安装技能',
+  })
+  if (!gate.ok) {
+    await updateAuditEntry({ auditId: auditEntry.auditId, status: 'failed', detail: '审批门禁未通过' })
+    return gate.response
+  }
 
   let tmpDir = ""
   try {
