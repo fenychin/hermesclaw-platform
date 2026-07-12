@@ -313,25 +313,43 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               key={file.id}
               className="bg-card/20 hover:bg-card border border-border/40 rounded-lg px-2.5 py-2 flex items-center justify-between group"
             >
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
                 <File className="size-3.5 text-hint shrink-0" />
-                <span className="text-foreground text-[11px] truncate font-medium max-w-[130px]" title={file.name}>
+                <span className="text-foreground text-[11px] truncate font-medium max-w-[90px]" title={file.name}>
                   {file.name}
                 </span>
                 <span className="text-hint text-[9px] shrink-0 font-light">
                   ({formatFileSize(file.size)})
                 </span>
+                {/* Fix 1: 文件解析状态徽标 — 让用户明确知道哪些文件内容可被 AI 使用 */}
+                {file.parseStatus === "parsed" ? (
+                  <span className="text-[8px] px-1 py-0.5 rounded bg-success/10 text-success border border-success/20 shrink-0 leading-tight" title="文本已提取，AI 可读取文件内容">
+                    已解析
+                  </span>
+                ) : file.parseStatus === "failed" ? (
+                  <span className="text-[8px] px-1 py-0.5 rounded bg-warning/10 text-warning border border-warning/20 shrink-0 leading-tight" title="文本提取失败，AI 无法读取此文件内容。请检查文件格式后重新上传">
+                    解析失败
+                  </span>
+                ) : file.parseStatus === "parsing" ? (
+                  <span className="text-[8px] px-1 py-0.5 rounded bg-info/10 text-info border border-info/20 shrink-0 leading-tight" title="正在提取文本中…">
+                    解析中
+                  </span>
+                ) : (
+                  <span className="text-[8px] px-1 py-0.5 rounded bg-muted/20 text-muted-foreground border border-border/20 shrink-0 leading-tight" title="未提取文本，AI 仅能引用文件名，无法读取内容">
+                    未解析
+                  </span>
+                )}
               </div>
               <button
                 onClick={() => removeFile(file.id)}
-                className="opacity-0 group-hover:opacity-100 hover:text-danger text-hint transition-opacity"
+                className="opacity-0 group-hover:opacity-100 hover:text-danger text-hint transition-opacity shrink-0 ml-1"
               >
                 <Trash2 className="size-3" />
               </button>
             </div>
           ))}
           {files.length === 0 && (
-            <p className="text-hint text-[11px] py-1">暂无文件上下文，智能体将无法使用本地资料。</p>
+            <p className="text-hint text-[11px] py-1">暂无文件。上传 PDF/Word/Excel 后系统会自动提取文本供 AI 分析使用。</p>
           )}
         </div>
       </div>

@@ -39,6 +39,7 @@ export async function getProjectContext(projectId: string, workspaceId: string) 
       size: f.size,
       type: f.type,
       url: f.url,
+      parseStatus: f.parseStatus,
       uploadedAt: f.createdAt.toISOString(),
       // 完整提取文本（LLM 上下文注入用，最大 12,000 字符）
       // fallback: parseContent 为空时降级到 parseSummary（旧文件兼容）
