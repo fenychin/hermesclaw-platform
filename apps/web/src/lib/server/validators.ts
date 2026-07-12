@@ -234,7 +234,7 @@ export const ChatMessageSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(10000),
+        content: z.string().min(1).max(100000),
       }),
     )
     .min(1)

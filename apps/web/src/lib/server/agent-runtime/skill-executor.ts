@@ -714,7 +714,6 @@ ${searchSummary}
       userPrompt,
       maxTokens: 2000,
       temperature: 0.3,
-      schema: SIGNAL_LLM_SCHEMA,
     })) as LlmSignalClassification
 
     if (!raw.signals || !Array.isArray(raw.signals)) {
@@ -802,7 +801,7 @@ const MARKET_SENTIMENT_SCHEMA = {
   required: ["capitalFlowIndex", "volumeIndex", "region", "reasoning"],
 } as const
 
-async function refreshMarketBaseline(): Promise<MarketBaseline | null> {
+async function refreshMarketBaseline(ctx?: SkillExecContext): Promise<MarketBaseline | null> {
   if (!isTavilyAvailable() || (!isProviderAvailable("deepseek") && !isProviderAvailable("anthropic"))) {
     return null
   }
@@ -812,7 +811,7 @@ async function refreshMarketBaseline(): Promise<MarketBaseline | null> {
     "市场成交量 资金流向 北向 南向 港股 美股 最新",
   ]
   // P1-001 修复：搜索溯源日志
-  logger.info("[MarketBaseline] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: queries.length })
+  logger.info("[MarketBaseline] searchWebBatch 调用", { taskId: ctx?.taskId, workflowRunId: ctx?.workflowRunId, queryCount: queries.length })
   const searchResults = await searchWebBatch(queries, {
     searchDepth: "basic",
     topic: "news",
@@ -900,7 +899,7 @@ export async function execMarketFlowTick(
   // ─── Step 1: 检查 / 刷新基线缓存 ──────────────────────────────
   const now = Date.now()
   if (!marketBaseline || now > marketBaseline.expiresAt) {
-    const refreshed = await refreshMarketBaseline()
+    const refreshed = await refreshMarketBaseline(ctx)
     if (refreshed) {
       marketBaseline = refreshed
       mode = "llm+tavily"
@@ -1422,7 +1421,6 @@ export async function execHypothesisParse(
       userPrompt,
       maxTokens: 2000,
       temperature: 0.4,
-      schema: HYPOTHESIS_LLM_SCHEMA,
     })) as LlmHypothesis
 
     if (!raw.hypothesis || !raw.assumptions) {
@@ -2077,7 +2075,7 @@ export async function execProposalDraftGenerate(
 }
 
 async function execProposalDraftFallback(
-  recentEvalProposal?: { proposalType: string; title: string; problemStatement: string; triggerReason: string } | null,
+  recentEvalProposal?: { proposalType: string; title: string; problemStatement: string | null; triggerReason: string | null } | null,
 ): Promise<SkillExecResult> {
   const noKeyMsg = !recentEvalProposal
   const seedType = recentEvalProposal?.proposalType ?? pick(["AgentPolicy", "WorkflowTemplate", "ContextPolicy"])

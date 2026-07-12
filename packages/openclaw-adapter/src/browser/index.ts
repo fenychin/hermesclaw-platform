@@ -44,6 +44,8 @@ export type {
   SearchResultItem,
   ReceiptWriter,
   EvidencePackBuilder,
+  HandoffEvidence,
+  HandoffResult,
 } from "./types"
 
 // 引擎工厂仅供需要自定义引擎组合的高级场景使用；

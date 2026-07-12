@@ -36,7 +36,7 @@ const StartOnboardingRequestSchema = z.object({
   campaignId: z.string().min(1),
   bindingId: z.string().min(1),
   scenarioId: z.string().min(1),
-  input: z.record(z.unknown()).default({}),
+  input: z.record(z.string(), z.unknown()).default({}),
 })
 
 export const POST = withRBAC(
@@ -213,7 +213,7 @@ export const POST = withRBAC(
             campaignId: input.campaignId,
             scenarioId: input.scenarioId,
             budgetReason: budgetResult.reason,
-            budgetDecision: {
+            budgetDecision: budgetResult.decision ? {
               allowed: budgetResult.decision.allowed,
               degraded: budgetResult.decision.degraded,
               reason: budgetResult.decision.reason,
@@ -221,7 +221,7 @@ export const POST = withRBAC(
               quota: Number.isFinite(budgetResult.decision.quota)
                 ? budgetResult.decision.quota
                 : "Infinity",
-            },
+            } : undefined,
           },
         },
       })

@@ -223,6 +223,7 @@ function NewTopicPageInner() {
     pendingInput: string;
     pendingSystemPrompt?: string;
     pendingModelId?: string;
+    pendingFilesContext?: string;
   } | null>(null);
 
   // 当前任务上下文（dispatch 返回后用于 UI 回显）
@@ -327,14 +328,15 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(null);
   }, []);
 
-  const handleSend = useCallback(async () => {
-    if (!input.trim() || isStreaming) return;
+  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string) => {
+    const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
+    if (!promptToSend.trim() || isStreaming) return;
     const apiModelId = getApiModelId();
 
     // 解析输入中的 @智能体、#项目、/命令
-    const agentMentions = input.match(/@(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
-    const projectRefs = input.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
-    const slashCommands = input.match(/\/ft-\S+/g) ?? [];
+    const agentMentions = promptToSend.match(/@(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
+    const projectRefs = promptToSend.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
+    const slashCommands = promptToSend.match(/\/ft-\S+/g) ?? [];
 
     // 构建增强的 system prompt（合并命令、智能体上下文）
     let enhancedSystemPrompt = pendingSystemPrompt;
@@ -357,7 +359,7 @@ function NewTopicPageInner() {
         : projectCtx;
     }
 
-    const trimmedInput = input.trim();
+    const trimmedInput = promptToSend.trim();
 
     // ═══ 阶段 1: TaskEnvelope 写入（针对低风险并发/针对高风险同步校验） ═══
     const HIGH_RISK_KEYWORDS = /发送|发信|邮件|email|删除|delete|修改|更新|update|付款|支付|转账|取消订单|退款|高危|high|pay|transfer|cancel order|refund/i;
@@ -398,7 +400,7 @@ function NewTopicPageInner() {
       });
 
       // 立即触发流式响应
-      sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, clientTaskId, clientWorkflowRunId);
+      sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, clientTaskId, clientWorkflowRunId, undefined, undefined, filesContext);
       clearNewTopicInput();
       setWorkflowContextCard(null);
       return;
@@ -446,6 +448,7 @@ function NewTopicPageInner() {
           pendingInput: trimmedInput,
           pendingSystemPrompt: enhancedSystemPrompt,
           pendingModelId: apiModelId,
+          pendingFilesContext: filesContext,
         });
         return; // 保留输入，等用户确认/取消
       } else if (dispatchRes.status === 403) {
@@ -463,7 +466,7 @@ function NewTopicPageInner() {
     }
 
     // ═══ 阶段 2: 发送对话消息 ═══
-    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId);
+    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, filesContext);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
@@ -633,7 +636,7 @@ function NewTopicPageInner() {
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
     if (!confirmationDialog) return;
-    const { pendingInput, pendingSystemPrompt, pendingModelId } = confirmationDialog;
+    const { pendingInput, pendingSystemPrompt, pendingModelId, pendingFilesContext } = confirmationDialog;
     setConfirmationDialog(null);
 
     let taskId: string | undefined;
@@ -671,7 +674,7 @@ function NewTopicPageInner() {
       console.warn("[handleConfirmedSend] dispatch 重试失败:", err);
     }
 
-    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId);
+    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined, pendingFilesContext);
     clearNewTopicInput();
   }, [confirmationDialog, sendMessage, clearNewTopicInput]);
 

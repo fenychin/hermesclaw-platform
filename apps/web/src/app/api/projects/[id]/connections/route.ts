@@ -17,7 +17,7 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
     const data = await getProjectContext(projectId, ctx.workspaceId)
     return successResponse({ connections: data.connections })
   } catch (e) {
-    logger.error("GET /api/projects/[id]/connections: 失败", e)
+    logger.error("GET /api/projects/[id]/connections: 失败", e as any)
     return errorResponse("服务器内部错误")
   }
 }, "VIEWER")
@@ -36,7 +36,7 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
     })
     return successResponse(connector, 201)
   } catch (e) {
-    logger.error("POST /api/projects/[id]/connections: 失败", e)
+    logger.error("POST /api/projects/[id]/connections: 失败", e as any)
     return errorResponse("服务器内部错误")
   }
 }, "MEMBER")
@@ -52,7 +52,7 @@ export const DELETE = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, ro
     await removeProjectConnector(connectorId, projectId, ctx.workspaceId)
     return successResponse({ ok: true })
   } catch (e) {
-    logger.error("DELETE /api/projects/[id]/connections: 失败", e)
+    logger.error("DELETE /api/projects/[id]/connections: 失败", e as any)
     return errorResponse("服务器内部错误")
   }
 }, "MEMBER")

@@ -423,7 +423,8 @@ export async function closeHermesSession(
 ): Promise<void> {
   const { sessionId, workspaceId, lease, mcpClient } = handle
 
-  logger.info("[HermesSessionAdapter] 关闭 Hermes 会话", {
+  const log = await safeLogger()
+  log.info("[HermesSessionAdapter] 关闭 Hermes 会话", {
     service: "session-adapter",
     sessionId,
     leaseId: lease.leaseId,
@@ -444,7 +445,7 @@ export async function closeHermesSession(
     })
   } catch (err) {
     // 状态更新失败不阻止租约回收
-    logger.error("[HermesSessionAdapter] 会话状态更新失败（非致命）", {
+    log.error("[HermesSessionAdapter] 会话状态更新失败（非致命）", {
       service: "session-adapter",
       sessionId,
       error: err instanceof Error ? err.message : String(err),
@@ -454,7 +455,7 @@ export async function closeHermesSession(
   // 3. 回收租约
   await deps.reclaimLease(lease.leaseId)
 
-  logger.info("[HermesSessionAdapter] Hermes 会话已关闭", {
+  log.info("[HermesSessionAdapter] Hermes 会话已关闭", {
     service: "session-adapter",
     sessionId,
   })

@@ -466,12 +466,12 @@ export function mapDepthModeToInternal(
  * 但 Prisma 在 typed client 序列化前已校验对象结构，因此必须显式过滤。
  */
 function cleanJsonValue(value: unknown): Prisma.InputJsonValue {
-  if (value === null || value === undefined) return null as Prisma.InputJsonValue
+  if (value === null || value === undefined) return null as unknown as Prisma.InputJsonValue
   if (typeof value === "string" || typeof value === "boolean") {
     return value
   }
   if (typeof value === "number") {
-    return Number.isFinite(value) ? value : (null as Prisma.InputJsonValue)
+    return Number.isFinite(value) ? value : (null as unknown as Prisma.InputJsonValue)
   }
   if (Array.isArray(value)) {
     return value.map((v) =>
@@ -489,5 +489,5 @@ function cleanJsonValue(value: unknown): Prisma.InputJsonValue {
     return out
   }
   // function / symbol / bigint 等不支持类型 → 降级为 null
-  return null as Prisma.InputJsonValue
+  return null as unknown as Prisma.InputJsonValue
 }

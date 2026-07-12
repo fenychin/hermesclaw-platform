@@ -23,7 +23,7 @@ import { rollbackHarnessProposal } from "@hermesclaw/hermes-kernel"
 
 export function serializeProposal(p: any) {
   // Parse JSON fields if they're strings (Prisma may return JSON as strings)
-  const parseJsonField = (val: any, fallback: any[] = []) => {
+  const parseJsonField = (val: any, fallback: any = []) => {
     if (val === null || val === undefined) return fallback
     if (typeof val === "string") {
       try {

@@ -444,21 +444,35 @@ async function runConnectorCall(input: RunConnectorCallInput): Promise<string> {
 
   // 创建 WorkflowRun（fail-closed：失败则禁止 lease/executor/外部 I/O）
   try {
-    await prisma.workflowRun.create({
-      data: {
-        runId: effectiveRunId,
-        workspaceId,
-        workflowId,
-        status: "running",
-        triggeredBy: effectiveActor ?? "chat-system",
-        triggerType: "agent-dispatch",
-        inputContext: { taskId: effectiveTaskId, actionName, source: "chat" },
-        startedAt: new Date(),
-      },
+    const existingRun = await prisma.workflowRun.findUnique({
+      where: { runId: effectiveRunId },
     });
+    if (!existingRun) {
+      await prisma.workflowRun.create({
+        data: {
+          runId: effectiveRunId,
+          workspaceId,
+          workflowId,
+          status: "running",
+          triggeredBy: effectiveActor ?? "chat-system",
+          triggerType: "agent-dispatch",
+          inputContext: { taskId: effectiveTaskId, actionName, source: "chat" },
+          startedAt: new Date(),
+        },
+      });
+    } else {
+      // 存在运行记录，更新其状态与 inputContext，防止唯一约束冲突
+      await prisma.workflowRun.update({
+        where: { runId: effectiveRunId },
+        data: {
+          status: "running",
+          inputContext: { taskId: effectiveTaskId, actionName, source: "chat" },
+        },
+      });
+    }
   } catch (runErr) {
-    // WorkflowRun 创建失败 → fail-closed：禁止 acquireLease / executeChatConnectorAction / 外部 I/O
-    const failureReason = `WorkflowRun 创建失败: ${runErr instanceof Error ? runErr.message : String(runErr)}`;
+    // WorkflowRun 创建/更新失败 → fail-closed：禁止 acquireLease / executeChatConnectorAction / 外部 I/O
+    const failureReason = `WorkflowRun 创建/更新失败: ${runErr instanceof Error ? runErr.message : String(runErr)}`;
     await createAuditEntry({
       actor: effectiveActor,
       action: "workflow.run.error",

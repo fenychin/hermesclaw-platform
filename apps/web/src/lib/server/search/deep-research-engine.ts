@@ -169,7 +169,7 @@ export async function executeDeepResearch(
   // ─── 先执行一轮搜索，即使 LLM 不可用也能返回 degraded evidence ──
   let initialSearchResults: Array<{ title: string; url: string; snippet: string }> = []
   try {
-    initialSearchResults = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk)
+    initialSearchResults = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk, options)
     tracker.trackConnectorCall()
   } catch (err) {
     logger.warn("[DeepResearch] 初始搜索失败", {
@@ -256,7 +256,7 @@ export async function executeDeepResearch(
       searchResults = initialSearchResults
     } else {
       try {
-        searchResults = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk)
+        searchResults = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk, options)
         tracker.trackConnectorCall()
       } catch (err) {
         logger.warn("[DeepResearch] 搜索失败", { round, error: err instanceof Error ? err.message : String(err) })
@@ -293,18 +293,15 @@ export async function executeDeepResearch(
     try {
       const decisionStart = Date.now()
       const decision = (await callDeepSeekJson({
-        systemPrompt: `你是深度研究助手。分析搜索结果，判断是否需要进一步研究。
+        systemPrompt: `你是一位专业严谨的深度研究分析师。你的任务是分析当前轮次的搜索结果，评估信息完整度，并决定是否需要启动下一轮检索。
 
-规则：
-- 如果已收集到足够信息回答用户问题 → needsMoreResearch = false
-- 如果信息不足或有矛盾 → needsMoreResearch = true，并提供 2-3 个更具体的搜索 query
-- keyFindings: 提取本轮最有价值的 2-5 条信息点
-- confidenceScore: 当前证据覆盖度（0-1，>0.8 表示已足够）
-- reasoning: 50 字以内说明判断理由
+工作流程与决策规则：
+1. **识别事实缺口**：对比已知事实，找出缺失的关键要素（如：具体的数值、行业占比、对比数据、历史事件节点、关键利益相关方等）。
+2. **评估矛盾冲突**：检查不同的数据来源之间是否存在冲突或矛盾，如有，应制定定向搜索以核实真相。
+3. **制定针对性 Query**：如果需要继续研究（needsMoreResearch = true），必须针对具体的知识缺口设计 2-3 个极为精确的搜索 query（例如，使用具体的行业名词搭配“2026 最新数据”、“对比”、“占比”等），避免宽泛无针对性的词汇。
+4. **置信度评估 (confidenceScore)**：从 0 到 1 给当前掌握的事实完整度打分。如果核心事实已基本查明、证据链闭环、无重大疑问，打分应 >= 0.8，此时 needsMoreResearch 应设为 false。
 
-预算约束：本轮决策 token 上限 ${budget.maxDecisionTokens}
-
-必须返回 JSON 对象，格式如下：
+返回格式必须为合法的 JSON 对象：
 {
   "needsMoreResearch": boolean,
   "reasoning": string,
@@ -397,26 +394,44 @@ export async function executeDeepResearch(
     const sourceList = [...allSourceUrls].map((url, i) => `${i + 1}. ${url}`).join("\n")
 
     const result = (await callDeepSeekJson({
-      systemPrompt: `你是深度研究报告撰写专家。基于多轮搜索结果，撰写一份结构化的综合研究报告。
+      systemPrompt: `你是一位顶级行业研究员与数据分析专家。请基于多轮搜索获取的所有事实和数据，撰写一份专业、详实、逻辑严密的中文行业研究报告。
 
-报告格式（Markdown）：
-1. 概述（100 字以内）
-2. 核心发现（分点列出，每点 1-2 句）
-3. 详细分析（按主题分段）
-4. 结论与建议
+报告撰写规范与要求：
+1. **客观性与事实驱动**：报告中的每一项关键结论都必须有具体的搜索事实和数据（如百分比、金额、时间、对比关系）作为支撑，严禁凭空捏造。
+2. **结构化排版与深度展现**：必须且只能使用以下规定的 Markdown 结构，并确保段落层次分明：
+   
+   # [研究主题名称] 深度行业研究报告
 
-重要约束：
-- sourceUrls: 必须从下方"可用来源"列表中提取，不得虚构来源
-- 不得引用未在"可用来源"中列出的 URL
-- 预算约束：汇总 token 上限 ${budget.maxSynthesisTokens}
+   ## 一、研究概要
+   [精炼概括研究主题的背景、现状和最核心的结论，字数控制在 150 字以内]
+
+   ## 二、核心发现与事实对照表
+   [分条目列出核心事实。为了直观展示，必须在这里使用 Markdown 表格，对比不同维度、时间点或不同主体的数据/状态。例如：]
+   | 维度/主体 | 关键数据/表现 | 数据来源/年份 |
+   | --- | --- | --- |
+   | ... | ... | ... |
+
+   ## 三、多维度深度剖析
+   [从技术演进、商业化进程、市场/行业影响等多个维度对主题进行交叉分析与深度展开。分析必须透彻且专业。]
+
+   ## 四、争议、局限与未明事实
+   [指出不同来源数据之间的冲突（如有），分析当前证据链存在的盲区、未明细节或潜在的研究局限性。]
+
+   ## 五、结论与落地行动建议
+   [给出明确的战术性结论，并针对企业或业务人员提供 2-3 条具有实操性、可落地的战略/行动建议。]
+
+3. **文献交叉引用 (Citation)**：
+   - 必须在报告正文的每一处事实引用处使用 \`[n]\` 格式标注参考来源。
+   - 所有被引用的 URL 必须完全包含在下方的“可用来源”中，严禁捏造任何不存在的 URL。
+   - 被引用的 URL 必须原封不动地返回在 \`sourceUrls\` JSON 字段中。
 
 必须返回 JSON 对象，格式如下：
 {
-  "report": "Markdown 格式的综合研究报告",
+  "report": "Markdown 格式的综合行业研究报告（包含上述一至五部分，正文中需带 [n] 交叉引用）",
   "sourceUrls": ["引用的来源 URL 数组"]
 }
 
-可用来源：
+可用来源列表：
 ${sourceList}`,
       userPrompt: `# 研究主题\n${topic}\n\n# 多轮研究结果\n${evidenceSummary}\n\n# 任务\n撰写综合研究报告。仅引用上述"可用来源"中的 URL。`,
       maxTokens: budget.maxSynthesisTokens,
@@ -473,6 +488,7 @@ async function executeSearchRound(
   maxResultsPerQuery: number,
   maxSnippetChars: number,
   tavilyOk: boolean,
+  options: DeepResearchOptions = {},
 ): Promise<Array<{ title: string; url: string; snippet: string }>> {
   const results: Array<{ title: string; url: string; snippet: string }> = []
 

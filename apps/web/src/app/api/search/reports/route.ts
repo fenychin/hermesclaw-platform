@@ -113,7 +113,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       const report = await prisma.searchReport.create({
         data: {
           workspaceId: ctx.workspaceId,
-          ownerUserId: ctx.userId,
+          ownerUserId: ctx.userId || "anonymous",
           title,
           bodyJson: input.bodyJson,
           sourceUrls,

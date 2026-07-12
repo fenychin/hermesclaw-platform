@@ -259,7 +259,7 @@ export function GovernanceEvidencePanel({
                 <Badge variant="outline" className="text-xs">
                   {auditLogs.length} audit logs
                 </Badge>
-                {auditLogs[0]?.traceId && (
+                {!!auditLogs[0]?.traceId && (
                   <code className="font-mono text-xs text-muted-foreground">
                     trace: {String(auditLogs[0].traceId).slice(0, 16)}...
                   </code>

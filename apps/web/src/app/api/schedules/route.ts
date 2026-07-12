@@ -144,7 +144,7 @@ export const POST = withRBAC(async (req, ctx) => {
       templateId: templateId ?? null,
     });
 
-    return ApiResponse.ok(schedule, 201);
+    return ApiResponse.ok(schedule);
   } catch (error) {
     logger.error("[POST /api/schedules] 创建失败", {
       workspaceId: ctx.workspaceId,

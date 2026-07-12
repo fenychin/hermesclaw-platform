@@ -35,7 +35,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Loader2,
   ArrowLeft,
@@ -319,12 +319,13 @@ export default function ScenarioEvidenceClient({
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href={`/invite-onboarding/${bindingId}`}>
-              <ArrowLeft className="size-3" />
-              返回
-            </Link>
-          </Button>
+          <Link
+            href={`/invite-onboarding/${bindingId}`}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            <ArrowLeft className="size-3" />
+            返回
+          </Link>
           <h1 className="mt-2 text-2xl font-semibold">执行证据</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {scenarioId} · {binding.campaignName}（{binding.workspaceName}）
@@ -485,15 +486,14 @@ export default function ScenarioEvidenceClient({
           <div className="text-sm text-muted-foreground">
             <FileText className="mr-1 inline size-3" />
             完整 AuditLog 见审计中心
-            <Button variant="outline" size="sm" className="ml-3" asChild>
-              <a
-                href={`/workspace/settings/audit/receipts`}
-                target="_blank"
-              >
-                <ExternalLink className="size-3" />
-                打开
-              </a>
-            </Button>
+            <a
+              href={`/workspace/settings/audit/receipts`}
+              target="_blank"
+              className={buttonVariants({ variant: "outline", size: "sm", className: "ml-3" })}
+            >
+              <ExternalLink className="size-3" />
+              打开
+            </a>
           </div>
         </CardContent>
       </Card>

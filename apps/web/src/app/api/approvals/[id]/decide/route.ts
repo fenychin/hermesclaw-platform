@@ -122,7 +122,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           targetType,
           targetId: proposalId,
           detail,
-          riskLevel,
+          riskLevel: riskLevel === "critical" ? "high" : riskLevel,
           workspaceId: ctx.workspaceId,
           contextSnapshot,
           workflowRunId: linkedWorkflowRunId,

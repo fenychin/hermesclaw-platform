@@ -184,12 +184,14 @@ export function AgentListClient() {
                 <RefreshCw className={cn("size-3.5", isRefetching && "animate-spin")} />
                 刷新列表
               </Button>
-              <NewAgentDialog>
-                <Button className="bg-primary text-primary-foreground hover:bg-primary/90 h-9 text-xs flex items-center gap-1.5">
-                  <Plus className="size-3.5" />
-                  新建智能体
-                </Button>
-              </NewAgentDialog>
+              <NewAgentDialog
+                trigger={
+                  <Button className="bg-primary text-primary-foreground hover:bg-primary/90 h-9 text-xs flex items-center gap-1.5">
+                    <Plus className="size-3.5" />
+                    新建智能体
+                  </Button>
+                }
+              />
             </div>
           }
         />

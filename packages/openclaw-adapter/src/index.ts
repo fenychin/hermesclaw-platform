@@ -125,6 +125,8 @@ export type {
   PlaywrightStealthEngineDeps,
   PatchrightEngineDeps,
   StaticEngineDeps,
+  HandoffEvidence,
+  HandoffResult,
 } from './browser'
 
 // Browser Engines 工厂封装（P0-#1 修复）

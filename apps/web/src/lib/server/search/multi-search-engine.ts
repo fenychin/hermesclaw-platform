@@ -456,30 +456,21 @@ export async function multiSearch(
  */
 export function formatMultiSearchResult(result: MultiSearchResult, query: string): string {
   if (result.results.length === 0) {
-    return `\n\n【多引擎搜索无结果】\n查询：${query}\n使用引擎：${result.enginesUsed.join(", ") || "无"}\n`;
+    return `\n\n🔍 **多引擎搜索结果**\n- **查询词**：\`${query}\`\n- **状态**：未找到相关网页结果。\n`;
   }
 
   const engineInfo = result.enginesUsed.length > 0
-    ? `\n搜索引擎：${result.enginesUsed.join(" + ")}（耗时 ${Math.round(result.totalDurationMs / 1000)}s）`
-    : "";
-  const failedInfo = result.enginesFailed.length > 0
-    ? `\n未响应引擎：${result.enginesFailed.join(", ")}`
+    ? ` 使用引擎：${result.enginesUsed.join(" + ")}（耗时 ${Math.round(result.totalDurationMs / 1000)}s）`
     : "";
 
-  // 搜索结果列表（含搜索引擎自带的摘要/正文）
   const resultsText = result.results
-    .slice(0, 10) // 最多 10 条
-    .map((r, i) => `[${i + 1}] [${r.engine}] ${r.title}\n    链接: ${r.link}\n    内容摘要: ${r.snippet}`)
+    .slice(0, 6) // 显示前 6 条最相关的精简卡片
+    .map((r, i) => {
+      const cleanSnippet = r.snippet ? r.snippet.trim().replace(/\s+/g, " ").slice(0, 150) + "..." : "无摘要内容";
+      const titleLink = r.link ? `[${r.title || "网页结果"}](${r.link})` : `**${r.title || "网页结果"}**`;
+      return `**[${i + 1}]** ${titleLink}\n   *来源：${r.engine || "未知"}*\n   > ${cleanSnippet}`;
+    })
     .join("\n\n");
 
-  // 页面正文内容（自动抓取的）
-  let contentsText = "";
-  if (result.pageContents && result.pageContents.length > 0) {
-    contentsText = "\n\n--- 以下为自动抓取的页面正文内容 ---\n\n" +
-      result.pageContents.map((pc, i) =>
-        `【页面 ${i + 1}】${pc.title}\n链接: ${pc.url}\n正文:\n${pc.content}`
-      ).join("\n\n---\n\n");
-  }
-
-  return `\n\n【多引擎聚合搜索结果】\n查询：${query}${engineInfo}${failedInfo}\n\n${resultsText}${contentsText}`;
+  return `\n\n🔍 **多引擎聚合检索结果**\n- **分析查询**：\`${query}\`\n-${engineInfo}\n\n${resultsText}\n`;
 }
