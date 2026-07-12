@@ -67,7 +67,7 @@ export async function GET(request: Request) {
     const heartbeats = runtimeIds.length > 0
       ? await prisma.runtimeHeartbeat.findMany({
           where: { runtimeId: { in: runtimeIds } },
-          orderBy: { lastProgressAt: "desc" },
+          orderBy: { recordedAt: "desc" },
         })
       : []
     const heartbeatMap = new Map<string, typeof heartbeats[number]>()

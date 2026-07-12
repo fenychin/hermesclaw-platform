@@ -158,7 +158,7 @@ export const DELETE = withRBAC(
       // 校验归属
       const existing = await prisma.userSchedule.findUnique({
         where: { id },
-        select: { id: true, workspaceId: true, name: true },
+        select: { id: true, workspaceId: true, name: true, cronExpression: true },
       });
       if (!existing) {
         return ApiResponse.apiError("定时任务不存在", 404);

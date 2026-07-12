@@ -908,7 +908,7 @@ export async function loadManifest(
   if (!inst) {
     return null
   }
-  return inst.manifest as IndustryPackManifest
+  return inst.manifest as unknown as IndustryPackManifest
 }
 
 /**

@@ -69,15 +69,6 @@ export const POST = withRBAC(
         return ApiResponse.apiError("手动触发需二次确认", 400);
       }
 
-      // P1-2 修复：审批门禁 — 手动触发定时任务必须过自动化门禁
-      const autoGate = await checkAutomationGate({
-        automationLevel: 'L2',
-        riskLevel: 'medium',
-        confirmed: confirm === true,
-        actionName: `手动触发定时任务: ${schedule?.name ?? id}`,
-      });
-      if (!autoGate.ok) return autoGate.response;
-
       // 校验归属
       const schedule = await prisma.userSchedule.findUnique({
         where: { id },
@@ -89,6 +80,15 @@ export const POST = withRBAC(
       if (schedule.workspaceId !== ctx.workspaceId) {
         return ApiResponse.apiError("无权触发该定时任务", 403);
       }
+
+      // P1-2 修复：审批门禁 — 手动触发定时任务必须过自动化门禁
+      const autoGate = await checkAutomationGate({
+        automationLevel: 'L2',
+        riskLevel: 'medium',
+        confirmed: confirm === true,
+        actionName: `手动触发定时任务: ${schedule?.name ?? id}`,
+      });
+      if (!autoGate.ok) return autoGate.response;
 
       const actor = await actorFromSession();
       const now = new Date();

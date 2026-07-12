@@ -117,7 +117,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       const checkpoint = await createApprovalCheckpoint({
         workspaceId,
         taskId: taskId ?? undefined,
-        triggerReason: "high_risk_connector_lease",
+        triggerReason: maxRiskLevel === "critical" ? "risk.level.critical" : "risk.level.high",
         riskLevel: maxRiskLevel as any,
         automationLevel: "L3",
         actionSummary: `ConnectorLease acquire for ${id} (scope=${(scope as string[]).join(",")}, ttl=${ttlMinutes}m)`,
@@ -163,7 +163,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       maxRiskLevel: maxRiskLevel as string,
       ttlMinutes: ttlMinutes as number,
       traceId,
-      approvalSnapshotId: resolvedApprovalSnapshotId,
+      approvalSnapshotId: resolvedApprovalSnapshotId ?? undefined,
       policySnapshotVersion,
       status: resolvedStatus,
     });

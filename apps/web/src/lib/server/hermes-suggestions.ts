@@ -337,7 +337,7 @@ export async function generateHermesSuggestions(): Promise<HermesSuggestionsResu
   const result: HermesSuggestionsResult = {
     suggestions: generated.suggestions,
     snapshot,
-    provider: routing.provider,
+    provider: routing.provider === "anthropic" ? "anthropic" : "deepseek",
     model: generated.model,
   }
 

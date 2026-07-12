@@ -35,12 +35,12 @@ export function DeepResearchProgress({
   error,
 }: DeepResearchProgressProps) {
   const statusConfig = {
-    idle: { icon: Search, label: "准备中", color: "text-muted-foreground" },
+    idle: { icon: Search, label: "准备中", color: "text-muted-foreground", spin: false },
     searching: { icon: Loader2, label: "搜索中", color: "text-primary", spin: true },
     analyzing: { icon: Loader2, label: "分析中", color: "text-primary", spin: true },
     synthesizing: { icon: Loader2, label: "生成报告", color: "text-primary", spin: true },
-    completed: { icon: CheckCircle, label: "已完成", color: "text-success" },
-    failed: { icon: AlertCircle, label: "失败", color: "text-destructive" },
+    completed: { icon: CheckCircle, label: "已完成", color: "text-success", spin: false },
+    failed: { icon: AlertCircle, label: "失败", color: "text-destructive", spin: false },
   }
 
   const config = statusConfig[status]

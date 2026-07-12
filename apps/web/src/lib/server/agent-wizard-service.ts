@@ -35,7 +35,7 @@ export interface AgentWizardCreateResult {
   approvalCheckpointId: string | null
   canaryStatus: "started" | "pending_approval"
   auditTraceId: string
-  executionSummary: null
+  executionSummary: { summaryId: string } | null
 }
 
 export class AgentWizardServiceError extends Error {

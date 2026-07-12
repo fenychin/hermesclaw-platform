@@ -380,7 +380,7 @@ export default function RuntimePage() {
                 {/* 健康描述 */}
                 <div className="text-[11px] text-muted-foreground">
                   {health.description}
-                  {instance.openIncidentCount > 0 && (
+                  {typeof instance.openIncidentCount === "number" && instance.openIncidentCount > 0 && (
                     <span className="ml-2 text-danger font-medium">
                       ⚠️ {instance.openIncidentCount} 个未解决事件
                     </span>
@@ -388,14 +388,14 @@ export default function RuntimePage() {
                 </div>
 
                 {/* 资源使用（如果可用） */}
-                {(instance.cpuPct !== null || instance.memoryMb !== null) && (
+                {(instance.cpuPct !== null && instance.cpuPct !== undefined || instance.memoryMb !== null && instance.memoryMb !== undefined) && (
                   <div className="grid grid-cols-4 gap-2 text-[11px] bg-accent/20 rounded-lg p-2">
                     <div>
                       <div className="text-muted-foreground flex items-center gap-1">
                         <Cpu className="size-2.5" />CPU
                       </div>
                       <div className="font-mono text-foreground">
-                        {instance.cpuPct !== null ? `${instance.cpuPct.toFixed(0)}%` : "—"}
+                        {instance.cpuPct !== null && instance.cpuPct !== undefined ? `${instance.cpuPct.toFixed(0)}%` : "—"}
                       </div>
                     </div>
                     <div>
@@ -403,7 +403,7 @@ export default function RuntimePage() {
                         <MemoryStick className="size-2.5" />MEM
                       </div>
                       <div className="font-mono text-foreground">
-                        {instance.memoryMb !== null ? `${instance.memoryMb}MB` : "—"}
+                        {instance.memoryMb !== null && instance.memoryMb !== undefined ? `${instance.memoryMb}MB` : "—"}
                       </div>
                     </div>
                     <div>
@@ -434,7 +434,9 @@ export default function RuntimePage() {
                   <div>
                     <span className="text-muted-foreground">租约到期:</span>
                     <span className="ml-1 font-mono text-foreground">
-                      {new Date(instance.expiresAt).toLocaleString()}
+                      {instance.expiresAt
+                        ? new Date(instance.expiresAt).toLocaleString()
+                        : "—"}
                     </span>
                   </div>
                 </div>

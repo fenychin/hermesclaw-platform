@@ -8,10 +8,10 @@
  */
 
 import { prisma } from "../prisma"
+import { AlarmChannel } from "@hermesclaw/hermes-runtime-pool"
 import type {
   IncidentRepositoryPort,
   AlarmDispatcherPort,
-  AlarmChannel,
   CreateIncidentInput,
   UpdateIncidentInput,
   RuntimeIncident,
@@ -84,7 +84,7 @@ export function createPrismaIncidentRepository(): IncidentRepositoryPort {
         reason: r.reason,
         status: r.status as any,
         alarmChannel: r.alarmChannel ?? undefined,
-        alarmSentAt: r.alarmSentAt ?? undefined,
+        alarmSentAt: r.alarmSentAt?.toISOString() ?? undefined,
         fallbackStrategy: r.fallbackStrategy ?? undefined,
         fallbackProviderId: r.fallbackProviderId ?? undefined,
         switchResult: (r.switchResult as Record<string, unknown>) ?? undefined,
@@ -92,8 +92,8 @@ export function createPrismaIncidentRepository(): IncidentRepositoryPort {
         relatedCheckpointId: r.relatedCheckpointId ?? undefined,
         resolvedBy: r.resolvedBy ?? undefined,
         resolution: r.resolution ?? undefined,
-        resolvedAt: r.resolvedAt ?? undefined,
-        openedAt: r.openedAt,
+        resolvedAt: r.resolvedAt?.toISOString() ?? undefined,
+        openedAt: r.openedAt.toISOString(),
         version: "1.0.0",
       }))
     },

@@ -18,7 +18,7 @@ const VALID_AGENT_STATUS_TRANSITIONS: Record<string, string[]> = {
 /** 查询 Agent 当前 Harness 治理状态（从最新 HarnessProposal 派生） */
 async function getAgentHarnessStatus(id: string): Promise<string> {
   const proposals = await prisma.harnessProposal.findMany({
-    where: { status: { in: ["draft", "pending", "approved", "canary", "active", "rolled-back"] } },
+    where: { status: { in: ["draft", "pending", "approved", "canary", "active", "rolled_back"] } },
     orderBy: { createdAt: "desc" },
     take: 50,
   })

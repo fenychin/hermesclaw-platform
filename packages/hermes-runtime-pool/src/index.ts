@@ -68,5 +68,6 @@ export type {
   FallbackRouterInput,
   FallbackRouterOutput,
   FallbackExecutionResult,
+  RuntimeIncident,
 } from "./fallback-provider-router"
 

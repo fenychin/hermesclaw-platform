@@ -105,10 +105,10 @@ const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率/
 export async function bridgeChatSearch(
   input: ChatSearchBridgeInput,
 ): Promise<ChatSearchBridgeResult> {
-  const { content, workspaceId, industryId, frontendPrimary, ctx } = input
+  const { content, workspaceId, industryId, frontendPrimary, ctx, workflowRunId: inputRunId } = input
   const traceId = `trace-bridge-${crypto.randomUUID()}`
   const taskId = `search-${crypto.randomUUID()}`
-  const workflowRunId = `run-bridge-${crypto.randomUUID()}`
+  const workflowRunId = inputRunId ?? `run-bridge-${crypto.randomUUID()}`
   const idempotencyKey = `idem-bridge-${crypto.randomUUID()}`
 
   // ── 1. Hermes 意图路由 + 策略 ──────────────────────────────────
@@ -180,18 +180,32 @@ export async function bridgeChatSearch(
         edges: "[]",
       },
     })
-    await prisma.workflowRun.create({
-      data: {
-        runId: workflowRunId,
-        workspaceId,
-        workflowId,
-        status: "running",
-        triggeredBy: actor,
-        triggerType: "agent-dispatch",
-        inputContext: { taskId, intentType: intent.type, source: "chat-bridge" },
-        startedAt: new Date(),
-      },
+    const existingRun = await prisma.workflowRun.findUnique({
+      where: { runId: workflowRunId },
     })
+    if (!existingRun) {
+      await prisma.workflowRun.create({
+        data: {
+          runId: workflowRunId,
+          workspaceId,
+          workflowId,
+          status: "running",
+          triggeredBy: actor,
+          triggerType: "agent-dispatch",
+          inputContext: { taskId, intentType: intent.type, source: "chat-bridge" },
+          startedAt: new Date(),
+        },
+      })
+    } else {
+      // 存在运行记录，更新其状态与 inputContext，防止唯一约束冲突
+      await prisma.workflowRun.update({
+        where: { runId: workflowRunId },
+        data: {
+          status: "running",
+          inputContext: { taskId, intentType: intent.type, source: "chat-bridge" },
+        },
+      })
+    }
   } catch (err) {
     logger.error("[chat-search-bridge] WorkflowRun 创建失败", { taskId, error: err instanceof Error ? err.message : String(err) })
     return { userText: "", systemContext: undefined }

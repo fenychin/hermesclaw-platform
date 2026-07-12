@@ -38,7 +38,7 @@ interface CommandBoxProps {
   value: string;
   onChange: (value: string | ((prev: string) => string)) => void;
   /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt） */
-  onSubmit?: (finalPrompt: string) => void;
+  onSubmit?: (finalPrompt: string, filesContext?: string) => void;
   /**
    * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式
    * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
@@ -164,23 +164,35 @@ export function CommandBox({
   // ---- 最终拼接并发送 ----
   const handleSendPrompt = useCallback(() => {
     if (!value.trim() || isStreaming) return;
-    let finalPrompt = value.trim();
+    const cleanPrompt = value.trim();
+    let filesContextForSystem = "";
+    let filesContextForUser = "";
+
     if (uploadedFiles.length > 0) {
-      const filesContext = uploadedFiles.map(file => {
-        let text = `[📎 关联文件: ${file.name} (${file.size})](${file.url})`;
+      // 用于用户气泡展示：仅显示文件名和大小标记
+      filesContextForUser = uploadedFiles.map(file => {
+        return `[📎 关联文件: ${file.name} (${file.size})](${file.url})`;
+      }).join("\n\n");
+
+      // 用于系统 prompt 注入：包含文件完整内容
+      filesContextForSystem = uploadedFiles.map(file => {
+        let text = `文件名称: ${file.name}\n文件路径: ${file.url}\n`;
         if (file.content) {
-          text += `\n\`\`\`\n${file.content}\n\`\`\``;
+          text += `文件内容:\n\`\`\`\n${file.content}\n\`\`\``;
         }
         return text;
       }).join("\n\n");
-      finalPrompt = `${finalPrompt}\n\n${filesContext}`;
     }
+
+    const userPrompt = filesContextForUser ? `${cleanPrompt}\n\n${filesContextForUser}` : cleanPrompt;
+
     // 搜索模式激活 → 走 onSearchSubmit（page-client 派发搜索后再走对话）
     // 否则 → 走 onSubmit（标准对话流）
     if (searchModeEnabled) {
-      onSearchSubmit?.(finalPrompt, searchMode);
+      onSearchSubmit?.(userPrompt, searchMode);
     } else {
-      onSubmit?.(finalPrompt);
+      // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
+      onSubmit?.(userPrompt, filesContextForSystem);
     }
     setUploadedFiles([]); // 发送后清空已上传附件
   }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode]);

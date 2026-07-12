@@ -107,6 +107,18 @@ export async function getReceiptsByWorkflowRun(
   return rows.map(mapRow)
 }
 
+export async function getEnrichedReceiptsByWorkflowRun(
+  workspaceId: string,
+  workflowRunId: string,
+): Promise<EnrichedReceipt[]> {
+  const rows = await prisma.actionReceipt.findMany({
+    where: { workspaceId, workflowRunId },
+    orderBy: { executedAt: "asc" },
+  })
+
+  return rows.map(mapEnrichedRow)
+}
+
 /** 按连接器 ID 查询最近 N 条回执 */
 export async function getReceiptsByConnector(
   workspaceId: string,

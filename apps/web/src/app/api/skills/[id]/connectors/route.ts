@@ -17,6 +17,7 @@ import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 import * as fs from "fs"
 import * as path from "path"
+// @ts-ignore
 import * as yaml from "js-yaml"
 
 type RouteParams = { params: Promise<{ id: string }> }
@@ -95,24 +96,24 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
   const connectorDeps = dependencies.filter((d) => d.connectorId)
   const skillDeps = dependencies.filter((d) => d.skillId)
 
-  // 查询所有相关 Connector 记录
   const connectorIds = connectorDeps.map((d) => d.connectorId!)
   const connectors = connectorIds.length > 0
     ? await prisma.connector.findMany({
         where: {
-          OR: [
-            { id: { in: connectorIds } },
-            { type: { in: connectorIds } },
-          ],
+          id: { in: connectorIds },
           workspaceId: ctx.workspaceId,
         },
-        include: {
-          leases: {
-            where: { status: "active" },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
+      })
+    : []
+
+  const activeLeases = connectorIds.length > 0
+    ? await prisma.connectorLease.findMany({
+        where: {
+          connectorId: { in: connectorIds },
+          workspaceId: ctx.workspaceId,
+          status: "active",
         },
+        orderBy: { createdAt: "desc" },
       })
     : []
 
@@ -136,7 +137,7 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
 
   for (const dep of connectorDeps) {
     const connector = connectors.find(
-      (c) => c.id === dep.connectorId || c.type === dep.connectorId
+      (c) => c.id === dep.connectorId
     )
     if (!connector) {
       statuses.push({
@@ -149,7 +150,7 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
       continue
     }
 
-    const activeLease = connector.leases?.[0]
+    const activeLease = activeLeases.find((l) => l.connectorId === connector.id)
     let status: ConnectorStatus["status"] = "unknown"
     let leaseExpiresAt: string | null = null
 
@@ -167,7 +168,7 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
       type: "connector",
       status,
       leaseExpiresAt,
-      lastUsedAt: connector.lastUsedAt?.toISOString() ?? null,
+      lastUsedAt: null,
     })
   }
 

@@ -17,7 +17,7 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
     const data = await getProjectContext(projectId, ctx.workspaceId)
     return successResponse({ skills: data.skills })
   } catch (e) {
-    logger.error("GET /api/projects/[id]/skill-bindings: 失败", e)
+    logger.error("GET /api/projects/[id]/skill-bindings: 失败", e as any)
     return errorResponse("服务器内部错误")
   }
 }, "VIEWER")
@@ -32,7 +32,7 @@ export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, rout
     const binding = await addProjectSkillBinding(projectId, ctx.workspaceId, body.skillId)
     return successResponse(binding, 201)
   } catch (e) {
-    logger.error("POST /api/projects/[id]/skill-bindings: 失败", e)
+    logger.error("POST /api/projects/[id]/skill-bindings: 失败", e as any)
     return errorResponse(e instanceof Error ? e.message : "服务器内部错误")
   }
 }, "MEMBER")
@@ -48,7 +48,7 @@ export const DELETE = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, ro
     await removeProjectSkillBinding(bindingId, projectId, ctx.workspaceId)
     return successResponse({ ok: true })
   } catch (e) {
-    logger.error("DELETE /api/projects/[id]/skill-bindings: 失败", e)
+    logger.error("DELETE /api/projects/[id]/skill-bindings: 失败", e as any)
     return errorResponse("服务器内部错误")
   }
 }, "MEMBER")

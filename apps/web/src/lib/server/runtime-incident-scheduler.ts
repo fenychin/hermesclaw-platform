@@ -120,7 +120,9 @@ export function startIncidentScheduler(
         }).catch(() => {})
       }
     } catch (err) {
-      logger.error("[IncidentScheduler] 扫描异常:", err)
+      logger.error("[IncidentScheduler] 扫描异常", {
+        error: err instanceof Error ? err.message : String(err),
+      })
 
       // P1-002 修复：写入失败审计日志
       void writeAuditLog({

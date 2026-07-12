@@ -4,7 +4,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import type { Prisma } from "@/generated/prisma-v2/client";
+import type { Prisma } from "@/generated/prisma-v3/client";
 
 const registerSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
