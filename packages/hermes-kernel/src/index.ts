@@ -11,7 +11,8 @@
 export type { KernelIntent, WorkflowPlan, MemoryScope } from './types'
 export { createTaskEnvelope, orchestrate, parseIntent } from './orchestration'
 export type { IntentParseInput, IntentParseResult } from './orchestration'
-export { memoryRead, memoryWrite } from './memory'
+export { memoryRead, memoryWrite, createMemory, updateMemory, deleteMemory, searchMemory, recordAccess, shouldVersion } from './memory'
+export type { CreateMemoryInput, UpdateMemoryInput, SearchMemoryOpts, RecordAccessInput } from './memory'
 // 注：runHarnessEvaluation / getHarnessStatus 改由 ./handlers/harness-handler 暴露（见下方），
 // 此处仅保留 policy 检查导出，避免与 handler 层重复导出。
 export { checkPolicy, checkPolicySync, enforceBoundary, enforceAutomationGate } from './policy'

@@ -17,6 +17,38 @@ import { logger } from "@/lib/logger"
 // 常量
 // ==============================
 
+/**
+ * P1-2 修复（2026-07-13）：以 SkillBinding 表为真相源，重建 Skill.usedByAgents。
+ *
+ * 背景：旧实现下 Skill.usedByAgents JSON 字段仅在 createSkillRecord 时被设为 "[]"，
+ *       之后所有 SkillBindingService.createBinding / deleteBinding 都不更新该字段，
+ *       导致 Skill 表与 SkillBinding 表长期不一致。deleteSkillRecord 基于
+ *       usedByAgents 判定"是否被引用"会误判（审查报告 §六 P1-2）。
+ *
+ * 修复：在 createBinding / deleteBinding 路径上事务后调用本函数，
+ *       用 SkillBinding 表 groupBy 重建 usedByAgents JSON 数组。
+ *       与 harness-proposal-service.ts:208-225 同模式（已就绪）。
+ *
+ * @param skillId 要同步的 Skill ID
+ * @param txOrPrisma 可选事务客户端；不传则用全局 prisma
+ */
+export async function syncSkillUsedByAgents(
+  skillId: string,
+  txOrPrisma?: any,
+): Promise<void> {
+  const client = txOrPrisma || prisma
+  const allBindings = await client.skillBinding.findMany({
+    where: { skillId, approvalStatus: "approved" },
+    select: { agentId: true },
+  })
+  // 去重 + 排序（保证稳定输出，便于调试）
+  const usedByAgents = Array.from(new Set(allBindings.map((b: any) => b.agentId))).sort()
+  await client.skill.update({
+    where: { id: skillId },
+    data: { usedByAgents: JSON.stringify(usedByAgents) },
+  })
+}
+
 /** L4 自动化等级：绑定此类 Skill 必须人工审批（AGENTS.md §5.2） */
 export const L4_AUTOMATION_LEVEL = "L4"
 
@@ -236,6 +268,17 @@ export class SkillBindingService {
       )
     }
 
+    // P1-2 修复：同步 Skill.usedByAgents（事务外异步执行，不阻断主流程）
+    //   用 setImmediate 是为了不阻塞 createBinding 返回；失败仅 warn 不抛错。
+    setImmediate(() => {
+      syncSkillUsedByAgents(skillId).catch((err) => {
+        logger.warn("[SkillBindingService] syncSkillUsedByAgents 失败（不阻断）", {
+          skillId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      })
+    })
+
     // 5. 写审计日志 skill.binding.created
     await writeAuditLog({
       actor,
@@ -343,6 +386,16 @@ export class SkillBindingService {
         `Skill 解绑失败: ${err instanceof Error ? err.message : String(err)}`,
       )
     }
+
+    // P1-2 修复：同步 Skill.usedByAgents
+    setImmediate(() => {
+      syncSkillUsedByAgents(skillId).catch((err) => {
+        logger.warn("[SkillBindingService] syncSkillUsedByAgents 失败（不阻断）", {
+          skillId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      })
+    })
 
     // 3. 写审计日志 skill.binding.deleted
     await writeAuditLog({

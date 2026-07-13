@@ -22,7 +22,9 @@ import {
   Archive,
   Shield,
   TriangleAlert,
+  Loader2,
 } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
@@ -79,6 +81,8 @@ export default function CapabilitiesPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<RegistryStatus>("all")
+  // P1-1：记录当前正在操作的 capabilityId（deprecate/yank），用于按钮 loading 态
+  const [actionPending, setActionPending] = useState<string | null>(null)
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) {
@@ -98,6 +102,66 @@ export default function CapabilitiesPage() {
       setIsLoading(false)
     }
   }, [])
+
+  /** P1-1：Deprecate（降级废弃）—— 需 MEMBER 权限，body 需 reason */
+  const handleDeprecate = async (cap: CapabilityItem) => {
+    const reason = prompt(`确认废弃能力「${cap.capabilityId}」v${cap.version}？\n请输入废弃原因：`)
+    if (!reason || !reason.trim()) return
+    setActionPending(cap.capabilityId)
+    try {
+      const res = await fetch(
+        `/api/capabilities/${encodeURIComponent(cap.capabilityId)}/${encodeURIComponent(cap.version)}/deprecate`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // 不传 deprecatedBy，后端强制使用 ctx.userId（与 P0-1 修复一致）
+          body: JSON.stringify({ reason: reason.trim() }),
+        },
+      )
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || !body.success) {
+        throw new Error(body.error ?? `HTTP ${res.status}`)
+      }
+      toast.success(`已废弃能力 ${cap.capabilityId} v${cap.version}`)
+      await fetchData(true)
+    } catch (err: any) {
+      toast.error(err instanceof Error ? err.message : "废弃操作失败")
+    } finally {
+      setActionPending(null)
+    }
+  }
+
+  /** P1-1：Yank（强制下线）—— 需 ADMIN 权限，body 需 reason + confirm=true */
+  const handleYank = async (cap: CapabilityItem) => {
+    // 第一层确认
+    if (!confirm(`⚠️ 紧急下线属于高危变更\n\n确认要强制下线能力「${cap.capabilityId}」v${cap.version}？\n下线后所有调用将被阻断。`)) return
+    // 第二层：输入原因
+    const reason = prompt(`请输入紧急下线原因：`)
+    if (!reason || !reason.trim()) return
+    setActionPending(cap.capabilityId)
+    try {
+      const res = await fetch(
+        `/api/capabilities/${encodeURIComponent(cap.capabilityId)}/${encodeURIComponent(cap.version)}/yank`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // confirm: true 满足后端 checkConfirmValue 二次确认守卫
+          // 不传 yankedBy，后端强制使用 ctx.userId
+          body: JSON.stringify({ reason: reason.trim(), confirm: true }),
+        },
+      )
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || !body.success) {
+        throw new Error(body.error ?? `HTTP ${res.status}`)
+      }
+      toast.success(`已强制下线能力 ${cap.capabilityId} v${cap.version}`)
+      await fetchData(true)
+    } catch (err: any) {
+      toast.error(err instanceof Error ? err.message : "下线操作失败")
+    } finally {
+      setActionPending(null)
+    }
+  }
 
   useEffect(() => {
     fetchData()
@@ -284,29 +348,39 @@ export default function CapabilitiesPage() {
                   )}
                 </div>
 
-                {/* 高风险操作按钮（禁用） */}
+                {/* P1-1：高风险操作按钮（已接入后端 deprecate/yank 路由） */}
                 <div className="flex items-center gap-2 pt-2 border-t border-border/30">
                   <button
                     type="button"
-                    disabled
-                    title="需 ADMIN 权限，下一批次接入操作能力"
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground bg-muted/30 border border-border/30 cursor-not-allowed opacity-60"
+                    onClick={() => handleDeprecate(cap)}
+                    disabled={actionPending !== null || status === "yanked"}
+                    title={status === "yanked" ? "已下线能力不可再废弃" : "废弃此能力（需 MEMBER 权限）"}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-warning bg-warning/10 border border-warning/30 hover:bg-warning/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Archive className="size-3" />
+                    {actionPending === cap.capabilityId ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Archive className="size-3" />
+                    )}
                     Deprecate
                   </button>
                   <button
                     type="button"
-                    disabled
-                    title="需 ADMIN 权限，下一批次接入操作能力"
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground bg-muted/30 border border-border/30 cursor-not-allowed opacity-60"
+                    onClick={() => handleYank(cap)}
+                    disabled={actionPending !== null || status === "yanked"}
+                    title={status === "yanked" ? "已下线" : "强制下线（需 ADMIN 权限，高危）"}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-danger bg-danger/10 border border-danger/30 hover:bg-danger/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="size-3" />
+                    {actionPending === cap.capabilityId ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-3" />
+                    )}
                     Yank
                   </button>
                   <span className="text-[10px] text-hint ml-auto flex items-center gap-1">
                     <Shield className="size-3" />
-                    需 ADMIN 权限，下一批次接入操作能力
+                    {status === "yanked" ? "已下线" : "Deprecate: MEMBER · Yank: ADMIN"}
                   </span>
                 </div>
               </div>
@@ -317,7 +391,7 @@ export default function CapabilitiesPage() {
 
       {/* 数据源说明 */}
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
-        数据源：Capability Registry（capability-registry.ts）→ GET /api/capabilities。Yank / Deprecate 操作需 ADMIN 权限，下一批次接入。
+        数据源：Capability Registry（capability-registry.ts）→ GET /api/capabilities。Deprecate 需 MEMBER 权限，Yank 需 ADMIN 权限（高危二次确认）。
       </div>
       </div>
     </PageTransition>

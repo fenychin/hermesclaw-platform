@@ -24,7 +24,7 @@
  * 用于上游发送动作（暂未在本任务中调用，预留给 send-side 业务）。
  * 返回的是「待 POST 给 IM 平台的 payload」，调用方负责实际 fetch。
  *
- * @module apps/web
+ * @module openclaw-adapter
  */
 
 /** 归一化的入站消息。 */

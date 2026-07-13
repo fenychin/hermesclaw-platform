@@ -825,6 +825,8 @@ export default function IndustryPacksPage() {
   const [available, setAvailable] = useState<AvailablePack[]>([]);
   const [installations, setInstallations] = useState<PackInstallation[]>([]);
   const [loading, setLoading] = useState(true);
+  // P3-2：新增 fetchError state，用于初始加载失败时展示用户可见反馈
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [operatingPackId, setOperatingPackId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     type: "success" | "error" | "info";
@@ -851,6 +853,11 @@ export default function IndustryPacksPage() {
         fetch("/api/industry-packs/available"),
       ]);
 
+      // P3-2：HTTP 错误也需设置 fetchError（原实现仅 catch 网络错误）
+      if (!instRes.ok && !availRes.ok) {
+        throw new Error(`安装列表与可用列表均加载失败（HTTP ${instRes.status}/${availRes.status}）`);
+      }
+
       if (instRes.ok) {
         const data = await instRes.json();
         setInstallations(Array.isArray(data?.data?.packs) ? data.data.packs : []);
@@ -860,8 +867,13 @@ export default function IndustryPacksPage() {
         const data = await availRes.json();
         setAvailable(data?.data?.available || data?.available || []);
       }
+
+      // P3-2：成功时清除错误
+      setFetchError(null);
     } catch (err) {
       console.error("[IndustryPacks] fetchAll error:", err);
+      // P3-2：设置用户可见错误反馈（替代原仅 console.error 的静默失败）
+      setFetchError(err instanceof Error ? err.message : "行业包数据加载失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -992,8 +1004,9 @@ export default function IndustryPacksPage() {
           const res = await fetch(`/api/industry-packs/${packId}/rollback`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            // P2-3：移除硬编码 token，改用 confirm 信号；后端从 env 读取真实 token 自行校验
             body: JSON.stringify({
-              confirmationToken: "CONFIRM_INDUSTRY_ROLLBACK",
+              confirm: true,
               targetVersion: targetInst?.packVersion || undefined,
             }),
           });
@@ -1084,6 +1097,24 @@ export default function IndustryPacksPage() {
             </button>
           }
         />
+
+        {/* P3-2：初始加载错误反馈（原实现仅 console.error，用户无可见反馈） */}
+        {fetchError && (
+          <div className="w-full p-4 border border-red-500/20 bg-red-500/5 rounded-2xl flex items-start gap-2.5 text-sm text-red-500">
+            <AlertTriangle className="size-5 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <span className="font-semibold">数据加载失败：</span>
+              <span className="text-red-500/80 ml-1">{fetchError}</span>
+              <button
+                type="button"
+                onClick={() => fetchAll()}
+                className="ml-3 underline text-xs text-red-500 hover:text-red-600"
+              >
+                重试
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* 多 pack 同时激活警告 */}
         {activeIndustryPacks.length > 1 && (

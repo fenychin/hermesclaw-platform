@@ -5,6 +5,17 @@
  * 请求格式：multipart/form-data
  *   - file: .zip 文件
  *   - name: 技能名称（可选，与 SKILL.md name 交叉校验）
+ *   - description: 技能描述（可选，SKILL.md 缺失时使用）
+ *
+ * P1-3 修复（2026-07-13）：改为纯 Skill 落库，不走 Industry Pack 流程。
+ *   旧实现通过构造伪 manifest 调 `installPack`，触发 `PackAlreadyInstalledError`
+ *   等行业包专属错误路径（审查报告 §六 P1-3），与 §6.3 兼容性声明精神冲突。
+ *   新实现直接走 createSkillRecord / updateSkillRecord，保留：
+ *     - SKILL.md 强校验（industry-pack-sdk.validateSkillMd）
+ *     - 物理文件持久化（.agents/skills/<name>/）
+ *     - 重装幂等（同 name upsert 路径）
+ *     - Automation Gate L2 门禁 + AuditLog
+ *     - 状态强置 active / source EXTERNAL
  */
 import { logger } from '@/lib/logger'
 import { successResponse, errorResponse, serializeSkill } from "@/lib/api-utils"
@@ -12,7 +23,7 @@ import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { checkAutomationGate } from "@/lib/server/guardrail"
-import { createSkillRecord } from "@/lib/server/skills"
+import { createSkillRecord, updateSkillRecord, loadSkillForExecution } from "@/lib/server/skills"
 import * as fs from "fs"
 import * as path from "path"
 import * as os from "os"
@@ -55,7 +66,7 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     automationLevel: "L2", triggeredBy: "user"
   })
 
-  // P1-3 修复：审批门禁 — 技能安装必须过自动化门禁
+  // 审批门禁 — 技能安装必须过自动化门禁
   const gate = await checkAutomationGate({
     automationLevel: 'L2',
     riskLevel: 'medium',
@@ -138,7 +149,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     if (sdkFm && sdkFm.name) skillName = sdkFm.name
     if (sdkFm && sdkFm.description) skillDescription = sdkFm.description
 
-    // 拷贝解压后的文件包至持久物理路径 .agents/skills/[skillName] (P2)
+    // P1-3 修复：拷贝解压后的文件包至持久物理路径 .agents/skills/[skillName]
+    //   保留物理文件以便后续 SkillDetailPanel 的 fileTree / file-content 读取
     const targetDir = path.join(process.cwd(), ".agents", "skills", skillName)
     try {
       copyFolderSync(tmpDir, targetDir)
@@ -151,96 +163,52 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       logger.warn(`Failed to copy skill files to .agents/skills/${skillName}: ${copyErr.message}`)
     }
 
-    const existingSkill = await prisma.skill.findUnique({
-      where: {
-        workspaceId_name: {
-          workspaceId: ctx.workspaceId,
-          name: skillName
-        }
-      }
-    })
+    // P1-3 修复：纯 Skill 落库，不走 Industry Pack 流程
+    //   旧实现构造伪 manifest 调 installPack，会触发 PackAlreadyInstalledError
+    //   等行业包专属错误路径，违反 §6.3 兼容性声明。
+    //   新实现：查同名 Skill 记录，存在则 update，不存在则 create。
+    const existing = await loadSkillForExecution(
+      (await prisma.skill.findUnique({
+        where: {
+          workspaceId_name: {
+            workspaceId: ctx.workspaceId,
+            name: skillName,
+          },
+        },
+        select: { id: true },
+      }))?.id || "",
+    ).catch(() => null)
 
-    if (existingSkill && existingSkill.status === "inactive") {
-      try {
-        const { uninstallPack } = await import("@/lib/server/industry-pack-loader")
-        await uninstallPack(`pack-${skillName}`, "1.0.0", ctx.workspaceId, ctx.userId || "system")
-      } catch (packErr) {
-        logger.warn(`安装前自愈清理历史残留行业包 [pack-${skillName}] 失败: ${String(packErr)}`)
-      }
-    }
-
-    // 构造临时 IndustryPackManifest 以调用 installPack (P0)
-    const { installPack } = await import("@/lib/server/industry-pack-loader")
-    const manifest: any = {
-      manifestVersion: "1.0",
-      packId: `pack-${skillName}`,
-      packName: skillName,
-      packVersion: "1.0.0",
-      version: "1.0.0",
-      description: skillDescription,
-      author: actor,
-      license: "MIT",
-      tags: ["skill"],
-      targetIndustry: "general",
-      minHarnessCoreVersion: "1.0.0",
-      compatibleHermesApi: { min: "1.0.0", max: "99.0.0" },
-      compatibleRuntimeApi: { min: "1.0.0", max: "99.0.0" },
-      migrationRules: [
-        {
-          fromVersion: "0.0.1",
-          toVersion: "1.0.0",
-          description: "Initial migration for dynamic skill"
-        }
-      ],
-      changelog: "Initial version",
-      dependencies: [],
-      capabilities: [
-        {
-          id: skillName,
-          type: "skill",
-          displayName: skillName,
-          description: skillDescription,
-          version: "1.0.0",
-          inputSchema: {},
-          outputSchema: {},
-          tags: [],
-          changelog: "Initial version"
-        }
-      ]
-    }
-
-    const { setCachedManifest } = await import("@hermesclaw/industry-pack-sdk")
-    setCachedManifest(`pack-${skillName}`, manifest)
-
-    await installPack(manifest, ctx.workspaceId, ctx.userId || "system")
-
-    // 查询创建好的技能记录
-    const skill = await prisma.skill.findUnique({
-      where: {
-        workspaceId_name: {
-          workspaceId: ctx.workspaceId,
-          name: skillName
-        }
-      }
-    })
-
-    if (!skill) {
-      throw new Error("安装后未能找到技能记录")
-    }
-
-    // 更新 zipPath 和 skillMdContent 保证物理信息完整，同时确保 status 为 active
-    const updatedSkill = await prisma.skill.update({
-      where: { id: skill.id },
-      data: {
-        zipPath,
+    let skill
+    if (existing) {
+      // 重装：更新元数据 + 物理信息
+      skill = await updateSkillRecord(existing.id, {
+        id: existing.id,
+        description: skillDescription,
+        version: "v1.0.0",
+        source: "EXTERNAL",
         skillMdContent,
-        source: "EXTERNAL", // 强设为外部安装类型
-        status: "active",   // 确保重装后状态为可见
-      }
-    })
+        zipPath,
+        status: "active",
+      })
+      logger.info(`[skills/install] 重装技能：${skillName} (id=${skill.id})`)
+    } else {
+      // 首次安装：直接 create
+      skill = await createSkillRecord({
+        workspaceId: ctx.workspaceId,
+        name: skillName,
+        description: skillDescription,
+        version: "v1.0.0",
+        source: "EXTERNAL",
+        skillMdContent,
+        zipPath,
+        automationLevel: "L2",
+      })
+      logger.info(`[skills/install] 新装技能：${skillName} (id=${skill.id})`)
+    }
 
-    await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `已安装/更新技能：${updatedSkill.id}` })
-    return successResponse({ skill: serializeSkill(updatedSkill as unknown as Record<string, unknown>) }, 201)
+    await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `已安装/更新技能：${skill.id}` })
+    return successResponse({ skill: serializeSkill(skill as unknown as Record<string, unknown>) }, 201)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     logger.error("POST /api/skills/install: 失败", { error: msg })

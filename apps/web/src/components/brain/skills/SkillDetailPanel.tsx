@@ -27,6 +27,7 @@ import type { Skill, SkillSource } from "@/types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
+import { clientEventBus, ClientEvents } from "@/lib/client/event-bus";
 
 type ValidationLevel = "error" | "warning" | "suggestion";
 
@@ -133,7 +134,7 @@ function TestResultModal({ isOpen, onClose, result, skillName }: TestResultModal
               {isSuccess ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
             </span>
             <h3 className="font-semibold text-foreground">
-              技能「{skillName}」测试报告
+              技能「{skillName}」配置校验报告
             </h3>
           </div>
           <button
@@ -148,7 +149,7 @@ function TestResultModal({ isOpen, onClose, result, skillName }: TestResultModal
         {/* Modal 内容 */}
         <div className="p-6 overflow-y-auto space-y-4 flex-1">
           <div className="flex items-center justify-between text-xs text-muted-foreground bg-accent/40 px-3 py-2 rounded-lg">
-            <span>状态: <strong className={isSuccess ? "text-success" : "text-danger"}>{isSuccess ? "测试成功" : "测试失败"}</strong></span>
+            <span>状态: <strong className={isSuccess ? "text-success" : "text-danger"}>{isSuccess ? "校验通过" : "校验未通过"}</strong></span>
             <span>执行时间: {new Date().toLocaleTimeString()}</span>
           </div>
 
@@ -234,7 +235,7 @@ export function SkillDetailPanel({
   } | null>(null);
   const [loadingCap, setLoadingCap] = useState(false);
 
-  // 测试结果 Modal 状态
+  // 配置校验结果 Modal 状态
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [testResultPayload, setTestResultPayload] = useState<any>(null);
 
@@ -417,6 +418,8 @@ export function SkillDetailPanel({
         category: editCategory,
       })) as { skill?: Skill; warnings?: string[] };
       onSkillUpdated?.((result?.skill ?? result) as Skill);
+      // P2-2 修复：emit SkillUpdated 事件，useSkillStore 自动失效
+      clientEventBus.emit(ClientEvents.SkillUpdated, { skillId: skill.id });
       if (result?.warnings && result.warnings.length > 0) {
         setSdkWarnings(result.warnings);
       } else {
@@ -432,7 +435,9 @@ export function SkillDetailPanel({
     }
   }, [skill.id, editName, editDescription, editVersion, editCategory, onSkillUpdated]);
 
-  // 配置校验（P1-1：原"测试技能"重定义为"配置校验"，明确不调 LLM）
+  // 配置校验（P2-1：统一术语 + CLAUDE.md §14.4 三段式错误信息）
+  //   - 之前 "测试技能" 会让用户误以为真实执行了 Skill；其实只是 schema/状态校验
+  //   - 失败信息遵循「发生了什么 / 为什么 / 下一步可以做什么」三段式
   const handleTest = useCallback(async () => {
     setTesting(true);
     setTestResultPayload(null);
@@ -440,29 +445,44 @@ export function SkillDetailPanel({
       const result = await apiClient.testSkill(skill.id);
       setTestResultPayload(result);
       setTestModalOpen(true);
-      toast.success("配置校验完成");
+      toast.success("配置校验通过");
     } catch (err: unknown) {
       const apiErr = err as { status?: number; message?: string };
       if (apiErr.status === 409 && skill.automationLevel === "L3") {
         const confirmed = confirm(
-          `「${skill.name}」为 L3 需人工确认技能，测试后将立即生效且无法撤销。确认执行测试？`,
+          `「${skill.name}」是 L3 自动化等级技能，需要您二次确认才能继续配置校验。\n` +
+          `（校验仅检查配置完整性，不会实际执行 AI 调用。）\n\n确认继续？`,
         );
         if (confirmed) {
           try {
             const retryResult = await apiClient.testSkill(skill.id, true);
             setTestResultPayload(retryResult);
             setTestModalOpen(true);
-            toast.success("配置校验已确认完成");
+            toast.success("配置校验已通过（已二次确认）");
           } catch (retryErr: unknown) {
             const retryApiErr = retryErr as { message?: string };
-            setTestResultPayload({ success: false, message: retryApiErr.message ?? "确认后测试请求失败" });
+            // 三段式错误：发生了什么 / 为什么 / 下一步
+            setTestResultPayload({
+              success: false,
+              message:
+                `配置校验未通过。\n` +
+                `原因：${retryApiErr.message ?? "未知错误"}。\n` +
+                `下一步：请前往审批中心查看 L3 自动化等级门禁详情，或联系管理员调整 automationLevel。`,
+            });
             setTestModalOpen(true);
           }
         } else {
-          toast.warning("已取消测试（L3 需人工确认）");
+          toast.info("已取消配置校验");
         }
       } else {
-        setTestResultPayload({ success: false, message: apiErr.message ?? "测试请求失败" });
+        // 三段式错误
+        setTestResultPayload({
+          success: false,
+          message:
+            `配置校验请求失败。\n` +
+            `原因：${apiErr.message ?? "网络异常或服务端错误"}。\n` +
+            `下一步：稍后重试，或前往技能库页查看技能是否被禁用。`,
+        });
         setTestModalOpen(true);
       }
     } finally {
@@ -478,6 +498,8 @@ export function SkillDetailPanel({
       await apiClient.deleteSkill(skill.id);
       toast.success(`技能「${skill.name}」已删除`);
       onSkillDeleted?.(skill.id);
+      // P2-2 修复：emit SkillDeleted 事件，useSkillStore 自动失效
+      clientEventBus.emit(ClientEvents.SkillDeleted, { skillId: skill.id });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "删除失败";
       if (msg.includes("智能体使用")) {
@@ -497,6 +519,11 @@ export function SkillDetailPanel({
       const result = await apiClient.updateSkill(skill.id, { status: newStatus });
       onSkillUpdated?.(result as unknown as Skill);
       toast.success(newStatus === "active" ? "技能已启用" : "技能已停用");
+      // P2-2 修复：emit SkillStatusChanged 事件，store 可本地 patch（避免整页 refetch）
+      clientEventBus.emit(ClientEvents.SkillStatusChanged, {
+        skillId: skill.id,
+        status: newStatus,
+      });
     } catch {
       toast.error("状态切换失败");
     }
@@ -608,7 +635,7 @@ export function SkillDetailPanel({
   }
 
   // ==========================================
-  // 情况 2: 展示技能基本信息与测试面板
+  // 情况 2: 展示技能基本信息与配置校验入口
   // ==========================================
   return (
     <div className="space-y-6">
@@ -1050,7 +1077,7 @@ export function SkillDetailPanel({
         </div>
       )}
 
-      {/* 测试区域 */}
+      {/* 配置校验区域 */}
       <div className="border-border border-t pt-4 space-y-3">
         <button
           type="button"
@@ -1067,7 +1094,7 @@ export function SkillDetailPanel({
         </button>
       </div>
 
-      {/* 测试报告 Modal */}
+      {/* 配置校验报告 Modal */}
       <TestResultModal
         isOpen={testModalOpen}
         onClose={() => setTestModalOpen(false)}

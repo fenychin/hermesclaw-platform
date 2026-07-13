@@ -1,7 +1,8 @@
 "use client";
 
 import { memo } from "react";
-import { GitBranch, User, FileText, Clock, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { GitBranch, User, FileText, Clock, Loader2, ExternalLink } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -122,9 +123,14 @@ export const MemoryRevisionDialog = memo(function MemoryRevisionDialog({
                       </span>
                     )}
                     {rev.proposalId && (
-                      <span className="inline-flex items-center gap-1 text-brand">
+                      <Link
+                        href={`/approvals/${rev.proposalId}`}
+                        className="inline-flex items-center gap-1 text-primary hover:text-primary/80 hover:underline transition-colors"
+                        title="查看关联进化提案详情"
+                      >
                         提案: {rev.proposalId.slice(0, 8)}...
-                      </span>
+                        <ExternalLink className="size-2.5" />
+                      </Link>
                     )}
                   </div>
 

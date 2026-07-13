@@ -104,6 +104,10 @@ export type ProjectContextPolicy = Prisma.ProjectContextPolicyModel
 /**
  * Model ProjectSkillBinding
  * 项目级技能绑定（project-scoped，区别于 Agent 级的 SkillBinding）
+ * 
+ * P0-1 修复（2026-07-13）：与 Agent 域 SkillBinding 对齐治理字段，
+ * 支持 L4 自动化等级门禁 + ApprovalCheckpoint + 审计留痕。
+ * 设计依据：AGENTS.md §4.7（L4 禁止自动）、§6.5（审批防线）。
  */
 export type ProjectSkillBinding = Prisma.ProjectSkillBindingModel
 /**

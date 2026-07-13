@@ -9,6 +9,7 @@ import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { useAgentStore } from "@/stores/agent-store";
 import { useProjectStore } from "@/stores/project-store";
 import { useTradeStore } from "@/stores/trade-store";
+import { useSkillStore, useSkillEventBridge } from "@/stores/skill-store";
 
 import dynamic from "next/dynamic";
 
@@ -21,6 +22,9 @@ const OpenClawStreamBridge =
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const showIntelBanner = !pathname.startsWith("/industry-intelligence");
+
+  // P2-2 修复：挂载技能事件桥，订阅 SkillCreated/Updated/Deleted 等事件自动失效缓存
+  useSkillEventBridge();
 
   // ── 分级渲染策略 (R5) ──
   //   L0 (<100ms): 页面内容渲染 — 用户看到的第一个有效帧
@@ -46,6 +50,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (tradeState.intelligence.length === 0 && !tradeState.loading && (now - ((tradeState as any)._lastLoadedAt ?? 0)) > COOLDOWN_MS) {
         tradeState.loadIntelligence();
         (tradeState as any)._lastLoadedAt = now;
+      }
+      // P2-2：技能 store 也加入预热（与 Skills 页 / Knowledge 页共用）
+      const skillState = useSkillStore.getState();
+      if (skillState.skills.length === 0 && !skillState.loading && (now - ((skillState as any)._lastLoadedAt ?? COOLDOWN_MS)) > COOLDOWN_MS) {
+        skillState.loadSkills();
+        (skillState as any)._lastLoadedAt = now;
       }
       /* eslint-enable @typescript-eslint/no-explicit-any */
     }

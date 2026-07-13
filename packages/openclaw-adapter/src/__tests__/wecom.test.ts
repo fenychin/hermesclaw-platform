@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from "vitest"
-import { WecomChannelAdapter } from "../wecom-channel"
+import { WecomChannelAdapter } from "../channel"
 
 const CREDS = {
   corpId: "ww_corp123",

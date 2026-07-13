@@ -47,7 +47,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ConfirmationRequiredError } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import type { Agent } from "@/types";
 
 /* ------------------------------------------------------------------ */
@@ -185,14 +185,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     staleTime: 60_000,
   });
 
-  /* ---- 全部连接器 ---- */
+  /* ---- 全部连接器（§UI.4 P2：改用 apiClient，统一 RBAC 与重试） ---- */
   const { data: allConnectors } = useQuery({
     queryKey: ["brain-connectors"],
     queryFn: async () => {
-      const res = await fetch("/api/brain/connectors");
-      if (!res.ok) throw new Error("加载连接器失败");
-      const json = await res.json();
-      return (json.data?.connectors ?? []) as Array<{
+      const json = await apiClient.getBrainConnectors();
+      return (json?.connectors ?? []) as Array<{
         id: string; name: string; description: string; iconEmoji: string;
         category: string; status: string;
       }>;

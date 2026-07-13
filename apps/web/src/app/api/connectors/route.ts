@@ -5,6 +5,24 @@ import { ConnectorCreateSchema, validateBody } from "@/lib/server/validators"
 import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
 import { getEnrichedConnectors } from "@/lib/server/connectors"
 
+/**
+ * GET/POST /api/connectors — 连接器基础 CRUD API（非脑页面）
+ *
+ * §5.7 P2 评估（2026-07-13）：
+ *   本接口与 /api/brain/connectors 并存，**职责不同**：
+ *   - /api/connectors（本接口）：基础 GET 列表 + POST 创建
+ *     · 被 project-context-panel / add-menu-popover 等业务页面使用
+ *     · 中间件白名单强制通过，不能删除
+ *     · GET 直接调用 getEnrichedConnectors（与脑页面同一份数据）
+ *   - /api/brain/connectors：脑页面专用，附加 PATCH 治理端点
+ *     · 含完整审计 + L3/L4 高危激活门禁 + 字段富化（evidence-badges）
+ *     · 被脑页面 brain/connectors/page.tsx 专属调用
+ *
+ *   二者**不重复**——基础 GET 是脑页面的子集，脑页面文档富化不暴露在此处。
+ *   POST 创建保持仅有 MEMBER+ 权限，与脑页面 POST 不冲突。
+ *
+ * @see apps/web/src/app/api/brain/connectors/route.ts  ← 脑页面专用
+ */
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)

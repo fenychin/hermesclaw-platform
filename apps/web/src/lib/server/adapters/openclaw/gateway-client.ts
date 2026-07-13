@@ -682,7 +682,10 @@ export class GatewayClient {
       if (result.error) {
         const msg = result.error.message
         if (msg.includes("ETIMEDOUT") || msg.includes("killed") || result.signal === "SIGTERM") {
-          throw new GatewayUnreachableError(`命令超时 (${this.timeoutMs}ms): openclaw ${args.join(" ")}`)
+          // 使用本次调用实际生效的 timeout（options.timeoutMs ?? this.timeoutMs），
+          // 避免与 UI 上 "命令超时 (30000ms)" 等描述对不上
+          const effectiveTimeout = options.timeoutMs ?? this.timeoutMs
+          throw new GatewayUnreachableError(`命令超时 (${effectiveTimeout}ms): openclaw ${args.join(" ")}`)
         }
         throw new GatewayUnreachableError(`命令执行异常: ${msg}`)
       }

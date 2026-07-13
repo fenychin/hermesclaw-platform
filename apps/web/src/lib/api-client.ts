@@ -374,11 +374,43 @@ export const apiClient = {
     ),
 
   /** Brain 连接器激活/停用 */
-  toggleBrainConnector: (id: string, status: string) =>
+  toggleBrainConnector: (id: string, status: string, approvalCheckpointId?: string) =>
     apiFetch<{ success: boolean }>("/api/brain/connectors", {
       method: "PATCH",
-      body: JSON.stringify({ id, status }),
+      body: JSON.stringify({ id, status, approvalCheckpointId }),
     }),
+
+  /** Brain 连接器高危激活：先创建审批 checkpoint，拿到 id 后再去 /approvals */
+  requestConnectorActivationApproval: (id: string) =>
+    apiFetch<{
+      checkpointId: string
+      automationLevel: string
+      expiresAt: string
+      message: string
+    }>(`/api/brain/connectors/${id}/activation-approval`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  /**
+   * v3.44.x：通用审批检查点决策（统一 /api/approvals/[id]/decide）。
+   * - L3/high 工单未传 confirm=true 时，路由抛 409+requiresConfirmation，前端 apiFetch 会自动转 `ConfirmationRequiredError`。
+   * - 调用方应在 catch 后弹二次确认弹框，再次调用本方法并传 confirm=true。
+   */
+  decideApprovalCheckpoint: (
+    checkpointId: string,
+    decision: "approved" | "rejected",
+    decidedBy: string,
+    comment = "",
+    confirm = false,
+  ) =>
+    apiFetch<{ success: true; data: { checkpointId: string; decision: string } }>(
+      `/api/approvals/${checkpointId}/decide`,
+      {
+        method: "POST",
+        body: JSON.stringify({ decision, decidedBy, comment, confirm }),
+      },
+    ),
 
   /** 测试连接器连通性（高风险类型需 confirm=true） */
   testConnector: (id: string, confirm = false) =>

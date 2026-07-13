@@ -7998,7 +7998,11 @@ export const ProjectSkillBindingScalarFieldEnum = {
   projectId: 'projectId',
   skillId: 'skillId',
   workspaceId: 'workspaceId',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  approvalStatus: 'approvalStatus',
+  approvalCheckpointId: 'approvalCheckpointId',
+  approvedAt: 'approvedAt',
+  approvedBy: 'approvedBy'
 } as const
 
 export type ProjectSkillBindingScalarFieldEnum = (typeof ProjectSkillBindingScalarFieldEnum)[keyof typeof ProjectSkillBindingScalarFieldEnum]
