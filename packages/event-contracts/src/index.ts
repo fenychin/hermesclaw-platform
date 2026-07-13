@@ -497,6 +497,23 @@ export type {
 // 注：AuditAction 同时是 const value 与 type alias，在 ESM 下命名空间分开、不冲突
 export { AuditAction, AUDIT_REQUIRED_ACTIONS } from "./audit-action"
 
+// PerfEvent / PerfMetric / PerfReport（v3.45 性能基线批次 0 契约新增）
+export {
+  PERF_EVENT_VERSION,
+  PerfSourceSchema,
+  PerfCategorySchema,
+  PerfEventSchema,
+  PerfMetricSchema,
+  PerfReportSchema,
+} from "./perf-event"
+export type {
+  PerfSource,
+  PerfCategory,
+  PerfEvent,
+  PerfMetric,
+  PerfReport,
+} from "./perf-event"
+
 // M4 Channel Metadata discriminated union（投递会话渠道特有元数据）
 export {
   CHANNEL_METADATA_SCHEMA_VERSION,

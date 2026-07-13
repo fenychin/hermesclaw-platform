@@ -23,7 +23,7 @@ import { SkillDetailPanel } from "@/components/brain/skills/SkillDetailPanel";
 import { CreateSkillModal } from "@/components/brain/skills/CreateSkillModal";
 import { useSkillStore } from "@/stores/skill-store";
 import { apiClient } from "@/lib/api-client";
-import type { Skill, SkillSource } from "@/types";
+import type { Skill } from "@/types";
 import { cn } from "@/lib/utils";
 
 /** 物理文件树的单项组件 */
@@ -66,14 +66,6 @@ function FileTreeItem({
   );
 }
 
-/** 来源 Tab 配置 */
-const SOURCE_TABS: { key: SkillSource | "ALL"; label: string }[] = [
-  { key: "ALL", label: "全部" },
-  { key: "BUILTIN", label: "内置" },
-  { key: "CUSTOM", label: "自定义" },
-  { key: "EXTERNAL", label: "外部安装" },
-];
-
 /** 智慧大脑 → 技能库页（重构版：折叠式技能文件树结构） */
 export default function SkillsPage() {
   const skills = useSkillStore((s) => s.skills);
@@ -82,7 +74,6 @@ export default function SkillsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL");
   const [showCreateModal, setShowCreateModal] = useState(false);
   /** 视图模式：tree（文件树）/ catalog（目录卡片 + 绑定） */
   const [viewMode, setViewMode] = useState<"tree" | "catalog">("tree");
@@ -105,9 +96,6 @@ export default function SkillsPage() {
   // 过滤后的技能列表
   const filteredSkills = useMemo(() => {
     let list = skills;
-    if (sourceFilter !== "ALL") {
-      list = list.filter((s) => s.source === sourceFilter);
-    }
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(
@@ -118,7 +106,7 @@ export default function SkillsPage() {
       );
     }
     return list;
-  }, [skills, sourceFilter, search]);
+  }, [skills, search]);
 
   // 有效选中 id
   const effectiveId = selectedId ?? filteredSkills[0]?.id ?? "";
@@ -197,29 +185,8 @@ export default function SkillsPage() {
           }
         />
 
-        {/* 来源 Tab + 视图切换 + 创建技能：同一行水平排列 */}
+        {/* 视图切换 + 创建技能：同一行水平排列 */}
         <div className="flex items-center gap-3">
-          <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
-            {SOURCE_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setSourceFilter(tab.key)}
-                className={cn(
-                  "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
-                  sourceFilter === tab.key
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          <span className="text-hint text-[11px]">
-            共 {filteredSkills.length} 项
-          </span>
-
           {/* 视图切换：文件树 / 目录卡片 */}
           <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
             <button
@@ -248,7 +215,7 @@ export default function SkillsPage() {
             </button>
           </div>
 
-          {/* 创建技能：放在分类 Tab 行最右侧，与分类显示框同一水平线 */}
+          {/* 创建技能：放在视图切换行最右侧 */}
           <button
             type="button"
             onClick={handleOpenCreate}
@@ -269,9 +236,7 @@ export default function SkillsPage() {
           {/* 左侧：折叠式技能文件树 */}
           <div className="w-72 shrink-0 space-y-4 max-h-[75vh] overflow-y-auto pr-2 border-r border-border/40">
             <div className="text-muted-foreground px-1 text-[10px] font-bold uppercase tracking-wider border-b border-border/40 pb-1.5 flex items-center justify-between">
-              <span>
-                {sourceFilter === "ALL" ? "全部技能分类" : SOURCE_TABS.find((t) => t.key === sourceFilter)?.label}
-              </span>
+              <span>全部技能分类</span>
               <span className="text-hint font-mono text-[9px]">{filteredSkills.length}</span>
             </div>
 

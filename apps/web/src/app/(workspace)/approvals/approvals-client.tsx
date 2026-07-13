@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, startTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -121,19 +121,24 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   // 客户端倒计时逻辑
   useEffect(() => {
     const timer = setInterval(() => {
-      setCheckpoints((prevList) =>
-        prevList.map((cp) => {
-          if (cp.status === "pending" && cp.remainingMs > 0) {
-            const nextRemaining = cp.remainingMs - 1000;
-            return {
-              ...cp,
-              remainingMs: Math.max(0, nextRemaining),
-              status: nextRemaining <= 0 ? "expired" : cp.status,
-            };
-          }
-          return cp;
-        })
-      );
+      // R3：startTransition 标记 setCheckpoints 为非紧急更新，
+      // 避免每秒整树 re-render 阻塞用户在 textarea 输入审批评论。
+      // React 19 自动让出主线程给用户交互。
+      startTransition(() => {
+        setCheckpoints((prevList) =>
+          prevList.map((cp) => {
+            if (cp.status === "pending" && cp.remainingMs > 0) {
+              const nextRemaining = cp.remainingMs - 1000;
+              return {
+                ...cp,
+                remainingMs: Math.max(0, nextRemaining),
+                status: nextRemaining <= 0 ? "expired" : cp.status,
+              };
+            }
+            return cp;
+          })
+        );
+      });
     }, 1000);
     return () => clearInterval(timer);
   }, []);

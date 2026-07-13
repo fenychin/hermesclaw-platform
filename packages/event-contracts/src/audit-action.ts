@@ -270,6 +270,21 @@ export const AuditAction = {
   TESTER_BINDING_REVOKE: "tester.binding.revoke",
   // 场景放弃
   SCENARIO_ABANDONED: "scenario.abandoned",
+
+  // ─── 性能优化（v3.45 性能基线与批次治理新增）───────────────
+  // 与 packages/event-contracts/src/perf-event.ts 配合使用。
+  // AuditLog.action 字段本就是 String（schema.prisma 744-771 行），
+  // 此处仅约定字面量集合，禁止在业务代码中自由拼接字符串。
+  PERF_OPTIMIZATION_START: "performance.optimization.start",
+  PERF_BASELINE_WRITE: "performance.baseline.write",
+  PERF_CACHE_INVALIDATE: "performance.cache.invalidate",
+  PERF_DB_MIGRATION: "performance.db.migration",
+  PERF_DB_EXPLAIN: "performance.db.explain",
+  PERF_FLAG_TOGGLE: "performance.flag.toggle",
+  PERF_SSE_THROTTLE: "performance.sse.throttle",
+  PERF_WEBGL_DISPOSE_ERROR: "performance.webgl.dispose_error",
+  PERF_CLEANUP_EXECUTE: "performance.cleanup.execute",
+  PERF_REPORT_WRITE: "performance.report.write",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]

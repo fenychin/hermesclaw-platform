@@ -1,0 +1,25 @@
+{
+  "// 用途": "scripts/perf/*.ts 与 apps/web/playwright.config.ts 的 tsx 编译配置，独立于 Next.js 主 tsconfig，避免 @/ 路径污染与 noEmit 副作用。",
+  "// 范围": "scripts/perf 下的 perf 测量脚本 + apps/web 下的 playwright 配置。perf 浏览器测试代码本身走 apps/web/vitest.config。",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": [
+    "scripts/perf/**/*.ts",
+    "apps/web/playwright.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "apps/web/src/**/*",
+    "packages/**/*"
+  ]
+}

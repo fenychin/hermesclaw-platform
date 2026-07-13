@@ -1,0 +1,16 @@
+{
+  "generatedAt": "2026-07-13T12:37:59.823Z",
+  "baseUrl": "http://localhost:3000",
+  "note": "v3.45 批次 0 baseline — 见 docs/upstream-decisions.md 待立项 UIRR #015",
+  "routes": [],
+  "hotspots": [],
+  "failures": [
+    "server not reachable at http://localhost:3000"
+  ],
+  "memtest": {
+    "note": "浏览器侧 mount/unmount × 20 + 路由切换 × 50，需人工在 Chrome DevTools 完成后填入。",
+    "listenerDelta": 0,
+    "timerDelta": 0,
+    "wsDelta": 0
+  }
+}

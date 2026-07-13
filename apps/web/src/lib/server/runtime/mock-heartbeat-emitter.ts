@@ -22,6 +22,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { emitRuntimeEvent } from "./runtime-events-emitter"
+import { collectProcessMetrics, deriveStatusFromMetrics } from "./process-metrics" // K-10+K-11 修复（用户批 K10-A + B1）：补缺失的 process-metrics 全部 imports
 
 // ============================================================
 // 顶层常量（禁止函数内硬编码）

@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-07-13T12:40:14.093Z",
+  "baseUrl": "http://localhost:3000",
+  "note": "v3.45 批次 0 baseline — 见 docs/upstream-decisions.md 待立项 UIRR #015",
+  "routes": [
+    {
+      "name": "health",
+      "url": "http://localhost:3000/api/health",
+      "samples": [
+        90.52,
+        57.76,
+        100.58,
+        143.17,
+        92.15,
+        79.03,
+        109.6,
+        96.62,
+        129.77,
+        83.06
+      ],
+      "p50": 96.62,
+      "p95": 143.17,
+      "p99": 143.17,
+      "errors": 0
+    },
+    {
+      "name": "industry-intel-stream",
+      "url": "http://localhost:3000/api/v1/stream/industry-intel",
+      "samples": [],
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "errors": 3
+    },
+    {
+      "name": "models",
+      "url": "http://localhost:3000/api/models",
+      "samples": [
+        41.58,
+        63.41,
+        48.57,
+        73.72,
+        35.83,
+        31.73,
+        51.31,
+        48.12,
+        26.55,
+        42.68
+      ],
+      "p50": 48.12,
+      "p95": 73.72,
+      "p99": 73.72,
+      "errors": 0
+    },
+    {
+      "name": "audit-list",
+      "url": "http://localhost:3000/api/audit",
+      "samples": [
+        448.02,
+        70.75,
+        102.17,
+        73.01,
+        116.71,
+        84.5,
+        102.67,
+        80.06,
+        95.48,
+        78.66
+      ],
+      "p50": 95.48,
+      "p95": 448.02,
+      "p99": 448.02,
+      "errors": 0
+    },
+    {
+      "name": "agents-list",
+      "url": "http://localhost:3000/api/agents",
+      "samples": [
+        113.61,
+        120.15,
+        111.53,
+        99.21,
+        99.6,
+        78.63,
+        114.16,
+        113.47,
+        121.22,
+        114.41
+      ],
+      "p50": 113.61,
+      "p95": 121.22,
+      "p99": 121.22,
+      "errors": 0
+    }
+  ],
+  "hotspots": [],
+  "failures": [],
+  "memtest": {
+    "note": "浏览器侧 mount/unmount × 20 + 路由切换 × 50，需人工在 Chrome DevTools 完成后填入。",
+    "listenerDelta": 0,
+    "timerDelta": 0,
+    "wsDelta": 0
+  }
+}
