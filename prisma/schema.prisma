@@ -689,6 +689,9 @@ model Conversation {
   id          String                @id
   workspaceId String                @default("default")
   workspace   Workspace             @relation(fields: [workspaceId], references: [id])
+  // userId 字段用于用户级数据隔离：每个用户只能看到自己创建的对话（CLAUDE.md 数据主权原则）
+  // 迁移阶段：允许 null（需回填历史数据），最终迁移至 NOT NULL
+  userId      String?
   title       String
   projectId   String?
   messages    ConversationMessage[]
@@ -696,9 +699,12 @@ model Conversation {
   updatedAt   DateTime              @updatedAt
 
   @@index([workspaceId])
+  @@index([userId])
   @@index([createdAt])
   // v3.0 性能优化（CLAUDE.md §11.3 L2）：Conversation 列表按 updatedAt 排序，需复合索引避免 filesort
   @@index([workspaceId, updatedAt])
+  // 复合索引：支持按用户筛选对话的高频查询
+  @@index([workspaceId, userId, updatedAt])
 }
 
 model ConversationMessage {
@@ -2836,7 +2842,9 @@ model InviteCampaign {
 ///   - tokenHash 全局唯一（@@unique）—— sha256(rawToken)
 ///   - email 规范化（trim + toLowerCase），用于与 session.email 比对
 ///   - emailFingerprint = sha256(email)，仅用于 AuditLog / 追溯
-///   - rawToken 仅在创建时一次性返回，DB 仅存 tokenHash
+///   - rawToken 仅在创建时一次性返回给前端；DB 同时存 AES-GCM 加密副本
+///     （rawTokenEncrypted，复用 INVITE_RECIPIENT_KEY）以便后续可重新取回
+///     用于分享/补发——授权人按需触发，不参与 redeem 比对
 model InviteToken {
   tokenId    String         @id @default(cuid())
   campaignId String
@@ -2846,8 +2854,11 @@ model InviteToken {
   email            String
   /// sha256(email) hex；AuditLog / 跨实体追溯专用，禁止明文 email 入 audit
   emailFingerprint String
-  /// sha256(rawToken) hex；rawToken 不入库
+  /// sha256(rawToken) hex；redeem 路径比对用
   tokenHash        String    @unique
+  /// AES-GCM(rawToken) base64(IV||authTag||ciphertext)；仅用于重新取回 redeemUrl
+  /// 复用 INVITE_RECIPIENT_KEY。null 表示创建时尚未启用加密存储（旧记录 / 未配置 key）
+  rawTokenEncrypted String?
   expiresAt        DateTime
   singleUse        Boolean   @default(true)
   /// ISSUED | REDEEMED | EXPIRED | REVOKED

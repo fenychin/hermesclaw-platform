@@ -227,6 +227,9 @@ export const AuditAction = {
   INVITE_TOKEN_REDEEM: "invite.token.redeem",
   INVITE_TOKEN_REVOKE: "invite.token.revoke",
   INVITE_TOKEN_EXPIRED: "invite.token.expired",
+  // 重新取回 redeemUrl（Stage 1 P1.x 增量）：授权人按需触发，
+  // 用于分享/补发场景；与兑换（REDEEM）语义区分
+  INVITE_TOKEN_RESURFACE: "invite.token.resurface",
   TESTER_WORKSPACE_CREATE: "tester.workspace.create",
   TESTER_BINDING_CREATE: "tester.binding.create",
   BUDGET_CHECK_DEGRADED: "budget.check.degraded",

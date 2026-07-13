@@ -19,7 +19,9 @@ import type * as Prisma from "../internal/prismaNamespace"
  * - tokenHash 全局唯一（@@unique）—— sha256(rawToken)
  * - email 规范化（trim + toLowerCase），用于与 session.email 比对
  * - emailFingerprint = sha256(email)，仅用于 AuditLog / 追溯
- * - rawToken 仅在创建时一次性返回，DB 仅存 tokenHash
+ * - rawToken 仅在创建时一次性返回给前端；DB 同时存 AES-GCM 加密副本
+ * （rawTokenEncrypted，复用 INVITE_RECIPIENT_KEY）以便后续可重新取回
+ * 用于分享/补发——授权人按需触发，不参与 redeem 比对
  */
 export type InviteTokenModel = runtime.Types.Result.DefaultSelection<Prisma.$InviteTokenPayload>
 
@@ -35,6 +37,7 @@ export type InviteTokenMinAggregateOutputType = {
   email: string | null
   emailFingerprint: string | null
   tokenHash: string | null
+  rawTokenEncrypted: string | null
   expiresAt: Date | null
   singleUse: boolean | null
   status: string | null
@@ -52,6 +55,7 @@ export type InviteTokenMaxAggregateOutputType = {
   email: string | null
   emailFingerprint: string | null
   tokenHash: string | null
+  rawTokenEncrypted: string | null
   expiresAt: Date | null
   singleUse: boolean | null
   status: string | null
@@ -69,6 +73,7 @@ export type InviteTokenCountAggregateOutputType = {
   email: number
   emailFingerprint: number
   tokenHash: number
+  rawTokenEncrypted: number
   expiresAt: number
   singleUse: number
   status: number
@@ -88,6 +93,7 @@ export type InviteTokenMinAggregateInputType = {
   email?: true
   emailFingerprint?: true
   tokenHash?: true
+  rawTokenEncrypted?: true
   expiresAt?: true
   singleUse?: true
   status?: true
@@ -105,6 +111,7 @@ export type InviteTokenMaxAggregateInputType = {
   email?: true
   emailFingerprint?: true
   tokenHash?: true
+  rawTokenEncrypted?: true
   expiresAt?: true
   singleUse?: true
   status?: true
@@ -122,6 +129,7 @@ export type InviteTokenCountAggregateInputType = {
   email?: true
   emailFingerprint?: true
   tokenHash?: true
+  rawTokenEncrypted?: true
   expiresAt?: true
   singleUse?: true
   status?: true
@@ -212,6 +220,7 @@ export type InviteTokenGroupByOutputType = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted: string | null
   expiresAt: Date
   singleUse: boolean
   status: string
@@ -250,6 +259,7 @@ export type InviteTokenWhereInput = {
   email?: Prisma.StringFilter<"InviteToken"> | string
   emailFingerprint?: Prisma.StringFilter<"InviteToken"> | string
   tokenHash?: Prisma.StringFilter<"InviteToken"> | string
+  rawTokenEncrypted?: Prisma.StringNullableFilter<"InviteToken"> | string | null
   expiresAt?: Prisma.DateTimeFilter<"InviteToken"> | Date | string
   singleUse?: Prisma.BoolFilter<"InviteToken"> | boolean
   status?: Prisma.StringFilter<"InviteToken"> | string
@@ -271,6 +281,7 @@ export type InviteTokenOrderByWithRelationInput = {
   email?: Prisma.SortOrder
   emailFingerprint?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  rawTokenEncrypted?: Prisma.SortOrderInput | Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   singleUse?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -295,6 +306,7 @@ export type InviteTokenWhereUniqueInput = Prisma.AtLeast<{
   campaignId?: Prisma.StringFilter<"InviteToken"> | string
   email?: Prisma.StringFilter<"InviteToken"> | string
   emailFingerprint?: Prisma.StringFilter<"InviteToken"> | string
+  rawTokenEncrypted?: Prisma.StringNullableFilter<"InviteToken"> | string | null
   expiresAt?: Prisma.DateTimeFilter<"InviteToken"> | Date | string
   singleUse?: Prisma.BoolFilter<"InviteToken"> | boolean
   status?: Prisma.StringFilter<"InviteToken"> | string
@@ -316,6 +328,7 @@ export type InviteTokenOrderByWithAggregationInput = {
   email?: Prisma.SortOrder
   emailFingerprint?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  rawTokenEncrypted?: Prisma.SortOrderInput | Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   singleUse?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -339,6 +352,7 @@ export type InviteTokenScalarWhereWithAggregatesInput = {
   email?: Prisma.StringWithAggregatesFilter<"InviteToken"> | string
   emailFingerprint?: Prisma.StringWithAggregatesFilter<"InviteToken"> | string
   tokenHash?: Prisma.StringWithAggregatesFilter<"InviteToken"> | string
+  rawTokenEncrypted?: Prisma.StringNullableWithAggregatesFilter<"InviteToken"> | string | null
   expiresAt?: Prisma.DateTimeWithAggregatesFilter<"InviteToken"> | Date | string
   singleUse?: Prisma.BoolWithAggregatesFilter<"InviteToken"> | boolean
   status?: Prisma.StringWithAggregatesFilter<"InviteToken"> | string
@@ -355,6 +369,7 @@ export type InviteTokenCreateInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -376,6 +391,7 @@ export type InviteTokenUncheckedCreateInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -395,6 +411,7 @@ export type InviteTokenUpdateInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -416,6 +433,7 @@ export type InviteTokenUncheckedUpdateInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -436,6 +454,7 @@ export type InviteTokenCreateManyInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -452,6 +471,7 @@ export type InviteTokenUpdateManyMutationInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -469,6 +489,7 @@ export type InviteTokenUncheckedUpdateManyInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -496,6 +517,7 @@ export type InviteTokenCountOrderByAggregateInput = {
   email?: Prisma.SortOrder
   emailFingerprint?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  rawTokenEncrypted?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   singleUse?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -513,6 +535,7 @@ export type InviteTokenMaxOrderByAggregateInput = {
   email?: Prisma.SortOrder
   emailFingerprint?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  rawTokenEncrypted?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   singleUse?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -530,6 +553,7 @@ export type InviteTokenMinOrderByAggregateInput = {
   email?: Prisma.SortOrder
   emailFingerprint?: Prisma.SortOrder
   tokenHash?: Prisma.SortOrder
+  rawTokenEncrypted?: Prisma.SortOrder
   expiresAt?: Prisma.SortOrder
   singleUse?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -642,6 +666,7 @@ export type InviteTokenCreateWithoutCampaignInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -661,6 +686,7 @@ export type InviteTokenUncheckedCreateWithoutCampaignInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -710,6 +736,7 @@ export type InviteTokenScalarWhereInput = {
   email?: Prisma.StringFilter<"InviteToken"> | string
   emailFingerprint?: Prisma.StringFilter<"InviteToken"> | string
   tokenHash?: Prisma.StringFilter<"InviteToken"> | string
+  rawTokenEncrypted?: Prisma.StringNullableFilter<"InviteToken"> | string | null
   expiresAt?: Prisma.DateTimeFilter<"InviteToken"> | Date | string
   singleUse?: Prisma.BoolFilter<"InviteToken"> | boolean
   status?: Prisma.StringFilter<"InviteToken"> | string
@@ -726,6 +753,7 @@ export type InviteTokenCreateWithoutBindingsInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -746,6 +774,7 @@ export type InviteTokenUncheckedCreateWithoutBindingsInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -780,6 +809,7 @@ export type InviteTokenUpdateWithoutBindingsInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -800,6 +830,7 @@ export type InviteTokenUncheckedUpdateWithoutBindingsInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -818,6 +849,7 @@ export type InviteTokenCreateWithoutOutboxesInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -838,6 +870,7 @@ export type InviteTokenUncheckedCreateWithoutOutboxesInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -872,6 +905,7 @@ export type InviteTokenUpdateWithoutOutboxesInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -892,6 +926,7 @@ export type InviteTokenUncheckedUpdateWithoutOutboxesInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -910,6 +945,7 @@ export type InviteTokenCreateWithoutEmailOutboxesInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -930,6 +966,7 @@ export type InviteTokenUncheckedCreateWithoutEmailOutboxesInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -964,6 +1001,7 @@ export type InviteTokenUpdateWithoutEmailOutboxesInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -984,6 +1022,7 @@ export type InviteTokenUncheckedUpdateWithoutEmailOutboxesInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1002,6 +1041,7 @@ export type InviteTokenCreateManyCampaignInput = {
   email: string
   emailFingerprint: string
   tokenHash: string
+  rawTokenEncrypted?: string | null
   expiresAt: Date | string
   singleUse?: boolean
   status?: string
@@ -1018,6 +1058,7 @@ export type InviteTokenUpdateWithoutCampaignInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1037,6 +1078,7 @@ export type InviteTokenUncheckedUpdateWithoutCampaignInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1056,6 +1098,7 @@ export type InviteTokenUncheckedUpdateManyWithoutCampaignInput = {
   email?: Prisma.StringFieldUpdateOperationsInput | string
   emailFingerprint?: Prisma.StringFieldUpdateOperationsInput | string
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
+  rawTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   singleUse?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1122,6 +1165,7 @@ export type InviteTokenSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   email?: boolean
   emailFingerprint?: boolean
   tokenHash?: boolean
+  rawTokenEncrypted?: boolean
   expiresAt?: boolean
   singleUse?: boolean
   status?: boolean
@@ -1144,6 +1188,7 @@ export type InviteTokenSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   email?: boolean
   emailFingerprint?: boolean
   tokenHash?: boolean
+  rawTokenEncrypted?: boolean
   expiresAt?: boolean
   singleUse?: boolean
   status?: boolean
@@ -1162,6 +1207,7 @@ export type InviteTokenSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   email?: boolean
   emailFingerprint?: boolean
   tokenHash?: boolean
+  rawTokenEncrypted?: boolean
   expiresAt?: boolean
   singleUse?: boolean
   status?: boolean
@@ -1180,6 +1226,7 @@ export type InviteTokenSelectScalar = {
   email?: boolean
   emailFingerprint?: boolean
   tokenHash?: boolean
+  rawTokenEncrypted?: boolean
   expiresAt?: boolean
   singleUse?: boolean
   status?: boolean
@@ -1191,7 +1238,7 @@ export type InviteTokenSelectScalar = {
   createdAt?: boolean
 }
 
-export type InviteTokenOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"tokenId" | "campaignId" | "email" | "emailFingerprint" | "tokenHash" | "expiresAt" | "singleUse" | "status" | "redeemedAt" | "redeemedByUserId" | "revokedAt" | "revokedReason" | "expiredAt" | "createdAt", ExtArgs["result"]["inviteToken"]>
+export type InviteTokenOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"tokenId" | "campaignId" | "email" | "emailFingerprint" | "tokenHash" | "rawTokenEncrypted" | "expiresAt" | "singleUse" | "status" | "redeemedAt" | "redeemedByUserId" | "revokedAt" | "revokedReason" | "expiredAt" | "createdAt", ExtArgs["result"]["inviteToken"]>
 export type InviteTokenInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   campaign?: boolean | Prisma.InviteCampaignDefaultArgs<ExtArgs>
   bindings?: boolean | Prisma.InviteToken$bindingsArgs<ExtArgs>
@@ -1226,9 +1273,14 @@ export type $InviteTokenPayload<ExtArgs extends runtime.Types.Extensions.Interna
      */
     emailFingerprint: string
     /**
-     * sha256(rawToken) hex；rawToken 不入库
+     * sha256(rawToken) hex；redeem 路径比对用
      */
     tokenHash: string
+    /**
+     * AES-GCM(rawToken) base64(IV||authTag||ciphertext)；仅用于重新取回 redeemUrl
+     * 复用 INVITE_RECIPIENT_KEY。null 表示创建时尚未启用加密存储（旧记录 / 未配置 key）
+     */
+    rawTokenEncrypted: string | null
     expiresAt: Date
     singleUse: boolean
     /**
@@ -1673,6 +1725,7 @@ export interface InviteTokenFieldRefs {
   readonly email: Prisma.FieldRef<"InviteToken", 'String'>
   readonly emailFingerprint: Prisma.FieldRef<"InviteToken", 'String'>
   readonly tokenHash: Prisma.FieldRef<"InviteToken", 'String'>
+  readonly rawTokenEncrypted: Prisma.FieldRef<"InviteToken", 'String'>
   readonly expiresAt: Prisma.FieldRef<"InviteToken", 'DateTime'>
   readonly singleUse: Prisma.FieldRef<"InviteToken", 'Boolean'>
   readonly status: Prisma.FieldRef<"InviteToken", 'String'>

@@ -109,6 +109,9 @@ export const apiClient = {
       body: JSON.stringify(data),
     }),
 
+  getAgentSkillBindings: (agentId: string) =>
+    apiFetch<{ id: string; agentId: string; skillId: string; approvalStatus: string; approvalCheckpointId: string | null; approvedAt: string | null; approvedBy: string | null; createdAt: string; updatedAt: string; skill: { id: string; name: string; description: string | null; version: string; category: string | null; automationLevel: string | null; status: string | null } }[]>(`/api/agents/${agentId}/skill-bindings`),
+
   deleteAgent: (id: string, confirm = false) =>
     apiFetch<{ message: string }>(
       `/api/agents/${id}?confirm=${confirm}`,

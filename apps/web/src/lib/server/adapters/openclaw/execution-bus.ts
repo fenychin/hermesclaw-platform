@@ -1,8 +1,16 @@
 /**
- * ⚠️ DEPRECATED — 兼容层，已迁移至 @hermesclaw/openclaw-adapter
+ * OpenClaw Execution Bus —— Hermes Kernel 编排层（v3.44.08-dev 修正标注）
  *
- * - subscribeExecutionEvents / emitBusEvent 现 re-export 自 @hermesclaw/openclaw-adapter
- * - dispatchTaskEnvelope 暂留（含 HTTP connector + audit 域逻辑），将于 2026-07-01 前迁移至 createOpenClawAdapter().dispatch()
+ * - subscribeExecutionEvents / emitBusEvent：re-export 自 @hermesclaw/openclaw-adapter（纯传输层）
+ * - dispatchTaskEnvelope：Hermes Kernel 编排逻辑（保留，不迁移到 packages）
+ *   - 含 validateTaskAutomationLevel guardrail 校验
+ *   - 含 writeAuditLog 审计写入
+ *   - 含 executeHttpConnector 连接器调用
+ *   - 含 ExecutionEvent 广播 + ExecutionSummary 构造
+ *
+ * v3.44.08-dev 修正：原标注"DEPRECATED 兼容层"错误。经 UIRR 审查（决策 #009），
+ * dispatchTaskEnvelope 是编排逻辑，与 packages 的 dispatchTask（纯传输层）职责不同。
+ * 详见 MIGRATION.md §3.1。
  */
 
 import crypto from 'crypto'
@@ -17,9 +25,16 @@ export { subscribeExecutionEvents, emitBusEvent } from '@hermesclaw/openclaw-ada
 import { emitBusEvent as _emitBus } from '@hermesclaw/openclaw-adapter'
 
 /**
- * 分发并执行任务封包（旧实现）
+ * 分发并执行任务封包（Hermes Kernel 编排层）
  *
- * @deprecated 请逐步迁移至 createOpenClawAdapter(config).dispatch(envelope)
+ * 编排职责（不迁移到 packages）：
+ * - guardrail 校验（validateTaskAutomationLevel）
+ * - audit 写入（writeAuditLog task.dispatch）
+ * - 连接器执行（executeHttpConnector）
+ * - ExecutionEvent 广播 + ExecutionSummary 构造
+ *
+ * packages 的 dispatchTask 是纯传输层（仅事件广播 + executor 回调委托），
+ * 不含上述编排逻辑，故不能直接替换。
  */
 export async function dispatchTaskEnvelope(envelope: TaskEnvelope): Promise<void> {
   TaskEnvelopeSchema.parse(envelope)

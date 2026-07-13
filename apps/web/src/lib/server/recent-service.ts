@@ -85,22 +85,24 @@ const TYPE_ACTION_MAP: Record<string, string[]> = {
 /**
  * 获取最近记录
  *
- * —— 对话类型：直接查 Conversation 表（按 updatedAt 降序，保证所有历史对话可见）
+ * —— 对话类型：直接查 Conversation 表（按 updatedAt 降序，按 userId 隔离保证数据主权）
  * —— 其他类型：查 AuditLog（status=success）
  * —— 合并结果按时间降序排列
  */
 export async function getRecentRecords(
   workspaceId: string,
   type: string,
+  userId?: string,
 ): Promise<{ records: RecentRecordItem[] }> {
   const start = Date.now()
   try {
     const records: RecentRecordItem[] = []
 
     // 对话类型：直接查 Conversation 表（不依赖 AuditLog）
+    // 关键修复：按 userId 隔离，每个用户只能看到自己创建的对话
     if (type === "all" || type === "conversation") {
       const conversations = await prisma.conversation.findMany({
-        where: { workspaceId },
+        where: { workspaceId, ...(userId ? { userId } : {}) },
         orderBy: { updatedAt: "desc" },
         take: LIMIT,
         select: {

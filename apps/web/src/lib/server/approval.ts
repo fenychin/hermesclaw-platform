@@ -521,9 +521,11 @@ async function activateConnectorLeaseByApproval(
 
 /**
  * v3.44.03-dev: 审批通过后激活关联的 pending SkillBinding（L4 状态机）。
+ * v3.44.08-dev: 升级为批量激活，从关联的 HarnessProposal 中取出 finalSkillIds，
+ *               用于 PUT /skill-bindings 产生的多技能变更提案。
  *
  * - 仅作用于 approvalCheckpointId === checkpointId 且 approvalStatus === 'pending' 的 SkillBinding
- * - 调用 SkillBindingService.approveBinding 将状态从 pending → approved（恢复可调度）
+ * - 调用 SkillBindingService.approveBindingsByCheckpoint 批量激活并同步 Agent.bindSkills
  * - 0 个命中是合法的（审批流可能与 SkillBinding 无关）
  * - 任何错误不阻断审批主流程（仅 warn 日志）
  */
@@ -533,7 +535,35 @@ async function activateSkillBindingByApproval(
 ): Promise<void> {
   try {
     const { SkillBindingService } = await import('./skill-binding-service')
-    await SkillBindingService.approveBinding(checkpointId, decidedBy)
+
+    // v3.44.08-dev: 从关联的 HarnessProposal 中获取 finalSkillIds
+    // checkpoint.inputSnapshot 包含 { proposalId, agentId, proposedSkills }
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId },
+      select: { inputSnapshot: true },
+    })
+    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null
+    const proposalId = inputSnapshot?.proposalId as string | undefined
+
+    let finalSkillIds: string[] = []
+    if (proposalId) {
+      const proposal = await prisma.harnessProposal.findUnique({
+        where: { id: proposalId },
+        select: { proposedChange: true },
+      })
+      if (proposal?.proposedChange) {
+        try {
+          const proposedChange = typeof proposal.proposedChange === 'string'
+            ? JSON.parse(proposal.proposedChange)
+            : proposal.proposedChange
+          finalSkillIds = proposedChange?.skillBindings ?? []
+        } catch {
+          finalSkillIds = []
+        }
+      }
+    }
+
+    await SkillBindingService.approveBindingsByCheckpoint(checkpointId, decidedBy, finalSkillIds)
   } catch (err: any) {
     // 未找到匹配的 pending SkillBinding 是合法的（不是所有审批都关联 SkillBinding）
     // 其他错误也不阻断审批主流程（best-effort 联动）

@@ -46,6 +46,9 @@ export {
   getSubscriberCount,
   sendHeartbeat,
   registerEventPublisher,
+  // 兼容层：旧枚举事件 → 标准 ExecutionEvent 转换（v3.44.08-dev 从 apps/web 迁入）
+  emitOpenClawEvent,
+  emitWorkflowEvent,
 } from './event-emitter'
 export type { EventPublisher, EventSubscriptionFilter } from './event-emitter'
 

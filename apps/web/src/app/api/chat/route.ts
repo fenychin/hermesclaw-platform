@@ -21,6 +21,8 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 
 import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
+import { bindCognitiveSession, completeCognitiveSession } from "@/lib/server/chat-cognitive-service";
+import { retrieveMemoryContext, writeChatMemory, backfillMemoryRefs } from "@/lib/server/chat-memory-service";
 
 export const runtime = "nodejs";
 
@@ -104,6 +106,55 @@ export async function POST(req: NextRequest) {
 
   const chatPromptKey = p.frontendPrimary === "deep_research" ? "deep-research" : "hermes";
 
+  // ─── C1+C4: 创建/绑定 HermesCognitiveSession + WorkflowSession ───
+  // Chat 不再是无状态：每次 chat 请求都绑定到一个认知会话 + 工作流会话
+  const userMessageExcerpt = lastMessage?.content?.substring(0, 200) ?? ""
+  const actor = await actorFromSession()
+  let cognitiveSessionId: string | undefined
+  try {
+    const cogResult = await bindCognitiveSession({
+      workspaceId: ctx.workspaceId,
+      taskId: resolvedTaskId,
+      workflowRunId: resolvedWorkflowRunId,
+      industryId: ctx.industryId,
+      actor: actor ?? "system",
+      userMessageExcerpt,
+    })
+    cognitiveSessionId = cogResult.cognitiveSessionId
+  } catch (err) {
+    logger.warn("[chat/route] bindCognitiveSession 失败（不阻断 chat 主链路）", {
+      workspaceId: ctx.workspaceId,
+      taskId: resolvedTaskId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+
+  // ─── C2: 推理前执行 MemoryPolicy.topK 检索 ───
+  // 复用 MemoryPolicyService.getPolicyWithRevisions + MemoryService.searchMemory
+  let memoryContextBlock = ""
+  let memoryRefs: string[] = []
+  try {
+    const memResult = await retrieveMemoryContext({
+      workspaceId: ctx.workspaceId,
+      userMessage: userMessageExcerpt,
+      taskId: resolvedTaskId,
+      cognitiveSessionId,
+    })
+    memoryContextBlock = memResult.memoryContextBlock
+    memoryRefs = memResult.memoryRefs
+
+    // 回填 memoryRefs 到 HermesCognitiveSession
+    if (cognitiveSessionId && memoryRefs.length > 0) {
+      await backfillMemoryRefs(cognitiveSessionId, memoryRefs)
+    }
+  } catch (err) {
+    logger.warn("[chat/route] retrieveMemoryContext 失败（不阻断 chat 主链路）", {
+      workspaceId: ctx.workspaceId,
+      taskId: resolvedTaskId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+
   return createSseResponse(
     {
       ...p,
@@ -121,6 +172,8 @@ export async function POST(req: NextRequest) {
         // 深度研究完整合成 → 追加到 system prompt（LLM 可见，用户不可见）
         let result = base ?? "";
         if (systemContextAppend) result += `\n\n${systemContextAppend}`;
+        // C2: 注入记忆上下文（LLM 可见，用户不可见）
+        if (memoryContextBlock) result += memoryContextBlock;
         return result;
       },
       loadGovernance: () => getGovernanceClause(),
@@ -274,6 +327,35 @@ export async function POST(req: NextRequest) {
           });
         } catch (err) {
           console.error("[chat/route] ExecutionEvent 写入失败:", err);
+        }
+
+        // ─── C3: 推理后执行记忆写入（Memory 表 + MemoryRevision） ───
+        // 复用 MemoryService.createMemory —— 记忆持续积累
+        try {
+          await writeChatMemory({
+            workspaceId: ctx.workspaceId,
+            userMessage: userMessageExcerpt,
+            assistantResponse: content,
+            taskId: resolvedTaskId,
+            cognitiveSessionId,
+            actor: (await actorFromSession()) ?? "system",
+          });
+        } catch (err) {
+          logger.warn("[chat/route] writeChatMemory 失败（不阻断响应）", {
+            workspaceId: ctx.workspaceId,
+            taskId: resolvedTaskId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+
+        // ─── C1 收尾: 标记认知会话完成 ───
+        if (cognitiveSessionId) {
+          await completeCognitiveSession(
+            cognitiveSessionId,
+            resolvedWorkflowRunId,
+            ctx.workspaceId,
+            content,
+          ).catch(() => {});
         }
       },
       SSE_DONE: "data: [DONE]\n\n",

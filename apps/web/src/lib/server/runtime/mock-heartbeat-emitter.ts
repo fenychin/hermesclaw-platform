@@ -59,8 +59,10 @@ function sampleStatus(): "healthy" | "degraded" | "blocked" {
   return "healthy"
 }
 
-/** 生成 CPU/MEM/queue 指标（带轻微扰动）。 */
-function sampleMetrics() {
+/** 生成 CPU/MEM/queue 指标（真实进程采集 — 步骤 2 升级）。
+ *  旧 mock 分布（90/8/2）已被 process-metrics.ts 替换；
+ *  保留此函数以兼容未来 dev 环境强制 mock 模式。 */
+function sampleMetricsSync() {
   return {
     cpuPct: Math.round((20 + Math.random() * 30) * 10) / 10, // 20% - 50%
     memoryMb: Math.round(256 + Math.random() * 512), // 256 - 768 MB
@@ -150,8 +152,9 @@ async function emitHeartbeat(
   workspaceId: string,
 ): Promise<void> {
   try {
-    const status = sampleStatus()
-    const metrics = sampleMetrics()
+    // 步骤 2 升级：使用真实进程指标（替换旧 mock 随机采样）
+    const realMetrics = await collectProcessMetrics()
+    const status = deriveStatusFromMetrics(realMetrics)
     const recordedAt = new Date()
     const heartbeatId = `hb-${runtimeId}-${recordedAt.getTime()}`
 
@@ -161,10 +164,10 @@ async function emitHeartbeat(
         heartbeatId,
         runtimeId,
         workspaceId,
-        cpuPct: metrics.cpuPct,
-        memoryMb: metrics.memoryMb,
-        fdCount: 0,
-        queueDepth: metrics.queueDepth,
+        cpuPct: realMetrics.cpuPct,
+        memoryMb: realMetrics.memoryMb,
+        fdCount: realMetrics.fdCount,
+        queueDepth: realMetrics.queueDepth,
         status,
         recordedAt,
       },
@@ -187,11 +190,14 @@ async function emitHeartbeat(
       workspaceId,
       payload: {
         status,
-        cpuPct: metrics.cpuPct,
-        memoryMb: metrics.memoryMb,
-        queueDepth: metrics.queueDepth,
+        cpuPct: realMetrics.cpuPct,
+        memoryMb: realMetrics.memoryMb,
+        heapUsedMb: realMetrics.heapUsedMb,
+        fdCount: realMetrics.fdCount,
+        queueDepth: realMetrics.queueDepth,
+        uptimeSec: realMetrics.uptimeSec,
         recordedAt: recordedAt.toISOString(),
-        uptimeSec: Math.floor((Date.now() - moduleStartTime) / 1000),
+        source: "process-metrics", // 标识真实采集，前端可展示
       },
       timestamp: recordedAt.toISOString(),
       version: "1.0",

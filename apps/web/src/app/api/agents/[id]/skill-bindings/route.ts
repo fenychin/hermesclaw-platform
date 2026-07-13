@@ -117,7 +117,9 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
 
     // 4. 创建人工审批检查点
     const { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } = await import('@/lib/server/approval')
+    const checkpointId = `acp-${crypto.randomUUID()}`
     await createApprovalCheckpoint({
+      checkpointId,
       proposalId: proposal.id,
       workspaceId: proposal.workspaceId,
       triggerReason: 'manual.escalation',
@@ -127,17 +129,54 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
       inputSnapshot: {
         proposalId: proposal.id,
         agentId: agent.id,
-        proposedSkills: finalSkillIds
+        proposedSkills: finalSkillIds,
+        checkpointId,
       },
       policySnapshotVersion: agent.harnessVersion || '1.0.0',
       expiresAt: new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS),
       creator: actor
-    })
+    } as any)
+
+    // v3.44.08-dev: 同步创建 pending SkillBinding 记录，供审批通过后批量激活
+    // 新增的绑定 → pending；移除的不建记录（已在 Agent.bindSkills 中被删除）
+    const addedSkillIds = finalSkillIds.filter(
+      (skillId) => !currentBoundIds.includes(skillId),
+    )
+    const removedSkillIds = currentBoundIds.filter(
+      (skillId) => !finalSkillIds.includes(skillId),
+    )
+    // 新增绑定：建 pending 记录，关联 checkpointId
+    if (addedSkillIds.length > 0) {
+      await prisma.skillBinding.createMany({
+        data: addedSkillIds.map((skillId) => ({
+          id: crypto.randomUUID(),
+          workspaceId: ctx.workspaceId,
+          agentId,
+          skillId,
+          approvalStatus: 'pending',
+          approvalCheckpointId: checkpointId,
+        })),
+      })
+    }
+    // 移除的绑定：建 rejected 记录（保留审计轨迹）
+    if (removedSkillIds.length > 0) {
+      // 找出这些 skill 对应的既有 SkillBinding，标记为 rejected
+      const existingRemovableBindings = await prisma.skillBinding.findMany({
+        where: { agentId, skillId: { in: removedSkillIds }, workspaceId: ctx.workspaceId },
+        select: { id: true, skillId: true },
+      })
+      if (existingRemovableBindings.length > 0) {
+        await prisma.skillBinding.updateMany({
+          where: { id: { in: existingRemovableBindings.map((b) => b.id) } },
+          data: { approvalStatus: 'rejected', approvedBy: actor },
+        })
+      }
+    }
 
     await updateAuditEntry({
       auditId: auditEntry.auditId,
       status: "success",
-      detail: `提案已创建：${proposal.id}`
+      detail: `提案已创建：${proposal.id}，含 ${addedSkillIds.length} 个新增绑定、${removedSkillIds.length} 个移除绑定`
     })
 
     return ApiResponse.ok({ proposalId: proposal.proposalId })

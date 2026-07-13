@@ -330,12 +330,16 @@ export const POST = withRBAC(
           const rawToken = generateRawToken()
           const tokenHash = hashToken(rawToken)
           const fp = fingerprintEmail(email)
+          // P1.x：同步加密存储 rawToken，使授权人可重新取回 redeemUrl
+          // 复用 INVITE_RECIPIENT_KEY；与 email outbox 共用同一密钥
+          const rawTokenEncrypted = encryptRecipient(rawToken)
           const tokenRow = await tx.inviteToken.create({
             data: {
               campaignId: campaign.campaignId,
               email,
               emailFingerprint: fp,
               tokenHash,
+              rawTokenEncrypted,
               expiresAt: new Date(input.expiresAt),
               singleUse: true,
               status: "ISSUED",
@@ -446,6 +450,7 @@ export const GET = withRBAC(
           tokens: {
             select: {
               tokenId: true,
+              email: true,
               emailFingerprint: true,
               status: true,
               expiresAt: true,
@@ -475,8 +480,10 @@ export const GET = withRBAC(
             approvedBy: c.approvedBy,
             closedAt: c.closedAt?.toISOString() ?? null,
             closedReason: c.closedReason,
+            // 详情页用：管理员视图，明文 email 可见；PII 仅约束 audit 字段
             tokens: c.tokens.map((t) => ({
               tokenId: t.tokenId,
+              email: t.email,
               emailFingerprint: t.emailFingerprint,
               status: t.status,
               expiresAt: t.expiresAt.toISOString(),

@@ -516,7 +516,9 @@ export type InviteCampaign = Prisma.InviteCampaignModel
  * - tokenHash 全局唯一（@@unique）—— sha256(rawToken)
  * - email 规范化（trim + toLowerCase），用于与 session.email 比对
  * - emailFingerprint = sha256(email)，仅用于 AuditLog / 追溯
- * - rawToken 仅在创建时一次性返回，DB 仅存 tokenHash
+ * - rawToken 仅在创建时一次性返回给前端；DB 同时存 AES-GCM 加密副本
+ * （rawTokenEncrypted，复用 INVITE_RECIPIENT_KEY）以便后续可重新取回
+ * 用于分享/补发——授权人按需触发，不参与 redeem 比对
  */
 export type InviteToken = Prisma.InviteTokenModel
 /**

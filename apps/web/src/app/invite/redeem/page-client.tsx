@@ -13,7 +13,7 @@
  *   - ERROR: 兑换失败，展示错误信息
  */
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   Card,
@@ -29,6 +29,7 @@ import {
   Loader2,
   LogIn,
   Mail,
+  RefreshCw,
   Sparkles,
 } from "lucide-react"
 
@@ -45,6 +46,9 @@ interface RedeemResult {
   bindingId?: string
 }
 
+// 单次兑换请求硬超时（防御 fetch 卡死 / dev server 冷编译）
+const REDEEM_TIMEOUT_MS = 30_000
+
 export default function RedeemClient({ token, error }: RedeemClientProps) {
   const router = useRouter()
   const [status, setStatus] = useState<
@@ -52,12 +56,46 @@ export default function RedeemClient({ token, error }: RedeemClientProps) {
   >(error ? "error" : "idle")
   const [result, setResult] = useState<RedeemResult | null>(null)
 
-  // 已登录用户自动兑换
+  // 守卫：避免 React 19 StrictMode 双调用 + Turbopack HMR 重挂载时
+  // 重复触发 fetch（一旦某个 effect 拿到控制权，后续 mount 不再发起请求）。
+  // 同时也是"重试"按钮的入口：retryTick++ 时清空 guard。
+  const initiatedRef = useRef(false)
+  const [retryTick, setRetryTick] = useState(0)
+
+  // mounted 标记：防止"组件已真卸载"后还 setState（StrictMode 假卸载不算）。
+  // 用 ref 而非 useState 避免触发额外渲染。
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   useEffect(() => {
     if (!token || error) return
-    if (status !== "idle") return
+    if (initiatedRef.current) return
+    initiatedRef.current = true
 
-    let cancelled = false
+    // 关键修复（v3 第三次）：不要在 cleanup 里 abort fetch！
+    // 旧实现（AbortController + cleanup.abort）在 React 19 StrictMode 下会死锁：
+    //   1) 第一次 effect 启动 fetch1
+    //   2) StrictMode 立即 unmount → cleanup 调 ac1.abort() → fetch1 被取消
+    //   3) 第二次 effect 因 initiatedRef=true 直接 return → 不再发起 fetch2
+    //   4) 结果：没有任何 fetch 在飞，页面卡在 "redeeming"
+    // 修复：让 fetch 跑完。状态更新用 mountedRef 守门（真正卸载时不写 state）。
+    // 超时仍由 setTimeout 触发（30s 兜底），并在 fetch 完成时清掉。
+    const timeoutId = setTimeout(() => {
+      if (!mountedRef.current) return
+      setResult({
+        success: false,
+        error: "REDEEM_TIMEOUT",
+        message: `兑换请求超过 ${REDEEM_TIMEOUT_MS / 1000} 秒未响应，请重试或检查网络。`,
+      })
+      setStatus("error")
+      initiatedRef.current = false
+    }, REDEEM_TIMEOUT_MS)
+
     const doRedeem = async () => {
       setStatus("redeeming")
       try {
@@ -66,36 +104,60 @@ export default function RedeemClient({ token, error }: RedeemClientProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
         })
-        const json: RedeemResult = await res.json()
-        if (cancelled) return
+        if (!mountedRef.current) return
+        clearTimeout(timeoutId)
+        let json: RedeemResult
+        try {
+          json = (await res.json()) as RedeemResult
+        } catch {
+          json = {
+            success: false,
+            error: "NETWORK_ERROR",
+            message: `接口返回非 JSON（status=${res.status}）`,
+          }
+        }
 
-        if (json.success) {
+        if (json?.success) {
           setResult(json)
           setStatus("success")
-          // 延迟跳转让用户看到成功状态
           setTimeout(() => {
-            router.push("/invite-onboarding")
+            if (mountedRef.current) router.push("/invite-onboarding")
           }, 1500)
         } else {
           setResult(json)
           setStatus("error")
+          // 失败后允许重试
+          initiatedRef.current = false
         }
       } catch (e) {
-        if (cancelled) return
+        if (!mountedRef.current) return
+        clearTimeout(timeoutId)
         setResult({
           success: false,
           error: "NETWORK_ERROR",
-          message: "网络异常，请稍后重试",
+          message: (e as Error)?.message || "网络异常，请稍后重试",
         })
         setStatus("error")
+        // 失败后允许重试
+        initiatedRef.current = false
       }
     }
     doRedeem()
 
+    // 故意不在 cleanup 里 abort fetch（理由见上注释）；
+    // 真卸载由 mountedRef 拦截状态写入，timeout 由 fetch 完成时清掉
     return () => {
-      cancelled = true
+      // no-op
     }
-  }, [token, error, status, router])
+  }, [token, error, router, retryTick])
+
+  // 手动重试：仅 error 状态可见，避免误触
+  const handleRetry = () => {
+    initiatedRef.current = false
+    setResult(null)
+    setStatus("redeeming")
+    setRetryTick((t) => t + 1)
+  }
 
   // 无 token
   if (error === "NO_TOKEN" || !token) {
@@ -270,6 +332,18 @@ function getErrorConfig(error?: string): {
         title: "预算已耗尽",
         description: "测试活动预算已达上限，请联系管理员调整预算。",
         color: "text-rose-500",
+      }
+    case "REDEEM_TIMEOUT":
+      return {
+        title: "请求超时",
+        description: "兑换请求长时间未响应，可能是网络异常或服务端正在冷编译。",
+        color: "text-orange-500",
+      }
+    case "NETWORK_ERROR":
+      return {
+        title: "网络异常",
+        description: "无法连接到兑换服务，请检查网络后重试。",
+        color: "text-orange-500",
       }
     default:
       return {

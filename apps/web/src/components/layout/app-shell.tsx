@@ -12,12 +12,10 @@ import { useTradeStore } from "@/stores/trade-store";
 
 import dynamic from "next/dynamic";
 
-// PERF(v3.42.05): 生产模式安全——next build 预编译所有路由，无冷编译延迟。
-// dev 模式仍禁用（避免 Turbopack 编译触发死亡螺旋）。
+// 步骤 3 升级：dev 模式也挂载 OpenClawStreamBridge（让 TopBar 状态点能反映 OpenClaw SSE 真实连接）
+// —— 与 useExecutionEvents 共享 session-store.eventStreamStatus 字段
 const OpenClawStreamBridge =
-  process.env.NODE_ENV === "production"
-    ? dynamic(() => import("./openclaw-stream-bridge").then(m => ({ default: m.OpenClawStreamBridge })), { ssr: false })
-    : () => null;
+  dynamic(() => import("./openclaw-stream-bridge").then(m => ({ default: m.OpenClawStreamBridge })), { ssr: false });
 
 /** 工作台外壳：左侧侧边栏 + 右侧（TopBar + 主内容滚动区） */
 export function AppShell({ children }: { children: ReactNode }) {
