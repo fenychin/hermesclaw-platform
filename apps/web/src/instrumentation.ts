@@ -103,27 +103,10 @@ export async function register() {
   // —— 客户端 DevAuthGate 会轮询确认就绪，这里提前 2s 发起可减少客户端等待
   if (process.env.NODE_ENV === "development") {
     const port = Number(process.env.PORT || 3000);
-    const controller = new AbortController();
     setTimeout(() => {
-      prewarmAuthEndpoints(port, DEV_AUTH_PREWARM_ENDPOINTS, {
-        signal: controller.signal,
-      }).catch(() => {
+      prewarmAuthEndpoints(port, DEV_AUTH_PREWARM_ENDPOINTS).catch(() => {
         /* 整体失败也无所谓，客户端 DevAuthGate 会兜底轮询 */
       });
     }, 2000);
-    // dev server shutdown 时清理 in-flight pre-warm（Vite/HMR 友好）
-    // —— instrumentation.register() 在 Edge Runtime 下 process.once 不可用，
-    //   必须先判断运行时类型再注册；Node 进程才有 SIGTERM/SIGINT
-    if (
-      typeof process !== "undefined" &&
-      typeof (process as { once?: unknown }).once === "function" &&
-      // Edge Runtime 不暴露 process.on/once；Node 才会暴露
-      typeof process.on === "function" &&
-      // 进一步区分：只有 Node 进程才接受 SIGTERM/SIGINT
-      typeof process.versions?.node === "string"
-    ) {
-      process.once("SIGTERM", () => controller.abort());
-      process.once("SIGINT", () => controller.abort());
-    }
   }
 }
