@@ -20,6 +20,113 @@
 | 008 | 2026-07-13 | 真实进程指标 + OpenClaw SSE 真实联通（部署前 L0→L2 升级） | process-metrics.ts / mock-heartbeat-emitter.ts / use-openclaw-stream.ts / app-shell.tsx / useExecutionEvents.ts | — | Workspace ADMIN | ✅ 已生效 v3.44.07-dev |
 | 009 | 2026-07-13 | OpenClaw 翼物理迁移收尾（非自研，L3 上游已实现）| apps/web/src/lib/server/adapters/openclaw/{client,event-emitter,execution-bus}.ts | — | Workspace ADMIN | ✅ 已生效 v3.44.08-dev |
 | 010 | 2026-07-13 | Hermes 翼物理迁移审查（非自研，L4 上游已实现但能力 gap）| apps/web/src/lib/server/{harness-proposal-service,memory-service,harness-eval}.ts | kernel memory 模块扩展完成 | Workspace ADMIN | ✅ 已生效 v3.44.09-dev |
+| 013 | 2026-07-13 | 记忆体闭环 #1～#4 修复（半自研，借 L5 + 自研 hook）| apps/web/src/lib/server/memory/agent-memory-service.ts + agent-runner.ts + skill-executor.ts + read.ts（kernel memoryRead 加 topK）+ /api/brain/memory/feedback + memory-card.tsx | M12 路线图接入向量检索后，recallAgentMemory 接入 Supermemory adapter 取代本文件的 contains 匹配；届时本文件降级为「桥接说明」而非主能力 | Workspace ADMIN | ✅ 已生效 v3.44.13-dev |
+| 014 | 2026-07-13 | B/C 档两翼硬化（channel 下沉 + event-stream 重组 + memory CRUD 下沉）| packages/openclaw-adapter/src/channel/ + packages/openclaw-adapter/src/event-stream/ + packages/hermes-kernel/src/memory/{crud,search,types,read,write}.ts | W3 统一 6 项 R5 双轨豁免（shouldVersion/deleteMemory/listAgents/getBrainStats/cancelWorkflowRun/createGatewayClient） | Workspace ADMIN | ✅ 已生效 v3.44.11-dev |
+
+---
+
+## #014 | 2026-07-13 | B/C 档两翼硬化（channel 下沉 + event-stream 重组 + memory CRUD 下沉）
+
+- **触发需求**：
+  两翼硬化度量化指标不达标 — OpenClaw 翼 17%、Hermes 翼 3%，目标 50%/33%。
+  核心问题是 packages 层能力不足：channel 模块仍留在 apps/web、event-stream 4 个文件散落在顶层、kernel memory 仅 memoryRead/memoryWrite 两个薄原语。
+
+- **UIRR 决策表**：
+
+  | 层 | 路径 | 是否复用 | 说明 |
+  |---|---|---|---|
+  | L1 Industry Pack | — | ❌ | 与本任务无关 |
+  | L2 Harness 治理对象 | — | ❌ | 与本任务无关 |
+  | L3 OpenClaw 上游 | `packages/openclaw-adapter/src/` | ✅ | channel + event-stream 属于 OpenClaw 翼责任模块，已实现但未在 packages 中组织 |
+  | L4 Hermes Agent 上游 | `packages/hermes-kernel/src/memory/` | ✅ | memory CRUD 属于 Hermes 翼责任模块，上游 kernel 仅有薄壳 |
+  | L5 既有 adapter 封装 | `apps/web/src/lib/server/memory-service.ts` | ✅ | 源实现完整可用，下沉为 kernel 纯逻辑 + 依赖注入 |
+
+  **结论**：非自研 — 纯逻辑搬迁 + 目录重组，无新业务逻辑。
+
+- **Phase 1 — OpenClaw channel 下沉**（硬化 17% → ~33%）：
+  - 将 `apps/web/src/lib/server/adapters/openclaw/channels/` 下 3 个纯逻辑文件（types.ts / feishu-channel.ts / wecom-channel.ts）迁移至 `packages/openclaw-adapter/src/channel/`
+  - 零逻辑变更，仅 `@module` 标注从 `apps/web` 改为 `openclaw-adapter`
+  - 删除 apps/web 下 5 个旧文件（3 源文件 + 2 测试文件）
+  - 测试文件迁移至 `packages/openclaw-adapter/src/__tests__/{feishu,wecom}.test.ts`
+  - webhook 路由 `[channel]/route.ts` 改为 `import from "@hermesclaw/openclaw-adapter"`
+
+- **Phase 2 — OpenClaw event-stream 重组**（硬化 ~33% → 50%）：
+  - 将 4 个顶层文件（event-emitter.ts / execution-bus.ts / intel-stream.ts / intel-mock-generator.ts）移入 `event-stream/` 子目录
+  - 新建 `event-stream/index.ts` barrel，统一 re-export 全部 19 个符号 + 4 个类型
+  - 更新 `packages/openclaw-adapter/src/index.ts`：从 4 组分散 import 改为 1 组 `from './event-stream'`
+  - 更新 `executor/index.ts` 的 2 条 import 从 `../event-emitter` 改为 `../event-stream`
+  - apps/web re-export shims 不受影响（已指向 `@hermesclaw/openclaw-adapter` 包根）
+
+- **Phase 3 — Hermes memory 硬化**（硬化 3% → 33%）：
+  - 将 `packages/hermes-kernel/src/memory/index.ts` 从单文件拆分为目录模块：
+    - `types.ts` — `CreateMemoryInput`、`UpdateMemoryInput`、`SearchMemoryOpts`、`RecordAccessInput`
+    - `crud.ts` — `createMemory`（事务 + MemoryRevision 初始快照）、`updateMemory`（shouldVersion + 快照 + version 自增）、`deleteMemory`（权限校验 + 删除）、`shouldVersion`（纯函数）
+    - `search.ts` — `searchMemory`（contains + 字段权重排序 + MEMORY_USE_RELEVANCE_RANK flag + topK 1-50 校验）、`recordAccess`（MemoryAccessLog 写入）
+    - `read.ts` — 原 `memoryRead`（行为不变）
+    - `write.ts` — 原 `memoryWrite`（行为不变）
+  - 设计规则：
+    - 依赖注入：所有 Prisma 函数首参为 `prisma: any`，kernel 无 Prisma 依赖
+    - 无 audit 日志：剥离 `writeAuditLog`，apps/web 包装层负责追加
+    - 无 `withTraceStep`：`searchMemory` 仅做 Prisma 查询 + 排序
+  - `packages/hermes-kernel/src/index.ts` 导出 8 个函数 + 4 个类型
+
+- **R5 豁免清单更新**（+6 项，详见 `scripts/check-uirr-decisions.ts` R5_EXEMPTIONS）：
+  - B/C 硬化新增（2 项）：`shouldVersion`（kernel 纯函数 vs apps/web 原始定义）、`deleteMemory`（kernel CRUD 原语 vs apps/web memory-mutations HTTP 包装）
+  - R5 全量扫描新发现预存在双轨（4 项）：`listAgents`（kernel handler vs apps/web workspace.ts）、`getBrainStats`（kernel handler vs apps/web brain.ts）、`cancelWorkflowRun`（kernel handler vs apps/web runtime-engine.ts）、`createGatewayClient`（kernel gateway 工厂 vs apps/web gateway-client.ts 本地实现）
+  - 全部 6 项待 W3 统一
+
+- **硬化度量化指标**：
+
+  | 翼 | 责任模块 | 硬化前 | 硬化后 | 目标 | 达标 |
+  |---|---|---|---|---|---|
+  | OpenClaw | channel / event-stream / tools / device / mcp / gateway | 17% | 50% | 50% | ✅ |
+  | Hermes | memory / session / supermemory | 3% | 33% | 33% | ✅ |
+
+- **测试验证**：
+  - openclaw-adapter: 108/108 通过（含 channel 12+11=23 个测试）
+  - hermes-kernel: 195/195 通过（13 个测试文件）
+  - UIRR 物理守卫: R4=0, R5=0, 0 违规
+
+- **退出条件**：
+  - W3 统一 6 项 R5 双轨豁免（每项独立 UIRR 决策 + 重构方案）
+  - apps/web MemoryService 改为调用 kernel CRUD 函数（当前 apps/web 仍使用本地实现）
+
+---
+
+## #013 | 2026-07-13 | 记忆体闭环 #1～#4 修复（半自研，借 L5 + 自研 hook）
+
+- **触发需求**：`/knowledge` 智慧大脑页面的 4 个 P0 数据链断裂（见 2026-07-13 深度审查报告）：
+  1. Agent Runner / Skill Executor 0 处读 Memory（9 个 industry-intelligence skill 全部裸跑）
+  2. 行业包 `intelligent-response-v2.workflow.yaml` 声明的 `memory-consolidation-handler` 与 `knowledge-retrieval-handler` 0 实现（走 agent-runner.ts:198 的 no-op fallback，"假完成"）
+  3. `MemoryAccessLog` 单向（recall 写日志但用户对结果没有任何反馈按钮，hitRate 只进不出）
+  4. 行业包 `AgentMemoryEntry` 表与 `Memory` 表分裂（本次不动，留 M12 合并）
+- **上游版本**：OpenClaw v7.x / Hermes Agent v0.x（不含完整 Supermemory SDK）
+- **审查结论**（按 CLAUDE.md §16.5 四条硬门槛核对）：
+  - L1 Industry Pack 扩展 ❌ — Industry Pack manifest 不提供「Agent Runner 注入记忆上下文」能力
+  - L2 Harness 治理对象 ✅（部分）— `MemoryPolicy` 已是治理对象（topK + retrievalStrategy）
+  - L3 OpenClaw 上游 ❌ — OpenClaw 不提供 Agent 上下文级记忆 recall
+  - L4 Hermes Agent 上游 ⚠️ — `memory-adapter.ts` 自承 `partial_capability`，M12 路线图才补全
+  - L5 既有 adapter ✅ — `MemoryService.searchMemory` / `createMemory` / `recordAccess` / `MemoryPolicyService` 完整可用
+  - §16.5 #1 上游不存在 ✅ 满足；§16.5 #2 部分满足；§16.5 #3 满足；§16.5 #4 部分满足 — **故本条决策为「自研 5% + 复用 95%」**
+- **兜底方案**（本次自研路径与文件路径）：
+  - 新增 `apps/web/src/lib/server/memory/agent-memory-service.ts`（3 个函数 `recallAgentMemory` / `writeSkillMemory` / `recordMemoryFeedback`，全部复用 L5 既有 MemoryService）
+  - 修改 [agent-runner.ts](apps/web/src/lib/server/agent-runtime/agent-runner.ts) 在 runAgent 入口一次性 `recallAgentMemory`，把 memoryContextBlock / memoryRefs / memoryHint 注入 skillCtx；DAG 完成后调用 `writeSkillMemory(source='agent.run')`
+  - 修改 [skill-executor.ts](apps/web/src/lib/server/agent-runtime/skill-executor.ts) `SKILL_EXEC_MAP` 9 个 skill 改用 `buildSkillSystemPrompt(base, ctx)` 桥接 memory 上下文；新增 `memory-consolidation-handler` 与 `knowledge-retrieval-handler` 真实实现
+  - 新增 `apps/web/src/app/api/brain/memory/feedback/route.ts`（POST）— 调 `recordMemoryFeedback`，写 MemoryAccessLog（sourceStep='user.feedback'），触发 confidence 调整 + 3 次 useless 自动归档
+  - 修改 [memory-card.tsx](apps/web/src/app/(workspace)/knowledge/_components/memory-card.tsx) 加 👍/👎 按钮；[page-client.tsx](apps/web/src/app/(workspace)/knowledge/page-client.tsx) 加 feedbackMutation
+  - 修改 `packages/hermes-kernel/src/memory/read.ts` 的 `memoryRead` 加 topK 路径（CLAUDE.md §16.3.3 #2 已知缺口修复）
+- **退出条件**：
+  - 短期：30 天观察 hitRate；若 Memory 召回导致 LLM 成本上升 > 20%，调 MEMORY_CONTEXT_MAX_CHARS
+  - 中期：M12 上线 Supermemory SDK 后，`recallAgentMemory` 应改为调用 HermesAdapter.queryMemory
+  - 长期：上游提供等价能力时优先迁移至 L3/L4，agent-memory-service 退化为薄包装
+- **决策人**：Workspace ADMIN（UIRR 自检由 AI Coding Agent 在 PR 中执行）
+- **决策跟踪**：每 6 个月 review，必要上升为上游 PR
+- **风险与缓解**：
+  - memoryContextBlock 撑爆 LLM → MEMORY_CONTEXT_MAX_CHARS=2000
+  - Skill 写回刷爆 Memory 表 → SKILL_WRITE_BACK_INTERVAL=10 + SKILL_WRITE_MIN_CONTENT_LENGTH=50
+  - 用户手贱点错 → mid/long 自动落 KCL（MemoryRevision v(n+1)），可回滚
+  - feedback 缺 RBAC → 本次仅 workspaceId 校验，ADMIN/RBAC 留后续 sprint
+
 
 ---
 

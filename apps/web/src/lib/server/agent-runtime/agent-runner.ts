@@ -33,8 +33,13 @@ import {
   SKILL_EXEC_MAP,
   emitAgentHeartbeat,
   type SkillExecContext,
+  type SkillExecResult,
 } from "./skill-executor"
 import type { IndustryManifest, TaskEnvelope } from "@hermesclaw/event-contracts"
+import {
+  recallAgentMemory,
+  writeSkillMemory,
+} from "../memory/agent-memory-service"
 
 // ─── DAG Prisma 适配（实现 DagPrismaClient 接口） ─────────────────
 
@@ -169,7 +174,36 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
 
   // 5. 注入真实 action（传入 prisma 以便 skill 读取真实数据）
   // P1-001 修复：传入 taskId + workflowRunId 供搜索溯源（AGENTS.md §3.4/§3.5）
-  const skillCtx: SkillExecContext = { workspaceId, industryId: packId, agentId, prisma, taskId, workflowRunId: runId }
+  // v3.44.13-dev：在 DAG 执行前一次性 recallAgentMemory 注入 skillCtx，
+  //   让 9 个 industry-intelligence skill 都能在 systemPrompt 看到历史记忆。
+  //   失败不阻断（仿 chat-memory-service 路径）— recallAgentMemory 内部已 try/catch。
+  const hint = `agent:${agentId} workspace:${workspaceId}`
+  const memory = await recallAgentMemory({
+    workspaceId,
+    hint,
+    taskId,
+    workflowRunId: runId,
+    agentId,
+  })
+  logger.info("[AgentRunner] 记忆召回结果", {
+    agentId,
+    runId,
+    hitCount: memory.hitCount,
+    topK: memory.topK,
+    memoryBlockLength: memory.memoryContextBlock.length,
+  })
+
+  const skillCtx: SkillExecContext = {
+    workspaceId,
+    industryId: packId,
+    agentId,
+    prisma,
+    taskId,
+    workflowRunId: runId,
+    memoryContextBlock: memory.memoryContextBlock,
+    memoryRefs: memory.memoryRefs,
+    memoryHint: hint,
+  }
   const dagWithActions: DagNode[] = dagNodes.map((node) => ({
     ...node,
     action: (() => {
@@ -289,6 +323,44 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
       runId,
       error: err instanceof Error ? err.message : String(err),
     })
+  }
+
+  // 7b. v3.44.13-dev：把本轮 DAG 产出摘要写入 Memory（type=short）
+  //   内部有频率 guard（每 10 次成功 run 写一条）+ 长度 guard（< 50 字符不入库），
+  //   失败不阻断主流程，避免 A1-A5 每 3s 一次 tick 刷爆 Memory 表。
+  //   入库来源标识 source="agent.run"，feedback 可针对该来源调整 confidence。
+  if (dagResult.status === "completed") {
+    const succeededNodes = Array.from(dagResult.nodeResults.entries())
+      .filter(([, output]) => output && !((output as { error?: unknown })?.error))
+    const summary = `Agent ${agentId} 在 ${packId} 完成 ${succeededNodes.length} 个节点，共 ${dagResult.durationMs}ms`
+    const content =
+      `WorkflowRun ${runId}（${packId}）\n` +
+      `Agent: ${agentId}\n` +
+      `状态: completed\n` +
+      `节点数: ${dagResult.nodeResults.size}（成功 ${succeededNodes.length}）\n` +
+      `耗时: ${dagResult.durationMs}ms\n` +
+      `召回命中: ${memory.hitCount} / topK=${memory.topK}\n` +
+      `命中记忆: ${memory.memoryRefs.slice(0, 10).join(", ") || "(无)"}`
+    await writeSkillMemory(
+      {
+        workspaceId,
+        source: "agent.run",
+        type: "short",
+        content,
+        summary,
+        tags: ["auto", "dag", `agent:${agentId}`],
+        relatedAgent: agentId,
+        workflowRunId: runId,
+        taskId,
+      },
+      agentId,
+    ).catch((err: unknown) =>
+      logger.warn("[AgentRunner] writeSkillMemory 失败（不阻断）", {
+        agentId,
+        runId,
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    )
   }
 
   // 8. 写 AgentLog（agentId 置 null 避免 FK 约束——A1-A5 不在 Agent 表中）

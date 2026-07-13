@@ -168,6 +168,42 @@ export default function KnowledgePageClient() {
     onError: () => toast.error("删除失败"),
   });
 
+  // ----- Mutation：记忆反馈（有用/无用）-----  v3.44.13-dev
+  const feedbackMutation = useMutation({
+    mutationFn: async ({
+      id,
+      useful,
+      reason,
+    }: {
+      id: string;
+      useful: boolean;
+      reason?: string;
+    }) => {
+      const res = await fetch("/api/brain/memory/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memoryId: id, useful, reason }),
+      });
+      if (!res.ok) {
+        const err = await res
+          .json()
+          .catch(() => ({ error: { message: "反馈失败" } }));
+        throw new Error(err?.error?.message || err?.message || "反馈失败");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      const message =
+        (data?.data?.message as string | undefined) ?? "反馈已记录";
+      toast.success(message);
+      queryClient.invalidateQueries({ queryKey: ["workspace-memories"] });
+      queryClient.invalidateQueries({ queryKey: ["memory-stats"] });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "反馈提交失败");
+    },
+  });
+
   // ----- 过滤 -----
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -204,6 +240,10 @@ export default function KnowledgePageClient() {
     if (confirm("确认删除该条记忆吗？此操作不可恢复。")) {
       deleteMutation.mutate(id);
     }
+  };
+
+  const handleFeedback = (id: string, useful: boolean) => {
+    feedbackMutation.mutate({ id, useful });
   };
 
   // ----- 加载态 -----
@@ -377,6 +417,11 @@ export default function KnowledgePageClient() {
                     onViewRevisions={handleViewRevisions}
                     onDelete={handleDelete}
                     onFreeze={handleFreeze}
+                    onFeedback={handleFeedback}
+                    feedbackPending={
+                      feedbackMutation.isPending &&
+                      (feedbackMutation.variables?.id === memory.id)
+                    }
                   />
                 ))}
               </div>
