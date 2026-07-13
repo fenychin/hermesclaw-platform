@@ -515,6 +515,7 @@ function CreateCampaignDialog({
                         )}
                       </Button>
                       <Button
+                        nativeButton={false}
                         render={
                           <a
                             href={token.redeemUrl}

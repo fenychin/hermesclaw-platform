@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { buildWorkspaceContext } from "@/lib/workspace"
 
 export async function GET(request: Request) {
   try {
@@ -15,13 +16,15 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
 
+    // 关键修复：workspaceId 必须来自 ctx，禁止使用请求参数的 workspaceId
+    const ctx = await buildWorkspaceContext(request)
     const url = new URL(request.url)
-    const workspaceId = url.searchParams.get("workspaceId") ?? "default"
+    const _noUse = url.searchParams.get("workspaceId") // 忽略，始终使用 ctx.workspaceId
     const status = url.searchParams.get("status") ?? undefined
     const severity = url.searchParams.get("severity") ?? undefined
     const limit = parseInt(url.searchParams.get("limit") ?? "50", 10)
 
-    const where: any = { workspaceId }
+    const where: any = { workspaceId: ctx.workspaceId }
     if (status) where.status = status
     if (severity) where.severity = severity
 

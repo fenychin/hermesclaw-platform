@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useCallback, useState } from "react";
 import { useUiStore } from "@/stores/ui-store";
+import { useSessionStore } from "@/stores/session-store";
 import type { AgentExecutionState } from "@/stores/ui-store";
 import { parseSSEStream } from "@/lib/sse-parser";
 
@@ -87,12 +88,25 @@ export function useOpenClawStream(
   const retryCountRef = useRef(0)
 
   const updateAgentExecutionState = useUiStore((s) => s.updateAgentExecutionState)
+  const setEventStreamStatus = useSessionStore((s) => s.actions.setEventStreamStatus)
   const abortControllerRef = useRef<AbortController | null>(null)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** 用于标记组件是否已卸载，避免在卸载后 setState */
   const mountedRef = useRef(true)
   /** 存储最新 connect 引用，解决 useCallback 内自引用 lint 问题 */
   const connectRef = useRef<() => void>(() => {})
+
+  /** 同步 SSE 连接状态到 session-store（让 TopBar StatusDot 显示真实 OpenClaw 联通状态） */
+  const publishStatus = useCallback(
+    (status: "connecting" | "connected" | "reconnecting" | "disconnected") => {
+      try {
+        setEventStreamStatus(status)
+      } catch {
+        // SSR 阶段 store 不可用，静默
+      }
+    },
+    [setEventStreamStatus],
+  )
 
   /** 构建 SSE URL */
   const buildUrl = useCallback(() => {
@@ -111,6 +125,7 @@ export function useOpenClawStream(
     const controller = new AbortController()
     abortControllerRef.current = controller
     setConnecting(true)
+    publishStatus("connecting")
 
     fetch(buildUrl(), { signal: controller.signal })
       .then(async (response) => {
@@ -120,6 +135,7 @@ export function useOpenClawStream(
 
         setConnected(true)
         setConnecting(false)
+        publishStatus("connected")
         onConnect?.()
         retryCountRef.current = 0 // 成功连接后，重置重试计数器
 
@@ -191,6 +207,7 @@ export function useOpenClawStream(
         if (mountedRef.current) {
           setConnected(false)
           setConnecting(false)
+          publishStatus("disconnected")
         }
         abortControllerRef.current = null
 
@@ -199,11 +216,14 @@ export function useOpenClawStream(
           // 指数退避计算下一次重连延时，最大限制在 30 秒以防止重试风暴
           const delay = Math.min(reconnectIntervalMs * Math.pow(2, retryCountRef.current), 30000)
           reconnectTimerRef.current = setTimeout(() => {
-            if (mountedRef.current) connectRef.current()
+            if (mountedRef.current) {
+              publishStatus("reconnecting")
+              connectRef.current()
+            }
           }, delay)
         }
       })
-  }, [buildUrl, updateAgentExecutionState, reconnectIntervalMs, onConnect, onError])
+  }, [buildUrl, updateAgentExecutionState, reconnectIntervalMs, onConnect, onError, publishStatus])
 
   // 保持 connectRef 与最新 connect 同步（effect 中写入，禁止 render 期间直接写 ref）
   useEffect(() => {

@@ -10,15 +10,29 @@
  * 安全：同一 campaign 的已发邮件不重复投递；
  *       对已有 COMPLETED outbox 的 token 跳过创建，
  *       仅补建 PENDING outbox（用于之前投递失败或未投递的 token）。
+ *
+ * 派发策略（Stage 1 P1.x 增量）：
+ *   1) 创建 outbox（PENDING）后立即 best-effort 调用 emailConsumerTick 同步派发，
+ *      让「触发邮件投递」按钮的点击对管理员可见（无需等待 cron tick）
+ *   2) emailConsumerTick 内部已用 FOR UPDATE SKIP LOCKED 防并发，cron tick 与
+ *      手动 tick 可共存
+ *   3) 即便同步派发失败/超时，outbox 仍保留为 PENDING，由 cron 兜底
  */
 
 import crypto from "node:crypto"
-import { NextResponse } from "next/server"
+import { NextResponse, type NextRequest } from "next/server"
 import type { RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
 import { fingerprintEmail } from "@/lib/server/invite/token-hash"
 import { encryptRecipient } from "@/lib/server/invite/recipient-crypto"
+import { emailConsumerTick } from "@/lib/server/invite/email-consumer"
+
+function resolveBaseUrl(req: NextRequest | Request): string {
+  if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL
+  const u = new URL(req.url)
+  return `${u.protocol}//${u.host}`
+}
 
 export const POST = withRBAC(
   async (
@@ -109,7 +123,7 @@ export const POST = withRBAC(
       data: outboxData,
     })
 
-    // 写审计
+    // 写审计：手动触发
     await prisma.auditLog.create({
       data: {
         workspaceId,
@@ -128,15 +142,55 @@ export const POST = withRBAC(
       },
     })
 
+    // 立即 best-effort 派发一次（不阻塞响应；失败由 cron 兜底）
+    let tickSummary = {
+      attempted: false as boolean,
+      claimed: 0,
+      completed: 0,
+      failed: 0,
+      error: null as string | null,
+    }
+    try {
+      const baseUrl = resolveBaseUrl(_request)
+      const tick = await emailConsumerTick(
+        `manual-${actor}-${Date.now()}`,
+        baseUrl,
+      )
+      tickSummary = {
+        attempted: true,
+        claimed: tick.claimed,
+        completed: tick.completed,
+        failed: tick.failed,
+        error: null,
+      }
+    } catch (e) {
+      tickSummary = {
+        attempted: true,
+        claimed: 0,
+        completed: 0,
+        failed: 0,
+        error: (e as Error).message,
+      }
+      console.error(
+        "[email-dispatch] manual emailConsumerTick failed; cron will retry",
+        e,
+      )
+    }
+
     return NextResponse.json(
       {
         success: true,
         campaignId,
-        message: `邮件投递已触发。已为 ${outboxData.length} 个 token 创建 PENDING outbox，邮件将由 cron email-consumer 在下一个 tick 中发送。`,
+        message: tickSummary.error
+          ? `已创建 ${outboxData.length} 个 outbox；同步派发失败（${tickSummary.error}），将由 cron 兜底。`
+          : tickSummary.claimed > 0
+            ? `邮件投递已触发。本次同步派发：claim=${tickSummary.claimed}，完成=${tickSummary.completed}，失败=${tickSummary.failed}。`
+            : `已为 ${outboxData.length} 个 token 创建 PENDING outbox，将在下一个 cron tick 派发。`,
         stats: {
           newOutboxesCreated: outboxData.length,
           totalTokens: tokens.length,
           completedOutboxes: completedOutboxTokenIds.size,
+          tick: tickSummary,
         },
       },
       { status: 200 },

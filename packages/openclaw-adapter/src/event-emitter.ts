@@ -11,7 +11,9 @@
  * 此模块是纯执行传输层，无 memory/planning/policy 等控制逻辑。
  */
 
+import crypto from 'node:crypto'
 import type { ExecutionEvent } from '@hermesclaw/event-contracts'
+import { EXECUTION_EVENT_VERSION } from '@hermesclaw/event-contracts'
 
 /** 订阅过滤器 */
 export interface EventSubscriptionFilter {
@@ -158,4 +160,85 @@ export function sendHeartbeat(id: string): void {
   } catch {
     subscribers.delete(id)
   }
+}
+
+// ============================================================
+// 兼容层：旧枚举事件 → 标准 ExecutionEvent 转换
+// ============================================================
+//
+// 以下两个函数（emitOpenClawEvent / emitWorkflowEvent）从 apps/web 迁移而来，
+// 用于兼容旧的事件枚举（task:started / workflow:completed 等）。
+//
+// 迁移记录：
+//   - 2026-07-13：从 apps/web/src/lib/server/adapters/openclaw/event-emitter.ts 迁入
+//   - 唯一调用方是 apps/web 的 event-emitter.test.ts（兼容性测试）
+//   - 新代码请直接构造 ExecutionEvent 后调用 emitEvent
+//
+// ⚠️ @deprecated 新代码请直接构造 ExecutionEvent 后调用 emitEvent。
+
+/**
+ * 兼容旧 API：把传统 task:started/workflow:completed 等枚举值映射为标准 ExecutionEvent 并发射。
+ *
+ * @deprecated 新代码请直接构造 ExecutionEvent 后调用 emitEvent。
+ */
+export function emitOpenClawEvent(
+  agentId: string,
+  event: {
+    type:
+      | 'task:started' | 'task:progress' | 'task:completed' | 'task:failed' | 'task:cancelled'
+      | 'connector:connected' | 'connector:disconnected' | 'connector:error'
+      | 'workflow:started' | 'workflow:completed' | 'workflow:failed'
+    payload: Record<string, unknown>
+  },
+): void {
+  let status: 'started' | 'progress' | 'completed' | 'failed' | 'cancelled' = 'progress'
+  if (event.type.endsWith(':started')) status = 'started'
+  else if (event.type.endsWith(':completed')) status = 'completed'
+  else if (event.type.endsWith(':failed')) status = 'failed'
+  else if (event.type.endsWith(':cancelled')) status = 'cancelled'
+
+  let eventType: ExecutionEvent['eventType'] = 'run.progress'
+  if (event.type.startsWith('task:')) {
+    if (status === 'started') eventType = 'tool.call.started'
+    else if (status === 'completed') eventType = 'tool.call.completed'
+    else if (status === 'failed') eventType = 'tool.call.failed'
+  } else if (event.type.startsWith('workflow:')) {
+    if (status === 'started') eventType = 'run.started'
+    else if (status === 'completed') eventType = 'run.completed'
+    else if (status === 'failed') eventType = 'run.failed'
+  }
+
+  const taskId = (event.payload.taskId as string) || `t-${Date.now()}`
+  const workflowRunId =
+    (event.payload.workflowRunId as string) ||
+    (event.payload.runId as string) ||
+    `run-${Date.now()}`
+
+  emitEvent({
+    eventId: `evt-${crypto.randomUUID()}`,
+    taskId,
+    workflowRunId,
+    runtimeId: 'openclaw-runtime',
+    eventType,
+    status,
+    timestamp: new Date().toISOString(),
+    payload: { ...event.payload, agentId },
+    version: EXECUTION_EVENT_VERSION,
+  })
+}
+
+/**
+ * 兼容旧 API：发射工作流事件。
+ *
+ * @deprecated 新代码请直接构造 ExecutionEvent 后调用 emitEvent。
+ */
+export function emitWorkflowEvent(
+  runId: string,
+  type: 'workflow:started' | 'workflow:completed' | 'workflow:failed',
+  payload: Record<string, unknown> = {},
+): void {
+  emitOpenClawEvent('workflow', {
+    type,
+    payload: { workflowRunId: runId, ...payload },
+  })
 }

@@ -500,6 +500,96 @@ export class SkillBindingService {
   }
 
   /**
+   * 批量激活：审批通过后激活所有与 checkpointId 关联的 pending SkillBinding（v3.44.08-dev）。
+   *
+   * 用于 PUT /api/agents/[id]/skill-bindings 产生的多技能变更提案。
+   * 该提案创建一个 ApprovalCheckpoint，所有新增绑定的 SkillBinding.pending 记录均关联此 checkpointId。
+   * 审批通过后，本函数一次性激活全部，并同步 Agent.bindSkills 到最终状态。
+   *
+   * @param checkpointId ApprovalCheckpoint.checkpointId（proposalId 或 acp- 前缀均可）
+   * @param approvedBy 审批人
+   * @param finalSkillIds 审批通过后 Agent.bindSkills 应有的完整技能 ID 列表
+   */
+  static async approveBindingsByCheckpoint(
+    checkpointId: string,
+    approvedBy: string,
+    finalSkillIds: string[],
+  ): Promise<{
+    activatedCount: number
+    agentId: string
+    finalBindSkills: string[]
+  }> {
+    // 1. 找到所有关联此 checkpoint 的 pending SkillBinding
+    const pendingBindings = await prisma.skillBinding.findMany({
+      where: { approvalCheckpointId: checkpointId, approvalStatus: "pending" },
+      select: { id: true, agentId: true, skillId: true, workspaceId: true },
+    })
+
+    if (pendingBindings.length === 0) {
+      // 2. 即使没有 pending，也要把 Agent.bindSkills 同步到最终状态（可能全为移除）
+      const binding = await prisma.skillBinding.findFirst({
+        where: { approvalCheckpointId: checkpointId },
+        select: { agentId: true },
+      })
+      if (binding?.agentId) {
+        await prisma.agent.update({
+          where: { id: binding.agentId },
+          data: { bindSkills: JSON.stringify(finalSkillIds) },
+        }).catch(() => {})
+      }
+      return { activatedCount: 0, agentId: binding?.agentId ?? "", finalBindSkills: finalSkillIds }
+    }
+
+    const { agentId, workspaceId } = pendingBindings[0]
+
+    // 3. 批量更新所有 pending → approved
+    await prisma.skillBinding.updateMany({
+      where: { approvalCheckpointId: checkpointId, approvalStatus: "pending" },
+      data: { approvalStatus: "approved", approvedAt: new Date(), approvedBy },
+    })
+
+    // 4. 同步 Agent.bindSkills 到最终状态
+    await prisma.agent.update({
+      where: { id: agentId },
+      data: { bindSkills: JSON.stringify(finalSkillIds) },
+    }).catch((syncErr) => {
+      console.warn('[SkillBindingService] 同步 Agent.bindSkills 失败（不阻断审批）', {
+        agentId,
+        error: syncErr instanceof Error ? syncErr.message : String(syncErr),
+      })
+    })
+
+    // 5. 写批量审计日志
+    await writeAuditLog({
+      actor: approvedBy,
+      action: "skill.binding.approved",
+      targetType: "skill_binding",
+      targetId: `batch-${checkpointId}`,
+      detail: `批量激活 ${pendingBindings.length} 个 SkillBinding，Agent.bindSkills 已同步至最终状态`,
+      riskLevel: "high",
+      workspaceId,
+      traceId: crypto.randomUUID(),
+      contextSnapshot: {
+        checkpointId,
+        activatedSkillIds: pendingBindings.map((b) => b.skillId),
+        finalSkillIds,
+        activatedCount: pendingBindings.length,
+      },
+    }).catch((err: unknown) => {
+      logger.warn("[SkillBindingService] 批量审批审计日志写入失败", {
+        checkpointId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    })
+
+    return {
+      activatedCount: pendingBindings.length,
+      agentId,
+      finalBindSkills: finalSkillIds,
+    }
+  }
+
+  /**
    * 审批拒绝：将 pending 绑定标记为 rejected（v3.44.03-dev）。
    *
    * 绑定记录保留（审计可追溯），但 approvalStatus=rejected 不可被调度执行。

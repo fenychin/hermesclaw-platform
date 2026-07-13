@@ -1,9 +1,9 @@
-# OpenClaw Adapter 兼容层迁移状态（M11.2 #3 + #7）
+# OpenClaw Adapter 兼容层迁移状态（M11.2 #3 + #7 + v3.44.08-dev 收尾）
 
 > 记录 `apps/web/src/lib/server/adapters/openclaw/` 目录下各 ad-hoc 文件的迁移状态，
 > 区分哪些文件已 deprecated、哪些仍持有真实实现。
 >
-> 最后更新：2026-07-07（M11.2 #7 任务）
+> 最后更新：2026-07-13（v3.44.08-dev OpenClaw 翼物理迁移收尾）
 
 ---
 
@@ -12,19 +12,22 @@
 按 `CLAUDE.md §3.2` 与 `§3.3`，OpenClaw Runtime 适配器已完整迁移至
 `packages/openclaw-adapter/`（共享 package）。当前
 `apps/web/src/lib/server/adapters/openclaw/` 是兼容层（**re-export + 残留实现**），
-计划在 **2026-07-01** 前删除（已延期至 2026-08-01）。本文件记录每个文件当前状态，
-供迁移 / 重构时参考。
+计划在 **2026-08-01** 前删除（仅 re-export shim 部分）。
+
+**v3.44.08-dev 修正**：经 UIRR 审查（决策 #009），部分文件原标注为"DEPRECATED 兼容层"
+是错误的——它们实际是 Hermes Kernel 编排层（含 skill 路由 / guardrail / audit 编排逻辑），
+不应迁移到 packages。本次修正标注。
 
 ---
 
-## 2. 文件清单与状态
+## 2. 文件清单与状态（v3.44.08-dev 修正版）
 
 | 文件 | 状态 | 持有实现？ | 外部 import 数 | 迁移目标 |
 |------|------|------------|----------------|----------|
 | `index.ts` | DEPRECATED 兼容层 | 否（仅 re-export） | 多 | 删除（让外部直接 import `@hermesclaw/openclaw-adapter`） |
-| `client.ts`（`openclawClient`） | DEPRECATED（**仍持有实现**） | 是 | 2（skill-executor.ts + test） | 等 skill-executor.ts 迁移完成后删除 |
-| `event-emitter.ts` | DEPRECATED 兼容层 | 否（全部 re-export） | 多（通过 index.ts） | 删除 |
-| `execution-bus.ts` | **DEPRECATED（仍持有 dispatchTaskEnvelope 实现）** | 是 | 1（仅测试/历史调用） | M4.2+ 迁移至 `createOpenClawAdapter().dispatch()` |
+| `client.ts`（`openclawClient`） | **Hermes Kernel 编排层（保留）** | 是 | 2（skill-executor.ts + test） | **不迁移**：含 skill vs http 路由决策，属 Hermes Kernel 编排职责 |
+| `event-emitter.ts` | DEPRECATED 兼容层 | 否（100% re-export）| 多（通过 index.ts） | 删除（v3.44.08-dev 已完成 shim 化） |
+| `execution-bus.ts` | **Hermes Kernel 编排层（保留）** | 是（dispatchTaskEnvelope）| 1（仅测试/历史调用） | **不迁移**：含 guardrail + audit + http-connector 编排，属 Hermes Kernel 编排职责 |
 | `gateway-client.ts` | **保留**（无 DEPRECATED 标识） | 是 | 5+（routes/cli-credential-security） | 保留（OpenClaw Gateway CLI Bridge 适配层） |
 | `channel-config.ts` | **保留**（M6b 重写后） | 是 | 4（routes） | 保留（Channel 配置适配层） |
 | `device-pairing.ts` | 保留 | 是 | （注释引用） | 保留（Device 配对适配层） |
@@ -41,29 +44,55 @@
 
 ## 3. 关键文件说明
 
-### 3.1 `execution-bus.ts` —— 暂留
+### 3.1 `execution-bus.ts` —— Hermes Kernel 编排层（v3.44.08-dev 修正）
 
-```ts
-/**
- * ⚠️ DEPRECATED — 兼容层，已迁移至 @hermesclaw/openclaw-adapter
- *
- * - subscribeExecutionEvents / emitBusEvent 现 re-export 自 @hermesclaw/openclaw-adapter
- * - dispatchTaskEnvelope 暂留（含 HTTP connector + audit 域逻辑），将于 2026-07-01 前迁移
- */
-```
+**原标注**（M11.2 #3）：DEPRECATED 兼容层，dispatchTaskEnvelope 将迁移至 `createOpenClawAdapter().dispatch()`。
 
-**不修改**。`dispatchTaskEnvelope` 仍持有实现（含 HTTP connector 调用 + 预执行审计），完全迁移需要将
-HTTP connector 调用、AuditLog 写入、ExecutionEvent 广播整合到
-`@hermesclaw/openclaw-adapter` 的 `dispatch()` 实现里。该迁移在 M4.2+ 排期，
-不在本任务（M11.2 #3）范围。
+**v3.44.08-dev 修正**：经 UIRR 审查（决策 #009），`dispatchTaskEnvelope` 实际是
+**Hermes Kernel 编排逻辑**，包含：
+- `validateTaskAutomationLevel(envelope)` guardrail 校验
+- `writeAuditLog({ action: 'task.dispatch' })` 审计写入
+- `executeHttpConnector(lease, ...)` 连接器调用
+- ExecutionEvent 广播 + ExecutionSummary 构造
 
-### 3.2 `gateway-client.ts` —— 保留
+而 packages 的 `dispatchTask` 是纯执行传输层（只做事件广播 + executor 回调委托），
+**不含 guardrail/audit/connector 编排**。两者职责不同，不能简单替换。
+
+**结论**：`dispatchTaskEnvelope` 保留在 apps/web，归类为 Hermes Kernel 编排层。
+`subscribeExecutionEvents` / `emitBusEvent` 继续 re-export 自 packages。
+
+### 3.2 `client.ts` —— Hermes Kernel 编排层（v3.44.08-dev 修正）
+
+**原标注**（M11.2 #3）：DEPRECATED，等 skill-executor.ts 迁移完成后删除。
+
+**v3.44.08-dev 修正**：经 UIRR 审查，`OpenClawClient.executeTask(envelope)` 实际是
+**编排层**，包含：
+- `isSkill = envelope.actionType.startsWith('skill.')` 路由判断
+- skill 任务 → `executeTaskLocally`（调 `local-executor.ts`，含 prisma/llm-provider 依赖）
+- 非 skill 任务 → HTTP `/tasks/execute`
+- 构造 `ActionReceipt` 返回
+
+而 packages 的 `OpenClawHttpClient.executeTask(req)` 是纯 HTTP 客户端，
+**不含 skill 路由**。两者职责不同。
+
+**结论**：`OpenClawClient` 保留在 apps/web，归类为 Hermes Kernel 编排层。
+`skill-executor.ts` 保持 `import { openclawClient } from '@/lib/server/adapters/openclaw/client'` 不变。
+
+### 3.3 `event-emitter.ts` —— v3.44.08-dev 已完成 shim 化
+
+**本次任务**：`emitOpenClawEvent` / `emitWorkflowEvent` 两个兼容层转换函数
+已从 apps/web 迁移到 `packages/openclaw-adapter/src/event-emitter.ts`。
+
+apps/web 的 `event-emitter.ts` 现在 100% re-export shim，无任何本地实现。
+可在 2026-08-01 删除（让外部直接 import `@hermesclaw/openclaw-adapter`）。
+
+### 3.4 `gateway-client.ts` —— 保留
 
 - 角色：OpenClaw Gateway CLI Bridge 适配层（spawnSync openclaw CLI 子进程）
 - 无 DEPRECATED 标识，是 channels/device/mcp 路由的底层依赖
 - **不会迁移**，因为 OpenClaw Gateway 是外部系统，CLI 调用层属于 apps/web 集成层职责
 
-### 3.3 `channel-config.ts` —— 保留（M11.2 #1 已重写）
+### 3.5 `channel-config.ts` —— 保留（M11.2 #1 已重写）
 
 - M11.2 #1 任务中已重写，让它能复用，与 `gateway-client.ts` 组合使用
 - **不是** deprecated 候选，是 Channel 适配层的入口
@@ -83,7 +112,7 @@ src/app/api/openclaw/channels/send/route.ts:11        → @/lib/server/adapters/
 src/app/api/openclaw/channels/send/route.ts:14        → @/lib/server/adapters/openclaw/channel-config
 src/app/api/openclaw/channels/webhook/[channel]/route.ts:25-27 → channels/{types,feishu-channel,wecom-channel}
 src/lib/server/openclaw-approval-gate.ts:48           → @/lib/server/adapters/openclaw/gateway-client
-src/lib/server/workflow/skill-executor.ts:34          → @/lib/server/adapters/openclaw/client
+src/lib/server/workflow/skill-executor.ts:37          → @/lib/server/adapters/openclaw/client
 src/lib/server/workflow/__tests__/skill-executor.test.ts:13,28  → @/lib/server/adapters/openclaw/client
 src/lib/server/__tests__/cli-credential-security.test.ts:107,121,134 → gateway-client
 src/lib/server/__tests__/m6b-core-e2e.test.ts:19      → execution-event-adapter
@@ -94,12 +123,11 @@ src/lib/server/adapters/dashboard/event-emitter.ts:5 （注释引用）
 
 ---
 
-## 5. 后续动作（不在 M11.2 #3 范围）
+## 5. 后续动作
 
-1. **M11.3+**：把 `client.ts`（`openclawClient`）迁移至 `@hermesclaw/openclaw-adapter`，同步迁移 `skill-executor.ts`。
-2. **M11.4+**：删除 `index.ts` / `event-emitter.ts` / `types.ts` 的 re-export 兼容层。
-3. **M4.2+**：把 `execution-bus.ts` 的 `dispatchTaskEnvelope` 拆解到 `createOpenClawAdapter().dispatch()` + 路由层 AuditLog。
-4. **保留**：`gateway-client.ts` / `channel-config.ts` / `device-pairing.ts` / `mcp-registry.ts` / `execution-event-adapter.ts` / `mock.ts`（属于 OpenClaw 集成层职责）。
+1. **M11.4+**：删除 `index.ts` / `event-emitter.ts` / `types.ts` 的 re-export 兼容层（让外部直接 import `@hermesclaw/openclaw-adapter`）。
+2. **保留**：`client.ts` / `execution-bus.ts`（Hermes Kernel 编排层，不迁移）。
+3. **保留**：`gateway-client.ts` / `channel-config.ts` / `device-pairing.ts` / `mcp-registry.ts` / `execution-event-adapter.ts` / `mock.ts` / `local-executor.ts`（OpenClaw 集成层职责）。
 
 ---
 
@@ -107,7 +135,34 @@ src/lib/server/adapters/dashboard/event-emitter.ts:5 （注释引用）
 
 - 修改记录：
   - 2026-07-07：新建本文件（M11.2 #3 任务）
+  - 2026-07-13（v3.44.08-dev）：OpenClaw 翼物理迁移收尾
+    - `event-emitter.ts` 完成 100% shim 化（emitOpenClawEvent/emitWorkflowEvent 迁移到 packages）
+    - `client.ts` / `execution-bus.ts` 修正标注为 Hermes Kernel 编排层（保留）
+    - UIRR 决策 #009 记录于 docs/upstream-decisions.md
 - 后续每次兼容层迁移需在此文件追加记录。
+
+### 6.1 v3.44.08-dev 回归验证（2026-07-13 完成）
+
+**方法**：git stash 迁移文件 → rebuild package → 运行测试 → git stash pop → rebuild → 运行测试，对比两次结果。
+
+**结果**：迁移前后测试结果完全一致，**0 回归**。
+
+| 测试文件 | 迁移前 | 迁移后 | 结论 |
+|----------|--------|--------|------|
+| `event-emitter.test.ts` | 4/4 ✅ | 4/4 ✅ | 迁移目标，通过 |
+| `openclaw-contract-pact.test.ts` | 5/5 ✅ | 5/5 ✅ | 契约一致 |
+| `execution-event-bus-routing.test.ts` | ✅ | ✅ | 无回归 |
+| `openclaw-dispatch-task-evidence.test.ts` | ✅ | ✅ | 无回归 |
+| `skill-executor.test.ts` | ✅ | ✅ | 无回归 |
+| `execution-bus.test.ts` | 2 failed | 2 failed | **预存失败**（非迁移引入） |
+| `channel-config.test.ts` | 5 failed | 5 failed | **预存失败**（非迁移引入） |
+
+**预存失败根因**（与本次迁移无关）：
+- `execution-bus.test.ts`：测试数据库缺少 ConnectorLease 记录，`executeHttpConnector` 抛
+  `"Channel http-connector has no active ConnectorLease"` 错误，导致事件链从
+  started+completed+summary(3) 降级为 started+failed(2)
+- `channel-config.test.ts`：openclaw CLI 不可用导致 ChannelConfigAdapter 返回
+  `unconfigured` 而非 `healthy`（已知环境问题，详见 project_memory）
 
 ---
 

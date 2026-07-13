@@ -589,6 +589,7 @@ export type HarnessProposalScalarFieldEnum = (typeof HarnessProposalScalarFieldE
 export const ConversationScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
+  userId: 'userId',
   title: 'title',
   projectId: 'projectId',
   createdAt: 'createdAt',
@@ -1979,6 +1980,7 @@ export const InviteTokenScalarFieldEnum = {
   email: 'email',
   emailFingerprint: 'emailFingerprint',
   tokenHash: 'tokenHash',
+  rawTokenEncrypted: 'rawTokenEncrypted',
   expiresAt: 'expiresAt',
   singleUse: 'singleUse',
   status: 'status',

@@ -116,8 +116,8 @@ export function useExecutionEvents(
     }
 
     if (!taskId) {
-      // §L.15：没在会话页面时标记 idle，不显示红色误导用户
-      setEventStreamStatus("idle")
+      // §L.15：不在 Agent 会话页面时让出控制权给 useOpenClawStream，
+      // —— OpenClaw 真实 SSE 流自行 publishStatus；本 hook 不覆盖 session-store
       return
     }
 

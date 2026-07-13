@@ -17,8 +17,9 @@ export {
 } from '@hermesclaw/openclaw-adapter'
 export type { ExecutionAdapter } from '@hermesclaw/openclaw-adapter'
 
-// ── 旧 openclawClient（唯一仍保留实现的兼容层入口）──
-// skill-executor.ts 仍依赖此导出，迁移后删除
+// ── openclawClient（Hermes Kernel 编排层，v3.44.08-dev 修正标注）──
+// 含 skill vs http 路由决策，属编排职责，不迁移到 packages。
+// 详见 MIGRATION.md §3.2。
 export { openclawClient } from './client'
 
 // ── 事件发射器兼容导出 ──

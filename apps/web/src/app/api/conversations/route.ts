@@ -10,7 +10,8 @@ import { writeAgentLog } from "@/lib/server/agent-log"
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
-    const conversations = await prisma.conversation.findMany({ where: { workspaceId: ctx.workspaceId }, orderBy: { updatedAt: "desc" }, include: { _count: { select: { messages: true } } } })
+    // 关键修复：按 userId 隔离，每个用户只能看到自己创建的对话（数据主权原则）
+    const conversations = await prisma.conversation.findMany({ where: { workspaceId: ctx.workspaceId, ...(ctx.userId ? { userId: ctx.userId } : {}) }, orderBy: { updatedAt: "desc" }, include: { _count: { select: { messages: true } } } })
 
     // ETag：基于记录数 + 最新 updatedAt，计算代价极低（无需序列化整个列表）
     const latestUpdatedAt = conversations[0]?.updatedAt?.toISOString() ?? "empty"
@@ -35,7 +36,8 @@ export async function POST(request: Request) {
     const conversationId = crypto.randomUUID(); const actor = await actorFromSession()
     const messagesWithId = messages?.map((m: any) => ({ id: crypto.randomUUID(), role: m.role, content: m.content, trace: m.trace }))
     const conversation = await auditedWrite({ actor, action: "conversation.create", targetType: "conversation", targetId: conversationId, riskLevel: "low", automationLevel: "L2", triggeredBy: "user", workspaceId: ctx.workspaceId, detail: `创建对话: ${title}` }, async () => {
-      const created = await prisma.conversation.create({ data: { id: conversationId, workspaceId: ctx.workspaceId, title, projectId, messages: messagesWithId?.length ? { create: messagesWithId.map((m: any) => ({ id: m.id, workspaceId: ctx.workspaceId, role: m.role, content: m.content })) } : initialMessage ? { create: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, role: "user", content: initialMessage } } : undefined }, include: { _count: { select: { messages: true } } } })
+      // 关键修复：创建对话时必须设置 userId，实现用户级数据隔离
+      const created = await prisma.conversation.create({ data: { id: conversationId, workspaceId: ctx.workspaceId, userId: ctx.userId!, title, projectId, messages: messagesWithId?.length ? { create: messagesWithId.map((m: any) => ({ id: m.id, workspaceId: ctx.workspaceId, role: m.role, content: m.content })) } : initialMessage ? { create: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, role: "user", content: initialMessage } } : undefined }, include: { _count: { select: { messages: true } } } })
       return created
     }, { onSuccess: (c: any) => ({ detail: `对话已创建: ${c.id}` }) })
     if (messagesWithId) {

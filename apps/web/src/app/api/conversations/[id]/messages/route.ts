@@ -18,9 +18,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const body = parsed
 
     const conversation = await prisma.conversation.findFirst({
-      where: { id: conversationId, workspaceId: ctx.workspaceId },
+      where: { id: conversationId, workspaceId: ctx.workspaceId, ...(ctx.userId ? { userId: ctx.userId } : {}) },
     })
-    if (!conversation) return errorResponse("对话不存在", 404)
+    if (!conversation) return errorResponse("对话不存在或无权访问", 404)
 
     const messageId = crypto.randomUUID()
     const actor = await actorFromSession()
