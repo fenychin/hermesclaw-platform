@@ -1,12 +1,12 @@
 /**
- * Next.js Edge Middleware（全站唯一入口）
+ * Next.js Proxy（全站唯一入口）
  * —— 页面路由：未登录重定向 /login（页面级认证门禁）
  * —— API 路由：写操作要求有效 session + VIEWER 角色拦截（粗粒度写保护）
  * —— 关键约束：API 路由永不重定向到 /login（否则前端数据请求会被 307 打断）
  * —— 从 JWT session cookie 解码用户角色，纯 Base64URL 解码，无 Prisma 依赖
  *
- * 注：本文件是项目唯一 middleware。历史上根目录另有一份 middleware.ts 仅做页面门禁，
- * 与本文件冲突（Next 仅加载一个，webpack/Turbopack 各取其一导致行为不一致），现已合并删除。
+ * 注：本文件是项目唯一 proxy。历史上根目录另有一份 middleware.ts 仅做页面门禁，
+ * 与应用入口冲突（Next 仅加载一个，webpack/Turbopack 各取其一导致行为不一致），现已合并删除。
  */
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
@@ -82,7 +82,7 @@ function getSessionToken(request: NextRequest): string | undefined {
 
 
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // 跳过静态资源、认证回调与健康检查

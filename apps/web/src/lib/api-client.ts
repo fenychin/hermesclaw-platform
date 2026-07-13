@@ -50,6 +50,27 @@ async function apiFetch<T>(
 
   // 先读 text，再 parse JSON —— Fetch body 只能读取一次
   const text = await res.text()
+  const contentType = res.headers.get("content-type") || ""
+
+  // 非 JSON 响应（如 dev 模式 Turbopack 编译失败返回 HTML 500 错误页）抛错，
+  // 避免误判为"业务失败"而吞掉真相。调用方 catch 后按真实错误处理。
+  if (!contentType.includes("application/json")) {
+    const snippet = text.slice(0, 200).replace(/\s+/g, " ").trim()
+    console.error("[apiFetch] 非 JSON 响应:", {
+      status: res.status,
+      statusText: res.statusText,
+      contentType,
+      path,
+      responseSnippet: snippet,
+    })
+    const error = new Error(
+      `服务端返回非 JSON 响应 (HTTP ${res.status}, content-type=${contentType.split(";")[0]})`,
+    )
+    ;(error as any).status = res.status
+    ;(error as any).isNonJson = true
+    throw error
+  }
+
   let json: ApiResponse<T>
   try {
     json = JSON.parse(text)
@@ -57,14 +78,15 @@ async function apiFetch<T>(
     console.error("[apiFetch] JSON 解析失败:", {
       status: res.status,
       statusText: res.statusText,
-      contentType: res.headers.get("content-type"),
+      contentType,
+      path,
       responseText: text.slice(0, 500), // 只记录前 500 字符
       error: err instanceof Error ? err.message : String(err),
     })
-    return {
-      success: false,
-      error: `响应解析失败 (HTTP ${res.status})`,
-    } as any
+    const error = new Error(`响应 JSON 解析失败 (HTTP ${res.status})`)
+    ;(error as any).status = res.status
+    ;(error as any).isParseError = true
+    throw error
   }
 
   if (!res.ok || !json.success) {

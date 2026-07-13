@@ -216,11 +216,10 @@ describe("[长期红线] instrumentation auth pre-warm (v3.44.05-dev)", () => {
   })
 
   // ---- Edge Runtime 兼容（v3.44.05-dev 二次修复） ----
-  it("[L7] register() 在 Edge Runtime 下不能调用 process.once（防 instrumentation 加载崩溃）", async () => {
-    // 模拟 Edge Runtime：process.versions.node 不存在、process.once 不可用
+  it("[L7] register() 在 Edge Runtime 下不依赖 Node.js 信号 API", async () => {
+    // 模拟 Edge Runtime：process.versions.node、process.once/process.on 均不存在
     const originalProcess = globalThis.process
     const edgeMockProcess: any = { env: { NODE_ENV: "development" } }
-    // 故意不提供 once/on/versions.node
     globalThis.process = edgeMockProcess
 
     try {
