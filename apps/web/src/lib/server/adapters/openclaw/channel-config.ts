@@ -195,6 +195,37 @@ interface ChannelListLine {
 // ChannelConfigAdapter
 // ============================================================
 
+/**
+ * 健康探测超时（毫秒）。
+ *
+ * 目的：本地 dev 环境未安装 `openclaw` CLI 时，`spawnSync` 找不到可执行文件
+ * 不会立即 ENOENT 失败（Windows 上会等满 spawnSync.timeout 30s 后才返回）。
+ * 若直接走 `listChannels`，渠道页面需等满 30s 才能渲染"Gateway 不可达"占位。
+ * 在 adapter 入口先做一次 3s 健康探测，失败立即返回占位，
+ * 将页面响应从 ~30s 降到 ~3s。
+ */
+const HEALTH_PROBE_TIMEOUT_MS = 3000
+
+/**
+ * 给 Promise 加超时控制（不修改 GatewayClient 内部接口）。
+ *
+ * 实现要点：
+ * - 用 Promise.race 限定最大等待时间
+ * - 超时后清理 timer，避免泄漏
+ * - 保留原 Promise 的 reject 路径，让上层 catch 收到
+ */
+async function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms)
+  })
+  try {
+    return await Promise.race([p, timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 export class ChannelConfigAdapter {
   private readonly gateway: GatewayClient
 
@@ -241,6 +272,18 @@ export class ChannelConfigAdapter {
    * 合并到每个 ChannelStatus 中（status 查询失败不阻断主流程，仅丢失扩展字段）。
    */
   async listChannels(): Promise<ChannelStatus[]> {
+    // ─── 快速健康探测：避免 CLI 不可达时 spawnSync 阻塞 30s ───────────────
+    // 见 HEALTH_PROBE_TIMEOUT_MS 注释
+    try {
+      await withTimeout(this.gateway.health(), HEALTH_PROBE_TIMEOUT_MS, "health-probe")
+    } catch (err) {
+      return [{
+        channel: "all",
+        health: "unknown",
+        error: `查询渠道状态失败: ${err instanceof Error ? err.message : String(err)}`,
+      }]
+    }
+
     let raw: string
     try {
       raw = await this.gateway.listChannels()

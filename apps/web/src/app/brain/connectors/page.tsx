@@ -2,7 +2,6 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plug,
@@ -141,6 +140,7 @@ function ConnectorDrawer({
   >("overview");
   const [checkStatus, setCheckStatus] = useState<ConnectorSelfCheck[]>([]);
   const [checking, setChecking] = useState(false);
+  const [checkLatencyMs, setCheckLatencyMs] = useState<number | null>(null);
   const [showApprovalGuide, setShowApprovalGuide] = useState(false);
 
   const { data: usageData } = useQuery({
@@ -254,6 +254,7 @@ function ConnectorDrawer({
   const successRate = connector.successRate;
   const failureRate = connector.failureRate;
 
+  // 真实化（§5.8 P2）：自检耗时记录 + 失败聚合提示
   const runSelfCheck = async () => {
     const items: ConnectorSelfCheck[] = [
       { label: "凭证有效性", key: "credential", status: "running" },
@@ -264,14 +265,18 @@ function ConnectorDrawer({
     ];
     setCheckStatus(items);
     setChecking(true);
+    setCheckLatencyMs(null);
+    const t0 = Date.now();
     try {
       const res = await apiClient.selfCheckConnector(connector.id);
+      setCheckLatencyMs(Date.now() - t0);
       if (res && res.checks) {
         setCheckStatus(res.checks as ConnectorSelfCheck[]);
       } else {
         setCheckStatus(items.map((it) => ({ ...it, status: "pass" as const })));
       }
     } catch {
+      setCheckLatencyMs(Date.now() - t0);
       setCheckStatus(
         items.map((it) => ({ ...it, status: "fail" as const, detail: "检测超时" })),
       );
@@ -417,7 +422,7 @@ function ConnectorDrawer({
 
                 {/* 成功率 */}
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">成功率</p>
+                  <p className="text-hint text-xs mb-1">成功率 · 全部历史</p>
                   <span
                     className={cn(
                       "text-xs font-bold",
@@ -436,7 +441,7 @@ function ConnectorDrawer({
 
                 {/* 失败率 */}
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">失败率</p>
+                  <p className="text-hint text-xs mb-1">失败率 · 全部历史</p>
                   <span
                     className={cn(
                       "text-xs font-bold",
@@ -454,7 +459,7 @@ function ConnectorDrawer({
                 </div>
 
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">总调用</p>
+                  <p className="text-hint text-xs mb-1">总调用 · 全部历史</p>
                   <p className="text-foreground text-xs font-bold">
                     {connector.totalCalls ?? "—"}
                   </p>
@@ -531,12 +536,20 @@ function ConnectorDrawer({
 
                 {/* C.11.2: 连接器治理/审计证据字段 */}
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">策略快照</p>
-                  <PolicySnapshotVersion version={connector.policySnapshotVersion} className="text-[10px]" />
+                  <p className="text-hint text-xs mb-1">当前策略版本</p>
+                  {connector.policySnapshotVersion ? (
+                    <PolicySnapshotVersion version={connector.policySnapshotVersion} className="text-[10px]" />
+                  ) : (
+                    <span className="text-hint text-[10px]">尚未配置策略快照</span>
+                  )}
                 </div>
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">审计追踪</p>
-                  <AuditTraceId traceId={connector.auditTraceId} className="text-[10px]" />
+                  <p className="text-hint text-xs mb-1">最近审计追踪</p>
+                  {connector.auditTraceId ? (
+                    <AuditTraceId traceId={connector.auditTraceId} className="text-[10px]" />
+                  ) : (
+                    <span className="text-hint text-[10px]">暂无审计记录</span>
+                  )}
                 </div>
               </div>
 
@@ -557,9 +570,12 @@ function ConnectorDrawer({
 
               {/* 用量快照（24h） */}
               <div className="bg-card rounded-xl border border-border p-4">
-                <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide mb-3">
-                  用量快照（24h）
-                </h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+                    用量快照（24h）
+                  </h3>
+                  <span className="text-hint text-[10px]">最近 24 小时窗口</span>
+                </div>
                 {usageData ? (
                   <div className="grid grid-cols-3 gap-4 text-center">
                     <div>
@@ -695,12 +711,17 @@ function ConnectorDrawer({
                 </div>
               )}
 
-              {/* 自检 */}
+              {/* 自检（§5.8 P2 真实化 + §UI.2 耗时反馈） */}
               <div className="bg-card rounded-xl border border-border p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
-                    发布前自检
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+                      发布前自检
+                    </h3>
+                    {checkLatencyMs != null && !checking && (
+                      <span className="text-hint text-[10px]">耗时 {checkLatencyMs}ms</span>
+                    )}
+                  </div>
                   <button
                     onClick={runSelfCheck}
                     disabled={checking}
@@ -1167,6 +1188,18 @@ function ConnectorDrawer({
                 </div>
               </div>
 
+              {/* §UI.5：跳转该连接器的审计日志 */}
+              <button
+                onClick={() => {
+                  onClose();
+                  router.push(`/settings/audit?targetType=Connector&targetId=${encodeURIComponent(connector.id)}`);
+                }}
+                className="bg-accent hover:bg-accent/80 text-foreground inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-colors"
+              >
+                <ReceiptText className="size-3.5" />
+                查看该连接器的完整审计记录
+              </button>
+
               {/* 租约操作按钮 */}
               <div className="space-y-2">
                 {!activeLease || activeLease.status !== "active" ? (
@@ -1231,7 +1264,7 @@ function ConnectorDrawer({
               className="bg-warning/10 text-warning border-warning/30 hover:bg-warning/20 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors"
             >
               <ShieldAlert className="size-4" />
-              需审批授权 — 点击查看流程
+              需审批授权 — 点击发起审批
             </button>
           ) : (
             <button
@@ -1276,6 +1309,22 @@ function ApprovalGuideDialog({
 }) {
   const router = useRouter();
   const autoLevel = connector.requiredAutomationLevel || "L3";
+  const [submitting, setSubmitting] = useState(false);
+
+  // 一键创建审批 checkpoint → 跳转审批中心
+  const handleCreateApproval = async () => {
+    setSubmitting(true);
+    try {
+      const res = await apiClient.requestConnectorActivationApproval(connector.id);
+      toast.success("审批请求已创建，请前往审批中心处理");
+      onClose();
+      router.push(`/approvals?checkpoint=${encodeURIComponent(res.checkpointId)}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "创建审批请求失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <>
@@ -1333,9 +1382,17 @@ function ApprovalGuideDialog({
 
           {/* Actions */}
           <div className="border-border flex items-center justify-end gap-2 border-t px-5 py-4">
-            <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl px-4 py-2 text-sm font-medium transition-colors">取消</button>
-            <button type="button" onClick={() => { onClose(); router.push("/approvals"); }} className="bg-brand text-white hover:bg-brand/80 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors">
-              前往审批中心<ExternalLink className="size-3.5" />
+            <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl px-4 py-2 text-sm font-medium transition-colors">
+              暂不前往
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateApproval}
+              disabled={submitting}
+              className="bg-brand text-white hover:bg-brand/80 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50"
+            >
+              {submitting ? "创建中…" : "创建审批请求"}
+              <ExternalLink className="size-3.5" />
             </button>
           </div>
         </div>
@@ -1685,7 +1742,10 @@ export default function ConnectorsPage() {
             onToggle={handleToggle}
             onDelete={(id) => deleteMutation.mutate(id)}
             isDeleting={deleteMutation.isPending}
-            canDelete={drawerConnector.source !== "builtin"}
+            canDelete={
+              drawerConnector.source !== "builtin" &&
+              drawerConnector.source !== "industry-pack"
+            }
           />
         )}
 
@@ -1701,18 +1761,6 @@ export default function ConnectorsPage() {
             }}
           />
         )}
-
-        {/* 两套并行实现风险提示 */}
-        <div className="mt-8 border-t border-border pt-4">
-          <p className="text-[11px] text-hint/60 leading-relaxed">
-            部分连接器配置与渠道设置存在重叠（channels 体系 vs connectors 体系），统一迁移计划见 M12。
-            当前页面展示的是 Connector 模型数据，渠道状态请前往
-            <Link href="/settings/channels" className="text-brand/70 hover:text-brand underline mx-1">
-              工作区设置 → 渠道
-            </Link>
-            查看。
-          </p>
-        </div>
       </div>
     </PageTransition>
   );

@@ -37,9 +37,9 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
   try {
     currentBoundIds = JSON.parse(agent.bindSkills || "[]")
   } catch {}
-  
+
   const boundSet = new Set<string>(currentBoundIds)
-  
+
   for (const patch of patches) {
     if (typeof patch !== "object" || !patch.skillId) {
       return ApiResponse.error("绑定配置格式错误", 400)
@@ -60,7 +60,45 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
       workspaceId: ctx.workspaceId
     }
   })
-  
+
+  // P1-1 修复（2026-07-13）：扫描当前 agent 下所有"未决状态"的 SkillBinding。
+  // 设计依据：审查报告 §六 P1-1 ——
+  //   用户先 POST 单独绑了一个 L4 Skill（pending），随后用 PUT 改绑另外的 Skill。
+  //   由于 PUT 的 addedSkillIds / removedSkillIds 仅基于 currentBoundIds（来自 Agent.bindSkills JSON），
+  //   而 pending binding 不在 JSON 数组中，提案管理不到它，会形成"幽灵 binding"。
+  //
+  // 修复：扫描 SkillBinding 表所有未决（pending）记录，一并纳入"removed"路径，
+  //       让审批回滚时幽灵 binding 也会被标 rejected。
+  //       同时记录 affectedWorkflowRuns 供回滚时定位 in-flight 任务。
+  const pendingBindings = await prisma.skillBinding.findMany({
+    where: {
+      agentId,
+      workspaceId: ctx.workspaceId,
+      approvalStatus: "pending",
+    },
+    select: { id: true, skillId: true, approvalCheckpointId: true, createdAt: true },
+  })
+  const pendingSkillIds = pendingBindings.map((b) => b.skillId)
+
+  // in-flight WorkflowRun：查找当前 agent 下正在执行且引用了待变更 skill 的运行。
+  //   设计依据：in-flight run 的 executeSkillNode 仍按旧 binding 继续执行，
+  //   审批激活新 binding 后双源真相窗口被打破。记录到 proposal.affectedWorkflowRuns 供审批页提示。
+  let affectedWorkflowRuns: string[] = []
+  try {
+    const inFlightRuns = await prisma.workflowRun.findMany({
+      where: {
+        agentId,
+        workspaceId: ctx.workspaceId,
+        status: { in: ["pending", "running"] },
+      },
+      select: { id: true },
+      take: 50,
+    })
+    affectedWorkflowRuns = inFlightRuns.map((r) => r.id)
+  } catch {
+    // 扫描失败不阻断主流程
+  }
+
   // 3. 创建 HarnessProposal 提案与二阶段审计
   const auditEntry = await createAuditEntry({
     actor,
@@ -99,7 +137,11 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
           riskLevel: "medium",
           automationLevel: "L3",
           agentId: agent.id,
-          skillBindings: finalSkillIds
+          skillBindings: finalSkillIds,
+          // P1-1 修复：把 in-flight 运行 ID 与幽灵 pending binding 一起打包进提案。
+          // 审批页与回滚脚本可据此提示用户。
+          affectedWorkflowRuns,
+          orphanPendingBindingIds: pendingBindings.map((b) => b.id),
         },
         requiresHumanApproval: true,
         estimatedImpact: "更新智能体可用技能范围",
@@ -110,7 +152,15 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
           agentId: agent.id,
           bindSkills: JSON.parse(agent.bindSkills || "[]"),
           bindConnectors: JSON.parse(agent.bindConnectors || "[]"),
-          harnessVersion: agent.harnessVersion
+          harnessVersion: agent.harnessVersion,
+          // P1-1 修复：保存完整的 pending binding 快照（含 checkpointId），
+          // 供审批拒绝时回滚 —— 把 pending 状态恢复为 approved 或保留 pending。
+          pendingSkillBindings: pendingBindings.map((b) => ({
+            id: b.id,
+            skillId: b.skillId,
+            approvalCheckpointId: b.approvalCheckpointId,
+            createdAt: b.createdAt.toISOString(),
+          })),
         }
       }
     })
@@ -142,8 +192,14 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
     const addedSkillIds = finalSkillIds.filter(
       (skillId) => !currentBoundIds.includes(skillId),
     )
-    const removedSkillIds = currentBoundIds.filter(
-      (skillId) => !finalSkillIds.includes(skillId),
+    // P1-1 修复：removedSkillIds 同时包含 "Agent.bindSkills 中存在但不在新提案中"
+    //   以及 "SkillBinding 表中 pending 但不在新提案中"（幽灵 binding）。
+    //   否则 pending 状态的 binding 会被提案管理不到，形成幽灵记录。
+    const removedSkillIds = Array.from(
+      new Set([
+        ...currentBoundIds.filter((skillId) => !finalSkillIds.includes(skillId)),
+        ...pendingSkillIds.filter((skillId) => !finalSkillIds.includes(skillId)),
+      ]),
     )
     // 新增绑定：建 pending 记录，关联 checkpointId
     if (addedSkillIds.length > 0) {
@@ -179,7 +235,14 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(async (request:
       detail: `提案已创建：${proposal.id}，含 ${addedSkillIds.length} 个新增绑定、${removedSkillIds.length} 个移除绑定`
     })
 
-    return ApiResponse.ok({ proposalId: proposal.proposalId })
+    // P1-1 修复：返回 affectedWorkflowRuns + 幽灵 binding 数量供前端审批页提示。
+    return ApiResponse.ok({
+      proposalId: proposal.proposalId,
+      affectedWorkflowRuns,
+      orphanPendingBindingCount: pendingBindings.length,
+      addedCount: addedSkillIds.length,
+      removedCount: removedSkillIds.length,
+    })
 
   } catch (err: any) {
     await updateAuditEntry({

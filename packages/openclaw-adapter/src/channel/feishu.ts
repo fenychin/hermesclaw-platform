@@ -21,7 +21,7 @@
  * 本适配器是纯逻辑层，与 GatewayClient CLI 桥接完全独立（飞书的
  * webhook 投递不走 openclaw CLI）。这与 §3.2 「目录边界」保持一致。
  *
- * @module apps/web
+ * @module openclaw-adapter
  */
 
 import { validateChannelMetadata } from "@hermesclaw/event-contracts"

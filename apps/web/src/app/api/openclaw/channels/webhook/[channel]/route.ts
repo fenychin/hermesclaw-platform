@@ -22,9 +22,8 @@
 
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
-import type { MessageChannel } from "@/lib/server/adapters/openclaw/channels/types"
-import { FeishuChannelAdapter } from "@/lib/server/adapters/openclaw/channels/feishu-channel"
-import { WecomChannelAdapter } from "@/lib/server/adapters/openclaw/channels/wecom-channel"
+import type { MessageChannel } from "@hermesclaw/openclaw-adapter"
+import { FeishuChannelAdapter, WecomChannelAdapter } from "@hermesclaw/openclaw-adapter"
 
 export const dynamic = "force-dynamic"
 

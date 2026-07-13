@@ -23,10 +23,13 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { Sparkles, CheckCircle2, XCircle, AlertCircle, RefreshCw, Clock, User, Bot, Server, Loader2, ChevronDown } from "lucide-react"
+import { useSession } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
+import { useWorkspaceData } from "@/hooks/use-workspace"
+import { isWritable, type WorkspaceRole } from "@/lib/workspace-roles"
 
 interface SkillDraft {
   skillDraftId: string
@@ -78,6 +81,13 @@ export default function SkillDraftsPage() {
   const [actionPending, setActionPending] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
+  // P2-2：前端 RBAC 预检——审批需 MEMBER+ 权限，VIEWER 只读
+  const { data: session } = useSession();
+  const { members } = useWorkspaceData();
+  const currentRole: WorkspaceRole =
+    (members.find((m) => m.email === session?.user?.email)?.role as WorkspaceRole) ?? "VIEWER";
+  const canReview = isWritable(currentRole);
+
   const fetchDrafts = useCallback(async () => {
     setLoading(true)
     setError(null)
@@ -103,13 +113,19 @@ export default function SkillDraftsPage() {
 
   /** 批准草稿 */
   const handleApprove = async (draft: SkillDraft) => {
+    // P2-2：VIEWER 前端拦截
+    if (!canReview) {
+      toast.error("权限不足：审批自学习草稿需 MEMBER 及以上权限")
+      return
+    }
     if (!confirm(`确认批准此草稿升级到 Skill 资产库？\n\n${draft.skillDraftId}\n触发：${draft.trigger}`)) return
     setActionPending(draft.skillDraftId)
     try {
       const res = await fetch(`/api/skill-drafts/${encodeURIComponent(draft.skillDraftId)}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approvedBy: "current-user", comment: "Approved from /brain/skill-drafts" }),
+        // P0-1 修复：不再传 approvedBy，后端强制从会话提取 ctx.userId
+        body: JSON.stringify({ comment: "Approved from /brain/skill-drafts" }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
@@ -124,6 +140,11 @@ export default function SkillDraftsPage() {
 
   /** 驳回草稿 */
   const handleReject = async (draft: SkillDraft) => {
+    // P2-2：VIEWER 前端拦截
+    if (!canReview) {
+      toast.error("权限不足：驳回自学习草稿需 MEMBER 及以上权限")
+      return
+    }
     const reason = prompt(`确认驳回此草稿？\n请输入驳回原因：\n\n${draft.skillDraftId}`)
     if (!reason) return
     setActionPending(draft.skillDraftId)
@@ -131,7 +152,8 @@ export default function SkillDraftsPage() {
       const res = await fetch(`/api/skill-drafts/${encodeURIComponent(draft.skillDraftId)}/reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rejectedBy: "current-user", reason }),
+        // P0-1 修复：不再传 rejectedBy，后端强制从会话提取 ctx.userId
+        body: JSON.stringify({ reason }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
@@ -155,7 +177,7 @@ export default function SkillDraftsPage() {
         />
 
       {/* 状态概览 */}
-      {data && (
+      {data ? (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <StatCard label="总数" value={data.data.total} tone="info" />
           <StatCard
@@ -176,6 +198,16 @@ export default function SkillDraftsPage() {
             tone="muted"
             highlight={activeTab === "rejected"}
           />
+        </div>
+      ) : (
+        /* P3-1：状态概览骨架屏 */
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="border border-border rounded-xl p-4 bg-card animate-pulse">
+              <div className="h-3 w-12 bg-accent/40 rounded mb-2" />
+              <div className="h-6 w-8 bg-accent/50 rounded" />
+            </div>
+          ))}
         </div>
       )}
 
@@ -209,6 +241,20 @@ export default function SkillDraftsPage() {
               重试
             </button>
           </div>
+        </div>
+      ) : loading ? (
+        /* P3-1：loading 骨架屏（原实现 loading 时列表区域直接空白） */
+        <div className="space-y-2">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="border border-border rounded-xl p-4 bg-card animate-pulse">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="h-5 w-16 bg-accent/50 rounded" />
+                <div className="h-4 w-32 bg-accent/40 rounded" />
+              </div>
+              <div className="h-3 w-full bg-accent/30 rounded mb-1.5" />
+              <div className="h-3 w-2/3 bg-accent/30 rounded" />
+            </div>
+          ))}
         </div>
       ) : data && data.data.drafts.length === 0 ? (
         <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card/10">

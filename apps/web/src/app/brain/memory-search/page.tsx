@@ -9,7 +9,7 @@
 "use client"
 
 import { useState } from "react"
-import { Search, Loader2, AlertCircle, Sparkles, Tag, Database, Calendar, Hash, Brain, ArrowUp } from "lucide-react"
+import { Search, Loader2, AlertCircle, Sparkles, Tag, Database, Calendar, Hash, Brain, ArrowUp, Settings2, Save } from "lucide-react"
 import { PageHeader } from "@/components/common/page-header"
 import { EmptyState } from "@/components/common/empty-state"
 import { PageTransition } from "@/components/common/PageTransition"
@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge"
 import { SkeletonCard } from "@/components/common/skeleton-card"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { useMemoryPolicy, useUpdateMemoryPolicy } from "@/hooks/use-memory-policy"
 
 interface TopKMatch {
   id: string
@@ -66,6 +67,32 @@ export default function MemorySearchPage() {
   const [error, setError] = useState<string | null>(null)
   const [hasSearched, setHasSearched] = useState(false)
 
+  // P2-1：MemoryPolicy 策略配置（topK 默认值 + 检索策略）
+  const { data: policySnapshot, isLoading: policyLoading } = useMemoryPolicy("default")
+  const updatePolicy = useUpdateMemoryPolicy()
+  const [policyTopK, setPolicyTopK] = useState<number>(10)
+  const [policyStrategy, setPolicyStrategy] = useState<"hybrid" | "semantic" | "keyword">("hybrid")
+  const [policyInitialized, setPolicyInitialized] = useState(false)
+
+  // 策略加载后初始化本地表单态
+  if (policySnapshot && !policyInitialized) {
+    setPolicyTopK(policySnapshot.policy.topK)
+    setPolicyStrategy(policySnapshot.policy.retrievalStrategy)
+    setPolicyInitialized(true)
+  }
+
+  async function handleSavePolicy() {
+    try {
+      await updatePolicy.mutateAsync({
+        topK: policyTopK,
+        retrievalStrategy: policyStrategy,
+      })
+      toast.success(`策略已更新：topK=${policyTopK}, 策略=${policyStrategy}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "策略更新失败")
+    }
+  }
+
   async function handleSearch() {
     const q = query.trim()
     if (!q) {
@@ -105,6 +132,72 @@ export default function MemorySearchPage() {
           title="topK 记忆检索"
           description="跨短/中/长期记忆体的关键字 + 置信度评分检索（升级路径：向量检索）"
         />
+
+        {/* P2-1：MemoryPolicy 策略配置区块 */}
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Settings2 className="size-4 text-brand" />
+            <h3 className="text-sm font-semibold text-foreground">检索策略配置</h3>
+            {policySnapshot && (
+              <Badge variant="outline" className="text-[10px] ml-auto">
+                v{policySnapshot.policy.version}
+              </Badge>
+            )}
+          </div>
+          {policyLoading ? (
+            <div className="text-xs text-muted-foreground">加载策略中…</div>
+          ) : policySnapshot ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">默认 topK</span>
+                  <select
+                    value={policyTopK}
+                    onChange={(e) => setPolicyTopK(Number(e.target.value))}
+                    className="bg-background border border-border rounded-md px-2 py-1 text-xs"
+                  >
+                    {[5, 10, 20, 30, 50].map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">检索策略</span>
+                  <select
+                    value={policyStrategy}
+                    onChange={(e) => setPolicyStrategy(e.target.value as "hybrid" | "semantic" | "keyword")}
+                    className="bg-background border border-border rounded-md px-2 py-1 text-xs"
+                  >
+                    <option value="hybrid">混合（关键字 + 语义）</option>
+                    <option value="semantic">语义（M12 升级）</option>
+                    <option value="keyword">关键字</option>
+                  </select>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={handleSavePolicy}
+                  disabled={updatePolicy.isPending || (policySnapshot.policy.topK === policyTopK && policySnapshot.policy.retrievalStrategy === policyStrategy)}
+                  className="h-7 text-xs"
+                >
+                  {updatePolicy.isPending ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Save className="size-3" />
+                  )}
+                  保存策略
+                </Button>
+              </div>
+              <p className="text-[10px] text-hint">
+                此处配置的 topK 是工作流执行时记忆检索的默认值；上方检索框的 topK 仅用于本页调试。
+                {policySnapshot.revisions.length > 0 && (
+                  <span className="ml-1">最近修订：v{policySnapshot.revisions[0].version} · {policySnapshot.revisions[0].editedBy}</span>
+                )}
+              </p>
+            </>
+          ) : (
+            <div className="text-xs text-muted-foreground">策略加载失败，仅可使用下方调试检索</div>
+          )}
+        </div>
 
         {/* 检索面板 */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-4">

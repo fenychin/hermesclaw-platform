@@ -22,6 +22,14 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(async (_req, ctx, rout
   }
 }, "VIEWER")
 
+/**
+ * POST /api/projects/[id]/skill-bindings —— 绑定 Skill 到 Project
+ *
+ * P0-1 修复（2026-07-13）：与 Agent 域 SkillBindingService 对齐治理。
+ * - L4 自动化等级 → 创建 ApprovalCheckpoint（fail-closed）
+ * - 事务失败回滚 + 写 AuditLog skill.binding.rollback
+ * - 响应新增 approvalStatus / approvalCheckpointId 供前端识别 pending 状态
+ */
 export const POST = withRBAC<RouteContext<{ id: string }>>(async (req, ctx, routeCtx) => {
   try {
     const { id: projectId } = await routeCtx.params

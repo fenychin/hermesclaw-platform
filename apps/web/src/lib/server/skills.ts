@@ -38,7 +38,18 @@ export interface SkillsQueryParams {
   page?: number;
   pageSize?: number;
   source?: string; // BUILTIN | CUSTOM | EXTERNAL
+  /**
+   * P1-4 修复（2026-07-13）：统计时间窗起点。
+   *   - undefined/null：使用默认 DEFAULT_STATS_WINDOW_DAYS = 30
+   *   - 数字：自定义天数
+   *   - 0：禁用时间窗（累计统计）
+   * 作用于 callCount / successRate，不影响分页。
+   */
+  statsWindowDays?: number | null;
 }
+
+/** P1-4 修复：默认统计窗口 30 天（与 CLAUDE.md §11.5 性能口径对齐） */
+export const DEFAULT_STATS_WINDOW_DAYS = 30;
 
 /**
  * 获取技能列表（支持分页与 source 过滤）
@@ -55,7 +66,16 @@ export async function getSkillsWithStats(
 export async function querySkills(
   params: SkillsQueryParams,
   deps: SkillsDeps = defaultDeps,
-): Promise<{ skills: Skill[]; total: number; page: number; pageSize: number }> {
+): Promise<{
+  skills: Skill[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** P1-4 修复：实际生效的统计窗口天数（0 表示累计） */
+  statsWindowDays: number;
+  /** P1-4 修复：人类可读的统计窗口标签 */
+  statsWindowLabel: string;
+}> {
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20));
   const where: any = {
@@ -82,24 +102,31 @@ export async function querySkills(
   // 过滤 nodeType='skill-call' 以排除 connector-call（capabilityId 字段共用）。
   const skillIds = skills.map((s) => s.id);
 
+  // P1-4 修复：组装时间窗。默认 30 天；statsWindowDays=0 表示禁用（累计）。
+  const windowDays = params.statsWindowDays ?? DEFAULT_STATS_WINDOW_DAYS;
+  const sinceDate =
+    windowDays > 0
+      ? new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000)
+      : null;
+
+  const stepRunWhere: any = {
+    workspaceId: params.workspaceId,
+    nodeType: "skill-call",
+    capabilityId: { in: skillIds },
+  };
+  if (sinceDate) {
+    stepRunWhere.createdAt = { gte: sinceDate };
+  }
+
   const [totalStats, successStats] = await Promise.all([
     deps.prisma.stepRun.groupBy({
       by: ["capabilityId"],
-      where: {
-        workspaceId: params.workspaceId,
-        nodeType: "skill-call",
-        capabilityId: { in: skillIds },
-      },
+      where: stepRunWhere,
       _count: { id: true },
     }),
     deps.prisma.stepRun.groupBy({
       by: ["capabilityId"],
-      where: {
-        workspaceId: params.workspaceId,
-        nodeType: "skill-call",
-        status: "completed",
-        capabilityId: { in: skillIds },
-      },
+      where: { ...stepRunWhere, status: "completed" },
       _count: { id: true },
     }),
   ]);
@@ -127,7 +154,15 @@ export async function querySkills(
     };
   });
 
-  return { skills: enriched, total, page, pageSize };
+  return {
+    skills: enriched,
+    total,
+    page,
+    pageSize,
+    // P1-4 修复：返回统计窗口配置（前端可显示"近 30 天"等标签）
+    statsWindowDays: sinceDate ? windowDays : 0,
+    statsWindowLabel: sinceDate ? `近 ${windowDays} 天` : "累计",
+  };
 }
 
 /**
@@ -233,6 +268,12 @@ export async function updateSkillRecord(
 
 /**
  * 软删除技能（status → inactive），若被 Agent 引用则拒绝
+ *
+ * P1-2 修复（2026-07-13）：改用 SkillBinding 表（DB 真源）判定是否被引用，
+ *   避免依赖可能过时的 Skill.usedByAgents JSON 字段。
+ *   设计依据：审查报告 §六 P1-2 ——
+ *   旧实现基于 usedByAgents 字符串，存在 12 处不同路径写入可能未同步的失真窗口。
+ *   改为查 SkillBinding.approvalStatus='approved' 行，与执行门禁一致。
  */
 export async function deleteSkillRecord(
   skillId: string,
@@ -243,11 +284,14 @@ export async function deleteSkillRecord(
   if (!skill) throw new Error("技能不存在");
 
   if (!force) {
-    const usedBy = (() => {
-      try { return JSON.parse(skill.usedByAgents) as string[]; } catch { return []; }
-    })();
-    if (usedBy.length > 0) {
-      throw new Error(`技能正在被 ${usedBy.length} 个智能体使用，请先解除绑定`);
+    // P1-2：以 SkillBinding 表为真源，按 approved 状态计数（与 L3 调度门禁一致）
+    const bindingCount = await deps.prisma.skillBinding.count({
+      where: { skillId, approvalStatus: "approved" },
+    });
+    if (bindingCount > 0) {
+      throw new Error(
+        `技能正在被 ${bindingCount} 个智能体使用，请先解除绑定`,
+      );
     }
   }
 

@@ -23,8 +23,9 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
+import { ConfirmRequiredDialog } from "@/components/common/confirm-required-dialog";
 import { cn } from "@/lib/utils";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import type { HarnessProposal } from "@hermesclaw/event-contracts";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import type { ApprovalCheckpoint } from "./page";
@@ -137,10 +138,15 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
     return () => clearInterval(timer);
   }, []);
 
+  // 二次确认弹框状态（v3.44.x L3 二次确认）
+  const [pendingConfirm, setPendingConfirm] = useState<
+    { id: string; decision: "approved" | "rejected"; comment: string } | null
+  >(null);
+
   // 决策审批接口对接与乐观更新
-  const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected", comment?: string) => {
+  const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected", comment?: string, confirm = false) => {
     setIsDeciding(id);
-    const toastId = toast.loading("正在提交审批决策...");
+    const toastId = toast.loading(confirm ? "正在执行二次确认..." : "正在提交审批决策...");
 
     const originalCheckpoints = [...checkpoints];
 
@@ -149,15 +155,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
     );
 
     try {
-      const res = await fetch(`/api/approvals/${id}/decide`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision, comment, decidedBy: currentUser.id }),
-      });
-      const resData = await res.json();
-      if (!res.ok) {
-        throw new Error(resData.error || "决策提交失败");
-      }
+      await apiClient.decideApprovalCheckpoint(id, decision, currentUser.id, comment ?? "", confirm);
       toast.success(
         decision === "approved"
           ? "批准成功！任务已恢复并进入放行链路"
@@ -167,10 +165,35 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       setActiveRejectId(null);
       setRejectComment("");
       fetchCheckpoints(checkpointFilter, true);
-    } catch (err: unknown) {
+    } catch (err) {
       setCheckpoints(originalCheckpoints);
+      // L3 二次确认：抛 ConfirmationRequiredError → 弹确认框 → 用户确认后以 confirm=true 重发
+      if (err instanceof ConfirmationRequiredError && !confirm) {
+        setPendingConfirm({ id, decision, comment: comment ?? "" });
+        toast.dismiss(toastId);
+        return;
+      }
       const message = err instanceof Error ? err.message : "未知错误";
-      toast.error(`决策提交失败: ${message}`, { id: toastId });
+      // v3.44.x P1-4.4：服务端已切到 expired / cancelled 时，客户端缓存可能滞后；
+      // 检测「过期 / 已超时 / 已决定 / cancelled」等终态消息，主动给出「立即刷新」按钮。
+      const isTerminal =
+        /超时|过期|已超时|已决定|已审批|已拒绝|cancelled|expired/i.test(message);
+      toast.error(
+        isTerminal
+          ? `该审批已过期或已被处理，请刷新列表查看最新状态：${message}`
+          : `决策提交失败: ${message}`,
+        {
+          id: toastId,
+          // 客户端缓存与服务端过期窗口偏差修复：提供一键刷新入口
+          action: isTerminal
+            ? {
+                label: "立即刷新",
+                onClick: () => fetchCheckpoints(checkpointFilter, true),
+              }
+            : undefined,
+          duration: 8000,
+        }
+      );
     } finally {
       setIsDeciding(null);
     }
@@ -855,6 +878,28 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
           </>
         )}
       </div>
+
+      {/* L3/L4 二次确认弹框（v3.44.x） */}
+      <ConfirmRequiredDialog
+        open={!!pendingConfirm}
+        actionName={
+          pendingConfirm?.decision === "rejected"
+            ? "拒绝该高危拦截动作"
+            : "批准并恢复工作流"
+        }
+        riskHint={
+          pendingConfirm?.decision === "rejected"
+            ? "拒绝后将联动取消关联工作流，状态不可自动回滚。"
+            : "批准后任务将立即恢复执行，恢复动作无法撤销。"
+        }
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          const { id, decision, comment } = pendingConfirm;
+          setPendingConfirm(null);
+          await handleDecideCheckpoint(id, decision, comment, true);
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </PageTransition>
   );
 }

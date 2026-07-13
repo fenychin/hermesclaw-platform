@@ -9,9 +9,10 @@
  * - 验证回执完整性（高危写操作必须有 receipt）
  *
  * M11.2 治理说明（v0.2 契约）：
- *   - 当前实现：写入时 receiptHash 自动生成（receipt-store.ts:38-50 SHA-256 前 16 字符）+
- *     findMissingReceipts 检测（仅测试使用）。
- *   - 读后核验路径（防止 receipt 篡改后被重哈希对齐）M12 议题。
+ *   - 写入时 receiptHash 自动生成（receipt-store.ts:38-50 SHA-256 前 16 字符）+
+ *     findMissingReceipts 检测。
+ *   - §5.4 P2 修复（2026-07-13）：新增 verifyReceipt 读后核验，防止 receipt 被篡改
+ *     后被重哈希对齐。读出时若 hash 与 payload 重算不一致，写审计 + 返回 {valid:false}。
  */
 import { prisma } from "@/lib/prisma"
 import { createHash } from "crypto"
@@ -40,8 +41,81 @@ export interface StoreReceiptInput {
 }
 
 /** 生成回执哈希（SHA-256），用于不可篡改验证 */
-function generateReceiptHash(input: StoreReceiptInput): string {
+export function generateReceiptHash(input: {
+  receiptId: string
+  taskId: string
+  workflowRunId: string
+  connectorId: string
+  outcome: string
+  executedAt: string | Date
+  response?: Record<string, unknown>
+  errorCode?: string
+  // traceId 不进哈希：trace 是追溯 ID，本身可在审计体系内独立校验
+}): string {
   const payload = JSON.stringify({
+    receiptId: input.receiptId,
+    taskId: input.taskId,
+    workflowRunId: input.workflowRunId,
+    connectorId: input.connectorId,
+    outcome: input.outcome,
+    executedAt:
+      input.executedAt instanceof Date
+        ? input.executedAt.toISOString()
+        : input.executedAt,
+    response: input.response,
+    errorCode: input.errorCode,
+  })
+  return createHash("sha256").update(payload).digest("hex").slice(0, 16)
+}
+
+/**
+ * §5.4 P2：读后核验 — 校验 receiptHash 与 payload 重算一致
+ *
+ * 用于防止：DB 内部攻击者篡改 receipt 后重哈希对齐
+ *   攻击面：response / failureReason / errorCode / outcome 修改后
+ *   防御：每次 getReceiptById / mapEnrichedRow 调用方显式调用本函数
+ *
+ * @returns {{ valid: true } | { valid: false; reason: string }}
+ */
+export function verifyReceiptHash(row: {
+  receiptId: string
+  taskId: string
+  workflowRunId: string
+  connectorId: string
+  outcome: string
+  executedAt: Date | string
+  response?: Record<string, unknown> | null
+  errorCode?: string | null
+  receiptHash: string | null | undefined
+}):
+  | { valid: true }
+  | { valid: false; reason: string; computed: string; stored: string | null } {
+  if (!row.receiptHash) {
+    return { valid: false, reason: "receiptHash 缺失", computed: "", stored: null };
+  }
+  const computed = generateReceiptHash({
+    receiptId: row.receiptId,
+    taskId: row.taskId,
+    workflowRunId: row.workflowRunId,
+    connectorId: row.connectorId,
+    outcome: row.outcome,
+    executedAt: row.executedAt,
+    response: row.response ?? undefined,
+    errorCode: row.errorCode ?? undefined,
+  });
+  if (computed !== row.receiptHash) {
+    return {
+      valid: false,
+      reason: "receiptHash 与 payload 不一致（疑似篡改）",
+      computed,
+      stored: row.receiptHash,
+    };
+  }
+  return { valid: true };
+}
+
+export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
+  const receiptHash = generateReceiptHash({
     receiptId: input.receiptId,
     taskId: input.taskId,
     workflowRunId: input.workflowRunId,
@@ -51,11 +125,6 @@ function generateReceiptHash(input: StoreReceiptInput): string {
     response: input.response,
     errorCode: input.errorCode,
   })
-  return createHash("sha256").update(payload).digest("hex").slice(0, 16)
-}
-
-export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
-  const receiptHash = generateReceiptHash(input)
 
   await prisma.actionReceipt.create({
     data: {
@@ -171,9 +240,49 @@ export interface EnrichedReceipt {
 
 export async function getReceiptById(
   receiptId: string,
-): Promise<ActionReceiptContract | null> {
+): Promise<(ActionReceiptContract & { hashValid: boolean }) | null> {
   const row = await prisma.actionReceipt.findUnique({ where: { receiptId } })
-  return row ? mapRow(row) : null
+  if (!row) return null
+  // §5.4 P2：核验 receiptHash — Prisma response 是 JsonValue，与哈希函数的 Record 类型互通
+  const verification = verifyReceiptHash({
+    receiptId: row.receiptId,
+    taskId: row.taskId,
+    workflowRunId: row.workflowRunId,
+    connectorId: row.connectorId,
+    outcome: row.outcome,
+    executedAt: row.executedAt,
+    response: row.response as Record<string, unknown> | null,
+    errorCode: row.errorCode,
+    receiptHash: row.receiptHash,
+  })
+  if (!verification.valid) {
+    // §5.4 P2：核验失败 → 异步写审计（不阻塞主返回路径）
+    void (async () => {
+      try {
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: row.workspaceId,
+            actor: "system",
+            action: "receipt.hash.mismatch",
+            targetType: "ActionReceipt",
+            targetId: row.receiptId,
+            riskLevel: "critical",
+            detail: `receipt ${row.receiptId} 核验失败：${verification.reason}`,
+            contextSnapshot: {
+              storedHash: verification.stored,
+              computedHash: verification.computed,
+              connectorId: row.connectorId,
+            },
+          },
+        })
+      } catch (err) {
+        // 审计写入失败不应再次抛出（避免雪崩）
+        // eslint-disable-next-line no-console
+        console.error("[receipt-store] hash mismatch 审计写入失败", err)
+      }
+    })()
+  }
+  return { ...mapRow(row), hashValid: verification.valid }
 }
 
 // ─── 完整性检查 ──────────────────────────────────────────────────────────

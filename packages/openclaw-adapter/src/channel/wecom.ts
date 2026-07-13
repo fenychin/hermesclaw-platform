@@ -22,9 +22,9 @@
  *
  * ## 为什么不 import ChannelConfigAdapter / GatewayClient
  *
- * 与 feishu-channel.ts 同理：纯逻辑层，不调用 Gateway CLI。
+ * 与 feishu.ts 同理：纯逻辑层，不调用 Gateway CLI。
  *
- * @module apps/web
+ * @module openclaw-adapter
  */
 
 import { validateChannelMetadata } from "@hermesclaw/event-contracts"

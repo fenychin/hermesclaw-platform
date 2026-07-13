@@ -22,8 +22,8 @@ import type { ActionReceipt } from '@hermesclaw/event-contracts'
 import type { OpenClawAdapterConfig, OpenClawExecuteTaskRequest, OpenClawTaskResult } from '../types'
 import { OpenClawHttpClient } from '../gateway/client'
 import { openclawMock, setMockEventEmitter, setMockTaskExecutor, type MockTaskExecutor } from '../mock'
-import { emitEvent, subscribeEvents, unsubscribeEvents, sendHeartbeat, registerEventPublisher } from '../event-emitter'
-import type { EventPublisher } from '../event-emitter'
+import { emitEvent, subscribeEvents, unsubscribeEvents, sendHeartbeat, registerEventPublisher } from '../event-stream'
+import type { EventPublisher } from '../event-stream'
 
 /**
  * OpenClaw Execution Adapter 接口

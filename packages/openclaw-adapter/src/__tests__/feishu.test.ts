@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from "vitest"
-import { FeishuChannelAdapter } from "../feishu-channel"
+import { FeishuChannelAdapter } from "../channel"
 
 const CREDS = {
   appId: "cli_test123",

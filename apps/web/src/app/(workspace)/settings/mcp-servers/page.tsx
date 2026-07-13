@@ -272,20 +272,18 @@ export default function McpServersPage() {
     }
   };
 
-  /** v3.44 停止单个进程实例 */
+  /** v3.44 停止单个进程实例（P0-2 修复：改调专用 stop 端点，不再误删 Server 配置） */
   const handleStopInstance = async (instanceId: string, serverId: string) => {
     if (!confirm(`确定停止实例「${instanceId.slice(0, 16)}…」(Server: ${serverId})？`)) return;
     setStoppingInstance(instanceId);
     try {
-      // 复用 DELETE /api/openclaw/mcp/[name] 接口（会停止该 serverId 关联的所有实例）
-      // 或直接调用 listMcpInstances + stopMcpInstance（通过 DELETE 间接完成）
-      // 这里通过 DELETE serverId 实现（后端会先停止实例再删除配置）
-      // 但如果只想停止实例而不删除 Server 配置，需要专用接口
-      // 当前实现：直接从前端移除实例（后端 stopMcpInstance 已在 DELETE 流程中调用）
-      // 更精确的停止单实例接口留给后续迭代
-      const res = await fetch(`/api/openclaw/mcp/${encodeURIComponent(serverId)}`, {
-        method: "DELETE",
-      });
+      // P0-2 修复：原实现复用 DELETE /api/openclaw/mcp/[name]，会连带删除 Server 配置。
+      // 现改调专用 POST /api/openclaw/mcp/[name]/instances/[instanceId]/stop，
+      // 仅停止单个实例，保留 Server 配置。
+      const res = await fetch(
+        `/api/openclaw/mcp/${encodeURIComponent(serverId)}/instances/${encodeURIComponent(instanceId)}/stop`,
+        { method: "POST" },
+      );
       const json = await res.json();
       if (!res.ok || !json.ok) {
         toast.error(json.error?.message ?? `停止实例失败`);

@@ -3,13 +3,27 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"; import { buildWorkspaceContext } from "@/lib/workspace"
 import crypto from "crypto"
 
-const L4_CONFIRM_TOKEN = "CONFIRM_L4_RELEASE_ALL_RISKS"
-const L3_CONFIRM_TOKEN = process.env["AUTOMATION_L3_CONFIRM_TOKEN"] ?? "CONFIRM_L3_SUPERVISED_AUTO"
+// P2-3：确认 token 统一从 env 读取，缺失则返回空字符串（拒绝所有高危变更）
+// 部署时必须配置 AUTOMATION_L3_CONFIRM_TOKEN / AUTOMATION_L4_CONFIRM_TOKEN 环境变量
+const L4_CONFIRM_TOKEN = process.env["AUTOMATION_L4_CONFIRM_TOKEN"] ?? ""
+const L3_CONFIRM_TOKEN = process.env["AUTOMATION_L3_CONFIRM_TOKEN"] ?? ""
 
 export const GET = withRBAC(async (request: any, ctx: any) => {
   try {
     const workspace = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { automationLevel: true } })
-    return successResponse({ workspaceId: ctx.workspaceId, automationLevel: workspace?.automationLevel || "L2" })
+    // P2-3：返回 L3/L4 确认短语提示（从 env 读取，前端不再硬编码 token）
+    // 仅 OWNER 能看到真实提示短语，其他角色返回 null（前端无法构造有效请求）
+    const canSeeHint = ctx.role === "OWNER"
+    return successResponse({
+      workspaceId: ctx.workspaceId,
+      automationLevel: workspace?.automationLevel || "L2",
+      confirmTokenHints: canSeeHint
+        ? {
+            L3: L3_CONFIRM_TOKEN,
+            L4: L4_CONFIRM_TOKEN,
+          }
+        : null,
+    })
   } catch { return errorResponse("获取配置失败", 500) }
 }, "VIEWER")
 
@@ -18,8 +32,15 @@ export const PATCH = withRBAC(async (request: any, ctx: any) => {
   try {
     const { level, confirmToken } = await request.json()
     if (!["L1", "L2", "L3", "L4"].includes(level)) return errorResponse("非法的自动化等级参数", 400)
-    if (level === "L4" && confirmToken !== L4_CONFIRM_TOKEN) return Response.json({ success: false, error: "L4_TOKEN_INVALID", message: "设置全自动需要输入正确的安全确认标识" }, { status: 400 })
-    if (level === "L3" && confirmToken !== L3_CONFIRM_TOKEN) return Response.json({ success: false, error: "L3_TOKEN_INVALID", message: "启用监督自动需要后端确认令牌", requiresConfirmation: true }, { status: 400 })
+    // P2-3：token 未配置时拒绝高危变更（env 缺失保护）
+    if (level === "L4") {
+      if (!L4_CONFIRM_TOKEN) return Response.json({ success: false, error: "L4_TOKEN_NOT_CONFIGURED", message: "服务端未配置 AUTOMATION_L4_CONFIRM_TOKEN，L4 变更被禁用" }, { status: 503 })
+      if (confirmToken !== L4_CONFIRM_TOKEN) return Response.json({ success: false, error: "L4_TOKEN_INVALID", message: "设置全自动需要输入正确的安全确认标识" }, { status: 400 })
+    }
+    if (level === "L3") {
+      if (!L3_CONFIRM_TOKEN) return Response.json({ success: false, error: "L3_TOKEN_NOT_CONFIGURED", message: "服务端未配置 AUTOMATION_L3_CONFIRM_TOKEN，L3 变更被禁用" }, { status: 503 })
+      if (confirmToken !== L3_CONFIRM_TOKEN) return Response.json({ success: false, error: "L3_TOKEN_INVALID", message: "启用监督自动需要后端确认令牌", requiresConfirmation: true }, { status: 400 })
+    }
     
     const prev = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { automationLevel: true } })
     const activeActor = ctx.userId || "owner"

@@ -1,8 +1,9 @@
 import { withRBAC } from "@/lib/server/api-handler";
-import { decideApprovalCheckpoint } from "@/lib/server/approval";
+import { decideApprovalCheckpoint, ApprovalConfirmationRequiredError } from "@/lib/server/approval";
 import type { RouteContext } from "@/lib/server/api-handler";
 import { prisma } from "@/lib/prisma";
 import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE } from "@hermesclaw/event-contracts";
+import { checkAutomationGate } from "@/lib/server/guardrail";
 
 export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params;
@@ -10,6 +11,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   const decision = body.decision || "approved";
   const decidedBy = body.decidedBy || ctx.userId || "system";
   const comment = body.comment || "";
+  const confirmed = body.confirm === true;
 
   if (decision !== "approved" && decision !== "rejected") {
     return Response.json({ success: false, error: "Invalid decision" }, { status: 400 });
@@ -43,7 +45,13 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     }
   }
 
-  const checkpoint = await decideApprovalCheckpoint(id, decision, decidedBy, comment, {
+  let checkpoint;
+  try {
+    checkpoint = await decideApprovalCheckpoint(id, decision, decidedBy, comment, {
+    runL3Gate: async (input) => {
+      const gate = await checkAutomationGate(input);
+      return gate.ok ? { ok: true } : { ok: false, response: gate.response };
+    },
     writeAuditLog: async (input: any) => {
       const { writeAuditLog } = await import("@/lib/server/audit");
       await writeAuditLog(input);
@@ -199,7 +207,13 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         // 静默吞掉：审批本身已成功落库，canary 失败不应回滚 approval.decision
       }
     },
-  });
+  }, { confirmed });
+  } catch (err) {
+    if (err instanceof ApprovalConfirmationRequiredError) {
+      return err.response;
+    }
+    throw err;
+  }
 
   if (checkpoint.riskLevel === "high" || checkpoint.riskLevel === "critical") {
     await prisma.auditLog.create({

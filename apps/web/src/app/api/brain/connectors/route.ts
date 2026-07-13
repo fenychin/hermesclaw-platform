@@ -10,9 +10,10 @@
 import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
-import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
-import { getEnrichedConnectors } from "@/lib/server/connectors";
+import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit";
+import { getEnrichedConnectors, expireStaleLeases } from "@/lib/server/connectors";
 import { getConnectorEvidenceBatch } from "@/lib/server/evidence-helpers";
+import { resolveAutomationLevel, checkConnectorActivationGate } from "@/lib/server/connector-automation";
 
 // 辅助函数，用于分组
 function groupBy<T>(array: T[], keyFn: (item: T) => string): Record<string, T[]> {
@@ -41,6 +42,14 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
 export const GET = withRBAC(async (req: Request, ctx: any) => {
   try {
     const workspaceId = ctx.workspaceId || "default";
+
+    // §5.2 P0 修复（2026-07-13）：兜底清理当前 workspace 过期租约
+    //   主调度走 /api/cron/expire-leases（每 5 分钟），此处处理偶尔跨周期的过期
+    //   小写入 + workspace 范围，不会拖慢响应；若失败也不影响主返回
+    void expireStaleLeases(workspaceId).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error("[brain/connectors] 兜底清理过期租约失败", err);
+    });
 
     // 使用富化后的连接器列表（含真实健康数据）
     const enriched = await getEnrichedConnectors(workspaceId);
@@ -99,7 +108,7 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
   try {
     const workspaceId = ctx.workspaceId || "default";
     const body = await req.json();
-    const { id, status } = body;
+    const { id, status, approvalCheckpointId } = body;
 
     if (!id || !status) {
       return ApiResponse.apiError("Missing id or status", 400);
@@ -108,7 +117,13 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
     // 系统内置连接器保护：不允许停用
     const existing = await prisma.connector.findUnique({
       where: { id, workspaceId },
-      select: { source: true, status: true },
+      select: {
+        source: true,
+        status: true,
+        name: true,
+        category: true,
+        requiredAutomationLevel: true,
+      },
     });
     if (!existing) {
       return ApiResponse.apiError("连接器不存在", 404);
@@ -116,6 +131,22 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
     const isDeactivating = status !== "active" && status !== "connected";
     if (existing.source === "builtin" && isDeactivating) {
       return ApiResponse.apiError("系统内置连接器不可停用", 403);
+    }
+
+    // §5.2 高危门禁：L3/L4 激活必须经过审批 checkpoint
+    const isActivating = status === "active" || status === "connected";
+    if (isActivating) {
+      const gate = await checkConnectorActivationGate({
+        workspaceId,
+        connectorId: id,
+        connectorName: existing.name,
+        category: existing.category,
+        source: existing.source,
+        dbAutomationLevel: existing.requiredAutomationLevel,
+        approvalCheckpointId,
+        actor: ctx.userId || "system",
+      });
+      if (!gate.ok) return gate.response;
     }
 
     // 二阶段审计：操作前 pending

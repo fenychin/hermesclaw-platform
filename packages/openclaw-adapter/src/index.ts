@@ -34,11 +34,23 @@ export type {
 export { createExecutionEvent } from './executor/event-factory'
 export type { CreateExecutionEventParams } from './executor/event-factory'
 
+// Channel — 多渠道消息适配器（飞书/企业微信，纯逻辑实现）
+// v3.44.11-dev：从 apps/web/src/lib/server/adapters/openclaw/channels/ 下沉
+export { FeishuChannelAdapter, WecomChannelAdapter } from './channel'
+export type {
+  MessageChannel,
+  IncomingMessage,
+  SendOpts,
+  FeishuCredentials,
+  WecomCredentials,
+} from './channel'
+
 // Gateway HTTP 客户端
 export { OpenClawHttpClient } from './gateway/client'
 export { createGatewayClient } from './gateway'
 
-// 事件发射器（供高级用户/自定义发布代理）
+// Event Stream — 事件发射器 + 执行总线 + Intel SSE 流 + Mock 发生器
+// v3.44.11-dev：从 4 个顶层文件重组为 event-stream/ 子目录
 export {
   emitEvent,
   subscribeEvents,
@@ -46,25 +58,14 @@ export {
   getSubscriberCount,
   sendHeartbeat,
   registerEventPublisher,
-  // 兼容层：旧枚举事件 → 标准 ExecutionEvent 转换（v3.44.08-dev 从 apps/web 迁入）
+  // 兼容层：旧枚举事件 → 标准 ExecutionEvent 转换
   emitOpenClawEvent,
   emitWorkflowEvent,
-} from './event-emitter'
-export type { EventPublisher, EventSubscriptionFilter } from './event-emitter'
-
-// 执行总线（供高级用户/自定义事件订阅）
-export {
+  // 执行总线
   subscribeExecutionEvents,
   emitBusEvent,
   dispatchTask,
-} from './execution-bus'
-export type { ExecutorCallback } from './execution-bus'
-
-// 连接器管理
-export { getConnectors, updateConnector } from './client/openclaw-client'
-
-// Intel SSE 事件流（Phase 1 — V2 门户升级专项）
-export {
+  // Intel SSE 事件流
   subscribeIntelStream,
   unsubscribeIntelStream,
   getIntelSubscriberCount,
@@ -72,15 +73,20 @@ export {
   sendIntelHeartbeat,
   sendFlowTickCompensation,
   getRecentFlowTicks,
-} from './intel-stream'
-export type { IntelStreamFilter } from './intel-stream'
-
-// Intel SSE Mock 事件发生器（仅开发/测试）
-export {
+  // Intel SSE Mock 事件发生器（仅开发/测试）
   startIntelMockGenerator,
   stopIntelMockGenerator,
   isIntelMockRunning,
-} from './intel-mock-generator'
+} from './event-stream'
+export type {
+  EventPublisher,
+  EventSubscriptionFilter,
+  ExecutorCallback,
+  IntelStreamFilter,
+} from './event-stream'
+
+// 连接器管理
+export { getConnectors, updateConnector } from './client/openclaw-client'
 
 // Tavily Web Search 适配器（全网真实搜索数据采集）
 export {

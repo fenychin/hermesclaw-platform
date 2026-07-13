@@ -42,6 +42,18 @@ export interface ApprovalDeps {
   triggerCanary?: (proposalId: string) => Promise<void>;
   // P1-A 实现：approval 通过后立即触发快照
   recordProposalSnapshot?: (proposalId: string) => Promise<void>;
+  /**
+   * v3.44.x：L3/L4 二次确认门禁。
+   * - 注入后，`decideApprovalCheckpoint` 在校验完存在/已决/过期/越权后、写 DB 之前会调用一次。
+   * - 返回 `{ ok: false, response }` 时抛 `ApprovalConfirmationRequiredError`，调用方需 catch 并把 `response` 原样返回给前端。
+   * - 未注入时视为「已确认」（向后兼容；旧测试与脚本无需修改）。
+   */
+  runL3Gate?: (input: {
+    automationLevel: string;
+    riskLevel: string;
+    confirmed: boolean;
+    actionName: string;
+  }) => Promise<{ ok: true } | { ok: false; response: Response }>;
 }
 
 const defaultDeps: ApprovalDeps = {
@@ -80,6 +92,19 @@ export class UnauthorizedSignerError extends Error {
   constructor(checkpointId: string, signer: string) {
     super(`Signer ${signer} is not authorized for checkpoint ${checkpointId}`);
     this.name = 'UnauthorizedSignerError';
+  }
+}
+
+/**
+ * v3.44.x：L3 高风险动作未携带 confirm=true 时抛出。
+ * 路由层 catch 后直接将 `response` 原样返回给客户端（与 `checkAutomationGate` 的 409+requiresConfirmation 形态保持一致）。
+ */
+export class ApprovalConfirmationRequiredError extends Error {
+  readonly response: Response;
+  constructor(response: Response) {
+    super('需要二次确认');
+    this.name = 'ApprovalConfirmationRequiredError';
+    this.response = response;
   }
 }
 
@@ -215,7 +240,8 @@ export async function decideApprovalCheckpoint(
   decision: 'approved' | 'rejected',
   decidedBy: string,
   reasonOrDeps?: string | ApprovalDeps,
-  deps?: ApprovalDeps
+  deps?: ApprovalDeps,
+  opts?: { confirmed?: boolean },
 ): Promise<HumanApprovalCheckpoint> {
   let reason: string | undefined = undefined;
   let activeDeps = defaultDeps;
@@ -276,6 +302,21 @@ export async function decideApprovalCheckpoint(
   if (requiredList.length > 0) {
     if (!requiredList.includes(decidedBy)) {
       throw new UnauthorizedSignerError(checkpointId, decidedBy);
+    }
+  }
+
+  // 3.6 L3/L4 二次确认门禁（v3.44.x）
+  // —— 必须在多签/已决/过期校验之后、DB 写之前。
+  // —— 未注入 runL3Gate 时视为「已确认」（向后兼容），注入后未传 confirm=true 则 409。
+  if (activeDeps.runL3Gate) {
+    const gate = await activeDeps.runL3Gate({
+      automationLevel: checkpoint.automationLevel,
+      riskLevel: checkpoint.riskLevel,
+      confirmed: !!opts?.confirmed,
+      actionName: `审批决策：${checkpoint.actionSummary}`,
+    });
+    if (!gate.ok) {
+      throw new ApprovalConfirmationRequiredError(gate.response);
     }
   }
 

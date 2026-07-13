@@ -24,8 +24,8 @@ const getInitialContext = (): ProjectContext => ({
     { id: "file-3", name: "prd.md", size: 13336, type: "markdown", uploadedAt: new Date().toISOString() },
   ],
   skills: [
-    { id: "skill-1", name: "外贸询盘智能分类", description: "自动区分虚假询盘与真实询盘，并评定意向等级" },
-    { id: "skill-2", name: "北美客群开发信跟进", description: "根据询盘背景生成高度契合的跟进邮件" },
+    { id: "skill-1", skillId: "skill-1", name: "外贸询盘智能分类", description: "自动区分虚假询盘与真实询盘，并评定意向等级" },
+    { id: "skill-2", skillId: "skill-2", name: "北美客群开发信跟进", description: "根据询盘背景生成高度契合的跟进邮件" },
   ],
   connections: [
     { id: "conn-1", title: "UL 认证官方查询", url: "https://productiq.ul.com" },
