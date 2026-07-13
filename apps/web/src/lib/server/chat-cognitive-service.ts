@@ -24,7 +24,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { Actor } from "@/lib/server/audit"
+// K-9 修复（用户批 K9-A）：删除不存在的 Actor 类型 import（audit.ts 中 actor 是 string）
 import crypto from "crypto"
 
 // ==============================
@@ -38,7 +38,7 @@ export interface BindCognitiveSessionInput {
   industryId?: string | null
   agentId?: string | null
   userId?: string | null
-  actor: Actor
+  actor: string // K-9 修复（用户批 K9-A）：audit.ts 中 actor 字段是 string
   /** 用户首条消息摘要（用于 goal 字段） */
   userMessageExcerpt?: string
 }

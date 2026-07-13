@@ -69,25 +69,23 @@ export function ConfirmRequiredDialog({
             <ShieldAlert className="size-4" />
             该操作需要二次确认
           </AlertDialogTitle>
-          <AlertDialogDescription asChild>
-            <div className="space-y-2 text-sm text-muted-foreground">
-              <p>
-                你正在执行
-                <span className="mx-1 font-semibold text-foreground">{actionName}</span>
-                ，属于高风险动作。
+          <AlertDialogDescription className="space-y-2 text-sm text-muted-foreground [&>p]:mt-1.5">
+            <p>
+              你正在执行
+              <span className="mx-1 font-semibold text-foreground">{actionName}</span>
+              ，属于高风险动作。
+            </p>
+            {riskHint && (
+              <p className="text-foreground/80">{riskHint}</p>
+            )}
+            {reason && (
+              <p className="rounded-md bg-muted/50 px-3 py-2 text-[12px] leading-relaxed">
+                系统提示：{reason}
               </p>
-              {riskHint && (
-                <p className="text-foreground/80">{riskHint}</p>
-              )}
-              {reason && (
-                <p className="rounded-md bg-muted/50 px-3 py-2 text-[12px] leading-relaxed">
-                  系统提示：{reason}
-                </p>
-              )}
-              <p className="text-[12px] text-hint">
-                请确认你已了解风险并希望继续。
-              </p>
-            </div>
+            )}
+            <p className="text-[12px] text-hint">
+              请确认你已了解风险并希望继续。
+            </p>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
