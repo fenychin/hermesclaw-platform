@@ -39,14 +39,27 @@ function extractTextFromNode(node: ReactNode): string {
 
 /**
  * 检测文本是否"看起来像被降级的表格"
- * 启发式规则，保守优先
+ *
+ * 启发式规则（保守优先，宁可漏检也不误检）：
+ *   1. 包含足够多的 | 符号（至少 6 个，即至少 2 列 x 2 行边界）
+ *   2. 包含合法的 GFM 分隔行模式 |---| 或 |:---| 或 |---:| 或 |:---:|
+ *   3. | 符号密度 > 0.02（避免误判普通段落）
+ *   4. 解析后所有行列数一致（不允许 `slice` 静默吞数据）
+ *   5. 表头非空、至少 1 个数据行
+ *
+ * 降级原则：
+ *   - 不通过检测 → 返回 null，由 ParagraphComponent 走普通段落
+ *   - 普通段落里的 A | B | C（少于 6 个 | 或无 separator）不会被误判
+ *   - 残缺表格宁可走安全文本显示，也不强行伪造可信业务表格
  */
 export function detectFallbackTable(text: string): FallbackTableData | null {
   // 规则1：包含足够多的 | 符号（至少 6 个，即至少 2 列 x 2 行）
   const pipeCount = (text.match(/\|/g) || []).length;
   if (pipeCount < 6) return null;
 
-  // 规则2：包含分隔行模式 |---| 或 |:---| 或 |---:| 或 |:---:|
+  // 规则2：包含合法的 GFM 分隔行模式 |---| 或 |:---| 或 |---:| 或 |:---:|
+  // 关键：必须含分隔行；纯管道压缩（无 separator）不应走到 fallback，
+  //       那条路径由 reconstructCompressedTable 预处理层处理
   if (!/\|[\s:|-]*-+[\s:|-]*\|/.test(text)) return null;
 
   // 规则3：| 符号密度（避免误判普通段落）
@@ -54,7 +67,14 @@ export function detectFallbackTable(text: string): FallbackTableData | null {
 
   // 尝试解析为表格
   const parsed = tryParseTable(text);
-  if (!parsed || parsed.headers.length < 2) return null;
+  if (!parsed) return null;
+
+  // 规则4：解析结果高置信检查
+  if (parsed.headers.length < 2) return null;
+  if (parsed.rows.length < 1) return null;
+  for (const row of parsed.rows) {
+    if (row.length !== parsed.headers.length) return null;
+  }
 
   return parsed;
 }
@@ -171,20 +191,45 @@ function parseRow(line: string): string[] {
 }
 
 /**
- * 兜底表格渲染组件
+ * 兜底表格渲染组件（v3.44.04-dev 与 MarkdownRenderer TableComponents 同步）
+ *
+ * 与 TableComponents 行为一致：
+ * - table-fixed + min-w-[720px] 受控列宽
+ * - colgroup 注入固定百分比列宽
+ * - td/th 中文友好换行（whitespace-normal + break-words + overflow-wrap:anywhere）
+ *
+ * 这保证：当 remark-gfm 因表格语法破损将表格降级为 <p> 时，
+ * 段落级 fallback 渲染出的表格与正常 TableComponents 渲染出的表格视觉完全一致。
  */
 export function FallbackTable({ data }: { data: FallbackTableData }) {
   const { headers, rows } = data;
 
+  // 列宽策略：与 markdown-renderer-impl.tsx getColumnWidths 完全一致
+  const colCount = headers.length;
+  let widths: string[];
+  if (colCount < 2) widths = ['100%'];
+  else if (colCount === 2) widths = ['50%', '50%'];
+  else if (colCount === 3) widths = ['20%', '40%', '40%'];
+  else if (colCount === 4) widths = ['16%', '28%', '28%', '28%'];
+  else {
+    const rest = Math.floor((100 - 15) / (colCount - 1) * 100) / 100;
+    widths = ['15%', ...Array(colCount - 1).fill(`${rest}%`)];
+  }
+
   return (
-    <div className="overflow-x-auto my-4 rounded-lg border border-amber-500/30 shadow-sm">
-      <table className="w-full text-sm border-collapse divide-y divide-border/50 table-auto">
+    <div className="my-4 w-full max-w-full overflow-x-auto rounded-xl border border-amber-500/30 shadow-sm">
+      <table className="w-full min-w-[720px] table-fixed border-collapse text-sm">
+        <colgroup>
+          {widths.map((w, i) => (
+            <col key={i} style={{ width: w }} />
+          ))}
+        </colgroup>
         <thead className="bg-amber-500/5 border-b border-amber-500/30">
           <tr>
             {headers.map((header, i) => (
               <th
                 key={i}
-                className="px-3 py-2 text-left font-semibold text-foreground whitespace-nowrap"
+                className="px-4 py-3 text-left font-semibold text-foreground align-middle whitespace-normal border-b border-amber-500/30"
               >
                 {header}
               </th>
@@ -197,7 +242,7 @@ export function FallbackTable({ data }: { data: FallbackTableData }) {
               {row.map((cell, cellIdx) => (
                 <td
                   key={cellIdx}
-                  className="px-3 py-2 text-foreground/90 border-b border-border/30"
+                  className="px-4 py-3 text-foreground/90 align-top whitespace-normal leading-6 border-b border-border/30 wrap-anywhere"
                 >
                   {cell}
                 </td>

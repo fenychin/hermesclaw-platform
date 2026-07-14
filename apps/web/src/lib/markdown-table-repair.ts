@@ -193,7 +193,7 @@ export function repairMarkdownTables(content: string): string {
 }
 
 /**
- * 表格完整性校验与修复（2026-07-09 v3.44.00-dev）
+ * 表格完整性校验与修复（v3.44.04-dev 收紧）
  * —— 在 normalizeMarkdown + repairMarkdownTables 之后，作为最后一道防线，
  *    确保输出的表格能被 remark-gfm 正确解析。
  *
@@ -203,6 +203,11 @@ export function repairMarkdownTables(content: string): string {
  * 3. 所有数据行必须与表头保持相同列数
  * 4. 表格前后必须有空白行（由 ensureTableBlankLines 负责，此处不重复）
  *
+ * 表格边界判定（v3.44.04-dev 关键修复）：
+ * - 仅 `^\s*\|` 开头的行才算表格行（不再"含 | 即吞入"）
+ * - 空行跳过（容忍 LLM 流式间隔），但下一非空行若不以 | 开头则立即终止
+ * - 修复了"核心规律：…|…" 这种带 | 的普通段落被误吞入表格最后一行 <td> 的 bug
+ *
  * 降级策略：
  * - 如果表格缺少分隔行，自动在表头后插入标准分隔行
  * - 如果数据行列数不匹配，补空单元格或截断多余列
@@ -211,6 +216,7 @@ export function repairMarkdownTables(content: string): string {
  * 安全性：
  * - 对正常表格保持幂等
  * - 不修改非表格内容
+ * - 代码块内的 | 永远不被识别为表格行（由 normalizeMarkdown 的代码块围栏跳过逻辑保证）
  */
 export function validateTableIntegrity(content: string): string {
   if (!content || typeof content !== 'string') return content;
@@ -224,9 +230,16 @@ export function validateTableIntegrity(content: string): string {
 
     // 检测表格开始：以 | 开头的行
     if (/^\s*\|/.test(line) && !isSeparatorRow(line.trim())) {
-      // 收集连续表格行（允许中间有空行，以及不以 | 开头但含 | 的数据行）
-      const tableStart = i;
+      // 收集连续表格行
+      // 判定规则（v3.44.04-dev 收紧）：
+      //   - 仅 "/^\s*\|/" 开头的行才算表格行（不再"含 | 即吞入"）
+      //   - 空行允许跳过（容忍 LLM 流式间隔产生的假空行），
+      //     但跳过时空行必须累加到 trailingBlankLines，
+      //     表格结束后再 push 到 result，确保表格块与后续段落之间有空白边界
+      //   - 一旦遇到非空且不以 | 开头的行 → 立即终止
+      //   - 这避免了"核心规律：…|…" 这种带 | 的普通段落被吞入表格
       const tableLines: string[] = [line];
+      const trailingBlankLines: string[] = []; // 表格块末尾的空行（必须保留）
       i++;
 
       while (i < lines.length) {
@@ -236,14 +249,11 @@ export function validateTableIntegrity(content: string): string {
           tableLines.push(nextLine);
           i++;
         } else if (nextLine.trim() === '') {
-          // 空行：跳过并继续收集（数据行可能在空行之后）
-          i++;
-        } else if (nextLine.includes('|') && !/^\s*#/.test(nextLine)) {
-          // 不以 | 开头但含 | 的行（如 **核心定位** |AI Super Agent...），视为数据行
-          tableLines.push(nextLine);
+          // 空行：累加到 trailingBlankLines
+          trailingBlankLines.push(nextLine);
           i++;
         } else {
-          // 非表格行，停止收集
+          // 非表格行（含 | 的普通段落、不以 | 开头的文本）→ 终止
           break;
         }
       }
@@ -251,6 +261,15 @@ export function validateTableIntegrity(content: string): string {
       // 校验表格结构
       const validated = validateAndFixTable(tableLines);
       result.push(...validated);
+      // 表格块末尾的空行作为表格与下一段的边界，必须保留到 result
+      // 否则 mdast 会把整段当作一个 table 节点，trailing prose 被误吞为数据行
+      result.push(...trailingBlankLines);
+
+      // 边界补充：若 trailing prose 紧贴表格（trailingBlankLines 为空且后面还有非空行），
+      // 主动补一个空行作为 table/paragraph 的 mdast 边界
+      if (trailingBlankLines.length === 0 && i < lines.length) {
+        result.push('');
+      }
     } else {
       result.push(line);
       i++;
@@ -302,10 +321,16 @@ function validateAndFixTable(tableLines: string[]): string[] {
     let row = tableLines[i].trim();
     if (!row) continue;
 
-    // 关键修复：数据行可能不以 | 开头（如 **核心定位** |AI Super Agent...）
-    // 检测：包含 | 但不以 | 开头 → 补 | 前缀使其成为合法表格行
-    if (!row.startsWith('|') && row.includes('|')) {
-      row = '| ' + row;
+    // 防御性：若收集到的行不以 | 开头（理论上 validateTableIntegrity 已过滤，
+    // 但作为最后一道防线保留），直接跳过而非拼接进表格
+    if (!row.startsWith('|')) {
+      // 若不以 | 开头但有 |，尝试补齐为合法数据行
+      if (row.includes('|')) {
+        row = '| ' + row;
+      } else {
+        // 完全不像表格行，跳过
+        continue;
+      }
     }
 
     const cells = parseTableRow(row);

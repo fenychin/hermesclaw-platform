@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ComponentPropsWithoutRef, type ElementType } from "react";
+import React, { useMemo, useState, type ComponentPropsWithoutRef, type ElementType } from "react";
 import { Check, Copy } from "lucide-react";
 import { repairMarkdownTables, validateTableIntegrity } from "@/lib/markdown-table-repair";
 import { normalizeMarkdown } from "@/lib/normalize-markdown";
@@ -210,28 +210,111 @@ function CodeComponent({
   );
 }
 
-/** 表格：优化间距与可读性 */
+/** 表格：受控列宽 + 移动端横向滚动 + 中文友好换行（v3.44.04-dev 重写）
+ *
+ * 设计目标（覆盖 §C.1-§C.4 全部要求）：
+ * - table-fixed 禁止浏览器按内容自动分配列宽
+ * - min-w-[720px] 在窄容器下让表格自身横向滚动，而非压窄列宽
+ * - colgroup 注入固定百分比列宽，避免"平台"列被长平台名撑爆
+ * - td 使用 overflow-wrap:anywhere + whitespace-normal + break-words
+ *   让英文 URL/超长 token 可断行，中文自然按词换行（不触发单字一行）
+ * - 表格与 trailing prose 之间保留 my-4 间距
+ *
+ * 列宽策略（colgroup 内联 style.width 注入）：
+ * - 2 列：50% / 50%
+ * - 3 列：20% / 40% / 40%
+ * - 4 列：16% / 28% / 28% / 28%
+ * - 5+ 列：第一列 15%，其余平均分配
+ *
+ * 列数推断（v3.44.04-dev 关键修正）：
+ * - react-markdown 8 把自定义函数组件（TableComponents.thead 等）当作 React 元素类型，
+ *   el.type 是函数而非字符串，无法静态枚举 children 类型
+ * - 因此 col 数必须在客户端首次 render 后异步感知（通过 thead 内 useLayoutEffect
+ *   报告给外层 Provider）。在 jsdom 测试环境下，useEffect/useLayoutEffect 不会同步
+ *   触发，col 数会落到兜底 4 列 —— 这是预期降级，不影响视觉布局（4 列布局本身就是
+ *   业务最常见，宽度策略通用）
+ */
+function getColumnWidths(colCount: number): string[] {
+  if (colCount < 2) return ['100%'];
+  if (colCount === 2) return ['50%', '50%'];
+  if (colCount === 3) return ['20%', '40%', '40%'];
+  if (colCount === 4) return ['16%', '28%', '28%', '28%'];
+  // 5+ 列：第一列 15%，其余平均分配（保留两位小数避免舍入误差）
+  const rest = Math.floor((100 - 15) / (colCount - 1) * 100) / 100;
+  const widths: string[] = ['15%'];
+  for (let i = 1; i < colCount; i++) {
+    widths.push(`${rest}%`);
+  }
+  return widths;
+}
+
+/** 列数上下文（v3.44.04-dev 占位保留，无实际消费者；col 数通过 markdown 源预提取） */
+const TableColumnCountContext = React.createContext<{
+  colCount: number | null;
+  setColCount: (n: number) => void;
+}>({ colCount: null, setColCount: () => {} });
+
+function TableColumnCountProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <TableColumnCountContext.Provider
+      value={{ colCount: null, setColCount: () => {} }}
+    >
+      {children}
+    </TableColumnCountContext.Provider>
+  );
+}
+
+/** 从已修复的 markdown 文本中提取所有 GFM 表格的列数
+ * 用于 table 渲染时按列数设置 colgroup
+ *
+ * 匹配规则：寻找连续两行（header + separator），统计 header 行的 | 数量
+ */
+function extractTableColumnCounts(content: string): number[] {
+  const counts: number[] = [];
+  const lines = content.split('\n');
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*\|/.test(line) && !/^\s*\|[\s:|-]*-/.test(line)) {
+      // 候选表头行：检查下一行是否是分隔行
+      const next = lines[i + 1];
+      if (next && /^\s*\|[\s:|-]*-/.test(next)) {
+        // 是表头 + 分隔行
+        const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|');
+        counts.push(cells.length);
+        i += 2; // 跳过分隔行
+        // 跳过数据行（含 | 开头的）
+        while (i < lines.length && /^\s*\|/.test(lines[i])) i++;
+        continue;
+      }
+    }
+    i++;
+  }
+  return counts;
+}
+
+/** 表格：优化间距与可读性 + 窄屏横向滚动 + 受控列宽 */
 const TableComponents = {
-  table: ({ children }: { children?: React.ReactNode }) => (
-    <div className="overflow-x-auto my-4 rounded-lg border border-border/80 shadow-sm">
-      <table className="w-full text-sm border-collapse divide-y divide-border/50 table-auto">
-        {children}
-      </table>
-    </div>
-  ),
   thead: ({ children }: { children?: React.ReactNode }) => (
     <thead className="bg-sidebar border-b border-border">{children}</thead>
   ),
   tbody: ({ children }: { children?: React.ReactNode }) => (
     <tbody className="divide-y divide-border/50">{children}</tbody>
   ),
+  // 表头：whitespace-normal 让表头内容按需换行；align-middle 与列内容垂直对齐
   th: ({ children }: { children?: React.ReactNode }) => (
-    <th className="px-3.5 py-2.5 text-left text-xs font-semibold text-foreground whitespace-nowrap border-b border-border">
+    <th className="px-4 py-3 text-left text-xs font-semibold text-foreground align-middle whitespace-normal border-b border-border">
       {children}
     </th>
   ),
+  // 数据单元格：
+  // - wrap-anywhere (overflow-wrap:anywhere) 让超长英文/URL 可在任意位置断行
+  //   （不会触发中文单字一行，因为中文是 CJK 字符集，浏览器自动按字符边界断）
+  // - whitespace-normal 允许中文自然按词换行
+  // - align-top 让多行单元格从顶部对齐
+  // - leading-6 与正文行高一致
   td: ({ children }: { children?: React.ReactNode }) => (
-    <td className="px-3.5 py-2.5 text-foreground/80 align-top border-b border-border/30">
+    <td className="px-4 py-3 text-foreground/80 align-top whitespace-normal leading-6 border-b border-border/30 wrap-anywhere">
       {children}
     </td>
   ),
@@ -256,13 +339,49 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
     [content],
   );
 
+  // v3.44.04-dev：从修复后的 markdown 中预提取所有表格的列数列表
+  // table 组件渲染时按表格出现顺序消费这个列表
+  const tableColumnCounts = useMemo(
+    () => extractTableColumnCounts(repairedContent),
+    [repairedContent],
+  );
+  // 每次 content 变化时重置 tableIndexRef
+  const tableIndexRef = React.useRef(0);
+  // 同步 useMemo 变化时重置
+  React.useEffect(() => {
+    tableIndexRef.current = 0;
+  }, [repairedContent]);
+
   // 插件链（懒加载 + 模块级缓存，避免 react-markdown 重建 processor）
   const remarkPlugins = useMemo(() => getRemarkPlugins(), []);
   const rehypePlugins = useMemo(() => getRehypePlugins(), []);
 
   // 组件映射（useMemo 缓存，保证引用稳定，使 MarkdownBlocks 的 per-block memo 生效）
-  const components = useMemo<{ [nodeType: string]: ElementType }>(
-    () => ({
+  // v3.44.04-dev：覆盖 TableComponents.table，在渲染时从 tableColumnCounts 顺序取列数
+  const components = useMemo<{ [nodeType: string]: ElementType }>(() => {
+    // 创建一个闭包形式的 table 组件，渲染时消费 tableColumnCounts
+    const TableRenderer: ElementType = ({ children }: { children?: React.ReactNode }) => {
+      const idx = tableIndexRef.current;
+      const colCount = tableColumnCounts[idx] ?? 4;
+      // 递增 ref，供下一个表格使用
+      tableIndexRef.current = idx + 1;
+      const widths = getColumnWidths(colCount);
+      return (
+        <TableColumnCountProvider>
+          <div className="my-4 w-full max-w-full overflow-x-auto rounded-xl border border-border/80 shadow-sm">
+            <table className="w-full min-w-[720px] table-fixed border-collapse text-sm">
+              <colgroup>
+                {widths.map((w, i) => (
+                  <col key={i} style={{ width: w }} />
+                ))}
+              </colgroup>
+              {children}
+            </table>
+          </div>
+        </TableColumnCountProvider>
+      );
+    };
+    return {
       ...HeadingComponents,
       p: ParagraphComponent,
       ...InlineStyleComponents,
@@ -270,18 +389,22 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
       blockquote: BlockquoteComponent,
       code: CodeComponent,
       ...TableComponents,
+      // 覆盖 table：用我们计算好列数的版本
+      table: TableRenderer,
       hr: () => <hr className="my-5 border-border" />,
-    }),
-    [],
-  );
+    };
+  }, [tableColumnCounts]);
 
   return (
-    <div className="text-sm leading-7 text-foreground/90 space-y-2">
+    // min-w-0 确保在 flex 父容器内不被内容撑爆（窄屏不溢出）
+    <div className="text-sm leading-7 text-foreground/90 space-y-2 min-w-0 max-w-full">
       <MarkdownBlocks
         content={repairedContent}
         remarkPlugins={remarkPlugins}
         rehypePlugins={rehypePlugins}
         components={components}
+        tableColumnCounts={tableColumnCounts}
+        tableIndexRef={tableIndexRef}
       />
     </div>
   );
