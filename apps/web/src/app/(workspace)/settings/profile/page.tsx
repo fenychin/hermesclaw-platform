@@ -80,21 +80,12 @@ export default function ProfileSettingsPage() {
     }
   }, [session]);
 
-  // 2. 连接第三方账户
-  const handleConnect = async (platform: "twitter" | "discord") => {
-    toast.info(`正在前往 ${platform === "twitter" ? "X (Twitter)" : "Discord"} 授权页面...`);
-    // 模拟 1.5 秒后绑定成功
-    setTimeout(() => {
-      setProfile((prev) => ({
-        ...prev,
-        [platform]: {
-          connected: true,
-          username: platform === "twitter" ? "@HermesAgent" : "HermesClawDev#8888",
-          connectedAt: new Date().toISOString().replace("T", " ").substring(0, 16),
-        },
-      }));
-      toast.success(`${platform === "twitter" ? "X (Twitter)" : "Discord"} 绑定成功`);
-    }, 1500);
+  // 2. 连接第三方账户（当前阶段未实装，预留入口）
+  const handleConnect = (platform: "twitter" | "discord") => {
+    const name = platform === "twitter" ? "X (Twitter)" : "Discord";
+    toast.info(`${name} 接入正在开发中，敬请期待`, {
+      description: "第三方账户绑定能力将在后续版本中上线。",
+    });
   };
 
   // 3. 断开连接流程 (弹出 Dialog 确认)

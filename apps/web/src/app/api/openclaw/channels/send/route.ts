@@ -20,6 +20,8 @@ import {
 import { withRBAC } from "@/lib/server/api-handler"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+// P0-6 修复：使用 storeReceipt 替代直接 prisma.actionReceipt.create，确保 receiptHash 生成
+import { storeReceipt } from "@/lib/server/receipt-store"
 import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 
@@ -171,30 +173,28 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       },
     }).catch((err) => console.error("[channels/send] ExecutionEvent 写入失败:", err))
 
-    // P0-1 修复：写入 ActionReceipt（AGENTS.md §3.4 幂等与补偿）
-    prisma.actionReceipt.create({
-      data: {
-        receiptId,
-        taskId: d.taskId,
-        workflowRunId: d.workflowRunId,
-        connectorId: d.channel,
-        idempotencyKey: d.idempotencyKey || `idem-${receiptId}`,
-        outcome: result.ok ? "success" : "failure",
-        executedAt: new Date(),
-        response: {
-          messageId: result.messageId ?? null,
-          channel: result.channel,
-          sentAt: result.sentAt,
-        },
-        errorCode: result.ok ? undefined : "CHANNEL_SEND_FAILED",
-        failureReason: result.ok ? undefined : (result.error ?? "渠道发送失败"),
-        retryable: !result.ok,
-        durationMs,
-        compensationStrategy: "manual/none",
-        version: "1.0.0",
-        workspaceId,
-        traceId,
+    // P0-6 修复：写入 ActionReceipt 经 storeReceipt，自动生成 receiptHash（确保 verifyReceiptHash 可核验）
+    storeReceipt({
+      receiptId,
+      taskId: d.taskId,
+      workflowRunId: d.workflowRunId,
+      connectorId: d.channel,
+      idempotencyKey: d.idempotencyKey || `idem-${receiptId}`,
+      outcome: result.ok ? "success" : "failure",
+      executedAt: new Date().toISOString(),
+      response: {
+        messageId: result.messageId ?? null,
+        channel: result.channel,
+        sentAt: result.sentAt,
       },
+      errorCode: result.ok ? undefined : "CHANNEL_SEND_FAILED",
+      failureReason: result.ok ? undefined : (result.error ?? "渠道发送失败"),
+      retryable: !result.ok,
+      durationMs,
+      compensationStrategy: "manual/none",
+      version: "1.0.0",
+      workspaceId,
+      traceId,
     }).catch((err) => console.error("[channels/send] ActionReceipt 写入失败:", err))
 
     return NextResponse.json(
@@ -259,25 +259,24 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       },
     }).catch((e) => console.error("[channels/send] ExecutionEvent(失败) 写入失败:", e))
 
-    prisma.actionReceipt.create({
-      data: {
-        receiptId,
-        taskId: d.taskId,
-        workflowRunId: d.workflowRunId,
-        connectorId: d.channel,
-        idempotencyKey: d.idempotencyKey || `idem-${receiptId}`,
-        outcome: "failure",
-        executedAt: new Date(),
-        response: { error: errorMessage },
-        errorCode: "CHANNEL_SEND_EXCEPTION",
-        failureReason: errorMessage,
-        retryable: true,
-        durationMs,
-        compensationStrategy: "manual/none",
-        version: "1.0.0",
-        workspaceId,
-        traceId,
-      },
+    // P0-6 修复：失败路径同样经 storeReceipt 生成 receiptHash
+    storeReceipt({
+      receiptId,
+      taskId: d.taskId,
+      workflowRunId: d.workflowRunId,
+      connectorId: d.channel,
+      idempotencyKey: d.idempotencyKey || `idem-${receiptId}`,
+      outcome: "failure",
+      executedAt: new Date().toISOString(),
+      response: { error: errorMessage },
+      errorCode: "CHANNEL_SEND_EXCEPTION",
+      failureReason: errorMessage,
+      retryable: true,
+      durationMs,
+      compensationStrategy: "manual/none",
+      version: "1.0.0",
+      workspaceId,
+      traceId,
     }).catch((e) => console.error("[channels/send] ActionReceipt(失败) 写入失败:", e))
 
     return NextResponse.json(

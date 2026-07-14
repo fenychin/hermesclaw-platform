@@ -93,6 +93,7 @@ model Workspace {
   deliverySessions     OpenClawDeliverySession[]
   workflowSessions     WorkflowSession[]
   learnedSkillDrafts   LearnedSkillDraft[]
+  answerSnapshots      AnswerSnapshot[]
 
   @@index([kind])
 }
@@ -730,10 +731,17 @@ model ConversationMessage {
   role           String // user | assistant
   content        String
   createdAt      DateTime     @default(now())
+  // Phase 1: 聊天消息 ↔ 任务/工作流/trace 可查询关联
+  taskId         String?
+  workflowRunId  String?
+  traceId        String?
 
   @@index([workspaceId])
   @@index([conversationId])
   @@index([createdAt])
+  @@index([taskId])
+  @@index([workflowRunId])
+  @@index([traceId])
 }
 
 // ============================================================
@@ -768,6 +776,127 @@ model AuditLog {
   @@index([workspaceId, createdAt])
   @@index([workflowRunId])
   @@index([workspaceId, traceId])
+}
+
+// ============================================================
+// 回答快照（HermesClaw V3 第 2 批 — 结构化回答运行时持久化）
+// —— 服务端保存 AnswerViewModel JSON 快照，支持基于 requestId 幂等重放
+// —— SSE 中断后客户端可查询最终快照，不依赖流式连接
+// —— workspaceId 用于多租户数据隔离
+// ============================================================
+model AnswerSnapshot {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id])
+  answerId        String // Hermes 生成的回答唯一标识
+  conversationId  String // 关联对话
+  messageId       String // 关联消息
+  requestId       String // 客户端幂等键
+  traceId         String // 审计追踪 ID
+  // 回答状态：streaming | completed | partial | failed | blocked | cancelled
+  status          String
+  // 完整 AnswerViewModel JSON（通过 Zod 校验后的结构化回答）
+  answerViewModel Json
+  createdAt       DateTime @default(now())
+  completedAt     DateTime?
+
+  @@unique([requestId])
+  @@index([workspaceId])
+  @@index([workspaceId, conversationId])
+  @@index([workspaceId, answerId])
+  @@index([traceId])
+}
+
+// ============================================================
+// ExecutionProposal — Hermes 执行提案（V3 第 4 批）
+// Hermes 控制面的核心模型：回答 -> 执行提案 -> 审批 -> TaskEnvelope / WorkflowRun
+// 禁止把 proposal JSON 写入 ConversationMessage.content 或 Answer Markdown。
+// ============================================================
+model ExecutionProposal {
+  id                    String   @id @default(cuid())
+  proposalId            String   @unique
+  workspaceId           String
+  answerId              String
+  conversationId        String
+  requestedBy           String
+  title                 String
+  userIntentSummary     String
+  rationale             String
+  status                String   @default("draft")
+  automationLevel       String   // L1 / L2 / L3 / L4
+  riskLevel             String   // low / medium / high / critical
+  requiresHumanApproval Boolean  @default(false)
+  approvalStatus        String   @default("not_required")
+  approvalCheckpointId  String?
+  steps                 Json     // ExecutionProposalStep[]
+  taskId                String?
+  workflowRunId         String?
+  workflowId            String?
+  executionSummaryId    String?
+  auditTraceId          String
+  idempotencyKey        String
+  policySnapshotVersion String
+  blockedReason         String?
+  failureReason         String?
+  rollbackReason        String?
+  dispatchedAt          DateTime?
+  completedAt           DateTime?
+  version               String   @default("1.0.0")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  events                ExecutionProposalEvent[]
+  evidenceLinks         ExecutionProposalEvidenceLink[]
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, answerId])
+  @@index([workspaceId, conversationId])
+  @@index([workspaceId, status])
+  @@index([auditTraceId])
+  @@index([taskId])
+  @@index([workflowRunId])
+}
+
+// ============================================================
+// ExecutionProposalEvent — 执行提案事件流
+// 记录 proposal 生命周期中的每个事件（created/blocked/approval_requested/dispatched 等）
+// ============================================================
+model ExecutionProposalEvent {
+  id            String   @id @default(cuid())
+  proposalId    String
+  workspaceId   String
+  eventType     String   // created | blocked | approval_requested | dispatch_requested | dispatched | failed | cancelled
+  eventPayload  Json
+  traceId       String?
+  actor         String
+  createdAt     DateTime @default(now())
+
+  proposal      ExecutionProposal @relation(fields: [proposalId], references: [proposalId])
+
+  @@index([workspaceId, proposalId, createdAt])
+  @@index([traceId])
+}
+
+// ============================================================
+// ExecutionProposalEvidenceLink — 执行提案与证据的关联
+// 用于后续 ExecutionSummary 裁决时关联 evidence
+// ============================================================
+model ExecutionProposalEvidenceLink {
+  id            String   @id @default(cuid())
+  proposalId    String
+  workspaceId   String
+  evidenceId    String
+  evidenceKind  String   // execution_event | action_receipt | workflow_summary 等
+  stepId        String?
+  receiptId     String?
+  eventId       String?
+  createdAt     DateTime @default(now())
+
+  proposal      ExecutionProposal @relation(fields: [proposalId], references: [proposalId])
+
+  @@unique([proposalId, evidenceId])
+  @@index([workspaceId, proposalId])
+  @@index([evidenceId])
 }
 
 // ============================================================
@@ -1220,6 +1349,155 @@ model ApprovalCheckpoint {
   @@index([workspaceId, decision])
   @@index([proposalId])
   @@index([taskId])
+}
+
+// ============================================================
+// 交付计划（DeliveryPlan）— Phase 2 阶段 2
+//
+// 版本化计划对象：Hermes 负责生成和裁定，OpenClaw 不得自行决定执行。
+// payload 为 JSON，含 goal/scope/steps/acceptanceCriteria/risks/automationLevel/rollbackPlan。
+// 修订产生新版本，parentPlanId 链接旧版本，旧版本 status=superseded。
+// L3/L4 在外部副作用前必须进入 ApprovalCheckpoint，approvalCheckpointId 关联审批。
+// 审批通过后恢复同一个 workflowRunId（resumeWorkflowRun），不得创建脱离原任务的新 run。
+// ============================================================
+model DeliveryPlan {
+  id                    String   @id @default(cuid())
+  planId                String   @unique // 业务唯一 ID（plan- 前缀）
+  workspaceId           String
+  taskId                String?
+  workflowRunId         String? // 关联 WorkflowRun（审批后恢复同一 runId）
+  version               Int      @default(1) // 版本号，修订时递增
+  parentPlanId          String? // 修订链：指向上一版本的 planId
+  status                String   @default("draft")
+  // 'draft' | 'proposed' | 'approved' | 'rejected' | 'superseded' | 'dispatched' | 'cancelled'
+  payload               Json // { goal, scope, steps[], acceptanceCriteria[], risks[], automationLevel, rollbackPlan }
+  riskLevel             String // low | medium | high | critical
+  automationLevel       String // L1 | L2 | L3 | L4
+  approvalCheckpointId  String? // 关联 ApprovalCheckpoint.checkpointId（L3/L4 必填）
+  policySnapshotVersion String
+  auditTraceId          String? // 端到端 traceId
+  createdBy             String
+  revisedBy             String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([taskId])
+  @@index([workflowRunId])
+  @@index([parentPlanId])
+  @@index([auditTraceId])
+}
+
+// ============================================================
+// 交付记录（DeliveryRecord）— Phase 2 阶段 3
+//
+// Hermes 完成裁定的唯一持久化对象。evaluateDelivery(workflowRunId) 产出。
+// status: completed | partial | failed | waiting_approval
+// 禁止声称完成：测试失败/回执缺失/审批未完成时必须为 partial/failed/waiting_approval。
+// summary 为结构化 DeliverySummary JSON，由 UI 渲染 Markdown。
+// ============================================================
+model DeliveryRecord {
+  id              String   @id @default(cuid())
+  recordId        String   @unique // 业务唯一 ID（drec- 前缀）
+  workspaceId     String
+  workflowRunId   String
+  taskId          String?
+  planId          String? // 关联 DeliveryPlan.planId
+  version         Int      @default(1) // 重新评估时递增
+  parentRecordId  String? // 重新评估链
+  status          String   @default("partial")
+  // 'completed' | 'partial' | 'failed' | 'waiting_approval'
+  summary         Json // 结构化 DeliverySummary（含 criteriaResults/receiptIntegrity/approvalStatus/rollbackPlan/traceId）
+  receiptIntegrity Boolean  @default(false) // 必要 receipt 是否完整
+  approvalStatus  String? // 'approved' | 'rejected' | 'pending' | 'expired' | 'auto-approved' | null（无审批需求）
+  traceId         String? // 端到端 traceId（可追溯）
+  /// Phase 4: 回滚状态（最新 RollbackRecord.status 快照），null 表示尚未评估回滚
+  rollbackStatus  String? // 'unavailable' | 'available' | 'requested' | 'pending_approval' | 'in-progress' | 'completed' | 'failed'
+  evaluatedAt     DateTime @default(now())
+  evaluatedBy     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  acceptances     AcceptanceCriterion[]
+
+  @@index([workspaceId, status])
+  @@index([workflowRunId])
+  @@index([taskId])
+  @@index([planId])
+  @@index([traceId])
+  @@index([rollbackStatus])
+}
+
+// ============================================================
+// 验收标准（AcceptanceCriterion）— Phase 2 阶段 3
+//
+// 每项验收标准必须有 verificationMethod 和 evidenceRefs。
+// status: passed | failed | pending | skipped
+// evidenceRefs 为 JSON 数组：[{ type: "receipt", id: "rcpt-xxx" }, { type: "artifact", id: "art-xxx" }, { type: "step", id: "step-xxx" }]
+// ============================================================
+model AcceptanceCriterion {
+  id                String   @id @default(cuid())
+  criterionId       String   @unique // 业务唯一 ID（acrit- 前缀）
+  recordId          String // 关联 DeliveryRecord.recordId
+  workspaceId       String
+  description       String
+  verificationMethod String // auto-script | e2e | assertion | smoke | manual
+  required          Boolean  @default(true) // 是否必需（非必需 failed 不阻断 completed）
+  evidenceRefs      Json    @default("[]") // JSON 数组：证据引用
+  status            String   @default("pending")
+  // 'passed' | 'failed' | 'pending' | 'skipped'
+  failureReason     String?
+  verifiedAt        DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  record            DeliveryRecord @relation(fields: [recordId], references: [recordId], onDelete: Cascade)
+
+  @@index([recordId])
+  @@index([workspaceId, status])
+}
+
+// ============================================================
+// 交付回滚记录（RollbackRecord）— Phase 4
+//
+// 通用回滚契约的持久化对象。区分两种回滚方式：
+//   rollbackType = "harness-snapshot"：有 Harness canaryId+snapshotId，复用 executeRollback 自动恢复
+//   rollbackType = "delivery-manual"：仅有 rollbackPlan 文本，需人工执行，记录请求与证据
+//
+// status: unavailable | available | requested | pending_approval | in-progress | completed | failed
+// 不可执行的交付必须标记 unavailable，禁止伪造可回滚（契约 §2）。
+// 回滚闭环产生 task/workflow/audit 关联：workflowRunId + taskId + traceId + auditTraceId（契约 §4）。
+// ============================================================
+model RollbackRecord {
+  id               String   @id @default(cuid())
+  rollbackId       String   @unique // 业务唯一 ID（droll- 前缀）
+  workspaceId      String
+  workflowRunId    String
+  taskId           String?
+  planId           String?
+  deliveryRecordId String? // 关联 DeliveryRecord.recordId
+  rollbackType     String // "harness-snapshot" | "delivery-manual"
+  status           String @default("requested")
+  // 'unavailable' | 'available' | 'requested' | 'pending_approval' | 'in-progress' | 'completed' | 'failed'
+  rollbackPlan     String? // 快照文本（来自 DeliveryPlanPayload.rollbackPlan）
+  reason           String? // 回滚原因
+  requestedBy      String
+  requestedAt      DateTime @default(now())
+  checkpointId     String? // 若需审批，关联 ApprovalCheckpoint.checkpointId
+  executedAt       DateTime?
+  completedAt      DateTime?
+  errorMessage     String?
+  restoredArtifacts Json? // 回滚证据 JSON 数组：[{ type, id, description }]
+  traceId          String? // 端到端 traceId（贯穿 DeliveryRecord + AuditLog）
+  auditTraceId     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([workflowRunId])
+  @@index([taskId])
+  @@index([deliveryRecordId])
+  @@index([traceId])
 }
 
 // ============================================================
@@ -2391,11 +2669,29 @@ model SearchReport {
   taskId      String?
   /// 关联 ConversationMessage（可空：从收藏创建的来源消息）
   messageId   String?
+  /// PR-1：报告 schema 版本（V1 历史行可空 → API 响应中缺省 "1.0"；V2 显式 "2.0"）
+  schemaVersion       String?
+  /// PR-1：V2 报告所属 workflowRunId（与 WorkflowRun.traceId 串联；非强约束，V1 无此概念）
+  workflowRunId       String?
+  /// PR-1：V2 报告 traceId（端到端追踪；缺省由后端生成 UUID，但允许调用方显式传入）
+  traceId             String?
+  /// PR-1：V2 报告写作轮次/版本号（例如由 prompt iteration 决定）
+  reportRevision      String?
+  /// PR-1：V2 报告所用 prompt 版本号（治理审计）
+  promptVersion       String?
+  /// PR-1：V2 报告 quality 结构化结果（JSON 字符串），解出后对应 ResearchReportV2Quality
+  qualityJson         Json?
+  /// PR-1：V2 报告渲染态（draft / published / degraded / withdrawn）
+  presentationStatus  String?
+  /// PR-1：V2 上一轮 report id（同 series 报告的滚动覆盖关系，便于 diff / rollback）
+  previousRevisionId  String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@index([workspaceId, ownerUserId, createdAt])
   @@index([workspaceId])
+  @@index([workflowRunId])
+  @@index([traceId])
 }
 
 // ============================================================
@@ -2809,6 +3105,7 @@ model BudgetPolicy {
 ///   DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
 ///                            \-> REJECTED
 ///                 ACTIVE -> EXPIRED | CLOSED
+/// 业务终态（CLOSED/EXPIRED/REJECTED）可被 admin 主动归档，归档由 archivedAt 字段独立标记
 model InviteCampaign {
   campaignId  String    @id @default(cuid())
   workspaceId String
@@ -2829,6 +3126,8 @@ model InviteCampaign {
 
   expiresAt DateTime
   /// DRAFT | PENDING_APPROVAL | ACTIVE | REJECTED | EXPIRED | CLOSED
+  /// 业务终态（CLOSED/EXPIRED/REJECTED）可被 admin 主动归档；
+  /// 归档标记由 archivedAt 字段独立承担，不引入 ARCHIVED 枚举值
   status    String   @default("DRAFT")
 
   createdBy    String // User.id
@@ -2838,6 +3137,14 @@ model InviteCampaign {
   approvedBy   String?
   closedAt     DateTime?
   closedReason String?
+
+  /// 归档标记：admin 主动归档时间（status=ARCHIVED 时填写）
+  archivedAt         DateTime?
+  /// 归档执行人 User.id
+  archivedBy         String?
+  /// 归档前的业务状态（CLOSED/EXPIRED/REJECTED），便于恢复时还原
+  /// 列表查询 includeArchived=true 时一并返回
+  archivedPrevStatus String?
 
   tokens           InviteToken[]
   bindings         TesterWorkspaceBinding[]
@@ -2849,6 +3156,8 @@ model InviteCampaign {
   @@index([workspaceId, status])
   @@index([budgetPolicyId])
   @@index([expiresAt])
+  /// 列表默认按 (workspaceId, status!='ARCHIVED') 过滤；该复合索引覆盖默认查询
+  @@index([workspaceId, archivedAt])
 }
 
 /// 受邀凭证（Stage 1 P0）

@@ -15,9 +15,11 @@ import { ConversationArea } from "@/components/pages/new/conversation-area";
 
 import { RiskConfirmDialog } from "@/components/pages/new/risk-confirm-dialog";
 import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner";
+import { DeliveryCard } from "@/components/pages/new/delivery-card";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
 import { useChat } from "@/hooks/useChat";
+import { useConversationAnswerRuntime } from "@/hooks/use-conversation-answer-runtime";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
 import { useModelPreference } from "@/hooks/use-model-preference";
@@ -149,6 +151,53 @@ function NewTopicPageInner() {
     currentTrace,
   } = useChat();
 
+  // ─── 第 3 批：新 Answer Runtime Hook（feature flag 受控） ───
+  // 当 isEnabled=true 且 conversationId 存在时，发送走 /api/conversations/respond
+  // 否则回退到 legacy useChat（/api/chat），两者永不同时调用
+  const answerRuntime = useConversationAnswerRuntime(conversationId);
+  const useAnswerRuntimePath = answerRuntime.isEnabled && !!conversationId;
+
+  // 合并 isStreaming：任一路径活跃时为 true
+  const combinedIsStreaming = isStreaming || (useAnswerRuntimePath && answerRuntime.isStreaming);
+
+  // 合并 hasMessages：新路径使用 renderableMessages
+  const hasMessages = useAnswerRuntimePath
+    ? answerRuntime.renderableMessages.length > 0
+    : messages.length > 0;
+
+  // 合并 error：优先新路径错误
+  const combinedError = useAnswerRuntimePath && answerRuntime.error
+    ? answerRuntime.error.message
+    : error;
+
+  // ─── 第 3 批：历史消息同步 ───
+  // 当新路径启用但 renderableMessages 为空、legacy messages 不为空时，
+  // 将 legacy messages 转换为 LegacyChatMessage[] 加载到新路径
+  // 场景：用户打开历史对话时 feature flag 已开启
+  const legacySyncedRef = useRef(false);
+  useEffect(() => {
+    if (!useAnswerRuntimePath || legacySyncedRef.current) return;
+    if (answerRuntime.renderableMessages.length > 0) return;
+    if (messages.length === 0) return;
+
+    const legacyMessages = messages.map((m) => ({
+      kind: "legacy-chat" as const,
+      id: m.id,
+      role: m.role as "user" | "assistant",
+      content: m.content,
+      contentType: (m.contentType === "delivery-report" ? "delivery-report" : null) as "delivery-report" | null,
+      trace: m.trace,
+      timestamp: m.timestamp,
+    }));
+    answerRuntime.loadLegacyMessages(legacyMessages);
+    legacySyncedRef.current = true;
+  }, [useAnswerRuntimePath, answerRuntime, messages]);
+
+  // 切换对话时重置同步标记
+  useEffect(() => {
+    legacySyncedRef.current = false;
+  }, [conversationId]);
+
   const workflowAutoTriggeredRef = useRef(false);
 
   // 上下文确认卡片状态（URL 参数已清除，从 ref 读取持久化值）
@@ -209,8 +258,6 @@ function NewTopicPageInner() {
         .catch((err) => console.error("获取智能体详情失败", err));
     }
   }, [searchParams, setInput]);
-
-  const hasMessages = messages.length > 0;
 
   const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);
 
@@ -335,7 +382,25 @@ function NewTopicPageInner() {
 
   const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string) => {
     const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
-    if (!promptToSend.trim() || isStreaming) return;
+    if (!promptToSend.trim() || combinedIsStreaming) return;
+
+    const trimmedInput = promptToSend.trim();
+
+    // ═══ 第 3 批：新 Answer Runtime 路径（feature flag 受控） ═══
+    // 直接调用 /api/conversations/respond，不经过 /api/tasks/dispatch
+    // conversation-orchestrator 内部完成 intent 判定和阻断
+    if (useAnswerRuntimePath) {
+      answerRuntime.sendMessage({
+        conversationId: conversationId!,
+        userQuery: trimmedInput,
+        selectedModelId: getApiModelId() || undefined,
+      });
+      clearNewTopicInput();
+      setWorkflowContextCard(null);
+      return;
+    }
+
+    // ═══ 旧路径：/api/tasks/dispatch → /api/chat ═══
     const apiModelId = getApiModelId();
 
     // 解析输入中的 @智能体、#项目、/命令
@@ -364,56 +429,15 @@ function NewTopicPageInner() {
         : projectCtx;
     }
 
-    const trimmedInput = promptToSend.trim();
-
-    // ═══ 阶段 1: TaskEnvelope 写入（针对低风险并发/针对高风险同步校验） ═══
-    const HIGH_RISK_KEYWORDS = /发送|发信|邮件|email|删除|delete|修改|更新|update|付款|支付|转账|取消订单|退款|高危|high|pay|transfer|cancel order|refund/i;
-    const hasHighRiskIntent = HIGH_RISK_KEYWORDS.test(trimmedInput);
-
-    // 客户端提前为本次交互生成关联 ID
+    // ═══ Phase 1: 意图分流 — 经 Hermes /api/tasks/dispatch 分类 ═══
+    // answer（纯问答）→ 不创建任务，直接走 chat 流
+    // deliverable（交付型）→ Hermes 创建 Task/WorkflowRun，前端仅展示
     const clientTaskId = `task-${crypto.randomUUID()}`;
     const clientWorkflowRunId = `run-${crypto.randomUUID()}`;
+    const traceId = crypto.randomUUID();
 
-    if (!hasHighRiskIntent) {
-      // ─── 极致优化路径：后台异步派发任务，立即拉起对话，零卡顿 ───
-      fetch("/api/tasks/dispatch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          inputText: trimmedInput,
-          taskId: clientTaskId,
-          workflowRunId: clientWorkflowRunId,
-        }),
-      }).then(async (dispatchRes) => {
-        if (dispatchRes.ok) {
-          const json = await dispatchRes.json();
-          if (json.success && json.data) {
-            setCurrentTaskContext({
-              taskId: json.data.taskId,
-              workflowRunId: json.data.workflowRunId,
-              actionType: json.data.envelope?.actionType || "chat.fallback",
-              riskLevel: json.data.envelope?.riskLevel || "low",
-              automationLevel: json.data.envelope?.automationLevel || "L2",
-              fallback: json.data.fallback,
-              durationMs: json.data.durationMs,
-            });
-            setBannerDismissed(false);
-          }
-        }
-      }).catch((err) => {
-        console.warn("[handleSend] 后台异步任务派发失败(忽略):", err);
-      });
-
-      // 立即触发流式响应
-      sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, clientTaskId, clientWorkflowRunId, undefined, undefined, filesContext);
-      clearNewTopicInput();
-      setWorkflowContextCard(null);
-      return;
-    }
-
-    // ─── 传统安全门禁路径：有高危意图，同步阻塞等待检查 ───
-    let taskId: string | undefined = clientTaskId;
-    let workflowRunId: string | undefined = clientWorkflowRunId;
+    let taskId: string | undefined;
+    let workflowRunId: string | undefined;
 
     try {
       const dispatchRes = await fetch("/api/tasks/dispatch", {
@@ -423,24 +447,33 @@ function NewTopicPageInner() {
           inputText: trimmedInput,
           taskId: clientTaskId,
           workflowRunId: clientWorkflowRunId,
+          traceId,
         }),
       });
 
       if (dispatchRes.ok) {
         const json = await dispatchRes.json();
-        if (json.success && json.data) {
-          taskId = json.data.taskId;
-          workflowRunId = json.data.workflowRunId;
-          setCurrentTaskContext({
-            taskId: taskId!,
-            workflowRunId: workflowRunId!,
-            actionType: json.data.envelope.actionType,
-            riskLevel: json.data.envelope.riskLevel,
-            automationLevel: json.data.envelope.automationLevel,
-            fallback: json.data.fallback,
-            durationMs: json.data.durationMs,
-          });
-          setBannerDismissed(false);
+        const data = json.data;
+        if (json.success && data) {
+          // answer：纯问答，不设 task context，不带 taskId 走 chat
+          if (data.intent?.decision === "answer" || data.dispatched === false) {
+            taskId = undefined;
+            workflowRunId = undefined;
+          } else {
+            // deliverable：展示结构化派发结果，前端不执行
+            taskId = data.taskId;
+            workflowRunId = data.workflowRunId;
+            setCurrentTaskContext({
+              taskId: data.taskId,
+              workflowRunId: data.workflowRunId,
+              actionType: data.intent?.actionType || data.actionType || "chat.fallback",
+              riskLevel: data.intent?.riskLevel || data.riskLevel || "low",
+              automationLevel: data.intent?.automationLevel || data.automationLevel || "L2",
+              fallback: data.fallback,
+              durationMs: data.durationMs,
+            });
+            setBannerDismissed(false);
+          }
         }
       } else if (dispatchRes.status === 409) {
         // L3 — 需用户确认
@@ -464,19 +497,19 @@ function NewTopicPageInner() {
         });
         return; // 不发送，保留输入让用户修改
       }
-      // 其他错误（500 等）→ 降级继续
+      // 其他错误（500 等）→ 降级继续（纯问答）
     } catch (err) {
       // 网络错误 → 降级继续（仍可对话，只是无 taskId）
       console.warn("[handleSend] /api/tasks/dispatch 网络失败，降级为直接对话:", err);
     }
 
-    // ═══ 阶段 2: 发送对话消息 ═══
-    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, filesContext);
+    // ═══ 阶段 2: 发送对话消息（answer 无 taskId；deliverable 带 taskId/workflowRunId/traceId） ═══
+    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, filesContext, traceId);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, isStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
+  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
 
   /**
    * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
@@ -488,7 +521,7 @@ function NewTopicPageInner() {
    */
   const handleSearchSend = useCallback(
     async (finalPrompt: string, searchMode: SearchModeValue) => {
-      if (!finalPrompt.trim() || isStreaming) return;
+      if (!finalPrompt.trim() || combinedIsStreaming) return;
       const apiModelId = getApiModelId();
       const traceId = crypto.randomUUID();
       const dispatchToastId = toast.loading("正在派发联网搜索任务…");
@@ -629,7 +662,7 @@ function NewTopicPageInner() {
       }
     },
     [
-      isStreaming,
+      combinedIsStreaming,
       getApiModelId,
       sendMessage,
       pendingSystemPrompt,
@@ -772,7 +805,10 @@ function NewTopicPageInner() {
 
             {/* 右侧：有对话消息时显示新对话按钮 */}
             {hasMessages && (
-              <Button onClick={clearMessages} variant="outline" size="sm" className="gap-1.5 rounded-full">
+              <Button onClick={() => {
+                clearMessages();
+                if (useAnswerRuntimePath) answerRuntime.clearMessages();
+              }} variant="outline" size="sm" className="gap-1.5 rounded-full">
                 <Plus className="size-3.5" />
                 新对话
               </Button>
@@ -812,15 +848,42 @@ function NewTopicPageInner() {
                     />
                   </div>
                 )}
+                {/* Phase 4: 交付卡片 — 展示真实交付状态/证据/审批/回滚，禁止假数据 */}
+                {currentTaskContext?.workflowRunId && !bannerDismissed && (
+                  <div className="mb-4">
+                    <DeliveryCard
+                      workflowRunId={currentTaskContext.workflowRunId}
+                      onDismiss={() => setBannerDismissed(true)}
+                    />
+                  </div>
+                )}
                 <ConversationArea
                   messages={messages}
-                  isStreaming={isStreaming}
+                  renderableMessages={useAnswerRuntimePath ? answerRuntime.renderableMessages : undefined}
+                  isStreaming={combinedIsStreaming}
                   streamingContent={streamingContent}
                   currentTrace={currentTrace}
                   conversationId={conversationId}
-                  onClearMessages={clearMessages}
+                  onClearMessages={() => {
+                    clearMessages();
+                    if (useAnswerRuntimePath) answerRuntime.clearMessages();
+                  }}
                   onEditMessage={setInput}
                   onActivateAgent={handleDirectActivateAgent}
+                  onRetryAnswer={() => {
+                    // 重试：重新发送上一条用户消息（answerRuntime 内部会处理）
+                    // 本批最简实现：由用户手动重新发送
+                  }}
+                  onCancelAnswer={useAnswerRuntimePath ? answerRuntime.cancel : undefined}
+                  onOpenTrace={(traceId) => {
+                    router.push(`/workspace/traces/${encodeURIComponent(traceId)}`);
+                  }}
+                  onOpenWorkflow={(workflowRunId) => {
+                    router.push(`/workspace/workflows/${encodeURIComponent(workflowRunId)}`);
+                  }}
+                  onOpenTask={(taskId) => {
+                    router.push(`/workspace/tasks/${encodeURIComponent(taskId)}`);
+                  }}
                 />
 
                 {/* 定时任务创建模式浮动栏 */}
@@ -964,9 +1027,15 @@ function NewTopicPageInner() {
                   onChange={setInput}
                   onSubmit={handleSend}
                   onSearchSubmit={handleSearchSend}
-                  onStop={stopStreaming}
-                  isStreaming={isStreaming}
-                  error={error}
+                  onStop={() => {
+                    if (useAnswerRuntimePath) {
+                      answerRuntime.cancel();
+                    } else {
+                      stopStreaming();
+                    }
+                  }}
+                  isStreaming={combinedIsStreaming}
+                  error={combinedError}
                   selectedModelId={selectedModelId}
                   onModelChange={handleModelChange}
                 />

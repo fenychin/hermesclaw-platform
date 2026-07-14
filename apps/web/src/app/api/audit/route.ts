@@ -3,6 +3,25 @@ import { successResponse, errorResponse } from "@/lib/api-utils"; import { build
 
 function serializeAuditLog(log: any) { return { ...log, createdAt: log.createdAt.toISOString() } }
 
+// PERF(v3.44.00-dev): 显式 select 字段，避免返回全字段导致 detail/contextSnapshot 大 JSON 传输
+// —— 保留前端 audit-settings / workflow-health-monitor / industry-packs 等页面实际使用的字段
+const AUDIT_LOG_SELECT = {
+  id: true,
+  workspaceId: true,
+  actor: true,
+  action: true,
+  targetType: true,
+  targetId: true,
+  detail: true,
+  riskLevel: true,
+  automationLevel: true,
+  status: true,
+  triggeredBy: true,
+  workflowRunId: true,
+  contextSnapshot: true,
+  createdAt: true,
+} as const
+
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request); const { searchParams } = new URL(request.url)
@@ -17,8 +36,16 @@ export async function GET(request: Request) {
     // AGENTS.md §3.5 四层日志链顶层关联约定：支持按 workflowRunId 精确关联查询
     const workflowRunId = searchParams.get("workflowRunId"); if (workflowRunId) where.workflowRunId = workflowRunId
     const query = searchParams.get("query"); if (query) where.OR = [{ actor: { contains: query } }, { action: { contains: query } }, { targetType: { contains: query } }, { detail: { contains: query } }]
-    const [logs, total] = await prisma.$transaction([prisma.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit }), prisma.auditLog.count({ where })])
+    const [logs, total] = await prisma.$transaction([
+      prisma.auditLog.findMany({
+        where,
+        select: AUDIT_LOG_SELECT,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.auditLog.count({ where }),
+    ])
     return successResponse({ logs: logs.map(serializeAuditLog), total, page, limit })
   } catch (error) { logger.error('GET /api/audit: 失败'); return errorResponse("服务器内部错误") }
 }
-

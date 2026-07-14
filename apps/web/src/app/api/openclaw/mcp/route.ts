@@ -9,9 +9,13 @@
  * 符合 AGENTS.md §6.1 租户边界要求，使用 withRBAC 包装。
  *
  * 三域归属：OpenClaw 执行域（MCP Server 注册表由 OpenClaw Gateway 管理）。
+ *
+ * P0-3 修复：addServer / registerInstance 流程补 AuditLog + ExecutionEvent，
+ *           确保注册操作可追溯（无 AuditLog 的写操作禁止）。
  */
 
 import { NextResponse } from "next/server"
+import { randomUUID } from "crypto"
 import { z } from "zod"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
 import {
@@ -23,6 +27,7 @@ import {
 } from "@/lib/server/adapters/openclaw/mcp-registry"
 import { withRBAC } from "@/lib/server/api-handler"
 import { actorFromSession } from "@/lib/server/audit"
+import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
@@ -67,6 +72,76 @@ const RegisterInstanceBodySchema = z.object({
   traceId: z.string().optional(),
   idempotencyKey: z.string().optional(),
 })
+
+/**
+ * P0-3 修复：写入 AuditLog + ExecutionEvent 记录 MCP 操作。
+ *
+ * 写入失败不阻塞主流程（审计非致命原则）。
+ */
+async function writeMcpObservability(input: {
+  workspaceId: string
+  actor: string
+  action: string
+  targetType: string
+  targetId: string
+  detail: string
+  riskLevel: "low" | "medium" | "high"
+  status: "success" | "failed"
+  taskId: string
+  workflowRunId: string
+  traceId: string
+  connectorId: string
+  eventType: string
+  payloadContext?: Record<string, unknown>
+}): Promise<void> {
+  const eventTs = new Date()
+  try {
+    await prisma.auditLog.create({
+      data: {
+        workspaceId: input.workspaceId,
+        actor: input.actor,
+        action: input.action,
+        targetType: input.targetType,
+        targetId: input.targetId,
+        detail: input.detail,
+        riskLevel: input.riskLevel,
+        status: input.status,
+        contextSnapshot: {
+          traceId: input.traceId,
+          taskId: input.taskId,
+          workflowRunId: input.workflowRunId,
+          ...input.payloadContext,
+        },
+      },
+    })
+  } catch {
+    // 审计失败不阻塞
+  }
+
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${randomUUID()}`,
+        taskId: input.taskId,
+        workflowRunId: input.workflowRunId,
+        runtimeId: "openclaw-mcp",
+        eventType: input.eventType,
+        status: input.status === "success" ? "completed" : "failed",
+        timestamp: eventTs,
+        payload: {
+          traceId: input.traceId,
+          action: input.action,
+          detail: input.detail,
+          ...input.payloadContext,
+        },
+        workspaceId: input.workspaceId,
+        connectorId: input.connectorId,
+      },
+    })
+  } catch {
+    // 事件写入失败不阻塞
+  }
+}
 
 // ------------------------------------------------------------
 // GET /api/openclaw/mcp
@@ -168,11 +243,10 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     try {
       const actor = await actorFromSession()
       // v3.44.03-dev: 治理上下文字段必填，前端未提供时自动生成
-      const crypto = await import("crypto")
-      const taskId = parsed.data.taskId || `task-${crypto.randomUUID()}`
-      const workflowRunId = parsed.data.workflowRunId || `run-${crypto.randomUUID()}`
-      const traceId = parsed.data.traceId || crypto.randomUUID()
-      const idempotencyKey = parsed.data.idempotencyKey || `idem-${crypto.randomUUID()}`
+      const taskId = parsed.data.taskId || `task-${randomUUID()}`
+      const workflowRunId = parsed.data.workflowRunId || `run-${randomUUID()}`
+      const traceId = parsed.data.traceId || randomUUID()
+      const idempotencyKey = parsed.data.idempotencyKey || `idem-${randomUUID()}`
 
       const instance = await registerMcpServerInstance({
         serverId: parsed.data.serverId,
@@ -190,23 +264,76 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
         actor,
       })
 
-      const status = instance.status === "running" ? 200 : 202
+      // P0-3 修复：补 ExecutionEvent（registerMcpServerInstance 内部已有自己的审计，
+      // 这里补充 route 层 ExecutionEvent 作为执行证据）
+      const status = instance.status === "running" ? "success" : "failed"
+      await writeMcpObservability({
+        workspaceId: ctx.workspaceId || "default",
+        actor,
+        action: "mcp.instance.registered",
+        targetType: "McpInstance",
+        targetId: `${parsed.data.serverId}:${instance.instanceId ?? "unknown"}`,
+        detail: `注册 MCP 实例 serverId=${parsed.data.serverId} maxInstances=${parsed.data.maxInstances} status=${instance.status}`,
+        riskLevel: "medium",
+        status: status as "success" | "failed",
+        taskId,
+        workflowRunId,
+        traceId,
+        connectorId: `mcp:${parsed.data.serverId}`,
+        eventType: "tool.registered",
+        payloadContext: {
+          serverId: parsed.data.serverId,
+          instanceId: instance.instanceId,
+          instanceStatus: instance.status,
+          maxInstances: parsed.data.maxInstances,
+          agentId: parsed.data.agentId,
+        },
+      })
+
+      const httpStatus = instance.status === "running" ? 200 : 202
       return NextResponse.json(
         {
           ok: true,
           data: instance,
+          traceId,
         },
-        { status }
+        { status: httpStatus }
       )
     } catch (err) {
+      // P0-3 修复：失败路径补审计 + 事件
+      const traceId = parsed.data.traceId || `trace-err-${randomUUID()}`
+      const taskId = parsed.data.taskId || `task-err-${randomUUID()}`
+      const workflowRunId = parsed.data.workflowRunId || `run-err-${randomUUID()}`
+      const actor = await actorFromSession().catch(() => "system")
+      await writeMcpObservability({
+        workspaceId: ctx.workspaceId || "default",
+        actor,
+        action: "mcp.instance.register.failed",
+        targetType: "McpInstance",
+        targetId: parsed.data.serverId,
+        detail: `注册 MCP 实例失败: ${err instanceof Error ? err.message : String(err)}`,
+        riskLevel: "high",
+        status: "failed",
+        taskId,
+        workflowRunId,
+        traceId,
+        connectorId: `mcp:${parsed.data.serverId}`,
+        eventType: "tool.register.failed",
+        payloadContext: {
+          serverId: parsed.data.serverId,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      })
+
       return NextResponse.json(
         {
           ok: false,
           error: {
             message: "注册 MCP 实例失败",
             reason: err instanceof Error ? err.message : String(err),
-            nextStep: "请查看 AuditLog mcp.server.failed 排查原因",
+            nextStep: "请查看 AuditLog mcp.instance.register.failed 排查原因",
           },
+          traceId,
         },
         { status: 500 }
       )
@@ -258,6 +385,11 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     )
   }
 
+  // P0-3 修复：生成治理上下文用于追溯
+  const traceId = `trace-mcp-${randomUUID()}`
+  const taskId = `task-mcp-${randomUUID()}`
+  const workflowRunId = `run-mcp-${randomUUID()}`
+
   try {
     const gateway = createGatewayClient()
     const adapter = createMCPRegistryAdapter(gateway)
@@ -275,6 +407,29 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     const result = await adapter.addServer(config)
 
     if (!result.ok) {
+      // P0-3 修复：失败路径补审计 + 事件
+      const actor = await actorFromSession().catch(() => "system")
+      await writeMcpObservability({
+        workspaceId: ctx.workspaceId || "default",
+        actor,
+        action: "mcp.server.add.failed",
+        targetType: "McpServer",
+        targetId: parsed.data.name,
+        detail: `添加 MCP Server「${parsed.data.name}」失败: ${result.error ?? "未知原因"}`,
+        riskLevel: "medium",
+        status: "failed",
+        taskId,
+        workflowRunId,
+        traceId,
+        connectorId: `mcp:${parsed.data.name}`,
+        eventType: "tool.register.failed",
+        payloadContext: {
+          serverName: parsed.data.name,
+          transport: parsed.data.transport,
+          error: result.error,
+        },
+      })
+
       return NextResponse.json(
         {
           ok: false,
@@ -283,10 +438,34 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
             reason: result.error ?? "未知原因",
             nextStep: "请检查配置是否正确，或查看 Gateway 日志",
           },
+          traceId,
         },
         { status: 400 }
       )
     }
+
+    // P0-3 修复：成功路径补审计 + 事件
+    const actor = await actorFromSession().catch(() => "system")
+    await writeMcpObservability({
+      workspaceId: ctx.workspaceId || "default",
+      actor,
+      action: "mcp.server.added",
+      targetType: "McpServer",
+      targetId: parsed.data.name,
+      detail: `添加 MCP Server「${parsed.data.name}」(transport=${parsed.data.transport})`,
+      riskLevel: "medium",
+      status: "success",
+      taskId,
+      workflowRunId,
+      traceId,
+      connectorId: `mcp:${parsed.data.name}`,
+      eventType: "tool.registered",
+      payloadContext: {
+        serverName: parsed.data.name,
+        transport: parsed.data.transport,
+        autoStart: parsed.data.autoStart ?? false,
+      },
+    })
 
     return NextResponse.json({
       ok: true,
@@ -294,8 +473,32 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
         name: parsed.data.name,
         addedAt: new Date().toISOString(),
       },
+      traceId,
     })
   } catch (err) {
+    // P0-3 修复：异常路径补审计 + 事件
+    const actor = await actorFromSession().catch(() => "system")
+    await writeMcpObservability({
+      workspaceId: ctx.workspaceId || "default",
+      actor,
+      action: "mcp.server.add.failed",
+      targetType: "McpServer",
+      targetId: parsed.data.name,
+      detail: `添加 MCP Server 异常: ${err instanceof Error ? err.message : String(err)}`,
+      riskLevel: "high",
+      status: "failed",
+      taskId,
+      workflowRunId,
+      traceId,
+      connectorId: `mcp:${parsed.data.name}`,
+      eventType: "tool.register.failed",
+      payloadContext: {
+        serverName: parsed.data.name,
+        transport: parsed.data.transport,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    })
+
     return NextResponse.json(
       {
         ok: false,
@@ -304,6 +507,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
           reason: err instanceof Error ? err.message : String(err),
           nextStep: "请稍后重试",
         },
+        traceId,
       },
       { status: 500 }
     )

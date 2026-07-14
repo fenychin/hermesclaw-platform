@@ -16,6 +16,38 @@ export const AuditAction = {
   TASK_DISPATCHED: "task.dispatched",
   TASK_CANCEL: "task.cancel",
   TASK_UPDATE: "task.update",
+  /** 聊天意图分类完成（answer/deliverable 判定留痕）— Phase 1 */
+  TASK_INTENT_CLASSIFIED: "task.intent.classified",
+  /** 交付型请求已发起（仅 deliverable，派发前留痕）— Phase 1 */
+  CHAT_DELIVERY_REQUESTED: "chat.delivery.requested",
+
+  // ─── 交付计划生命周期（Phase 2 阶段 2）─────────────────
+  /** 交付计划已生成（Hermes 裁定，创建 DeliveryPlan 记录） */
+  DELIVERY_PLAN_CREATED: "delivery.plan.created",
+  /** 交付计划已修订（产生新版本，旧版本 superseded） */
+  DELIVERY_PLAN_REVISED: "delivery.plan.revised",
+  /** 交付计划已派发到 WorkflowRun（approved 后恢复同 runId） */
+  DELIVERY_PLAN_DISPATCHED: "delivery.plan.dispatched",
+
+  // ─── 交付记录与完成裁定（Phase 2 阶段 3）─────────────────
+  /** 交付记录已创建（evaluateDelivery 每次留痕） */
+  DELIVERY_RECORD_CREATED: "delivery.record.created",
+  /** 交付完成裁定（status=completed 时写） */
+  DELIVERY_COMPLETED: "delivery.completed",
+  /** 验收标准通过 */
+  DELIVERY_ACCEPTANCE_VERIFIED: "delivery.acceptance.verified",
+  /** 验收标准失败 */
+  DELIVERY_ACCEPTANCE_FAILED: "delivery.acceptance.failed",
+
+  // ─── 交付回滚生命周期（Phase 4 阶段 4）─────────────────
+  /** 交付回滚已请求（创建 RollbackRecord，关联 task/workflow/traceId） */
+  DELIVERY_ROLLBACK_REQUESTED: "delivery.rollback.requested",
+  /** 交付回滚开始执行（harness-snapshot 自动恢复 或 delivery-manual 人工执行） */
+  DELIVERY_ROLLBACK_STARTED: "delivery.rollback.started",
+  /** 交付回滚完成（restoredArtifacts 证据已记录） */
+  DELIVERY_ROLLBACK_COMPLETED: "delivery.rollback.completed",
+  /** 交付回滚失败（errorMessage 记录原因） */
+  DELIVERY_ROLLBACK_FAILED: "delivery.rollback.failed",
 
   // ─── 工作流生命周期 ────────────────────────────────
   WORKFLOW_GENERATE: "workflow.generate",
@@ -223,6 +255,8 @@ export const AuditAction = {
   INVITE_CAMPAIGN_ACTIVATE_FAILED: "invite.campaign.activate.failed",
   INVITE_CAMPAIGN_REJECT_FAILED: "invite.campaign.reject.failed",
   INVITE_CAMPAIGN_CLOSE: "invite.campaign.close",
+  INVITE_CAMPAIGN_ARCHIVE: "invite.campaign.archive",
+  INVITE_CAMPAIGN_RESTORE: "invite.campaign.restore",
   INVITE_TOKEN_ISSUE: "invite.token.issue",
   INVITE_TOKEN_REDEEM: "invite.token.redeem",
   INVITE_TOKEN_REVOKE: "invite.token.revoke",
@@ -285,6 +319,85 @@ export const AuditAction = {
   PERF_WEBGL_DISPOSE_ERROR: "performance.webgl.dispose_error",
   PERF_CLEANUP_EXECUTE: "performance.cleanup.execute",
   PERF_REPORT_WRITE: "performance.report.write",
+
+  // ─── 回答组合生命周期（HermesClaw V3 第 1 批）───────────────────
+  // 域：Hermes（Answer Composition 控制层）
+  // 每条审计 targetType="answer"，targetId=answerId，至少包含 traceId/riskLevel/
+  // contextSnapshot:{conversationId,messageId,intent,answerMode,status,qualityScores,fallbackApplied,issueCount}
+  /** 回答组合已开始（Orchestrator 入口，answerId/messageId/traceId 已生成） */
+  ANSWER_COMPOSITION_STARTED: "answer.composition.started",
+  /** 回答组合已完成（AnswerViewModel 通过 schema + 质量通过，status=completed） */
+  ANSWER_COMPOSITION_COMPLETED: "answer.composition.completed",
+  /** 回答组合降级（fallback / 强断言无证据 / 阻断场景，status=partial） */
+  ANSWER_COMPOSITION_PARTIAL: "answer.composition.partial",
+  /** 回答组合失败（无法安全生成最小回答，status=failed） */
+  ANSWER_COMPOSITION_FAILED: "answer.composition.failed",
+  /** Evidence 已附加（evidence[] 非空时记录） */
+  ANSWER_EVIDENCE_ATTACHED: "answer.evidence.attached",
+  /** 回答质量已评估（evaluateAnswerCandidate 完成） */
+  ANSWER_QUALITY_EVALUATED: "answer.quality.evaluated",
+  /** 回答重试已请求（模型首次失败触发安全重试） */
+  ANSWER_RETRY_REQUESTED: "answer.retry.requested",
+
+  // ─── 回答组合生命周期（HermesClaw V3 第 2 批新增）───────────────────
+  // 域：Hermes（结构化回答运行时 / SSE 流协议 / 质量门 / 安全降级）
+  /** 模型路由决策已完成（selectModel 返回后，记录 provider/model/reason） */
+  ANSWER_MODEL_ROUTED: "answer.model.routed",
+  /** 模型响应无效（LLM 输出未通过 AnswerCandidateSchema 校验） */
+  ANSWER_MODEL_RESPONSE_INVALID: "answer.model.response.invalid",
+  /** 回答流已取消（客户端断开 / AbortSignal 触发） */
+  ANSWER_STREAM_CANCELLED: "answer.stream.cancelled",
+  /** 幂等重放（requestId 命中已有快照，直接返回持久化结果） */
+  ANSWER_IDEMPOTENCY_REPLAYED: "answer.idempotency.replayed",
+
+  // ─── 执行提案生命周期（HermesClaw V3 第 4 批）───────────────────
+  // 域：Hermes（ExecutionProposal / Dispatch）
+  // 每条审计 targetType="proposal"，targetId=proposalId，至少包含 traceId/riskLevel/
+  // contextSnapshot:{answerId,conversationId,automationLevel,status}
+  /** 执行提案已请求（createExecutionProposal 入口） */
+  ANSWER_EXECUTION_PROPOSAL_REQUESTED: "answer.execution_proposal.requested",
+  /** 执行提案已创建（proposal 创建成功） */
+  ANSWER_EXECUTION_PROPOSAL_CREATED: "answer.execution_proposal.created",
+  /** 执行提案已阻断（gate 阻断或 capability mapping 缺失） */
+  ANSWER_EXECUTION_PROPOSAL_BLOCKED: "answer.execution_proposal.blocked",
+  /** 执行提案需审批（创建 ApprovalCheckpoint） */
+  ANSWER_EXECUTION_PROPOSAL_APPROVAL_REQUESTED: "answer.execution_proposal.approval_requested",
+  /** 执行提案调度已请求（dispatchExecutionProposal 入口） */
+  ANSWER_EXECUTION_PROPOSAL_DISPATCH_REQUESTED: "answer.execution_proposal.dispatch_requested",
+  /** 执行提案调度失败（dispatch rejected 或异常） */
+  ANSWER_EXECUTION_PROPOSAL_FAILED: "answer.execution_proposal.failed",
+  /** 执行提案取消已请求（cancelExecutionProposal 入口，第 4 批-4.3） */
+  ANSWER_EXECUTION_PROPOSAL_CANCEL_REQUESTED: "answer.execution_proposal.cancel_requested",
+  /** 执行提案回滚已请求（requestRollback 入口，第 4 批-4.3） */
+  ANSWER_EXECUTION_PROPOSAL_ROLLBACK_REQUESTED: "answer.execution_proposal.rollback_requested",
+
+  // ─── OpenClaw 执行边界（第 4 批-4.2）──────────────────
+  /** ConnectorLease 已获取（adapter 校验通过） */
+  OPENCLAW_LEASE_ACQUIRED: "openclaw.lease.acquired",
+  /** ConnectorLease 被拒绝（expired/revoked/workspace 不匹配/scope 不足/risk 不足） */
+  OPENCLAW_LEASE_REJECTED: "openclaw.lease.rejected",
+  /** ExecutionEvent 已接收并持久化（internal callback） */
+  OPENCLAW_EVENT_INGESTED: "openclaw.event.ingested",
+  /** ExecutionEvent 接收失败（校验失败或异常） */
+  OPENCLAW_EVENT_INGEST_FAILED: "openclaw.event.ingest_failed",
+  /** ActionReceipt 已接收并持久化（internal callback） */
+  OPENCLAW_RECEIPT_INGESTED: "openclaw.receipt.ingested",
+  /** ActionReceipt 接收失败（校验失败或异常） */
+  OPENCLAW_RECEIPT_INGEST_FAILED: "openclaw.receipt.ingest_failed",
+  /** ActionReceipt 持久化失败（receipt store 写入失败） */
+  OPENCLAW_RECEIPT_STORE_FAILED: "openclaw.receipt.store_failed",
+  /** ExecutionSummary 已生成（Hermes 裁决终态） */
+  EXECUTION_SUMMARY_CREATED: "execution.summary.created",
+  /** Answer 执行投影已更新（eventStreamStatus/receiptCompleteness 回填） */
+  ANSWER_EXECUTION_PROJECTION_UPDATED: "answer.execution_projection.updated",
+  /** 执行提案需回滚（可补偿失败触发） */
+  PROPOSAL_ROLLBACK_REQUIRED: "proposal.rollback_required",
+
+  // ─── 深度研究报告（PR-1 / ResearchReportV2）─────────────
+  /** 研究报告已持久化（V1/V2 落库共用 — PR-1 / SEARCH-P2-#102） */
+  RESEARCH_REPORT_PERSISTED: "research.report.persisted",
+  /** 研究报告解析/展示降级（marker 命中但 schema 失败 — PR-1 任务强制不静默降级） */
+  RESEARCH_REPORT_PRESENTATION_DEGRADED: "research.report.presentation.degraded",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]
@@ -302,4 +415,7 @@ export const AUDIT_REQUIRED_ACTIONS = [
   AuditAction.INDUSTRY_PACK_INSTALL,
   AuditAction.INDUSTRY_PACK_ACTIVATE,
   AuditAction.AUTOMATION_LEVEL_CHANGE,
+  // PR-1：研究报告治理动作（V1/V2 落库与降级）— 与 §8.1 留痕义务一致
+  AuditAction.RESEARCH_REPORT_PERSISTED,
+  AuditAction.RESEARCH_REPORT_PRESENTATION_DEGRADED,
 ] as const

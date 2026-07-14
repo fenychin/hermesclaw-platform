@@ -76,6 +76,10 @@ export const ModelName = {
   Conversation: 'Conversation',
   ConversationMessage: 'ConversationMessage',
   AuditLog: 'AuditLog',
+  AnswerSnapshot: 'AnswerSnapshot',
+  ExecutionProposal: 'ExecutionProposal',
+  ExecutionProposalEvent: 'ExecutionProposalEvent',
+  ExecutionProposalEvidenceLink: 'ExecutionProposalEvidenceLink',
   Inquiry: 'Inquiry',
   MarketIntelligence: 'MarketIntelligence',
   ExchangeRate: 'ExchangeRate',
@@ -93,6 +97,10 @@ export const ModelName = {
   Task: 'Task',
   Report: 'Report',
   ApprovalCheckpoint: 'ApprovalCheckpoint',
+  DeliveryPlan: 'DeliveryPlan',
+  DeliveryRecord: 'DeliveryRecord',
+  AcceptanceCriterion: 'AcceptanceCriterion',
+  RollbackRecord: 'RollbackRecord',
   RuntimeApprovalExecution: 'RuntimeApprovalExecution',
   HarnessSnapshot: 'HarnessSnapshot',
   HarnessCanary: 'HarnessCanary',
@@ -609,7 +617,10 @@ export const ConversationMessageScalarFieldEnum = {
   conversationId: 'conversationId',
   role: 'role',
   content: 'content',
-  createdAt: 'createdAt'
+  createdAt: 'createdAt',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  traceId: 'traceId'
 } as const
 
 export type ConversationMessageScalarFieldEnum = (typeof ConversationMessageScalarFieldEnum)[keyof typeof ConversationMessageScalarFieldEnum]
@@ -634,6 +645,89 @@ export const AuditLogScalarFieldEnum = {
 } as const
 
 export type AuditLogScalarFieldEnum = (typeof AuditLogScalarFieldEnum)[keyof typeof AuditLogScalarFieldEnum]
+
+
+export const AnswerSnapshotScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  answerId: 'answerId',
+  conversationId: 'conversationId',
+  messageId: 'messageId',
+  requestId: 'requestId',
+  traceId: 'traceId',
+  status: 'status',
+  answerViewModel: 'answerViewModel',
+  createdAt: 'createdAt',
+  completedAt: 'completedAt'
+} as const
+
+export type AnswerSnapshotScalarFieldEnum = (typeof AnswerSnapshotScalarFieldEnum)[keyof typeof AnswerSnapshotScalarFieldEnum]
+
+
+export const ExecutionProposalScalarFieldEnum = {
+  id: 'id',
+  proposalId: 'proposalId',
+  workspaceId: 'workspaceId',
+  answerId: 'answerId',
+  conversationId: 'conversationId',
+  requestedBy: 'requestedBy',
+  title: 'title',
+  userIntentSummary: 'userIntentSummary',
+  rationale: 'rationale',
+  status: 'status',
+  automationLevel: 'automationLevel',
+  riskLevel: 'riskLevel',
+  requiresHumanApproval: 'requiresHumanApproval',
+  approvalStatus: 'approvalStatus',
+  approvalCheckpointId: 'approvalCheckpointId',
+  steps: 'steps',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  workflowId: 'workflowId',
+  executionSummaryId: 'executionSummaryId',
+  auditTraceId: 'auditTraceId',
+  idempotencyKey: 'idempotencyKey',
+  policySnapshotVersion: 'policySnapshotVersion',
+  blockedReason: 'blockedReason',
+  failureReason: 'failureReason',
+  rollbackReason: 'rollbackReason',
+  dispatchedAt: 'dispatchedAt',
+  completedAt: 'completedAt',
+  version: 'version',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ExecutionProposalScalarFieldEnum = (typeof ExecutionProposalScalarFieldEnum)[keyof typeof ExecutionProposalScalarFieldEnum]
+
+
+export const ExecutionProposalEventScalarFieldEnum = {
+  id: 'id',
+  proposalId: 'proposalId',
+  workspaceId: 'workspaceId',
+  eventType: 'eventType',
+  eventPayload: 'eventPayload',
+  traceId: 'traceId',
+  actor: 'actor',
+  createdAt: 'createdAt'
+} as const
+
+export type ExecutionProposalEventScalarFieldEnum = (typeof ExecutionProposalEventScalarFieldEnum)[keyof typeof ExecutionProposalEventScalarFieldEnum]
+
+
+export const ExecutionProposalEvidenceLinkScalarFieldEnum = {
+  id: 'id',
+  proposalId: 'proposalId',
+  workspaceId: 'workspaceId',
+  evidenceId: 'evidenceId',
+  evidenceKind: 'evidenceKind',
+  stepId: 'stepId',
+  receiptId: 'receiptId',
+  eventId: 'eventId',
+  createdAt: 'createdAt'
+} as const
+
+export type ExecutionProposalEvidenceLinkScalarFieldEnum = (typeof ExecutionProposalEvidenceLinkScalarFieldEnum)[keyof typeof ExecutionProposalEvidenceLinkScalarFieldEnum]
 
 
 export const InquiryScalarFieldEnum = {
@@ -977,6 +1071,101 @@ export const ApprovalCheckpointScalarFieldEnum = {
 } as const
 
 export type ApprovalCheckpointScalarFieldEnum = (typeof ApprovalCheckpointScalarFieldEnum)[keyof typeof ApprovalCheckpointScalarFieldEnum]
+
+
+export const DeliveryPlanScalarFieldEnum = {
+  id: 'id',
+  planId: 'planId',
+  workspaceId: 'workspaceId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  version: 'version',
+  parentPlanId: 'parentPlanId',
+  status: 'status',
+  payload: 'payload',
+  riskLevel: 'riskLevel',
+  automationLevel: 'automationLevel',
+  approvalCheckpointId: 'approvalCheckpointId',
+  policySnapshotVersion: 'policySnapshotVersion',
+  auditTraceId: 'auditTraceId',
+  createdBy: 'createdBy',
+  revisedBy: 'revisedBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type DeliveryPlanScalarFieldEnum = (typeof DeliveryPlanScalarFieldEnum)[keyof typeof DeliveryPlanScalarFieldEnum]
+
+
+export const DeliveryRecordScalarFieldEnum = {
+  id: 'id',
+  recordId: 'recordId',
+  workspaceId: 'workspaceId',
+  workflowRunId: 'workflowRunId',
+  taskId: 'taskId',
+  planId: 'planId',
+  version: 'version',
+  parentRecordId: 'parentRecordId',
+  status: 'status',
+  summary: 'summary',
+  receiptIntegrity: 'receiptIntegrity',
+  approvalStatus: 'approvalStatus',
+  traceId: 'traceId',
+  rollbackStatus: 'rollbackStatus',
+  evaluatedAt: 'evaluatedAt',
+  evaluatedBy: 'evaluatedBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type DeliveryRecordScalarFieldEnum = (typeof DeliveryRecordScalarFieldEnum)[keyof typeof DeliveryRecordScalarFieldEnum]
+
+
+export const AcceptanceCriterionScalarFieldEnum = {
+  id: 'id',
+  criterionId: 'criterionId',
+  recordId: 'recordId',
+  workspaceId: 'workspaceId',
+  description: 'description',
+  verificationMethod: 'verificationMethod',
+  required: 'required',
+  evidenceRefs: 'evidenceRefs',
+  status: 'status',
+  failureReason: 'failureReason',
+  verifiedAt: 'verifiedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AcceptanceCriterionScalarFieldEnum = (typeof AcceptanceCriterionScalarFieldEnum)[keyof typeof AcceptanceCriterionScalarFieldEnum]
+
+
+export const RollbackRecordScalarFieldEnum = {
+  id: 'id',
+  rollbackId: 'rollbackId',
+  workspaceId: 'workspaceId',
+  workflowRunId: 'workflowRunId',
+  taskId: 'taskId',
+  planId: 'planId',
+  deliveryRecordId: 'deliveryRecordId',
+  rollbackType: 'rollbackType',
+  status: 'status',
+  rollbackPlan: 'rollbackPlan',
+  reason: 'reason',
+  requestedBy: 'requestedBy',
+  requestedAt: 'requestedAt',
+  checkpointId: 'checkpointId',
+  executedAt: 'executedAt',
+  completedAt: 'completedAt',
+  errorMessage: 'errorMessage',
+  restoredArtifacts: 'restoredArtifacts',
+  traceId: 'traceId',
+  auditTraceId: 'auditTraceId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type RollbackRecordScalarFieldEnum = (typeof RollbackRecordScalarFieldEnum)[keyof typeof RollbackRecordScalarFieldEnum]
 
 
 export const RuntimeApprovalExecutionScalarFieldEnum = {
@@ -1972,7 +2161,10 @@ export const InviteCampaignScalarFieldEnum = {
   approvedAt: 'approvedAt',
   approvedBy: 'approvedBy',
   closedAt: 'closedAt',
-  closedReason: 'closedReason'
+  closedReason: 'closedReason',
+  archivedAt: 'archivedAt',
+  archivedBy: 'archivedBy',
+  archivedPrevStatus: 'archivedPrevStatus'
 } as const
 
 export type InviteCampaignScalarFieldEnum = (typeof InviteCampaignScalarFieldEnum)[keyof typeof InviteCampaignScalarFieldEnum]

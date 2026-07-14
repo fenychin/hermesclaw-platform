@@ -20,7 +20,7 @@
 
 "use client"
 
-import { useEffect, useRef, useState, useCallback } from "react"
+import { useEffect, useRef, useState, useCallback, startTransition } from "react"
 import type { RuntimeEvent } from "@/lib/server/runtime/runtime-events-emitter"
 import type { RuntimeInstanceStatus } from "./use-runtime-approvals"
 
@@ -175,7 +175,9 @@ export function useRuntimeInstancesSSE(
     /** 打开 EventSource。 */
     const connect = () => {
       if (!isMounted) return
-      setData((prev) => ({ ...prev, connectionStatus: "connecting" }))
+      startTransition(() => {
+        setData((prev) => ({ ...prev, connectionStatus: "connecting" }))
+      })
 
       const url = `/api/runtime/instances/events?workspaceId=${encodeURIComponent(workspaceId)}`
       const es = new EventSource(url)
@@ -183,19 +185,24 @@ export function useRuntimeInstancesSSE(
 
       es.onopen = () => {
         if (!isMounted) return
-        setData((prev) => ({
-          ...prev,
-          connectionStatus: "connected",
-          isLoading: false,
-          error: null,
-        }))
+        startTransition(() => {
+          setData((prev) => ({
+            ...prev,
+            connectionStatus: "connected",
+            isLoading: false,
+            error: null,
+          }))
+        })
       }
 
       es.onmessage = (msg) => {
         if (!isMounted) return
         try {
           const event: RuntimeEvent = JSON.parse(msg.data)
-          applyEvent(event)
+          // PERF(v3.44): startTransition 标记为低优先级，避免心跳事件阻塞用户点击/输入
+          startTransition(() => {
+            applyEvent(event)
+          })
         } catch (err) {
           // 解析失败仅 console.warn，不抛出（§3.5 Fail-safe）
           console.warn("[useRuntimeInstancesSSE] 解析事件失败", err)
@@ -204,7 +211,9 @@ export function useRuntimeInstancesSSE(
 
       es.onerror = () => {
         if (!isMounted) return
-        setData((prev) => ({ ...prev, connectionStatus: "reconnecting" }))
+        startTransition(() => {
+          setData((prev) => ({ ...prev, connectionStatus: "reconnecting" }))
+        })
         es.close()
         eventSourceRef.current = null
         // 自动重连
@@ -217,7 +226,12 @@ export function useRuntimeInstancesSSE(
     connect()
 
     // 30s 兜底轮询（满足 §3.4 序列缺口保护）
-    fallbackPollTimerRef.current = setInterval(fetchFallback, FALLBACK_POLL_INTERVAL_MS)
+    fallbackPollTimerRef.current = setInterval(() => {
+      // 兜底轮询也用 startTransition，避免抢占交互
+      startTransition(() => {
+        fetchFallback()
+      })
+    }, FALLBACK_POLL_INTERVAL_MS)
 
     return () => {
       isMounted = false
@@ -228,7 +242,9 @@ export function useRuntimeInstancesSSE(
         eventSourceRef.current.close()
         eventSourceRef.current = null
       }
-      setData((prev) => ({ ...prev, connectionStatus: "disconnected" }))
+      startTransition(() => {
+        setData((prev) => ({ ...prev, connectionStatus: "disconnected" }))
+      })
     }
   }, [workspaceId, applyEvent, fetchFallback, options?.autoReconnect])
 

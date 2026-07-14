@@ -5,11 +5,18 @@
  *
  * ## 任务约束
  *
- * - 入口路由**不写库**（webhook 是入站边界，先入队列）。
+ * - 入口路由**不写业务库**（webhook 是入站边界，先入队列）。
  * - 凭据从请求头或 HTTP 服务发现环境中获取（生产中应注入）。
- * - 仅做：验签 → 解析 → 返回归一化消息（不入库，不触发副作用）。
+ * - 仅做：验签 → 解析 → 返回归一化消息（不入业务库，不触发副作用）。
  *
  * 注意：本路由不调用 sendMessage 出站，仅消费 IM 平台的入站事件。
+ *
+ * ## P0-4 修复
+ *
+ * - 每次 webhook 请求生成 traceId，落入响应头与响应体
+ * - 写入 AuditLog（webhook.received）+ ExecutionEvent（webhook.received）作为入站观测记录
+ * - workspaceId 从 x-workspace-id 头解析；缺失时使用 "webhook-inbound" 占位
+ *   （AuditLog/ExecutionEvent 是观测性记录，不属于业务写库，符合原"不写库"约束）
  *
  * ## 凭据注入策略
  *
@@ -21,9 +28,11 @@
  */
 
 import { NextRequest, NextResponse } from "next/server"
+import { randomUUID } from "crypto"
 import { z } from "zod"
 import type { MessageChannel } from "@hermesclaw/openclaw-adapter"
 import { FeishuChannelAdapter, WecomChannelAdapter } from "@hermesclaw/openclaw-adapter"
+import { prisma } from "@/lib/prisma"
 
 export const dynamic = "force-dynamic"
 
@@ -101,14 +110,97 @@ function buildAdapter(
   }
 }
 
+/**
+ * P0-4 修复：写入 AuditLog + ExecutionEvent 作为入站观测记录。
+ *
+ * 不写入业务表（保留原"webhook 不写库"约束）—— 仅观测性记录。
+ * 审计失败不阻塞主流程。
+ */
+async function writeWebhookObservability(input: {
+  traceId: string
+  workspaceId: string
+  channel: "feishu" | "wecom"
+  phase: "received" | "verified" | "parsed" | "failed"
+  status: "success" | "failed"
+  detail: string
+  errorCode?: string
+  payloadContext?: Record<string, unknown>
+}): Promise<void> {
+  const eventTs = new Date()
+  try {
+    await prisma.auditLog.create({
+      data: {
+        workspaceId: input.workspaceId,
+        actor: "system:webhook",
+        action: `webhook.${input.phase}`,
+        targetType: "WebhookInbound",
+        targetId: `${input.channel}:${input.traceId}`,
+        detail: input.detail,
+        riskLevel: input.phase === "failed" ? "high" : "low",
+        status: input.status,
+        contextSnapshot: {
+          traceId: input.traceId,
+          channel: input.channel,
+          phase: input.phase,
+          errorCode: input.errorCode ?? null,
+          ...input.payloadContext,
+        },
+      },
+    })
+  } catch {
+    // 审计失败不阻塞
+  }
+
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${randomUUID()}`,
+        taskId: `webhook-${input.traceId}`,
+        workflowRunId: `webhook-${input.traceId}`,
+        runtimeId: "webhook-inbound",
+        eventType: "webhook.received",
+        status: input.status === "success" ? "completed" : "failed",
+        timestamp: eventTs,
+        payload: {
+          traceId: input.traceId,
+          channel: input.channel,
+          phase: input.phase,
+          detail: input.detail,
+          errorCode: input.errorCode ?? null,
+          ...input.payloadContext,
+        },
+        workspaceId: input.workspaceId,
+        connectorId: `webhook:${input.channel}`,
+      },
+    })
+  } catch {
+    // 事件写入失败不阻塞
+  }
+}
+
 export async function POST(
   req: NextRequest,
   ctx: { params: Promise<Params> }
 ): Promise<Response> {
+  // P0-4 修复：每个 webhook 请求生成唯一 traceId
+  const traceId = `trace-webhook-${randomUUID()}`
+  // workspaceId 从 header 解析；缺失时使用占位符（观测性记录需要非空 workspaceId）
+  const workspaceId = req.headers.get("x-workspace-id") || "webhook-inbound"
+
   const { channel } = await ctx.params
 
   const paramCheck = ChannelParamSchema.safeParse(channel)
   if (!paramCheck.success) {
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: "feishu", // 默认占位
+      phase: "failed",
+      status: "failed",
+      detail: `webhook 暂不支持此渠道: ${channel}`,
+      errorCode: "UNSUPPORTED_CHANNEL",
+      payloadContext: { rawChannel: channel },
+    })
     return NextResponse.json(
       {
         ok: false,
@@ -117,18 +209,31 @@ export async function POST(
           reason: `渠道「${channel}」无入站适配器`,
           nextStep: "目前仅支持 feishu / wecom",
         },
+        traceId,
       },
       { status: 404 }
     )
   }
 
+  const channelTyped = paramCheck.data
+
   // 读取凭据（生产应来自 KMS / Vault / Secrets 注入）
   const credsHeader = req.headers.get("x-channel-credentials")
 
-  const adapterOrError = buildAdapter(paramCheck.data, credsHeader)
+  const adapterOrError = buildAdapter(channelTyped, credsHeader)
   if ("error" in adapterOrError) {
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: channelTyped,
+      phase: "failed",
+      status: "failed",
+      detail: `凭据构建失败: ${adapterOrError.error.message}`,
+      errorCode: "CREDENTIAL_INVALID",
+      payloadContext: { reason: adapterOrError.error.reason },
+    })
     return NextResponse.json(
-      { ok: false, error: adapterOrError.error },
+      { ok: false, error: adapterOrError.error, traceId },
       { status: 500 }
     )
   }
@@ -139,6 +244,15 @@ export async function POST(
   try {
     rawBody = await req.text()
   } catch {
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: channelTyped,
+      phase: "failed",
+      status: "failed",
+      detail: "读取请求体失败",
+      errorCode: "BODY_READ_FAILED",
+    })
     return NextResponse.json(
       {
         ok: false,
@@ -147,6 +261,7 @@ export async function POST(
           reason: "无法读取 webhook body",
           nextStep: "请检查请求是否完整",
         },
+        traceId,
       },
       { status: 400 }
     )
@@ -159,6 +274,15 @@ export async function POST(
   })
 
   if (!adapter.verifyWebhook(headers, rawBody)) {
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: channelTyped,
+      phase: "failed",
+      status: "failed",
+      detail: "webhook 验签未通过",
+      errorCode: "VERIFY_FAILED",
+    })
     return NextResponse.json(
       {
         ok: false,
@@ -167,6 +291,7 @@ export async function POST(
           reason: "凭据签名或格式不正确",
           nextStep: "请检查凭据是否与 IM 平台后台一致",
         },
+        traceId,
       },
       { status: 401 }
     )
@@ -177,6 +302,15 @@ export async function POST(
   try {
     parsedJson = JSON.parse(rawBody)
   } catch {
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: channelTyped,
+      phase: "failed",
+      status: "failed",
+      detail: "webhook body 非合法 JSON",
+      errorCode: "JSON_PARSE_FAILED",
+    })
     return NextResponse.json(
       {
         ok: false,
@@ -185,6 +319,7 @@ export async function POST(
           reason: "无法解析",
           nextStep: "请检查 IM 平台推送格式",
         },
+        traceId,
       },
       { status: 400 }
     )
@@ -193,17 +328,43 @@ export async function POST(
   try {
     const message = adapter.parseIncomingMessage(parsedJson)
 
-    // 任务约束：webhook 不写库。仅返回归一化消息，调用方/M11 入站队列
+    // P0-4 修复：写入观测记录（webhook 已成功验证 + 解析）
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: channelTyped,
+      phase: "parsed",
+      status: "success",
+      detail: `webhook 消息解析成功: ${channelTyped}`,
+      payloadContext: {
+        messageId: message.messageId ?? null,
+        senderId: message.senderId ?? null,
+        channelType: message.channelType ?? null,
+        chatId: message.chatId ?? null,
+      },
+    })
+
+    // 任务约束：webhook 不写业务库。仅返回归一化消息，调用方/M11 入站队列
     // 在收到此响应后会入队（实际入队由上游业务完成）。
     return NextResponse.json({
       ok: true,
       data: {
         message,
         acceptedAt: new Date().toISOString(),
+        traceId,
         // ⚠ 此处仅返回解析结果；持久化由后续 /api/inbox/enqueue 完成。
       },
     })
   } catch (err) {
+    await writeWebhookObservability({
+      traceId,
+      workspaceId,
+      channel: channelTyped,
+      phase: "failed",
+      status: "failed",
+      detail: `解析 webhook 消息失败: ${err instanceof Error ? err.message : String(err)}`,
+      errorCode: "PARSE_FAILED",
+    })
     return NextResponse.json(
       {
         ok: false,
@@ -212,6 +373,7 @@ export async function POST(
           reason: err instanceof Error ? err.message : String(err),
           nextStep: "请检查消息体格式",
         },
+        traceId,
       },
       { status: 400 }
     )

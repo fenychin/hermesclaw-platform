@@ -29,6 +29,7 @@
 
 import crypto from "crypto"
 import type { GatewayClient } from "./gateway-client"
+import { createExecutionEvent } from "@hermesclaw/openclaw-adapter"
 
 // ============================================================
 // 类型定义
@@ -545,7 +546,6 @@ export async function registerChannelConfig(
   const { writeAuditLog } = await import("@/lib/server/audit")
   const { validateTaskAutomationLevel } = await import("@/lib/server/guardrail")
   const { storeReceipt } = await import("@/lib/server/receipt-store")
-  const { createExecutionEvent } = await import("@hermesclaw/openclaw-adapter")
 
   const registeredAt = new Date().toISOString()
   const leaseId = `lease-${crypto.randomUUID()}`

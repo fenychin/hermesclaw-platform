@@ -171,6 +171,26 @@ export type ConversationMessage = Prisma.ConversationMessageModel
  */
 export type AuditLog = Prisma.AuditLogModel
 /**
+ * Model AnswerSnapshot
+ * 
+ */
+export type AnswerSnapshot = Prisma.AnswerSnapshotModel
+/**
+ * Model ExecutionProposal
+ * 
+ */
+export type ExecutionProposal = Prisma.ExecutionProposalModel
+/**
+ * Model ExecutionProposalEvent
+ * 
+ */
+export type ExecutionProposalEvent = Prisma.ExecutionProposalEventModel
+/**
+ * Model ExecutionProposalEvidenceLink
+ * 
+ */
+export type ExecutionProposalEvidenceLink = Prisma.ExecutionProposalEvidenceLinkModel
+/**
  * Model Inquiry
  * 
  */
@@ -255,6 +275,26 @@ export type Report = Prisma.ReportModel
  * 
  */
 export type ApprovalCheckpoint = Prisma.ApprovalCheckpointModel
+/**
+ * Model DeliveryPlan
+ * 
+ */
+export type DeliveryPlan = Prisma.DeliveryPlanModel
+/**
+ * Model DeliveryRecord
+ * 
+ */
+export type DeliveryRecord = Prisma.DeliveryRecordModel
+/**
+ * Model AcceptanceCriterion
+ * 
+ */
+export type AcceptanceCriterion = Prisma.AcceptanceCriterionModel
+/**
+ * Model RollbackRecord
+ * 
+ */
+export type RollbackRecord = Prisma.RollbackRecordModel
 /**
  * Model RuntimeApprovalExecution
  * 
@@ -511,6 +551,7 @@ export type BudgetPolicy = Prisma.BudgetPolicyModel
  * DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
  * \-> REJECTED
  * ACTIVE -> EXPIRED | CLOSED
+ * 业务终态（CLOSED/EXPIRED/REJECTED）可被 admin 主动归档，归档由 archivedAt 字段独立标记
  */
 export type InviteCampaign = Prisma.InviteCampaignModel
 /**

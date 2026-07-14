@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { AlertTriangle } from "lucide-react";
 
 /**
  * AI 消息 Markdown 渲染组件（懒加载包装 + 错误边界）
@@ -45,12 +46,18 @@ class MarkdownErrorBoundary extends Component<
 
   render() {
     if (this.state.hasError) {
-      // 降级：直接展示原始文本，保留 pre-wrap 格式
+      // 降级：安全纯文本展示，保留原文内容，不丢数据
       const content = (this.props.children as React.ReactElement<{ content: string }>)?.props?.content ?? "";
       return (
-        <pre className="text-sm leading-7 text-foreground/90 whitespace-pre-wrap break-words">
-          {content}
-        </pre>
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
+          <p className="mb-2 flex items-center gap-1.5 text-xs text-amber-400">
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            Markdown 渲染失败，以下为原始文本
+          </p>
+          <pre className="text-sm leading-7 text-foreground/90 whitespace-pre-wrap break-words">
+            {content}
+          </pre>
+        </div>
       );
     }
     return this.props.children;

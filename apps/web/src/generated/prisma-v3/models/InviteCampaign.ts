@@ -19,6 +19,7 @@ import type * as Prisma from "../internal/prismaNamespace"
  * DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
  * \-> REJECTED
  * ACTIVE -> EXPIRED | CLOSED
+ * 业务终态（CLOSED/EXPIRED/REJECTED）可被 admin 主动归档，归档由 archivedAt 字段独立标记
  */
 export type InviteCampaignModel = runtime.Types.Result.DefaultSelection<Prisma.$InviteCampaignPayload>
 
@@ -45,6 +46,9 @@ export type InviteCampaignMinAggregateOutputType = {
   approvedBy: string | null
   closedAt: Date | null
   closedReason: string | null
+  archivedAt: Date | null
+  archivedBy: string | null
+  archivedPrevStatus: string | null
 }
 
 export type InviteCampaignMaxAggregateOutputType = {
@@ -64,6 +68,9 @@ export type InviteCampaignMaxAggregateOutputType = {
   approvedBy: string | null
   closedAt: Date | null
   closedReason: string | null
+  archivedAt: Date | null
+  archivedBy: string | null
+  archivedPrevStatus: string | null
 }
 
 export type InviteCampaignCountAggregateOutputType = {
@@ -83,6 +90,9 @@ export type InviteCampaignCountAggregateOutputType = {
   approvedBy: number
   closedAt: number
   closedReason: number
+  archivedAt: number
+  archivedBy: number
+  archivedPrevStatus: number
   _all: number
 }
 
@@ -104,6 +114,9 @@ export type InviteCampaignMinAggregateInputType = {
   approvedBy?: true
   closedAt?: true
   closedReason?: true
+  archivedAt?: true
+  archivedBy?: true
+  archivedPrevStatus?: true
 }
 
 export type InviteCampaignMaxAggregateInputType = {
@@ -123,6 +136,9 @@ export type InviteCampaignMaxAggregateInputType = {
   approvedBy?: true
   closedAt?: true
   closedReason?: true
+  archivedAt?: true
+  archivedBy?: true
+  archivedPrevStatus?: true
 }
 
 export type InviteCampaignCountAggregateInputType = {
@@ -142,6 +158,9 @@ export type InviteCampaignCountAggregateInputType = {
   approvedBy?: true
   closedAt?: true
   closedReason?: true
+  archivedAt?: true
+  archivedBy?: true
+  archivedPrevStatus?: true
   _all?: true
 }
 
@@ -234,6 +253,9 @@ export type InviteCampaignGroupByOutputType = {
   approvedBy: string | null
   closedAt: Date | null
   closedReason: string | null
+  archivedAt: Date | null
+  archivedBy: string | null
+  archivedPrevStatus: string | null
   _count: InviteCampaignCountAggregateOutputType | null
   _min: InviteCampaignMinAggregateOutputType | null
   _max: InviteCampaignMaxAggregateOutputType | null
@@ -274,6 +296,9 @@ export type InviteCampaignWhereInput = {
   approvedBy?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
   closedAt?: Prisma.DateTimeNullableFilter<"InviteCampaign"> | Date | string | null
   closedReason?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
+  archivedAt?: Prisma.DateTimeNullableFilter<"InviteCampaign"> | Date | string | null
+  archivedBy?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
+  archivedPrevStatus?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   budgetPolicy?: Prisma.XOR<Prisma.BudgetPolicyScalarRelationFilter, Prisma.BudgetPolicyWhereInput>
   tokens?: Prisma.InviteTokenListRelationFilter
@@ -300,6 +325,9 @@ export type InviteCampaignOrderByWithRelationInput = {
   approvedBy?: Prisma.SortOrderInput | Prisma.SortOrder
   closedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   closedReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  archivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  archivedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  archivedPrevStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
   budgetPolicy?: Prisma.BudgetPolicyOrderByWithRelationInput
   tokens?: Prisma.InviteTokenOrderByRelationAggregateInput
@@ -329,6 +357,9 @@ export type InviteCampaignWhereUniqueInput = Prisma.AtLeast<{
   approvedBy?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
   closedAt?: Prisma.DateTimeNullableFilter<"InviteCampaign"> | Date | string | null
   closedReason?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
+  archivedAt?: Prisma.DateTimeNullableFilter<"InviteCampaign"> | Date | string | null
+  archivedBy?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
+  archivedPrevStatus?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   budgetPolicy?: Prisma.XOR<Prisma.BudgetPolicyScalarRelationFilter, Prisma.BudgetPolicyWhereInput>
   tokens?: Prisma.InviteTokenListRelationFilter
@@ -355,6 +386,9 @@ export type InviteCampaignOrderByWithAggregationInput = {
   approvedBy?: Prisma.SortOrderInput | Prisma.SortOrder
   closedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   closedReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  archivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  archivedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  archivedPrevStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.InviteCampaignCountOrderByAggregateInput
   _max?: Prisma.InviteCampaignMaxOrderByAggregateInput
   _min?: Prisma.InviteCampaignMinOrderByAggregateInput
@@ -380,6 +414,9 @@ export type InviteCampaignScalarWhereWithAggregatesInput = {
   approvedBy?: Prisma.StringNullableWithAggregatesFilter<"InviteCampaign"> | string | null
   closedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"InviteCampaign"> | Date | string | null
   closedReason?: Prisma.StringNullableWithAggregatesFilter<"InviteCampaign"> | string | null
+  archivedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"InviteCampaign"> | Date | string | null
+  archivedBy?: Prisma.StringNullableWithAggregatesFilter<"InviteCampaign"> | string | null
+  archivedPrevStatus?: Prisma.StringNullableWithAggregatesFilter<"InviteCampaign"> | string | null
 }
 
 export type InviteCampaignCreateInput = {
@@ -397,6 +434,9 @@ export type InviteCampaignCreateInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
   budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
@@ -423,6 +463,9 @@ export type InviteCampaignUncheckedCreateInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -445,6 +488,9 @@ export type InviteCampaignUpdateInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
   budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
@@ -471,6 +517,9 @@ export type InviteCampaignUncheckedUpdateInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -495,6 +544,9 @@ export type InviteCampaignCreateManyInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
 }
 
 export type InviteCampaignUpdateManyMutationInput = {
@@ -512,6 +564,9 @@ export type InviteCampaignUpdateManyMutationInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type InviteCampaignUncheckedUpdateManyInput = {
@@ -531,6 +586,9 @@ export type InviteCampaignUncheckedUpdateManyInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type InviteCampaignListRelationFilter = {
@@ -560,6 +618,9 @@ export type InviteCampaignCountOrderByAggregateInput = {
   approvedBy?: Prisma.SortOrder
   closedAt?: Prisma.SortOrder
   closedReason?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrder
+  archivedBy?: Prisma.SortOrder
+  archivedPrevStatus?: Prisma.SortOrder
 }
 
 export type InviteCampaignMaxOrderByAggregateInput = {
@@ -579,6 +640,9 @@ export type InviteCampaignMaxOrderByAggregateInput = {
   approvedBy?: Prisma.SortOrder
   closedAt?: Prisma.SortOrder
   closedReason?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrder
+  archivedBy?: Prisma.SortOrder
+  archivedPrevStatus?: Prisma.SortOrder
 }
 
 export type InviteCampaignMinOrderByAggregateInput = {
@@ -598,6 +662,9 @@ export type InviteCampaignMinOrderByAggregateInput = {
   approvedBy?: Prisma.SortOrder
   closedAt?: Prisma.SortOrder
   closedReason?: Prisma.SortOrder
+  archivedAt?: Prisma.SortOrder
+  archivedBy?: Prisma.SortOrder
+  archivedPrevStatus?: Prisma.SortOrder
 }
 
 export type InviteCampaignScalarRelationFilter = {
@@ -774,6 +841,9 @@ export type InviteCampaignCreateWithoutWorkspaceInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
@@ -798,6 +868,9 @@ export type InviteCampaignUncheckedCreateWithoutWorkspaceInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -851,6 +924,9 @@ export type InviteCampaignScalarWhereInput = {
   approvedBy?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
   closedAt?: Prisma.DateTimeNullableFilter<"InviteCampaign"> | Date | string | null
   closedReason?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
+  archivedAt?: Prisma.DateTimeNullableFilter<"InviteCampaign"> | Date | string | null
+  archivedBy?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
+  archivedPrevStatus?: Prisma.StringNullableFilter<"InviteCampaign"> | string | null
 }
 
 export type InviteCampaignCreateWithoutBudgetPolicyInput = {
@@ -868,6 +944,9 @@ export type InviteCampaignCreateWithoutBudgetPolicyInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
@@ -892,6 +971,9 @@ export type InviteCampaignUncheckedCreateWithoutBudgetPolicyInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -940,6 +1022,9 @@ export type InviteCampaignCreateWithoutTokensInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
   budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
   bindings?: Prisma.TesterWorkspaceBindingCreateNestedManyWithoutCampaignInput
@@ -965,6 +1050,9 @@ export type InviteCampaignUncheckedCreateWithoutTokensInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -1002,6 +1090,9 @@ export type InviteCampaignUpdateWithoutTokensInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
   budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
@@ -1027,6 +1118,9 @@ export type InviteCampaignUncheckedUpdateWithoutTokensInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -1048,6 +1142,9 @@ export type InviteCampaignCreateWithoutBindingsInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
   budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
@@ -1073,6 +1170,9 @@ export type InviteCampaignUncheckedCreateWithoutBindingsInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -1110,6 +1210,9 @@ export type InviteCampaignUpdateWithoutBindingsInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
   budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
@@ -1135,6 +1238,9 @@ export type InviteCampaignUncheckedUpdateWithoutBindingsInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -1156,6 +1262,9 @@ export type InviteCampaignCreateWithoutOutboxesInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
   budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
@@ -1181,6 +1290,9 @@ export type InviteCampaignUncheckedCreateWithoutOutboxesInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -1218,6 +1330,9 @@ export type InviteCampaignUpdateWithoutOutboxesInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
   budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
@@ -1243,6 +1358,9 @@ export type InviteCampaignUncheckedUpdateWithoutOutboxesInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   emailOutboxes?: Prisma.InviteEmailOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -1264,6 +1382,9 @@ export type InviteCampaignCreateWithoutEmailOutboxesInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
   budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
@@ -1289,6 +1410,9 @@ export type InviteCampaignUncheckedCreateWithoutEmailOutboxesInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -1326,6 +1450,9 @@ export type InviteCampaignUpdateWithoutEmailOutboxesInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
   budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
@@ -1351,6 +1478,9 @@ export type InviteCampaignUncheckedUpdateWithoutEmailOutboxesInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -1372,6 +1502,9 @@ export type InviteCampaignCreateWithoutRecipientBatchesInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutInviteCampaignsInput
   budgetPolicy: Prisma.BudgetPolicyCreateNestedOneWithoutCampaignsInput
   tokens?: Prisma.InviteTokenCreateNestedManyWithoutCampaignInput
@@ -1397,6 +1530,9 @@ export type InviteCampaignUncheckedCreateWithoutRecipientBatchesInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
   tokens?: Prisma.InviteTokenUncheckedCreateNestedManyWithoutCampaignInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedCreateNestedManyWithoutCampaignInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedCreateNestedManyWithoutCampaignInput
@@ -1434,6 +1570,9 @@ export type InviteCampaignUpdateWithoutRecipientBatchesInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
   budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
@@ -1459,6 +1598,9 @@ export type InviteCampaignUncheckedUpdateWithoutRecipientBatchesInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -1481,6 +1623,9 @@ export type InviteCampaignCreateManyWorkspaceInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
 }
 
 export type InviteCampaignUpdateWithoutWorkspaceInput = {
@@ -1498,6 +1643,9 @@ export type InviteCampaignUpdateWithoutWorkspaceInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   budgetPolicy?: Prisma.BudgetPolicyUpdateOneRequiredWithoutCampaignsNestedInput
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
@@ -1522,6 +1670,9 @@ export type InviteCampaignUncheckedUpdateWithoutWorkspaceInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -1545,6 +1696,9 @@ export type InviteCampaignUncheckedUpdateManyWithoutWorkspaceInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type InviteCampaignCreateManyBudgetPolicyInput = {
@@ -1563,6 +1717,9 @@ export type InviteCampaignCreateManyBudgetPolicyInput = {
   approvedBy?: string | null
   closedAt?: Date | string | null
   closedReason?: string | null
+  archivedAt?: Date | string | null
+  archivedBy?: string | null
+  archivedPrevStatus?: string | null
 }
 
 export type InviteCampaignUpdateWithoutBudgetPolicyInput = {
@@ -1580,6 +1737,9 @@ export type InviteCampaignUpdateWithoutBudgetPolicyInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutInviteCampaignsNestedInput
   tokens?: Prisma.InviteTokenUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUpdateManyWithoutCampaignNestedInput
@@ -1604,6 +1764,9 @@ export type InviteCampaignUncheckedUpdateWithoutBudgetPolicyInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   tokens?: Prisma.InviteTokenUncheckedUpdateManyWithoutCampaignNestedInput
   bindings?: Prisma.TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignNestedInput
   outboxes?: Prisma.InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignNestedInput
@@ -1627,6 +1790,9 @@ export type InviteCampaignUncheckedUpdateManyWithoutBudgetPolicyInput = {
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   closedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   closedReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  archivedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  archivedPrevStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -1713,6 +1879,9 @@ export type InviteCampaignSelect<ExtArgs extends runtime.Types.Extensions.Intern
   approvedBy?: boolean
   closedAt?: boolean
   closedReason?: boolean
+  archivedAt?: boolean
+  archivedBy?: boolean
+  archivedPrevStatus?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   budgetPolicy?: boolean | Prisma.BudgetPolicyDefaultArgs<ExtArgs>
   tokens?: boolean | Prisma.InviteCampaign$tokensArgs<ExtArgs>
@@ -1740,6 +1909,9 @@ export type InviteCampaignSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   approvedBy?: boolean
   closedAt?: boolean
   closedReason?: boolean
+  archivedAt?: boolean
+  archivedBy?: boolean
+  archivedPrevStatus?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   budgetPolicy?: boolean | Prisma.BudgetPolicyDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["inviteCampaign"]>
@@ -1761,6 +1933,9 @@ export type InviteCampaignSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   approvedBy?: boolean
   closedAt?: boolean
   closedReason?: boolean
+  archivedAt?: boolean
+  archivedBy?: boolean
+  archivedPrevStatus?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   budgetPolicy?: boolean | Prisma.BudgetPolicyDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["inviteCampaign"]>
@@ -1782,9 +1957,12 @@ export type InviteCampaignSelectScalar = {
   approvedBy?: boolean
   closedAt?: boolean
   closedReason?: boolean
+  archivedAt?: boolean
+  archivedBy?: boolean
+  archivedPrevStatus?: boolean
 }
 
-export type InviteCampaignOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"campaignId" | "workspaceId" | "name" | "targetScenarioIds" | "budgetPolicyId" | "workspaceTemplateId" | "emailRecipients" | "expiresAt" | "status" | "createdBy" | "createdAt" | "updatedAt" | "approvedAt" | "approvedBy" | "closedAt" | "closedReason", ExtArgs["result"]["inviteCampaign"]>
+export type InviteCampaignOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"campaignId" | "workspaceId" | "name" | "targetScenarioIds" | "budgetPolicyId" | "workspaceTemplateId" | "emailRecipients" | "expiresAt" | "status" | "createdBy" | "createdAt" | "updatedAt" | "approvedAt" | "approvedBy" | "closedAt" | "closedReason" | "archivedAt" | "archivedBy" | "archivedPrevStatus", ExtArgs["result"]["inviteCampaign"]>
 export type InviteCampaignInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   budgetPolicy?: boolean | Prisma.BudgetPolicyDefaultArgs<ExtArgs>
@@ -1839,6 +2017,8 @@ export type $InviteCampaignPayload<ExtArgs extends runtime.Types.Extensions.Inte
     expiresAt: Date
     /**
      * DRAFT | PENDING_APPROVAL | ACTIVE | REJECTED | EXPIRED | CLOSED
+     * 业务终态（CLOSED/EXPIRED/REJECTED）可被 admin 主动归档；
+     * 归档标记由 archivedAt 字段独立承担，不引入 ARCHIVED 枚举值
      */
     status: string
     createdBy: string
@@ -1848,6 +2028,19 @@ export type $InviteCampaignPayload<ExtArgs extends runtime.Types.Extensions.Inte
     approvedBy: string | null
     closedAt: Date | null
     closedReason: string | null
+    /**
+     * 归档标记：admin 主动归档时间（status=ARCHIVED 时填写）
+     */
+    archivedAt: Date | null
+    /**
+     * 归档执行人 User.id
+     */
+    archivedBy: string | null
+    /**
+     * 归档前的业务状态（CLOSED/EXPIRED/REJECTED），便于恢复时还原
+     * 列表查询 includeArchived=true 时一并返回
+     */
+    archivedPrevStatus: string | null
   }, ExtArgs["result"]["inviteCampaign"]>
   composites: {}
 }
@@ -2294,6 +2487,9 @@ export interface InviteCampaignFieldRefs {
   readonly approvedBy: Prisma.FieldRef<"InviteCampaign", 'String'>
   readonly closedAt: Prisma.FieldRef<"InviteCampaign", 'DateTime'>
   readonly closedReason: Prisma.FieldRef<"InviteCampaign", 'String'>
+  readonly archivedAt: Prisma.FieldRef<"InviteCampaign", 'DateTime'>
+  readonly archivedBy: Prisma.FieldRef<"InviteCampaign", 'String'>
+  readonly archivedPrevStatus: Prisma.FieldRef<"InviteCampaign", 'String'>
 }
     
 

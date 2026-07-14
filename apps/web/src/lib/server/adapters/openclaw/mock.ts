@@ -13,7 +13,7 @@ import type {
   OpenClawConnectorStatus,
   OpenClawSyncResult,
 } from './types'
-import { emitExecutionEvent } from './event-emitter'
+import { emitEvent } from '@hermesclaw/openclaw-adapter'
 import { EXECUTION_EVENT_VERSION } from '@hermesclaw/event-contracts'
 import { logger } from '@/lib/logger'
 import { executeHttpConnector } from '@/lib/server/connectors/http-connector'
@@ -53,7 +53,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
   const parentWorkflowRunId = req.inputs?.parentRunId as string | undefined
 
   // 1. 广播任务开始事件
-  emitExecutionEvent({
+  emitEvent({
     eventId: `evt-${crypto.randomUUID()}`,
     taskId,
     workflowRunId,
@@ -107,7 +107,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
     const errorMsg = receipt?.errorCode || FAILURE_REASONS[Math.floor(Math.random() * FAILURE_REASONS.length)]
 
     try {
-      emitExecutionEvent({
+      emitEvent({
         eventId: `evt-${crypto.randomUUID()}`,
         taskId,
         workflowRunId,
@@ -142,7 +142,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
   const outputs = receipt?.response ?? { summary: `Mock task "${taskName}" completed successfully.` }
 
   try {
-    emitExecutionEvent({
+    emitEvent({
       eventId: `evt-${crypto.randomUUID()}`,
       taskId,
       workflowRunId,
@@ -180,7 +180,7 @@ async function mockExecuteTask(body: unknown): Promise<OpenClawTaskResult> {
  */
 const mockHandlers: Record<string, (body: unknown) => unknown | Promise<unknown>> = {
   '/tasks/execute': (body) => {
-    // 外层 try/catch：确保 emitExecutionEvent 的序列化异常不会导致 handle 抛出未捕获 rejection
+    // 外层 try/catch：确保 emitEvent 的序列化异常不会导致 handle 抛出未捕获 rejection
       try {
         return mockExecuteTask(body)
       } catch (error) {

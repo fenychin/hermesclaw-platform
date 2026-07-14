@@ -23,6 +23,8 @@
  *   - InviteCampaign.status 状态机：DRAFT -> PENDING_APPROVAL -> ACTIVE -> CLOSED
  *                                                  \-> REJECTED
  *                                       ACTIVE -> EXPIRED | CLOSED
+ *                                       业务终态（CLOSED/EXPIRED/REJECTED）可被 admin 归档
+ *                                       归档由 archivedAt 字段独立标记，status 不参与
  *   - InviteToken.status 状态机：ISSUED -> REDEEMED | EXPIRED | REVOKED
  *   - OnboardingOutbox.status 状态机：PENDING -> DISPATCHING -> DISPATCHED -> COMPLETED | FAILED
  *
@@ -37,7 +39,11 @@ import { z } from "zod"
 export const WorkspaceKindSchema = z.enum(["STANDARD", "TESTER"])
 export type WorkspaceKind = z.infer<typeof WorkspaceKindSchema>
 
-/** InviteCampaign 状态机 */
+/** InviteCampaign 业务状态机
+ *  注意：归档（archivedAt 非空）独立于业务状态，不增加 ARCHIVED 枚举值。
+ *  归档仅是「列表过滤态」，业务终态保持不变（CLOSED/EXPIRED/REJECTED），
+ *  恢复时直接清空 archivedAt 即可。
+ */
 export const InviteCampaignStatusSchema = z.enum([
   "DRAFT",
   "PENDING_APPROVAL",
@@ -128,6 +134,8 @@ export const InviteCampaignSchema = z.object({
   expiresAt: TimestampSchema,
   createdBy: IdSchema,
   status: InviteCampaignStatusSchema,
+  archivedAt: TimestampSchema.nullable(), // ARCHIVED 状态归档时间；非 ARCHIVED 时为 null
+  archivedBy: IdSchema.nullable(), // 执行归档的 userId；可审计追溯
   createdAt: TimestampSchema,
 })
 export type InviteCampaign = z.infer<typeof InviteCampaignSchema>
@@ -362,6 +370,55 @@ export const CreateInviteCampaignResponseSchema = z.object({
 })
 export type CreateInviteCampaignResponse = z.infer<
   typeof CreateInviteCampaignResponseSchema
+>
+
+/** ArchiveInviteCampaignRequest —— ADMIN+
+ *  仅作用于业务终态（CLOSED / EXPIRED / REJECTED）。
+ *  归档通过 archivedAt / archivedBy / archivedPrevStatus 三个字段独立标记，
+ *  不修改 status；DB 记录保留，可通过 includeArchived=true 重新列出。
+ *  服务端校验当前 status ∈ {CLOSED, EXPIRED, REJECTED} 否则返回 409 CAMPAIGN_NOT_ARCHIVABLE。
+ */
+export const ArchiveInviteCampaignRequestSchema = z
+  .object({
+    reason: z.string().max(200).optional(), // 归档原因，仅落 AuditLog，不持久化到 Campaign 行
+  })
+  .strict()
+export type ArchiveInviteCampaignRequest = z.infer<
+  typeof ArchiveInviteCampaignRequestSchema
+>
+
+/** RestoreArchivedCampaignRequest —— ADMIN+
+ *  将已归档 Campaign 恢复：清空 archivedAt / archivedBy / archivedPrevStatus 字段，
+ *  status 字段保持不变（归档前已记录在 archivedPrevStatus 上，恢复时 status 已是正确值）。
+ *  本契约体为空对象；保留 .strict() 与未来扩展可能。
+ */
+export const RestoreArchivedCampaignRequestSchema = z
+  .object({})
+  .strict()
+export type RestoreArchivedCampaignRequest = z.infer<
+  typeof RestoreArchivedCampaignRequestSchema
+>
+
+/** 归档响应 */
+export const ArchiveInviteCampaignResponseSchema = z.object({
+  campaignId: IdSchema,
+  /** 归档时刻的时间戳（同时写入 archivedAt 字段） */
+  archivedAt: TimestampSchema,
+  /** 归档前的业务终态（status 字段当前值，未改变） */
+  status: InviteCampaignStatusSchema,
+  archivedBy: IdSchema,
+})
+export type ArchiveInviteCampaignResponse = z.infer<
+  typeof ArchiveInviteCampaignResponseSchema
+>
+
+/** 列表查询参数 —— 列表 GET /api/governance/invite-campaigns */
+export const ListInviteCampaignsQuerySchema = z.object({
+  status: InviteCampaignStatusSchema.optional(),
+  includeArchived: z.boolean().default(false), // 默认隐藏已归档（archivedAt IS NOT NULL）
+})
+export type ListInviteCampaignsQuery = z.infer<
+  typeof ListInviteCampaignsQuerySchema
 >
 
 // ─── 规范化 email 工具（业务逻辑层调用，不在 schema 内）─────────────

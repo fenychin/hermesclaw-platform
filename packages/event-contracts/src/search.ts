@@ -467,3 +467,314 @@ export type SearchReportBody = z.infer<typeof SearchReportBodySchema>
  * 前端 conversation-area.tsx 用这个正则匹配 <!-- REPORT_JSON: {...} --> 注释。
  */
 export const SEARCH_REPORT_MARKER_REGEX = /<!--\s*REPORT_JSON:\s*(\{[\s\S]*?\})\s*-->/
+
+// =============================================================================
+// ResearchReportV2（v3.6 / PR-1：研究报告版本化契约）
+//
+// 与 V1（SearchReportBodySchema）共存：
+// - marker 文本：<!-- RESEARCH_REPORT_V2:{...} -->，调用方先粗定位，再走 extractTopLevelJson
+//   做嵌套 JSON 提取（避免 non-greedy regex 截断嵌套数组 / 对象 / 字符串转义）
+// - schemaVersion 必须为字面量 "2.0"；producer 升级见 industry-packs/<id>/prompts/deep-research.md
+// - 本 PR 不引入新 producer（不改造搜索执行工作流）；仅定义契约 + 持久化兼容
+// =============================================================================
+
+export const RESEARCH_REPORT_V2_VERSION = "2.0" as const
+
+/** V2 marker regex（粗定位）—— 仅用于探测 marker 是否存在 + 抓出首尾索引区间，
+ * 真正的 JSON 提取由 extractTopLevelJson 完成。 */
+export const RESEARCH_REPORT_V2_MARKER_REGEX = /<!--\s*RESEARCH_REPORT_V2:\s*[{\s]/g
+
+/** 字符级 brace matcher：从 startIdx 起扫描，匹配第一个完整顶层 JSON 对象。
+ * 处理：
+ *  - 字符串内的 `{` / `}` 不计入深度
+ *  - 支持 `\"` / `\\` / `\n` 等转义
+ *  - 顶层不是 `{` 时直接返回 null
+ *  返回原始字符串（或 null），由调用方 JSON.parse */
+export function extractTopLevelJson(text: string, startIdx: number): string | null {
+  // 跳过空白
+  let i = startIdx
+  while (i < text.length && /\s/.test(text[i]!)) i++
+  if (text[i] !== "{") return null
+  let depth = 0
+  let inString = false
+  let escape = false
+  const start = i
+  for (; i < text.length; i++) {
+    const ch = text[i]
+    if (inString) {
+      if (escape) {
+        escape = false
+        continue
+      }
+      if (ch === "\\") {
+        escape = true
+        continue
+      }
+      if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      continue
+    }
+    if (ch === "{") {
+      depth++
+      continue
+    }
+    if (ch === "}") {
+      depth--
+      if (depth === 0) {
+        return text.slice(start, i + 1)
+      }
+      continue
+    }
+  }
+  return null
+}
+
+/** URL 校验：标准 http/https + 拒绝 javascript: / data: scheme（防 XSS / 防 schema 注入） */
+const SafeHttpUrlSchema = z
+  .string()
+  .url()
+  .max(2048)
+  .refine(
+    (u) => {
+      const trimmed = u.trim().toLowerCase()
+      return (
+        trimmed.startsWith("http://") ||
+        trimmed.startsWith("https://")
+      )
+    },
+    { message: "URL 仅允许 http/https" },
+  )
+
+const NoRawHtmlSchema = z
+  .string()
+  .max(20_000)
+  .refine(
+    (s) => !/<(script|iframe|object|embed|svg|img|video|audio|source)\b[^>]*>/i.test(s),
+    { message: "内容禁止包含原始 HTML 标签（script/iframe/img 等）" },
+  )
+  .refine(
+    (s) => !/\bon\w+\s*=/i.test(s),
+    { message: "内容禁止包含内联事件属性" },
+  )
+
+const FiniteNumberSchema = z
+  .number()
+  .refine((n) => Number.isFinite(n), { message: "必须是 finite number" })
+
+const EvidenceRefSchema = z.object({
+  evidenceId: z.string().min(1).max(128),
+  sourceId: z.string().min(1).max(128),
+  relevance: z.number().min(0).max(1),
+  quote: z.string().max(500).optional(),
+})
+export type ResearchReportV2EvidenceRef = z.infer<typeof EvidenceRefSchema>
+
+const SourceSchema = z.object({
+  sourceId: z.string().min(1).max(128),
+  title: z.string().min(1).max(200),
+  url: SafeHttpUrlSchema,
+  publisher: z.string().max(200).optional(),
+  publishedAt: z.string().max(64).optional(),
+  credibility: z.number().min(0).max(1),
+})
+export type ResearchReportV2Source = z.infer<typeof SourceSchema>
+
+const FindingSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    kind: z.enum(["fact", "inference", "recommendation", "limitation"]),
+    claim: z.string().min(1).max(500),
+    implication: z.string().min(1).max(500),
+    confidence: z.enum(["high", "medium", "low"]),
+    evidenceRefs: z.array(EvidenceRefSchema).max(20),
+  })
+  .refine(
+    (f) =>
+      (f.kind !== "fact" && f.kind !== "inference") || f.evidenceRefs.length >= 1,
+    { message: "fact / inference 类型 finding 必须至少含 1 个 evidenceRef", path: ["evidenceRefs"] },
+  )
+export type ResearchReportV2Finding = z.infer<typeof FindingSchema>
+
+const SectionSchema = z.object({
+  id: z.string().min(1).max(64),
+  heading: z.string().min(1).max(120),
+  purpose: z.string().min(1).max(280),
+  takeaways: z
+    .array(z.string().min(1).max(300))
+    .min(1)
+    .max(3),
+  bodyMarkdown: NoRawHtmlSchema,
+  evidenceRefs: z.array(EvidenceRefSchema).max(20),
+  defaultExpanded: z.boolean(),
+})
+export type ResearchReportV2Section = z.infer<typeof SectionSchema>
+
+const ComparisonSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    title: z.string().min(1).max(120),
+    columns: z.array(z.string().min(1).max(80)).min(1).max(12),
+    rows: z.array(z.array(z.string().max(500)).max(12)),
+    interpretation: z.string().min(1).max(1000),
+    evidenceRefs: z.array(EvidenceRefSchema).max(20),
+  })
+  .refine(
+    (c) => c.rows.every((r) => r.length === c.columns.length),
+    { message: "comparison 每行 cell 数必须等于 columns 数", path: ["rows"] },
+  )
+export type ResearchReportV2Comparison = z.infer<typeof ComparisonSchema>
+
+const ChartSeriesSchema = z.object({
+  name: z.string().min(1).max(80),
+  values: z.array(FiniteNumberSchema).max(200),
+})
+export type ResearchReportV2ChartSeries = z.infer<typeof ChartSeriesSchema>
+
+const ChartSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    type: z.enum(["bar", "line", "timeline", "matrix"]),
+    title: z.string().min(1).max(120),
+    questionAnswered: z.string().min(1).max(280),
+    metricDefinition: z.string().min(1).max(500),
+    labels: z.array(z.string().min(1).max(80)).min(1).max(50),
+    series: z.array(ChartSeriesSchema).min(1).max(8),
+    sourceRefs: z.array(EvidenceRefSchema).min(1).max(20),
+    insight: z.string().min(1).max(1000),
+  })
+  .refine(
+    (c) => c.series.every((s) => s.values.length === c.labels.length),
+    { message: "chart series.values.length 必须等于 labels.length", path: ["series"] },
+  )
+export type ResearchReportV2Chart = z.infer<typeof ChartSchema>
+
+const RecommendationSchema = z.object({
+  id: z.string().min(1).max(64),
+  priority: z.enum(["P0", "P1", "P2"]),
+  action: z.string().min(1).max(500),
+  rationale: z.string().min(1).max(1000),
+  expectedImpact: z.string().min(1).max(500),
+  prerequisite: z.string().min(1).max(500),
+  confidence: z.enum(["high", "medium", "low"]),
+  evidenceRefs: z.array(EvidenceRefSchema).max(20),
+})
+export type ResearchReportV2Recommendation = z.infer<typeof RecommendationSchema>
+
+const QualitySchema = z.object({
+  status: z.enum(["pending", "passed", "needs-rewrite", "needs-review", "degraded"]),
+  score: z.number().min(0).max(1),
+  issues: z.array(
+    z.object({
+      code: z.string().min(1).max(64),
+      severity: z.enum(["low", "medium", "high"]),
+      detail: z.string().min(1).max(500),
+      targetId: z.string().max(64).optional(),
+    }),
+  ),
+})
+export type ResearchReportV2Quality = z.infer<typeof QualitySchema>
+
+/** V2 报告 body 契约（schemaVersion 必须为字面量 "2.0"）。 */
+export const ResearchReportBodyV2Schema = z
+  .object({
+    schemaVersion: z.literal(RESEARCH_REPORT_V2_VERSION),
+    reportId: z.string().min(1).max(128),
+    taskId: z.string().min(1).max(128),
+    workflowRunId: z.string().min(1).max(128).optional(),
+    traceId: z.string().min(1).max(128).optional(),
+
+    title: z.string().min(1).max(120),
+    directAnswer: z.string().min(1).max(1000),
+    scope: z.string().min(1).max(500),
+    confidence: z.enum(["high", "medium", "low"]),
+    limitations: z.array(z.string().min(1).max(500)).max(20),
+
+    keyFindings: z.array(FindingSchema).min(3).max(5),
+    sections: z.array(SectionSchema).min(2).max(6),
+    comparisons: z.array(ComparisonSchema).max(10),
+    charts: z.array(ChartSchema).max(20),
+    recommendations: z.array(RecommendationSchema).max(20),
+
+    sources: z.array(SourceSchema).min(1).max(50),
+
+    quality: QualitySchema,
+
+    generatedAt: z.string().min(1).max(64),
+  })
+  .strict()
+export type ResearchReportBodyV2 = z.infer<typeof ResearchReportBodyV2Schema>
+
+/** V2 解析结果（不抛异常） */
+export type ParseResearchReportV2Result =
+  | { ok: true; report: ResearchReportBodyV2; rawJson: string }
+  | {
+      ok: false
+      reason: string
+      rawMarkerPreview: string
+      issues: ReadonlyArray<{ path: string; message: string }>
+    }
+
+/** 单次解析入口：marker 探测 → 提取 JSON → Zod 校验。 */
+export function parseResearchReportV2(content: string): ParseResearchReportV2Result | null {
+  if (typeof content !== "string" || content.length === 0) return null
+
+  // 探测 marker 起点（允许多个 / 全局扫描）
+  const markerRe = /<!--\s*RESEARCH_REPORT_V2:\s*/g
+  let match: RegExpExecArray | null
+  let lastCandidate: { start: number; end: number; rawJson: string } | null = null
+  while ((match = markerRe.exec(content)) !== null) {
+    const jsonStart = match.index + match[0].length
+    const rawJson = extractTopLevelJson(content, jsonStart)
+    if (rawJson == null) continue
+    lastCandidate = { start: jsonStart, end: jsonStart + rawJson.length, rawJson }
+    // 取第一个成功的即可；但允许多 marker 时也只取首个（确定性）
+    break
+  }
+  if (lastCandidate == null) return null
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(lastCandidate.rawJson)
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "JSON.parse 失败",
+      rawMarkerPreview: lastCandidate.rawJson.slice(0, 240),
+      issues: [{ path: "(root)", message: "JSON.parse 失败" }],
+    }
+  }
+
+  const validated = ResearchReportBodyV2Schema.safeParse(parsed)
+  if (validated.success) {
+    return { ok: true, report: validated.data, rawJson: lastCandidate.rawJson }
+  }
+  return {
+    ok: false,
+    reason: validated.error.issues.map((i) => i.message).join("; "),
+    rawMarkerPreview: lastCandidate.rawJson.slice(0, 240),
+    issues: validated.error.issues.map((i) => ({
+      path: i.path.join(".") || "(root)",
+      message: i.message,
+    })),
+  }
+}
+
+/** DB 持久化辅助 metadata（前端 POST 时透传，服务端合并入 SearchReport） */
+export const ResearchReportV2MetadataSchema = z.object({
+  schemaVersion: z.literal(RESEARCH_REPORT_V2_VERSION).optional(),
+  workflowRunId: z.string().min(1).max(128).optional(),
+  traceId: z.string().min(1).max(128).optional(),
+  reportRevision: z.string().min(1).max(64).optional(),
+  promptVersion: z.string().min(1).max(64).optional(),
+  quality: QualitySchema.optional(),
+  presentationStatus: z
+    .enum(["draft", "published", "degraded", "withdrawn"])
+    .optional(),
+  previousRevisionId: z.string().min(1).max(128).optional(),
+})
+export type ResearchReportV2Metadata = z.infer<typeof ResearchReportV2MetadataSchema>

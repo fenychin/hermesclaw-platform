@@ -11,7 +11,6 @@ import { getGovernanceClause } from "@/lib/server/agents-md";
 import { createTrace, addTraceStep, completeTraceStep } from "@/lib/server/reasoning-trace";
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
-import { checkAutomationGate } from "@/lib/server/guardrail";
 import { createSseResponse } from "@hermesclaw/hermes-kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
@@ -19,6 +18,9 @@ import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
 import { checkConfidentialLeak } from "@/lib/server/confidential-output-filter";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+// P0-1 修复：接入 Hermes 意图分类 + 任务调度闭环
+import { dispatchTaskFromChat } from "@/lib/server/task-dispatch-service";
+import { TaskDispatchError } from "@/lib/server/task-dispatch-service";
 
 import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
 import { bindCognitiveSession, completeCognitiveSession } from "@/lib/server/chat-cognitive-service";
@@ -36,11 +38,84 @@ export async function POST(req: NextRequest) {
 
   const ctx = await buildWorkspaceContext(req);
 
-  // P0-2 修复：始终生成 taskId 和 workflowRunId，确保审计+ExecutionEvent 链路完整
+  // P0-1 修复：始终生成 taskId/workflowRunId/traceId，确保审计链路完整
   const resolvedTaskId = p.taskId || `chat-${randomUUID()}`;
   const resolvedWorkflowRunId = p.workflowRunId || `chat-wf-${randomUUID()}`;
+  const traceId = `trace-${randomUUID()}`;
 
   const lastMessage = p.messages[p.messages.length - 1];
+
+  // P0-1 修复：deliverable 请求必须经 Hermes 任务调度闭环，不直接走 LLM 流
+  // 仅对用户最后一条消息进行意图分类；answer → 继续 SSE 流；deliverable → 派发任务并返回 JSON
+  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
+    try {
+      const dispatchResult = await dispatchTaskFromChat({
+        inputText: lastMessage.content,
+        workspaceId: ctx.workspaceId,
+        userId: ctx.userId,
+        industryId: ctx.industryId,
+        taskId: p.taskId ?? undefined,
+        workflowRunId: p.workflowRunId ?? undefined,
+        traceId,
+        confirmed: (p as { confirm?: boolean }).confirm === true,
+      });
+
+      // deliverable 路径：返回 JSON（前端据此渲染 DeliveryCard，不启动 SSE 流）
+      if (dispatchResult.intent.decision === "deliverable") {
+        return Response.json(
+          {
+            ok: true,
+            kind: "deliverable",
+            data: {
+              intent: dispatchResult.intent,
+              dispatched: dispatchResult.dispatched,
+              taskId: dispatchResult.taskId,
+              workflowRunId: dispatchResult.workflowRunId,
+              status: dispatchResult.status,
+              automationLevel: dispatchResult.automationLevel,
+              riskLevel: dispatchResult.riskLevel,
+              actionType: dispatchResult.actionType,
+              checkpointId: dispatchResult.checkpointId,
+              plan: dispatchResult.plan,
+              traceId,
+            },
+          },
+          {
+            status:
+              dispatchResult.status === "blocked" ? 409 :
+              dispatchResult.status === "pending_approval" ? 202 : 200,
+          },
+        );
+      }
+      // answer 路径：继续下方 SSE 流（纯问答不创建任务）
+    } catch (err) {
+      // 派发失败时写入审计，并返回错误响应（不降级到 LLM 自由回答 deliverable 请求）
+      const errMsg = err instanceof Error ? err.message : String(err);
+      await writeAuditLog({
+        actor: await actorFromSession(),
+        action: "chat.dispatch.failed",
+        targetType: "task",
+        targetId: resolvedTaskId,
+        detail: `Hermes 任务派发失败: ${errMsg}`,
+        riskLevel: "high",
+        workspaceId: ctx.workspaceId,
+        workflowRunId: resolvedWorkflowRunId,
+        traceId,
+        contextSnapshot: { error: errMsg, inputText: lastMessage.content.slice(0, 500) },
+      }).catch(() => {});
+      if (err instanceof TaskDispatchError) {
+        return Response.json(
+          { ok: false, error: { message: errMsg, code: err.code }, traceId },
+          { status: err.httpStatus },
+        );
+      }
+      return Response.json(
+        { ok: false, error: { message: "任务派发失败", reason: errMsg }, traceId },
+        { status: 500 },
+      );
+    }
+  }
+
   let systemContextAppend = "";
   if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
     const injected = await injectExternalContext({
@@ -73,7 +148,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // P0-2 修复：始终写入 chat.started 审计（不再依赖 p.taskId）
+  // P0-1 修复：写入 chat.started 审计（含 traceId，符合 §3.5 traceId 强制约定）
   writeAuditLog({
     actor: await actorFromSession(),
     action: "chat.started",
@@ -83,6 +158,7 @@ export async function POST(req: NextRequest) {
     riskLevel: "low",
     workspaceId: ctx.workspaceId,
     workflowRunId: resolvedWorkflowRunId,
+    traceId,
     contextSnapshot: {
       taskId: resolvedTaskId,
       workflowRunId: resolvedWorkflowRunId,
@@ -92,17 +168,10 @@ export async function POST(req: NextRequest) {
     console.error("[chat/route] chat.started 审计写入失败:", err);
   });
 
-  // P1-4 修复：审批门禁 — 工作流发起的聊天必须过自动化门禁
-  // 仅当原始 p.taskId 存在时（即工作流触发），执行门禁检查
-  if (p.taskId) {
-    const gate = await checkAutomationGate({
-      automationLevel: 'L2',
-      riskLevel: 'low',
-      confirmed: true,
-      actionName: `Chat 对话: ${resolvedTaskId}`,
-    });
-    if (!gate.ok) return gate.response;
-  }
+  // P0-1 修复：移除硬编码 L2/low/confirmed=true 门禁
+  // deliverable 请求已在上方 dispatchTaskFromChat 内经 createDeliveryPlan 的 checkAutomationGate 真实门禁
+  // 工作流触发的聊天（p.taskId 存在）由 workflow-runs/[id]/execute 路径的 checkAutomationGate 把关
+  // 此处不再重复门禁，避免硬编码绕过真实 workspace.automationLevel
 
   const chatPromptKey = p.frontendPrimary === "deep_research" ? "deep-research" : "hermes";
 
@@ -303,7 +372,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        // P0-2 修复：始终写入 ExecutionEvent（AGENTS.md §3.2），不再依赖 p.taskId
+        // P0-1 修复：始终写入 ExecutionEvent（AGENTS.md §3.2），含 traceId
         try {
           await prisma.executionEvent.create({
             data: {
@@ -320,6 +389,7 @@ export async function POST(req: NextRequest) {
                 workspaceId: ctx.workspaceId,
                 originalTaskId: p.taskId ?? null,
                 originalWorkflowRunId: p.workflowRunId ?? null,
+                traceId,
               },
               version: "1.0",
               workspaceId: ctx.workspaceId,
