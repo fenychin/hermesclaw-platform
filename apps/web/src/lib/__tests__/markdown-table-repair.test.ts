@@ -373,29 +373,34 @@ describe("截图场景：表头分隔行合并后跟空行和数据行", () => {
     expect(result).toContain("核心定位");
   });
 
-  it("[长期红线] validateTableIntegrity 应收集不以|开头但含|的数据行", () => {
-    // repairMarkdownTables 拆分后的中间状态：表头+分隔行已分行，但数据行不以|开头
+  it("[长期红线 v3.44.04-dev] validateTableIntegrity 不应吞入不含|开头的普通段落", () => {
+    // 修复目标（v3.44.04-dev）：表格末尾后的"含 | 但不以 | 开头"的普通段落
+    // 必须独立成段，不得被吞入表格最后一行 <td>
     const input = [
-      "|维度|亮点|",
+      "| 维度 | 亮点 |",
       "|------|------|",
       "",
       "**核心定位** |AI Super Agent| 差异化能力 | 数据|",
+      "",
+      "## 后续章节标题",
     ].join("\n");
 
     const result = validateTableIntegrity(input);
     const lines = result.split("\n");
 
-    // validateTableIntegrity 应把数据行纳入表格并补|前缀
-    expect(lines.length).toBeGreaterThanOrEqual(3);
-    expect(lines[0]).toBe("|维度|亮点|");
-    expect(lines[1]).toMatch(/^\|[\s:|-]*-[\s:|-|]*$/);
-    // 数据行应以 | 开头
-    const dataLine = lines.find(l => l.includes("核心定位"));
-    expect(dataLine).toBeDefined();
-    expect(dataLine!.startsWith("|")).toBe(true);
+    // 关键断言：表格只有 2 行（header + separator），不应包含"核心定位"作为数据行
+    const tableLines = lines.filter((l) => l.trim() !== '' && l.startsWith('|'));
+    expect(tableLines.length).toBe(2);
+    expect(tableLines[0]).toBe("| 维度 | 亮点 |");
+    expect(tableLines[1]).toMatch(/^\|[\s:|-]*-[\s:|-|]*$/);
+
+    // "核心定位"段落应独立保留（作为普通文本，不被吞入表格）
+    expect(result).toContain("**核心定位** |AI Super Agent|");
+    // 后续章节标题也应保留
+    expect(result).toContain("## 后续章节标题");
   });
 
-  it("[长期红线] 完整链路：normalizeMarkdown + repairMarkdownTables + validateTableIntegrity 处理截图场景", () => {
+  it("[长期红线 v3.44.04-dev] 完整链路：normalizeMarkdown + repairMarkdownTables + validateTableIntegrity 处理截图场景", () => {
     const input = [
       "|维度|亮点|------|------|",
       "",
@@ -406,18 +411,15 @@ describe("截图场景：表头分隔行合并后跟空行和数据行", () => {
     const result = validateTableIntegrity(repairMarkdownTables(normalizeMarkdown(input)));
     const lines = result.split("\n");
 
-    // 验证表格结构完整
-    expect(lines.length).toBeGreaterThanOrEqual(3);
+    // 验证表格结构完整（表头 + 分隔行）
+    expect(lines.length).toBeGreaterThanOrEqual(2);
     expect(lines[0]).toContain("维度");
     expect(lines[0]).toContain("亮点");
     expect(lines[1]).toMatch(/\|[\s:|-]*-[\s:|-|]*\|/);
-    // validateTableIntegrity 应把不以|开头但含|的数据行纳入表格并补|前缀
-    // 数据行可能在 lines[2]（空行被跳过）或 lines[3]（保留空行）
+
+    // 关键字内容保留（无论在表格内还是独立段落）
     const allText = lines.join("\n");
     expect(allText).toContain("核心定位");
-    // 数据行应以 | 开头（validateTableIntegrity 补全）
-    const dataLine = lines.find((l) => l.includes("核心定位"));
-    expect(dataLine).toBeDefined();
-    expect(dataLine!.trim().startsWith("|")).toBe(true);
+    expect(allText).toContain("差异化能力");
   });
 });
