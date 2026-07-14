@@ -10,13 +10,20 @@ import { useAgentStore } from "@/stores/agent-store";
 import { useProjectStore } from "@/stores/project-store";
 import { useTradeStore } from "@/stores/trade-store";
 import { useSkillStore, useSkillEventBridge } from "@/stores/skill-store";
+import { OpenClawStreamProvider } from "@/contexts/openclaw-stream-context";
 
-import dynamic from "next/dynamic";
-
-// 步骤 3 升级：dev 模式也挂载 OpenClawStreamBridge（让 TopBar 状态点能反映 OpenClaw SSE 真实连接）
-// —— 与 useExecutionEvents 共享 session-store.eventStreamStatus 字段
-const OpenClawStreamBridge =
-  dynamic(() => import("./openclaw-stream-bridge").then(m => ({ default: m.OpenClawStreamBridge })), { ssr: false });
+/**
+ * AppShell —— 工作台外壳（v3.44.00-dev）
+ *
+ * 【PERF v3.44】OpenClawStreamProvider 上提到 AppShell 根，让 Provider Context 覆盖
+ * 整个工作台（Sidebar/TopBar/main 全部子树），从而：
+ * - /api/openclaw/events 单一连接被全工作台共享
+ * - 子页面（agents/[id] 等）可通过 useOpenClawStreamContext() 消费
+ *
+ * dev 模式短路（CLAUDE.md §14.4 / §15.7）：
+ * - dev 模式直接渲染 children，避免 SSE 撞上 Turbopack 冷编译触发全站 Failed to fetch 死亡螺旋
+ * - 生产模式：渲染 OpenClawStreamProvider，正常建立 SSE 连接
+ */
 
 /** 工作台外壳：左侧侧边栏 + 右侧（TopBar + 主内容滚动区） */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -65,10 +72,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t);
   }, []);
 
-  return (
+  // PERF(v3.44): 用 OpenClawStreamProvider 包裹工作台根，全工作台共享单一 SSE 连接
+  const shellContent = (
     <div className="bg-background flex h-screen overflow-hidden">
       <KeyboardShortcuts />
-      <OpenClawStreamBridge />
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar />
@@ -76,5 +83,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>
+  )
+
+  return process.env.NODE_ENV === "production" ? (
+    <OpenClawStreamProvider>{shellContent}</OpenClawStreamProvider>
+  ) : (
+    shellContent
   );
 }

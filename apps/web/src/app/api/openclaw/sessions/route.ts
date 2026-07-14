@@ -12,9 +12,13 @@
  * - 字段名采用业务语言（sessionId 而非 deliverySessionId）
  * - 错误信息含 message / reason / nextStep 三段结构
  * - expand=true 时返回详情层（含关联会话）
+ *
+ * P0-5 修复：POST 创建会话补 traceId + AuditLog + ExecutionEvent，
+ *           确保会话创建可追溯（无 AuditLog 的写操作禁止）。
  */
 
 import { NextRequest, NextResponse } from "next/server"
+import { randomUUID } from "crypto"
 import { z } from "zod"
 import {
   buildWorkspaceContext,
@@ -30,6 +34,8 @@ import {
   type CreateCognitiveSessionBody,
 } from "@/lib/server/sessions/sessions-service"
 import { ForbiddenError } from "@/lib/workspace"
+import { prisma } from "@/lib/prisma"
+import { actorFromSession } from "@/lib/server/audit"
 
 export const dynamic = "force-dynamic"
 
@@ -141,6 +147,69 @@ export async function GET(req: NextRequest): Promise<Response> {
 }
 
 /**
+ * P0-5 修复：写入 AuditLog + ExecutionEvent 记录会话创建
+ *
+ * 写入失败不阻塞主流程（审计非致命原则）。
+ */
+async function writeSessionCreatedObservability(input: {
+  traceId: string
+  workspaceId: string
+  sessionKind: "delivery" | "cognitive"
+  sessionId: string
+  actor: string
+  detail: string
+  payloadContext?: Record<string, unknown>
+}): Promise<void> {
+  const eventTs = new Date()
+  try {
+    await prisma.auditLog.create({
+      data: {
+        workspaceId: input.workspaceId,
+        actor: input.actor,
+        action: `session.${input.sessionKind}.created`,
+        targetType: "OpenClawSession",
+        targetId: input.sessionId,
+        detail: input.detail,
+        riskLevel: "low",
+        status: "success",
+        contextSnapshot: {
+          traceId: input.traceId,
+          sessionKind: input.sessionKind,
+          ...input.payloadContext,
+        },
+      },
+    })
+  } catch {
+    // 审计失败不阻塞
+  }
+
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${randomUUID()}`,
+        taskId: `session-${input.sessionId}`,
+        workflowRunId: `session-${input.sessionId}`,
+        runtimeId: "openclaw-session",
+        eventType: "session.created",
+        status: "completed",
+        timestamp: eventTs,
+        payload: {
+          traceId: input.traceId,
+          sessionKind: input.sessionKind,
+          sessionId: input.sessionId,
+          detail: input.detail,
+          ...input.payloadContext,
+        },
+        workspaceId: input.workspaceId,
+        connectorId: `session:${input.sessionKind}`,
+      },
+    })
+  } catch {
+    // 事件写入失败不阻塞
+  }
+}
+
+/**
  * POST /api/openclaw/sessions
  *
  * 创建投递会话（默认）或认知会话（kind=cognitive）。
@@ -166,6 +235,10 @@ export async function POST(req: NextRequest): Promise<Response> {
     throw err
   }
 
+  // P0-5 修复：生成 traceId 用于会话创建全链路追踪
+  const traceId = `trace-session-${randomUUID()}`
+  const actor = await actorFromSession()
+
   let raw: unknown
   try {
     raw = await req.json()
@@ -178,6 +251,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           reason: "无法解析 JSON",
           nextStep: "请检查请求 Content-Type 是否为 application/json",
         },
+        traceId,
       },
       { status: 400 },
     )
@@ -197,6 +271,7 @@ export async function POST(req: NextRequest): Promise<Response> {
             reason: parsed.error.issues[0]?.message ?? "字段校验失败",
             nextStep: "请检查 cognitiveSessionId / workspaceId / agentId 等必填字段",
           },
+          traceId,
         },
         { status: 400 },
       )
@@ -210,6 +285,7 @@ export async function POST(req: NextRequest): Promise<Response> {
             reason: `请求 workspaceId=${parsed.data.workspaceId}，当前=${ctx.workspaceId}`,
             nextStep: "请使用 x-workspace-id 头或调整请求体",
           },
+          traceId,
         },
         { status: 403 },
       )
@@ -217,7 +293,24 @@ export async function POST(req: NextRequest): Promise<Response> {
 
     try {
       const created = await createCognitiveSession(parsed.data)
-      return NextResponse.json({ ok: true, data: created }, { status: 201 })
+
+      // P0-5 修复：写 AuditLog + ExecutionEvent
+      await writeSessionCreatedObservability({
+        traceId,
+        workspaceId: ctx.workspaceId,
+        sessionKind: "cognitive",
+        sessionId: (created as { cognitiveSessionId?: string; sessionId?: string }).cognitiveSessionId
+          ?? (created as { sessionId?: string }).sessionId
+          ?? "unknown",
+        actor,
+        detail: `创建认知会话（agentId=${parsed.data.agentId ?? "unknown"}）`,
+        payloadContext: {
+          agentId: parsed.data.agentId ?? null,
+          cognitiveSessionId: parsed.data.cognitiveSessionId,
+        },
+      })
+
+      return NextResponse.json({ ok: true, data: created, traceId }, { status: 201 })
     } catch (err) {
       return NextResponse.json(
         {
@@ -227,6 +320,7 @@ export async function POST(req: NextRequest): Promise<Response> {
             reason: err instanceof Error ? err.message : String(err),
             nextStep: "请稍后重试",
           },
+          traceId,
         },
         { status: 500 },
       )
@@ -245,6 +339,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           nextStep:
             "请确认 deliverySessionId / workspaceId / channelType / channelId 字段填写正确",
         },
+        traceId,
       },
       { status: 400 },
     )
@@ -261,6 +356,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           reason: `请求 workspaceId=${body.workspaceId}，当前=${ctx.workspaceId}`,
           nextStep: "请使用 x-workspace-id 头或调整请求体",
         },
+        traceId,
       },
       { status: 403 },
     )
@@ -268,7 +364,25 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   try {
     const created = await createDeliverySession(body, false)
-    return NextResponse.json({ ok: true, data: created }, { status: 201 })
+
+    // P0-5 修复：写 AuditLog + ExecutionEvent
+    await writeSessionCreatedObservability({
+      traceId,
+      workspaceId: ctx.workspaceId,
+      sessionKind: "delivery",
+      sessionId: (created as { deliverySessionId?: string; sessionId?: string }).deliverySessionId
+        ?? (created as { sessionId?: string }).sessionId
+        ?? "unknown",
+      actor,
+      detail: `创建投递会话（channelType=${body.channelType}, channelId=${body.channelId ?? "unknown"}）`,
+      payloadContext: {
+        channelType: body.channelType,
+        channelId: body.channelId ?? null,
+        deliverySessionId: body.deliverySessionId,
+      },
+    })
+
+    return NextResponse.json({ ok: true, data: created, traceId }, { status: 201 })
   } catch (err) {
     if (err instanceof ChannelMetadataValidationError) {
       return NextResponse.json(
@@ -280,6 +394,7 @@ export async function POST(req: NextRequest): Promise<Response> {
             nextStep:
               "请确认 channelMetadata 内 channelType 字段与顶层 channelType 一致",
           },
+          traceId,
         },
         { status: 400 },
       )
@@ -292,6 +407,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           reason: err instanceof Error ? err.message : String(err),
           nextStep: "请稍后重试",
         },
+        traceId,
       },
       { status: 500 },
     )

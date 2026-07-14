@@ -5,6 +5,8 @@
  *
  * 延长 InviteCampaign 有效期 + 联动延长所有未兑换 Token 的过期时间。
  * RBAC：ADMIN+
+ *
+ * P0-11 修复：事务前加 checkAutomationGate 中风险门禁（延长有效期影响 Token 兑换窗口）。
  */
 
 import { NextResponse } from "next/server"
@@ -15,9 +17,12 @@ import {
   type RouteContext,
 } from "@/lib/server/api-handler"
 import { AuditAction } from "@hermesclaw/event-contracts"
+import { checkAutomationGate } from "@/lib/server/guardrail"
+import { writeAuditLog } from "@/lib/server/audit"
 
 const ExtendRequestSchema = z.object({
   extendDays: z.number().int().min(1).max(365),
+  confirm: z.boolean().optional(),
 })
 
 export const POST = withRBAC(
@@ -37,7 +42,8 @@ export const POST = withRBAC(
         { status: 400 },
       )
     }
-    const { extendDays } = parsed.data
+    const { extendDays, confirm } = parsed.data
+    const confirmed = confirm === true
 
     // 1. 校验 Campaign 存在并属于当前 workspace
     const campaign = await prisma.inviteCampaign.findUnique({
@@ -55,6 +61,45 @@ export const POST = withRBAC(
       return NextResponse.json(
         { success: false, error: "CAMPAIGN_NOT_ACTIVE", message: "仅进行中的邀约可延长有效期" },
         { status: 409 },
+      )
+    }
+
+    // P0-11 修复：事务前加 approval gate（延长有效期影响 Token 兑换窗口，中风险）
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: ctx.workspaceId },
+      select: { automationLevel: true },
+    })
+    const workspaceAutomationLevel = (workspace?.automationLevel as string) || "L2"
+
+    const gate = await checkAutomationGate({
+      automationLevel: workspaceAutomationLevel,
+      riskLevel: "medium",
+      confirmed,
+      actionName: `延长 InviteCampaign ${campaignId} 有效期 +${extendDays} 天`,
+    })
+    if (!gate.ok) {
+      await writeAuditLog({
+        actor,
+        action: "invite_campaign.extend.gate.blocked",
+        targetType: "InviteCampaign",
+        targetId: campaignId,
+        detail: `InviteCampaign extend 被门禁拦截（workspace level=${workspaceAutomationLevel}）`,
+        riskLevel: "medium",
+        workspaceId: ctx.workspaceId,
+        contextSnapshot: {
+          campaignId,
+          extendDays,
+          previousExpiresAt: campaign.expiresAt.toISOString(),
+          gateLevel: gate.level ?? null,
+        },
+      })
+      return NextResponse.json(
+        {
+          success: false,
+          error: "APPROVAL_GATE_BLOCKED",
+          message: "延长 InviteCampaign 有效期为中风险操作，需二次确认（body.confirm=true）",
+        },
+        { status: (gate.response as Response).status },
       )
     }
 

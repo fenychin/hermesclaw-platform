@@ -402,10 +402,8 @@ export default function TeamPage() {
                         {/* OWNER 不可操作，当前用户自身不可操作 */}
                         {member.role !== "OWNER" && !isCurrentUser(member) && (
                           <DropdownMenu>
-                            <DropdownMenuTrigger>
-                              <Button variant="ghost" size="icon-sm">
-                                <MoreVertical className="size-4" />
-                              </Button>
+                            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" />}>
+                              <MoreVertical className="size-4" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => setChangeRoleTarget(member)}>

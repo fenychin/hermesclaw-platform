@@ -4,6 +4,42 @@ import { randomUUID } from "crypto"
 import type { WriteAuditLogInput } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 
+// ─── P0-8 修复：ExecutionEvent 写入辅助 ──────────────────────────────────
+// AGENTS.md §3.2 Execution Truth Source：每个 AuditLog 位置同步写入
+// ExecutionEvent 作为执行证据。写入失败不阻塞主流程。
+async function writeOrchestratorExecutionEvent(input: {
+  taskId: string
+  workflowRunId: string
+  workspaceId: string
+  eventType: string
+  status: "started" | "progress" | "completed" | "failed" | "cancelled"
+  detail: string
+  sessionId?: string
+  payloadContext?: Record<string, unknown>
+}): Promise<void> {
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${randomUUID()}`,
+        taskId: input.taskId,
+        workflowRunId: input.workflowRunId,
+        runtimeId: "orchestrator",
+        eventType: input.eventType,
+        status: input.status,
+        timestamp: new Date(),
+        payload: {
+          detail: input.detail,
+          sessionId: input.sessionId ?? null,
+          ...input.payloadContext,
+        },
+        workspaceId: input.workspaceId,
+      },
+    })
+  } catch {
+    // 事件写入失败不阻塞主流程（审计非致命原则）
+  }
+}
+
 // ─── 顶层常量（不可作为运行时参数覆盖）────────────────────────────────────
 export const ORCHESTRATOR_VERSION = '1.0'
 
@@ -342,6 +378,23 @@ export async function createOrchestrationSession(
     workspaceId: input.workspaceId
   })
 
+  // P0-8 修复：同步写入 ExecutionEvent 作为执行证据
+  await writeOrchestratorExecutionEvent({
+    taskId: `session-${sessionId}`,
+    workflowRunId: input.workflowRunId,
+    workspaceId: input.workspaceId,
+    eventType: 'session.created',
+    status: 'started',
+    detail: `Orchestration session ${sessionId} created with mode ${input.mode}`,
+    sessionId,
+    payloadContext: {
+      mode: input.mode,
+      orchestratorAgentId: input.orchestratorAgentId,
+      subAgentCount: input.subAgentIds.length,
+      createdBy: input.createdBy ?? null,
+    },
+  })
+
   return session
 }
 
@@ -527,6 +580,22 @@ export async function dispatchSubAgentTask(
     detail: `Sub-agent task ${taskId} completed by agent ${agentId}`,
     riskLevel: 'low',
     workspaceId
+  })
+
+  // P0-8 修复：同步写入 ExecutionEvent 作为执行证据
+  await writeOrchestratorExecutionEvent({
+    taskId,
+    workflowRunId: session.workflowRunId || `session-${sessionId}`,
+    workspaceId,
+    eventType: 'task.dispatched',
+    status: 'completed',
+    detail: `Sub-agent task ${taskId} completed by agent ${agentId}`,
+    sessionId,
+    payloadContext: {
+      agentId,
+      latencyMs,
+      orchestratorAgentId: session.orchestratorAgentId,
+    },
   })
 
   // 9. 返回 SubAgentTask (含 output)
@@ -723,6 +792,22 @@ export async function runOrchestration(
         riskLevel: 'low',
         workspaceId: input.workspaceId
       })
+      // P0-8 修复：同步写入 ExecutionEvent
+      await writeOrchestratorExecutionEvent({
+        taskId: `session-${sessionId}`,
+        workflowRunId: input.workflowRunId,
+        workspaceId: input.workspaceId,
+        eventType: 'session.completed',
+        status: 'completed',
+        detail: `Orchestration session ${sessionId} completed. Tasks: ${subAgentIds.length}, Success: ${successResults.length}, Failures: ${failureResults.length}, Duration: ${durationMs}ms`,
+        sessionId,
+        payloadContext: {
+          totalTasks: subAgentIds.length,
+          successCount: successResults.length,
+          failureCount: failureResults.length,
+          durationMs,
+        },
+      })
     } else {
       await activeWriteAuditLog({
         actor: input.orchestratorAgentId,
@@ -732,6 +817,21 @@ export async function runOrchestration(
         detail: `Orchestration session ${sessionId} failed. All sub-agents failed.`,
         riskLevel: 'high',
         workspaceId: input.workspaceId
+      })
+      // P0-8 修复：同步写入 ExecutionEvent
+      await writeOrchestratorExecutionEvent({
+        taskId: `session-${sessionId}`,
+        workflowRunId: input.workflowRunId,
+        workspaceId: input.workspaceId,
+        eventType: 'session.failed',
+        status: 'failed',
+        detail: `Orchestration session ${sessionId} failed. All sub-agents failed.`,
+        sessionId,
+        payloadContext: {
+          totalTasks: subAgentIds.length,
+          failureCount: failureResults.length,
+          failureReasons: failureResults.map(f => ({ agentId: f.agentId, error: f.error })),
+        },
       })
     }
 
@@ -779,6 +879,20 @@ export async function runOrchestration(
         riskLevel: 'high',
         workspaceId: input.workspaceId
       })
+      // P0-8 修复：同步写入 ExecutionEvent
+      await writeOrchestratorExecutionEvent({
+        taskId: `session-${activeSessionId}`,
+        workflowRunId: input.workflowRunId,
+        workspaceId: input.workspaceId,
+        eventType: 'session.timeout',
+        status: 'failed',
+        detail: `Orchestration session ${activeSessionId} failed due to timeout`,
+        sessionId: activeSessionId,
+        payloadContext: {
+          timeoutMs: sessionTimeoutMs,
+          failureReason: 'session timeout',
+        },
+      })
     }
     throw err
   }
@@ -824,6 +938,21 @@ export async function resumeOrchestrationSession(
       detail: `Orchestration session ${sessionId} cancelled by human`,
       riskLevel: 'low',
       workspaceId
+    })
+
+    // P0-8 修复：同步写入 ExecutionEvent
+    await writeOrchestratorExecutionEvent({
+      taskId: `session-${sessionId}`,
+      workflowRunId: session.workflowRunId || `session-${sessionId}`,
+      workspaceId,
+      eventType: 'session.cancelled',
+      status: 'cancelled',
+      detail: `Orchestration session ${sessionId} cancelled by human`,
+      sessionId,
+      payloadContext: {
+        resumedBy,
+        failureReason: 'Human approval rejected second batch execution',
+      },
     })
 
     return updatedSession
@@ -895,6 +1024,22 @@ export async function resumeOrchestrationSession(
       detail: `Orchestration session ${sessionId} completed after human approval`,
       riskLevel: 'low',
       workspaceId
+    })
+
+    // P0-8 修复：同步写入 ExecutionEvent
+    await writeOrchestratorExecutionEvent({
+      taskId: `session-${sessionId}`,
+      workflowRunId: session.workflowRunId || `session-${sessionId}`,
+      workspaceId,
+      eventType: 'session.completed',
+      status: 'completed',
+      detail: `Orchestration session ${sessionId} completed after human approval`,
+      sessionId,
+      payloadContext: {
+        resumedBy,
+        totalTasks: successResults.length,
+        approved: true,
+      },
     })
 
     return updatedSession

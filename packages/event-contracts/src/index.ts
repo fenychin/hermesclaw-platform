@@ -358,6 +358,13 @@ export {
   SearchReportBodySchema,
   // SEARCH-P2-#102：研究报告标记正则（const）
   SEARCH_REPORT_MARKER_REGEX,
+  // PR-1：ResearchReportV2 契约
+  RESEARCH_REPORT_V2_VERSION,
+  RESEARCH_REPORT_V2_MARKER_REGEX,
+  ResearchReportBodyV2Schema,
+  ResearchReportV2MetadataSchema,
+  parseResearchReportV2,
+  extractTopLevelJson,
 } from "./search"
 export type {
   SearchEngineType,
@@ -384,6 +391,19 @@ export type {
   CaptchaEvidence,
   // SEARCH-P2-#102：深度研究报告 body 类型
   SearchReportBody,
+  // PR-1：ResearchReportV2 契约类型
+  ResearchReportV2EvidenceRef,
+  ResearchReportV2Source,
+  ResearchReportV2Finding,
+  ResearchReportV2Section,
+  ResearchReportV2Comparison,
+  ResearchReportV2ChartSeries,
+  ResearchReportV2Chart,
+  ResearchReportV2Recommendation,
+  ResearchReportV2Quality,
+  ResearchReportBodyV2,
+  ParseResearchReportV2Result,
+  ResearchReportV2Metadata,
 } from "./search"
 
 // research-projection (SEARCH-V3-#C7 研究上下文投影)
@@ -496,6 +516,65 @@ export type {
 // AuditAction 枚举（CLAUDE.md §8.1 必须留痕的审计动作集合）
 // 注：AuditAction 同时是 const value 与 type alias，在 ESM 下命名空间分开、不冲突
 export { AuditAction, AUDIT_REQUIRED_ACTIONS } from "./audit-action"
+
+// ─── Answer Composition 契约（HermesClaw V3 第 1 批）─────────────────
+// 域：Hermes（Answer Composition / Answer Mode / Evidence / Quality）
+export {
+  ANSWER_COMPOSITION_VERSION,
+  ConversationIntentSchema,
+  AnswerModeSchema,
+  AnswerStatusSchema,
+  EvidenceKindSchema,
+  EvidenceVerificationSchema,
+  EvidenceRefSchema,
+  AnswerSectionSchema,
+  AnswerTableSchema,
+  AnswerGovernanceSchema,
+  AnswerQualitySchema,
+  AnswerQualityReportSchema,
+  AnswerViewModelSchema,
+  AnswerCandidateSchema,
+  ExecutionCandidateSchema,
+  ExecutionProposalProjectionSchema,
+  AnswerExecutionProjectionSchema,
+} from "./answer-composition"
+export type {
+  ConversationIntent,
+  AnswerMode,
+  AnswerStatus,
+  EvidenceKind,
+  EvidenceVerification,
+  EvidenceRef,
+  AnswerSection,
+  AnswerTable,
+  AnswerGovernance,
+  AnswerQuality,
+  AnswerQualityReport,
+  AnswerViewModel,
+  AnswerCandidate,
+  AnswerTemplateResolver,
+  AnswerTemplate,
+  ExecutionCandidate,
+  ExecutionProposalProjection,
+  AnswerExecutionProjection,
+} from "./answer-composition"
+
+// ─── Answer Stream 契约（HermesClaw V3 第 1 批 SSE）─────────────────
+export {
+  ANSWER_STREAM_VERSION,
+  AnswerStreamEventSchema,
+} from "./answer-stream"
+export type {
+  AnswerStreamEvent,
+  AnswerStartedEvent,
+  AnswerStatusEvent,
+  AnswerDeltaEvent,
+  AnswerCompletedEvent,
+  AnswerPartialEvent,
+  AnswerFailedEvent,
+  AnswerCancelledEvent,
+  AnswerTerminalEvent,
+} from "./answer-stream"
 
 // PerfEvent / PerfMetric / PerfReport（v3.45 性能基线批次 0 契约新增）
 export {
@@ -623,12 +702,50 @@ export {
   EmailOutboxStatusSchema,
   InviteEmailOutboxSchema,
   CampaignDetailViewSchema,
+  ArchiveInviteCampaignRequestSchema,
+  ArchiveInviteCampaignResponseSchema,
+  RestoreArchivedCampaignRequestSchema,
+  ListInviteCampaignsQuerySchema,
 } from "./invite"
 export type {
   EmailOutboxStatus,
   InviteEmailOutbox,
   CampaignDetailView,
+  ArchiveInviteCampaignRequest,
+  ArchiveInviteCampaignResponse,
+  RestoreArchivedCampaignRequest,
+  ListInviteCampaignsQuery,
 } from "./invite"
+
+// ─── ExecutionProposal 契约（HermesClaw V3 第 4 批）─────────────────
+// 域：Hermes Runtime Contract（执行提案 / 审批门控 / Dispatch）
+export {
+  EXECUTION_PROPOSAL_VERSION,
+  ExecutionProposalStatusSchema,
+  ProposalApprovalStatusSchema,
+  ProposalCapabilityTypeSchema,
+  CompensationStrategySchema,
+  ExecutionProposalStepSchema,
+  ExecutionProposalSchema,
+  ExecutionProposalCreateRequestSchema,
+  ExecutionProposalDispatchRequestSchema,
+  ExecutionProposalDispatchResultSchema,
+  IngestExecutionEventRequestSchema,
+  IngestActionReceiptRequestSchema,
+} from "./execution-proposal"
+export type {
+  ExecutionProposalStatus,
+  ProposalApprovalStatus,
+  ProposalCapabilityType,
+  CompensationStrategy,
+  ExecutionProposalStep,
+  ExecutionProposal,
+  ExecutionProposalCreateRequest,
+  ExecutionProposalDispatchRequest,
+  ExecutionProposalDispatchResult,
+  IngestExecutionEventRequest,
+  IngestActionReceiptRequest,
+} from "./execution-proposal"
 
 
 

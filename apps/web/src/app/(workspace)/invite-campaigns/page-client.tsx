@@ -53,6 +53,8 @@ import {
   Copy,
   Check,
   ExternalLink,
+  Archive,
+  ArchiveRestore,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +70,9 @@ interface CampaignSummary {
   approvedAt: string | null;
   closedAt: string | null;
   closedReason: string | null;
+  archivedAt: string | null;
+  archivedBy: string | null;
+  archivedPrevStatus: string | null;
   tokens: Array<{
     tokenId: string;
     emailFingerprint: string;
@@ -76,6 +81,13 @@ interface CampaignSummary {
     redeemedAt: string | null;
   }>;
 }
+
+/** 业务终态：可被 admin 归档 */
+const ARCHIVABLE_STATUSES = new Set<CampaignSummary["status"]>([
+  "CLOSED",
+  "EXPIRED",
+  "REJECTED",
+]);
 
 interface CampaignListResponse {
   success: boolean;
@@ -119,8 +131,13 @@ const FILTER_OPTIONS = [
 
 export default function InviteCampaignsClient() {
   const [filter, setFilter] = useState<string>("ALL");
+  const [showArchived, setShowArchived] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<CampaignSummary | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<CampaignSummary | null>(null);
+  const [actionPending, setActionPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const {
@@ -129,17 +146,25 @@ export default function InviteCampaignsClient() {
     isError,
     refetch,
   } = useQuery<CampaignListResponse>({
-    queryKey: ["invite-campaigns", "list"],
+    queryKey: ["invite-campaigns", "list", { showArchived }],
     queryFn: async () => {
-      const res = await fetch("/api/governance/invite-campaigns");
+      const url = showArchived
+        ? "/api/governance/invite-campaigns?includeArchived=true"
+        : "/api/governance/invite-campaigns";
+      const res = await fetch(url);
       if (!res.ok) throw new Error("加载邀约列表失败");
       return res.json();
     },
   });
 
   const campaigns = listData?.campaigns ?? [];
+  const archivedCount = campaigns.filter((c) => c.archivedAt !== null).length;
   const filtered =
-    filter === "ALL" ? campaigns : campaigns.filter((c) => c.status === filter);
+    filter === "ALL"
+      ? showArchived
+        ? campaigns // 「全部 + 含归档」时直接列出（含归档）
+        : campaigns.filter((c) => c.archivedAt === null)
+      : campaigns.filter((c) => c.status === filter && (showArchived || c.archivedAt === null));
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -150,6 +175,50 @@ export default function InviteCampaignsClient() {
   function handleCreated() {
     setCreateOpen(false);
     queryClient.invalidateQueries({ queryKey: ["invite-campaigns", "list"] });
+  }
+
+  async function handleConfirmArchive() {
+    if (!archiveTarget) return;
+    setActionPending(true);
+    setActionError(null);
+    try {
+      const res = await fetch(
+        `/api/governance/invite-campaigns/${archiveTarget.campaignId}/archive`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) {
+        throw new Error(json.message || `归档失败 (${res.status})`);
+      }
+      setArchiveTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ["invite-campaigns", "list"] });
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  async function handleConfirmRestore() {
+    if (!restoreTarget) return;
+    setActionPending(true);
+    setActionError(null);
+    try {
+      const res = await fetch(
+        `/api/governance/invite-campaigns/${restoreTarget.campaignId}/restore`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) {
+        throw new Error(json.message || `恢复失败 (${res.status})`);
+      }
+      setRestoreTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ["invite-campaigns", "list"] });
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setActionPending(false);
+    }
   }
 
   return (
@@ -192,7 +261,7 @@ export default function InviteCampaignsClient() {
 
         {/* 状态过滤器 */}
         {!isLoading && !isError && campaigns.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Filter className="size-4 text-muted-foreground" />
             {FILTER_OPTIONS.map((opt) => (
               <Button
@@ -204,6 +273,25 @@ export default function InviteCampaignsClient() {
                 {opt.label}
               </Button>
             ))}
+            <Button
+              variant={showArchived ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => setShowArchived((v) => !v)}
+              className="ml-2"
+              title={showArchived ? "当前显示已归档邀约" : "当前隐藏已归档邀约"}
+            >
+              {showArchived ? (
+                <ArchiveRestore className="mr-1 size-3.5" />
+              ) : (
+                <Archive className="mr-1 size-3.5" />
+              )}
+              {showArchived ? "隐藏已归档" : "显示已归档"}
+              {!showArchived && archivedCount > 0 && (
+                <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  {archivedCount}
+                </span>
+              )}
+            </Button>
             <span className="ml-2 text-xs text-muted-foreground">
               共 {filtered.length} 个
             </span>
@@ -237,7 +325,12 @@ export default function InviteCampaignsClient() {
             {filtered.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {filtered.map((campaign) => (
-                  <CampaignCard key={campaign.campaignId} campaign={campaign} />
+                  <CampaignCard
+                    key={campaign.campaignId}
+                    campaign={campaign}
+                    onArchive={setArchiveTarget}
+                    onRestore={setRestoreTarget}
+                  />
                 ))}
               </div>
             ) : (
@@ -256,12 +349,48 @@ export default function InviteCampaignsClient() {
           onOpenChange={setCreateOpen}
           onCreated={handleCreated}
         />
+
+        {/* 归档二次确认 */}
+        <ConfirmArchiveDialog
+          target={archiveTarget}
+          onOpenChange={(open) => {
+            if (!open) {
+              setArchiveTarget(null);
+              setActionError(null);
+            }
+          }}
+          onConfirm={handleConfirmArchive}
+          pending={actionPending}
+          error={actionError}
+        />
+
+        {/* 恢复二次确认 */}
+        <ConfirmRestoreDialog
+          target={restoreTarget}
+          onOpenChange={(open) => {
+            if (!open) {
+              setRestoreTarget(null);
+              setActionError(null);
+            }
+          }}
+          onConfirm={handleConfirmRestore}
+          pending={actionPending}
+          error={actionError}
+        />
       </div>
     </PageTransition>
   );
 }
 
-function CampaignCard({ campaign }: { campaign: CampaignSummary }) {
+function CampaignCard({
+  campaign,
+  onArchive,
+  onRestore,
+}: {
+  campaign: CampaignSummary;
+  onArchive: (campaign: CampaignSummary) => void;
+  onRestore: (campaign: CampaignSummary) => void;
+}) {
   const Icon = STATUS_ICON[campaign.status] ?? AlertTriangle;
   const statusLabel = STATUS_LABEL[campaign.status] ?? campaign.status;
   const tokenStats = {
@@ -270,13 +399,33 @@ function CampaignCard({ campaign }: { campaign: CampaignSummary }) {
     expired: campaign.tokens.filter((t) => t.status === "EXPIRED").length,
     revoked: campaign.tokens.filter((t) => t.status === "REVOKED").length,
   };
+  const isArchived = campaign.archivedAt !== null;
+  const canArchive =
+    !isArchived && ARCHIVABLE_STATUSES.has(campaign.status);
+  const canRestore = isArchived;
+
+  // 卡片整张可点击跳详情，但归档/恢复按钮需要阻止冒泡触发 Link 跳转
+  function stopAndRun(handler: () => void) {
+    return (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handler();
+    };
+  }
 
   return (
     <Link
       href={`/invite-campaigns/${campaign.campaignId}`}
       className="block"
     >
-      <Card className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer h-full">
+      <Card
+        className={cn(
+          "border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/2 transition-all group cursor-pointer h-full",
+          isArchived
+            ? "border-dashed border-muted-foreground/30 opacity-70"
+            : "border-border"
+        )}
+      >
         <div className="flex flex-col h-full">
           <div className="flex items-start gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
@@ -295,6 +444,12 @@ function CampaignCard({ campaign }: { campaign: CampaignSummary }) {
                 <Badge variant={STATUS_TONE[campaign.status] ?? "outline"}>
                   {statusLabel}
                 </Badge>
+                {isArchived && (
+                  <Badge variant="outline" className="text-[10px]">
+                    <Archive className="mr-1 size-2.5" />
+                    已归档
+                  </Badge>
+                )}
               </div>
               <p className="text-muted-foreground text-xs mt-1">
                 目标场景 {campaign.targetScenarioIds.length} 个
@@ -314,21 +469,150 @@ function CampaignCard({ campaign }: { campaign: CampaignSummary }) {
             <ChevronRight className="size-4 text-muted-foreground shrink-0 mt-1" />
           </div>
 
-          {/* 底部过期时间 */}
-          <div className="flex justify-between items-center mt-auto pt-3">
+          {/* 底部：过期时间 + 归档/恢复操作 */}
+          <div className="flex justify-between items-center mt-auto pt-3 gap-2">
             <span className="text-[10px] text-muted-foreground">
               过期：{new Date(campaign.expiresAt).toLocaleDateString("zh-CN")}
             </span>
-            {campaign.status === "ACTIVE" && (
-              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500">
-                <CheckCircle2 className="size-3" />
-                运行中
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {campaign.status === "ACTIVE" && !isArchived && (
+                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-500">
+                  <CheckCircle2 className="size-3" />
+                  运行中
+                </span>
+              )}
+              {canArchive && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                  onClick={stopAndRun(() => onArchive(campaign))}
+                  title="归档：从列表中隐藏（不删除）"
+                >
+                  <Archive className="mr-1 size-3" />
+                  归档
+                </Button>
+              )}
+              {canRestore && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                  onClick={stopAndRun(() => onRestore(campaign))}
+                  title="恢复：重新显示在列表中"
+                >
+                  <ArchiveRestore className="mr-1 size-3" />
+                  恢复
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </Card>
     </Link>
+  );
+}
+
+// ─── 归档 / 恢复 二次确认弹窗 ─────────────────────────────
+
+function ConfirmArchiveDialog({
+  target,
+  onOpenChange,
+  onConfirm,
+  pending,
+  error,
+}: {
+  target: CampaignSummary | null;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+  pending: boolean;
+  error: string | null;
+}) {
+  return (
+    <Dialog open={target !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Archive className="size-5 text-muted-foreground" />
+            归档此邀约？
+          </DialogTitle>
+          <DialogDescription>
+            {target && (
+              <>
+                将「{target.name}」（{STATUS_LABEL[target.status] ?? target.status}）从默认列表中隐藏。
+                数据库记录保留，可通过右上角「显示已归档」重新查看或恢复。
+              </>
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            <AlertTriangle className="mr-2 inline size-4" />
+            {error}
+          </div>
+        )}
+        <div className="pt-2">
+          <Button
+            onClick={onConfirm}
+            disabled={pending}
+            className="w-full"
+          >
+            {pending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            确认归档
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConfirmRestoreDialog({
+  target,
+  onOpenChange,
+  onConfirm,
+  pending,
+  error,
+}: {
+  target: CampaignSummary | null;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+  pending: boolean;
+  error: string | null;
+}) {
+  return (
+    <Dialog open={target !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ArchiveRestore className="size-5 text-muted-foreground" />
+            恢复此邀约？
+          </DialogTitle>
+          <DialogDescription>
+            {target && (
+              <>
+                将「{target.name}」（{STATUS_LABEL[target.status] ?? target.status}）重新显示在默认列表中。
+              </>
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            <AlertTriangle className="mr-2 inline size-4" />
+            {error}
+          </div>
+        )}
+        <div className="pt-2">
+          <Button
+            onClick={onConfirm}
+            disabled={pending}
+            className="w-full"
+          >
+            {pending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            确认恢复
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -545,11 +829,11 @@ function CreateCampaignDialog({
               </div>
             ) : null}
 
-            <DialogFooter>
+            <div className="pt-2">
               <Button onClick={() => handleDialogClose(false)} className="w-full">
                 完成
               </Button>
-            </DialogFooter>
+            </div>
           </div>
         )}
 

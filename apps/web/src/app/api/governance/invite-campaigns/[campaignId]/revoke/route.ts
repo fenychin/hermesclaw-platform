@@ -6,9 +6,11 @@
  * 关闭 Campaign + 联动 revoke 所有 ISSUED 状态的 Token。
  * 高风险（PENDING_APPROVAL）也可 revoke。
  * RBAC：ADMIN+
+ *
+ * P0-11 修复：事务前加 checkAutomationGate 高风险门禁（revoke 会禁用用户账户，定为 high）。
  */
 
-import { NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import {
@@ -16,9 +18,12 @@ import {
   type RouteContext,
 } from "@/lib/server/api-handler"
 import { AuditAction } from "@hermesclaw/event-contracts"
+import { checkAutomationGate } from "@/lib/server/guardrail"
+import { writeAuditLog } from "@/lib/server/audit"
 
 const RevokeRequestSchema = z.object({
   reason: z.string().optional(),
+  confirm: z.boolean().optional(),
 }).optional()
 
 export const POST = withRBAC(
@@ -33,6 +38,7 @@ export const POST = withRBAC(
     const body = await request.json().catch(() => null)
     const parsed = RevokeRequestSchema.safeParse(body)
     const reason = parsed.success ? parsed.data?.reason : undefined
+    const confirmed = parsed.success ? parsed.data?.confirm === true : false
 
     // 1. 校验 Campaign 存在并属于当前 workspace
     const campaign = await prisma.inviteCampaign.findUnique({
@@ -62,6 +68,45 @@ export const POST = withRBAC(
           message: `Campaign 已是 ${campaign.status} 状态，无法再次关闭`,
         },
         { status: 409 },
+      )
+    }
+
+    // P0-11 修复：事务前加 approval gate（revoke 会禁用用户账户，高风险）
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: ctx.workspaceId },
+      select: { automationLevel: true },
+    })
+    const workspaceAutomationLevel = (workspace?.automationLevel as string) || "L2"
+
+    const gate = await checkAutomationGate({
+      automationLevel: workspaceAutomationLevel,
+      riskLevel: "high",
+      confirmed,
+      actionName: `关闭 InviteCampaign ${campaignId} 并撤销 Token`,
+    })
+    if (!gate.ok) {
+      await writeAuditLog({
+        actor,
+        action: "invite_campaign.revoke.gate.blocked",
+        targetType: "InviteCampaign",
+        targetId: campaignId,
+        detail: `InviteCampaign revoke 被门禁拦截（workspace level=${workspaceAutomationLevel}）`,
+        riskLevel: "high",
+        workspaceId: ctx.workspaceId,
+        contextSnapshot: {
+          campaignId,
+          previousStatus: campaign.status,
+          reason: reason ?? null,
+          gateLevel: gate.level ?? null,
+        },
+      })
+      return NextResponse.json(
+        {
+          success: false,
+          error: "APPROVAL_GATE_BLOCKED",
+          message: "关闭 InviteCampaign 为高风险操作，需二次确认（body.confirm=true）",
+        },
+        { status: (gate.response as Response).status },
       )
     }
 

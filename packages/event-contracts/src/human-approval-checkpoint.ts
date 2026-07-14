@@ -21,7 +21,8 @@ export const ApprovalTriggerReasonSchema = z.enum([
   'irreversible.action',
   'eval.proposal.generated',
   'canary.activation',
-  'manual.escalation'
+  'manual.escalation',
+  'plan.delivery.proposed'
 ])
 export type ApprovalTriggerReason = z.infer<typeof ApprovalTriggerReasonSchema>
 

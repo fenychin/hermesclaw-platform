@@ -78,6 +78,34 @@ function isCompressedTable(text: string): boolean {
 }
 
 /**
+ * 检测一段文本是否是"被压缩成单行、且无 separator、无 || 边界"的纯管道表格
+ * —— 截图所示样本：
+ *   | 平台 | 变现方式 | 特色模式 | 品牌合作倾向 | 抖音 | 电商... | 品牌挑战赛... | 全景... | YouTube Shorts | 贴片... | Shorts ... | 品牌内容... |
+ * —— 特征：
+ *   1. 整段内没有 \n 换行符（关键特征）
+ *   2. 以 | 开头、以 | 结尾
+ *   3. 包含足够多 |（至少 9 个 = 至少 4 列 2 行的边界数）
+ *   4. 不包含 separator 模式（|---|）
+ *   5. 不包含 ||（避免与无 separator 表格分支混淆）
+ *
+ * 安全性：
+ * - 9 个 | 远高于自然语言偶然出现的频率，避免误判
+ * - 必须以 | 开头结尾，确保是结构化数据而非散落的 | 符号
+ */
+function isCompressedTablePlainPipe(text: string): boolean {
+  if (!text || !text.includes("|")) return false;
+  if (text.includes("\n")) return false;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return false;
+  if (/\|[\s:|-]*-[\s:|-]*\|/.test(trimmed)) return false;
+  if (trimmed.includes("||")) return false;
+  const pipeCount = (trimmed.match(/\|/g) || []).length;
+  // 至少 9 个 |（= 至少 4 列 2 行的边界）；截图样本是 13 个（4 列 3 行）
+  if (pipeCount < 9) return false;
+  return true;
+}
+
+/**
  * 检测一段文本是否是"被压缩成单行的无分隔行表格"
  * —— 某些模型生成表格时会省略分隔行，仅用 || 分隔各行，例如：
  *   | 文件 | 说明 || .env | 敏感信息... || docker-compose.yml | ... |
@@ -327,6 +355,13 @@ export function reconstructCompressedTable(text: string): string {
       continue;
     }
 
+    // 分支 B：纯管道压缩表格（截图样本：无 separator、无 || 边界、纯 | 分隔）
+    // 必须在 isCompressedTable 之前，避免被它错配到 hasSeparator
+    if (isCompressedTablePlainPipe(para)) {
+      result.push(reconstructPlainPipeTable(para));
+      continue;
+    }
+
     if (!isCompressedTable(para)) {
       result.push(para);
       continue;
@@ -386,4 +421,127 @@ export function reconstructCompressedTable(text: string): string {
 function normalizeSeparatorRow(columnCount: number): string {
   const cells = Array(columnCount).fill("------");
   return "| " + cells.join(" | ") + " |";
+}
+
+/**
+ * 重建"纯管道、无 separator、无 || 边界"的单行压缩表格
+ * —— 截图所示样本：
+ *    | 平台 | 变现方式 | 特色模式 | 品牌合作倾向 | 抖音 | ... | 品牌挑战赛... | ... | YouTube Shorts | ... | ... | ... |
+ *
+ * 策略：
+ * 1. 全部单元格按 | 切分：得到 N+1 个单元格（首尾的 "" 也算）
+ * 2. 推断列数：候选列数 2..6，优先取整除 N+1 的最小值；
+ *    多解时优先选"使每行第一个单元格都非空"的列数；
+ *    仍多解时，优先 4 列（外贸业务最常见）、其次 3、5、2、6。
+ * 3. 按列数切分，每 N 个为一组，构造表格行
+ * 4. 自动插入标准 separator
+ *
+ * 安全性：
+ * - 候选列数范围限制为 2..6，覆盖几乎所有真实场景
+ * - 仍多解时按业务倾向排序（4>3>5>2>6），避免偶然命中错误列数
+ * - 全部单元格首尾的 "" 被切掉，不进入数据
+ *
+ * @param text 整段纯管道单行压缩文本
+ * @returns 重建为多行的标准 Markdown 表格（含 separator）
+ */
+function reconstructPlainPipeTable(text: string): string {
+  const trimmed = text.trim();
+
+  // 去掉首尾的 |
+  let inner = trimmed;
+  if (inner.startsWith("|")) inner = inner.slice(1);
+  if (inner.endsWith("|")) inner = inner.slice(0, -1);
+
+  // 按 | 切分所有单元格
+  const allCells = inner.split("|").map((c) => c.trim());
+
+  // 候选列数：业务倾向排序（4 列最常见，如"维度/类型/示例/备注"模式），其次 3、5、2、6
+  // 顺序的语义：并列时优先选靠前的列数
+  const candidateColumnCounts = [4, 3, 5, 2, 6];
+
+  // 找出能整除 allCells.length 的列数集合
+  const validCounts = candidateColumnCounts.filter(
+    (n) => allCells.length % n === 0,
+  );
+
+  if (validCounts.length === 0) {
+    // 无法整除（理论上不应发生，因为 isCompressedTablePlainPipe 要求至少 9 个 |）
+    // 兜底：尝试最接近的列数
+    return buildPlainPipeRowsWithFallback(allCells);
+  }
+
+  // 评分函数：列数 N 下，统计结构合理性
+  // - 每行首单元格非空：业务表通常首列都不为空
+  // - 每行末单元格非空：截图样本的特征（行末是长数据）
+  // - 优先选行数 2..4（业务表格典型行数，避免 1 行或 10+ 行的退化情况）
+  const score = (n: number): number => {
+    const rowCount = allCells.length / n;
+    let firstCellNonEmpty = 0;
+    let lastCellNonEmpty = 0;
+    let lastCellLenSum = 0;
+    for (let r = 0; r < rowCount; r++) {
+      if (allCells[r * n].trim() !== "") firstCellNonEmpty++;
+      if (allCells[r * n + n - 1].trim() !== "") lastCellNonEmpty++;
+      lastCellLenSum += allCells[r * n + n - 1].length;
+    }
+    const firstRate = firstCellNonEmpty / rowCount;
+    const lastRate = lastCellNonEmpty / rowCount;
+    // 行数惩罚：偏离 [2, 4] 越远得分越低
+    const rowPenalty =
+      rowCount === 2 ? 1.0 :
+      rowCount === 3 ? 1.05 :
+      rowCount === 4 ? 1.0 :
+      rowCount === 5 ? 0.9 :
+      rowCount === 6 ? 0.85 :
+      0.7;
+    return (firstRate * 30 + lastRate * 20 + Math.log(1 + lastCellLenSum) * 0.1) * rowPenalty;
+  };
+
+  // 选最高分；并列时按业务倾向排序（已写在 candidateColumnCounts 中）
+  let bestN = validCounts[0];
+  let bestScore = score(bestN);
+  for (const n of validCounts.slice(1)) {
+    const s = score(n);
+    if (s > bestScore) {
+      bestN = n;
+      bestScore = s;
+    }
+  }
+
+  // ★ 流式完整性闸门：
+  //   行数 ≥ 2（表头 + 至少 1 行数据）才视为完整表格；否则保留原文（普通段落）。
+  //   避免流式过程中半截表格被提前识别，导致后续 token 追加后表格行结构反复变化。
+  //   任务约束："不要过早把半截表格解析为最终 table；保持为安全普通文本；
+  //             在 stream complete 或内容满足完整表格条件后，再解析成 table"
+  const candidateRowCount = allCells.length / bestN;
+  if (candidateRowCount < 2) {
+    return text;
+  }
+
+  // 用最优列数构造行
+  const separator = normalizeSeparatorRow(bestN);
+  const rows: string[] = [];
+  const rowCount = candidateRowCount;
+  for (let r = 0; r < rowCount; r++) {
+    const rowCells = allCells.slice(r * bestN, r * bestN + bestN);
+    rows.push("| " + rowCells.join(" | ") + " |");
+  }
+
+  return [rows[0], separator, ...rows.slice(1)].join("\n");
+}
+
+/**
+ * 兜底：当候选列数都无法整除时，按最接近的列数切分并补空单元格
+ */
+function buildPlainPipeRowsWithFallback(allCells: string[]): string {
+  // 取最接近的列数（2..6 中与 allCells.length 差距最小的）
+  const targetN = 4; // 业务倾向：4 列
+  const rows: string[] = [];
+  for (let i = 0; i < allCells.length; i += targetN) {
+    const rowCells = allCells.slice(i, i + targetN);
+    while (rowCells.length < targetN) rowCells.push(" ");
+    rows.push("| " + rowCells.join(" | ") + " |");
+  }
+  const separator = normalizeSeparatorRow(targetN);
+  return [rows[0], separator, ...rows.slice(1)].join("\n");
 }

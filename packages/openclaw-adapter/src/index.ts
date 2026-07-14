@@ -105,6 +105,28 @@ export type {
   TavilyErrorInfo,
 } from './web-search'
 
+// ─── 第 4 批-4.2：OpenClaw 执行边界 ──────────────────────────────────
+// ExecutionEvent / ActionReceipt Publisher（HTTP → Hermes internal callback）
+export { publishExecutionEvent } from "./execution-event-publisher"
+export type { PublishEventResult, PublishEventParams } from "./execution-event-publisher"
+
+export { publishActionReceipt } from "./action-receipt-publisher"
+export type { PublishReceiptResult, PublishReceiptParams } from "./action-receipt-publisher"
+
+// Execute Approved Proposal —— OpenClaw 唯一执行入口
+export {
+  executeApprovedProposal,
+  validateLease,
+} from "./execute-approved-proposal"
+export type {
+  ConnectorExecutionResult,
+  EventCallback,
+  ReceiptCallback,
+  ConnectorExecutor,
+  ExecuteApprovedProposalParams,
+  ExecuteApprovedProposalResult,
+} from "./execute-approved-proposal"
+
 // Browser Runtime — 联网搜索 B+ 双引擎浏览器执行层（SEARCH-P1-01）
 export {
   createBrowserRuntime,

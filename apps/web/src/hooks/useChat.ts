@@ -50,6 +50,15 @@ export interface Message {
   trace?: unknown; // To store the reasoning trace object directly for display
   /** 内容类型标记：由后端 SSE { type: "contentType" } 事件显式打标，前端只读取不做猜测 */
   contentType?: MessageContentType;
+  /**
+   * 关联任务 ID：用于「任务执行」面板从 DeliveryPlan/StepRun 拉取真实任务清单。
+   * 仅 assistant 消息可能携带（用户消息上保留以支持回放）。
+   */
+  taskId?: string | null;
+  /** 关联 WorkflowRun ID：任务执行/推理溯源面板的拉取主键。 */
+  workflowRunId?: string | null;
+  /** 关联 traceId：用于「查看 AI 推理过程」面板从 /api/reasoning-traces/[id] 拉取完整 trace。 */
+  traceId?: string | null;
 }
 
 /**
@@ -196,7 +205,14 @@ export function useChat() {
    * —— 空内容用占位符（避免后端 Zod min(1) 校验拒绝导致整条消息丢失）
    */
   const persistConversation = useCallback(
-    async (userContent: string, assistantContent: string, traceObj?: unknown, taskId?: string) => {
+    async (
+      userContent: string,
+      assistantContent: string,
+      traceObj?: unknown,
+      taskId?: string,
+      workflowRunId?: string,
+      traceId?: string,
+    ) => {
       // 并发锁：若已有 persist 在跑，排队等待其完成后再执行，保证串行
       if (persistingRef.current) {
         await persistingRef.current.catch(() => {});
@@ -206,6 +222,7 @@ export function useChat() {
         // 兜底：空内容用占位符，避免 Zod min(1) 拒绝导致 assistant 消息整条丢失
         const safeUser = userContent || "（空）";
         const safeAssistant = assistantContent || "（空）";
+        const assoc = { taskId: taskId ?? null, workflowRunId: workflowRunId ?? null, traceId: traceId ?? null };
 
         try {
           if (!conversationIdRef.current) {
@@ -214,8 +231,8 @@ export function useChat() {
             const result = await apiClient.importConversation(
               title,
               [
-                { role: "user", content: safeUser },
-                { role: "assistant", content: safeAssistant, trace: traceObj ?? undefined },
+                { role: "user", content: safeUser, ...assoc },
+                { role: "assistant", content: safeAssistant, trace: traceObj ?? undefined, ...assoc },
               ],
               projectIdRef.current || undefined,
             );
@@ -228,6 +245,8 @@ export function useChat() {
               conversationIdRef.current,
               "user",
               safeUser,
+              undefined,
+              assoc,
             );
             try {
               await apiClient.addMessage(
@@ -235,6 +254,7 @@ export function useChat() {
                 "assistant",
                 safeAssistant,
                 traceObj,
+                assoc,
               );
             } catch (assistantErr) {
               // trace 数据不满足约束时，剥离 trace 降级保存纯文本，避免用户数据丢失
@@ -243,6 +263,8 @@ export function useChat() {
                 conversationIdRef.current,
                 "assistant",
                 safeAssistant,
+                undefined,
+                assoc,
               );
             }
           }
@@ -275,7 +297,7 @@ export function useChat() {
   );
 
   const sendMessage = useCallback(
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", projectContext?: string) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", projectContext?: string, traceId?: string) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -327,6 +349,8 @@ export function useChat() {
             frontendPrimary,
             // 项目空间上下文（项目指令/文件/技能/连接）
             projectContext,
+            // Phase 1: 端到端 traceId
+            traceId,
           }),
           signal: abortControllerRef.current!.signal,
         });
@@ -526,9 +550,12 @@ export function useChat() {
                 role: "assistant",
                 content: finalContent,
                 timestamp: new Date(),
+                taskId: task ?? null,
+                workflowRunId: workflowRunId ?? null,
+                traceId: traceId ?? null,
               };
               setMessages((prev) => [...prev, assistantMessage]);
-              void persistConversation(originalContent, finalContent, undefined, task);
+              void persistConversation(originalContent, finalContent, undefined, task, workflowRunId, traceId);
               setStreamingContent("");
               setCurrentTrace(null);
               setIsStreaming(false);
@@ -629,6 +656,10 @@ export function useChat() {
           timestamp: new Date(),
           trace: traceObj,
           contentType,
+          // P0-M11: 将任务/工作流/trace 关联透传到消息级，让回放时面板可拉到真实数据
+          taskId: taskId ?? null,
+          workflowRunId: workflowRunId ?? null,
+          traceId: traceId ?? null,
         };
         // 流式结束：取消可能挂起的 RAF，清空 trace 节流状态
         rafScheduledRef.current = false;
@@ -639,7 +670,7 @@ export function useChat() {
         setReconnectStatus("idle");
 
         // 对话完成后持久化到数据库（后台异步，不阻塞 UI）
-        void persistConversation(content.trim(), fullContent, traceObj, taskId);
+        void persistConversation(content.trim(), fullContent, traceObj, taskId, workflowRunId, traceId);
 
         setIsStreaming(false);
         abortControllerRef.current = null;
@@ -653,12 +684,15 @@ export function useChat() {
             timestamp: new Date(),
             trace: traceObj,
             contentType,
+            taskId: taskId ?? null,
+            workflowRunId: workflowRunId ?? null,
+            traceId: traceId ?? null,
           };
           // 取消挂起的 RAF，避免 abort 后仍触发 setCurrentTrace
           rafScheduledRef.current = false;
           traceRef.current = null;
           setMessages((prev) => [...prev, partialMessage]);
-          void persistConversation(content.trim(), fullContent, traceObj, taskId);
+          void persistConversation(content.trim(), fullContent, traceObj, taskId, workflowRunId, traceId);
         }
         setStreamingContent("");
         setCurrentTrace(null);
@@ -752,16 +786,22 @@ export function useChat() {
   /**
    * 从数据库加载历史对话（含重试）
    * —— 用于 /recent → /new?load= 跳转恢复会话
+   *
+   * 重试策略说明（CLAUDE.md §11.5 / §14 反模式 12）：
+   * - dev 模式 Turbopack 冷编译会让首请求返回 HTML 500 错误页（被 apiFetch 标记 isNonJson=true）
+   * - 若对该错误继续 2 次快速重试，会同时触发多次冷编译请求叠加，把雪崩放大
+   * - 因此：isNonJson 错误视为"编译中"，立即放弃重试，单次失败就降级；其他错误保留 2 次重试
    */
   const loadConversation = useCallback(async (conversationId: string, currentProjectId?: string) => {
     setError(null);
     const MAX_RETRIES = 2;
     let lastErr: unknown;
+    let isColdCompile = false;
 
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
         const data = await apiClient.getConversation(conversationId);
-        const conv = (data as { conversation: { id: string; projectId?: string | null; messages: Array<{ id: string; role: string; content: string; createdAt: string; trace?: unknown }> } }).conversation;
+        const conv = (data as { conversation: { id: string; projectId?: string | null; messages: Array<{ id: string; role: string; content: string; createdAt: string; trace?: unknown; taskId?: string | null; workflowRunId?: string | null; traceId?: string | null }> } }).conversation;
         if (!conv?.messages) return;
 
         const loaded: Message[] = conv.messages.map((m) => ({
@@ -770,6 +810,10 @@ export function useChat() {
           content: m.content,
           timestamp: new Date(m.createdAt),
           trace: m.trace || undefined,
+          // P0-M11：回放时拉取 message 级任务关联，让任务执行/推理溯源面板能拉到真实数据
+          taskId: m.taskId ?? null,
+          workflowRunId: m.workflowRunId ?? null,
+          traceId: m.traceId ?? null,
         }));
         setMessages(loaded);
         setStreamingContent("");
@@ -789,6 +833,11 @@ export function useChat() {
         return; // 成功，退出
       } catch (err) {
         lastErr = err;
+        // 编译中错误不再重试，避免叠加雪崩
+        if (err && typeof err === "object" && (err as { isNonJson?: boolean }).isNonJson) {
+          isColdCompile = true;
+          break;
+        }
         if (attempt < MAX_RETRIES) {
           // 等待后重试（300ms 快速重试，减少导航等待感）
           await new Promise((r) => setTimeout(r, 300));
@@ -796,9 +845,16 @@ export function useChat() {
       }
     }
 
-    toast.error("加载对话失败", {
-      description: lastErr instanceof Error ? lastErr.message : "请稍后重试",
-    });
+    // dev 冷编译错误给出更友好的提示，引导用户刷新重试
+    if (isColdCompile) {
+      toast.error("加载对话失败", {
+        description: "服务端正在编译（dev 模式首次访问），请稍候或刷新页面重试",
+      });
+    } else {
+      toast.error("加载对话失败", {
+        description: lastErr instanceof Error ? lastErr.message : "请稍后重试",
+      });
+    }
   }, []);
 
   const sendWorkflowRun = useCallback(

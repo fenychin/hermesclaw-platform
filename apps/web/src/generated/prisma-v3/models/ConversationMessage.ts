@@ -31,6 +31,9 @@ export type ConversationMessageMinAggregateOutputType = {
   role: string | null
   content: string | null
   createdAt: Date | null
+  taskId: string | null
+  workflowRunId: string | null
+  traceId: string | null
 }
 
 export type ConversationMessageMaxAggregateOutputType = {
@@ -40,6 +43,9 @@ export type ConversationMessageMaxAggregateOutputType = {
   role: string | null
   content: string | null
   createdAt: Date | null
+  taskId: string | null
+  workflowRunId: string | null
+  traceId: string | null
 }
 
 export type ConversationMessageCountAggregateOutputType = {
@@ -49,6 +55,9 @@ export type ConversationMessageCountAggregateOutputType = {
   role: number
   content: number
   createdAt: number
+  taskId: number
+  workflowRunId: number
+  traceId: number
   _all: number
 }
 
@@ -60,6 +69,9 @@ export type ConversationMessageMinAggregateInputType = {
   role?: true
   content?: true
   createdAt?: true
+  taskId?: true
+  workflowRunId?: true
+  traceId?: true
 }
 
 export type ConversationMessageMaxAggregateInputType = {
@@ -69,6 +81,9 @@ export type ConversationMessageMaxAggregateInputType = {
   role?: true
   content?: true
   createdAt?: true
+  taskId?: true
+  workflowRunId?: true
+  traceId?: true
 }
 
 export type ConversationMessageCountAggregateInputType = {
@@ -78,6 +93,9 @@ export type ConversationMessageCountAggregateInputType = {
   role?: true
   content?: true
   createdAt?: true
+  taskId?: true
+  workflowRunId?: true
+  traceId?: true
   _all?: true
 }
 
@@ -160,6 +178,9 @@ export type ConversationMessageGroupByOutputType = {
   role: string
   content: string
   createdAt: Date
+  taskId: string | null
+  workflowRunId: string | null
+  traceId: string | null
   _count: ConversationMessageCountAggregateOutputType | null
   _min: ConversationMessageMinAggregateOutputType | null
   _max: ConversationMessageMaxAggregateOutputType | null
@@ -190,6 +211,9 @@ export type ConversationMessageWhereInput = {
   role?: Prisma.StringFilter<"ConversationMessage"> | string
   content?: Prisma.StringFilter<"ConversationMessage"> | string
   createdAt?: Prisma.DateTimeFilter<"ConversationMessage"> | Date | string
+  taskId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
+  workflowRunId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
+  traceId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   conversation?: Prisma.XOR<Prisma.ConversationScalarRelationFilter, Prisma.ConversationWhereInput>
 }
@@ -201,6 +225,9 @@ export type ConversationMessageOrderByWithRelationInput = {
   role?: Prisma.SortOrder
   content?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  taskId?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
   conversation?: Prisma.ConversationOrderByWithRelationInput
 }
@@ -215,6 +242,9 @@ export type ConversationMessageWhereUniqueInput = Prisma.AtLeast<{
   role?: Prisma.StringFilter<"ConversationMessage"> | string
   content?: Prisma.StringFilter<"ConversationMessage"> | string
   createdAt?: Prisma.DateTimeFilter<"ConversationMessage"> | Date | string
+  taskId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
+  workflowRunId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
+  traceId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   conversation?: Prisma.XOR<Prisma.ConversationScalarRelationFilter, Prisma.ConversationWhereInput>
 }, "id">
@@ -226,6 +256,9 @@ export type ConversationMessageOrderByWithAggregationInput = {
   role?: Prisma.SortOrder
   content?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  taskId?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.ConversationMessageCountOrderByAggregateInput
   _max?: Prisma.ConversationMessageMaxOrderByAggregateInput
   _min?: Prisma.ConversationMessageMinOrderByAggregateInput
@@ -241,6 +274,9 @@ export type ConversationMessageScalarWhereWithAggregatesInput = {
   role?: Prisma.StringWithAggregatesFilter<"ConversationMessage"> | string
   content?: Prisma.StringWithAggregatesFilter<"ConversationMessage"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ConversationMessage"> | Date | string
+  taskId?: Prisma.StringNullableWithAggregatesFilter<"ConversationMessage"> | string | null
+  workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"ConversationMessage"> | string | null
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"ConversationMessage"> | string | null
 }
 
 export type ConversationMessageCreateInput = {
@@ -248,6 +284,9 @@ export type ConversationMessageCreateInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutConversationMessagesInput
   conversation: Prisma.ConversationCreateNestedOneWithoutMessagesInput
 }
@@ -259,6 +298,9 @@ export type ConversationMessageUncheckedCreateInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
 }
 
 export type ConversationMessageUpdateInput = {
@@ -266,6 +308,9 @@ export type ConversationMessageUpdateInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutConversationMessagesNestedInput
   conversation?: Prisma.ConversationUpdateOneRequiredWithoutMessagesNestedInput
 }
@@ -277,6 +322,9 @@ export type ConversationMessageUncheckedUpdateInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ConversationMessageCreateManyInput = {
@@ -286,6 +334,9 @@ export type ConversationMessageCreateManyInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
 }
 
 export type ConversationMessageUpdateManyMutationInput = {
@@ -293,6 +344,9 @@ export type ConversationMessageUpdateManyMutationInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ConversationMessageUncheckedUpdateManyInput = {
@@ -302,6 +356,9 @@ export type ConversationMessageUncheckedUpdateManyInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ConversationMessageListRelationFilter = {
@@ -321,6 +378,9 @@ export type ConversationMessageCountOrderByAggregateInput = {
   role?: Prisma.SortOrder
   content?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  taskId?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
 }
 
 export type ConversationMessageMaxOrderByAggregateInput = {
@@ -330,6 +390,9 @@ export type ConversationMessageMaxOrderByAggregateInput = {
   role?: Prisma.SortOrder
   content?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  taskId?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
 }
 
 export type ConversationMessageMinOrderByAggregateInput = {
@@ -339,6 +402,9 @@ export type ConversationMessageMinOrderByAggregateInput = {
   role?: Prisma.SortOrder
   content?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+  taskId?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
 }
 
 export type ConversationMessageCreateNestedManyWithoutWorkspaceInput = {
@@ -430,6 +496,9 @@ export type ConversationMessageCreateWithoutWorkspaceInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
   conversation: Prisma.ConversationCreateNestedOneWithoutMessagesInput
 }
 
@@ -439,6 +508,9 @@ export type ConversationMessageUncheckedCreateWithoutWorkspaceInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
 }
 
 export type ConversationMessageCreateOrConnectWithoutWorkspaceInput = {
@@ -477,6 +549,9 @@ export type ConversationMessageScalarWhereInput = {
   role?: Prisma.StringFilter<"ConversationMessage"> | string
   content?: Prisma.StringFilter<"ConversationMessage"> | string
   createdAt?: Prisma.DateTimeFilter<"ConversationMessage"> | Date | string
+  taskId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
+  workflowRunId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
+  traceId?: Prisma.StringNullableFilter<"ConversationMessage"> | string | null
 }
 
 export type ConversationMessageCreateWithoutConversationInput = {
@@ -484,6 +559,9 @@ export type ConversationMessageCreateWithoutConversationInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutConversationMessagesInput
 }
 
@@ -493,6 +571,9 @@ export type ConversationMessageUncheckedCreateWithoutConversationInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
 }
 
 export type ConversationMessageCreateOrConnectWithoutConversationInput = {
@@ -527,6 +608,9 @@ export type ConversationMessageCreateManyWorkspaceInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
 }
 
 export type ConversationMessageUpdateWithoutWorkspaceInput = {
@@ -534,6 +618,9 @@ export type ConversationMessageUpdateWithoutWorkspaceInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   conversation?: Prisma.ConversationUpdateOneRequiredWithoutMessagesNestedInput
 }
 
@@ -543,6 +630,9 @@ export type ConversationMessageUncheckedUpdateWithoutWorkspaceInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ConversationMessageUncheckedUpdateManyWithoutWorkspaceInput = {
@@ -551,6 +641,9 @@ export type ConversationMessageUncheckedUpdateManyWithoutWorkspaceInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ConversationMessageCreateManyConversationInput = {
@@ -559,6 +652,9 @@ export type ConversationMessageCreateManyConversationInput = {
   role: string
   content: string
   createdAt?: Date | string
+  taskId?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
 }
 
 export type ConversationMessageUpdateWithoutConversationInput = {
@@ -566,6 +662,9 @@ export type ConversationMessageUpdateWithoutConversationInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutConversationMessagesNestedInput
 }
 
@@ -575,6 +674,9 @@ export type ConversationMessageUncheckedUpdateWithoutConversationInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type ConversationMessageUncheckedUpdateManyWithoutConversationInput = {
@@ -583,6 +685,9 @@ export type ConversationMessageUncheckedUpdateManyWithoutConversationInput = {
   role?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -594,6 +699,9 @@ export type ConversationMessageSelect<ExtArgs extends runtime.Types.Extensions.I
   role?: boolean
   content?: boolean
   createdAt?: boolean
+  taskId?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   conversation?: boolean | Prisma.ConversationDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["conversationMessage"]>
@@ -605,6 +713,9 @@ export type ConversationMessageSelectCreateManyAndReturn<ExtArgs extends runtime
   role?: boolean
   content?: boolean
   createdAt?: boolean
+  taskId?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   conversation?: boolean | Prisma.ConversationDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["conversationMessage"]>
@@ -616,6 +727,9 @@ export type ConversationMessageSelectUpdateManyAndReturn<ExtArgs extends runtime
   role?: boolean
   content?: boolean
   createdAt?: boolean
+  taskId?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   conversation?: boolean | Prisma.ConversationDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["conversationMessage"]>
@@ -627,9 +741,12 @@ export type ConversationMessageSelectScalar = {
   role?: boolean
   content?: boolean
   createdAt?: boolean
+  taskId?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
 }
 
-export type ConversationMessageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "conversationId" | "role" | "content" | "createdAt", ExtArgs["result"]["conversationMessage"]>
+export type ConversationMessageOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "conversationId" | "role" | "content" | "createdAt" | "taskId" | "workflowRunId" | "traceId", ExtArgs["result"]["conversationMessage"]>
 export type ConversationMessageInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   conversation?: boolean | Prisma.ConversationDefaultArgs<ExtArgs>
@@ -656,6 +773,9 @@ export type $ConversationMessagePayload<ExtArgs extends runtime.Types.Extensions
     role: string
     content: string
     createdAt: Date
+    taskId: string | null
+    workflowRunId: string | null
+    traceId: string | null
   }, ExtArgs["result"]["conversationMessage"]>
   composites: {}
 }
@@ -1087,6 +1207,9 @@ export interface ConversationMessageFieldRefs {
   readonly role: Prisma.FieldRef<"ConversationMessage", 'String'>
   readonly content: Prisma.FieldRef<"ConversationMessage", 'String'>
   readonly createdAt: Prisma.FieldRef<"ConversationMessage", 'DateTime'>
+  readonly taskId: Prisma.FieldRef<"ConversationMessage", 'String'>
+  readonly workflowRunId: Prisma.FieldRef<"ConversationMessage", 'String'>
+  readonly traceId: Prisma.FieldRef<"ConversationMessage", 'String'>
 }
     
 

@@ -443,8 +443,17 @@ export const POST = withRBAC(
 export const GET = withRBAC(
   async (request: Request, ctx) => {
     try {
+      const url = new URL(request.url)
+      const includeArchived =
+        url.searchParams.get("includeArchived") === "true"
+
       const campaigns = await prisma.inviteCampaign.findMany({
-        where: { workspaceId: ctx.workspaceId },
+        where: {
+          workspaceId: ctx.workspaceId,
+          // 默认隐藏已归档（archivedAt IS NOT NULL 即视为已归档）；
+          // includeArchived=true 时不过滤，列表 UI 提供 toggle 切换
+          ...(includeArchived ? {} : { archivedAt: null }),
+        },
         orderBy: { createdAt: "desc" },
         include: {
           tokens: {
@@ -480,6 +489,9 @@ export const GET = withRBAC(
             approvedBy: c.approvedBy,
             closedAt: c.closedAt?.toISOString() ?? null,
             closedReason: c.closedReason,
+            archivedAt: c.archivedAt?.toISOString() ?? null,
+            archivedBy: c.archivedBy ?? null,
+            archivedPrevStatus: c.archivedPrevStatus ?? null,
             // 详情页用：管理员视图，明文 email 可见；PII 仅约束 audit 字段
             tokens: c.tokens.map((t) => ({
               tokenId: t.tokenId,

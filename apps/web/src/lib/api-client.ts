@@ -54,15 +54,19 @@ async function apiFetch<T>(
 
   // 非 JSON 响应（如 dev 模式 Turbopack 编译失败返回 HTML 500 错误页）抛错，
   // 避免误判为"业务失败"而吞掉真相。调用方 catch 后按真实错误处理。
+  //
+  // 日志格式：用单行字符串而非对象字面量，避免某些 dev console（React DevTools / Vite
+  // overlay）把对象字段折叠成 `{}` 后丢失 status / contentType / responseSnippet。
   if (!contentType.includes("application/json")) {
     const snippet = text.slice(0, 200).replace(/\s+/g, " ").trim()
-    console.error("[apiFetch] 非 JSON 响应:", {
-      status: res.status,
-      statusText: res.statusText,
-      contentType,
-      path,
-      responseSnippet: snippet,
-    })
+    const summary = [
+      `path=${path}`,
+      `status=${res.status} ${res.statusText}`.trim(),
+      `content-type=${contentType.split(";")[0] || "(empty)"}`,
+      `snippet=${JSON.stringify(snippet)}`,
+    ].join(" | ")
+    // eslint-disable-next-line no-console
+    console.error(`[apiFetch] 非 JSON 响应: ${summary}`)
     const error = new Error(
       `服务端返回非 JSON 响应 (HTTP ${res.status}, content-type=${contentType.split(";")[0]})`,
     )
@@ -75,14 +79,16 @@ async function apiFetch<T>(
   try {
     json = JSON.parse(text)
   } catch (err) {
-    console.error("[apiFetch] JSON 解析失败:", {
-      status: res.status,
-      statusText: res.statusText,
-      contentType,
-      path,
-      responseText: text.slice(0, 500), // 只记录前 500 字符
-      error: err instanceof Error ? err.message : String(err),
-    })
+    // 同上：单行字符串便于 dev console 阅读
+    const parseSummary = [
+      `path=${path}`,
+      `status=${res.status} ${res.statusText}`.trim(),
+      `content-type=${contentType.split(";")[0] || "(empty)"}`,
+      `error=${err instanceof Error ? err.message : String(err)}`,
+      `text=${JSON.stringify(text.slice(0, 500))}`,
+    ].join(" | ")
+    // eslint-disable-next-line no-console
+    console.error(`[apiFetch] JSON 解析失败: ${parseSummary}`)
     const error = new Error(`响应 JSON 解析失败 (HTTP ${res.status})`)
     ;(error as any).status = res.status
     ;(error as any).isParseError = true
@@ -250,7 +256,22 @@ export const apiClient = {
     apiFetch<{ conversations: unknown[] }>("/api/conversations"),
 
   getConversation: (id: string) =>
-    apiFetch<{ conversation: unknown }>(`/api/conversations/${id}`),
+    apiFetch<{
+      conversation: {
+        id: string
+        projectId?: string | null
+        messages: Array<{
+          id: string
+          role: string
+          content: string
+          createdAt: string
+          trace?: unknown
+          taskId?: string | null
+          workflowRunId?: string | null
+          traceId?: string | null
+        }>
+      }
+    }>(`/api/conversations/${id}`),
 
   /** 更新对话：关联项目空间或重命名 */
   updateConversation: (id: string, data: { projectId?: string | null; title?: string }) =>
@@ -268,7 +289,7 @@ export const apiClient = {
   /** 原子导入：对话 + 完整消息一次事务落库（用于本地 pending 队列回放 + 首条消息持久化） */
   importConversation: (
     title: string,
-    messages: Array<{ role: "user" | "assistant"; content: string; trace?: unknown }>,
+    messages: Array<{ role: "user" | "assistant"; content: string; trace?: unknown; taskId?: string | null; workflowRunId?: string | null; traceId?: string | null }>,
     projectId?: string,
   ) =>
     apiFetch<{ conversation: { id: string } }>("/api/conversations", {
@@ -281,12 +302,13 @@ export const apiClient = {
     role: "user" | "assistant",
     content: string,
     trace?: any,
+    assoc?: { taskId?: string | null; workflowRunId?: string | null; traceId?: string | null },
   ) =>
     apiFetch<{ message: unknown }>(
       `/api/conversations/${convId}/messages`,
       {
         method: "POST",
-        body: JSON.stringify({ role, content, trace }),
+        body: JSON.stringify({ role, content, trace, ...assoc }),
       },
     ),
 
@@ -722,6 +744,32 @@ export const apiClient = {
       `/api/search/reports/${encodeURIComponent(id)}`,
       { method: "DELETE" },
     ),
+
+  // ---- Phase 4: 交付卡片与回滚闭环 ----
+  /** 获取 WorkflowRun 状态（含 plan/deliveryRecord/rollback/证据） */
+  getWorkflowRunStatus: (workflowRunId: string) =>
+    apiFetch<WorkflowRunStatusResponse>(
+      `/api/workflow-runs/${encodeURIComponent(workflowRunId)}/status`,
+    ),
+
+  /** 取消工作流（调 Hermes API，禁止前端直连执行层） */
+  cancelWorkflowRun: (workflowRunId: string, reason: string, confirm = false) =>
+    apiFetch<{ success: true }>(
+      `/api/workflow-runs/${encodeURIComponent(workflowRunId)}/cancel`,
+      { method: "POST", body: JSON.stringify({ reason, confirm }) },
+    ),
+
+  /** 请求交付回滚（调 Hermes API，后端 gate 决定是否执行） */
+  requestDeliveryRollback: (
+    workflowRunId: string,
+    reason: string,
+    confirm = false,
+    execute = false,
+  ) =>
+    apiFetch<{ success: true; data: RollbackRecordView }>(
+      `/api/workflow-runs/${encodeURIComponent(workflowRunId)}/rollback`,
+      { method: "POST", body: JSON.stringify({ reason, confirm, execute }) },
+    ),
 }
 
 /** 最近记录统合类型（与 /api/recent 返回一致） */
@@ -747,4 +795,157 @@ export interface RecentRecordItem {
   projectId?: string | null
   /** 扩展元数据 */
   meta?: Record<string, unknown>
+}
+
+// ---- Phase 4: 交付卡片类型定义 ----
+
+/** 回滚证据条目 */
+export interface RollbackEvidence {
+  type: "receipt" | "artifact" | "audit-log" | "step"
+  id: string
+  description: string
+}
+
+/** 回滚契约（卡片展示与操作判定依据） */
+export interface RollbackContractView {
+  available: boolean
+  method: "harness-snapshot" | "delivery-manual" | "none"
+  status: "unavailable" | "available" | "requested" | "pending_approval" | "in-progress" | "completed" | "failed"
+  rollbackPlan: string | null
+  reason: string | null
+  rollbackRecordId: string | null
+  checkpointId: string | null
+  evidence: RollbackEvidence[]
+}
+
+/** 回滚记录视图 */
+export interface RollbackRecordView {
+  rollbackId: string
+  workflowRunId: string
+  taskId: string | null
+  planId: string | null
+  deliveryRecordId: string | null
+  rollbackType: "harness-snapshot" | "delivery-manual" | "none"
+  status: "unavailable" | "available" | "requested" | "pending_approval" | "in-progress" | "completed" | "failed"
+  rollbackPlan: string | null
+  reason: string | null
+  requestedBy: string
+  requestedAt: string
+  checkpointId: string | null
+  executedAt: string | null
+  completedAt: string | null
+  errorMessage: string | null
+  evidence: RollbackEvidence[]
+  traceId: string | null
+}
+
+/** 交付记录视图（来自 GET /api/workflow-runs/[id]/status） */
+export interface DeliveryRecordView {
+  recordId: string
+  status: "completed" | "partial" | "failed" | "waiting_approval"
+  summary: {
+    title: string
+    goal: string
+    finalStatus: string
+    taskId: string | null
+    workflowRunId: string
+    traceId: string | null
+    planId: string | null
+    criteriaResults: Array<{
+      criterionId: string
+      description: string
+      verificationMethod: string
+      required: boolean
+      status: "passed" | "failed" | "pending" | "skipped"
+      evidenceRefs: Array<{ type: string; id: string }>
+      failureReason?: string
+      verifiedAt?: string
+    }>
+    receiptIntegrity: boolean
+    receiptCount: number
+    approvalStatus: string | null
+    rollbackPlan: string | null
+    evaluatedAt: string
+    evaluatedBy: string
+  }
+  receiptIntegrity: boolean
+  receiptCompleteness: boolean
+  approvalStatus: string | null
+  traceId: string | null
+  evaluatedAt: string
+}
+
+/** GET /api/workflow-runs/[id]/status 响应（Phase 4 卡片数据源） */
+export interface WorkflowRunStatusResponse {
+  status: string
+  policySnapshotVersion: string
+  auditTraceId: string | null
+  leaseStatus: string
+  runtimeHealth: string
+  currentNodeId: string | null
+  progress: number
+  checkpointId: string | null
+  taskProjectId: string | null
+  plan: {
+    planId: string
+    version: number
+    status: string
+    goal: string
+    scope: string
+    steps: Array<{ id: string; label: string; actionType: string; hasExternalSideEffect: boolean }>
+    acceptanceCriteria: string[]
+    risks: Array<{ description: string; severity: string }>
+    rollbackPlan: string
+    approvalCheckpointId: string | null
+  } | null
+  approvalStatus: string | null
+  riskLevel: string | null
+  automationLevel: string | null
+  deliveryRecord: DeliveryRecordView | null
+  rollback: RollbackContractView
+  eventStreamStatus: string
+  steps: Array<{ nodeId: string; nodeType: string; status: string; outputData: unknown; errorMessage: string | null }>
+  errorMessage: string | null
+  completedAt: string | null
+  auditLogs: Array<{
+    auditId: string
+    actor: string
+    action: string
+    targetType: string
+    targetId: string
+    detail: string | null
+    riskLevel: string | null
+    automationLevel: string | null
+    status: string
+    triggeredBy: string
+    timestamp: string
+    contextSnapshot: unknown
+  }>
+  actionReceipts: Array<{
+    receiptId: string
+    receiptHash: string
+    taskId: string | null
+    connectorId: string | null
+    outcome: string
+    executedAt: string
+    errorCode: string | null
+    failureReason: string | null
+    retryable: boolean | null
+    durationMs: number | null
+    version: string | null
+  }>
+  executionSummaries: Array<{
+    summaryId: string
+    taskId: string | null
+    finalStatus: string
+    eventCount: number
+    createdAt: string
+  }>
+  memories: Array<{
+    id: string
+    type: string
+    summary: string
+    source: string
+    createdAt: string
+  }>
 }

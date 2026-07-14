@@ -13,6 +13,7 @@
  */
 
 import { useMemo } from "react";
+import { MarkdownRenderer } from "./markdown-renderer";
 
 /** JSON 表格数据结构 */
 export interface JsonTableData {
@@ -103,10 +104,8 @@ export function JsonTableRenderer({ content }: { content: string }) {
         </table>
       </div>
 
-      {/* 剩余文本（JSON 表格之外的内容） */}
-      {remainingText && (
-        <div className="text-sm text-foreground/80 whitespace-pre-wrap">{remainingText}</div>
-      )}
+      {/* 剩余文本（JSON 表格之外的内容，统一经过 MarkdownRenderer 管道） */}
+      {remainingText && <MarkdownRenderer content={remainingText} />}
     </div>
   );
 }
