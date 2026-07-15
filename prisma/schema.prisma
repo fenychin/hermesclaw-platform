@@ -1745,6 +1745,35 @@ model ExecutionSummary {
 }
 
 // ============================================================
+// EvaluationReport — Hermes 评估报告（PR-3）
+// 对应 packages/event-contracts/src/evaluation-report.ts 的 EvaluationReportSchema
+// 由 hermes-kernel/src/research/evaluator.ts 写入
+// 只读,不允许 UI 端修改；rewrite 时不创建新 EvaluationReport,
+//
+// 而是先 update 已有 evaluationReport.issues 与 score
+// ============================================================
+model EvaluationReport {
+  id            String   @id @default(cuid())
+  reportId      String   @unique
+  taskId        String
+  workflowRunId String
+  workspaceId   String
+  score         Float    // 0-100,数值越高越好
+  status        String   // 'passed' | 'needs-review' | 'needs-rewrite' | 'blocked'
+  issues        Json     @default("[]") // {code, severity, detail, targetId?}[]
+  summaryMd     String?  // LLM 生成的 markdown 总结(可读)
+  analysis      Json     @default("{}") // {provider, model, durationSeconds, ...}
+  version       String   @default("1.0.0")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId, taskId])
+  @@index([workspaceId, workflowRunId])
+  @@index([workspaceId, status])
+  @@index([workflowRunId])
+}
+
+// ============================================================
 // ExecutionEvent — 执行事件物理持久化表（P0-009 修复）
 // 对应 event-contracts ExecutionEventSchema / AGENTS.md §3.2 §3.3
 // OpenClaw 是 Execution Truth Source，事件必须落库可查。

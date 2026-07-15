@@ -27,6 +27,8 @@ export {
   loadIndustrySchemas,
   loadIndustryEvalRules,
   loadIndustryDashboardConfig,
+  loadIndustryResearchProfiles,
+  clearResearchProfileCache,
   validateIndustryPackCompatibility,
   clearCache,
   clearManifestCache,

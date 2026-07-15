@@ -21,7 +21,6 @@ import {
   Sparkles,
   Info,
 } from "lucide-react";
-import type { Message } from "@/hooks/useChat";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { DeliveryReportCard } from "@/components/pages/new/delivery-report-card";
 import { TaskExecutionPanel } from "@/components/pages/new/task-execution-panel";
@@ -40,8 +39,11 @@ import {
 // SEARCH-V3-#C7：研究上下文投影（受控证据上下文 UI）
 import type { ResearchContextProjection } from "@hermesclaw/event-contracts";
 import { ResearchReportCard } from "./research-report-card";
-// PR-1：V2 占位卡（与 marker 解析降级写入 audit）
-import { ResearchReportCardV2Placeholder } from "./research-report-card-v2-placeholder";
+// PR-2：V2 完整研究报告卡（PR-1 placeholder 已被本卡替代）
+import { ResearchReportCardV2 } from "./research-report-card-v2";
+// PR-2：把 message metadata 扁平化到 ExistingExecutionTrace（no-op when undefined）
+import { mapMessageToTrace } from "@/types/research-report-v2-ui";
+import type { Message } from "@/hooks/useChat";
 // HermesClaw V3 第 3 批：Answer Runtime UI 投影
 import type { ConversationRenderableMessage } from "@/types/answer-ui";
 import { AnswerMessageCard } from "@/components/conversation/answer/answer-message-card";
@@ -631,10 +633,14 @@ export function ConversationArea({
               // 1) 优先尝试 V2 解析（marker 文本 RESEARCH_REPORT_V2）
               const v2Result = parseResearchReportV2(msg.content);
               if (v2Result && v2Result.ok) {
+                // PR-2：将 message metadata（taskId/workflowRunId/traceId 等）扁平化到 ExistingExecutionTrace
+                // 缺失字段全部显示"未提供"，绝不伪造。
+                const existingTrace = mapMessageToTrace(msg as Message);
                 return (
-                  <ResearchReportCardV2Placeholder
+                  <ResearchReportCardV2
                     report={v2Result.report}
-                    traceId={v2Result.report.traceId ?? null}
+                    trace={existingTrace}
+                    presentationStatus="ready"
                   />
                 );
               }

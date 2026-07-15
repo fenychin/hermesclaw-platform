@@ -326,6 +326,11 @@ export type ActionReceipt = Prisma.ActionReceiptModel
  */
 export type ExecutionSummary = Prisma.ExecutionSummaryModel
 /**
+ * Model EvaluationReport
+ * 
+ */
+export type EvaluationReport = Prisma.EvaluationReportModel
+/**
  * Model ExecutionEvent
  * 
  */

@@ -767,6 +767,8 @@ const repairedContent = validateTableIntegrity(repairMarkdownTables(normalizeMar
 | G | 代码块围栏未闭合 | `closeUnclosedCodeFences` | 流式输出 |
 | H | 加粗 `**` 计数为奇数 | `closeUnclosedBold` | 流式输出 |
 | I | 无分隔行的单行压缩表格 `\| 文件 \| 说明 \|\| .env \| ... \|` | `isCompressedTableWithoutSeparator` + `reconstructNoSeparatorTable` | 多模型 |
+| J | 畸形分隔行（行首缺 `\|`、列内空格粘连、表头-分隔行间空行） | `fixMalformedSeparator` + `removeBlankLineBetweenHeaderAndSeparator` | 多模型 |
+| K | tab 分隔数据行 + 单元格内孤立 `**` | `validateTableIntegrity` J3 分支 + `fixOrphanBoldInCell` | 多模型 |
 
 ### 11.4 回归测试红线
 
@@ -775,7 +777,13 @@ const repairedContent = validateTableIntegrity(repairMarkdownTables(normalizeMar
   - `apps/web/src/lib/__tests__/markdown-table-repair.test.ts`（23 用例）
   - `apps/web/src/lib/__tests__/split-markdown-into-blocks.test.ts`（16 用例，v3.44.03-dev 新增，含流式 append-only 稳定性红线）
   - `apps/web/src/lib/__tests__/no-separator-compressed-table.test.ts`（7 用例，v3.44.03-dev 新增，含截图场景红线）
-- 当前用例数：69（62 + 7 新增无分隔行压缩表格测试）
+  - `apps/web/src/lib/__tests__/reconstruct-compressed-table.test.ts`（模式 A 压缩表格修复）
+  - `apps/web/src/lib/__tests__/screenshot-repro.test.ts`（截图场景复现）
+  - `apps/web/src/lib/__tests__/streaming-compressed-table.test.ts`（7 用例，流式压缩表格）
+  - `apps/web/src/lib/__tests__/table-trace.test.ts`（表格追踪）
+  - `apps/web/src/lib/__tests__/malformed-separator.test.ts`（11 用例，v3.44.05-dev 新增，模式 J 畸形分隔行 + 表头-分隔行间空行红线）
+  - `apps/web/src/lib/__tests__/tab-and-orphan-bold.test.ts`（12 用例，v3.44.05-dev 新增，模式 J3 tab 数据行转换 + 模式 K 单元格孤立 ** 红线）
+- 当前用例数：123（100 + 11 模式 J + 12 模式 J3/K）
 - **所有标记 `[长期红线]` 的测试用例禁止删除或弱化断言**
 - 新增 LLM 模型适配时，必须先补充对应的回归测试用例
 - CI 通过 `pnpm test`（turbo run test）自动覆盖所有 workspace 的 vitest 测试

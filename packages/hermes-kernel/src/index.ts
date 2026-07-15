@@ -51,7 +51,6 @@ export type { HarnessHandlerDeps, HarnessStatusInput, HarnessProposalListInput, 
 // Harness Lifecycle
 export { canTransition, computeCanaryMetrics, shouldPromoteCanary, DEFAULT_CANARY_THRESHOLDS } from './harness/lifecycle'
 export type { CanaryMetrics, CanaryThresholds } from './harness/lifecycle'
-
 // Report Handler
 export { generateReport } from './handlers/report-handler'
 export type { ReportHandlerDeps, ReportGenerateInput, ReportGenerateResult, ReportType } from './handlers/report-handler'
@@ -150,3 +149,68 @@ export {
   type BudgetDecision,
   type BudgetDegradedReason,
 } from './budget'
+
+// PR-3：研究报告工作流（8 节点 + 1 次 rewrite + L3/L4 Approval）
+export {
+  startResearchWorkflow,
+  HermesWorkflowError,
+  HermesEvaluatorParseError,
+  type ResearchWorkflowDeps,
+  type ResearchWorkflowInput,
+  type ResearchReportMetadata,
+} from './research/workflow'
+export {
+  validateResearchReport,
+  type ValidationReport,
+  type ValidateOptions,
+} from './research/validator'
+export { evaluateResearchReport } from './research/evaluator'
+export {
+  DEFAULT_GENERIC_RESEARCH_PROFILE,
+  getGenericProfile,
+  automationLevelToNumber,
+  RISK_LEVEL_TO_NUMBER,
+  DEPTH_EVIDENCE_HINT,
+  COMPOSE_STYLE_HINT,
+  isChartDisabled,
+  type GenericResearchProfile,
+} from './research/generic-profile'
+export {
+  PROMPT_RESEARCH_PLAN_V1,
+  buildResearchPlanPrompt,
+  type ResearchPlanPromptInput,
+} from './research/prompts/plan'
+export {
+  PROMPT_RESEARCH_COMPOSE_V2,
+  buildResearchComposePrompt,
+  type ResearchComposePromptInput,
+} from './research/prompts/compose'
+export {
+  PROMPT_RESEARCH_QUALITY_EVAL_V1,
+  buildResearchQualityEvalPrompt,
+  type ResearchQualityEvalPromptInput,
+} from './research/prompts/eval'
+export {
+  PROMPT_RESEARCH_REWRITE_V1,
+  buildResearchRewritePrompt,
+  type ResearchRewritePromptInput,
+} from './research/prompts/rewrite'
+
+// PR-4：ResearchReportProfile resolver / registry / version compat
+export {
+  resolveResearchReportProfile,
+  isProfileHermesCompatible,
+  buildResolutionKey,
+  registerProfile,
+  listProfiles,
+  getProfile,
+  clearResearchProfileCache,
+  NOOP_PACK_PROFILE_SOURCE,
+  NOOP_SNAPSHOT_SOURCE,
+  DEFAULT_CANARY_THRESHOLDS_CONFIG,
+  type PackProfileSource,
+  type SnapshotSource,
+  type ProfileRegistryEntry,
+  type ResolveProfileInput,
+  type ResolveProfileDeps,
+} from './research/profile-registry'

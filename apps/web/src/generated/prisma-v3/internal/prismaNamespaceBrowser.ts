@@ -107,6 +107,7 @@ export const ModelName = {
   HarnessRollback: 'HarnessRollback',
   ActionReceipt: 'ActionReceipt',
   ExecutionSummary: 'ExecutionSummary',
+  EvaluationReport: 'EvaluationReport',
   ExecutionEvent: 'ExecutionEvent',
   TaskEnvelope: 'TaskEnvelope',
   Artifact: 'Artifact',
@@ -1304,6 +1305,25 @@ export const ExecutionSummaryScalarFieldEnum = {
 export type ExecutionSummaryScalarFieldEnum = (typeof ExecutionSummaryScalarFieldEnum)[keyof typeof ExecutionSummaryScalarFieldEnum]
 
 
+export const EvaluationReportScalarFieldEnum = {
+  id: 'id',
+  reportId: 'reportId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  workspaceId: 'workspaceId',
+  score: 'score',
+  status: 'status',
+  issues: 'issues',
+  summaryMd: 'summaryMd',
+  analysis: 'analysis',
+  version: 'version',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EvaluationReportScalarFieldEnum = (typeof EvaluationReportScalarFieldEnum)[keyof typeof EvaluationReportScalarFieldEnum]
+
+
 export const ExecutionEventScalarFieldEnum = {
   id: 'id',
   eventId: 'eventId',
@@ -1977,6 +1997,14 @@ export const SearchReportScalarFieldEnum = {
   sourceUrls: 'sourceUrls',
   taskId: 'taskId',
   messageId: 'messageId',
+  schemaVersion: 'schemaVersion',
+  workflowRunId: 'workflowRunId',
+  traceId: 'traceId',
+  reportRevision: 'reportRevision',
+  promptVersion: 'promptVersion',
+  qualityJson: 'qualityJson',
+  presentationStatus: 'presentationStatus',
+  previousRevisionId: 'previousRevisionId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

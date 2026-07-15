@@ -33,6 +33,13 @@ export type SearchReportMinAggregateOutputType = {
   sourceUrls: string | null
   taskId: string | null
   messageId: string | null
+  schemaVersion: string | null
+  workflowRunId: string | null
+  traceId: string | null
+  reportRevision: string | null
+  promptVersion: string | null
+  presentationStatus: string | null
+  previousRevisionId: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -46,6 +53,13 @@ export type SearchReportMaxAggregateOutputType = {
   sourceUrls: string | null
   taskId: string | null
   messageId: string | null
+  schemaVersion: string | null
+  workflowRunId: string | null
+  traceId: string | null
+  reportRevision: string | null
+  promptVersion: string | null
+  presentationStatus: string | null
+  previousRevisionId: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -59,6 +73,14 @@ export type SearchReportCountAggregateOutputType = {
   sourceUrls: number
   taskId: number
   messageId: number
+  schemaVersion: number
+  workflowRunId: number
+  traceId: number
+  reportRevision: number
+  promptVersion: number
+  qualityJson: number
+  presentationStatus: number
+  previousRevisionId: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -74,6 +96,13 @@ export type SearchReportMinAggregateInputType = {
   sourceUrls?: true
   taskId?: true
   messageId?: true
+  schemaVersion?: true
+  workflowRunId?: true
+  traceId?: true
+  reportRevision?: true
+  promptVersion?: true
+  presentationStatus?: true
+  previousRevisionId?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -87,6 +116,13 @@ export type SearchReportMaxAggregateInputType = {
   sourceUrls?: true
   taskId?: true
   messageId?: true
+  schemaVersion?: true
+  workflowRunId?: true
+  traceId?: true
+  reportRevision?: true
+  promptVersion?: true
+  presentationStatus?: true
+  previousRevisionId?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -100,6 +136,14 @@ export type SearchReportCountAggregateInputType = {
   sourceUrls?: true
   taskId?: true
   messageId?: true
+  schemaVersion?: true
+  workflowRunId?: true
+  traceId?: true
+  reportRevision?: true
+  promptVersion?: true
+  qualityJson?: true
+  presentationStatus?: true
+  previousRevisionId?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -186,6 +230,14 @@ export type SearchReportGroupByOutputType = {
   sourceUrls: string
   taskId: string | null
   messageId: string | null
+  schemaVersion: string | null
+  workflowRunId: string | null
+  traceId: string | null
+  reportRevision: string | null
+  promptVersion: string | null
+  qualityJson: runtime.JsonValue | null
+  presentationStatus: string | null
+  previousRevisionId: string | null
   createdAt: Date
   updatedAt: Date
   _count: SearchReportCountAggregateOutputType | null
@@ -220,6 +272,14 @@ export type SearchReportWhereInput = {
   sourceUrls?: Prisma.StringFilter<"SearchReport"> | string
   taskId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
   messageId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  schemaVersion?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  workflowRunId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  traceId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  reportRevision?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  promptVersion?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  qualityJson?: Prisma.JsonNullableFilter<"SearchReport">
+  presentationStatus?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  previousRevisionId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
   createdAt?: Prisma.DateTimeFilter<"SearchReport"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"SearchReport"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -234,6 +294,14 @@ export type SearchReportOrderByWithRelationInput = {
   sourceUrls?: Prisma.SortOrder
   taskId?: Prisma.SortOrderInput | Prisma.SortOrder
   messageId?: Prisma.SortOrderInput | Prisma.SortOrder
+  schemaVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  reportRevision?: Prisma.SortOrderInput | Prisma.SortOrder
+  promptVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  qualityJson?: Prisma.SortOrderInput | Prisma.SortOrder
+  presentationStatus?: Prisma.SortOrderInput | Prisma.SortOrder
+  previousRevisionId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
@@ -251,6 +319,14 @@ export type SearchReportWhereUniqueInput = Prisma.AtLeast<{
   sourceUrls?: Prisma.StringFilter<"SearchReport"> | string
   taskId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
   messageId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  schemaVersion?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  workflowRunId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  traceId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  reportRevision?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  promptVersion?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  qualityJson?: Prisma.JsonNullableFilter<"SearchReport">
+  presentationStatus?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  previousRevisionId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
   createdAt?: Prisma.DateTimeFilter<"SearchReport"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"SearchReport"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -265,6 +341,14 @@ export type SearchReportOrderByWithAggregationInput = {
   sourceUrls?: Prisma.SortOrder
   taskId?: Prisma.SortOrderInput | Prisma.SortOrder
   messageId?: Prisma.SortOrderInput | Prisma.SortOrder
+  schemaVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  reportRevision?: Prisma.SortOrderInput | Prisma.SortOrder
+  promptVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  qualityJson?: Prisma.SortOrderInput | Prisma.SortOrder
+  presentationStatus?: Prisma.SortOrderInput | Prisma.SortOrder
+  previousRevisionId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.SearchReportCountOrderByAggregateInput
@@ -284,6 +368,14 @@ export type SearchReportScalarWhereWithAggregatesInput = {
   sourceUrls?: Prisma.StringWithAggregatesFilter<"SearchReport"> | string
   taskId?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
   messageId?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
+  schemaVersion?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
+  workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
+  reportRevision?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
+  promptVersion?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
+  qualityJson?: Prisma.JsonNullableWithAggregatesFilter<"SearchReport">
+  presentationStatus?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
+  previousRevisionId?: Prisma.StringNullableWithAggregatesFilter<"SearchReport"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"SearchReport"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"SearchReport"> | Date | string
 }
@@ -296,6 +388,14 @@ export type SearchReportCreateInput = {
   sourceUrls?: string
   taskId?: string | null
   messageId?: string | null
+  schemaVersion?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
+  reportRevision?: string | null
+  promptVersion?: string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: string | null
+  previousRevisionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutSearchReportsInput
@@ -310,6 +410,14 @@ export type SearchReportUncheckedCreateInput = {
   sourceUrls?: string
   taskId?: string | null
   messageId?: string | null
+  schemaVersion?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
+  reportRevision?: string | null
+  promptVersion?: string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: string | null
+  previousRevisionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -322,6 +430,14 @@ export type SearchReportUpdateInput = {
   sourceUrls?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   messageId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reportRevision?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  promptVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRevisionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutSearchReportsNestedInput
@@ -336,6 +452,14 @@ export type SearchReportUncheckedUpdateInput = {
   sourceUrls?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   messageId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reportRevision?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  promptVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRevisionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -349,6 +473,14 @@ export type SearchReportCreateManyInput = {
   sourceUrls?: string
   taskId?: string | null
   messageId?: string | null
+  schemaVersion?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
+  reportRevision?: string | null
+  promptVersion?: string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: string | null
+  previousRevisionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -361,6 +493,14 @@ export type SearchReportUpdateManyMutationInput = {
   sourceUrls?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   messageId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reportRevision?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  promptVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRevisionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -374,6 +514,14 @@ export type SearchReportUncheckedUpdateManyInput = {
   sourceUrls?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   messageId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reportRevision?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  promptVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRevisionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -397,6 +545,14 @@ export type SearchReportCountOrderByAggregateInput = {
   sourceUrls?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   messageId?: Prisma.SortOrder
+  schemaVersion?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  reportRevision?: Prisma.SortOrder
+  promptVersion?: Prisma.SortOrder
+  qualityJson?: Prisma.SortOrder
+  presentationStatus?: Prisma.SortOrder
+  previousRevisionId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -410,6 +566,13 @@ export type SearchReportMaxOrderByAggregateInput = {
   sourceUrls?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   messageId?: Prisma.SortOrder
+  schemaVersion?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  reportRevision?: Prisma.SortOrder
+  promptVersion?: Prisma.SortOrder
+  presentationStatus?: Prisma.SortOrder
+  previousRevisionId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -423,6 +586,13 @@ export type SearchReportMinOrderByAggregateInput = {
   sourceUrls?: Prisma.SortOrder
   taskId?: Prisma.SortOrder
   messageId?: Prisma.SortOrder
+  schemaVersion?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  reportRevision?: Prisma.SortOrder
+  promptVersion?: Prisma.SortOrder
+  presentationStatus?: Prisma.SortOrder
+  previousRevisionId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -477,6 +647,14 @@ export type SearchReportCreateWithoutWorkspaceInput = {
   sourceUrls?: string
   taskId?: string | null
   messageId?: string | null
+  schemaVersion?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
+  reportRevision?: string | null
+  promptVersion?: string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: string | null
+  previousRevisionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -489,6 +667,14 @@ export type SearchReportUncheckedCreateWithoutWorkspaceInput = {
   sourceUrls?: string
   taskId?: string | null
   messageId?: string | null
+  schemaVersion?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
+  reportRevision?: string | null
+  promptVersion?: string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: string | null
+  previousRevisionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -531,6 +717,14 @@ export type SearchReportScalarWhereInput = {
   sourceUrls?: Prisma.StringFilter<"SearchReport"> | string
   taskId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
   messageId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  schemaVersion?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  workflowRunId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  traceId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  reportRevision?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  promptVersion?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  qualityJson?: Prisma.JsonNullableFilter<"SearchReport">
+  presentationStatus?: Prisma.StringNullableFilter<"SearchReport"> | string | null
+  previousRevisionId?: Prisma.StringNullableFilter<"SearchReport"> | string | null
   createdAt?: Prisma.DateTimeFilter<"SearchReport"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"SearchReport"> | Date | string
 }
@@ -543,6 +737,14 @@ export type SearchReportCreateManyWorkspaceInput = {
   sourceUrls?: string
   taskId?: string | null
   messageId?: string | null
+  schemaVersion?: string | null
+  workflowRunId?: string | null
+  traceId?: string | null
+  reportRevision?: string | null
+  promptVersion?: string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: string | null
+  previousRevisionId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -555,6 +757,14 @@ export type SearchReportUpdateWithoutWorkspaceInput = {
   sourceUrls?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   messageId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reportRevision?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  promptVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRevisionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -567,6 +777,14 @@ export type SearchReportUncheckedUpdateWithoutWorkspaceInput = {
   sourceUrls?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   messageId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reportRevision?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  promptVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRevisionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -579,6 +797,14 @@ export type SearchReportUncheckedUpdateManyWithoutWorkspaceInput = {
   sourceUrls?: Prisma.StringFieldUpdateOperationsInput | string
   taskId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   messageId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  schemaVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  reportRevision?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  promptVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qualityJson?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  presentationStatus?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  previousRevisionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -594,6 +820,14 @@ export type SearchReportSelect<ExtArgs extends runtime.Types.Extensions.Internal
   sourceUrls?: boolean
   taskId?: boolean
   messageId?: boolean
+  schemaVersion?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
+  reportRevision?: boolean
+  promptVersion?: boolean
+  qualityJson?: boolean
+  presentationStatus?: boolean
+  previousRevisionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -608,6 +842,14 @@ export type SearchReportSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   sourceUrls?: boolean
   taskId?: boolean
   messageId?: boolean
+  schemaVersion?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
+  reportRevision?: boolean
+  promptVersion?: boolean
+  qualityJson?: boolean
+  presentationStatus?: boolean
+  previousRevisionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -622,6 +864,14 @@ export type SearchReportSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   sourceUrls?: boolean
   taskId?: boolean
   messageId?: boolean
+  schemaVersion?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
+  reportRevision?: boolean
+  promptVersion?: boolean
+  qualityJson?: boolean
+  presentationStatus?: boolean
+  previousRevisionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -636,11 +886,19 @@ export type SearchReportSelectScalar = {
   sourceUrls?: boolean
   taskId?: boolean
   messageId?: boolean
+  schemaVersion?: boolean
+  workflowRunId?: boolean
+  traceId?: boolean
+  reportRevision?: boolean
+  promptVersion?: boolean
+  qualityJson?: boolean
+  presentationStatus?: boolean
+  previousRevisionId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type SearchReportOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "ownerUserId" | "title" | "bodyJson" | "sourceUrls" | "taskId" | "messageId" | "createdAt" | "updatedAt", ExtArgs["result"]["searchReport"]>
+export type SearchReportOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "ownerUserId" | "title" | "bodyJson" | "sourceUrls" | "taskId" | "messageId" | "schemaVersion" | "workflowRunId" | "traceId" | "reportRevision" | "promptVersion" | "qualityJson" | "presentationStatus" | "previousRevisionId" | "createdAt" | "updatedAt", ExtArgs["result"]["searchReport"]>
 export type SearchReportInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
 }
@@ -680,6 +938,38 @@ export type $SearchReportPayload<ExtArgs extends runtime.Types.Extensions.Intern
      * 关联 ConversationMessage（可空：从收藏创建的来源消息）
      */
     messageId: string | null
+    /**
+     * PR-1：报告 schema 版本（V1 历史行可空 → API 响应中缺省 "1.0"；V2 显式 "2.0"）
+     */
+    schemaVersion: string | null
+    /**
+     * PR-1：V2 报告所属 workflowRunId（与 WorkflowRun.traceId 串联；非强约束，V1 无此概念）
+     */
+    workflowRunId: string | null
+    /**
+     * PR-1：V2 报告 traceId（端到端追踪；缺省由后端生成 UUID，但允许调用方显式传入）
+     */
+    traceId: string | null
+    /**
+     * PR-1：V2 报告写作轮次/版本号（例如由 prompt iteration 决定）
+     */
+    reportRevision: string | null
+    /**
+     * PR-1：V2 报告所用 prompt 版本号（治理审计）
+     */
+    promptVersion: string | null
+    /**
+     * PR-1：V2 报告 quality 结构化结果（JSON 字符串），解出后对应 ResearchReportV2Quality
+     */
+    qualityJson: runtime.JsonValue | null
+    /**
+     * PR-1：V2 报告渲染态（draft / published / degraded / withdrawn）
+     */
+    presentationStatus: string | null
+    /**
+     * PR-1：V2 上一轮 report id（同 series 报告的滚动覆盖关系，便于 diff / rollback）
+     */
+    previousRevisionId: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["searchReport"]>
@@ -1114,6 +1404,14 @@ export interface SearchReportFieldRefs {
   readonly sourceUrls: Prisma.FieldRef<"SearchReport", 'String'>
   readonly taskId: Prisma.FieldRef<"SearchReport", 'String'>
   readonly messageId: Prisma.FieldRef<"SearchReport", 'String'>
+  readonly schemaVersion: Prisma.FieldRef<"SearchReport", 'String'>
+  readonly workflowRunId: Prisma.FieldRef<"SearchReport", 'String'>
+  readonly traceId: Prisma.FieldRef<"SearchReport", 'String'>
+  readonly reportRevision: Prisma.FieldRef<"SearchReport", 'String'>
+  readonly promptVersion: Prisma.FieldRef<"SearchReport", 'String'>
+  readonly qualityJson: Prisma.FieldRef<"SearchReport", 'Json'>
+  readonly presentationStatus: Prisma.FieldRef<"SearchReport", 'String'>
+  readonly previousRevisionId: Prisma.FieldRef<"SearchReport", 'String'>
   readonly createdAt: Prisma.FieldRef<"SearchReport", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"SearchReport", 'DateTime'>
 }

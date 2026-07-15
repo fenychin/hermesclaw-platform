@@ -60,6 +60,17 @@ export function normalizeMarkdown(content: string): string {
   // 为什么在 reconstructCompressedTable 之后：需要先重建表格行结构
   result = fixSeparatorRowSpacing(result);
 
+  // 步骤1c：修复畸形分隔行（模式 J）
+  // 解决：分隔行行首缺 |（如 :--- | :--- | :--- |），或列内多余空格导致多列粘连
+  // 为什么在 fixSeparatorRowSpacing 之后：fixSeparatorRowSpacing 仅处理以 | 开头的分隔行，
+  //   此函数处理不以 | 开头的畸形分隔行
+  result = fixMalformedSeparator(result);
+
+  // 步骤1d：删除表头与分隔行之间的空行（模式 J 协同）
+  // 解决：LLM 输出表格时在表头行和分隔行之间插入空行，导致 remark-gfm 无法识别为表格
+  // 为什么在 fixMalformedSeparator 之后：需要分隔行已规范化为 | 开头，才能正确检测
+  result = removeBlankLineBetweenHeaderAndSeparator(result);
+
   // 步骤2：修复 ATX 标题 # 后缺空格
   // 解决：`##一、` → `## 一、`，CommonMark 要求 # 后必须有空格
   // 为什么在代码块处理之前：避免影响代码块内的 # 注释（如 Python # 注释）
@@ -531,4 +542,149 @@ function isSeparatorNext(lines: string[], i: number): boolean {
   const next = lines[i + 1]?.trim() ?? "";
   // 分隔行形如 |---|---| 或 | --- | --- |
   return /^\|[\s:|-]*-[\s:|-|]*$/.test(next);
+}
+
+/**
+ * 判断一行是否是表格分隔行（以 | 开头结尾，内部只含 : - | 空格，含 -）
+ */
+function isTableSeparatorRow(s: string): boolean {
+  const trimmed = s.trim();
+  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return false;
+  const inner = trimmed.slice(1, -1);
+  return /^[\s:|-]+$/.test(inner) && inner.includes("-");
+}
+
+/**
+ * 修复畸形分隔行（模式 J）
+ * —— 处理 LLM 输出的分隔行格式不规范的情况：
+ *    1. 行首缺 |（如 :--- | :--- | :--- |）
+ *    2. 列内多余空格导致多列粘连（如 :--- :--- | :--- |）
+ *
+ * 检测条件（保守）：
+ * - 行内只含 : - | 和空格（不含字母数字中文）
+ * - 包含至少 2 个分隔单元（--- 或 :--- 或 ---: 或 :---:）
+ * - 不以 | 开头（以 | 开头的由 fixSeparatorRowSpacing 处理）
+ *
+ * 修复策略：
+ * - 把所有 | 替换为空格，按空格分割提取分隔单元
+ * - 重建为标准 | --- | --- | ... | 格式
+ *
+ * 安全性：
+ * - 跳过代码块内的行
+ * - 对正常分隔行保持幂等（已经是 | --- | --- | 的不会被修改）
+ * - 不含 - 的行不处理
+ */
+function fixMalformedSeparator(content: string): string {
+  const lines = content.split("\n");
+  let inCodeBlock = false;
+  const result: string[] = [];
+
+  for (const line of lines) {
+    if (/^`{3,}/.test(line.trim())) {
+      inCodeBlock = !inCodeBlock;
+      result.push(line);
+      continue;
+    }
+    if (inCodeBlock) {
+      result.push(line);
+      continue;
+    }
+
+    const trimmed = line.trim();
+
+    // 已经是标准分隔行（以 | 开头，以 | 结尾），跳过
+    if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+      result.push(line);
+      continue;
+    }
+
+    // 检测：只含 : - | 空格，且含 -
+    if (!/^[\s:|-]+$/.test(trimmed) || !trimmed.includes("-")) {
+      result.push(line);
+      continue;
+    }
+
+    // 按 | 分割，每段检测是否含 -（含 - 即为 1 列分隔单元）
+    // 这样 :--- :--- 在同一段内只算 1 列，避免多列粘连导致列数翻倍
+    const segments = trimmed.split("|").map((s) => s.trim());
+    const colCount = segments.filter((s) => s.includes("-")).length;
+
+    if (colCount >= 2) {
+      // 重建为标准分隔行 | --- | --- | ... |
+      const rebuilt = "| " + Array(colCount).fill("---").join(" | ") + " |";
+      result.push(rebuilt);
+    } else {
+      result.push(line);
+    }
+  }
+
+  return result.join("\n");
+}
+
+/**
+ * 删除表头与分隔行之间的空行（模式 J 协同）
+ * —— LLM 输出表格时在表头行和分隔行之间插入空行，
+ *    导致 remark-gfm 无法识别为表格（要求表头紧跟分隔行）
+ *
+ * 检测模式：
+ *   | 表头 | ... |     ← 当前行（以 | 开头，非分隔行）
+ *   <空行>            ← 下一行
+ *   | --- | --- |     ← 再下一行（分隔行）
+ * 修复：删除空行
+ *
+ * 安全性：
+ * - 跳过代码块内的行
+ * - 仅删除"表头 → 空行 → 分隔行"模式中的空行，不删除其他空行
+ * - 幂等性：已无空行的不会触发
+ */
+function removeBlankLineBetweenHeaderAndSeparator(content: string): string {
+  const lines = content.split("\n");
+  let inCodeBlock = false;
+  const result: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    if (/^`{3,}/.test(line.trim())) {
+      inCodeBlock = !inCodeBlock;
+      result.push(line);
+      continue;
+    }
+    if (inCodeBlock) {
+      result.push(line);
+      continue;
+    }
+
+    const trimmed = line.trim();
+
+    // 检测：当前行是表头行（以 | 开头，不是分隔行，不是空管道行）
+    if (
+      trimmed.startsWith("|") &&
+      !isTableSeparatorRow(trimmed) &&
+      !/^\|[\s|]*\|$/.test(trimmed)
+    ) {
+      // 向前看：跳过空行和空管道行（reconstructCompressedTable 可能插入空管道行）
+      let j = i + 1;
+      let skipped = 0;
+      while (j < lines.length) {
+        const nextTrimmed = lines[j].trim();
+        if (nextTrimmed === "" || /^\|[\s|]*\|$/.test(nextTrimmed)) {
+          skipped++;
+          j++;
+        } else {
+          break;
+        }
+      }
+      // 如果跳过的行之后是分隔行，则删除中间的空行和空管道行
+      if (skipped > 0 && j < lines.length && isTableSeparatorRow(lines[j].trim())) {
+        result.push(line);
+        i = j - 1; // 跳到分隔行前一行（for 循环会 i++）
+        continue;
+      }
+    }
+
+    result.push(line);
+  }
+
+  return result.join("\n");
 }

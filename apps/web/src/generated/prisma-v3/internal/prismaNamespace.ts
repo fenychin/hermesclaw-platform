@@ -440,6 +440,7 @@ export const ModelName = {
   HarnessRollback: 'HarnessRollback',
   ActionReceipt: 'ActionReceipt',
   ExecutionSummary: 'ExecutionSummary',
+  EvaluationReport: 'EvaluationReport',
   ExecutionEvent: 'ExecutionEvent',
   TaskEnvelope: 'TaskEnvelope',
   Artifact: 'Artifact',
@@ -505,7 +506,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -4650,6 +4651,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ExecutionSummaryCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ExecutionSummaryCountAggregateOutputType> | number
+        }
+      }
+    }
+    EvaluationReport: {
+      payload: Prisma.$EvaluationReportPayload<ExtArgs>
+      fields: Prisma.EvaluationReportFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.EvaluationReportFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.EvaluationReportFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>
+        }
+        findFirst: {
+          args: Prisma.EvaluationReportFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.EvaluationReportFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>
+        }
+        findMany: {
+          args: Prisma.EvaluationReportFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>[]
+        }
+        create: {
+          args: Prisma.EvaluationReportCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>
+        }
+        createMany: {
+          args: Prisma.EvaluationReportCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.EvaluationReportCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>[]
+        }
+        delete: {
+          args: Prisma.EvaluationReportDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>
+        }
+        update: {
+          args: Prisma.EvaluationReportUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>
+        }
+        deleteMany: {
+          args: Prisma.EvaluationReportDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.EvaluationReportUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.EvaluationReportUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>[]
+        }
+        upsert: {
+          args: Prisma.EvaluationReportUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EvaluationReportPayload>
+        }
+        aggregate: {
+          args: Prisma.EvaluationReportAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateEvaluationReport>
+        }
+        groupBy: {
+          args: Prisma.EvaluationReportGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EvaluationReportGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.EvaluationReportCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EvaluationReportCountAggregateOutputType> | number
         }
       }
     }
@@ -9521,6 +9596,25 @@ export const ExecutionSummaryScalarFieldEnum = {
 export type ExecutionSummaryScalarFieldEnum = (typeof ExecutionSummaryScalarFieldEnum)[keyof typeof ExecutionSummaryScalarFieldEnum]
 
 
+export const EvaluationReportScalarFieldEnum = {
+  id: 'id',
+  reportId: 'reportId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  workspaceId: 'workspaceId',
+  score: 'score',
+  status: 'status',
+  issues: 'issues',
+  summaryMd: 'summaryMd',
+  analysis: 'analysis',
+  version: 'version',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type EvaluationReportScalarFieldEnum = (typeof EvaluationReportScalarFieldEnum)[keyof typeof EvaluationReportScalarFieldEnum]
+
+
 export const ExecutionEventScalarFieldEnum = {
   id: 'id',
   eventId: 'eventId',
@@ -10194,6 +10288,14 @@ export const SearchReportScalarFieldEnum = {
   sourceUrls: 'sourceUrls',
   taskId: 'taskId',
   messageId: 'messageId',
+  schemaVersion: 'schemaVersion',
+  workflowRunId: 'workflowRunId',
+  traceId: 'traceId',
+  reportRevision: 'reportRevision',
+  promptVersion: 'promptVersion',
+  qualityJson: 'qualityJson',
+  presentationStatus: 'presentationStatus',
+  previousRevisionId: 'previousRevisionId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -10900,6 +11002,7 @@ export type GlobalOmitConfig = {
   harnessRollback?: Prisma.HarnessRollbackOmit
   actionReceipt?: Prisma.ActionReceiptOmit
   executionSummary?: Prisma.ExecutionSummaryOmit
+  evaluationReport?: Prisma.EvaluationReportOmit
   executionEvent?: Prisma.ExecutionEventOmit
   taskEnvelope?: Prisma.TaskEnvelopeOmit
   artifact?: Prisma.ArtifactOmit
