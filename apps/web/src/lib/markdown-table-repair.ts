@@ -252,6 +252,25 @@ export function validateTableIntegrity(content: string): string {
           // 空行：累加到 trailingBlankLines
           trailingBlankLines.push(nextLine);
           i++;
+        } else if (
+          // J3（模式 K 协同）：tab 分隔数据行转换为 | 分隔
+          // 条件：已有表头+分隔行（≥2 行），当前行含 tab 且不以 | 开头
+          tableLines.length >= 2 &&
+          nextLine.includes('\t') &&
+          !nextLine.trim().startsWith('|')
+        ) {
+          const headerCells = parseTableRow(tableLines[0].trim());
+          const expectedCols = headerCells.length;
+          const tabCells = nextLine.split('\t').map((c) => c.trim()).filter((c) => c !== '');
+          if (tabCells.length === expectedCols) {
+            // 列数匹配表头，转换为 | 分隔
+            const converted = '| ' + tabCells.join(' | ') + ' |';
+            tableLines.push(converted);
+            i++;
+          } else {
+            // 列数不匹配，终止表格
+            break;
+          }
         } else {
           // 非表格行（含 | 的普通段落、不以 | 开头的文本）→ 终止
           break;
@@ -292,7 +311,9 @@ function validateAndFixTable(tableLines: string[]): string[] {
 
   // 解析表头列数
   const header = tableLines[0].trim();
-  const headerCells = parseTableRow(header);
+  const headerCellsRaw = parseTableRow(header);
+  // K（模式 K）：修复表头单元格内孤立的 **
+  const headerCells = headerCellsRaw.map(fixOrphanBoldInCell);
   const expectedCols = headerCells.length;
 
   if (expectedCols < 2) {
@@ -312,7 +333,10 @@ function validateAndFixTable(tableLines: string[]): string[] {
   }
 
   // 构建修复后的表格
-  const fixed: string[] = [header, separatorRow];
+  // K：如果表头 ** 被修复，使用修复后的版本
+  const headerWasFixed = headerCells.some((c, idx) => c !== headerCellsRaw[idx]);
+  const fixedHeader = headerWasFixed ? '| ' + headerCells.join(' | ') + ' |' : header;
+  const fixed: string[] = [fixedHeader, separatorRow];
 
   // 校验并修复数据行
   // 如果原始第二行是分隔行，数据从 index 2 开始；否则（我们插入了分隔行），数据从 index 1 开始
@@ -333,11 +357,18 @@ function validateAndFixTable(tableLines: string[]): string[] {
       }
     }
 
-    const cells = parseTableRow(row);
+    // K（模式 K）：修复数据行单元格内孤立的 **
+    const cellsRaw = parseTableRow(row);
+    const cells = cellsRaw.map(fixOrphanBoldInCell);
+    const wasFixed = cells.some((c, idx) => c !== cellsRaw[idx]);
 
     if (cells.length === expectedCols) {
-      // 列数匹配，保持原样
-      fixed.push(row);
+      // 列数匹配：若 ** 被修复则用修复后的版本，否则保持原样
+      if (wasFixed) {
+        fixed.push('| ' + cells.join(' | ') + ' |');
+      } else {
+        fixed.push(row);
+      }
     } else if (cells.length < expectedCols) {
       // 列数不足，补空单元格
       const padded = [...cells, ...Array(expectedCols - cells.length).fill('')];
@@ -375,4 +406,24 @@ function parseTableRow(row: string): string[] {
  */
 function generateSeparatorRow(colCount: number): string {
   return '| ' + Array(colCount).fill('---').join(' | ') + ' |';
+}
+
+/**
+ * 修复单元格内孤立的 **（模式 K）
+ * —— LLM 输出表格单元格时可能产生不配对的 **（如 `多模态大模型**`），
+ *    导致 react-markdown 渲染为字面文本。
+ *
+ * 策略：统计单元格内 ** 计数，奇数则删除最后一个 **
+ *
+ * 安全性：
+ * - 仅在表格单元格内处理，不影响跨行加粗（跨行加粗不在单元格内）
+ * - 对正常配对的 ** 保持幂等
+ */
+function fixOrphanBoldInCell(cell: string): string {
+  const boldCount = (cell.match(/\*\*/g) || []).length;
+  if (boldCount % 2 === 1) {
+    const lastIdx = cell.lastIndexOf('**');
+    return cell.slice(0, lastIdx) + cell.slice(lastIdx + 2);
+  }
+  return cell;
 }

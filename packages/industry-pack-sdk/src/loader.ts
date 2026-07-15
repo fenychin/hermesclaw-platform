@@ -4,10 +4,12 @@ import yaml from "yaml"
 import {
   IndustryManifestSchema,
   DashboardConfigSchema,
+  ResearchReportProfileSchema,
 } from "@hermesclaw/event-contracts"
 import type {
   IndustryManifest,
   DashboardConfig,
+  ResearchReportProfile,
 } from "@hermesclaw/event-contracts"
 import {
   WorkflowMetaSchema,
@@ -114,6 +116,8 @@ const workflowStepsCache = new Map<string, WorkflowStepsFile>()
 const agentsCache = new Map<string, PackAgentAsset[]>()
 const skillsCache = new Map<string, PackSkillAsset[]>()
 const promptCache = new Map<string, string>()
+/** PR-4：profile 缓存 */
+const profileCache = new Map<string, ResearchReportProfile[]>()
 
 // ─── 工具：packId 合法性校验（防 path traversal） ────────────────
 
@@ -555,6 +559,7 @@ export function clearCache(packId?: string): void {
     for (const key of promptCache.keys()) {
       if (key.startsWith(`${packId}::`)) promptCache.delete(key)
     }
+    profileCache.delete(packId)
   } else {
     manifestCache.clear()
     workflowMetasCache.clear()
@@ -563,6 +568,7 @@ export function clearCache(packId?: string): void {
     agentsCache.clear()
     skillsCache.clear()
     promptCache.clear()
+    profileCache.clear()
   }
 }
 
@@ -784,6 +790,69 @@ export function validateIndustryPackCompatibility(
     missingMigrationRules,
     failures,
     checkedAt: new Date().toISOString(),
+  }
+}
+
+export function loadIndustryResearchProfiles(packId: string): ResearchReportProfile[] {
+  assertSafePackId(packId)
+
+  if (profileCache.has(packId)) {
+    return profileCache.get(packId)!
+  }
+
+  const dirPath = join(PACKS_DIR, packId, "profiles")
+  if (!existsSync(dirPath)) {
+    profileCache.set(packId, [])
+    return []
+  }
+
+  const files = readdirSync(dirPath)
+  const profiles: ResearchReportProfile[] = []
+  for (const file of files) {
+    if (file.endsWith(".yaml") || file.endsWith(".yml") || file.endsWith(".json")) {
+      const ext = file.endsWith(".json") ? ".json" : file.endsWith(".yml") ? ".yml" : ".yaml"
+      const nameWithoutExt = file.slice(0, -ext.length)
+      try {
+        const { parsed } = readAssetFile(join(dirPath, nameWithoutExt))
+        const result = ResearchReportProfileSchema.safeParse(parsed)
+        if (!result.success) {
+          emitAuditEvent({
+            type: "PROFILE_REJECTED",
+            packId,
+            timestamp: new Date().toISOString(),
+            detail: {
+              file,
+              errors: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+            },
+          })
+          console.error(`Failed to validate research profile ${file} in pack ${packId}:`, result.error.issues)
+          continue
+        }
+        profiles.push(result.data)
+      } catch (err) {
+        console.error(`Failed to load research profile ${file} in pack ${packId}:`, err)
+      }
+    }
+  }
+
+  profileCache.set(packId, profiles)
+
+  emitAuditEvent({
+    type: "PROFILES_LOADED",
+    packId,
+    timestamp: new Date().toISOString(),
+    detail: { count: profiles.length },
+  })
+
+  return profiles
+}
+
+// ─── 缓存清理（追加 profile）────────────────────────────────────────
+export function clearResearchProfileCache(packId?: string): void {
+  if (packId) {
+    profileCache.delete(packId)
+  } else {
+    profileCache.clear()
   }
 }
 

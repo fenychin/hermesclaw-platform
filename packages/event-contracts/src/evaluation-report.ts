@@ -95,6 +95,14 @@ export type ProposalSummary = z.infer<typeof ProposalSummarySchema>
  *
  * Hermes 是 EvaluationReport 的 Source of Truth（CLAUDE.md §4.2 审计留痕）。
  */
+export const EvaluationReportStatusSchema = z.enum([
+  "passed",
+  "needs-review",
+  "needs-rewrite",
+  "blocked",
+])
+export type EvaluationReportStatus = z.infer<typeof EvaluationReportStatusSchema>
+
 export const EvaluationReportSchema = z.object({
   /** 报告唯一 ID。 */
   reportId: IdSchema,
@@ -118,6 +126,8 @@ export const EvaluationReportSchema = z.object({
   reportMd: z.string().optional(),
   /** 评估日志样本（取前 N 条摘要）。 */
   logSample: z.array(z.string()).default([]),
+  /** PR-3：评估状态 — 阈值映射结果 */
+  status: EvaluationReportStatusSchema.optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })

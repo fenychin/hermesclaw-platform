@@ -122,6 +122,26 @@ export const AuditAction = {
   HARNESS_CANARY_STARTED: "harness.canary.started",
   HARNESS_CANARY_ACTIVATED: "harness.canary.activated",
 
+  // ─── Profile 治理（PR-4：ResearchReportProfile / Harness 灰度回滚） ───
+  /** 行业 profile 提案已创建 */
+  HARNESS_PROFILE_PROPOSED: "harness.profile.proposed",
+  /** 行业 profile 提案已审批(canary 启动前) */
+  HARNESS_PROFILE_APPROVED: "harness.profile.approved",
+  /** Profile 灰度启动(canary) */
+  HARNESS_PROFILE_CANARY_STARTED: "harness.profile.canary.started",
+  /** Profile canary 越界,自动回滚 */
+  HARNESS_PROFILE_CANARY_FAILED: "harness.profile.canary.failed",
+  /** Profile snapshot 升级为 active */
+  HARNESS_PROFILE_ACTIVATED: "harness.profile.activated",
+  /** Profile 已回滚到上一 snapshot */
+  HARNESS_PROFILE_ROLLED_BACK: "harness.profile.rolledback",
+  /** Profile 解析失败/降级时告警（不阻断请求） */
+  HARNESS_PROFILE_WARNING: "harness.profile.warning",
+  /** Prompt 版本变更 */
+  HARNESS_PROFILE_PROMPT_CHANGED: "harness.profile.prompt.changed",
+  /** Evaluator 阈值变更 */
+  HARNESS_PROFILE_EVALUATOR_CHANGED: "harness.profile.evaluator.changed",
+
   // ─── 回滚 ──────────────────────────────────────────
   HARNESS_ROLLBACK_STARTED: "harness.rollback.started",
   HARNESS_ROLLBACK_EXECUTED: "harness.rollback.executed",
@@ -398,6 +418,32 @@ export const AuditAction = {
   RESEARCH_REPORT_PERSISTED: "research.report.persisted",
   /** 研究报告解析/展示降级（marker 命中但 schema 失败 — PR-1 任务强制不静默降级） */
   RESEARCH_REPORT_PRESENTATION_DEGRADED: "research.report.presentation.degraded",
+
+  // PR-3：Hermes 研究报告工作流 8 节点（任务清单§8 — 每节点必须留痕）
+  /** 用户提交 ResearchRequestInput；workflow 尚未创建 */
+  RESEARCH_REQUESTED: "research.requested",
+  /** WorkflowRun 已创建；任务进入 DAG 调度 */
+  RESEARCH_WORKFLOW_CREATED: "research.workflow.created",
+  /** research.plan.create 节点产出 ResearchPlan */
+  RESEARCH_PLAN_GENERATED: "research.plan.generated",
+  /** OpenClaw 返回 receipt + EvidencePack（HTTPS search engine / browser / web search） */
+  RESEARCH_EVIDENCE_RECEIVED: "research.evidence.received",
+  /** OpenClaw evidence 采集失败（receipt outcome=failure / exception / 超时） */
+  RESEARCH_EVIDENCE_FAILED: "research.evidence.failed",
+  /** research.report.compose 节点成功产出 V2 JSON 草稿 */
+  RESEARCH_REPORT_COMPOSED: "research.report.composed",
+  /** Deterministic Validator 失败：evidenceId 不在 EvidencePack / chart 不齐 / raw HTML / 等 */
+  RESEARCH_REPORT_VALIDATION_FAILED: "research.report.validation.failed",
+  /** Hermes Semantic Evaluator 输出 score + issues + status */
+  RESEARCH_REPORT_QUALITY_EVALUATED: "research.report.quality.evaluated",
+  /** rewrite 决策被提出（仍未执行）— rewriteCount<1 时才出现 */
+  RESEARCH_REPORT_REWRITE_PROPOSED: "research.report.rewrite.proposed",
+  /** rewrite 已执行（最多 1 次；context.rewriteAttempted === true） */
+  RESEARCH_REPORT_REWRITE_EXECUTED: "research.report.rewrite.executed",
+  /** WorkflowRun.run.completed — 至少 EvaluationReport + ExecutionSummary 写入 */
+  RESEARCH_RUN_COMPLETED: "research.run.completed",
+  /** WorkflowRun.run.failed — 任一节点 throw 不可恢复 */
+  RESEARCH_RUN_FAILED: "research.run.failed",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]
@@ -418,4 +464,27 @@ export const AUDIT_REQUIRED_ACTIONS = [
   // PR-1：研究报告治理动作（V1/V2 落库与降级）— 与 §8.1 留痕义务一致
   AuditAction.RESEARCH_REPORT_PERSISTED,
   AuditAction.RESEARCH_REPORT_PRESENTATION_DEGRADED,
+  // PR-3：研究报告工作流 8 节点 — 任一失败可由 task.force 追踪
+  AuditAction.RESEARCH_REQUESTED,
+  AuditAction.RESEARCH_WORKFLOW_CREATED,
+  AuditAction.RESEARCH_PLAN_GENERATED,
+  AuditAction.RESEARCH_EVIDENCE_RECEIVED,
+  AuditAction.RESEARCH_EVIDENCE_FAILED,
+  AuditAction.RESEARCH_REPORT_COMPOSED,
+  AuditAction.RESEARCH_REPORT_VALIDATION_FAILED,
+  AuditAction.RESEARCH_REPORT_QUALITY_EVALUATED,
+  AuditAction.RESEARCH_REPORT_REWRITE_PROPOSED,
+  AuditAction.RESEARCH_REPORT_REWRITE_EXECUTED,
+  AuditAction.RESEARCH_RUN_COMPLETED,
+  AuditAction.RESEARCH_RUN_FAILED,
+  // PR-4：ResearchReportProfile / Harness 灰度回滚治理 — §8.1 留痕义务
+  AuditAction.HARNESS_PROFILE_PROPOSED,
+  AuditAction.HARNESS_PROFILE_APPROVED,
+  AuditAction.HARNESS_PROFILE_CANARY_STARTED,
+  AuditAction.HARNESS_PROFILE_CANARY_FAILED,
+  AuditAction.HARNESS_PROFILE_ACTIVATED,
+  AuditAction.HARNESS_PROFILE_ROLLED_BACK,
+  AuditAction.HARNESS_PROFILE_WARNING,
+  AuditAction.HARNESS_PROFILE_PROMPT_CHANGED,
+  AuditAction.HARNESS_PROFILE_EVALUATOR_CHANGED,
 ] as const

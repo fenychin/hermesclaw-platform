@@ -747,5 +747,81 @@ export type {
   IngestActionReceiptRequest,
 } from "./execution-proposal"
 
+// PR-3：研究报告工作流 runtime 契约（research-workflow.ts）
+export {
+  ResearchAudienceSchema,
+  ResearchPurposeSchema,
+  ResearchDepthSchema,
+  ResearchLocaleSchema,
+  ResearchChartPolicySchema,
+  ResearchAutomationLevelSchema,
+  ResearchRiskLevelSchema,
+  ResearchRequestInputSchema,
+  ResearchSectionPlanSchema,
+  ResearchChartCandidateSchema,
+  ResearchPlanSchema,
+  ResearchEvidenceItemSchema,
+  ResearchEvidencePackSchema,
+  ResearchWorkflowStatusSchema,
+  ResearchRunResultSchema,
+  RewriteAttemptSchema,
+  QualityIssueSchema,
+} from "./research-workflow"
+export type {
+  ResearchAudience,
+  ResearchPurpose,
+  ResearchDepth,
+  ResearchLocale,
+  ResearchChartPolicy,
+  ResearchAutomationLevelInput,
+  ResearchRiskLevelInput,
+  ResearchRequestInput,
+  ResearchSectionPlan,
+  ResearchChartCandidate,
+  ResearchPlan,
+  ResearchEvidenceItem,
+  ResearchEvidencePack,
+  ResearchWorkflowStatus,
+  ResearchRunResult,
+  RewriteAttempt,
+  QualityIssue,
+} from "./research-workflow"
+
+// PR-4：ResearchReportProfile 契约（Industry Pack schema / capability contract）
+export {
+  ResearchSectionTemplateSchema,
+  ResearchChartTypeSchema,
+  ResearchChartRuleSchema,
+  ResearchQualityRuleSeveritySchema,
+  ResearchQualityRuleSchema,
+  ResearchComparisonDimensionSchema,
+  ResearchReportProfileSchema,
+  GENERIC_RESEARCH_PROFILE,
+  ProfileResolutionReasonSchema,
+  ResearchProfileResolutionSchema,
+  CanaryThresholdsConfigSchema,
+  DEFAULT_CANARY_THRESHOLDS_CONFIG,
+  ProfileProposalTypeSchema,
+  ResearchProfileProposalSchema,
+  SnapshotStatusSchema,
+  ResearchProfileSnapshotSchema,
+} from "./research-report-profile"
+export type {
+  ResearchSectionTemplate,
+  ResearchChartType,
+  ResearchChartRule,
+  ResearchQualityRuleSeverity,
+  ResearchQualityRule,
+  ResearchComparisonDimension,
+  ResearchReportProfile,
+  ProfileResolutionReason,
+  ResearchProfileResolution,
+  CanaryThresholdsConfig,
+  ProfileProposalType,
+  ResearchProfileProposal,
+  SnapshotStatus,
+  ResearchProfileSnapshot,
+} from "./research-report-profile"
+
 
 

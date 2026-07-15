@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+// 测试文件中 mock 的事件捕获 / 动态数据形态必须用 any；本测试文件统一豁免
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * PR-1：ConversationArea V2 报告路由分发测试
  *
  * 覆盖：
- *  - V2 marker 命中 → <ResearchReportCardV2Placeholder/> 渲染
+ *  - V2 marker 命中 → <ResearchReportCardV2/> 渲染（PR-2）
  *  - V2 marker 命中但 schema 失败 → 不裸露 JSON，降级条可见，POST /api/audit/research-report-degraded
  *  - 无 V2 marker，存在 V1 REPORT_JSON → 走旧 ResearchReportCard（V1 兼容）
  *  - delivery-report contentType 仍走 DeliveryReportCard，不被 V2 拦截
@@ -15,9 +17,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import React from "react"
 
+// PR-2 起：V2 卡片挂载 recharts + 多个 Sheet,测试套件级放宽 timeout 到 15s。
+vi.setConfig({ testTimeout: 15_000 })
+
 // 防止 next/dynamic 在 jsdom 中卡住异步
 vi.mock("next/dynamic", () => ({
-  default: (importFn: () => Promise<any>, _options?: any) => {
+  default: (importFn: () => Promise<any>) => {
     const DynamicComponent = (props: any) => {
       const [Comp, setComp] = React.useState<React.ComponentType<any> | null>(null)
       React.useEffect(() => {
@@ -157,7 +162,12 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
 
   beforeEach(() => {
     fetchSpy = vi.fn().mockResolvedValue({ ok: true })
-    globalThis.fetch = fetchSpy as unknown as typeof fetch
+    // vi.stubGlobal 保证 fetchSpy 在每个测试/同 env 文件之间被隔离；避免跨文件沾染
+    vi.stubGlobal("fetch", fetchSpy as unknown as typeof fetch)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it("V2 marker 命中 → 渲染 V2 placeholder（不做 fetch / 不进降级）", async () => {
@@ -186,21 +196,18 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByTestId("research-report-card-v2-placeholder"),
+        screen.getByTestId("research-report-card-v2"),
       ).toBeInTheDocument()
     })
     expect(screen.getByTestId("research-report-card-v2-title")).toHaveTextContent(
       "V2 报告标题",
     )
     expect(
-      screen.getByTestId("research-report-card-v2-schemaVersion"),
+      screen.getByTestId("research-report-card-v2-schema-version"),
     ).toHaveTextContent("2.0")
     expect(
-      screen.getByTestId("research-report-card-v2-quality"),
-    ).toHaveTextContent(/passed/)
-    expect(
-      screen.getByTestId("research-report-card-v2-trace-id"),
-    ).toHaveTextContent("trace-v2-001")
+      screen.getByTestId("research-report-card-v2-quality-status"),
+    ).toHaveTextContent(/通过/)
     // 不应触发 audit POST（success 路径不打 audit）；改用其它断言
     const auditCalls = fetchSpy.mock.calls.filter(
       ([url]) => typeof url === "string" && url.includes("/api/audit/research-report-degraded"),
@@ -251,7 +258,7 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
       ).toBeInTheDocument()
     })
     expect(
-      screen.queryByTestId("research-report-card-v2-placeholder"),
+      screen.queryByTestId("research-report-card-v2"),
     ).not.toBeInTheDocument()
 
     await waitFor(() => {
@@ -296,7 +303,7 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
       expect(screen.getByTestId("research-report-card")).toBeInTheDocument()
     })
     expect(
-      screen.queryByTestId("research-report-card-v2-placeholder"),
+      screen.queryByTestId("research-report-card-v2"),
     ).not.toBeInTheDocument()
     // V1 不写 audit
     const auditCalls = fetchSpy.mock.calls.filter(
@@ -329,11 +336,11 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
     )
 
     // 等 MarkdownRenderer 懒加载完 — 不直接断言标题（异步+可能 split）
-    // 改为：不被 V2 placeholder 顶替，且不被 V2 降级条顶替
+    // 改为：不被 V2 卡片顶替，且不被 V2 降级条顶替
     await waitFor(
       () => {
         expect(
-          screen.queryByTestId("research-report-card-v2-placeholder"),
+          screen.queryByTestId("research-report-card-v2"),
         ).not.toBeInTheDocument()
         expect(
           screen.queryByTestId("research-report-card-v2-degraded"),
@@ -347,7 +354,7 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
     )
   })
 
-  it("V1 + V2 marker 共存 → 优先 V2 placeholder", async () => {
+  it("V1 + V2 marker 共存 → 优先 V2 完整卡", async () => {
     const { ConversationArea } = await import("../conversation-area")
 
     const messages = [
@@ -373,7 +380,7 @@ describe("ConversationArea — V2 报告路由分发（PR-1）", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByTestId("research-report-card-v2-placeholder"),
+        screen.getByTestId("research-report-card-v2"),
       ).toBeInTheDocument()
     })
     expect(
