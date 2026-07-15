@@ -4,6 +4,14 @@ import { useEffect, useRef } from "react";
 import { useSessionStore } from "@/stores/session-store";
 import type { EventStreamStatus } from "@/stores/session-store";
 import type { ExecutionEvent } from "@hermesclaw/event-contracts";
+// P2-3 修复：从公共模块导入重连/轮询常量
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS,
+  POLLING_INTERVAL_MS,
+  TERMINAL_STATUSES,
+} from "@/lib/streaming-constants";
 
 // ==============================
 // P0-011 修复：重连 + 心跳 + 退化轮询 + 生产环境保护
@@ -11,14 +19,9 @@ import type { ExecutionEvent } from "@hermesclaw/event-contracts";
 // 参考模式: use-openclaw-stream.ts (指数退避) / intel-event-bus.ts (轮询降级)
 // ==============================
 
-// 顶层常量（禁止函数内硬编码）
-const MAX_RECONNECT_ATTEMPTS = 6;
-const RECONNECT_BASE_MS = 1_000;
-const RECONNECT_MAX_MS = 30_000;
+// 本 Hook 专属常量（非跨文件共享）
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const HEARTBEAT_TIMEOUT_MS = 10_000;
-const POLLING_INTERVAL_MS = 5_000;
-const TERMINAL_STATUSES = ["completed", "failed", "cancelled"];
 
 /** 判断 WebSocket 是否可用于当前环境 */
 function shouldUseWebSocket(): { enabled: boolean; wsUrl: string | null } {

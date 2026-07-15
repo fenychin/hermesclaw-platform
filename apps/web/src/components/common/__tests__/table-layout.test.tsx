@@ -161,7 +161,7 @@ describe('Markdown table 表格边界（v3.44.04-dev 关键修复）', () => {
 });
 
 describe('Markdown table 单元格排版', () => {
-  it('td 应用 wrap-anywhere + whitespace-normal + leading-6 + align-top', async () => {
+  it('td 应用 break-words + whitespace-normal + leading-6 + align-top + min-w-[80px] (v3.44.05-dev)', async () => {
     const input = `| 名称 | 长 URL |
 | --- | --- |
 | A | https://very-long-domain-name.example.com/very/long/path?with=query&params=many |`;
@@ -174,10 +174,15 @@ describe('Markdown table 单元格排版', () => {
     const td = container.querySelector('td');
     expect(td).not.toBeNull();
     const classes = td!.className;
+    // v3.44.05-dev F1：wrap-anywhere → break-words（避免 CJK 单字一行）
     expect(classes).toContain('whitespace-normal');
-    expect(classes).toContain('wrap-anywhere');
+    expect(classes).toContain('break-words');
     expect(classes).toContain('leading-6');
     expect(classes).toContain('align-top');
+    // v3.44.05-dev F3：加 min-w-[80px]
+    expect(classes).toContain('min-w-[80px]');
+    // 反向断言：禁止回退到 wrap-anywhere
+    expect(classes).not.toContain('wrap-anywhere');
   });
 
   it('th 应用 whitespace-normal + align-middle', async () => {

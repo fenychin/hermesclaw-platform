@@ -354,6 +354,7 @@ export async function composeAnswer(
       fallbackApplied: qualityReport.fallbackApplied,
       issues: qualityReport.issues,
     },
+    executionCandidates: [],
     createdAt,
     // decideStatus 仅返回 "completed" | "partial"，两者都设置 completedAt
     completedAt: now,
@@ -753,6 +754,7 @@ function buildMinimalPartialAnswer(
         ...qualityReport.issues.slice(0, 5),
       ].slice(0, 50),
     },
+    executionCandidates: [],
     createdAt,
     completedAt: now,
   }

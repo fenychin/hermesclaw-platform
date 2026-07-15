@@ -5,6 +5,9 @@ export async function GET(request: Request) {
   try {
     // 行业 KPI 来自 Industry Pack 及控制内核大盘数据
     const kpiData = {
+      // P0-5 修复：显式标注演示数据，避免误导用户
+      dataMode: "demo" as const,
+      demoNotice: "此页面展示演示数据，非真实业务指标",
       // 核心大盘指标
       stats: [
         {
@@ -53,7 +56,10 @@ export async function GET(request: Request) {
       updatedAt: new Date().toISOString(),
     };
 
-    return successResponse(kpiData);
+    // P0-5 修复：响应头标注 demo 模式
+    const response = successResponse(kpiData);
+    response.headers.set("X-Data-Mode", "demo");
+    return response;
   } catch (error) {
     logger.error("GET /api/brain/kpi: 失败", {
       error: error instanceof Error ? error.message : "未知错误",

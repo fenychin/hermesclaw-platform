@@ -24,6 +24,8 @@ type SharedProps = {
   remarkPlugins: PluggableList;
   rehypePlugins: PluggableList;
   components: { [nodeType: string]: ElementType };
+  tableColumnCounts?: number[];
+  tableIndexRef?: { current: number };
 };
 
 type MarkdownBlockProps = SharedProps & {

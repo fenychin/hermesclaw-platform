@@ -17,7 +17,8 @@ function parseJsonArray(raw: unknown): string[] {
 }
 
 export async function patchConnector(id: string, workspaceId: string, body: any) {
-  const existing = await prisma.connector.findUnique({ where: { id } })
+  // P0-2 修复：必须同时按 workspaceId 过滤，防止跨工作空间写入越权
+  const existing = await prisma.connector.findFirst({ where: { id, workspaceId } })
   if (!existing) throw new ConnectorMutationError(404, "连接器不存在")
 
   // 内置连接器只读保护
@@ -43,7 +44,8 @@ export async function patchConnector(id: string, workspaceId: string, body: any)
 }
 
 export async function deleteConnector(id: string, workspaceId: string, request: Request) {
-  const existing = await prisma.connector.findUnique({ where: { id } })
+  // P0-3 修复：必须同时按 workspaceId 过滤，防止跨工作空间删除越权
+  const existing = await prisma.connector.findFirst({ where: { id, workspaceId } })
   if (!existing) throw new ConnectorMutationError(404, "连接器不存在")
 
   // 系统内置连接器不可删除

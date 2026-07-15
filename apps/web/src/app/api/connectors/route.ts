@@ -2,8 +2,9 @@ import { prisma } from "@/lib/prisma"; import { logger } from '@/lib/logger'
 import { stringifyJsonField, serializeConnector, successResponse, errorResponse } from "@/lib/api-utils"
 import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { ConnectorCreateSchema, validateBody } from "@/lib/server/validators"
-import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
+import { requireWritable } from "@/lib/workspace"
 import { getEnrichedConnectors } from "@/lib/server/connectors"
+import { withRBAC } from "@/lib/server/api-handler"
 
 /**
  * GET/POST /api/connectors — 连接器基础 CRUD API（非脑页面）
@@ -21,20 +22,28 @@ import { getEnrichedConnectors } from "@/lib/server/connectors"
  *   二者**不重复**——基础 GET 是脑页面的子集，脑页面文档富化不暴露在此处。
  *   POST 创建保持仅有 MEMBER+ 权限，与脑页面 POST 不冲突。
  *
+ * P0 修复（2026-07-15）：GET/POST 改用 withRBAC 统一门禁，避免 buildWorkspaceContext
+ *   绕过 RBAC 校验（H-17）。
+ *
  * @see apps/web/src/app/api/brain/connectors/route.ts  ← 脑页面专用
  */
-export async function GET(request: Request) {
+export const GET = withRBAC(async (_request, ctx) => {
   try {
-    const ctx = await buildWorkspaceContext(request)
     const connectors = await getEnrichedConnectors(ctx.workspaceId)
-    return Response.json({ success: true, data: { connectors } }, { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=30" } })
-  } catch (error) { logger.error('GET /api/connectors: 失败'); return errorResponse("服务器内部错误") }
-}
+    return Response.json(
+      { success: true, data: { connectors } },
+      { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=30" } },
+    )
+  } catch (error) {
+    logger.error('GET /api/connectors: 失败')
+    return errorResponse("服务器内部错误")
+  }
+}, "VIEWER")
 
-export async function POST(request: Request) {
+export const POST = withRBAC(async (request, ctx) => {
   let auditEntry: { auditId: string; ok: boolean } | null = null
   try {
-    const ctx = await buildWorkspaceContext(request); requireWritable(ctx.role)
+    requireWritable(ctx.role)
     const rawBody = await request.json(); const parsed = validateBody(rawBody, ConnectorCreateSchema)
     if (parsed instanceof Response) return parsed; const body = parsed
     const actor = await actorFromSession()
@@ -78,4 +87,4 @@ export async function POST(request: Request) {
     }
     return errorResponse("服务器内部错误")
   }
-}
+}, "MEMBER")

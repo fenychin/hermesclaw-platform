@@ -9,11 +9,11 @@
 
 import { prisma } from "@/lib/prisma"
 import { loadIndustryResearchProfiles } from "@hermesclaw/industry-pack-sdk"
-import type {
-  PackProfileSource,
-  ResearchReportProfile,
-} from "@hermesclaw/hermes-kernel"
-import { ResearchReportProfileSchema } from "@hermesclaw/event-contracts"
+import type { PackProfileSource } from "@hermesclaw/hermes-kernel"
+import {
+  ResearchReportProfileSchema,
+  type ResearchReportProfile,
+} from "@hermesclaw/event-contracts"
 
 export interface PackSourceDeps {
   prisma?: typeof prisma

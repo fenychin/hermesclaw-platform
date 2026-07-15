@@ -183,7 +183,7 @@ export async function getActiveResearchProfileSnapshot(args: {
   }
   const parsed = ResearchProfileSnapshotSchema.safeParse(snap)
   if (!parsed.success) {
-    logger.error("getActiveResearchProfileSnapshot schema mismatch", parsed.error.issues)
+    logger.error("getActiveResearchProfileSnapshot schema mismatch", { issues: parsed.error.issues })
     return null
   }
   return parsed.data
@@ -243,13 +243,13 @@ export async function proposeResearchProfileChange(
       proposalType: input.proposalType,
       signalSnapshot: JSON.stringify({ type: input.proposalType, profileId: input.profileId }),
       workspaceId: input.workspaceId,
-      triggeredBy: input.actor,
+      triggeredBy: "user",
       triggerReason: resolutionKey,
       problemStatement: input.problemStatement,
       evidence: serializeForPrisma(input.evidence) as any,
       proposedChange: proposedChange as any,
       requiresHumanApproval:
-        input.requiresHumanApproval ?? input.riskAssessment === "high" || input.riskAssessment === "critical",
+        input.requiresHumanApproval ?? (input.riskAssessment === "high" || input.riskAssessment === "critical"),
       estimatedImpact: input.estimatedImpact,
       rollbackPlan: input.rollbackPlan,
       status: initialStatus,
@@ -265,12 +265,12 @@ export async function proposeResearchProfileChange(
     targetType: "harness_proposal",
     targetId: proposalId,
     workspaceId: input.workspaceId,
-    riskLevel: input.riskAssessment,
-    automationLevel: "L3",
-    triggeredBy: input.actor,
+    riskLevel: input.riskAssessment === "critical" ? "high" : input.riskAssessment,
+    triggeredBy: "user",
     traceId: input.traceId,
     detail: `Proposed ${input.proposalType}: ${input.profileId} ${input.currentVersion} → ${input.newVersion}; initialStatus=${initialStatus}`,
     contextSnapshot: {
+      automationLevel: "L3",
       packId: input.packId,
       profileId: input.profileId,
       currentVersion: input.currentVersion,
@@ -347,7 +347,7 @@ export async function approveResearchProfileProposal(
     workspaceId: input.workspaceId,
     riskLevel: riskLevel === "critical" ? "high" : riskLevel,
     automationLevel: "L3",
-    triggeredBy: input.actor,
+    triggeredBy: "user",
     traceId: input.traceId,
     detail: `Approved ${proposal.proposalType}; nextStatus=${nextStatus}`,
     contextSnapshot: { reviewedBy: input.actor, nextStatus },
@@ -362,7 +362,7 @@ export async function approveResearchProfileProposal(
       workspaceId: input.workspaceId,
       riskLevel: riskLevel === "critical" ? "high" : riskLevel,
       automationLevel: "L3",
-      triggeredBy: input.actor,
+      triggeredBy: "user",
       traceId: input.traceId,
       detail: `Canary started for ${proposal.proposalType}`,
       contextSnapshot: { canaryStartedAt: new Date().toISOString() },
@@ -376,7 +376,7 @@ export async function approveResearchProfileProposal(
       workspaceId: input.workspaceId,
       riskLevel: riskLevel === "critical" ? "high" : riskLevel,
       automationLevel: "L3",
-      triggeredBy: input.actor,
+      triggeredBy: "user",
       traceId: input.traceId,
       detail: `Activated ${proposal.proposalType} without canary`,
       contextSnapshot: { activatedAt: new Date().toISOString() },
@@ -455,9 +455,9 @@ export async function computeResearchProfileCanaryMetrics(args: {
 
   for (const r of reports) {
     const quality = typeof r.qualityJson === "string" ? JSON.parse(r.qualityJson ?? "{}") : r.qualityJson ?? {}
-    const metadata = typeof r.metadataJson === "string" ? JSON.parse(r.metadataJson ?? "{}") : r.metadataJson ?? {}
-    // 注意：prisma schema 中没有 metadataJson 字段，这里只是防御性读取；实际 metadata 会存到 bodyJson 或后续扩展列
-    void metadata
+    // 注意：prisma schema 中 searchReport 没有 metadataJson 字段；研究 profile metadata
+    // 在 PR-4 起改为落 WorkflowRun.profileId/profileVersion/packId/packVersion 4 列
+    // （见 schema.prisma WorkflowRun H3 区块）。本函数只读 quality + presentation 派生指标。
 
     if (quality.status === "degraded" || quality.status === "failed") validationFailures++
     if (r.presentationStatus === "degraded") degradedCount++
@@ -562,7 +562,7 @@ export async function evaluateResearchProfileCanary(
       workspaceId: input.workspaceId,
       riskLevel: "medium",
       automationLevel: "L3",
-      triggeredBy: input.actor,
+      triggeredBy: "user",
       traceId: input.traceId,
       detail: `Canary promoted to active; totalReports=${metrics.totalReports}`,
       contextSnapshot: { metrics },
@@ -576,7 +576,7 @@ export async function evaluateResearchProfileCanary(
       workspaceId: input.workspaceId,
       riskLevel: "high",
       automationLevel: "L3",
-      triggeredBy: input.actor,
+      triggeredBy: "user",
       traceId: input.traceId,
       detail: `Canary failed; violations=${violations.join("; ")}`,
       contextSnapshot: { metrics, violations },
@@ -647,7 +647,7 @@ export async function rollbackResearchProfileCanary(
     workspaceId: input.workspaceId,
     riskLevel: "high",
     automationLevel: "L3",
-    triggeredBy: input.actor,
+    triggeredBy: "user",
     traceId: input.traceId,
     detail: `Rolled back ${proposal.proposalType}; reason=${input.reason}; rolledBackToSnapshotId=${rolledBackToSnapshotId ?? "generic-fallback"}`,
     contextSnapshot: { reason: input.reason, rolledBackToSnapshotId },

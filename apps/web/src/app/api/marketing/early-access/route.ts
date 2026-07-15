@@ -18,6 +18,14 @@ function maskEmail(email: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  // P2-8 修复：WaitlistEntry 持久化尚未实现，生产环境拒绝避免数据丢失
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json(
+      { error: '早鸟访问注册暂未开放，请稍后再试' },
+      { status: 503 },
+    )
+  }
+
   let body: unknown
   try {
     body = await req.json()

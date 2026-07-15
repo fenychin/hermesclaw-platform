@@ -134,8 +134,8 @@ export const InviteCampaignSchema = z.object({
   expiresAt: TimestampSchema,
   createdBy: IdSchema,
   status: InviteCampaignStatusSchema,
-  archivedAt: TimestampSchema.nullable(), // ARCHIVED 状态归档时间；非 ARCHIVED 时为 null
-  archivedBy: IdSchema.nullable(), // 执行归档的 userId；可审计追溯
+  archivedAt: TimestampSchema.nullable().default(null), // ARCHIVED 状态归档时间；非 ARCHIVED 时为 null
+  archivedBy: IdSchema.nullable().default(null), // 执行归档的 userId；可审计追溯
   createdAt: TimestampSchema,
 })
 export type InviteCampaign = z.infer<typeof InviteCampaignSchema>

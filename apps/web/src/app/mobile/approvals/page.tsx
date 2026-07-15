@@ -300,25 +300,26 @@ export default function MobileApprovalsPage() {
                 {/* 待审批状态下显示快捷操作按钮 */}
                 {(proposal.status === "draft" || proposal.status === "pending") && (
                   <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border/50">
+                    {/* P2-6 修复：移动端审批按钮暂未接入 API，禁用避免误导用户 */}
                     <button
                       type="button"
+                      disabled
                       onClick={(e) => {
                         e.stopPropagation();
-                        // TODO: 驳回逻辑
                       }}
-                      className="flex-1 bg-danger/10 text-danger rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center active:bg-danger/20 transition-colors touch-manipulation"
+                      className="flex-1 bg-danger/10 text-danger/50 rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
                     >
-                      驳回
+                      驳回（暂未开放）
                     </button>
                     <button
                       type="button"
+                      disabled
                       onClick={(e) => {
                         e.stopPropagation();
-                        // TODO: 通过逻辑
                       }}
-                      className="flex-1 bg-success/10 text-success rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center active:bg-success/20 transition-colors touch-manipulation"
+                      className="flex-1 bg-success/10 text-success/50 rounded-xl py-2.5 text-xs font-medium min-h-11 flex items-center justify-center transition-colors touch-manipulation cursor-not-allowed"
                     >
-                      批准
+                      批准（暂未开放）
                     </button>
                   </div>
                 )}

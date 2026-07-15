@@ -9,10 +9,12 @@ import { startCanary } from "@/lib/server/canary"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createTrace, withTraceStep, finalizeTrace } from "@/lib/server/reasoning-trace"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { storeReceipt } from "@/lib/server/receipt-store"
 import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service"
 import { AuditAction } from "@hermesclaw/event-contracts"
 import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
 import type { AuditRiskLevel } from "@/types/harness"
+import { TASK_ENVELOPE_CONTRACT_VERSION } from "@/lib/server/contract-versions"
 
 export interface AgentWizardCreateInput {
   goal: string
@@ -141,7 +143,7 @@ export async function createAgentFromWizard(
     idempotencyKey: `wizard-${workspaceId}-${Date.now()}`,
     callbackTarget: "/api/agents/wizard-create/callback",
     policySnapshotVersion: activePolicyVersion,
-    version: "1.0.0",
+    version: TASK_ENVELOPE_CONTRACT_VERSION,
   }
 
   const gateResult = await checkAutomationGate(
@@ -314,22 +316,21 @@ export async function createAgentFromWizard(
       },
     })
 
-    await prisma.actionReceipt.create({
-      data: {
-        receiptId: `rcpt-wizard-${taskId}-${Date.now()}`,
-        taskId,
-        workflowRunId: runId,
-        connectorId: "hermes.kernel",
-        idempotencyKey: taskEnvelope.idempotencyKey,
-        outcome: "success",
-        executedAt: new Date(),
-        response: { agentId, status: "draft", message: "智能体创建完成，待激活" },
-        retryable: false,
-        compensationStrategy: "delete_agent_on_rollback",
-        version: "1.0.0",
-        workspaceId,
-        traceId: trace.traceId,
-      },
+    // P0-19 修复：改用 storeReceipt 以自动生成 receiptHash
+    await storeReceipt({
+      receiptId: `rcpt-wizard-${taskId}-${Date.now()}`,
+      taskId,
+      workflowRunId: runId,
+      connectorId: "hermes.kernel",
+      idempotencyKey: taskEnvelope.idempotencyKey,
+      outcome: "success",
+      executedAt: new Date().toISOString(),
+      response: { agentId, status: "draft", message: "智能体创建完成，待激活" },
+      retryable: false,
+      compensationStrategy: "delete_agent_on_rollback",
+      version: "1.0.0",
+      workspaceId,
+      traceId: trace.traceId,
     })
   } catch (execErr) {
     logger.error("agent-wizard-service: ExecutionEvent/ActionReceipt 创建失败", {

@@ -6,9 +6,11 @@
  *
  * ⚠️ 仅在服务端调用，切勿在客户端引入（包含 API Key）。
  */
+import { randomUUID } from "crypto"
 import anthropic from "../anthropic"
 import { parseJsonLoose } from "./harness-llm"
 import type { ModelProvider } from "../../types/chat"
+import { storeReceipt } from "@/lib/server/receipt-store"
 
 // ---- LLM Token 使用统计（Phase 2.5.3）----
 
@@ -226,6 +228,10 @@ export interface CallLlmTextOptions {
   userPrompt: string
   maxTokens?: number
   signal?: AbortSignal
+  /** P0-11 修复：可选治理留痕字段（传入则写 Receipt） */
+  workspaceId?: string
+  traceId?: string
+  taskId?: string
 }
 
 /**
@@ -237,17 +243,37 @@ export interface CallLlmTextOptions {
  */
 export async function callLlmText(options: CallLlmTextOptions): Promise<string> {
   const { provider, model, systemPrompt, userPrompt, maxTokens = 2048, signal } = options
+  let result: string
   if (provider === "anthropic") {
-    return callAnthropicText({ systemPrompt, userPrompt, model, maxTokens })
+    result = await callAnthropicText({ systemPrompt, userPrompt, model, maxTokens })
+  } else if (provider === "deepseek") {
+    result = await callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  } else {
+    // M11.2 stub providers
+    throw new Error(
+      `Provider "${provider}" 尚未实现 callLlmText 调用路径（M11.2 占位）。` +
+      `请使用 listLlmProviders() 检查 status=active 的 Provider 后重试。`,
+    )
   }
-  if (provider === "deepseek") {
-    return callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  // P0-11 修复：可选 Receipt 写入（仅在调用方传入 workspaceId 时生效）
+  if (options.workspaceId) {
+    const resolvedTraceId = options.traceId ?? `trace-llm-${randomUUID()}`
+    const resolvedTaskId = options.taskId ?? `task-llm-${randomUUID()}`
+    void storeReceipt({
+      receiptId: `rcpt-llm-${randomUUID()}`,
+      taskId: resolvedTaskId,
+      workflowRunId: resolvedTaskId,
+      connectorId: `llm.${options.provider}`,
+      idempotencyKey: `idem-llm-${resolvedTraceId}`,
+      outcome: "success",
+      executedAt: new Date().toISOString(),
+      response: { model: options.model, provider: options.provider, resultLength: result.length },
+      workspaceId: options.workspaceId,
+      traceId: resolvedTraceId,
+      compensationStrategy: "none",
+    }).catch(() => {})
   }
-  // M11.2 stub providers
-  throw new Error(
-    `Provider "${provider}" 尚未实现 callLlmText 调用路径（M11.2 占位）。` +
-    `请使用 listLlmProviders() 检查 status=active 的 Provider 后重试。`,
-  )
+  return result
 }
 
 /** DeepSeek 纯文本调用参数 */

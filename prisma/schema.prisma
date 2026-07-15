@@ -1122,13 +1122,21 @@ model WorkflowRun {
   parentRunId String? // 子工作流回溯父运行
   finishedAt  DateTime?
   nodeRuns    WorkflowNodeRun[]
-  // --- 旧字段兼容结束 ---
+
+  // H3 (research-report-v2 闭环修复)：profile metadata 结构化可查询
+  // 4 列 nullable，不影响 V1 / 已有 WorkflowRun；与 SearchReport / EvaluationReport / SearchEvidenceRecord 对齐
+  profileId      String?
+  profileVersion String?
+  packId         String?
+  packVersion    String?
 
   @@index([workspaceId, status, createdAt])
   @@index([workflowId, status])
   @@index([workflowId, workspaceId, createdAt(sort: Desc)])
   @@index([workspaceId, createdAt])
   @@index([workspaceId, startedAt])
+  @@index([workspaceId, profileId])
+  @@index([workspaceId, packId])
 }
 
 // 单节点运行记录（与 AuditLog/AgentLog 互补，承载结构化 IO）
@@ -1763,6 +1771,13 @@ model EvaluationReport {
   issues        Json     @default("[]") // {code, severity, detail, targetId?}[]
   summaryMd     String?  // LLM 生成的 markdown 总结(可读)
   analysis      Json     @default("{}") // {provider, model, durationSeconds, ...}
+  // H2 修复：EvaluationReport 反查 EvidencePack，确保 evidenceRefs 可由 SQL JOIN 回溯
+  evidencePackId String?
+  // H3 修复：profile metadata 结构化可查询，与 WorkflowRun / SearchReport / SearchEvidenceRecord 对齐
+  profileId       String?
+  profileVersion  String?
+  packId          String?
+  packVersion     String?
   version       String   @default("1.0.0")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -1771,6 +1786,9 @@ model EvaluationReport {
   @@index([workspaceId, workflowRunId])
   @@index([workspaceId, status])
   @@index([workflowRunId])
+  @@index([evidencePackId])
+  @@index([workspaceId, profileId])
+  @@index([workspaceId, packId])
 }
 
 // ============================================================
@@ -2542,10 +2560,26 @@ model SearchEvidenceRecord {
   generatedAt    DateTime
   version        String     @default("1.0.0")
 
+  // H2 (research-report-v2 闭环修复)：receipt completeness 用于 fail-fast 与降级判定
+  /// complete | partial | failed
+  status                String   @default("complete")
+  /// OpenClaw 失败计数；>0 时 EvidencePack 走 partial/failed 路径
+  failureCount          Int      @default(0)
+  /// complete | partial | missing（依据 receipt 覆盖率自动计算）
+  receiptCompleteness   String   @default("complete")
+
+  // H3 (profile metadata 可查询)：与 WorkflowRun / EvaluationReport 对齐
+  profileId             String?
+  profileVersion        String?
+  packId                String?
+  packVersion           String?
+
   createdAt DateTime @default(now())
 
   @@index([workspaceId, searchTaskId])
   @@index([workflowRunId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, profileId])
 }
 
 // ============================================================

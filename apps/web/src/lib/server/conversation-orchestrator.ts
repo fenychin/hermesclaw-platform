@@ -309,6 +309,7 @@ function buildBlockedAnswer(
       fallbackApplied: false,
       issues: [`intent=${intent} 本批不支持，已阻断`],
     },
+    executionCandidates: [],
     createdAt: now,
     completedAt: now,
   }

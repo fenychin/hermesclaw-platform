@@ -20,8 +20,18 @@ export type SearchEvidenceRecordModel = runtime.Types.Result.DefaultSelection<Pr
 
 export type AggregateSearchEvidenceRecord = {
   _count: SearchEvidenceRecordCountAggregateOutputType | null
+  _avg: SearchEvidenceRecordAvgAggregateOutputType | null
+  _sum: SearchEvidenceRecordSumAggregateOutputType | null
   _min: SearchEvidenceRecordMinAggregateOutputType | null
   _max: SearchEvidenceRecordMaxAggregateOutputType | null
+}
+
+export type SearchEvidenceRecordAvgAggregateOutputType = {
+  failureCount: number | null
+}
+
+export type SearchEvidenceRecordSumAggregateOutputType = {
+  failureCount: number | null
 }
 
 export type SearchEvidenceRecordMinAggregateOutputType = {
@@ -35,6 +45,13 @@ export type SearchEvidenceRecordMinAggregateOutputType = {
   resultSnippets: string | null
   generatedAt: Date | null
   version: string | null
+  status: string | null
+  failureCount: number | null
+  receiptCompleteness: string | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
   createdAt: Date | null
 }
 
@@ -49,6 +66,13 @@ export type SearchEvidenceRecordMaxAggregateOutputType = {
   resultSnippets: string | null
   generatedAt: Date | null
   version: string | null
+  status: string | null
+  failureCount: number | null
+  receiptCompleteness: string | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
   createdAt: Date | null
 }
 
@@ -63,10 +87,25 @@ export type SearchEvidenceRecordCountAggregateOutputType = {
   resultSnippets: number
   generatedAt: number
   version: number
+  status: number
+  failureCount: number
+  receiptCompleteness: number
+  profileId: number
+  profileVersion: number
+  packId: number
+  packVersion: number
   createdAt: number
   _all: number
 }
 
+
+export type SearchEvidenceRecordAvgAggregateInputType = {
+  failureCount?: true
+}
+
+export type SearchEvidenceRecordSumAggregateInputType = {
+  failureCount?: true
+}
 
 export type SearchEvidenceRecordMinAggregateInputType = {
   id?: true
@@ -79,6 +118,13 @@ export type SearchEvidenceRecordMinAggregateInputType = {
   resultSnippets?: true
   generatedAt?: true
   version?: true
+  status?: true
+  failureCount?: true
+  receiptCompleteness?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
   createdAt?: true
 }
 
@@ -93,6 +139,13 @@ export type SearchEvidenceRecordMaxAggregateInputType = {
   resultSnippets?: true
   generatedAt?: true
   version?: true
+  status?: true
+  failureCount?: true
+  receiptCompleteness?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
   createdAt?: true
 }
 
@@ -107,6 +160,13 @@ export type SearchEvidenceRecordCountAggregateInputType = {
   resultSnippets?: true
   generatedAt?: true
   version?: true
+  status?: true
+  failureCount?: true
+  receiptCompleteness?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
   createdAt?: true
   _all?: true
 }
@@ -149,6 +209,18 @@ export type SearchEvidenceRecordAggregateArgs<ExtArgs extends runtime.Types.Exte
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: SearchEvidenceRecordAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: SearchEvidenceRecordSumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: SearchEvidenceRecordMinAggregateInputType
@@ -179,6 +251,8 @@ export type SearchEvidenceRecordGroupByArgs<ExtArgs extends runtime.Types.Extens
   take?: number
   skip?: number
   _count?: SearchEvidenceRecordCountAggregateInputType | true
+  _avg?: SearchEvidenceRecordAvgAggregateInputType
+  _sum?: SearchEvidenceRecordSumAggregateInputType
   _min?: SearchEvidenceRecordMinAggregateInputType
   _max?: SearchEvidenceRecordMaxAggregateInputType
 }
@@ -194,8 +268,17 @@ export type SearchEvidenceRecordGroupByOutputType = {
   resultSnippets: string
   generatedAt: Date
   version: string
+  status: string
+  failureCount: number
+  receiptCompleteness: string
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
   createdAt: Date
   _count: SearchEvidenceRecordCountAggregateOutputType | null
+  _avg: SearchEvidenceRecordAvgAggregateOutputType | null
+  _sum: SearchEvidenceRecordSumAggregateOutputType | null
   _min: SearchEvidenceRecordMinAggregateOutputType | null
   _max: SearchEvidenceRecordMaxAggregateOutputType | null
 }
@@ -229,6 +312,13 @@ export type SearchEvidenceRecordWhereInput = {
   resultSnippets?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
   generatedAt?: Prisma.DateTimeFilter<"SearchEvidenceRecord"> | Date | string
   version?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
+  status?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
+  failureCount?: Prisma.IntFilter<"SearchEvidenceRecord"> | number
+  receiptCompleteness?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
+  profileId?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
+  profileVersion?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
+  packId?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
   createdAt?: Prisma.DateTimeFilter<"SearchEvidenceRecord"> | Date | string
   task?: Prisma.XOR<Prisma.SearchTaskScalarRelationFilter, Prisma.SearchTaskWhereInput>
 }
@@ -244,6 +334,13 @@ export type SearchEvidenceRecordOrderByWithRelationInput = {
   resultSnippets?: Prisma.SortOrder
   generatedAt?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  failureCount?: Prisma.SortOrder
+  receiptCompleteness?: Prisma.SortOrder
+  profileId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   task?: Prisma.SearchTaskOrderByWithRelationInput
 }
@@ -262,6 +359,13 @@ export type SearchEvidenceRecordWhereUniqueInput = Prisma.AtLeast<{
   resultSnippets?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
   generatedAt?: Prisma.DateTimeFilter<"SearchEvidenceRecord"> | Date | string
   version?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
+  status?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
+  failureCount?: Prisma.IntFilter<"SearchEvidenceRecord"> | number
+  receiptCompleteness?: Prisma.StringFilter<"SearchEvidenceRecord"> | string
+  profileId?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
+  profileVersion?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
+  packId?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"SearchEvidenceRecord"> | string | null
   createdAt?: Prisma.DateTimeFilter<"SearchEvidenceRecord"> | Date | string
   task?: Prisma.XOR<Prisma.SearchTaskScalarRelationFilter, Prisma.SearchTaskWhereInput>
 }, "id" | "evidencePackId" | "searchTaskId">
@@ -277,10 +381,19 @@ export type SearchEvidenceRecordOrderByWithAggregationInput = {
   resultSnippets?: Prisma.SortOrder
   generatedAt?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  failureCount?: Prisma.SortOrder
+  receiptCompleteness?: Prisma.SortOrder
+  profileId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.SearchEvidenceRecordCountOrderByAggregateInput
+  _avg?: Prisma.SearchEvidenceRecordAvgOrderByAggregateInput
   _max?: Prisma.SearchEvidenceRecordMaxOrderByAggregateInput
   _min?: Prisma.SearchEvidenceRecordMinOrderByAggregateInput
+  _sum?: Prisma.SearchEvidenceRecordSumOrderByAggregateInput
 }
 
 export type SearchEvidenceRecordScalarWhereWithAggregatesInput = {
@@ -297,6 +410,13 @@ export type SearchEvidenceRecordScalarWhereWithAggregatesInput = {
   resultSnippets?: Prisma.StringWithAggregatesFilter<"SearchEvidenceRecord"> | string
   generatedAt?: Prisma.DateTimeWithAggregatesFilter<"SearchEvidenceRecord"> | Date | string
   version?: Prisma.StringWithAggregatesFilter<"SearchEvidenceRecord"> | string
+  status?: Prisma.StringWithAggregatesFilter<"SearchEvidenceRecord"> | string
+  failureCount?: Prisma.IntWithAggregatesFilter<"SearchEvidenceRecord"> | number
+  receiptCompleteness?: Prisma.StringWithAggregatesFilter<"SearchEvidenceRecord"> | string
+  profileId?: Prisma.StringNullableWithAggregatesFilter<"SearchEvidenceRecord"> | string | null
+  profileVersion?: Prisma.StringNullableWithAggregatesFilter<"SearchEvidenceRecord"> | string | null
+  packId?: Prisma.StringNullableWithAggregatesFilter<"SearchEvidenceRecord"> | string | null
+  packVersion?: Prisma.StringNullableWithAggregatesFilter<"SearchEvidenceRecord"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"SearchEvidenceRecord"> | Date | string
 }
 
@@ -310,6 +430,13 @@ export type SearchEvidenceRecordCreateInput = {
   resultSnippets?: string
   generatedAt: Date | string
   version?: string
+  status?: string
+  failureCount?: number
+  receiptCompleteness?: string
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   createdAt?: Date | string
   task: Prisma.SearchTaskCreateNestedOneWithoutEvidenceInput
 }
@@ -325,6 +452,13 @@ export type SearchEvidenceRecordUncheckedCreateInput = {
   resultSnippets?: string
   generatedAt: Date | string
   version?: string
+  status?: string
+  failureCount?: number
+  receiptCompleteness?: string
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   createdAt?: Date | string
 }
 
@@ -338,6 +472,13 @@ export type SearchEvidenceRecordUpdateInput = {
   resultSnippets?: Prisma.StringFieldUpdateOperationsInput | string
   generatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  failureCount?: Prisma.IntFieldUpdateOperationsInput | number
+  receiptCompleteness?: Prisma.StringFieldUpdateOperationsInput | string
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   task?: Prisma.SearchTaskUpdateOneRequiredWithoutEvidenceNestedInput
 }
@@ -353,6 +494,13 @@ export type SearchEvidenceRecordUncheckedUpdateInput = {
   resultSnippets?: Prisma.StringFieldUpdateOperationsInput | string
   generatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  failureCount?: Prisma.IntFieldUpdateOperationsInput | number
+  receiptCompleteness?: Prisma.StringFieldUpdateOperationsInput | string
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -367,6 +515,13 @@ export type SearchEvidenceRecordCreateManyInput = {
   resultSnippets?: string
   generatedAt: Date | string
   version?: string
+  status?: string
+  failureCount?: number
+  receiptCompleteness?: string
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   createdAt?: Date | string
 }
 
@@ -380,6 +535,13 @@ export type SearchEvidenceRecordUpdateManyMutationInput = {
   resultSnippets?: Prisma.StringFieldUpdateOperationsInput | string
   generatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  failureCount?: Prisma.IntFieldUpdateOperationsInput | number
+  receiptCompleteness?: Prisma.StringFieldUpdateOperationsInput | string
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -394,6 +556,13 @@ export type SearchEvidenceRecordUncheckedUpdateManyInput = {
   resultSnippets?: Prisma.StringFieldUpdateOperationsInput | string
   generatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  failureCount?: Prisma.IntFieldUpdateOperationsInput | number
+  receiptCompleteness?: Prisma.StringFieldUpdateOperationsInput | string
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -413,7 +582,18 @@ export type SearchEvidenceRecordCountOrderByAggregateInput = {
   resultSnippets?: Prisma.SortOrder
   generatedAt?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  failureCount?: Prisma.SortOrder
+  receiptCompleteness?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+}
+
+export type SearchEvidenceRecordAvgOrderByAggregateInput = {
+  failureCount?: Prisma.SortOrder
 }
 
 export type SearchEvidenceRecordMaxOrderByAggregateInput = {
@@ -427,6 +607,13 @@ export type SearchEvidenceRecordMaxOrderByAggregateInput = {
   resultSnippets?: Prisma.SortOrder
   generatedAt?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  failureCount?: Prisma.SortOrder
+  receiptCompleteness?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -441,7 +628,18 @@ export type SearchEvidenceRecordMinOrderByAggregateInput = {
   resultSnippets?: Prisma.SortOrder
   generatedAt?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  status?: Prisma.SortOrder
+  failureCount?: Prisma.SortOrder
+  receiptCompleteness?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
+}
+
+export type SearchEvidenceRecordSumOrderByAggregateInput = {
+  failureCount?: Prisma.SortOrder
 }
 
 export type SearchEvidenceRecordCreateNestedOneWithoutTaskInput = {
@@ -486,6 +684,13 @@ export type SearchEvidenceRecordCreateWithoutTaskInput = {
   resultSnippets?: string
   generatedAt: Date | string
   version?: string
+  status?: string
+  failureCount?: number
+  receiptCompleteness?: string
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   createdAt?: Date | string
 }
 
@@ -499,6 +704,13 @@ export type SearchEvidenceRecordUncheckedCreateWithoutTaskInput = {
   resultSnippets?: string
   generatedAt: Date | string
   version?: string
+  status?: string
+  failureCount?: number
+  receiptCompleteness?: string
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   createdAt?: Date | string
 }
 
@@ -528,6 +740,13 @@ export type SearchEvidenceRecordUpdateWithoutTaskInput = {
   resultSnippets?: Prisma.StringFieldUpdateOperationsInput | string
   generatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  failureCount?: Prisma.IntFieldUpdateOperationsInput | number
+  receiptCompleteness?: Prisma.StringFieldUpdateOperationsInput | string
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -541,6 +760,13 @@ export type SearchEvidenceRecordUncheckedUpdateWithoutTaskInput = {
   resultSnippets?: Prisma.StringFieldUpdateOperationsInput | string
   generatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  failureCount?: Prisma.IntFieldUpdateOperationsInput | number
+  receiptCompleteness?: Prisma.StringFieldUpdateOperationsInput | string
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -557,6 +783,13 @@ export type SearchEvidenceRecordSelect<ExtArgs extends runtime.Types.Extensions.
   resultSnippets?: boolean
   generatedAt?: boolean
   version?: boolean
+  status?: boolean
+  failureCount?: boolean
+  receiptCompleteness?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   createdAt?: boolean
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["searchEvidenceRecord"]>
@@ -572,6 +805,13 @@ export type SearchEvidenceRecordSelectCreateManyAndReturn<ExtArgs extends runtim
   resultSnippets?: boolean
   generatedAt?: boolean
   version?: boolean
+  status?: boolean
+  failureCount?: boolean
+  receiptCompleteness?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   createdAt?: boolean
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["searchEvidenceRecord"]>
@@ -587,6 +827,13 @@ export type SearchEvidenceRecordSelectUpdateManyAndReturn<ExtArgs extends runtim
   resultSnippets?: boolean
   generatedAt?: boolean
   version?: boolean
+  status?: boolean
+  failureCount?: boolean
+  receiptCompleteness?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   createdAt?: boolean
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["searchEvidenceRecord"]>
@@ -602,10 +849,17 @@ export type SearchEvidenceRecordSelectScalar = {
   resultSnippets?: boolean
   generatedAt?: boolean
   version?: boolean
+  status?: boolean
+  failureCount?: boolean
+  receiptCompleteness?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   createdAt?: boolean
 }
 
-export type SearchEvidenceRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "evidencePackId" | "searchTaskId" | "workspaceId" | "workflowRunId" | "traceId" | "sourceUrls" | "resultSnippets" | "generatedAt" | "version" | "createdAt", ExtArgs["result"]["searchEvidenceRecord"]>
+export type SearchEvidenceRecordOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "evidencePackId" | "searchTaskId" | "workspaceId" | "workflowRunId" | "traceId" | "sourceUrls" | "resultSnippets" | "generatedAt" | "version" | "status" | "failureCount" | "receiptCompleteness" | "profileId" | "profileVersion" | "packId" | "packVersion" | "createdAt", ExtArgs["result"]["searchEvidenceRecord"]>
 export type SearchEvidenceRecordInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   task?: boolean | Prisma.SearchTaskDefaultArgs<ExtArgs>
 }
@@ -632,6 +886,22 @@ export type $SearchEvidenceRecordPayload<ExtArgs extends runtime.Types.Extension
     resultSnippets: string
     generatedAt: Date
     version: string
+    /**
+     * complete | partial | failed
+     */
+    status: string
+    /**
+     * OpenClaw 失败计数；>0 时 EvidencePack 走 partial/failed 路径
+     */
+    failureCount: number
+    /**
+     * complete | partial | missing（依据 receipt 覆盖率自动计算）
+     */
+    receiptCompleteness: string
+    profileId: string | null
+    profileVersion: string | null
+    packId: string | null
+    packVersion: string | null
     createdAt: Date
   }, ExtArgs["result"]["searchEvidenceRecord"]>
   composites: {}
@@ -1067,6 +1337,13 @@ export interface SearchEvidenceRecordFieldRefs {
   readonly resultSnippets: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
   readonly generatedAt: Prisma.FieldRef<"SearchEvidenceRecord", 'DateTime'>
   readonly version: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
+  readonly status: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
+  readonly failureCount: Prisma.FieldRef<"SearchEvidenceRecord", 'Int'>
+  readonly receiptCompleteness: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
+  readonly profileId: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
+  readonly profileVersion: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
+  readonly packId: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
+  readonly packVersion: Prisma.FieldRef<"SearchEvidenceRecord", 'String'>
   readonly createdAt: Prisma.FieldRef<"SearchEvidenceRecord", 'DateTime'>
 }
     

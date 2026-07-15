@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"; import { logger } from '@/lib/logger'
-import { successResponse, errorResponse } from "@/lib/api-utils"; import { buildWorkspaceContext } from "@/lib/workspace"
+import { successResponse, errorResponse } from "@/lib/api-utils"; import { type WorkspaceContext } from "@/lib/workspace"
+import { withRBAC } from "@/lib/server/api-handler"
 
 function serializeAuditLog(log: any) { return { ...log, createdAt: log.createdAt.toISOString() } }
 
@@ -22,9 +23,10 @@ const AUDIT_LOG_SELECT = {
   createdAt: true,
 } as const
 
-export async function GET(request: Request) {
+// P1-7 修复：GET 补 withRBAC("VIEWER")，防止跨工作空间越权读取审计日志
+export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   try {
-    const ctx = await buildWorkspaceContext(request); const { searchParams } = new URL(request.url)
+    const { searchParams } = new URL(request.url)
     const page = Math.max(Number(searchParams.get("page")) || 1, 1)
     const limit = Math.min(Number(searchParams.get("limit")) || 100, 500)
     const where: Record<string, any> = { workspaceId: ctx.workspaceId }
@@ -48,4 +50,4 @@ export async function GET(request: Request) {
     ])
     return successResponse({ logs: logs.map(serializeAuditLog), total, page, limit })
   } catch (error) { logger.error('GET /api/audit: 失败'); return errorResponse("服务器内部错误") }
-}
+}, "VIEWER")

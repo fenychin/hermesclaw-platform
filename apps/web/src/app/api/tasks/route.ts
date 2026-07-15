@@ -1,15 +1,16 @@
 import { prisma } from "@/lib/prisma"; import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, type WorkspaceContext } from "@/lib/workspace"
+import { type WorkspaceContext } from "@/lib/workspace"
 import { withRBAC } from "@/lib/server/api-handler"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { ApiResponse } from "@/lib/server/api-response"; import { z } from "zod"
 
 const TaskCreateSchema = z.object({ title: z.string().min(1), description: z.string().optional(), priority: z.string().optional(), source: z.string().optional(), relatedType: z.string().optional(), relatedId: z.string().optional(), projectId: z.string().optional(), dueAt: z.string().optional() })
 
-export async function GET(request: Request) {
+// P1-7 修复：GET 补 withRBAC("VIEWER")，防止跨工作空间越权读取
+export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   try {
-    const ctx = await buildWorkspaceContext(request); const url = new URL(request.url)
+    const url = new URL(request.url)
     const status = url.searchParams.get("status") || undefined; const priority = url.searchParams.get("priority") || undefined
     const source = url.searchParams.get("source") || undefined; const projectId = url.searchParams.get("projectId") || undefined
     const page = Math.max(Number(url.searchParams.get("page")) || 1, 1)
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     const [tasks, total] = await prisma.$transaction([prisma.task.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit }), prisma.task.count({ where })])
     return successResponse({ tasks, total, page, limit })
   } catch (error) { logger.error("GET /api/tasks: 失败", { error: error instanceof Error ? error.message : "未知错误" }); return errorResponse("服务器内部错误") }
-}
+}, "VIEWER")
 
 export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   const rawBody = await request.json()

@@ -41,7 +41,7 @@ async function writeOrchestratorExecutionEvent(input: {
 }
 
 // ─── 顶层常量（不可作为运行时参数覆盖）────────────────────────────────────
-export const ORCHESTRATOR_VERSION = '1.0'
+export { ORCHESTRATOR_CONTRACT_VERSION as ORCHESTRATOR_VERSION } from "@/lib/server/contract-versions"
 
 /** 单次编排 Session 默认超时（15 分钟） */
 export const DEFAULT_SESSION_TIMEOUT_MS = 15 * 60 * 1000

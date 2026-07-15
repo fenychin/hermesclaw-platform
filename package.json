@@ -24,7 +24,8 @@
     "review:export:staged": "node tools/export-review-bundle/export-bundle.mjs --diff=staged",
     "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main",
     "perf:baseline": "tsx --tsconfig tsconfig.scripts.json scripts/perf/baseline.ts",
-    "perf:report": "tsx --tsconfig tsconfig.scripts.json scripts/perf/report.ts"
+    "perf:report": "tsx --tsconfig tsconfig.scripts.json scripts/perf/report.ts",
+    "seed:auto-workflow": "tsx scripts/seed-auto-workflow.ts"
   },
   "devDependencies": {
     "@types/cookiejar": "^2.1.5",

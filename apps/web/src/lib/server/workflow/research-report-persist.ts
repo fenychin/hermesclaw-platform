@@ -66,7 +66,7 @@ export async function saveSearchReportV2(
         rewriteCount: metadata.rewriteCount,
         sourceCount: report.sources.length,
       },
-      status: "pending",
+      // createAuditEntry 内部已 status="pending"，无需在此覆盖
     },
     async () => {
       return await prisma.searchReport.create({

@@ -24,7 +24,7 @@ function resolveEngineDeps(deps?: RuntimeEngineDeps) {
 }
 
 // 1. 顶层常量
-export const RUNTIME_ENGINE_VERSION = '1.0'
+export { RUNTIME_ENGINE_CONTRACT_VERSION as RUNTIME_ENGINE_VERSION } from "@/lib/server/contract-versions"
 export const DEFAULT_STEP_TIMEOUT_MS = 60 * 1000          // 单步默认 60s 超时
 export const MAX_PARALLEL_STEPS = 10                       // 并行最多 10 个步骤
 export const MAX_WORKFLOW_RUN_DURATION_MS = 30 * 60 * 1000 // 单次 Run 最长 30 分钟
@@ -1208,7 +1208,9 @@ export async function cancelWorkflowRun(
     await prisma.executionEvent.create({
       data: {
         eventId: `evt_cancel_${runId}_${Date.now()}`,
-        taskId: run.taskId ?? '',
+        // WorkflowRun 模型无 taskId 字段（taskId 在 Memory/ConversationMessage 等其他实体上），
+        // ExecutionEvent.taskId 可空，这里传空字符串占位。
+        taskId: '',
         workflowRunId: runId,
         runtimeId: 'hermes-engine',
         eventType: 'run.cancelled',
