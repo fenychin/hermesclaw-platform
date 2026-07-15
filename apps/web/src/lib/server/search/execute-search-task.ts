@@ -43,8 +43,8 @@ import type {
   SearchEvidencePack,
   SearchExecutionSummary,
   SearchTaskEnvelope,
-} from "@hermesclaw/eventcontracts-shim"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
+  ExecutionEvent,
+} from "@hermesclaw/event-contracts"
 import crypto from "crypto"
 import { createRealCaptchaHandoff } from "./captcha-handoff-impl"
 
@@ -101,6 +101,8 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
 
   // 4. SessionManager：Phase 2.1 真实 Playwright Session 工厂
   //    根据 envelope.browserSessionProfile 创建隔离的浏览器上下文
+  //    Playwright Browser 类型从 playwright-core（runtime-only）派生；
+  //    使用 ReturnType 同步推导；调用方在 finally 块通过 as 断言访问 .close()。
   let browserInstance: Awaited<ReturnType<typeof createPlaywrightBrowser>> | null = null
   const sessionManager = createSessionManager({
     createSession: async (profile) => {
@@ -251,9 +253,13 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
     })
   } finally {
     // Phase 2.1: 清理浏览器实例（避免内存泄漏）
-    if (browserInstance) {
+    // Playwright Browser 类型在编辑器 IDE 中可能折叠为 never（playwright-core 解析失败）；
+    // 这里用 unknown 断言收窄到带 close() 的结构类型，确保 finally 块始终能正确关闭浏览器。
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const browserToClose: { close: () => Promise<void> } | null = browserInstance as any
+    if (browserToClose) {
       try {
-        await browserInstance.close()
+        await browserToClose.close()
       } catch (err) {
         logger.warn("[execute-search-task] 浏览器实例关闭失败", {
           error: err instanceof Error ? err.message : String(err),

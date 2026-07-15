@@ -16,6 +16,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { createHash } from "crypto"
+import { writeAuditLog } from "@/lib/server/audit"
 import type { ActionReceipt as ActionReceiptContract } from "@hermesclaw/event-contracts"
 
 // ─── 写入 ────────────────────────────────────────────────────────────────
@@ -148,6 +149,25 @@ export async function storeReceipt(input: StoreReceiptInput): Promise<void> {
       traceId: input.traceId ?? null,
     },
   })
+
+  // P0-17 修复：每次 storeReceipt 写 AuditLog
+  void writeAuditLog({
+    actor: "system",
+    action: "receipt.stored",
+    targetType: "ActionReceipt",
+    targetId: input.receiptId,
+    detail: `回执存储: connector=${input.connectorId}, outcome=${input.outcome}`,
+    riskLevel: input.outcome === "failure" ? "medium" : "low",
+    workspaceId: input.workspaceId,
+    traceId: input.traceId,
+    contextSnapshot: {
+      receiptId: input.receiptId,
+      connectorId: input.connectorId,
+      taskId: input.taskId,
+      workflowRunId: input.workflowRunId,
+      outcome: input.outcome,
+    },
+  }).catch(() => {})
 }
 
 // ─── 查询 ────────────────────────────────────────────────────────────────

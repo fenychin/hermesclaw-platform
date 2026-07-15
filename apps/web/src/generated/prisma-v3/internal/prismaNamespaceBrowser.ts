@@ -893,7 +893,11 @@ export const WorkflowRunScalarFieldEnum = {
   output: 'output',
   error: 'error',
   parentRunId: 'parentRunId',
-  finishedAt: 'finishedAt'
+  finishedAt: 'finishedAt',
+  profileId: 'profileId',
+  profileVersion: 'profileVersion',
+  packId: 'packId',
+  packVersion: 'packVersion'
 } as const
 
 export type WorkflowRunScalarFieldEnum = (typeof WorkflowRunScalarFieldEnum)[keyof typeof WorkflowRunScalarFieldEnum]
@@ -1316,6 +1320,11 @@ export const EvaluationReportScalarFieldEnum = {
   issues: 'issues',
   summaryMd: 'summaryMd',
   analysis: 'analysis',
+  evidencePackId: 'evidencePackId',
+  profileId: 'profileId',
+  profileVersion: 'profileVersion',
+  packId: 'packId',
+  packVersion: 'packVersion',
   version: 'version',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -1912,6 +1921,13 @@ export const SearchEvidenceRecordScalarFieldEnum = {
   resultSnippets: 'resultSnippets',
   generatedAt: 'generatedAt',
   version: 'version',
+  status: 'status',
+  failureCount: 'failureCount',
+  receiptCompleteness: 'receiptCompleteness',
+  profileId: 'profileId',
+  profileVersion: 'profileVersion',
+  packId: 'packId',
+  packVersion: 'packVersion',
   createdAt: 'createdAt'
 } as const
 

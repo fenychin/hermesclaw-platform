@@ -27,6 +27,7 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { startMockHeartbeatEmitter, emitLeaseEvent } from "@/lib/server/runtime/mock-heartbeat-emitter"
+import { RUNTIME_LEASE_CONTRACT_VERSION as CONTRACT_VERSION, DEFAULT_PROVIDER_VERSION } from "@/lib/server/contract-versions"
 
 const BodySchema = z.object({
   workspaceId: z.string().min(1),
@@ -37,8 +38,6 @@ const BodySchema = z.object({
 })
 
 /** 顶层常量（§3.5 时效管理：禁止函数内硬编码）。 */
-const DEFAULT_PROVIDER_VERSION = "1.0.0"
-const CONTRACT_VERSION = "1.0"
 
 /**
  * dev 模式下的会话兜底（§L.14 用户报告：实例状态面板新建连接 401）
@@ -148,6 +147,7 @@ export async function POST(request: Request) {
     })
 
     // 4. 启动 mock heartbeat emitter（每 5s 写 RuntimeHeartbeat + emit RuntimeEvent）
+    // P0-9 修复：心跳为 demo 模式，非真实进程健康
     startMockHeartbeatEmitter(runtimeId, workspaceId)
 
     // 5. emit lease 事件（§3.6 事件清单）
@@ -182,6 +182,8 @@ export async function POST(request: Request) {
         status: "granted",
         idempotency: "fresh",
         idempotencyKey,
+        // P0-9 修复：标注心跳为 demo 模式
+        heartbeatMode: "demo" as const,
       },
     })
   } catch (err: any) {

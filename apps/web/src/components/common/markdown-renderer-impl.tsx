@@ -302,19 +302,22 @@ const TableComponents = {
     <tbody className="divide-y divide-border/50">{children}</tbody>
   ),
   // 表头：whitespace-normal 让表头内容按需换行；align-middle 与列内容垂直对齐
+  // min-w-[80px] (F3)：保证列有最小可读宽度，窄列内容不被挤压
   th: ({ children }: { children?: React.ReactNode }) => (
-    <th className="px-4 py-3 text-left text-xs font-semibold text-foreground align-middle whitespace-normal border-b border-border">
+    <th className="px-4 py-3 text-left text-xs font-semibold text-foreground align-middle whitespace-normal border-b border-border min-w-[80px]">
       {children}
     </th>
   ),
-  // 数据单元格：
-  // - wrap-anywhere (overflow-wrap:anywhere) 让超长英文/URL 可在任意位置断行
-  //   （不会触发中文单字一行，因为中文是 CJK 字符集，浏览器自动按字符边界断）
+  // 数据单元格 (v3.44.05-dev F1+F3)：
+  // - break-words (overflow-wrap:break-word) 让超长英文/URL 在空格/CJK 字符边界优先断行，
+  //   避免 CJK 单字一行（因为 break-words 优先在词/字符边界断，仅在无边界时强制断）
+  // - 替换 wrap-anywhere：wrap-anywhere 强制任意位置断，会导致中文 CJK 单字一行
   // - whitespace-normal 允许中文自然按词换行
   // - align-top 让多行单元格从顶部对齐
   // - leading-6 与正文行高一致
+  // - min-w-[80px] (F3)：保证窄列最小可读宽度
   td: ({ children }: { children?: React.ReactNode }) => (
-    <td className="px-4 py-3 text-foreground/80 align-top whitespace-normal leading-6 border-b border-border/30 wrap-anywhere">
+    <td className="px-4 py-3 text-foreground/80 align-top whitespace-normal leading-6 border-b border-border/30 break-words min-w-[80px]">
       {children}
     </td>
   ),
@@ -368,7 +371,13 @@ export default function MarkdownRendererImpl({ content }: { content: string }) {
       const widths = getColumnWidths(colCount);
       return (
         <TableColumnCountProvider>
-          <div className="my-4 w-full max-w-full overflow-x-auto rounded-xl border border-border/80 shadow-sm">
+          {/*
+            F2 (v3.44.05-dev)：外层 div 加 min-w-0
+            - 配合 w-full max-w-full overflow-x-auto，让 flex 父容器可被压窄
+            - 窄屏时触发横向滚动而非挤压列宽
+            - 解决"长内容挤压/出格"和"窄屏不滚动反挤压"两类症状
+          */}
+          <div className="my-4 w-full min-w-0 max-w-full overflow-x-auto rounded-xl border border-border/80 shadow-sm">
             <table className="w-full min-w-[720px] table-fixed border-collapse text-sm">
               <colgroup>
                 {widths.map((w, i) => (

@@ -4,6 +4,7 @@ import { promisify } from "util";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { storeReceipt } from "@/lib/server/receipt-store";
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
 import type { ConnectorLease } from "@hermesclaw/event-contracts";
 import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
@@ -197,6 +198,36 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
     // 降级，不安全阻断主流程
     logger.warn("[github-connector] ActionReceipt 存库失败", { error: err instanceof Error ? err.message : String(err) });
   }
+
+  // P0-12 修复：补 AuditLog + ExecutionEvent（effectiveTaskId/effectiveWorkflowRunId/effectiveConnectorId/effectiveTraceId 在上方 try 块内声明，作用域不出，这里重新计算）
+  const effectiveTaskIdPost = lease?.taskId ?? `task-github-${crypto.randomUUID()}`;
+  const effectiveWorkflowRunIdPost = workflowRunId ?? `run-github-${Date.now()}`;
+  const effectiveConnectorIdPost = lease?.connectorId ?? connector?.id ?? connectorId ?? "github-connector";
+  const effectiveTraceIdPost = lease?.traceId ?? undefined;
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "connector.execute.github",
+    targetType: "connector",
+    targetId: effectiveConnectorIdPost,
+    detail: `GitHub API 调用: ${repoOwner}/${repoName}/${path || "(root)"}@${branch}`,
+    riskLevel: "low",
+    workspaceId,
+    traceId: effectiveTraceIdPost,
+  }).catch(() => {});
+  void prisma.executionEvent.create({
+    data: {
+      eventId: `evt-github-${crypto.randomUUID()}`,
+      taskId: effectiveTaskIdPost,
+      workflowRunId: effectiveWorkflowRunIdPost,
+      runtimeId: "github-connector",
+      eventType: "run.completed",
+      status: "completed",
+      timestamp: new Date(),
+      payload: { repoOwner, repoName, branch, path },
+      version: "1.0",
+      workspaceId,
+    },
+  }).catch(() => {});
 
   return data;
 }

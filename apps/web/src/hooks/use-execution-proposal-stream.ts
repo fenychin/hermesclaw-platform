@@ -20,6 +20,8 @@
 
 import { useState, useCallback, useRef, useEffect, startTransition } from "react"
 import type { ExecutionProposalProjection } from "@hermesclaw/event-contracts"
+// P2-3 修复：从公共模块导入重连常量（原 MAX_RECONNECT_ATTEMPTS=5，统一为 6）
+import { MAX_RECONNECT_ATTEMPTS } from "@/lib/streaming-constants"
 
 export interface UseExecutionProposalStreamOptions {
   proposalId: string | null
@@ -55,7 +57,7 @@ export interface UseExecutionProposalStreamReturn {
 // 常量
 // ============================================================
 
-const MAX_RECONNECT_ATTEMPTS = 5
+// P2-3 修复：MAX_RECONNECT_ATTEMPTS 已从 streaming-constants 导入（统一为 6）
 const RECONNECT_DELAY_MS = 3_000
 const MAX_EVENTS = 100
 

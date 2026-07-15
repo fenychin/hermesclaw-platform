@@ -16,6 +16,8 @@ import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
 import { checkConfidentialLeak } from "@/lib/server/confidential-output-filter";
+// P1-4 修复：接入 guardOutput 内容安全校验（AGENTS.md 第五章 A6）
+import { guardOutput } from "@/lib/server/output-guard";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 // P0-1 修复：接入 Hermes 意图分类 + 任务调度闭环
@@ -286,6 +288,31 @@ export async function POST(req: NextRequest) {
             },
           }).catch((err) => {
             console.error("[chat/route] dialog.confidential.leak.blocked 审计写入失败:", err);
+          });
+        }
+
+        // P1-4 修复：接入 guardOutput 内容安全校验（AGENTS.md 第五章 A6）
+        // 校验不通过时写审计并标记（流式输出已完成无法拦截，但须留痕供合规溯源）
+        const guardResult = guardOutput(content);
+        if (!guardResult.ok) {
+          await writeAuditLog({
+            actor: await actorFromSession(),
+            action: "llm.output.guard.blocked",
+            targetType: "task",
+            targetId: resolvedTaskId,
+            detail: `LLM 输出未通过 guardOutput 安全校验: ${guardResult.reason}`,
+            riskLevel: "high",
+            workspaceId: ctx.workspaceId,
+            workflowRunId: resolvedWorkflowRunId,
+            traceId,
+            contextSnapshot: {
+              taskId: resolvedTaskId,
+              workflowRunId: resolvedWorkflowRunId,
+              reason: guardResult.reason,
+              contentSnippet: content.substring(0, 500),
+            },
+          }).catch((err) => {
+            console.error("[chat/route] llm.output.guard.blocked 审计写入失败:", err);
           });
         }
 

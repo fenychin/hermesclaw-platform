@@ -46,7 +46,8 @@ export const EMAIL_RETRY_DELAY_MS = process.env.NODE_ENV === 'test' ? 1 : 5000  
 
 // Capability Registry 注册信息（顶层常量）
 export const EMAIL_CONNECTOR_CAPABILITY_ID = 'built-in.email'
-export const EMAIL_CONNECTOR_VERSION = '1.0.0'
+import { EMAIL_CONNECTOR_CONTRACT_VERSION as EMAIL_CONNECTOR_VERSION } from "@/lib/server/contract-versions"
+export { EMAIL_CONNECTOR_VERSION }
 
 // 错误类型
 export class RateLimitExceededError extends Error {

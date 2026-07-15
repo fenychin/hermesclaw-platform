@@ -1,6 +1,10 @@
 /**
  * Mock 心跳发射器（M11 阶段 — §L.3.3 修复）
  *
+ * ⚠️ P2-2 修复：此模块为 demo 模式，仅应在非生产环境使用。
+ *    生产环境调用方应检查 NODE_ENV 后再引入。
+ *    P0-9 已在 /api/runtime/leases 响应中标注 heartbeatMode:"demo"。
+ *
  * 职责：
  * - 每个活跃 Runtime 实例每 5 秒写入一行 RuntimeHeartbeat（满足 §3.6 心跳可观测）
  * - 同步更新 RuntimeInstance.lastHeartbeatAt
@@ -11,6 +15,7 @@
  * - §3.4：每次写操作返回 receipt（runtimeHeartbeat.id 即为 receipt，由 Prisma 隐式提供）
  * - §3.6：runtime.heartbeat 事件推入 AuditLog（通过 emitRuntimeEvent + 未来 §L.3.7 串联）
  * - §3.5 推理透明化 Fail-safe 原则：emitter 异常仅 console.error，不抛出
+ * - §9.5：dev-only 模块必须强制 NODE_ENV 门禁
  *
  * 范围限制（避免与 §L.3.7 审计串联重叠）：
  * - MVP 阶段直接 emit RuntimeEvent，由前端 SSE 通道消费

@@ -11,24 +11,22 @@ import {
   flushPendingConversations,
   getFlushFailures,
 } from "@/lib/server/pending-conversations";
+// P2-3 修复：从公共模块导入重连/轮询常量
+import {
+  MAX_RECONNECT_ATTEMPTS as SSE_MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_BASE_MS as SSE_RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS as SSE_RECONNECT_MAX_MS,
+  POLLING_INTERVAL_MS as SSE_POLLING_INTERVAL_MS,
+  TERMINAL_STATUSES as SSE_TERMINAL_STATUSES,
+} from "@/lib/streaming-constants";
 
 // ==============================
 // P1-16 修复：SSE 重连 + 轮询降级
 // 违反契约: AGENTS.md §3.2 Execution Truth Source、§3.5 v3.11 Fast-fail 契约
 // 参考模式: useExecutionEvents.ts (指数退避 + 轮询降级)
 // ==============================
-/** SSE 流断开后的最大重连次数（指数退避：1s, 2s, 4s, 8s, 16s, 30s） */
-const SSE_MAX_RECONNECT_ATTEMPTS = 6;
-/** 重连退避基准延迟（毫秒） */
-const SSE_RECONNECT_BASE_MS = 1_000;
-/** 重连退避最大延迟（毫秒） */
-const SSE_RECONNECT_MAX_MS = 30_000;
-/** 轮询降级模式下的轮询间隔（毫秒） */
-const SSE_POLLING_INTERVAL_MS = 5_000;
 /** 轮询降级模式下的最大轮询次数（3 分钟超时） */
 const SSE_POLLING_MAX_ATTEMPTS = 36;
-/** 工作流运行终态（用于轮询降级时判断是否停止） */
-const SSE_TERMINAL_STATUSES = ["completed", "failed", "cancelled"];
 
 export type MessageContentType = "default" | "delivery-report";
 

@@ -60,6 +60,10 @@ export type WorkflowRunMinAggregateOutputType = {
   error: string | null
   parentRunId: string | null
   finishedAt: Date | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
 }
 
 export type WorkflowRunMaxAggregateOutputType = {
@@ -86,6 +90,10 @@ export type WorkflowRunMaxAggregateOutputType = {
   error: string | null
   parentRunId: string | null
   finishedAt: Date | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
 }
 
 export type WorkflowRunCountAggregateOutputType = {
@@ -116,6 +124,10 @@ export type WorkflowRunCountAggregateOutputType = {
   error: number
   parentRunId: number
   finishedAt: number
+  profileId: number
+  profileVersion: number
+  packId: number
+  packVersion: number
   _all: number
 }
 
@@ -154,6 +166,10 @@ export type WorkflowRunMinAggregateInputType = {
   error?: true
   parentRunId?: true
   finishedAt?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
 }
 
 export type WorkflowRunMaxAggregateInputType = {
@@ -180,6 +196,10 @@ export type WorkflowRunMaxAggregateInputType = {
   error?: true
   parentRunId?: true
   finishedAt?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
 }
 
 export type WorkflowRunCountAggregateInputType = {
@@ -210,6 +230,10 @@ export type WorkflowRunCountAggregateInputType = {
   error?: true
   parentRunId?: true
   finishedAt?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
   _all?: true
 }
 
@@ -327,6 +351,10 @@ export type WorkflowRunGroupByOutputType = {
   error: string | null
   parentRunId: string | null
   finishedAt: Date | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
   _count: WorkflowRunCountAggregateOutputType | null
   _avg: WorkflowRunAvgAggregateOutputType | null
   _sum: WorkflowRunSumAggregateOutputType | null
@@ -380,6 +408,10 @@ export type WorkflowRunWhereInput = {
   error?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   parentRunId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   finishedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
+  profileId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  profileVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  packId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   workflow?: Prisma.XOR<Prisma.WorkflowScalarRelationFilter, Prisma.WorkflowWhereInput>
   steps?: Prisma.StepRunListRelationFilter
@@ -417,6 +449,10 @@ export type WorkflowRunOrderByWithRelationInput = {
   error?: Prisma.SortOrderInput | Prisma.SortOrder
   parentRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   finishedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
   workflow?: Prisma.WorkflowOrderByWithRelationInput
   steps?: Prisma.StepRunOrderByRelationAggregateInput
@@ -457,6 +493,10 @@ export type WorkflowRunWhereUniqueInput = Prisma.AtLeast<{
   error?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   parentRunId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   finishedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
+  profileId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  profileVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  packId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   workflow?: Prisma.XOR<Prisma.WorkflowScalarRelationFilter, Prisma.WorkflowWhereInput>
   steps?: Prisma.StepRunListRelationFilter
@@ -494,6 +534,10 @@ export type WorkflowRunOrderByWithAggregationInput = {
   error?: Prisma.SortOrderInput | Prisma.SortOrder
   parentRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   finishedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.WorkflowRunCountOrderByAggregateInput
   _avg?: Prisma.WorkflowRunAvgOrderByAggregateInput
   _max?: Prisma.WorkflowRunMaxOrderByAggregateInput
@@ -532,6 +576,10 @@ export type WorkflowRunScalarWhereWithAggregatesInput = {
   error?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
   parentRunId?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
   finishedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"WorkflowRun"> | Date | string | null
+  profileId?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
+  profileVersion?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
+  packId?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
+  packVersion?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
 }
 
 export type WorkflowRunCreateInput = {
@@ -560,6 +608,10 @@ export type WorkflowRunCreateInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
@@ -597,6 +649,10 @@ export type WorkflowRunUncheckedCreateInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -630,6 +686,10 @@ export type WorkflowRunUpdateInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
@@ -667,6 +727,10 @@ export type WorkflowRunUncheckedUpdateInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -702,6 +766,10 @@ export type WorkflowRunCreateManyInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
 }
 
 export type WorkflowRunUpdateManyMutationInput = {
@@ -730,6 +798,10 @@ export type WorkflowRunUpdateManyMutationInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type WorkflowRunUncheckedUpdateManyInput = {
@@ -760,6 +832,10 @@ export type WorkflowRunUncheckedUpdateManyInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type WorkflowRunListRelationFilter = {
@@ -805,6 +881,10 @@ export type WorkflowRunCountOrderByAggregateInput = {
   error?: Prisma.SortOrder
   parentRunId?: Prisma.SortOrder
   finishedAt?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
 }
 
 export type WorkflowRunAvgOrderByAggregateInput = {
@@ -836,6 +916,10 @@ export type WorkflowRunMaxOrderByAggregateInput = {
   error?: Prisma.SortOrder
   parentRunId?: Prisma.SortOrder
   finishedAt?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
 }
 
 export type WorkflowRunMinOrderByAggregateInput = {
@@ -862,6 +946,10 @@ export type WorkflowRunMinOrderByAggregateInput = {
   error?: Prisma.SortOrder
   parentRunId?: Prisma.SortOrder
   finishedAt?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
 }
 
 export type WorkflowRunSumOrderByAggregateInput = {
@@ -1060,6 +1148,10 @@ export type WorkflowRunCreateWithoutWorkspaceInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
@@ -1095,6 +1187,10 @@ export type WorkflowRunUncheckedCreateWithoutWorkspaceInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -1159,6 +1255,10 @@ export type WorkflowRunScalarWhereInput = {
   error?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   parentRunId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   finishedAt?: Prisma.DateTimeNullableFilter<"WorkflowRun"> | Date | string | null
+  profileId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  profileVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  packId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
 }
 
 export type WorkflowRunCreateWithoutMemoriesInput = {
@@ -1187,6 +1287,10 @@ export type WorkflowRunCreateWithoutMemoriesInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
@@ -1223,6 +1327,10 @@ export type WorkflowRunUncheckedCreateWithoutMemoriesInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -1271,6 +1379,10 @@ export type WorkflowRunUpdateWithoutMemoriesInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
@@ -1307,6 +1419,10 @@ export type WorkflowRunUncheckedUpdateWithoutMemoriesInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -1339,6 +1455,10 @@ export type WorkflowRunCreateWithoutWorkflowInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
@@ -1374,6 +1494,10 @@ export type WorkflowRunUncheckedCreateWithoutWorkflowInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -1433,6 +1557,10 @@ export type WorkflowRunCreateWithoutNodeRunsInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
@@ -1469,6 +1597,10 @@ export type WorkflowRunUncheckedCreateWithoutNodeRunsInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -1517,6 +1649,10 @@ export type WorkflowRunUpdateWithoutNodeRunsInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
@@ -1553,6 +1689,10 @@ export type WorkflowRunUncheckedUpdateWithoutNodeRunsInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -1585,6 +1725,10 @@ export type WorkflowRunCreateWithoutStepsInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
@@ -1621,6 +1765,10 @@ export type WorkflowRunUncheckedCreateWithoutStepsInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -1669,6 +1817,10 @@ export type WorkflowRunUpdateWithoutStepsInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
@@ -1705,6 +1857,10 @@ export type WorkflowRunUncheckedUpdateWithoutStepsInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -1737,6 +1893,10 @@ export type WorkflowRunCreateWithoutSearchTasksInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
@@ -1773,6 +1933,10 @@ export type WorkflowRunUncheckedCreateWithoutSearchTasksInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -1821,6 +1985,10 @@ export type WorkflowRunUpdateWithoutSearchTasksInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
@@ -1857,6 +2025,10 @@ export type WorkflowRunUncheckedUpdateWithoutSearchTasksInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -1889,6 +2061,10 @@ export type WorkflowRunCreateWithoutLiveBrowserSessionsInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
@@ -1925,6 +2101,10 @@ export type WorkflowRunUncheckedCreateWithoutLiveBrowserSessionsInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
@@ -1973,6 +2153,10 @@ export type WorkflowRunUpdateWithoutLiveBrowserSessionsInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
@@ -2009,6 +2193,10 @@ export type WorkflowRunUncheckedUpdateWithoutLiveBrowserSessionsInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -2042,6 +2230,10 @@ export type WorkflowRunCreateManyWorkspaceInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
 }
 
 export type WorkflowRunUpdateWithoutWorkspaceInput = {
@@ -2070,6 +2262,10 @@ export type WorkflowRunUpdateWithoutWorkspaceInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
@@ -2105,6 +2301,10 @@ export type WorkflowRunUncheckedUpdateWithoutWorkspaceInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -2139,6 +2339,10 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkspaceInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type WorkflowRunCreateManyWorkflowInput = {
@@ -2168,6 +2372,10 @@ export type WorkflowRunCreateManyWorkflowInput = {
   error?: string | null
   parentRunId?: string | null
   finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
 }
 
 export type WorkflowRunUpdateWithoutWorkflowInput = {
@@ -2196,6 +2404,10 @@ export type WorkflowRunUpdateWithoutWorkflowInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
@@ -2231,6 +2443,10 @@ export type WorkflowRunUncheckedUpdateWithoutWorkflowInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
@@ -2265,6 +2481,10 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkflowInput = {
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -2362,6 +2582,10 @@ export type WorkflowRunSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   error?: boolean
   parentRunId?: boolean
   finishedAt?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
   steps?: boolean | Prisma.WorkflowRun$stepsArgs<ExtArgs>
@@ -2400,6 +2624,10 @@ export type WorkflowRunSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   error?: boolean
   parentRunId?: boolean
   finishedAt?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["workflowRun"]>
@@ -2432,6 +2660,10 @@ export type WorkflowRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   error?: boolean
   parentRunId?: boolean
   finishedAt?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["workflowRun"]>
@@ -2464,9 +2696,13 @@ export type WorkflowRunSelectScalar = {
   error?: boolean
   parentRunId?: boolean
   finishedAt?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
 }
 
-export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "stepLogs" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "createdAt" | "updatedAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt", ExtArgs["result"]["workflowRun"]>
+export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "stepLogs" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "createdAt" | "updatedAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt" | "profileId" | "profileVersion" | "packId" | "packVersion", ExtArgs["result"]["workflowRun"]>
 export type WorkflowRunInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
@@ -2525,6 +2761,10 @@ export type $WorkflowRunPayload<ExtArgs extends runtime.Types.Extensions.Interna
     error: string | null
     parentRunId: string | null
     finishedAt: Date | null
+    profileId: string | null
+    profileVersion: string | null
+    packId: string | null
+    packVersion: string | null
   }, ExtArgs["result"]["workflowRun"]>
   composites: {}
 }
@@ -2982,6 +3222,10 @@ export interface WorkflowRunFieldRefs {
   readonly error: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly parentRunId: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly finishedAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>
+  readonly profileId: Prisma.FieldRef<"WorkflowRun", 'String'>
+  readonly profileVersion: Prisma.FieldRef<"WorkflowRun", 'String'>
+  readonly packId: Prisma.FieldRef<"WorkflowRun", 'String'>
+  readonly packVersion: Prisma.FieldRef<"WorkflowRun", 'String'>
 }
     
 

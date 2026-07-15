@@ -15,7 +15,7 @@ import type { IndustryPackInstallation, Prisma } from "@/generated/prisma-v3/cli
 import { compareSemver, satisfiesSemver } from "./utils/semver"
 export { satisfiesSemver }
 
-export const PACK_LOADER_VERSION = '2.0'
+export { PACK_LOADER_CONTRACT_VERSION as PACK_LOADER_VERSION } from "@/lib/server/contract-versions"
 export const MAX_DEPENDENCY_DEPTH = 5        // 最大依赖递归深度（防止深度循环）
 export const INSTALLATION_TIMEOUT_MS = 5 * 60 * 1000  // 安装超时 5 分钟
 

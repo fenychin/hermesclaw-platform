@@ -43,6 +43,11 @@ export type EvaluationReportMinAggregateOutputType = {
   score: number | null
   status: string | null
   summaryMd: string | null
+  evidencePackId: string | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
   version: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -57,6 +62,11 @@ export type EvaluationReportMaxAggregateOutputType = {
   score: number | null
   status: string | null
   summaryMd: string | null
+  evidencePackId: string | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
   version: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -73,6 +83,11 @@ export type EvaluationReportCountAggregateOutputType = {
   issues: number
   summaryMd: number
   analysis: number
+  evidencePackId: number
+  profileId: number
+  profileVersion: number
+  packId: number
+  packVersion: number
   version: number
   createdAt: number
   updatedAt: number
@@ -97,6 +112,11 @@ export type EvaluationReportMinAggregateInputType = {
   score?: true
   status?: true
   summaryMd?: true
+  evidencePackId?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
   version?: true
   createdAt?: true
   updatedAt?: true
@@ -111,6 +131,11 @@ export type EvaluationReportMaxAggregateInputType = {
   score?: true
   status?: true
   summaryMd?: true
+  evidencePackId?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
   version?: true
   createdAt?: true
   updatedAt?: true
@@ -127,6 +152,11 @@ export type EvaluationReportCountAggregateInputType = {
   issues?: true
   summaryMd?: true
   analysis?: true
+  evidencePackId?: true
+  profileId?: true
+  profileVersion?: true
+  packId?: true
+  packVersion?: true
   version?: true
   createdAt?: true
   updatedAt?: true
@@ -230,6 +260,11 @@ export type EvaluationReportGroupByOutputType = {
   issues: runtime.JsonValue
   summaryMd: string | null
   analysis: runtime.JsonValue
+  evidencePackId: string | null
+  profileId: string | null
+  profileVersion: string | null
+  packId: string | null
+  packVersion: string | null
   version: string
   createdAt: Date
   updatedAt: Date
@@ -269,6 +304,11 @@ export type EvaluationReportWhereInput = {
   issues?: Prisma.JsonFilter<"EvaluationReport">
   summaryMd?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
   analysis?: Prisma.JsonFilter<"EvaluationReport">
+  evidencePackId?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  profileId?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  profileVersion?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  packId?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
   version?: Prisma.StringFilter<"EvaluationReport"> | string
   createdAt?: Prisma.DateTimeFilter<"EvaluationReport"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"EvaluationReport"> | Date | string
@@ -285,6 +325,11 @@ export type EvaluationReportOrderByWithRelationInput = {
   issues?: Prisma.SortOrder
   summaryMd?: Prisma.SortOrderInput | Prisma.SortOrder
   analysis?: Prisma.SortOrder
+  evidencePackId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -304,6 +349,11 @@ export type EvaluationReportWhereUniqueInput = Prisma.AtLeast<{
   issues?: Prisma.JsonFilter<"EvaluationReport">
   summaryMd?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
   analysis?: Prisma.JsonFilter<"EvaluationReport">
+  evidencePackId?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  profileId?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  profileVersion?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  packId?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"EvaluationReport"> | string | null
   version?: Prisma.StringFilter<"EvaluationReport"> | string
   createdAt?: Prisma.DateTimeFilter<"EvaluationReport"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"EvaluationReport"> | Date | string
@@ -320,6 +370,11 @@ export type EvaluationReportOrderByWithAggregationInput = {
   issues?: Prisma.SortOrder
   summaryMd?: Prisma.SortOrderInput | Prisma.SortOrder
   analysis?: Prisma.SortOrder
+  evidencePackId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileId?: Prisma.SortOrderInput | Prisma.SortOrder
+  profileVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -344,6 +399,11 @@ export type EvaluationReportScalarWhereWithAggregatesInput = {
   issues?: Prisma.JsonWithAggregatesFilter<"EvaluationReport">
   summaryMd?: Prisma.StringNullableWithAggregatesFilter<"EvaluationReport"> | string | null
   analysis?: Prisma.JsonWithAggregatesFilter<"EvaluationReport">
+  evidencePackId?: Prisma.StringNullableWithAggregatesFilter<"EvaluationReport"> | string | null
+  profileId?: Prisma.StringNullableWithAggregatesFilter<"EvaluationReport"> | string | null
+  profileVersion?: Prisma.StringNullableWithAggregatesFilter<"EvaluationReport"> | string | null
+  packId?: Prisma.StringNullableWithAggregatesFilter<"EvaluationReport"> | string | null
+  packVersion?: Prisma.StringNullableWithAggregatesFilter<"EvaluationReport"> | string | null
   version?: Prisma.StringWithAggregatesFilter<"EvaluationReport"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"EvaluationReport"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"EvaluationReport"> | Date | string
@@ -360,6 +420,11 @@ export type EvaluationReportCreateInput = {
   issues?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   summaryMd?: string | null
   analysis?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  evidencePackId?: string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   version?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -376,6 +441,11 @@ export type EvaluationReportUncheckedCreateInput = {
   issues?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   summaryMd?: string | null
   analysis?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  evidencePackId?: string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   version?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -392,6 +462,11 @@ export type EvaluationReportUpdateInput = {
   issues?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   summaryMd?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   analysis?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  evidencePackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -408,6 +483,11 @@ export type EvaluationReportUncheckedUpdateInput = {
   issues?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   summaryMd?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   analysis?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  evidencePackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -424,6 +504,11 @@ export type EvaluationReportCreateManyInput = {
   issues?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   summaryMd?: string | null
   analysis?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  evidencePackId?: string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
   version?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -440,6 +525,11 @@ export type EvaluationReportUpdateManyMutationInput = {
   issues?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   summaryMd?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   analysis?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  evidencePackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -456,6 +546,11 @@ export type EvaluationReportUncheckedUpdateManyInput = {
   issues?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   summaryMd?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   analysis?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  evidencePackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   version?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -472,6 +567,11 @@ export type EvaluationReportCountOrderByAggregateInput = {
   issues?: Prisma.SortOrder
   summaryMd?: Prisma.SortOrder
   analysis?: Prisma.SortOrder
+  evidencePackId?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -490,6 +590,11 @@ export type EvaluationReportMaxOrderByAggregateInput = {
   score?: Prisma.SortOrder
   status?: Prisma.SortOrder
   summaryMd?: Prisma.SortOrder
+  evidencePackId?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -504,6 +609,11 @@ export type EvaluationReportMinOrderByAggregateInput = {
   score?: Prisma.SortOrder
   status?: Prisma.SortOrder
   summaryMd?: Prisma.SortOrder
+  evidencePackId?: Prisma.SortOrder
+  profileId?: Prisma.SortOrder
+  profileVersion?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -526,6 +636,11 @@ export type EvaluationReportSelect<ExtArgs extends runtime.Types.Extensions.Inte
   issues?: boolean
   summaryMd?: boolean
   analysis?: boolean
+  evidencePackId?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -542,6 +657,11 @@ export type EvaluationReportSelectCreateManyAndReturn<ExtArgs extends runtime.Ty
   issues?: boolean
   summaryMd?: boolean
   analysis?: boolean
+  evidencePackId?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -558,6 +678,11 @@ export type EvaluationReportSelectUpdateManyAndReturn<ExtArgs extends runtime.Ty
   issues?: boolean
   summaryMd?: boolean
   analysis?: boolean
+  evidencePackId?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -574,12 +699,17 @@ export type EvaluationReportSelectScalar = {
   issues?: boolean
   summaryMd?: boolean
   analysis?: boolean
+  evidencePackId?: boolean
+  profileId?: boolean
+  profileVersion?: boolean
+  packId?: boolean
+  packVersion?: boolean
   version?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type EvaluationReportOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "reportId" | "taskId" | "workflowRunId" | "workspaceId" | "score" | "status" | "issues" | "summaryMd" | "analysis" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["evaluationReport"]>
+export type EvaluationReportOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "reportId" | "taskId" | "workflowRunId" | "workspaceId" | "score" | "status" | "issues" | "summaryMd" | "analysis" | "evidencePackId" | "profileId" | "profileVersion" | "packId" | "packVersion" | "version" | "createdAt" | "updatedAt", ExtArgs["result"]["evaluationReport"]>
 
 export type $EvaluationReportPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "EvaluationReport"
@@ -595,6 +725,11 @@ export type $EvaluationReportPayload<ExtArgs extends runtime.Types.Extensions.In
     issues: runtime.JsonValue
     summaryMd: string | null
     analysis: runtime.JsonValue
+    evidencePackId: string | null
+    profileId: string | null
+    profileVersion: string | null
+    packId: string | null
+    packVersion: string | null
     version: string
     createdAt: Date
     updatedAt: Date
@@ -1031,6 +1166,11 @@ export interface EvaluationReportFieldRefs {
   readonly issues: Prisma.FieldRef<"EvaluationReport", 'Json'>
   readonly summaryMd: Prisma.FieldRef<"EvaluationReport", 'String'>
   readonly analysis: Prisma.FieldRef<"EvaluationReport", 'Json'>
+  readonly evidencePackId: Prisma.FieldRef<"EvaluationReport", 'String'>
+  readonly profileId: Prisma.FieldRef<"EvaluationReport", 'String'>
+  readonly profileVersion: Prisma.FieldRef<"EvaluationReport", 'String'>
+  readonly packId: Prisma.FieldRef<"EvaluationReport", 'String'>
+  readonly packVersion: Prisma.FieldRef<"EvaluationReport", 'String'>
   readonly version: Prisma.FieldRef<"EvaluationReport", 'String'>
   readonly createdAt: Prisma.FieldRef<"EvaluationReport", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"EvaluationReport", 'DateTime'>

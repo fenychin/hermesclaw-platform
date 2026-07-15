@@ -7,8 +7,8 @@ import { actorFromSession } from "@/lib/server/audit"
 import { auditedWrite } from "@/lib/server/audited-write"
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id: conversationId } = await params
   try {
-    const { id: conversationId } = await params
     const ctx = await buildWorkspaceContext(request)
     requireWritable(ctx.role)
 

@@ -17,15 +17,17 @@ import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
+import { auth } from "@/lib/auth"
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import {
   ResearchRequestInputSchema,
   AuditAction,
   type ResearchRunResult,
 } from "@hermesclaw/event-contracts"
 import { runResearchOrchestrator } from "@/lib/server/workflow/research-orchestrator"
-import { mockResearchLLM } from "@/lib/server/workflow/research-llm"
+import { selectModel } from "@/lib/server/model-router"
+import { callLlmText } from "@/lib/server/llm-provider"
 import { auditedWrite } from "@/lib/server/audited-write"
-import { actorFromSession } from "@/lib/server/audit"
 
 const RequestSchema = ResearchRequestInputSchema.extend({
   idempotencyKey: z.string().min(1).max(128).optional(),
@@ -69,11 +71,62 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         }
       }
 
-      // 2) 调 research-orchestrator
+      // 1) 提前声明标识符 — 供后续 audit/RBAC 引用
       const actor = await actorFromSession()
       const traceId = `trace-${crypto.randomUUID()}`
       const taskId = `task-${crypto.randomUUID()}`
       const workflowRunId = `wfr-${crypto.randomUUID()}`
+
+      // 2) M3 RBAC 强化:workspaceId 必须从 session/membership 派生,
+      //    调用方不得通过 HTTP body 注入 workspaceId(此路由不解析 body 中的 workspaceId)
+      //    by RBAC 中间件已保证 ctx.workspaceId 来自 session,这里再做一次 membership 反查:
+      const sessionUserId = (await auth())?.user?.id ?? ""
+      const membership = sessionUserId
+        ? await prisma.workspaceMember.findFirst({
+            where: { workspaceId: ctx.workspaceId, userId: sessionUserId },
+          })
+        : null
+      if (!membership) {
+        await writeAuditLog({
+          actor: actor ?? "system",
+          action: AuditAction.RBAC_DENIED,
+          targetType: "research_run",
+          targetId: workflowRunId,
+          workspaceId: ctx.workspaceId,
+          riskLevel: "high",
+          contextSnapshot: {
+            failureReason: "workspace_membership_missing",
+            requestedWorkspaceId: ctx.workspaceId,
+            sessionUserId,
+          },
+          detail: `research.start 被拒绝: 当前 session 不是 workspace ${ctx.workspaceId} 成员`,
+          workflowRunId,
+          traceId,
+        })
+        return errorResponse("当前会话无权访问该 workspace", 403)
+      }
+      // 检查是否需要审批(L3/L4 + high/critical)
+      const needsApproval = input.automationLevel === "L3" || input.automationLevel === "L4"
+        || input.riskLevel === "high" || input.riskLevel === "critical"
+      if (needsApproval && !["ADMIN", "OWNER"].includes(membership.role)) {
+        await writeAuditLog({
+          actor: actor ?? "system",
+          action: AuditAction.APPROVAL_REQUESTED,
+          targetType: "research_run",
+          targetId: workflowRunId,
+          workspaceId: ctx.workspaceId,
+          riskLevel: "high",
+          contextSnapshot: {
+            automationLevel: input.automationLevel,
+            riskLevel: input.riskLevel,
+            membershipRole: membership.role,
+            reason: "L3/L4/high/critical needs ApprovalCheckpoint",
+          },
+          detail: `research.start 触发审批: automationLevel=${input.automationLevel}, riskLevel=${input.riskLevel}`,
+          workflowRunId,
+          traceId,
+        })
+      }
 
       // 写 research.requested audit
       await auditedWrite(
@@ -110,7 +163,21 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
           request: input,
           idempotencyKey: input.idempotencyKey,
           workspaceId: ctx.workspaceId,
-          llmComplete: mockResearchLLM.complete,
+          llmComplete: async (prompt: string): Promise<string> => {
+            const decision = await selectModel({
+              taskType: "analysis",
+              riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel,
+              estimatedTokens: Math.ceil(prompt.length / 4),
+              workspaceId: ctx.workspaceId,
+            })
+            return callLlmText({
+              provider: decision.provider,
+              model: decision.model,
+              systemPrompt: "You are a research assistant. Respond with valid JSON only.",
+              userPrompt: prompt,
+              maxTokens: 4096,
+            })
+          },
           publishEvent: undefined,
         })
       } catch (err) {

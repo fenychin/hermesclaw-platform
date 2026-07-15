@@ -15,6 +15,8 @@ import type { Connector, ConnectorHealth, ConnectorLease } from "@/types";
 import type { ActionReceipt } from "@hermesclaw/event-contracts";
 import { randomUUID } from "crypto";
 import { normalizeConnectorHealth } from "@/lib/server/connector-automation";
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { CONNECTOR_LEASE_CONTRACT_VERSION } from "@/lib/server/contract-versions";
 
 export interface ConnectorsDeps {
   prisma: typeof prisma;
@@ -359,12 +361,24 @@ export async function acquireLease(params: {
       status,
       grantedAt: new Date(),
       expiresAt,
-      version: "1.0.0",
+      version: CONNECTOR_LEASE_CONTRACT_VERSION,
       traceId,
       approvalSnapshotId,
       policySnapshotVersion,
     },
   });
+
+  // P0-16 修复：补 AuditLog
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "lease.acquire",
+    targetType: "connector-lease",
+    targetId: leaseId,
+    detail: `租约授予: connector=${connectorId}, scope=${scope.join(",")}, maxRisk=${maxRiskLevel}, ttl=${ttlMinutes}m`,
+    riskLevel: maxRiskLevel === "high" || maxRiskLevel === "critical" ? "high" : "low",
+    workspaceId,
+    traceId: traceId ?? undefined,
+  }).catch(() => {})
 
   return mapLeaseRow(row);
 }
@@ -378,6 +392,17 @@ export async function releaseLease(leaseId: string): Promise<ConnectorLease | nu
     where: { leaseId },
     data: { status: "revoked" },
   });
+  // P0-16 修复：补 AuditLog
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "lease.release",
+    targetType: "connector-lease",
+    targetId: leaseId,
+    detail: `租约释放: connector=${existing.connectorId}`,
+    riskLevel: "low",
+    workspaceId: existing.workspaceId,
+    traceId: existing.traceId ?? undefined,
+  }).catch(() => {})
   return mapLeaseRow(row);
 }
 
@@ -394,6 +419,16 @@ export async function revokeAllLeases(
     },
     data: { status: "revoked" },
   });
+  // P0-16 修复：补 AuditLog
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "lease.revoke_all",
+    targetType: "connector-lease",
+    targetId: connectorId,
+    detail: `批量吊销租约: connector=${connectorId}, count=${result.count}`,
+    riskLevel: "medium",
+    workspaceId,
+  }).catch(() => {})
   return result.count;
 }
 
@@ -453,6 +488,19 @@ export async function expireStaleLeases(
     },
     data: { status: "expired" },
   });
+
+  // P0-16 修复：补 AuditLog（批量过期）
+  if (result.count > 0) {
+    void writeAuditLog({
+      actor: "system",
+      action: "lease.expire_stale",
+      targetType: "connector-lease",
+      targetId: "batch",
+      detail: `批量过期租约: expired=${result.count}, scanned=${staleLeases.length}`,
+      riskLevel: "low",
+      workspaceId: workspaceId ?? "system",
+    }).catch(() => {})
+  }
 
   return { expired: result.count, scanned: staleLeases.length };
 }

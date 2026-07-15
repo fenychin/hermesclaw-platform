@@ -100,6 +100,39 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   const industryId = ctx.industryId || "default"
 
   try {
+    // P0-20 修复：创建真实 WorkflowRun 记录（不再用 traceId 冒充）
+    const workflowRunId = `wfr-${randomUUID()}`
+    await prisma.workflowRun.create({
+      data: {
+        runId: workflowRunId,
+        workflowId: "hermes-quick-task",
+        workspaceId: ctx.workspaceId,
+        status: "running",
+        startedAt: new Date(),
+        triggerType: "manual",
+        inputContext: { taskType: p.taskType, input: p.input, traceId },
+      },
+    }).catch((err) => {
+      logger.error("[hermes/task] WorkflowRun 创建失败", { error: err instanceof Error ? err.message : String(err) })
+    })
+    // 写 run.started 事件
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${randomUUID()}`,
+        taskId: traceId,
+        workflowRunId,
+        runtimeId: "hermes-task",
+        eventType: "run.started",
+        status: "started",
+        timestamp: new Date(),
+        payload: { taskType: p.taskType, actionType: pj?._type ?? null, traceId },
+        version: "1.0",
+        workspaceId: ctx.workspaceId,
+      },
+    }).catch((err) => {
+      logger.error("[hermes/task] run.started 写入失败", { error: err instanceof Error ? err.message : String(err) })
+    })
+
     const result = await handleQuickTask(
       { taskType: p.taskType, userInput: p.input, workspaceId: ctx.workspaceId, industryId }, {
         promptMap: { ...TRADE_AGENT_PROMPTS }, loadPrompt: (id, k) => loadIndustryPrompt(id, k),
@@ -124,7 +157,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       data: {
         eventId: `evt-${randomUUID()}`,
         taskId: traceId,
-        workflowRunId: traceId,
+        workflowRunId: workflowRunId,
         runtimeId: "hermes-task",
         eventType: "run.completed",
         status: "completed",
@@ -142,7 +175,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       logger.error("[hermes/task] ExecutionEvent 写入失败", { error: err instanceof Error ? err.message : String(err) });
     });
 
-    return Response.json(result);
+    return Response.json({ ...result, workflowRunId, traceId });
   } catch (err) {
     // P0-2 修复：失败时更新审计状态为 failed
     if (auditEntryId) {
