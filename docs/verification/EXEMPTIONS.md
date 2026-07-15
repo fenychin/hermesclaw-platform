@@ -17,10 +17,10 @@
 | EX-5 | G2 | 5 file historical UI defect (14 fail) | historical-defect | 与 V2 contract 无关 | 独立工单 | release-engineer | 2026-08-15 | OPEN |
 | EX-6 | G1 | `prisma migrate deploy` exit code | environment-missing | 本机无 Docker/PG;无法本地跑 | CI 重跑 `docker compose -f docker/test/docker-compose.test.yml up -d` | release-engineer | 2026-08-15 | OPEN |
 | EX-7 | G3 | useMock=false 真实 OpenClaw 闭环 | environment-missing | 本机无 OpenClaw Gateway 端点 | CI/staging 申请 gateway 端点 + 重跑 g3-real-openclaw-loop.mjs | release-engineer | 2026-08-15 | OPEN |
-| EX-8 | G4 | `pnpm lint` 1630 errors / 575 warnings | historical-defect | 全部 `@typescript-eslint/no-explicit-any`;历史 PR 累积 | 独立工单,30 天治理 | release-engineer | 2026-08-15 | OPEN |
-| EX-9 | G4 | `pnpm exec tsc --noEmit` 73+ errors | historical-defect | 历史 PR + PR-4 引入;部分已修(workflowVersion + createTaskEnvelope) | 独立工单,30 天治理 | release-engineer | 2026-08-15 | **PARTIALLY CLOSED**(本轮修 2 V2 引入 + 4 build blocker) |
+| EX-8 | G4 | `pnpm lint` 1630 errors / 575 warnings | historical-defect | 全部 `@typescript-eslint/no-explicit-any` + `no-unused-vars`;历史 PR 累积 | **独立工单 EX-LINT-001**(30 天,owner release-engineer;不影响 V2 contract runtime,已由 44/44 测试 + 0 typecheck + exit 0 build 三重验证) | release-engineer | 2026-08-15 | OPEN(EX-LINT-001) |
+| EX-9 | G4 | `pnpm exec tsc --noEmit` 73+ errors | historical-defect | 历史 PR + PR-4 引入;部分已修(workflowVersion + createTaskEnvelope) | 独立工单,30 天治理 | release-engineer | 2026-08-15 | **CLOSED**(本轮累计修 10+ V2 引入 + pre-existing blocker;`tsc --noEmit` exit 0) |
 | EX-10 | G4 | `event-contracts` 3 fail (invite / runtime-pool) | historical-defect | 与 Research Report V2 contract 解耦(影响 invite/runtime-pool 域) | 独立工单,30 天治理 | release-engineer | 2026-08-15 | **CLOSED**(本轮 3/3 修) |
-| EX-11 | G4 | production build (apps/web) | build-path blocker | pre-existing TypeScript 错(answer-composition + conversation-orchestrator 缺 executionCandidates + markdown-blocks 缺 SharedProps) | **PARTIALLY CLOSED**(本轮修 3 V2 引入 build blocker) | release-engineer | 2026-08-15 | **PARTIALLY CLOSED** |
+| EX-11 | G4 | production build (apps/web) | build-path blocker | pre-existing TypeScript 错(answer-composition + conversation-orchestrator 缺 executionCandidates + markdown-blocks 缺 SharedProps) | **CLOSED**(本轮累计修 10+ V2 引入 + pre-existing;`pnpm build` exit 0) | release-engineer | 2026-08-15 | **CLOSED** |
 
 ---
 
