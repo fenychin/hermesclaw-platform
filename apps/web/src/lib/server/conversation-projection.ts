@@ -23,6 +23,7 @@ import {
   type ProjectionMeta,
   type SkillActivityBlock,
   type AgentActivityBlock,
+  type EvaluationSummaryBlock,
 } from "@hermesclaw/event-contracts"
 
 // ─── 投影输入 ─────────────────────────────────────────────────────────────
@@ -243,6 +244,39 @@ export async function projectConversation(
           if (agentBlock) {
             blocks.push(agentBlock)
           }
+        }
+      }
+
+      // PR-3B: 查询 EvaluationReport 生成 evaluation_summary blocks
+      const evalReportWhere = input.workspaceId
+        ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+        : { workflowRunId: input.workflowRunId }
+
+      const evalReports = await prisma.evaluationReport.findMany({
+        where: evalReportWhere,
+        orderBy: { createdAt: "desc" },
+        select: {
+          reportId: true,
+          taskId: true,
+          score: true,
+          status: true,
+          issues: true,
+          evidencePackId: true,
+        },
+      })
+
+      for (const report of evalReports) {
+        const evalBlock = projectEvaluationSummary({
+          reportId: report.reportId,
+          taskId: report.taskId,
+          score: report.score,
+          status: report.status,
+          issues: report.issues,
+          evidencePackId: report.evidencePackId,
+          traceId: input.traceId,
+        })
+        if (evalBlock) {
+          blocks.push(evalBlock)
         }
       }
     }
@@ -547,6 +581,155 @@ function mapOutcomeLabelToEvalStatus(
       return "pending"
     default:
       return undefined
+  }
+}
+
+// ============================================================
+// PR-3B: evaluation_summary 投影
+// ============================================================
+
+/**
+ * EvaluationReport.status → EvaluationSummaryBlock.status 映射
+ *
+ * Prisma 模型 EvaluationReport.status 取值（schema.prisma L1770）：
+ *   'passed' | 'needs-review' | 'needs-rewrite' | 'blocked'
+ *
+ * 映射规则：
+ *   passed → passed
+ *   needs-review → needs_review（证据不完整或边界情况，需人工复核）
+ *   needs-rewrite → failed（评估失败，需修正）
+ *   blocked → unavailable（评估被阻断，不可用）
+ */
+function mapEvalReportStatus(status: string): EvaluationSummaryBlock["status"] {
+  switch (status) {
+    case "passed":
+      return "passed"
+    case "needs-review":
+      return "needs_review"
+    case "needs-rewrite":
+      return "failed"
+    case "blocked":
+      return "unavailable"
+    default:
+      return "pending"
+  }
+}
+
+/**
+ * 从 EvaluationReport.status 推导 recommendedAction
+ *
+ * 规则（对齐 PR-3B 规范 §E 审计与审批）：
+ *   passed → none（评估通过，无需额外动作）
+ *   needs-review → review（需人工复核）
+ *   needs-rewrite → propose（需提出修正提案）
+ *   blocked → approve（高风险 remediation，需审批）
+ *   未知/无 status → rollback（保守建议回滚）
+ *
+ * 注意：recommendedAction=approve 只显示审批建议，必须由人类通过 ApprovalCheckpoint 决定；
+ *       recommendedAction=rollback 只提出回滚建议，不能由 UI 自动执行。
+ */
+function mapStatusToRecommendedAction(
+  status: string,
+): EvaluationSummaryBlock["recommendedAction"] {
+  switch (status) {
+    case "passed":
+      return "none"
+    case "needs-review":
+      return "review"
+    case "needs-rewrite":
+      return "propose"
+    case "blocked":
+      return "rollback"
+    default:
+      return "rollback"
+  }
+}
+
+/**
+ * 从 issues JSON 数组推导规则统计
+ *
+ * EvaluationReport.issues 格式（schema.prisma L1771）：
+ *   { code, severity, detail, targetId? }[]
+ *
+ * 映射规则：
+ *   evaluated = issues.length（评估的规则总数 = 发现的问题数）
+ *   failed = issues 中 severity 为 'error' 或 'critical' 的数量
+ *   passed = evaluated - failed
+ *
+ * 注意：如果 issues 为空数组，表示评估未发现问题（全部通过）。
+ *       如果 issues 为非数组（如 "{}" 或 null），保守返回 0/0/0。
+ */
+function deriveRuleStats(issues: unknown): {
+  evaluated: number
+  passed: number
+  failed: number
+} {
+  if (!Array.isArray(issues)) {
+    return { evaluated: 0, passed: 0, failed: 0 }
+  }
+  const evaluated = issues.length
+  const failed = issues.filter((i: any) => {
+    const severity = i?.severity
+    return severity === "error" || severity === "critical"
+  }).length
+  const passed = evaluated - failed
+  return { evaluated, passed, failed }
+}
+
+/**
+ * 从 evidencePackId 推导证据完整性
+ *
+ * 规则：
+ *   evidencePackId 存在 → complete（有独立证据包）
+ *   evidencePackId 为 null → none（无证据包）
+ */
+function deriveEvidenceCompleteness(
+  evidencePackId: string | null,
+): EvaluationSummaryBlock["evidenceCompleteness"] {
+  return evidencePackId ? "complete" : "none"
+}
+
+/**
+ * PR-3B: 为一个 EvaluationReport 投影出 EvaluationSummaryBlock。
+ *
+ * 从 EvaluationReport 表读取 reportId / score / status / issues / evidencePackId，
+ * 映射为最小化的 evaluation_summary block。
+ *
+ * 红线：不查询/不返回 summaryMd（LLM 生成的报告原文）、analysis（provider/model）、
+ *   issues[].detail（问题详情）、rawRuleDefinition、rulePrompt、modelReasoning、
+ *   rawEvidence、connectorPayload、receiptPayload、agentMessage、errorStack、
+ *   internalScoreExplanation
+ */
+function projectEvaluationSummary(input: {
+  reportId: string
+  taskId: string
+  score: number
+  status: string
+  issues: unknown
+  evidencePackId: string | null
+  traceId?: string | null
+}): EvaluationSummaryBlock | null {
+  if (!input.reportId) return null
+
+  const mappedStatus = mapEvalReportStatus(input.status)
+  const recommendedAction = mapStatusToRecommendedAction(input.status)
+  const rules = deriveRuleStats(input.issues)
+  const evidenceCompleteness = deriveEvidenceCompleteness(input.evidencePackId)
+
+  return {
+    kind: "evaluation_summary",
+    evaluationReportId: input.reportId,
+    label: "质量评估",
+    status: mappedStatus,
+    score: {
+      value: input.score,
+      min: 0,
+      max: 100,
+    },
+    rules,
+    evidenceCompleteness,
+    recommendedAction,
+    auditTraceId: input.traceId ?? "",
   }
 }
 

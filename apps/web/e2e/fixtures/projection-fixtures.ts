@@ -49,6 +49,10 @@ export const SENTINELS = {
   agentHandoff: "__AGENT_HANDOFF_NEVER_RENDER__",
   agentMessage: "__AGENT_MESSAGE_NEVER_RENDER__",
   agentReasoning: "__AGENT_REASONING_NEVER_RENDER__",
+  // PR-3B: evaluation_summary 专用 sentinel
+  evalRulePrompt: "__EVAL_RULE_PROMPT_NEVER_RENDER__",
+  evalRawEvidence: "__EVAL_RAW_EVIDENCE_NEVER_RENDER__",
+  evalReasoning: "__EVAL_REASONING_NEVER_RENDER__",
 } as const
 
 // 4 条消息 ID（对应 4 个场景，第 5 个 fallback 复用已有消息 + API 拦截）
@@ -67,6 +71,11 @@ export const MESSAGE_IDS = {
   agentParallel: "msg-pw-agent-parallel",
   agentBlocked: "msg-pw-agent-blocked",
   agentFailed: "msg-pw-agent-failed",
+  // PR-3B: evaluation_summary 4 条新消息
+  evalPassed: "msg-pw-eval-passed",
+  evalFailedPropose: "msg-pw-eval-failed-propose",
+  evalNeedsReview: "msg-pw-eval-needs-review",
+  evalRollback: "msg-pw-eval-rollback",
 } as const
 
 // 关联 ID（用于闭环验证）
@@ -134,6 +143,23 @@ export const RUN_ID_AGENT_PAR = "run-pw-agent-par"
 export const RUN_ID_AGENT_BLOCKED = "run-pw-agent-blocked"
 export const RUN_ID_AGENT_FAILED = "run-pw-agent-failed"
 export const TRACE_ID_AGENT = "trace-pw-agent-0003"
+
+// PR-3B: evaluation_summary 相关常量
+export const EVAL_REPORT_IDS = {
+  passed: "eval-pw-passed-001",
+  failedPropose: "eval-pw-failed-propose-002",
+  needsReview: "eval-pw-needs-review-003",
+  rollback: "eval-pw-rollback-004",
+} as const
+export const TASK_ID_EVAL_PASSED = "task-pw-eval-passed"
+export const TASK_ID_EVAL_FAILED = "task-pw-eval-failed"
+export const TASK_ID_EVAL_REVIEW = "task-pw-eval-review"
+export const TASK_ID_EVAL_ROLLBACK = "task-pw-eval-rollback"
+export const RUN_ID_EVAL_PASSED = "run-pw-eval-passed"
+export const RUN_ID_EVAL_FAILED = "run-pw-eval-failed"
+export const RUN_ID_EVAL_REVIEW = "run-pw-eval-review"
+export const RUN_ID_EVAL_ROLLBACK = "run-pw-eval-rollback"
+export const TRACE_ID_EVAL = "trace-pw-eval-0004"
 
 // ============================================================
 // Seed：创建全部测试数据
@@ -694,6 +720,137 @@ export async function seedProjectionFixtures(): Promise<void> {
         TASK_ID_AGENT_FAILED, RUN_ID_AGENT_FAILED, TRACE_ID_AGENT,
       ],
     )
+
+    // ─── PR-3B: evaluation_summary 4 个场景 ───
+
+    // 场景1：评价通过（passed, score=92, all rules passed, evidence complete）
+    // WorkflowRun 必须存在：projectConversation() 中 if (workflowRun) 是应用层门禁，
+    // 不存在则跳过 EvaluationReport 查询，evaluation_summary block 不会生成。
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_EVAL_PASSED}`, RUN_ID_EVAL_PASSED, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "EvaluationReport" (id, "reportId", "taskId", "workflowRunId", "workspaceId", score, status, issues, "summaryMd", analysis, "evidencePackId", version, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())`,
+      [
+        `id-${EVAL_REPORT_IDS.passed}`, EVAL_REPORT_IDS.passed, TASK_ID_EVAL_PASSED, RUN_ID_EVAL_PASSED, TEST_WORKSPACE_ID,
+        92, "passed",
+        JSON.stringify([
+          { code: "completeness", severity: "info", detail: "All sections complete" },
+          { code: "accuracy", severity: "info", detail: "Data verified" },
+        ]),
+        `Evaluation report: ${SENTINELS.evalRulePrompt}`,  // sentinel 植入 summaryMd
+        JSON.stringify({ provider: "anthropic", model: SENTINELS.evalReasoning, durationSeconds: 12 }),  // sentinel 植入 analysis.model
+        "evidence-pack-pw-passed", "1.0.0",
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.evalPassed, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "质量评估已完成，结果通过。",
+        TASK_ID_EVAL_PASSED, RUN_ID_EVAL_PASSED, TRACE_ID_EVAL,
+      ],
+    )
+
+    // 场景2：评价失败需提案（needs-rewrite→failed, score=45, 2 rules failed, evidence partial）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_EVAL_FAILED}`, RUN_ID_EVAL_FAILED, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "EvaluationReport" (id, "reportId", "taskId", "workflowRunId", "workspaceId", score, status, issues, "summaryMd", analysis, "evidencePackId", version, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())`,
+      [
+        `id-${EVAL_REPORT_IDS.failedPropose}`, EVAL_REPORT_IDS.failedPropose, TASK_ID_EVAL_FAILED, RUN_ID_EVAL_FAILED, TEST_WORKSPACE_ID,
+        45, "needs-rewrite",
+        JSON.stringify([
+          { code: "accuracy", severity: "error", detail: SENTINELS.evalRawEvidence },  // sentinel 植入 issues[].detail
+          { code: "completeness", severity: "error", detail: "Missing 3 sections" },
+          { code: "format", severity: "warning", detail: "Table formatting issue" },
+        ]),
+        `Failed evaluation: ${SENTINELS.evalRulePrompt}`,
+        JSON.stringify({ provider: "deepseek", model: SENTINELS.evalReasoning, durationSeconds: 8 }),
+        null,  // evidencePackId = null → evidenceCompleteness = none
+        "1.0.0",
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.evalFailedPropose, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "质量评估未通过，需要修正后重新提交。",
+        TASK_ID_EVAL_FAILED, RUN_ID_EVAL_FAILED, TRACE_ID_EVAL,
+      ],
+    )
+
+    // 场景3：证据不完整待人工复核（needs-review→needs_review, score=70, evidence none）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_EVAL_REVIEW}`, RUN_ID_EVAL_REVIEW, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "EvaluationReport" (id, "reportId", "taskId", "workflowRunId", "workspaceId", score, status, issues, "summaryMd", analysis, "evidencePackId", version, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())`,
+      [
+        `id-${EVAL_REPORT_IDS.needsReview}`, EVAL_REPORT_IDS.needsReview, TASK_ID_EVAL_REVIEW, RUN_ID_EVAL_REVIEW, TEST_WORKSPACE_ID,
+        70, "needs-review",
+        JSON.stringify([
+          { code: "evidence", severity: "warning", detail: SENTINELS.evalRawEvidence },
+        ]),
+        `Needs review: ${SENTINELS.evalRulePrompt}`,
+        JSON.stringify({ provider: "openai", model: SENTINELS.evalReasoning, durationSeconds: 10 }),
+        null,
+        "1.0.0",
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.evalNeedsReview, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "评估结果需要人工复核，证据不完整。",
+        TASK_ID_EVAL_REVIEW, RUN_ID_EVAL_REVIEW, TRACE_ID_EVAL,
+      ],
+    )
+
+    // 场景4：回滚建议（blocked→rollback, score=25, all rules failed, evidence none）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_EVAL_ROLLBACK}`, RUN_ID_EVAL_ROLLBACK, TEST_WORKSPACE_ID, "wf-playwright-projection", "failed"],
+    )
+    await client.query(
+      `INSERT INTO "EvaluationReport" (id, "reportId", "taskId", "workflowRunId", "workspaceId", score, status, issues, "summaryMd", analysis, "evidencePackId", version, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())`,
+      [
+        `id-${EVAL_REPORT_IDS.rollback}`, EVAL_REPORT_IDS.rollback, TASK_ID_EVAL_ROLLBACK, RUN_ID_EVAL_ROLLBACK, TEST_WORKSPACE_ID,
+        25, "blocked",
+        JSON.stringify([
+          { code: "critical_failure", severity: "critical", detail: SENTINELS.evalRawEvidence },
+          { code: "data_loss", severity: "critical", detail: "Data corruption detected" },
+        ]),
+        `Rollback recommended: ${SENTINELS.evalRulePrompt}`,
+        JSON.stringify({ provider: "anthropic", model: SENTINELS.evalReasoning, durationSeconds: 15 }),
+        null,
+        "1.0.0",
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.evalRollback, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "评估建议回滚，存在严重问题。",
+        TASK_ID_EVAL_ROLLBACK, RUN_ID_EVAL_ROLLBACK, TRACE_ID_EVAL,
+      ],
+    )
   } finally {
     client.release()
   }
@@ -713,6 +870,7 @@ export async function cleanupProjectionFixtures(): Promise<void> {
     await client.query(`DELETE FROM "OrchestrationSession" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "StepRun" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ExecutionSummary" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "EvaluationReport" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ActionReceipt" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ApprovalCheckpoint" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "WorkflowRun" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
