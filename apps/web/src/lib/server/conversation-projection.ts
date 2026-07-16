@@ -24,6 +24,9 @@ import {
   type SkillActivityBlock,
   type AgentActivityBlock,
   type EvaluationSummaryBlock,
+  type ProposalActivityBlock,
+  type ApprovalActivityBlock,
+  type RollbackActivityBlock,
 } from "@hermesclaw/event-contracts"
 
 // ─── 投影输入 ─────────────────────────────────────────────────────────────
@@ -277,6 +280,138 @@ export async function projectConversation(
         })
         if (evalBlock) {
           blocks.push(evalBlock)
+        }
+      }
+
+      // PR-3C: 查询 ApprovalCheckpoint + HarnessProposal + RollbackRecord
+      // 关联链：workflowRunId → ApprovalCheckpoint → (proposalId) → HarnessProposal
+      //         workflowRunId → RollbackRecord
+      // 三者均通过 workflowRunId 与对话消息关联，受 workspaceId RBAC 隔离。
+
+      // 1. 查询 ApprovalCheckpoint（直接关联 workflowRunId）
+      const approvalWhere = input.workspaceId
+        ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+        : { workflowRunId: input.workflowRunId }
+
+      const checkpoints = await prisma.approvalCheckpoint.findMany({
+        where: approvalWhere,
+        orderBy: { requestedAt: "desc" },
+        select: {
+          checkpointId: true,
+          decision: true,
+          triggerReason: true,
+          riskLevel: true,
+          automationLevel: true,
+          actionSummary: true,
+          expiresAt: true,
+          decidedAt: true,
+          proposalId: true,
+        },
+      })
+
+      // 2. 为每个 ApprovalCheckpoint 生成 approval_activity block
+      //    同时收集 proposalId 用于查询 HarnessProposal
+      const proposalIdsToQuery = new Set<string>()
+      for (const checkpoint of checkpoints) {
+        const approvalBlock = projectApprovalActivity({
+          checkpointId: checkpoint.checkpointId,
+          decision: checkpoint.decision,
+          triggerReason: checkpoint.triggerReason,
+          riskLevel: checkpoint.riskLevel,
+          automationLevel: checkpoint.automationLevel,
+          actionSummary: checkpoint.actionSummary,
+          expiresAt: checkpoint.expiresAt,
+          decidedAt: checkpoint.decidedAt,
+          traceId: input.traceId,
+        })
+        if (approvalBlock) {
+          blocks.push(approvalBlock)
+        }
+        if (checkpoint.proposalId) {
+          proposalIdsToQuery.add(checkpoint.proposalId)
+        }
+      }
+
+      // 3. 查询关联的 HarnessProposal（通过 proposalId 间接关联）
+      if (proposalIdsToQuery.size > 0) {
+        const proposalWhere = input.workspaceId
+          ? {
+              proposalId: { in: Array.from(proposalIdsToQuery) },
+              workspaceId: input.workspaceId,
+            }
+          : { proposalId: { in: Array.from(proposalIdsToQuery) } }
+
+        const proposals = await prisma.harnessProposal.findMany({
+          where: proposalWhere,
+          select: {
+            proposalId: true,
+            title: true,
+            status: true,
+            proposalType: true,
+            severity: true,
+            estimatedImpact: true,
+            approvedAt: true,
+            rejectedAt: true,
+            rolledBackAt: true,
+          },
+        })
+
+        for (const proposal of proposals) {
+          // 查找该 proposal 关联的 checkpoint（用于填充 approvalCheckpointId）
+          const linkedCheckpoint = checkpoints.find(
+            (c) => c.proposalId === proposal.proposalId,
+          )
+          const proposalBlock = projectProposalActivity({
+            proposalId: proposal.proposalId,
+            title: proposal.title,
+            status: proposal.status,
+            proposalType: proposal.proposalType,
+            severity: proposal.severity,
+            estimatedImpact: proposal.estimatedImpact,
+            approvedAt: proposal.approvedAt,
+            rejectedAt: proposal.rejectedAt,
+            rolledBackAt: proposal.rolledBackAt,
+            approvalCheckpointId: linkedCheckpoint?.checkpointId,
+            traceId: input.traceId,
+          })
+          if (proposalBlock) {
+            blocks.push(proposalBlock)
+          }
+        }
+      }
+
+      // 4. 查询 RollbackRecord（直接关联 workflowRunId）
+      const rollbackWhere = input.workspaceId
+        ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+        : { workflowRunId: input.workflowRunId }
+
+      const rollbackRecords = await prisma.rollbackRecord.findMany({
+        where: rollbackWhere,
+        orderBy: { requestedAt: "desc" },
+        select: {
+          rollbackId: true,
+          status: true,
+          rollbackType: true,
+          reason: true,
+          requestedAt: true,
+          completedAt: true,
+          checkpointId: true,
+        },
+      })
+
+      for (const rollback of rollbackRecords) {
+        const rollbackBlock = projectRollbackActivity({
+          rollbackId: rollback.rollbackId,
+          status: rollback.status,
+          rollbackType: rollback.rollbackType,
+          reason: rollback.reason,
+          requestedAt: rollback.requestedAt,
+          completedAt: rollback.completedAt,
+          checkpointId: rollback.checkpointId,
+          traceId: input.traceId,
+        })
+        if (rollbackBlock) {
+          blocks.push(rollbackBlock)
         }
       }
     }
@@ -729,6 +864,430 @@ function projectEvaluationSummary(input: {
     rules,
     evidenceCompleteness,
     recommendedAction,
+    auditTraceId: input.traceId ?? "",
+  }
+}
+
+// ============================================================
+// PR-3C: governance_activity 系列 —— 治理动作投影
+// ============================================================
+
+/**
+ * HarnessProposal.status → ProposalActivityBlock.status 映射
+ *
+ * Prisma enum HarnessProposalStatus（schema.prisma L627）：
+ *   draft / pending / approved / canary / active / deprecated / rejected / rolled_back
+ *
+ * 映射规则（对齐 PR-3C 规范）：
+ *   draft → pending（草稿视为等待审批）
+ *   pending → pending
+ *   approved → approved
+ *   canary → approved（canary 阶段视为已批准，仍在观察）
+ *   active → approved（已激活，视为已批准终态）
+ *   deprecated → rolled_back（已废弃，视为已回滚）
+ *   rejected → rejected
+ *   rolled_back → rolled_back
+ *   未知 → unavailable
+ */
+function mapProposalStatus(status: string): ProposalActivityBlock["status"] {
+  switch (status) {
+    case "draft":
+    case "pending":
+      return "pending"
+    case "approved":
+    case "canary":
+    case "active":
+      return "approved"
+    case "deprecated":
+    case "rolled_back":
+      return "rolled_back"
+    case "rejected":
+      return "rejected"
+    default:
+      return "unavailable"
+  }
+}
+
+/**
+ * HarnessProposal.status → ProposalActivityBlock.recommendedAction 映射
+ *
+ * 规则（对齐 PR-3C 规范）：
+ *   pending → approve（需审批）
+ *   approved/canary/active → none（已批准终态）
+ *   rejected → none（已拒绝终态）
+ *   rolled_back/deprecated → none（已回滚终态）
+ *   未知 → review（保守建议人工复核）
+ *
+ * 注意：recommendedAction=approve 只显示审批建议，必须由人类通过 ApprovalCheckpoint 决定；
+ *       不存在自动批准路径。
+ */
+function mapProposalStatusToRecommendedAction(
+  status: string,
+): ProposalActivityBlock["recommendedAction"] {
+  switch (status) {
+    case "draft":
+    case "pending":
+      return "approve"
+    case "approved":
+    case "canary":
+    case "active":
+    case "rejected":
+    case "rolled_back":
+    case "deprecated":
+      return "none"
+    default:
+      return "review"
+  }
+}
+
+/**
+ * HarnessProposal.proposalType → ProposalActivityBlock.proposalType 映射
+ */
+function mapProposalType(
+  proposalType: string,
+): ProposalActivityBlock["proposalType"] {
+  switch (proposalType) {
+    case "skill_binding":
+      return "skill_binding"
+    case "workflow_template":
+      return "workflow_template"
+    case "memory_policy":
+      return "memory_policy"
+    case "connector_policy":
+      return "connector_policy"
+    case "eval_rule":
+      return "eval_rule"
+    default:
+      return "unknown"
+  }
+}
+
+/**
+ * HarnessProposal.severity → ProposalActivityBlock.riskLevel 映射
+ */
+function mapSeverityToRiskLevel(
+  severity: string,
+): ProposalActivityBlock["riskLevel"] {
+  switch (severity) {
+    case "low":
+      return "low"
+    case "medium":
+      return "medium"
+    case "high":
+      return "high"
+    case "critical":
+      return "critical"
+    default:
+      return "medium"
+  }
+}
+
+/**
+ * 从 HarnessProposal 的状态和审批时间戳推导 decidedAt
+ *
+ * 规则：
+ *   approved → approvedAt
+ *   rejected → rejectedAt
+ *   rolled_back/deprecated → rolledBackAt
+ *   其他 → undefined
+ */
+function deriveProposalDecidedAt(
+  status: string,
+  approvedAt: Date | null,
+  rejectedAt: Date | null,
+  rolledBackAt: Date | null,
+): string | undefined {
+  if (status === "approved" || status === "canary" || status === "active") {
+    return approvedAt?.toISOString()
+  }
+  if (status === "rejected") {
+    return rejectedAt?.toISOString()
+  }
+  if (status === "rolled_back" || status === "deprecated") {
+    return rolledBackAt?.toISOString()
+  }
+  return undefined
+}
+
+/**
+ * PR-3C: 为一个 HarnessProposal 投影出 ProposalActivityBlock。
+ *
+ * 红线：不查询/不返回 proposedChange（raw patch）、signalSnapshot、evidence（原始）、
+ *   rollbackPlan（原文）、reasoning、riskAssessment、triggerData、proposedChanges、
+ *   previousSnapshot、canaryMetrics、policySnapshotVersion
+ */
+function projectProposalActivity(input: {
+  proposalId: string
+  title: string
+  status: string
+  proposalType: string
+  severity: string
+  estimatedImpact: string
+  approvedAt: Date | null
+  rejectedAt: Date | null
+  rolledBackAt: Date | null
+  approvalCheckpointId?: string | null
+  traceId?: string | null
+}): ProposalActivityBlock | null {
+  if (!input.proposalId) return null
+
+  const mappedStatus = mapProposalStatus(input.status)
+  const recommendedAction = mapProposalStatusToRecommendedAction(input.status)
+  const decidedAt = deriveProposalDecidedAt(
+    input.status,
+    input.approvedAt,
+    input.rejectedAt,
+    input.rolledBackAt,
+  )
+
+  return {
+    kind: "proposal_activity",
+    proposalId: input.proposalId,
+    label: input.title || "未命名提案",
+    status: mappedStatus,
+    proposalType: mapProposalType(input.proposalType),
+    riskLevel: mapSeverityToRiskLevel(input.severity),
+    // HarnessProposal.proposedChange.automationLevel 未投影（需解析 JSON，保守返回 unknown）
+    automationLevel: "unknown",
+    impactSummary: input.estimatedImpact || "影响范围未提供",
+    recommendedAction,
+    approvalCheckpointId: input.approvalCheckpointId ?? undefined,
+    decidedAt,
+    auditTraceId: input.traceId ?? "",
+  }
+}
+
+/**
+ * ApprovalCheckpoint.decision → ApprovalActivityBlock.decision 映射
+ *
+ * Prisma ApprovalCheckpoint.decision（schema.prisma L1335）：
+ *   'pending' | 'approved' | 'rejected' | 'expired' | 'auto-approved'
+ *
+ * 映射规则：
+ *   pending → pending
+ *   approved → approved
+ *   rejected → rejected
+ *   expired → expired
+ *   auto-approved → auto_approved
+ *   未知 → unavailable
+ */
+function mapApprovalDecision(
+  decision: string,
+): ApprovalActivityBlock["decision"] {
+  switch (decision) {
+    case "pending":
+      return "pending"
+    case "approved":
+      return "approved"
+    case "rejected":
+      return "rejected"
+    case "expired":
+      return "expired"
+    case "auto-approved":
+      return "auto_approved"
+    default:
+      return "unavailable"
+  }
+}
+
+/**
+ * ApprovalCheckpoint.riskLevel → ApprovalActivityBlock.riskLevel 映射
+ */
+function mapCheckpointRiskLevel(
+  riskLevel: string,
+): ApprovalActivityBlock["riskLevel"] {
+  switch (riskLevel) {
+    case "low":
+      return "low"
+    case "medium":
+      return "medium"
+    case "high":
+      return "high"
+    case "critical":
+      return "critical"
+    default:
+      return "medium"
+  }
+}
+
+/**
+ * ApprovalCheckpoint.automationLevel → ApprovalActivityBlock.automationLevel 映射
+ */
+function mapCheckpointAutomationLevel(
+  automationLevel: string,
+): ApprovalActivityBlock["automationLevel"] {
+  switch (automationLevel) {
+    case "L1":
+      return "L1"
+    case "L2":
+      return "L2"
+    case "L3":
+      return "L3"
+    case "L4":
+      return "L4"
+    default:
+      return "L2"
+  }
+}
+
+/**
+ * 从 ApprovalCheckpoint.decision 推导受控原因码
+ *
+ * 规则：
+ *   rejected → REJECTED_BY_REVIEWER（不展示原始拒绝文本）
+ *   expired → APPROVAL_TIMEOUT（不展示原始过期原因）
+ *   其他 → undefined
+ */
+function deriveApprovalReasonCode(
+  decision: string,
+): string | undefined {
+  switch (decision) {
+    case "rejected":
+      return "REJECTED_BY_REVIEWER"
+    case "expired":
+      return "APPROVAL_TIMEOUT"
+    default:
+      return undefined
+  }
+}
+
+/**
+ * PR-3C: 为一个 ApprovalCheckpoint 投影出 ApprovalActivityBlock。
+ *
+ * 红线：不查询/不返回 inputSnapshot（原始 JSON）、policySnapshotVersion（原文）、
+ *   requiredSigners（原始 JSON）、signedList（原始签名列表）、leaseToken、
+ *   signerPersonalData、signature、rawDecidedBy
+ */
+function projectApprovalActivity(input: {
+  checkpointId: string
+  decision: string
+  triggerReason: string
+  riskLevel: string
+  automationLevel: string
+  actionSummary: string
+  expiresAt: Date | null
+  decidedAt: Date | null
+  traceId?: string | null
+}): ApprovalActivityBlock | null {
+  if (!input.checkpointId) return null
+
+  const mappedDecision = mapApprovalDecision(input.decision)
+
+  return {
+    kind: "approval_activity",
+    checkpointId: input.checkpointId,
+    label: input.triggerReason || "审批检查点",
+    decision: mappedDecision,
+    triggerReason: input.triggerReason || "未提供触发原因",
+    riskLevel: mapCheckpointRiskLevel(input.riskLevel),
+    automationLevel: mapCheckpointAutomationLevel(input.automationLevel),
+    actionSummary: input.actionSummary || "动作摘要未提供",
+    expiresAt: input.expiresAt?.toISOString(),
+    decidedAt: input.decidedAt?.toISOString(),
+    reasonCode: deriveApprovalReasonCode(input.decision),
+    auditTraceId: input.traceId ?? "",
+  }
+}
+
+/**
+ * RollbackRecord.status → RollbackActivityBlock.status 映射
+ *
+ * Prisma RollbackRecord.status（schema.prisma L1488）：
+ *   'unavailable' | 'available' | 'requested' | 'pending_approval' | 'in-progress' | 'completed' | 'failed'
+ *
+ * 映射规则：
+ *   requested → requested
+ *   pending_approval → pending_approval
+ *   in-progress → in_progress
+ *   completed → completed
+ *   failed → failed
+ *   unavailable/available → unavailable（无实际回滚记录）
+ *   未知 → unavailable
+ */
+function mapRollbackStatus(
+  status: string,
+): RollbackActivityBlock["status"] {
+  switch (status) {
+    case "requested":
+      return "requested"
+    case "pending_approval":
+      return "pending_approval"
+    case "in-progress":
+      return "in_progress"
+    case "completed":
+      return "completed"
+    case "failed":
+      return "failed"
+    default:
+      return "unavailable"
+  }
+}
+
+/**
+ * RollbackRecord.rollbackType → RollbackActivityBlock.rollbackType 映射
+ */
+function mapRollbackType(
+  rollbackType: string,
+): RollbackActivityBlock["rollbackType"] {
+  switch (rollbackType) {
+    case "harness-snapshot":
+      return "harness_snapshot"
+    case "delivery-manual":
+      return "delivery_manual"
+    default:
+      return "unknown"
+  }
+}
+
+/**
+ * 从 RollbackRecord.status 推导受控原因码
+ *
+ * 规则：
+ *   failed → ROLLBACK_EXECUTION_FAILED（不展示原始 errorMessage 栈）
+ *   其他 → undefined
+ */
+function deriveRollbackReasonCode(status: string): string | undefined {
+  switch (status) {
+    case "failed":
+      return "ROLLBACK_EXECUTION_FAILED"
+    default:
+      return undefined
+  }
+}
+
+/**
+ * PR-3C: 为一个 RollbackRecord 投影出 RollbackActivityBlock。
+ *
+ * 红线：不查询/不返回 rollbackPlan（原文）、restoredArtifacts（原始 JSON）、
+ *   errorMessage（原始栈）、rawSnapshot、previousSnapshot、internalRestoreDetails
+ */
+function projectRollbackActivity(input: {
+  rollbackId: string
+  status: string
+  rollbackType: string
+  reason: string | null
+  requestedAt: Date
+  completedAt: Date | null
+  checkpointId: string | null
+  traceId?: string | null
+}): RollbackActivityBlock | null {
+  if (!input.rollbackId) return null
+
+  const mappedStatus = mapRollbackStatus(input.status)
+
+  return {
+    kind: "rollback_activity",
+    rollbackId: input.rollbackId,
+    label: input.rollbackType === "harness-snapshot"
+      ? "Harness 快照回滚"
+      : "交付回滚请求",
+    status: mappedStatus,
+    rollbackType: mapRollbackType(input.rollbackType),
+    impactSummary: input.reason || "回滚影响摘要未提供",
+    requestedAt: input.requestedAt?.toISOString(),
+    completedAt: input.completedAt?.toISOString(),
+    reasonCode: deriveRollbackReasonCode(input.status),
+    approvalCheckpointId: input.checkpointId ?? undefined,
     auditTraceId: input.traceId ?? "",
   }
 }

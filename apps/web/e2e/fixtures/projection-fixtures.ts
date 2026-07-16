@@ -53,6 +53,27 @@ export const SENTINELS = {
   evalRulePrompt: "__EVAL_RULE_PROMPT_NEVER_RENDER__",
   evalRawEvidence: "__EVAL_RAW_EVIDENCE_NEVER_RENDER__",
   evalReasoning: "__EVAL_REASONING_NEVER_RENDER__",
+  // PR-3C: governance_activity 专用 sentinel
+  // Proposal 敏感字段（禁止投影）
+  proposalSignalSnapshot: "__PROPOSAL_SIGNAL_SNAPSHOT_NEVER_RENDER__",
+  proposalRawPatch: "__PROPOSAL_RAW_PATCH_NEVER_RENDER__",
+  proposalRollbackPlan: "__PROPOSAL_ROLLBACK_PLAN_NEVER_RENDER__",
+  proposalReasoning: "__PROPOSAL_REASONING_NEVER_RENDER__",
+  proposalRiskAssessment: "__PROPOSAL_RISK_ASSESSMENT_NEVER_RENDER__",
+  proposalEvidence: "__PROPOSAL_EVIDENCE_NEVER_RENDER__",
+  proposalPreviousSnapshot: "__PROPOSAL_PREVIOUS_SNAPSHOT_NEVER_RENDER__",
+  proposalCanaryMetrics: "__PROPOSAL_CANARY_METRICS_NEVER_RENDER__",
+  proposalRejectionReason: "__PROPOSAL_REJECTION_REASON_NEVER_RENDER__",
+  // Approval 敏感字段（禁止投影）
+  approvalInputSnapshot: "__APPROVAL_INPUT_SNAPSHOT_NEVER_RENDER__",
+  approvalPolicySnapshot: "__APPROVAL_POLICY_SNAPSHOT_NEVER_RENDER__",
+  approvalDecidedBy: "__APPROVAL_DECIDED_BY_NEVER_RENDER__",
+  approvalRequiredSigners: "__APPROVAL_REQUIRED_SIGNERS_NEVER_RENDER__",
+  approvalSignedList: "__APPROVAL_SIGNED_LIST_NEVER_RENDER__",
+  // Rollback 敏感字段（禁止投影）
+  rollbackPlanText: "__ROLLBACK_PLAN_TEXT_NEVER_RENDER__",
+  rollbackErrorMessage: "__ROLLBACK_ERROR_MESSAGE_NEVER_RENDER__",
+  rollbackRestoredArtifacts: "__ROLLBACK_RESTORED_ARTIFACTS_NEVER_RENDER__",
 } as const
 
 // 4 条消息 ID（对应 4 个场景，第 5 个 fallback 复用已有消息 + API 拦截）
@@ -76,6 +97,11 @@ export const MESSAGE_IDS = {
   evalFailedPropose: "msg-pw-eval-failed-propose",
   evalNeedsReview: "msg-pw-eval-needs-review",
   evalRollback: "msg-pw-eval-rollback",
+  // PR-3C: governance_activity 4 条新消息（第 5 场景越权访问复用 pending 消息）
+  govProposalPending: "msg-pw-gov-pending",
+  govProposalApproved: "msg-pw-gov-approved",
+  govProposalRejected: "msg-pw-gov-rejected",
+  govRollback: "msg-pw-gov-rollback",
 } as const
 
 // 关联 ID（用于闭环验证）
@@ -160,6 +186,33 @@ export const RUN_ID_EVAL_FAILED = "run-pw-eval-failed"
 export const RUN_ID_EVAL_REVIEW = "run-pw-eval-review"
 export const RUN_ID_EVAL_ROLLBACK = "run-pw-eval-rollback"
 export const TRACE_ID_EVAL = "trace-pw-eval-0004"
+
+// PR-3C: governance_activity 相关常量
+export const PROPOSAL_IDS = {
+  pending: "HEP-pw-pending-001",
+  approved: "HEP-pw-approved-002",
+  rejected: "HEP-pw-rejected-003",
+} as const
+export const CHECKPOINT_IDS = {
+  pending: "acp-pw-gov-pending",
+  approved: "acp-pw-gov-approved",
+  rejected: "acp-pw-gov-rejected",
+  rollback: "acp-pw-gov-rollback",
+} as const
+export const ROLLBACK_IDS = {
+  requested: "droll-pw-rollback-004",
+} as const
+export const TASK_ID_GOV_PENDING = "task-pw-gov-pending"
+export const TASK_ID_GOV_APPROVED = "task-pw-gov-approved"
+export const TASK_ID_GOV_REJECTED = "task-pw-gov-rejected"
+export const TASK_ID_GOV_ROLLBACK = "task-pw-gov-rollback"
+export const RUN_ID_GOV_PENDING = "run-pw-gov-pending"
+export const RUN_ID_GOV_APPROVED = "run-pw-gov-approved"
+export const RUN_ID_GOV_REJECTED = "run-pw-gov-rejected"
+export const RUN_ID_GOV_ROLLBACK = "run-pw-gov-rollback"
+export const TRACE_ID_GOV = "trace-pw-gov-0005"
+// 越权访问测试用 workspace（与 TEST_WORKSPACE_ID 隔离）
+export const OTHER_WORKSPACE_ID = "ws-playwright-projection-other"
 
 // ============================================================
 // Seed：创建全部测试数据
@@ -851,6 +904,222 @@ export async function seedProjectionFixtures(): Promise<void> {
         TASK_ID_EVAL_ROLLBACK, RUN_ID_EVAL_ROLLBACK, TRACE_ID_EVAL,
       ],
     )
+
+    // ─── PR-3C: governance_activity 4 个场景 ───
+    //
+    // 关联链：WorkflowRun → ApprovalCheckpoint → (proposalId) → HarnessProposal
+    //         WorkflowRun → RollbackRecord
+    // Sentinel 植入策略：在 DB 中故意写入敏感字段（proposedChange / signalSnapshot /
+    //   reasoning / rollbackPlan / inputSnapshot / decidedBy / requiredSigners /
+    //   signedList / restoredArtifacts / errorMessage），验证这些字段不出现在浏览器 DOM 中。
+
+    // 场景1：Proposal 已创建，等待审批
+    //   Proposal.status=pending, ApprovalCheckpoint.decision=pending
+    //   必须展示：标题、风险 high、pending、审批入口（Hermes API 提示）
+    //   禁止展示：prompt、patch、policy snapshot、signalSnapshot、reasoning
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_GOV_PENDING}`, RUN_ID_GOV_PENDING, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "HarnessProposal" (id, "proposalId", "workspaceId", title, severity, "proposalType", "signalSnapshot", "estimatedImpact", "rollbackPlan", status, reasoning, "riskAssessment", evidence, "previousSnapshot", "canaryMetrics", "proposedChanges", "rejectionReason", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NULL, NOW(), NOW())`,
+      [
+        "id-hp-pw-pending", PROPOSAL_IDS.pending, TEST_WORKSPACE_ID,
+        "升级询盘分拣技能绑定", "high", "skill_binding",
+        SENTINELS.proposalSignalSnapshot,  // sentinel: signalSnapshot
+        "影响 3 个 Agent 的技能绑定与 2 条评估规则",
+        SENTINELS.proposalRollbackPlan,    // sentinel: rollbackPlan
+        "pending",
+        SENTINELS.proposalReasoning,       // sentinel: reasoning
+        SENTINELS.proposalRiskAssessment,  // sentinel: riskAssessment
+        JSON.stringify([{ raw: SENTINELS.proposalEvidence }]),  // sentinel: evidence
+        JSON.stringify({ snapshot: SENTINELS.proposalPreviousSnapshot }),  // sentinel: previousSnapshot
+        JSON.stringify({ metrics: SENTINELS.proposalCanaryMetrics }),     // sentinel: canaryMetrics
+        JSON.stringify({ patch: SENTINELS.proposalRawPatch }),            // sentinel: proposedChanges (raw patch)
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ApprovalCheckpoint" (id, "checkpointId", "workspaceId", "taskId", "workflowRunId", "proposalId", decision, "triggerReason", "riskLevel", "automationLevel", "actionSummary", "inputSnapshot", "policySnapshotVersion", "expiresAt", "requiredSigners", "signedList", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())`,
+      [
+        "id-acp-pw-gov-pending", CHECKPOINT_IDS.pending, TEST_WORKSPACE_ID,
+        TASK_ID_GOV_PENDING, RUN_ID_GOV_PENDING, PROPOSAL_IDS.pending,
+        "pending", "risk.level.high", "high", "L3", "升级技能绑定并重新分发给 3 个 Agent",
+        JSON.stringify({ target: "skill-001", policy: SENTINELS.approvalInputSnapshot }),  // sentinel: inputSnapshot
+        SENTINELS.approvalPolicySnapshot,  // sentinel: policySnapshotVersion
+        new Date(Date.now() + 24 * 60 * 60 * 1000),
+        JSON.stringify([SENTINELS.approvalRequiredSigners]),  // sentinel: requiredSigners
+        JSON.stringify([SENTINELS.approvalSignedList]),       // sentinel: signedList
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.govProposalPending, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "Hermes 已提出技能绑定升级提案，等待人工审批。",
+        TASK_ID_GOV_PENDING, RUN_ID_GOV_PENDING, TRACE_ID_GOV,
+      ],
+    )
+
+    // 场景2：Proposal 被批准
+    //   Proposal.status=approved, approvedAt 已设置, ApprovalCheckpoint.decision=approved
+    //   必须展示：approved、审批时间、已关联 workflow
+    //   禁止展示：lease token、签名、审批人隐私字段（decidedBy / requiredSigners / signedList）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_GOV_APPROVED}`, RUN_ID_GOV_APPROVED, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "HarnessProposal" (id, "proposalId", "workspaceId", title, severity, "proposalType", "signalSnapshot", "estimatedImpact", "rollbackPlan", status, "approvedAt", "approvedBy", reasoning, "riskAssessment", evidence, "previousSnapshot", "canaryMetrics", "proposedChanges", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW())`,
+      [
+        "id-hp-pw-approved", PROPOSAL_IDS.approved, TEST_WORKSPACE_ID,
+        "新增外贸报价评估规则", "medium", "eval_rule",
+        SENTINELS.proposalSignalSnapshot,
+        "新增 1 条评估规则，影响报价质量评估流程",
+        SENTINELS.proposalRollbackPlan,
+        "approved",
+        new Date(Date.now() - 60 * 60 * 1000),  // approvedAt = 1h ago
+        SENTINELS.approvalDecidedBy,  // sentinel: approvedBy (审批人隐私字段)
+        SENTINELS.proposalReasoning,
+        SENTINELS.proposalRiskAssessment,
+        JSON.stringify([{ raw: SENTINELS.proposalEvidence }]),
+        JSON.stringify({ snapshot: SENTINELS.proposalPreviousSnapshot }),
+        JSON.stringify({ metrics: SENTINELS.proposalCanaryMetrics }),
+        JSON.stringify({ patch: SENTINELS.proposalRawPatch }),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ApprovalCheckpoint" (id, "checkpointId", "workspaceId", "taskId", "workflowRunId", "proposalId", decision, "triggerReason", "riskLevel", "automationLevel", "actionSummary", "inputSnapshot", "policySnapshotVersion", "decidedAt", "decidedBy", "expiresAt", "requiredSigners", "signedList", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW())`,
+      [
+        "id-acp-pw-gov-approved", CHECKPOINT_IDS.approved, TEST_WORKSPACE_ID,
+        TASK_ID_GOV_APPROVED, RUN_ID_GOV_APPROVED, PROPOSAL_IDS.approved,
+        "approved", "risk.level.medium", "medium", "L2", "新增评估规则并激活",
+        JSON.stringify({ target: "eval-rule-001", policy: SENTINELS.approvalInputSnapshot }),
+        SENTINELS.approvalPolicySnapshot,
+        new Date(Date.now() - 60 * 60 * 1000),  // decidedAt = 1h ago
+        SENTINELS.approvalDecidedBy,  // sentinel: decidedBy (审批人隐私)
+        new Date(Date.now() + 24 * 60 * 60 * 1000),
+        JSON.stringify([SENTINELS.approvalRequiredSigners]),
+        JSON.stringify([SENTINELS.approvalSignedList]),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.govProposalApproved, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "评估规则提案已获批准，已关联工作流执行。",
+        TASK_ID_GOV_APPROVED, RUN_ID_GOV_APPROVED, TRACE_ID_GOV,
+      ],
+    )
+
+    // 场景3：Proposal 被拒绝
+    //   Proposal.status=rejected, rejectedAt 已设置, ApprovalCheckpoint.decision=rejected
+    //   必须展示：rejected、受控原因（REJECTED_BY_REVIEWER）
+    //   禁止展示：任意 connector/error payload、原始拒绝原因、审批人隐私
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_GOV_REJECTED}`, RUN_ID_GOV_REJECTED, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "HarnessProposal" (id, "proposalId", "workspaceId", title, severity, "proposalType", "signalSnapshot", "estimatedImpact", "rollbackPlan", status, "rejectedAt", "rejectedBy", "rejectionReason", reasoning, "riskAssessment", evidence, "previousSnapshot", "canaryMetrics", "proposedChanges", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW(), NOW())`,
+      [
+        "id-hp-pw-rejected", PROPOSAL_IDS.rejected, TEST_WORKSPACE_ID,
+        "修改连接器策略（高风险）", "critical", "connector_policy",
+        SENTINELS.proposalSignalSnapshot,
+        "修改邮件连接器策略，影响所有询盘流入",
+        SENTINELS.proposalRollbackPlan,
+        "rejected",
+        new Date(Date.now() - 30 * 60 * 1000),  // rejectedAt = 30m ago
+        SENTINELS.approvalDecidedBy,  // sentinel: rejectedBy
+        SENTINELS.proposalRejectionReason,  // sentinel: rejectionReason (原始拒绝原因)
+        SENTINELS.proposalReasoning,
+        SENTINELS.proposalRiskAssessment,
+        JSON.stringify([{ raw: SENTINELS.proposalEvidence }]),
+        JSON.stringify({ snapshot: SENTINELS.proposalPreviousSnapshot }),
+        JSON.stringify({ metrics: SENTINELS.proposalCanaryMetrics }),
+        JSON.stringify({ patch: SENTINELS.proposalRawPatch }),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ApprovalCheckpoint" (id, "checkpointId", "workspaceId", "taskId", "workflowRunId", "proposalId", decision, "triggerReason", "riskLevel", "automationLevel", "actionSummary", "inputSnapshot", "policySnapshotVersion", "decidedAt", "decidedBy", "expiresAt", "requiredSigners", "signedList", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW())`,
+      [
+        "id-acp-pw-gov-rejected", CHECKPOINT_IDS.rejected, TEST_WORKSPACE_ID,
+        TASK_ID_GOV_REJECTED, RUN_ID_GOV_REJECTED, PROPOSAL_IDS.rejected,
+        "rejected", "risk.level.critical", "critical", "L4", "修改连接器策略",
+        JSON.stringify({ target: "conn-email", policy: SENTINELS.approvalInputSnapshot }),
+        SENTINELS.approvalPolicySnapshot,
+        new Date(Date.now() - 30 * 60 * 1000),
+        SENTINELS.approvalDecidedBy,
+        new Date(Date.now() + 24 * 60 * 60 * 1000),
+        JSON.stringify([SENTINELS.approvalRequiredSigners]),
+        JSON.stringify([SENTINELS.approvalSignedList]),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.govProposalRejected, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "连接器策略修改提案已被拒绝。",
+        TASK_ID_GOV_REJECTED, RUN_ID_GOV_REJECTED, TRACE_ID_GOV,
+      ],
+    )
+
+    // 场景4：回滚建议
+    //   RollbackRecord.status=requested, rollbackType=harness-snapshot
+    //   必须展示：rollback pending、影响摘要、人工确认入口
+    //   禁止展示：一键自动回滚、原始 snapshot（rollbackPlan / restoredArtifacts / errorMessage）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_GOV_ROLLBACK}`, RUN_ID_GOV_ROLLBACK, TEST_WORKSPACE_ID, "wf-playwright-projection", "failed"],
+    )
+    await client.query(
+      `INSERT INTO "ApprovalCheckpoint" (id, "checkpointId", "workspaceId", "taskId", "workflowRunId", decision, "triggerReason", "riskLevel", "automationLevel", "actionSummary", "inputSnapshot", "policySnapshotVersion", "expiresAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
+      [
+        "id-acp-pw-gov-rollback", CHECKPOINT_IDS.rollback, TEST_WORKSPACE_ID,
+        TASK_ID_GOV_ROLLBACK, RUN_ID_GOV_ROLLBACK,
+        "pending", "rollback.required", "high", "L3", "回滚到上一 Harness 快照",
+        JSON.stringify({ snapshot: SENTINELS.approvalInputSnapshot }),
+        SENTINELS.approvalPolicySnapshot,
+        new Date(Date.now() + 48 * 60 * 60 * 1000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "RollbackRecord" (id, "rollbackId", "workspaceId", "workflowRunId", "taskId", "rollbackType", status, "rollbackPlan", reason, "requestedBy", "checkpointId", "errorMessage", "restoredArtifacts", "traceId", "auditTraceId", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW())`,
+      [
+        "id-rr-pw-rollback", ROLLBACK_IDS.requested, TEST_WORKSPACE_ID,
+        RUN_ID_GOV_ROLLBACK, TASK_ID_GOV_ROLLBACK,
+        "harness-snapshot", "requested",
+        SENTINELS.rollbackPlanText,           // sentinel: rollbackPlan (原始快照文本)
+        "评估失败导致需要回滚到上一 Harness 版本，影响 2 个 Agent",
+        "system", CHECKPOINT_IDS.rollback,
+        SENTINELS.rollbackErrorMessage,       // sentinel: errorMessage (原始错误栈)
+        JSON.stringify([{ id: "art-001", desc: SENTINELS.rollbackRestoredArtifacts }]),  // sentinel: restoredArtifacts
+        TRACE_ID_GOV, TRACE_ID_GOV,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.govRollback, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "评估建议回滚到上一版本，等待人工确认。",
+        TASK_ID_GOV_ROLLBACK, RUN_ID_GOV_ROLLBACK, TRACE_ID_GOV,
+      ],
+    )
   } finally {
     client.release()
   }
@@ -872,12 +1141,16 @@ export async function cleanupProjectionFixtures(): Promise<void> {
     await client.query(`DELETE FROM "ExecutionSummary" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "EvaluationReport" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ActionReceipt" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    // PR-3C: RollbackRecord 必须在 WorkflowRun 之前删除（通过 workflowRunId 关联）
+    await client.query(`DELETE FROM "RollbackRecord" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ApprovalCheckpoint" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "WorkflowRun" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Conversation" WHERE id = $1`, [TEST_CONVERSATION_ID])
     await client.query(`DELETE FROM "Workflow" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Skill" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Agent" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    // PR-3C: HarnessProposal 在 Workspace 删除前清理
+    await client.query(`DELETE FROM "HarnessProposal" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "WorkspaceSettings" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "AuditLog" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Workspace" WHERE id = $1`, [TEST_WORKSPACE_ID])
