@@ -4,6 +4,7 @@ import {
   TimestampSchema,
   VersionSchema,
 } from "./shared"
+import { ArtifactBlockSchema } from "./artifact"
 
 /**
  * 对话投影契约版本。
@@ -18,8 +19,12 @@ import {
  * - 模型 reasoning 不当作用户内容
  * - 只持有引用 ID（summaryId / reasonCode），不持有完整执行数据
  *   前端通过引用 ID 调用受控 API 拉取详情
+ *
+ * 版本历史：
+ * - 1.4.0：PR-3C 新增 proposal/approval/rollback_activity
+ * - 1.5.0：PR-4B 新增 artifact block（可追溯交付物投影）
  */
-export const CONVERSATION_PROJECTION_VERSION = "1.4.0"
+export const CONVERSATION_PROJECTION_VERSION = "1.5.0"
 
 // ============================================================
 // 10 类 ConversationBlock（最小投影契约 + PR-2 skill_activity + PR-3 agent_activity + PR-3B evaluation_summary + PR-3C proposal/approval/rollback_activity）
@@ -434,6 +439,7 @@ export type RollbackActivityBlock = z.infer<typeof RollbackActivityBlockSchema>
  * PR-3 扩展：新增 agent_activity block（多 Agent 协作活动投影）。
  * PR-3B 扩展：新增 evaluation_summary block（评估报告摘要投影）。
  * PR-3C 扩展：新增 proposal_activity / approval_activity / rollback_activity block（治理动作投影）。
+ * PR-4B 扩展：新增 artifact block（可追溯交付物投影）。
  */
 export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   AnswerBlockSchema,
@@ -446,6 +452,7 @@ export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   ProposalActivityBlockSchema,
   ApprovalActivityBlockSchema,
   RollbackActivityBlockSchema,
+  ArtifactBlockSchema,
 ])
 export type ConversationBlock = z.infer<typeof ConversationBlockSchema>
 

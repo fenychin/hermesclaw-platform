@@ -27,7 +27,9 @@ import {
   type ProposalActivityBlock,
   type ApprovalActivityBlock,
   type RollbackActivityBlock,
+  type ArtifactBlock,
 } from "@hermesclaw/event-contracts"
+import { toSha256Prefix } from "@hermesclaw/event-contracts"
 
 // ─── 投影输入 ─────────────────────────────────────────────────────────────
 
@@ -412,6 +414,61 @@ export async function projectConversation(
         })
         if (rollbackBlock) {
           blocks.push(rollbackBlock)
+        }
+      }
+
+      // 5. 查询 ArtifactRecord（PR-4B：可追溯交付物投影）
+      // 红线：绝不查询 storageRef 和完整 sha256 用于投影输出
+      const artifactWhere = input.workspaceId
+        ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+        : { workflowRunId: input.workflowRunId }
+
+      const artifactRecords = await prisma.artifactRecord.findMany({
+        where: artifactWhere,
+        orderBy: { createdAt: "desc" },
+        select: {
+          artifactId: true,
+          displayName: true,
+          mediaType: true,
+          byteSize: true,
+          sha256: true, // 服务端取完整 hash，投影时只暴露前 12 位
+          previewKind: true,
+          sensitivity: true,
+          status: true,
+          taskId: true,
+          workflowRunId: true,
+          receiptId: true,
+          automationLevel: true,
+          riskLevel: true,
+          approvalStatus: true,
+          auditTraceId: true,
+          failureReasonCode: true,
+          // 明确不查询：storageRef（不透明内部引用，绝不进对话投影）
+        },
+      })
+
+      for (const artifact of artifactRecords) {
+        const artifactBlock = projectArtifact({
+          artifactId: artifact.artifactId,
+          displayName: artifact.displayName,
+          mediaType: artifact.mediaType,
+          byteSize: artifact.byteSize,
+          sha256: artifact.sha256,
+          previewKind: artifact.previewKind,
+          sensitivity: artifact.sensitivity,
+          status: artifact.status,
+          taskId: artifact.taskId,
+          workflowRunId: artifact.workflowRunId,
+          receiptId: artifact.receiptId,
+          automationLevel: artifact.automationLevel,
+          riskLevel: artifact.riskLevel,
+          approvalStatus: artifact.approvalStatus,
+          auditTraceId: artifact.auditTraceId,
+          failureReasonCode: artifact.failureReasonCode,
+          traceId: input.traceId,
+        })
+        if (artifactBlock) {
+          blocks.push(artifactBlock)
         }
       }
     }
@@ -1317,6 +1374,169 @@ function computeReceiptCompleteness(
   const successCount = outcomes.filter(o => o === "success").length
   if (successCount === outcomes.length) return "complete"
   return "partial"
+}
+
+// ─── PR-4B: Artifact 投影 ──────────────────────────────────────────────────
+
+/**
+ * ArtifactRecord.status → ArtifactBlock.status 映射
+ *
+ * Prisma ArtifactRecord.status（schema.prisma）：
+ *   'pending' | 'ready' | 'failed' | 'expired' | 'quarantined'
+ *
+ * 与 ArtifactBlockSchema.status 完全对齐，无需映射。
+ */
+function mapArtifactStatus(status: string): ArtifactBlock["status"] {
+  switch (status) {
+    case "pending":
+      return "pending"
+    case "ready":
+      return "ready"
+    case "failed":
+      return "failed"
+    case "expired":
+      return "expired"
+    case "quarantined":
+      return "quarantined"
+    default:
+      return "pending"
+  }
+}
+
+/**
+ * ArtifactRecord.previewKind → ArtifactBlock.preview.kind 映射
+ */
+function mapArtifactPreviewKind(previewKind: string): ArtifactBlock["preview"]["kind"] {
+  switch (previewKind) {
+    case "none":
+      return "none"
+    case "image":
+      return "image"
+    case "pdf":
+      return "pdf"
+    case "html_sandbox":
+      return "html_sandbox"
+    case "table":
+      return "table"
+    default:
+      return "none"
+  }
+}
+
+/**
+ * 推导 receipt 完整性状态
+ *
+ * 规则：
+ *   - 有 receiptId 且 status=ready → "complete"
+ *   - 有 receiptId 但 status!=ready → "partial"
+ *   - 无 receiptId → "missing"
+ */
+function deriveArtifactReceiptStatus(
+  receiptId: string,
+  status: string,
+): ArtifactBlock["provenance"]["receiptStatus"] {
+  if (!receiptId) return "missing"
+  if (status === "ready") return "complete"
+  return "partial"
+}
+
+/**
+ * 推导 actions 可用性（基于状态 + 审批）
+ *
+ * 规则：
+ *   - pending/failed/expired/quarantined → 全部 false
+ *   - ready + 审批未通过 → canPreview/canDownload=false, requiresApproval=true
+ *   - ready + 审批通过/not_required → canPreview/canDownload=true
+ */
+function deriveArtifactActions(
+  status: string,
+  approvalStatus: string,
+  previewKind: string,
+): ArtifactBlock["actions"] {
+  if (status !== "ready") {
+    return { canPreview: false, canDownload: false, requiresApproval: false }
+  }
+
+  const requiresApproval =
+    approvalStatus === "pending" || approvalStatus === "expired"
+
+  if (requiresApproval) {
+    return { canPreview: false, canDownload: false, requiresApproval: true }
+  }
+
+  // 审批通过或不需要审批
+  const canPreview = previewKind !== "none"
+  return { canPreview, canDownload: true, requiresApproval: false }
+}
+
+/**
+ * PR-4B: 为一个 ArtifactRecord 投影出 ArtifactBlock。
+ *
+ * 红线（用户规范 §D）：
+ * - storageRef 绝不进对话投影（Prisma select 中已明确排除）
+ * - 完整 sha256 绝不进对话投影，只暴露前 12 位（sha256Prefix）
+ * - 不输出 raw HTML/JS、file bytes/base64、raw PPT/PDF content
+ * - 不输出 internal failure stack、provider response payload、receipt payload
+ * - 不输出 model prompt/reasoning、original inputData/outputData
+ *
+ * 降级规则（用户规范 §G）：
+ * - 任何 receipt/integrity/RBAC/workspace/storage 状态异常都不生成可下载 URL
+ * - 投影降级为 pending/failed/expired/quarantined
+ */
+function projectArtifact(input: {
+  artifactId: string
+  displayName: string
+  mediaType: string
+  byteSize: number
+  sha256: string // 完整 hash（服务端用），投影时只暴露前 12 位
+  previewKind: string
+  sensitivity: string
+  status: string
+  taskId: string
+  workflowRunId: string
+  receiptId: string
+  automationLevel: string
+  riskLevel: string
+  approvalStatus: string
+  auditTraceId: string
+  failureReasonCode: string | null
+  traceId?: string | null
+}): ArtifactBlock | null {
+  if (!input.artifactId) return null
+
+  const status = mapArtifactStatus(input.status)
+  const previewKind = mapArtifactPreviewKind(input.previewKind)
+  const receiptStatus = deriveArtifactReceiptStatus(input.receiptId, input.status)
+  const actions = deriveArtifactActions(input.status, input.approvalStatus, input.previewKind)
+
+  return {
+    kind: "artifact",
+    artifactId: input.artifactId,
+    title: input.displayName || "未命名产物",
+    file: {
+      name: input.displayName || "unnamed",
+      mediaType: input.mediaType || "application/octet-stream",
+      byteSize: input.byteSize,
+      sha256Prefix: toSha256Prefix(input.sha256), // 只暴露前 12 位
+    },
+    status,
+    preview: {
+      available: previewKind !== "none" && status === "ready",
+      kind: previewKind,
+    },
+    provenance: {
+      taskId: input.taskId,
+      workflowRunId: input.workflowRunId,
+      receiptStatus,
+    },
+    governance: {
+      automationLevel: input.automationLevel as ArtifactBlock["governance"]["automationLevel"],
+      riskLevel: input.riskLevel as ArtifactBlock["governance"]["riskLevel"],
+      approvalStatus: input.approvalStatus as ArtifactBlock["governance"]["approvalStatus"],
+      auditTraceId: input.auditTraceId || input.traceId || "",
+    },
+    actions,
+  }
 }
 
 // ─── 批量投影 ─────────────────────────────────────────────────────────────

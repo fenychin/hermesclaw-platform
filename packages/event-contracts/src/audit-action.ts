@@ -461,6 +461,16 @@ export const AuditAction = {
   ARTIFACT_DOWNLOAD_GRANTED: "artifact.download.granted",
   /** Hermes 拒绝下载（deny reason code） */
   ARTIFACT_DOWNLOAD_DENIED: "artifact.download.denied",
+  /** PR-4B: 收到 access 请求（使用已签发 grant 获取 bytes，actor / grantId / trace） */
+  ARTIFACT_ACCESS_REQUESTED: "artifact.access.requested",
+  /** PR-4B: access 授权通过（grant 验证成功，尚未消费） */
+  ARTIFACT_ACCESS_GRANTED: "artifact.access.granted",
+  /** PR-4B: access 被拒绝（grant 无效 / 过期 / 已消费 / workspace 不匹配） */
+  ARTIFACT_ACCESS_DENIED: "artifact.access.denied",
+  /** PR-4B: access 完整性校验失败（expected/actual hash 摘要，触发 quarantine） */
+  ARTIFACT_ACCESS_INTEGRITY_FAILED: "artifact.access.integrity_failed",
+  /** PR-4B: grant 已消费（bytes 成功读取且 hash 验证通过后，一次性消费） */
+  ARTIFACT_ACCESS_CONSUMED: "artifact.access.consumed",
   /** Hermes 检测到 hash 不匹配 / quarantine 决策（expected/actual hash 摘要） */
   ARTIFACT_INTEGRITY_FAILED: "artifact.integrity.failed",
   /** Artifact 过期（retention 到期，storage bytes 删除/封存） */
