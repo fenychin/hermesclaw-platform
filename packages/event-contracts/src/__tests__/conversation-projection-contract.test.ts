@@ -10,6 +10,7 @@ import {
   CodeBlockSchema,
   ExecutionSummaryBlockSchema,
   RedactedNoticeBlockSchema,
+  SkillActivityBlockSchema,
   ConversationBlockSchema,
   ConversationProjectionSchema,
   CONVERSATION_PROJECTION_VERSION,
@@ -82,13 +83,159 @@ describe("ConversationBlock 契约", () => {
     })
   })
 
+  describe("SkillActivityBlock (PR-2)", () => {
+    it("合法 skill_activity block（最小字段）", () => {
+      const block = {
+        kind: "skill_activity",
+        invocationId: "step-001",
+        skillId: "skill-001",
+        label: "邮件解析与询盘分拣",
+        status: "completed",
+        evidence: {
+          eventCount: 3,
+          receiptCompleteness: "complete",
+        },
+        auditTraceId: "trace-001",
+      }
+      const parsed = SkillActivityBlockSchema.parse(block)
+      expect(parsed.kind).toBe("skill_activity")
+      expect(parsed.invocationId).toBe("step-001")
+      expect(parsed.label).toBe("邮件解析与询盘分拣")
+      expect(parsed.status).toBe("completed")
+      expect(parsed.evidence.eventCount).toBe(3)
+      expect(parsed.evidence.receiptCompleteness).toBe("complete")
+      expect(parsed.evidence.executionSummaryId).toBeUndefined()
+      expect(parsed.startedAt).toBeUndefined()
+    })
+
+    it("合法 skill_activity block（完整字段）", () => {
+      const block = {
+        kind: "skill_activity",
+        invocationId: "step-002",
+        skillId: "skill-002",
+        label: "外贸报价生成",
+        status: "failed",
+        startedAt: "2026-07-16T10:00:00Z",
+        completedAt: "2026-07-16T10:00:05Z",
+        durationMs: 5000,
+        evidence: {
+          eventCount: 5,
+          receiptCompleteness: "partial",
+          executionSummaryId: "sum-002",
+        },
+        auditTraceId: "trace-002",
+      }
+      const parsed = SkillActivityBlockSchema.parse(block)
+      expect(parsed.status).toBe("failed")
+      expect(parsed.durationMs).toBe(5000)
+      expect(parsed.evidence.executionSummaryId).toBe("sum-002")
+    })
+
+    it("支持所有合法 status", () => {
+      const statuses = ["queued", "running", "completed", "failed", "blocked", "degraded"]
+      for (const status of statuses) {
+        const parsed = SkillActivityBlockSchema.parse({
+          kind: "skill_activity",
+          invocationId: "step-x",
+          skillId: "skill-x",
+          label: "Test",
+          status,
+          evidence: { eventCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "trace-x",
+        })
+        expect(parsed.status).toBe(status)
+      }
+    })
+
+    it("拒绝非法 status", () => {
+      expect(() =>
+        SkillActivityBlockSchema.parse({
+          kind: "skill_activity",
+          invocationId: "step-x",
+          skillId: "skill-x",
+          label: "Test",
+          status: "success",
+          evidence: { eventCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "trace-x",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝空 invocationId", () => {
+      expect(() =>
+        SkillActivityBlockSchema.parse({
+          kind: "skill_activity",
+          invocationId: "",
+          skillId: "skill-x",
+          label: "Test",
+          status: "completed",
+          evidence: { eventCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "trace-x",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝负数 eventCount", () => {
+      expect(() =>
+        SkillActivityBlockSchema.parse({
+          kind: "skill_activity",
+          invocationId: "step-x",
+          skillId: "skill-x",
+          label: "Test",
+          status: "completed",
+          evidence: { eventCount: -1, receiptCompleteness: "none" },
+          auditTraceId: "trace-x",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（toolArguments）", () => {
+      expect(() =>
+        SkillActivityBlockSchema.parse({
+          kind: "skill_activity",
+          invocationId: "step-x",
+          skillId: "skill-x",
+          label: "Test",
+          status: "completed",
+          evidence: { eventCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "trace-x",
+          toolArguments: { foo: "bar" }, // 禁止字段
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（errorMessage）", () => {
+      expect(() =>
+        SkillActivityBlockSchema.parse({
+          kind: "skill_activity",
+          invocationId: "step-x",
+          skillId: "skill-x",
+          label: "Test",
+          status: "failed",
+          evidence: { eventCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "trace-x",
+          errorMessage: "Connection refused", // 禁止字段
+        }),
+      ).toThrow()
+    })
+  })
+
   describe("ConversationBlock discriminated union", () => {
-    it("按 kind 正确分流", () => {
+    it("按 kind 正确分流（含 skill_activity）", () => {
       const blocks = [
         { kind: "answer", markdown: "hello" },
         { kind: "code", code: "x=1", language: "python" },
         { kind: "execution_summary", summaryId: "run-1" },
         { kind: "redacted_notice", reasonCode: "approval_required" },
+        {
+          kind: "skill_activity",
+          invocationId: "step-1",
+          skillId: "skill-1",
+          label: "测试技能",
+          status: "completed",
+          evidence: { eventCount: 2, receiptCompleteness: "complete" },
+          auditTraceId: "trace-1",
+        },
       ]
       for (const block of blocks) {
         const parsed = ConversationBlockSchema.parse(block)
@@ -105,7 +252,7 @@ describe("ConversationBlock 契约", () => {
 })
 
 describe("ConversationProjection 聚合类型", () => {
-  it("合法投影：含 4 类 block + 审计字段", () => {
+  it("合法投影：含 5 类 block + 审计字段", () => {
     const projection = {
       messageId: "msg-1",
       blocks: [
@@ -113,6 +260,15 @@ describe("ConversationProjection 聚合类型", () => {
         { kind: "code", code: "console.log(1)", language: "javascript" },
         { kind: "execution_summary", summaryId: "run-1" },
         { kind: "redacted_notice", reasonCode: "approval_required" },
+        {
+          kind: "skill_activity",
+          invocationId: "step-1",
+          skillId: "skill-1",
+          label: "测试技能",
+          status: "completed",
+          evidence: { eventCount: 2, receiptCompleteness: "complete" },
+          auditTraceId: "trace-1",
+        },
       ],
       taskId: "task-1",
       workflowRunId: "run-1",
@@ -122,7 +278,7 @@ describe("ConversationProjection 聚合类型", () => {
     }
     const parsed = ConversationProjectionSchema.parse(projection)
     expect(parsed.messageId).toBe("msg-1")
-    expect(parsed.blocks).toHaveLength(4)
+    expect(parsed.blocks).toHaveLength(5)
     expect(parsed.taskId).toBe("task-1")
     expect(parsed.workflowRunId).toBe("run-1")
     expect(parsed.traceId).toBe("trace-1")

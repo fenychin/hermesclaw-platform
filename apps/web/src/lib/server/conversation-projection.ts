@@ -21,6 +21,7 @@ import {
   type ConversationBlock,
   type ConversationProjection,
   type ProjectionMeta,
+  type SkillActivityBlock,
 } from "@hermesclaw/event-contracts"
 
 // ─── 投影输入 ─────────────────────────────────────────────────────────────
@@ -165,6 +166,41 @@ export async function projectConversation(
         }
       }
       // running/pending 状态不生成额外 block（streamingContent 负责实时进度）
+
+      // PR-2: 查询 StepRun 中 nodeType='skill-call' 的技能调用步骤
+      const stepRunWhere = input.workspaceId
+        ? { runId: input.workflowRunId, nodeType: "skill-call", workspaceId: input.workspaceId }
+        : { runId: input.workflowRunId, nodeType: "skill-call" }
+
+      const skillStepRuns = await prisma.stepRun.findMany({
+        where: stepRunWhere,
+        select: {
+          stepId: true,
+          capabilityId: true,
+          status: true,
+          startedAt: true,
+          completedAt: true,
+          durationMs: true,
+        },
+      })
+
+      for (const stepRun of skillStepRuns) {
+        if (!stepRun.capabilityId) continue
+        const skillBlock = await projectSkillActivity({
+          workflowRunId: input.workflowRunId,
+          stepRunId: stepRun.stepId,
+          skillId: stepRun.capabilityId,
+          status: stepRun.status,
+          startedAt: stepRun.startedAt,
+          completedAt: stepRun.completedAt,
+          durationMs: stepRun.durationMs,
+          workspaceId: input.workspaceId,
+          traceId: input.traceId,
+        })
+        if (skillBlock) {
+          blocks.push(skillBlock)
+        }
+      }
     }
   }
 
@@ -202,6 +238,112 @@ export async function projectConversation(
 }
 
 // ─── 辅助函数 ─────────────────────────────────────────────────────────────
+
+/**
+ * PR-2: 为一个 StepRun(skill-call) 投影出 SkillActivityBlock。
+ *
+ * 从 Skill 表拉取 label，从 ExecutionEvent 统计 eventCount，
+ * 从 ActionReceipt 计算 receiptCompleteness，从 ExecutionSummary 获取 summaryId。
+ *
+ * 红线：不查询/不返回 inputData、outputData、errorMessage、payload 等敏感字段。
+ */
+async function projectSkillActivity(input: {
+  workflowRunId: string
+  stepRunId: string
+  skillId: string
+  status: string
+  startedAt: Date | null
+  completedAt: Date | null
+  durationMs: number | null
+  workspaceId?: string | null
+  traceId?: string | null
+}): Promise<SkillActivityBlock | null> {
+  // 1. 查询 Skill 获取 label（只取 name，不取 inputSchema/outputSchema/skillMdContent）
+  const skillWhere = input.workspaceId
+    ? { id: input.skillId, workspaceId: input.workspaceId }
+    : { id: input.skillId }
+
+  const skill = await prisma.skill.findFirst({
+    where: skillWhere,
+    select: { name: true },
+  })
+
+  // Skill 不存在或跨 workspace → 返回 null（不生成 block，走降级路径）
+  if (!skill) return null
+
+  // 2. 映射 StepRun.status → SkillActivityBlock.status
+  const mappedStatus = mapStepRunStatusToSkillActivity(input.status)
+
+  // 3. 统计 ExecutionEvent 数量（只取 count，不取 payload）
+  const eventWhere = input.workspaceId
+    ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+    : { workflowRunId: input.workflowRunId }
+
+  const eventCount = await prisma.executionEvent.count({
+    where: eventWhere,
+  })
+
+  // 4. 查询 ActionReceipt 计算 receiptCompleteness（只取 outcome，不取 payload）
+  const receiptWhere = input.workspaceId
+    ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+    : { workflowRunId: input.workflowRunId }
+
+  const receipts = await prisma.actionReceipt.findMany({
+    where: receiptWhere,
+    select: { outcome: true },
+  })
+  const receiptCompleteness = computeReceiptCompleteness(receipts.map((r) => r.outcome))
+
+  // 5. 查询 ExecutionSummary 获取 summaryId（如有）
+  const summaryWhere = input.workspaceId
+    ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+    : { workflowRunId: input.workflowRunId }
+
+  const summary = await prisma.executionSummary.findFirst({
+    where: summaryWhere,
+    orderBy: { createdAt: "desc" },
+    select: { summaryId: true },
+  })
+
+  return {
+    kind: "skill_activity",
+    invocationId: input.stepRunId,
+    skillId: input.skillId,
+    label: skill.name,
+    status: mappedStatus,
+    startedAt: input.startedAt?.toISOString(),
+    completedAt: input.completedAt?.toISOString(),
+    durationMs: input.durationMs ?? undefined,
+    evidence: {
+      eventCount,
+      receiptCompleteness,
+      executionSummaryId: summary?.summaryId,
+    },
+    auditTraceId: input.traceId ?? "",
+  }
+}
+
+/** StepRun.status → SkillActivityBlock.status 映射 */
+function mapStepRunStatusToSkillActivity(
+  status: string,
+): SkillActivityBlock["status"] {
+  switch (status) {
+    case "pending":
+      return "queued"
+    case "running":
+      return "running"
+    case "waiting":
+      return "blocked"
+    case "completed":
+      return "completed"
+    case "failed":
+      return "failed"
+    case "skipped":
+      return "degraded"
+    default:
+      return "queued"
+  }
+}
 
 /** WorkflowRun.status → ProjectionMeta.eventStreamStatus 映射 */
 function mapWorkflowStatusToEventStream(
