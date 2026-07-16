@@ -30,6 +30,15 @@ import { retrieveMemoryContext, writeChatMemory, backfillMemoryRefs } from "@/li
 
 export const runtime = "nodejs";
 
+/**
+ * P0 上下文安全边界：简单哈希函数，用于审计日志中替代明文片段。
+ * 使用 SHA-256 前 16 字符，足以唯一标识内容用于审计追溯，不可逆推原文。
+ */
+function simpleHash(text: string): string {
+  const { createHash } = require("crypto");
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for") || "unknown";
   if (!rateLimit(ip, 20, 60_000))
@@ -103,7 +112,12 @@ export async function POST(req: NextRequest) {
         workspaceId: ctx.workspaceId,
         workflowRunId: resolvedWorkflowRunId,
         traceId,
-        contextSnapshot: { error: errMsg, inputText: lastMessage.content.slice(0, 500) },
+        contextSnapshot: {
+          error: errMsg,
+          // P0 上下文安全边界：不再记录 prompt 明文片段，仅记录长度与哈希
+          inputLength: lastMessage.content.length,
+          inputHash: simpleHash(lastMessage.content),
+        },
       }).catch(() => {});
       if (err instanceof TaskDispatchError) {
         return Response.json(
@@ -119,6 +133,17 @@ export async function POST(req: NextRequest) {
   }
 
   let systemContextAppend = "";
+  // ─── P0 上下文安全边界（第一批紧急止血） ───
+  // 以下注入路径已全部关闭：
+  //   1. URL 自动抓取内容不再拼接到用户消息（injectExternalContext.userText 不再使用）
+  //   2. 深度研究合成结果不再注入 system prompt（systemContextAppend 始终为空）
+  //   3. 用户消息原文不再被服务端篡改
+  // 完整的 Context Broker 实现将在第二批架构修复中落地，届时外部内容检索将经：
+  //   ContextRequest → 策略评估 → OpenClaw 受控检索 → 脱敏 → ContextCapsule
+  //
+  // 注意：injectExternalContext 函数仍被调用以维持 ConnectorLease + ActionReceipt 审计链路，
+  //       但其返回的 userText 和 systemContext 不再注入 LLM 上下文。
+  //       这确保了外部检索动作仍然可审计，但检索结果不会直接进入 LLM。
   if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
     const injected = await injectExternalContext({
       content: lastMessage.content,
@@ -130,25 +155,12 @@ export async function POST(req: NextRequest) {
       ctx,
       frontendPrimary: p.frontendPrimary, // 透传 deep_research 标识
     });
-    if (injected.userText) {
-      const CHAT_CONTENT_HARD_LIMIT = 9500;
-      const SYS_PROMPT_PREFIX =
-        "\n\n[系统提示：大模型已通过底层连接器 Tool 自动读取了外部网络的物理内容。请针对以下读取到的真实网页/GitHub/互联网检索结果给出精准分析回答。]";
-      const reservedForUser = lastMessage.content.length + SYS_PROMPT_PREFIX.length;
-      const injectBudget = Math.max(0, CHAT_CONTENT_HARD_LIMIT - reservedForUser);
-      let truncated = injected.userText;
-      let truncatedNotice = "";
-      if (truncated.length > injectBudget) {
-        truncated = truncated.substring(0, injectBudget);
-        truncatedNotice = `\n\n…（已截断：抓取的网页内容过长，仅保留前 ${injectBudget} 字符）`;
-      }
-      lastMessage.content = `${lastMessage.content}${SYS_PROMPT_PREFIX}${truncated}${truncatedNotice}`;
-    }
-    // 深度研究完整合成 → 注入 system prompt（LLM 可见，用户不可见）
-    if (injected.systemContext) {
-      systemContextAppend = injected.systemContext;
-    }
+    // P0 安全边界：不再将抓取内容拼接到用户消息
+    // 也不再修改 lastMessage.content（保持用户消息原文不被篡改）
+    void injected.userText; // 审计链路已记录，但内容不注入 LLM
+    void injected.systemContext; // 深度研究结果不注入 system prompt
   }
+
 
   // P0-1 修复：写入 chat.started 审计（含 traceId，符合 §3.5 traceId 强制约定）
   writeAuditLog({
@@ -200,9 +212,13 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  // ─── C2: 推理前执行 MemoryPolicy.topK 检索 ───
-  // 复用 MemoryPolicyService.getPolicyWithRevisions + MemoryService.searchMemory
-  let memoryContextBlock = ""
+  // ─── P0 上下文安全边界（第一批紧急止血）：关闭记忆上下文注入 ───
+  // 记忆检索结果不再注入 LLM system prompt。
+  // retrieveMemoryContext 仍被调用以维护 memoryRefs 关联（用于后续审计追溯），
+  // 但 memoryContextBlock 不再拼接到 loadPrompt 返回值。
+  // 完整的 Context Broker 实现将在第二批架构修复中落地，届时记忆检索将经：
+  //   ContextRequest → 策略评估 → 数据分级 → 脱敏 → ContextCapsule
+  let memoryContextBlock = ""; // 始终为空，不再注入 LLM
   let memoryRefs: string[] = []
   try {
     const memResult = await retrieveMemoryContext({
@@ -211,8 +227,9 @@ export async function POST(req: NextRequest) {
       taskId: resolvedTaskId,
       cognitiveSessionId,
     })
-    memoryContextBlock = memResult.memoryContextBlock
+    // P0 安全边界：memoryContextBlock 不再赋值给 LLM，仅保留 memoryRefs 用于审计
     memoryRefs = memResult.memoryRefs
+    void memResult.memoryContextBlock; // 审计链路已记录，但内容不注入 LLM
 
     // 回填 memoryRefs 到 HermesCognitiveSession
     if (cognitiveSessionId && memoryRefs.length > 0) {
@@ -232,20 +249,17 @@ export async function POST(req: NextRequest) {
       workspaceId: ctx.workspaceId,
       industryId: ctx.industryId,
       systemPrompt: chatPromptKey,
-      // 项目空间上下文（项目指令/文件/技能/连接）
-      // 通过 ChatInput.projectContext 传递，由 chat-handler.ts 直接组装到 fullSystem
-      projectContext: p.projectContext,
+      // P0 上下文安全边界：projectContext 不再传递给 chat-handler
+      // 项目空间上下文将经 Context Broker 受控检索路径注入（第二批落地）
+      projectContext: undefined,
     },
     {
       openStream: (o: any, od: any) => openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, od),
       loadPrompt: (_id: any, k: any) => {
         const base = loadIndustryPrompt(ctx.industryId ?? "default", k);
-        // 深度研究完整合成 → 追加到 system prompt（LLM 可见，用户不可见）
-        let result = base ?? "";
-        if (systemContextAppend) result += `\n\n${systemContextAppend}`;
-        // C2: 注入记忆上下文（LLM 可见，用户不可见）
-        if (memoryContextBlock) result += memoryContextBlock;
-        return result;
+        // P0 安全边界：不再注入 systemContextAppend（深度研究结果）和 memoryContextBlock（记忆上下文）
+        // 仅返回行业包 prompt（PUBLIC 级）
+        return base ?? "";
       },
       loadGovernance: () => getGovernanceClause(),
       selectModel: (c: any, t: any) =>
@@ -290,7 +304,9 @@ export async function POST(req: NextRequest) {
               workflowRunId: resolvedWorkflowRunId,
               reason: confidentialCheck.reason,
               matchedPattern: confidentialCheck.matchedPattern,
-              contentSnippet: content.substring(0, 200),
+              // P0 安全边界：不再记录输出明文片段，仅记录长度与哈希
+              contentLength: content.length,
+              contentHash: simpleHash(content),
             },
           }).catch((err) => {
             console.error("[chat/route] dialog.confidential.leak.blocked 审计写入失败:", err);
@@ -315,7 +331,9 @@ export async function POST(req: NextRequest) {
               taskId: resolvedTaskId,
               workflowRunId: resolvedWorkflowRunId,
               reason: guardResult.reason,
-              contentSnippet: content.substring(0, 500),
+              // P0 安全边界：不再记录输出明文片段，仅记录长度与哈希
+              contentLength: content.length,
+              contentHash: simpleHash(content),
             },
           }).catch((err) => {
             console.error("[chat/route] llm.output.guard.blocked 审计写入失败:", err);

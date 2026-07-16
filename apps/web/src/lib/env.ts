@@ -4,7 +4,12 @@
  *
  * 仅供服务端使用（Route Handler / lib/server/*），
  * 绝不在 'use client' 组件中导入。
+ *
+ * P0 上下文安全边界（第一批紧急止血）：
+ *   添加 `import "server-only"` 硬约束，确保此模块不会被意外引入客户端 bundle。
+ *   客户端任何对 env 对象的访问都会在构建阶段失败，而非运行时泄露。
  */
+import "server-only";
 
 
 /**

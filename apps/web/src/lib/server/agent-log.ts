@@ -7,6 +7,7 @@
  * ⚠️ 仅在服务端调用；写日志失败不得阻断主流程，故全程 try/catch 静默吞错。
  */
 import { prisma } from "../prisma"
+import { logger } from "../logger"
 
 /** 执行来源：agent（绑定智能体）| hermes-chat（控制面对话）| quick-task（快捷任务）| hermes-suggestions（今日建议）| workflow（DAG 工作流节点）| conversation（对话创建写库） */
 export type AgentLogSource = "agent" | "hermes-chat" | "quick-task" | "hermes-suggestions" | "workflow" | "conversation" | "morning-brief" | "evening-brief" | "weekly-brief" | "connector" | "knowledge-gap" | "human-correction"
@@ -46,6 +47,11 @@ export async function writeAgentLog(input: WriteAgentLogInput): Promise<void> {
       },
     })
   } catch (error) {
-    console.warn("[writeAgentLog] 运行日志写入失败（已忽略）：", error)
+    // P0 上下文安全边界：不再 console.warn 原始 error 对象（可能含 SQL/连接串）
+    // 仅通过 logger.warn 记录错误消息，不暴露敏感堆栈信息
+    logger.warn("[writeAgentLog] 运行日志写入失败（已忽略）", {
+      errorMessage: error instanceof Error ? error.message : "未知错误",
+      errorName: error instanceof Error ? error.name : "Unknown",
+    })
   }
 }
