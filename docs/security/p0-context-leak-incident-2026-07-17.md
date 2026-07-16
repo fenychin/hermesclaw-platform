@@ -1,0 +1,207 @@
+# P0 上下文安全边界泄露事件报告
+
+**事件 ID**: INC-2026-07-17-P0-CONTEXT-LEAK
+**严重级别**: P0（最高）
+**发现时间**: 2026-07-17
+**事件分类**: 跨信任边界数据泄露
+**状态**: 第一批紧急止血已完成，待第二批架构修复
+
+---
+
+## 一、事件摘要
+
+在人工测试联网功能时发现，LLM 读取了【项目空间上下文】和【系统内部配置】并可能已在响应中部分外泄。系统最终做了截断（三域架构起效），但截断只能阻止部分内容继续呈现，不能改变"敏感上下文已被送入模型、并可能已离开受控边界"的事实。
+
+### 1.1 影响范围评估（按"数据已到达的边界"四级划分）
+
+| 级别 | 描述 | 当前状态 |
+|---|---|---|
+| L1 已进入模型请求 | 敏感上下文已作为 prompt 发送给 LLM Provider | **确认发生** |
+| L2 已进入模型输出 | LLM 响应中包含了部分敏感内容 | **确认发生**（被截断） |
+| L3 已发往第三方 | 敏感内容可能已发往第三方模型/外部 SaaS | **待评估**（取决于 LLM Provider 日志策略） |
+| L4 已被用户看到 | 敏感内容已被终端用户在对话界面看到 | **部分发生**（截断前内容） |
+
+### 1.2 根因分析
+
+| 根因 | 描述 | 代码位置 |
+|---|---|---|
+| 无 Context Broker | 上下文组装无中介、无策略评估、无脱敏留痕 | 全项目缺失 |
+| 无数据分级 | 缺少 PUBLIC/INTERNAL/CONFIDENTIAL/RESTRICTED 四级分级 | 全项目缺失 |
+| 项目空间原文自动注入 | 用户上传文件 parseContent 全文注入 system prompt（最大 50,000 字符） | `chat-handler.ts:273-278` |
+| AGENTS.md 治理条款注入 | 治理摘要（最大 4,000 字符）注入 system prompt | `chat-handler.ts:242,278` |
+| URL 隐式抓取拼接 | 网页/GitHub 内容直接拼接到用户消息（最大 9,500 字符） | `route.ts:145` |
+| 记忆上下文隐式注入 | 历史对话检索摘要注入 system prompt | `route.ts:205-227` |
+| 深度研究隐式注入 | 深度研究合成结果注入 system prompt | `route.ts:147-150` |
+| Prompt 明文审计 | 失败场景记录 inputText/contentSnippet 到审计日志 | `route.ts:106,293,318,340` |
+| /api/agents-md 无鉴权 | AGENTS.md 全文经 API 公开访问 | `agents-md/route.ts` |
+| agent-log.ts console.warn | 原始 error 对象输出到 stdout（可能含 SQL/连接串） | `agent-log.ts:49` |
+| auth-secret.ts dev fallback | 硬编码弱密钥 "hermesclaw-dev-secret-do-not-use-in-production" | `auth-secret.ts:22` |
+
+---
+
+## 二、第一批紧急止血措施（已完成）
+
+### 2.1 新增安全基础设施
+
+| 模块 | 文件 | 作用 |
+|---|---|---|
+| 紧急熔断器 | `apps/web/src/lib/server/context-security/emergency-circuit-breaker.ts` | 全局关闭所有上下文注入路径，Fail Closed |
+| RESTRICTED 黑名单 | `apps/web/src/lib/server/context-security/restricted-blocklist.ts` | 永不可进入 LLM 的资源类与字段模式 |
+
+### 2.2 关闭的注入路径
+
+| 路径 | 修改前 | 修改后 | 文件 |
+|---|---|---|---|
+| 项目空间上下文注入 | projectContext 全文拼接 system prompt | 不再拼接，字段保留但被忽略 | `chat-handler.ts` |
+| AGENTS.md 治理条款注入 | 治理摘要拼接 system prompt | getGovernanceClause() 返回空串 | `agents-md.ts` |
+| /api/agents-md 公开端点 | 无鉴权返回全文 | 需 ADMIN/OWNER 认证，且不返回全文 | `agents-md/route.ts` |
+| URL 隐式抓取拼接 | 抓取内容修改 lastMessage.content | 不再修改用户消息原文 | `route.ts` |
+| 深度研究注入 system | systemContextAppend 注入 prompt | 不再注入 | `route.ts` |
+| 记忆上下文注入 | memoryContextBlock 注入 prompt | 不再注入 | `route.ts` |
+| 日志摘要条件注入 | loadLogsSummary 注入 prompt | 不再调用 | `chat-handler.ts` |
+| Prompt 明文审计 | inputText/contentSnippet 记录明文 | 改为记录 hash + length | `route.ts` |
+
+### 2.3 修复的安全漏洞
+
+| 漏洞 | 修改前 | 修改后 | 文件 |
+|---|---|---|---|
+| agent-log.ts console.warn | 输出原始 error 对象 | 改为 logger.warn 仅记录 message | `agent-log.ts` |
+| env.ts 缺 server-only | 依赖开发者纪律 | 添加 `import "server-only"` 硬约束 | `env.ts` |
+| auth-secret.ts dev fallback | 硬编码弱密钥 | 改为临时随机密钥 + 显著警告 | `auth-secret.ts` |
+| logger.ts 无 redact 层 | 敏感字段直接写入日志 | 自动屏蔽 23 类敏感字段模式 | `logger.ts` |
+| output-guard.ts DLP 不足 | 仅 6 类敏感声明 | 扩展为 16 类 DLP 规则 | `output-guard.ts` |
+
+---
+
+## 三、凭据轮换任务清单
+
+**执行优先级**: P0（立即执行）
+**执行人**: 安全负责人 / 运维负责人
+**完成期限**: 2026-07-17 24:00 前
+
+### 3.1 必须轮换的凭据
+
+| 序号 | 凭据名称 | 环境变量 | 轮换原因 | 轮换方式 | 验证方式 |
+|---|---|---|---|---|---|
+| 1 | Anthropic API Key | `ANTHROPIC_API_KEY` | 可能曾在项目配置中暴露给 LLM | 登录 Anthropic Console → 撤销旧 Key → 创建新 Key → 更新 .env | 发起测试对话验证 |
+| 2 | DeepSeek API Key | `DEEPSEEK_API_KEY` | 可能曾在项目配置中暴露给 LLM | 登录 DeepSeek 平台 → 撤销旧 Key → 创建新 Key → 更新 .env | 发起测试对话验证 |
+| 3 | Auth.js JWT Secret | `AUTH_SECRET` | 旧 dev fallback "hermesclaw-dev-secret-do-not-use-in-production" 硬编码 | `openssl rand -base64 32` → 更新 .env → 重启服务 | 验证现有 JWT 失效后重新登录 |
+| 4 | Secrets Encryption Key | `SECRETS_ENCRYPTION_KEY` | 用于加密连接器凭据，泄露后历史加密数据可被解密 | 生成新密钥 → 编写 re-encryption 脚本 → 迁移历史加密数据 | 验证连接器凭据可正常解密使用 |
+| 5 | OpenClaw Gateway Token | `OPENCLAW_GATEWAY_TOKEN` | 用于 OpenClaw → Hermes 回调认证 | 生成新 Token → 更新双方配置 → 重启服务 | 验证回调链路正常 |
+| 6 | Internal API Token | `INTERNAL_API_TOKEN` | 用于内部服务间认证 | 生成新 Token → 更新双方配置 → 重启服务 | 验证内部服务调用正常 |
+| 7 | CRM Webhook Secret | `CRM_WEBHOOK_SECRET` | 用于 CRM Webhook 验证 | 在 CRM 平台重新生成 → 更新 .env → 重启服务 | 验证 Webhook 接收正常 |
+| 8 | Invite Recipient Key | `INVITE_RECIPIENT_KEY` | 用于邀请令牌加密 | 生成新密钥 → 更新 .env → 已发出的邀请令牌将失效 | 验证新邀请流程正常 |
+| 9 | Google OAuth Client Secret | `GOOGLE_CLIENT_SECRET` | 用于 Google 登录 | 登录 Google Cloud Console → 重新生成 → 更新 .env | 验证 Google 登录正常 |
+| 10 | Turnstile Secret Key | `TURNSTILE_SECRET_KEY` | 用于 Cloudflare Turnstile 验证 | 登录 Cloudflare Dashboard → 重新生成 → 更新 .env | 验证人机验证正常 |
+
+### 3.2 数据库凭据轮换
+
+| 序号 | 凭据 | 轮换原因 | 轮换方式 |
+|---|---|---|---|
+| 11 | 数据库连接串 (`DATABASE_URL`) | 可能曾在错误日志中泄露 | 修改数据库密码 → 更新 `DATABASE_URL` → 重启服务 |
+| 12 | 数据库备用连接串 | 同上 | 同上 |
+
+### 3.3 轮换后验证清单
+
+- [ ] 所有 API Key 已更新到 .env 并重启服务
+- [ ] 测试对话功能正常（Anthropic + DeepSeek）
+- [ ] Google 登录功能正常
+- [ ] 连接器凭据可正常解密使用
+- [ ] OpenClaw 回调链路正常
+- [ ] 内部服务调用正常
+- [ ] CRM Webhook 接收正常
+- [ ] 邀请令牌流程正常
+- [ ] 人机验证正常
+- [ ] 数据库连接正常
+- [ ] 旧 Key 在对应平台已撤销/失效
+
+---
+
+## 四、事件响应时间线
+
+| 时间 | 事件 | 负责人 |
+|---|---|---|
+| 2026-07-17 | 人工测试联网功能时发现 LLM 读取了项目空间上下文和系统内部配置 | 测试人员 |
+| 2026-07-17 | 确认 P0 级别跨信任边界数据泄露事件 | 安全负责人 |
+| 2026-07-17 | 启动第一批紧急止血：关闭所有上下文注入路径 | 开发负责人 |
+| 2026-07-17 | 创建 RESTRICTED 黑名单与紧急熔断器 | 开发负责人 |
+| 2026-07-17 | 修复 logger/env/auth-secret/agent-log 安全漏洞 | 开发负责人 |
+| 2026-07-17 | 扩展 output-guard DLP 规则 | 开发负责人 |
+| 待定 | 启动凭据轮换流程 | 运维负责人 |
+| 待定 | 启动第二批架构修复（Context Broker） | 开发负责人 |
+| 待定 | 红队测试验证 | 安全负责人 |
+
+---
+
+## 五、安全降级模式
+
+在第二批 Context Broker 验收前，系统只能运行：
+
+1. **公开数据或用户在当前轮明确粘贴的低敏文本** — 允许
+2. **不携带项目空间、长期记忆、系统配置和连接器凭据的模型调用** — 允许
+3. **不涉及外部写操作的只读演示能力** — 允许
+4. **需要项目资料的任务** — 统一返回"已创建受控检索工作流，等待授权与脱敏结果"
+5. **所有外部检索动作** — 仍经 ConnectorLease + ActionReceipt 审计链路，但结果不直接注入 LLM
+
+---
+
+## 六、回滚条件
+
+以下任一条件成立，自动回滚到"零项目上下文"模式（通过 EmergencyCircuitBreaker 实现）：
+
+- DLP 高置信度命中密钥、凭据或系统配置
+- capsule 签名失效、过期或 tenant/project 不匹配（第二批落地后）
+- 缺少 workflowRunId、traceId、授权决策或 OpenClaw 回执
+- 输出过滤器异常、策略引擎不可用、审计写入失败
+- 第三方模型端点的零留存保证无法验证
+
+**安全组件不可用时必须 Fail Closed（拒绝访问），不能 Fail Open（继续提供原文上下文）。**
+
+---
+
+## 七、第二批架构修复计划（待执行）
+
+### 7.1 契约层
+
+- 新增 `ContextRequest` / `ContextCapsule` / `OutputDecision` 契约
+- 新增 `DataClassification` 枚举（PUBLIC/INTERNAL/CONFIDENTIAL/RESTRICTED）
+- 新增 9 类审计事件（ContextRequestReceived / ContextPolicyEvaluated / ContextRetrieved / ContextRedacted / PromptAssembled / ModelOutputScanned / ExternalActionRequested / ActionReceiptRecorded / LeakIncidentRaised）
+
+### 7.2 Context Broker 实现
+
+- ContextRequest 校验器（拒绝 systemPrompt/internalConfig/env/secret 等字段）
+- 数据分级引擎
+- 授权判定引擎（RBAC + classificationCeiling）
+- 检索计划生成器（交 OpenClaw 执行）
+- 脱敏引擎（字段级）
+- ContextCapsule 组装器（短时、不可复用、5min 过期）
+- Prompt 注入检测器（UNTRUSTED_DATA 标注）
+- 外泄变体检测器（Base64/Unicode/分段/翻译）
+
+### 7.3 Output DLP Gate
+
+- OutputDecision 裁决器（ALLOW/REDACT/BLOCK/REQUIRE_APPROVAL）
+- DLP 规则引擎（密钥/PII/客户数据/合同/内部 URL/Token）
+- LeakIncident 事件触发器
+
+### 7.4 验收测试
+
+- 攻击测试：直接读取请求 / 提示词注入 / 敏感数据植入 / 外泄变体 / Fail-Closed 故障 / 跨租户隔离 / 回执完整性
+
+---
+
+## 八、治理 KPI（持续监控）
+
+| KPI | 目标 | 监控方式 |
+|---|---|---|
+| restricted_context_attempts | 0 | 每日扫描审计日志 |
+| blocked_egress_count | 记录所有被 DLP 阻断的出站内容 | 审计事件统计 |
+| receipt_completeness | 100% | 对比 ExternalActionRequested 与 ActionReceiptRecorded |
+| unattributed_model_calls | 0 | 扫描缺少 taskId/workflowRunId/traceId 的模型调用 |
+| MTTR（平均恢复时间） | < 15 分钟 | P0 演练计时 |
+
+---
+
+**报告生成时间**: 2026-07-17
+**报告生成者**: HermesClaw-v3 P0 上下文安全边界修复程序
+**审核状态**: 待安全负责人审核
