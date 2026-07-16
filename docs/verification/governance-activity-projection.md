@@ -1,7 +1,9 @@
 # PR-3C Governance Activity 投影 —— 验收归档
 
+> **状态**: `READY_FOR_VALIDATION` — 本地三层验证全通过；等待 GitHub required check 绿色 + branch protection 确认
 > **归档时间**: 2026-07-17 (Asia/Shanghai)
 > **Commit SHA**: `55d9c5c1ef0abaca8f806f615ef2e07706edb895`
+> **Docs Commit SHA**: `d5174d4c`（待随 feature 基线在 CI 上验证）
 > **分支**: `V3.00.13-beta`
 > **Projection contract version**: `1.4.0`（ConversationProjection，新增 `proposal_activity` / `approval_activity` / `rollback_activity` block）
 
@@ -109,16 +111,19 @@ workflowRunId → RollbackRecord（直接关联）
 
 **测试文件**: `apps/web/e2e/governance-activity-projection.spec.ts`
 **Playwright project**: `chromium-projection`
-**运行命令**: `npx playwright test e2e/governance-activity-projection.spec.ts --project=chromium-projection`
+**运行命令**: `pnpm -F @hermesclaw/web exec playwright test e2e/governance-activity-projection.spec.ts --project=chromium-projection`
+**运行环境**: 本地 PostgreSQL 16 + dev server (localhost:3000, DEV_BYPASS_AUTH=true)
+**运行日期**: 2026-07-17
+**总耗时**: 4.3m（5 条用例，单 worker 串行）
 **结果**: 5/5 通过
 
-| # | 场景 | 测试名 | 截图路径 |
-|---|------|--------|----------|
-| 1 | Proposal 等待审批 | `Proposal 等待审批：标题、风险 high、pending、审批入口；不泄露 prompt/patch/policy snapshot` | `test-results/conversation-projection/30-gov-pending.png` |
-| 2 | Proposal 被批准 | `Proposal 被批准：approved、审批时间、已关联 workflow；不泄露 lease token/签名/审批人隐私` | `test-results/conversation-projection/31-gov-approved.png` |
-| 3 | Proposal 被拒绝 | `Proposal 被拒绝：rejected、受控原因（REJECTED_BY_REVIEWER）；不泄露 connector/error payload` | `test-results/conversation-projection/32-gov-rejected.png` |
-| 4 | 回滚建议 | `回滚建议：rollback pending、影响摘要、人工确认入口；不泄露 rollbackPlan/snapshot/一键自动回滚` | `test-results/conversation-projection/33-gov-rollback.png` |
-| 5 | 越权访问 | `越权访问：不泄露对象存在性（404）；写入拒绝审计；不返回 proposal/checkpoint 内容` | （API 级测试，无截图） |
+| # | 场景 | 测试名 | 耗时 | 状态 | 截图路径 |
+|---|------|--------|------|------|----------|
+| 1 | Proposal 等待审批 | `Proposal 等待审批：标题、风险 high、pending、审批入口；不泄露 prompt/patch/policy snapshot` | 42.3s | PASS | `test-results/conversation-projection/30-gov-pending.png` |
+| 2 | Proposal 被批准 | `Proposal 被批准：approved、审批时间、已关联 workflow；不泄露 lease token/签名/审批人隐私` | 1.0m | PASS | `test-results/conversation-projection/31-gov-approved.png` |
+| 3 | Proposal 被拒绝 | `Proposal 被拒绝：rejected、受控原因（REJECTED_BY_REVIEWER）；不泄露 connector/error payload` | 23.4s | PASS | `test-results/conversation-projection/32-gov-rejected.png` |
+| 4 | 回滚建议 | `回滚建议：rollback pending、影响摘要、人工确认入口；不泄露 rollbackPlan/snapshot/一键自动回滚` | 2.0m | PASS | `test-results/conversation-projection/33-gov-rollback.png` |
+| 5 | 越权访问 | `越权访问：不泄露对象存在性（404）；写入拒绝审计；不返回 proposal/checkpoint 内容` | 368ms | PASS | （API 级测试，无截图） |
 
 ### 关联 ID（fixtures）
 
@@ -205,16 +210,26 @@ workflowRunId → RollbackRecord（直接关联）
 | Workflow 名称 | `Projection UI Gate` |
 | Playwright project | `chromium-projection` |
 | 分支 | `V3.00.13-beta` |
+| Schema 部署方式 | `prisma migrate deploy`（**非 db push** — 验证迁移历史在全新环境中可部署） |
 | Evidence artifact 路径 | `test-results/conversation-projection/*.png`（4 张全页截图 + 1 API 级测试） |
 | Playwright trace 路径 | `test-results/playwright/governance-activity-projection--*/trace.zip`（仅失败时保留） |
 
 ### CI 门禁三层
 
-| Layer | 检查内容 | 脚本/命令 |
-|-------|----------|-----------|
-| Layer 1 | 静态字符串事实泄露扫描 | `node scripts/scan-projection-fact-leak.mjs` |
-| Layer 2 | ESLint（pre-existing EX-8 豁免） | `pnpm lint` |
-| Layer 3 | Playwright UI E2E（真实浏览器 → API → DOM） | `pnpm exec playwright test --project=chromium-projection` |
+| Layer | 检查内容 | 脚本/命令 | 本地结果 |
+|-------|----------|-----------|----------|
+| Layer 0 | prisma generate + migrate deploy | `pnpm -F @hermesclaw/web exec prisma migrate deploy` | PASS（32 migrations 全部已应用，无 pending） |
+| Layer 1 | 静态字符串事实泄露扫描 | `pnpm -F @hermesclaw/web scan:projection-fact-leak` | PASSED（无 P0 阻断；B 类命中均为合法 ID/类型透传） |
+| Layer 2 | ESLint 投影规则 | `pnpm -F @hermesclaw/web lint` | PASSED（无 "禁止把执行事实" 命中；预存 no-explicit-any 非投影规则违规） |
+| Layer 3 | Playwright UI E2E（真实浏览器 → API → DOM） | `pnpm -F @hermesclaw/web exec playwright test --project=chromium-projection` | 5/5 PASS（4.3m） |
+
+### 合并阻断项（用户定义）
+
+| # | 阻断项 | 状态 |
+|---|--------|------|
+| 1 | `projection-ui-gate` 在 docs commit `d5174d4c` 合并基线上绿色 | ⏳ 待 GitHub CI 运行确认 |
+| 2 | GitHub Ruleset / Branch Protection 将 `projection-ui-gate` 设为 required，无管理员绕过 | ⏳ 待用户在 GitHub 确认 |
+| 3 | PR diff 仅 9 个 PR-3C 文件，不含 v3.44.x-dev / scripts/debug / scripts/scratch | ✅ 已确认（`git diff --stat 0331ed3c..HEAD`: 9 files, +2544/-11） |
 
 ---
 
@@ -258,10 +273,11 @@ workflowRunId → RollbackRecord（直接关联）
 
 | 验证项 | 结果 |
 |--------|------|
+| prisma migrate deploy | PASS（32 migrations 全部已应用，无 pending） |
 | 契约测试（event-contracts） | 599/599 通过（含 18 个 governance 契约用例） |
 | Leak-scan | PASSED（无 P0 阻断；11 个 P0 模式 + 16 个 B 类字段 + 2 个一键执行禁止） |
-| ESLint（fixtures + spec） | PASSED（0 warnings） |
-| Playwright PR-3C E2E | 5/5 通过 |
+| ESLint（投影规则） | PASSED（无 "禁止把执行事实" 命中） |
+| Playwright PR-3C E2E | 5/5 通过（4.3m，本地 PostgreSQL 16 + dev server） |
 
 ---
 
