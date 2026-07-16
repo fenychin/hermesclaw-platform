@@ -19,10 +19,10 @@ import {
  * - 只持有引用 ID（summaryId / reasonCode），不持有完整执行数据
  *   前端通过引用 ID 调用受控 API 拉取详情
  */
-export const CONVERSATION_PROJECTION_VERSION = "1.3.0"
+export const CONVERSATION_PROJECTION_VERSION = "1.4.0"
 
 // ============================================================
-// 7 类 ConversationBlock（最小投影契约 + PR-2 skill_activity + PR-3 agent_activity + PR-3B evaluation_summary）
+// 10 类 ConversationBlock（最小投影契约 + PR-2 skill_activity + PR-3 agent_activity + PR-3B evaluation_summary + PR-3C proposal/approval/rollback_activity）
 // ============================================================
 
 /**
@@ -245,13 +245,195 @@ export const EvaluationSummaryBlockSchema = z.object({
 }).strict() // strict: 拒绝禁止字段（rawRuleDefinition/rulePrompt/modelReasoning/rawEvidence 等）
 export type EvaluationSummaryBlock = z.infer<typeof EvaluationSummaryBlockSchema>
 
+// ============================================================
+// PR-3C: governance_activity 系列 —— 治理动作投影
+//
+// 目标：把 Hermes 控制循环的"提案 → 审批 → 执行 → 评估 → 提案/回滚"
+// 投影到对话容器，使用户能看见治理全链路，但只能通过受 RBAC + AutomationGate
+// 保护的 Hermes API 执行 approve/reject/rollback，不能通过点击卡片直接执行。
+//
+// 三类 block：
+//   - proposal_activity：HarnessProposal 状态投影
+//   - approval_activity：ApprovalCheckpoint 状态投影
+//   - rollback_activity：RollbackRecord 状态投影
+// ============================================================
+
 /**
- * ConversationBlock —— 7 类 block 的 discriminated union。
+ * proposal_activity block —— HarnessProposal 治理提案投影（PR-3C）。
+ *
+ * 把 Hermes HarnessProposal 的状态、影响范围、风险和推荐动作投影到对话容器。
+ * 只展示结论性字段，不展示 raw patch、prompt、模型 reasoning 或 policy snapshot。
+ *
+ * 禁止字段（红线）：proposedChange（raw patch）、signalSnapshot、evidence（原始）、
+ *   rollbackPlan（原文）、reasoning、riskAssessment、triggerData、proposedChanges、
+ *   previousSnapshot、canaryMetrics、policySnapshotVersion、internalPolicyJson
+ *
+ * UI 行为约束：
+ *   - status=pending：展示标题、风险、pending、审批入口（链接到 ApprovalCheckpoint）
+ *   - status=approved：展示已批准、审批时间、关联 workflowRunId
+ *   - status=rejected/expired：展示受控原因码，不展示原始拒绝文本
+ *   - status=rolled_back：展示已回滚，关联 rollbackId
+ *   - 批准/拒绝按钮必须是可审计 Hermes command，不能通过卡片直接执行
+ */
+export const ProposalActivityBlockSchema = z.object({
+  kind: z.literal("proposal_activity"),
+  /** 提案业务 ID（关联 HarnessProposal.proposalId，HEP-{timestamp}） */
+  proposalId: IdSchema,
+  /** 提案标题（从 HarnessProposal.title 派生，可读摘要） */
+  label: z.string(),
+  /** 提案状态（从 HarnessProposal.status 映射） */
+  status: z.enum([
+    "pending",      // 等待审批
+    "approved",     // 已批准
+    "rejected",     // 已拒绝
+    "expired",      // 已过期（pending 超时未决策）
+    "rolled_back",  // 已回滚（执行后回滚）
+    "unavailable",  // 提案记录不可用（查询失败或未生成）
+  ]),
+  /** 提案类型（从 HarnessProposal.proposalType 派生） */
+  proposalType: z.enum([
+    "skill_binding",
+    "workflow_template",
+    "memory_policy",
+    "connector_policy",
+    "eval_rule",
+    "unknown",
+  ]),
+  /** 风险等级（从 HarnessProposal.severity 派生） */
+  riskLevel: z.enum(["low", "medium", "high", "critical"]),
+  /** 自动化等级（从 HarnessProposal.proposedChange.automationLevel 派生，如无则 unknown） */
+  automationLevel: z.enum(["L1", "L2", "L3", "L4", "unknown"]),
+  /** 影响范围摘要（受控文本，不含 raw patch） */
+  impactSummary: z.string(),
+  /** 推荐的下一控制动作 */
+  recommendedAction: z.enum([
+    "none",       // 无需额外动作（已批准或已回滚终态）
+    "review",     // 需人工复核
+    "approve",    // 需审批（pending 状态）
+    "reject",     // 建议拒绝
+    "rollback",   // 建议回滚（已批准但有后续问题）
+  ]),
+  /** 关联的 ApprovalCheckpoint ID（pending 状态下提供审批入口） */
+  approvalCheckpointId: IdSchema.optional(),
+  /** 关联的 RollbackRecord ID（rolled_back 状态下提供回滚详情入口） */
+  rollbackRecordId: IdSchema.optional(),
+  /** 决策时间（approved/rejected/expired 终态时填充） */
+  decidedAt: z.string().optional(),
+  /** 审计追溯 ID */
+  auditTraceId: z.string(),
+}).strict() // strict: 拒绝禁止字段（proposedChange/signalSnapshot/evidence/rollbackPlan/reasoning 等）
+export type ProposalActivityBlock = z.infer<typeof ProposalActivityBlockSchema>
+
+/**
+ * approval_activity block —— ApprovalCheckpoint 审批检查点投影（PR-3C）。
+ *
+ * 把 Hermes ApprovalCheckpoint 的状态、所需角色、到期时间和审批结果投影到对话容器。
+ * 只展示结论性字段，不泄露 lease token、审批人个人数据、签名或内部策略 JSON。
+ *
+ * 禁止字段（红线）：inputSnapshot（原始 JSON）、policySnapshotVersion（原文）、
+ *   requiredSigners（原始 JSON）、signedList（原始签名列表）、leaseToken、
+ *   signerPersonalData、signature、internalPolicyJson、rawDecidedBy
+ *
+ * UI 行为约束：
+ *   - decision=pending：展示到期时间、所需角色、审批入口
+ *   - decision=approved/rejected/expired：展示决策结果和受控原因码
+ *   - 审批按钮必须是可审计 Hermes command，绑定 checkpointId + workflowRunId + traceId
+ *   - 高风险行为前检查 automation gate（L3/L4 不能 auto-approve）
+ */
+export const ApprovalActivityBlockSchema = z.object({
+  kind: z.literal("approval_activity"),
+  /** 审批检查点业务 ID（关联 ApprovalCheckpoint.checkpointId） */
+  checkpointId: IdSchema,
+  /** 可读标签（从 triggerReason 派生，如"高风险动作审批"） */
+  label: z.string(),
+  /** 审批决策状态（从 ApprovalCheckpoint.decision 映射） */
+  decision: z.enum([
+    "pending",        // 等待审批
+    "approved",       // 已批准
+    "rejected",       // 已拒绝
+    "expired",        // 已过期
+    "auto_approved",  // 自动批准（L1/L2 低风险）
+    "unavailable",    // 审批记录不可用
+  ]),
+  /** 触发原因（从 triggerReason 派生，受控文本） */
+  triggerReason: z.string(),
+  /** 风险等级（从 ApprovalCheckpoint.riskLevel 派生） */
+  riskLevel: z.enum(["low", "medium", "high", "critical"]),
+  /** 自动化等级（从 ApprovalCheckpoint.automationLevel 派生） */
+  automationLevel: z.enum(["L1", "L2", "L3", "L4"]),
+  /** 动作摘要（从 actionSummary 派生，受控文本，不含 raw payload） */
+  actionSummary: z.string(),
+  /** 到期时间（ISO 8601，pending 状态下用于显示倒计时） */
+  expiresAt: z.string().optional(),
+  /** 决策时间（approved/rejected/expired 终态时填充） */
+  decidedAt: z.string().optional(),
+  /** 受控原因码（rejected/expired 时提供机器可读原因，不展示原始拒绝文本） */
+  reasonCode: z.string().optional(),
+  /** 审计追溯 ID */
+  auditTraceId: z.string(),
+}).strict() // strict: 拒绝禁止字段（inputSnapshot/policySnapshotVersion/requiredSigners/signedList/leaseToken 等）
+export type ApprovalActivityBlock = z.infer<typeof ApprovalActivityBlockSchema>
+
+/**
+ * rollback_activity block —— RollbackRecord 回滚记录投影（PR-3C）。
+ *
+ * 把 Hermes RollbackRecord 的状态、回滚类型和影响摘要投影到对话容器。
+ * 只展示结论性字段，不泄露原始 snapshot、restoredArtifacts 原文或 errorMessage 栈。
+ *
+ * 禁止字段（红线）：rollbackPlan（原文）、restoredArtifacts（原始 JSON）、
+ *   errorMessage（原始栈）、rawSnapshot、previousSnapshot、internalRestoreDetails
+ *
+ * UI 行为约束：
+ *   - status=requested/pending_approval：展示影响摘要、人工确认入口
+ *   - status=in-progress/completed：展示进度和完成时间
+ *   - status=failed：展示受控失败原因码，不展示原始 stack
+ *   - 回滚始终先创建 rollback request，再由具备权限的人确认
+ *   - 不能通过点击 rollback_activity 卡片直接执行回滚
+ */
+export const RollbackActivityBlockSchema = z.object({
+  kind: z.literal("rollback_activity"),
+  /** 回滚记录业务 ID（关联 RollbackRecord.rollbackId，droll- 前缀） */
+  rollbackId: IdSchema,
+  /** 可读标签（如"交付回滚请求"或"Harness 快照回滚"） */
+  label: z.string(),
+  /** 回滚状态（从 RollbackRecord.status 映射） */
+  status: z.enum([
+    "requested",          // 回滚请求已创建
+    "pending_approval",   // 等待审批
+    "in_progress",        // 回滚进行中
+    "completed",          // 回滚已完成
+    "failed",             // 回滚失败
+    "unavailable",        // 回滚记录不可用
+  ]),
+  /** 回滚类型（从 RollbackRecord.rollbackType 派生） */
+  rollbackType: z.enum([
+    "harness_snapshot",   // Harness 快照回滚（有 canaryId+snapshotId）
+    "delivery_manual",    // 交付手动回滚（仅 rollbackPlan 文本）
+    "unknown",
+  ]),
+  /** 影响摘要（受控文本，不含 raw snapshot） */
+  impactSummary: z.string(),
+  /** 请求时间（ISO 8601） */
+  requestedAt: z.string().optional(),
+  /** 完成时间（completed/failed 终态时填充） */
+  completedAt: z.string().optional(),
+  /** 受控原因码（failed 时提供机器可读原因，不展示原始 errorMessage） */
+  reasonCode: z.string().optional(),
+  /** 关联的 ApprovalCheckpoint ID（pending_approval 状态下提供审批入口） */
+  approvalCheckpointId: IdSchema.optional(),
+  /** 审计追溯 ID */
+  auditTraceId: z.string(),
+}).strict() // strict: 拒绝禁止字段（rollbackPlan/restoredArtifacts/errorMessage/rawSnapshot 等）
+export type RollbackActivityBlock = z.infer<typeof RollbackActivityBlockSchema>
+
+/**
+ * ConversationBlock —— 10 类 block 的 discriminated union.
  *
  * 第三步最小投影契约：4 类基础 block。
  * PR-2 扩展：新增 skill_activity block（技能调用活动投影）。
  * PR-3 扩展：新增 agent_activity block（多 Agent 协作活动投影）。
  * PR-3B 扩展：新增 evaluation_summary block（评估报告摘要投影）。
+ * PR-3C 扩展：新增 proposal_activity / approval_activity / rollback_activity block（治理动作投影）。
  */
 export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   AnswerBlockSchema,
@@ -261,6 +443,9 @@ export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   SkillActivityBlockSchema,
   AgentActivityBlockSchema,
   EvaluationSummaryBlockSchema,
+  ProposalActivityBlockSchema,
+  ApprovalActivityBlockSchema,
+  RollbackActivityBlockSchema,
 ])
 export type ConversationBlock = z.infer<typeof ConversationBlockSchema>
 

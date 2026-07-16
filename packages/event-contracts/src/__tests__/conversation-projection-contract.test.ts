@@ -13,6 +13,9 @@ import {
   SkillActivityBlockSchema,
   AgentActivityBlockSchema,
   EvaluationSummaryBlockSchema,
+  ProposalActivityBlockSchema,
+  ApprovalActivityBlockSchema,
+  RollbackActivityBlockSchema,
   ConversationBlockSchema,
   ConversationProjectionSchema,
   CONVERSATION_PROJECTION_VERSION,
@@ -506,8 +509,355 @@ describe("ConversationBlock 契约", () => {
     })
   })
 
+  // ============================================================
+  // PR-3C: governance_activity 系列（proposal / approval / rollback）
+  // ============================================================
+
+  describe("ProposalActivityBlock", () => {
+    it("合法 proposal_activity block（pending 状态 + 审批入口）", () => {
+      const block = {
+        kind: "proposal_activity",
+        proposalId: "HEP-20260716-001",
+        label: "[workflow_failure] 外贸询盘分析工作流失败修正",
+        status: "pending",
+        proposalType: "workflow_template",
+        riskLevel: "high",
+        automationLevel: "L3",
+        impactSummary: "修改工作流节点 3 的 prompt 模板",
+        recommendedAction: "approve",
+        approvalCheckpointId: "ckpt-pw-proposal-001",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = ProposalActivityBlockSchema.parse(block)
+      expect(parsed.kind).toBe("proposal_activity")
+      expect(parsed.status).toBe("pending")
+      expect(parsed.approvalCheckpointId).toBe("ckpt-pw-proposal-001")
+    })
+
+    it("合法 proposal_activity block（approved 终态 + decidedAt）", () => {
+      const block = {
+        kind: "proposal_activity",
+        proposalId: "HEP-20260716-002",
+        label: "[eval_rule] 询盘完整性规则更新",
+        status: "approved",
+        proposalType: "eval_rule",
+        riskLevel: "medium",
+        automationLevel: "L2",
+        impactSummary: "更新规则阈值",
+        recommendedAction: "none",
+        decidedAt: "2026-07-16T10:00:00Z",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = ProposalActivityBlockSchema.parse(block)
+      expect(parsed.status).toBe("approved")
+      expect(parsed.decidedAt).toBe("2026-07-16T10:00:00Z")
+      expect(parsed.approvalCheckpointId).toBeUndefined()
+    })
+
+    it("合法 proposal_activity block（rolled_back + rollbackRecordId）", () => {
+      const block = {
+        kind: "proposal_activity",
+        proposalId: "HEP-20260716-003",
+        label: "[memory_policy] 记忆策略调整（已回滚）",
+        status: "rolled_back",
+        proposalType: "memory_policy",
+        riskLevel: "low",
+        automationLevel: "L2",
+        impactSummary: "回滚到上一版本记忆策略",
+        recommendedAction: "none",
+        rollbackRecordId: "droll-pw-001",
+        decidedAt: "2026-07-16T11:00:00Z",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = ProposalActivityBlockSchema.parse(block)
+      expect(parsed.status).toBe("rolled_back")
+      expect(parsed.rollbackRecordId).toBe("droll-pw-001")
+    })
+
+    it("拒绝禁止字段（proposedChange / signalSnapshot / reasoning）", () => {
+      expect(() =>
+        ProposalActivityBlockSchema.parse({
+          kind: "proposal_activity",
+          proposalId: "HEP-x",
+          label: "Test",
+          status: "pending",
+          proposalType: "eval_rule",
+          riskLevel: "medium",
+          automationLevel: "L2",
+          impactSummary: "x",
+          recommendedAction: "approve",
+          auditTraceId: "t",
+          proposedChange: { targetComponent: "skill", description: "raw patch" },
+          signalSnapshot: "{ raw: 'signal' }",
+          reasoning: "I propose this because...",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（rollbackPlan / previousSnapshot / canaryMetrics / triggerData）", () => {
+      expect(() =>
+        ProposalActivityBlockSchema.parse({
+          kind: "proposal_activity",
+          proposalId: "HEP-x",
+          label: "Test",
+          status: "approved",
+          proposalType: "eval_rule",
+          riskLevel: "low",
+          automationLevel: "L1",
+          impactSummary: "x",
+          recommendedAction: "none",
+          auditTraceId: "t",
+          rollbackPlan: "raw rollback plan text",
+          previousSnapshot: { skill: { version: "1.0" } },
+          canaryMetrics: { errorRate: 0.05 },
+          triggerData: { source: "eval" },
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（evidence 原始 / riskAssessment / proposedChanges）", () => {
+      expect(() =>
+        ProposalActivityBlockSchema.parse({
+          kind: "proposal_activity",
+          proposalId: "HEP-x",
+          label: "Test",
+          status: "pending",
+          proposalType: "skill_binding",
+          riskLevel: "high",
+          automationLevel: "L3",
+          impactSummary: "x",
+          recommendedAction: "approve",
+          auditTraceId: "t",
+          evidence: [{ type: "log", content: "sensitive" }],
+          riskAssessment: "High risk because...",
+          proposedChanges: { raw: "changes" },
+        }),
+      ).toThrow()
+    })
+  })
+
+  describe("ApprovalActivityBlock", () => {
+    it("合法 approval_activity block（pending + expiresAt 审批入口）", () => {
+      const block = {
+        kind: "approval_activity",
+        checkpointId: "ckpt-pw-approval-001",
+        label: "高风险动作审批",
+        decision: "pending",
+        triggerReason: "high_risk_workflow",
+        riskLevel: "high",
+        automationLevel: "L3",
+        actionSummary: "执行外贸报价单生成工作流",
+        expiresAt: "2026-07-17T00:00:00Z",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = ApprovalActivityBlockSchema.parse(block)
+      expect(parsed.kind).toBe("approval_activity")
+      expect(parsed.decision).toBe("pending")
+      expect(parsed.expiresAt).toBe("2026-07-17T00:00:00Z")
+    })
+
+    it("合法 approval_activity block（approved + decidedAt）", () => {
+      const block = {
+        kind: "approval_activity",
+        checkpointId: "ckpt-pw-approval-002",
+        label: "中风险动作审批",
+        decision: "approved",
+        triggerReason: "medium_risk_workflow",
+        riskLevel: "medium",
+        automationLevel: "L2",
+        actionSummary: "更新技能配置",
+        decidedAt: "2026-07-16T12:00:00Z",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = ApprovalActivityBlockSchema.parse(block)
+      expect(parsed.decision).toBe("approved")
+      expect(parsed.decidedAt).toBe("2026-07-16T12:00:00Z")
+    })
+
+    it("合法 approval_activity block（rejected + reasonCode 受控原因）", () => {
+      const block = {
+        kind: "approval_activity",
+        checkpointId: "ckpt-pw-approval-003",
+        label: "高风险动作审批",
+        decision: "rejected",
+        triggerReason: "high_risk_workflow",
+        riskLevel: "high",
+        automationLevel: "L4",
+        actionSummary: "删除记忆库条目",
+        decidedAt: "2026-07-16T13:00:00Z",
+        reasonCode: "REJECTED_BY_REVIEWER",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = ApprovalActivityBlockSchema.parse(block)
+      expect(parsed.decision).toBe("rejected")
+      expect(parsed.reasonCode).toBe("REJECTED_BY_REVIEWER")
+    })
+
+    it("合法 approval_activity block（expired + reasonCode）", () => {
+      const block = {
+        kind: "approval_activity",
+        checkpointId: "ckpt-pw-approval-004",
+        label: "审批已过期",
+        decision: "expired",
+        triggerReason: "high_risk_workflow",
+        riskLevel: "high",
+        automationLevel: "L3",
+        actionSummary: "执行高风险操作",
+        decidedAt: "2026-07-16T14:00:00Z",
+        reasonCode: "APPROVAL_TIMEOUT",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = ApprovalActivityBlockSchema.parse(block)
+      expect(parsed.decision).toBe("expired")
+    })
+
+    it("拒绝禁止字段（inputSnapshot / policySnapshotVersion / requiredSigners）", () => {
+      expect(() =>
+        ApprovalActivityBlockSchema.parse({
+          kind: "approval_activity",
+          checkpointId: "ckpt-x",
+          label: "Test",
+          decision: "pending",
+          triggerReason: "x",
+          riskLevel: "high",
+          automationLevel: "L3",
+          actionSummary: "x",
+          auditTraceId: "t",
+          inputSnapshot: { raw: "input json" },
+          policySnapshotVersion: "policy-v1.2.3-raw",
+          requiredSigners: ["alice@example.com", "bob@example.com"],
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（signedList / leaseToken / signature / rawDecidedBy）", () => {
+      expect(() =>
+        ApprovalActivityBlockSchema.parse({
+          kind: "approval_activity",
+          checkpointId: "ckpt-x",
+          label: "Test",
+          decision: "approved",
+          triggerReason: "x",
+          riskLevel: "low",
+          automationLevel: "L1",
+          actionSummary: "x",
+          auditTraceId: "t",
+          signedList: ["sig-alice-xxx", "sig-bob-yyy"],
+          leaseToken: "lease-token-secret-xxx",
+          signature: "rsa-signature-base64",
+          rawDecidedBy: "alice@example.com",
+        }),
+      ).toThrow()
+    })
+  })
+
+  describe("RollbackActivityBlock", () => {
+    it("合法 rollback_activity block（requested + 人工确认入口）", () => {
+      const block = {
+        kind: "rollback_activity",
+        rollbackId: "droll-pw-001",
+        label: "交付回滚请求",
+        status: "requested",
+        rollbackType: "delivery_manual",
+        impactSummary: "回滚到上一个交付版本",
+        requestedAt: "2026-07-16T15:00:00Z",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = RollbackActivityBlockSchema.parse(block)
+      expect(parsed.kind).toBe("rollback_activity")
+      expect(parsed.status).toBe("requested")
+      expect(parsed.requestedAt).toBe("2026-07-16T15:00:00Z")
+    })
+
+    it("合法 rollback_activity block（pending_approval + approvalCheckpointId）", () => {
+      const block = {
+        kind: "rollback_activity",
+        rollbackId: "droll-pw-002",
+        label: "Harness 快照回滚",
+        status: "pending_approval",
+        rollbackType: "harness_snapshot",
+        impactSummary: "恢复 canary 前的快照",
+        requestedAt: "2026-07-16T16:00:00Z",
+        approvalCheckpointId: "ckpt-pw-rollback-001",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = RollbackActivityBlockSchema.parse(block)
+      expect(parsed.status).toBe("pending_approval")
+      expect(parsed.approvalCheckpointId).toBe("ckpt-pw-rollback-001")
+    })
+
+    it("合法 rollback_activity block（completed + completedAt）", () => {
+      const block = {
+        kind: "rollback_activity",
+        rollbackId: "droll-pw-003",
+        label: "交付回滚已完成",
+        status: "completed",
+        rollbackType: "delivery_manual",
+        impactSummary: "回滚完成",
+        requestedAt: "2026-07-16T15:00:00Z",
+        completedAt: "2026-07-16T17:00:00Z",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = RollbackActivityBlockSchema.parse(block)
+      expect(parsed.status).toBe("completed")
+      expect(parsed.completedAt).toBe("2026-07-16T17:00:00Z")
+    })
+
+    it("合法 rollback_activity block（failed + reasonCode 受控原因）", () => {
+      const block = {
+        kind: "rollback_activity",
+        rollbackId: "droll-pw-004",
+        label: "回滚失败",
+        status: "failed",
+        rollbackType: "harness_snapshot",
+        impactSummary: "快照恢复失败",
+        requestedAt: "2026-07-16T15:00:00Z",
+        completedAt: "2026-07-16T17:30:00Z",
+        reasonCode: "SNAPSHOT_RESTORE_FAILED",
+        auditTraceId: "trace-pw-gov-0005",
+      }
+      const parsed = RollbackActivityBlockSchema.parse(block)
+      expect(parsed.status).toBe("failed")
+      expect(parsed.reasonCode).toBe("SNAPSHOT_RESTORE_FAILED")
+    })
+
+    it("拒绝禁止字段（rollbackPlan / restoredArtifacts / errorMessage）", () => {
+      expect(() =>
+        RollbackActivityBlockSchema.parse({
+          kind: "rollback_activity",
+          rollbackId: "droll-x",
+          label: "Test",
+          status: "completed",
+          rollbackType: "delivery_manual",
+          impactSummary: "x",
+          auditTraceId: "t",
+          rollbackPlan: "raw rollback plan text",
+          restoredArtifacts: [{ type: "skill", id: "skill-1", description: "restored" }],
+          errorMessage: "Error: at line 42...",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（rawSnapshot / previousSnapshot / internalRestoreDetails）", () => {
+      expect(() =>
+        RollbackActivityBlockSchema.parse({
+          kind: "rollback_activity",
+          rollbackId: "droll-x",
+          label: "Test",
+          status: "in_progress",
+          rollbackType: "harness_snapshot",
+          impactSummary: "x",
+          auditTraceId: "t",
+          rawSnapshot: { skill: { version: "1.0", config: "raw" } },
+          previousSnapshot: { skill: { version: "0.9" } },
+          internalRestoreDetails: { step: 1, sql: "UPDATE..." },
+        }),
+      ).toThrow()
+    })
+  })
+
   describe("ConversationBlock discriminated union", () => {
-    it("按 kind 正确分流（含 skill_activity / agent_activity / evaluation_summary）", () => {
+    it("按 kind 正确分流（含 skill_activity / agent_activity / evaluation_summary / proposal / approval / rollback）", () => {
       const blocks = [
         { kind: "answer", markdown: "hello" },
         { kind: "code", code: "x=1", language: "python" },
@@ -545,6 +895,38 @@ describe("ConversationBlock 契约", () => {
           recommendedAction: "none",
           auditTraceId: "trace-1",
         },
+        {
+          kind: "proposal_activity",
+          proposalId: "HEP-1",
+          label: "测试提案",
+          status: "pending",
+          proposalType: "eval_rule",
+          riskLevel: "medium",
+          automationLevel: "L2",
+          impactSummary: "影响摘要",
+          recommendedAction: "approve",
+          auditTraceId: "trace-1",
+        },
+        {
+          kind: "approval_activity",
+          checkpointId: "ckpt-1",
+          label: "测试审批",
+          decision: "pending",
+          triggerReason: "high_risk",
+          riskLevel: "high",
+          automationLevel: "L3",
+          actionSummary: "动作摘要",
+          auditTraceId: "trace-1",
+        },
+        {
+          kind: "rollback_activity",
+          rollbackId: "droll-1",
+          label: "测试回滚",
+          status: "requested",
+          rollbackType: "delivery_manual",
+          impactSummary: "回滚摘要",
+          auditTraceId: "trace-1",
+        },
       ]
       for (const block of blocks) {
         const parsed = ConversationBlockSchema.parse(block)
@@ -561,7 +943,7 @@ describe("ConversationBlock 契约", () => {
 })
 
 describe("ConversationProjection 聚合类型", () => {
-  it("合法投影：含 7 类 block + 审计字段", () => {
+  it("合法投影：含 10 类 block + 审计字段", () => {
     const projection = {
       messageId: "msg-1",
       blocks: [
@@ -601,6 +983,38 @@ describe("ConversationProjection 聚合类型", () => {
           recommendedAction: "none",
           auditTraceId: "trace-1",
         },
+        {
+          kind: "proposal_activity",
+          proposalId: "HEP-1",
+          label: "测试提案",
+          status: "pending",
+          proposalType: "eval_rule",
+          riskLevel: "medium",
+          automationLevel: "L2",
+          impactSummary: "影响摘要",
+          recommendedAction: "approve",
+          auditTraceId: "trace-1",
+        },
+        {
+          kind: "approval_activity",
+          checkpointId: "ckpt-1",
+          label: "测试审批",
+          decision: "pending",
+          triggerReason: "high_risk",
+          riskLevel: "high",
+          automationLevel: "L3",
+          actionSummary: "动作摘要",
+          auditTraceId: "trace-1",
+        },
+        {
+          kind: "rollback_activity",
+          rollbackId: "droll-1",
+          label: "测试回滚",
+          status: "requested",
+          rollbackType: "delivery_manual",
+          impactSummary: "回滚摘要",
+          auditTraceId: "trace-1",
+        },
       ],
       taskId: "task-1",
       workflowRunId: "run-1",
@@ -610,7 +1024,7 @@ describe("ConversationProjection 聚合类型", () => {
     }
     const parsed = ConversationProjectionSchema.parse(projection)
     expect(parsed.messageId).toBe("msg-1")
-    expect(parsed.blocks).toHaveLength(7)
+    expect(parsed.blocks).toHaveLength(10)
     expect(parsed.taskId).toBe("task-1")
     expect(parsed.workflowRunId).toBe("run-1")
     expect(parsed.traceId).toBe("trace-1")

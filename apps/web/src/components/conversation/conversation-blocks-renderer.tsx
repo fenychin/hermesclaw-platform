@@ -32,6 +32,9 @@ import {
   Zap,
   Users,
   ClipboardCheck,
+  Gavel,
+  ScrollText,
+  Undo2,
 } from "lucide-react";
 import type {
   ConversationBlock,
@@ -40,6 +43,9 @@ import type {
   SkillActivityBlock as SkillActivityBlockType,
   AgentActivityBlock as AgentActivityBlockType,
   EvaluationSummaryBlock as EvaluationSummaryBlockType,
+  ProposalActivityBlock as ProposalActivityBlockType,
+  ApprovalActivityBlock as ApprovalActivityBlockType,
+  RollbackActivityBlock as RollbackActivityBlockType,
 } from "@hermesclaw/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";
@@ -434,6 +440,279 @@ function EvaluationSummaryCard({ block }: { block: EvaluationSummaryBlockType })
   );
 }
 
+// ============================================================
+// PR-3C: governance_activity 系列 —— 治理动作投影
+// ============================================================
+
+const PROPOSAL_STATUS_CONFIG: Record<
+  ProposalActivityBlockType["status"],
+  { label: string; color: string; icon: string }
+> = {
+  pending: { label: "等待审批", color: "text-amber-400", icon: "⏳" },
+  approved: { label: "已批准", color: "text-emerald-400", icon: "✓" },
+  rejected: { label: "已拒绝", color: "text-red-400", icon: "✕" },
+  expired: { label: "已过期", color: "text-slate-500", icon: "⌛" },
+  rolled_back: { label: "已回滚", color: "text-orange-400", icon: "↩" },
+  unavailable: { label: "提案不可用", color: "text-slate-500", icon: "—" },
+};
+
+const PROPOSAL_TYPE_LABELS: Record<ProposalActivityBlockType["proposalType"], string> = {
+  skill_binding: "技能绑定",
+  workflow_template: "工作流模板",
+  memory_policy: "记忆策略",
+  connector_policy: "连接器策略",
+  eval_rule: "评估规则",
+  unknown: "未知类型",
+};
+
+const PROPOSAL_ACTION_LABELS: Record<
+  ProposalActivityBlockType["recommendedAction"],
+  { label: string; color: string }
+> = {
+  none: { label: "无需额外动作", color: "text-emerald-400" },
+  review: { label: "需人工复核", color: "text-amber-400" },
+  approve: { label: "需审批", color: "text-red-400" },
+  reject: { label: "建议拒绝", color: "text-red-400" },
+  rollback: { label: "建议回滚", color: "text-red-400" },
+};
+
+function ProposalActivityCard({ block }: { block: ProposalActivityBlockType }) {
+  const statusConfig =
+    PROPOSAL_STATUS_CONFIG[block.status] ?? PROPOSAL_STATUS_CONFIG.unavailable;
+  const typeLabel = PROPOSAL_TYPE_LABELS[block.proposalType] ?? block.proposalType;
+  const actionConfig =
+    PROPOSAL_ACTION_LABELS[block.recommendedAction] ??
+    { label: block.recommendedAction, color: "text-muted-foreground" };
+
+  return (
+    <div
+      data-testid="proposal-activity-card"
+      className="my-2 rounded-lg border border-violet-500/20 bg-violet-500/5 p-3"
+    >
+      <div className="flex items-center gap-2 text-sm text-violet-400">
+        <Gavel className="size-4" aria-hidden="true" />
+        <span className="font-medium">{block.label}</span>
+        <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
+          {statusConfig.icon} {statusConfig.label}
+        </span>
+      </div>
+      <div className="mt-1.5 text-xs text-muted-foreground space-y-0.5">
+        <div>
+          类型: <span className="text-foreground/80">{typeLabel}</span>
+        </div>
+        <div>
+          风险:{" "}
+          <span className="text-foreground/80">{block.riskLevel}</span>
+          {" · "}
+          自动化: <span className="text-foreground/80">{block.automationLevel}</span>
+        </div>
+        <div>
+          影响: <span className="text-foreground/80">{block.impactSummary}</span>
+        </div>
+        {block.decidedAt && (
+          <div>
+            决策时间:{" "}
+            <span className="text-foreground/80">
+              {new Date(block.decidedAt).toLocaleString("zh-CN")}
+            </span>
+          </div>
+        )}
+        <div>
+          建议动作:{" "}
+          <span className={`font-medium ${actionConfig.color}`}>
+            {actionConfig.label}
+          </span>
+        </div>
+        {block.status === "pending" && (
+          <div className="mt-1 text-[11px] text-amber-400/80">
+            ⓘ 审批需通过 Hermes 治理 API 执行，不能通过卡片直接操作
+          </div>
+        )}
+      </div>
+      {/* 引用 ID 隐藏在 data 属性中，不作为可读文本展示 */}
+      <data value={block.proposalId} hidden />
+      {block.approvalCheckpointId && (
+        <data value={block.approvalCheckpointId} hidden />
+      )}
+      {block.rollbackRecordId && (
+        <data value={block.rollbackRecordId} hidden />
+      )}
+      <data value={block.auditTraceId} hidden />
+    </div>
+  );
+}
+
+const APPROVAL_DECISION_CONFIG: Record<
+  ApprovalActivityBlockType["decision"],
+  { label: string; color: string; icon: string }
+> = {
+  pending: { label: "等待审批", color: "text-amber-400", icon: "⏳" },
+  approved: { label: "已批准", color: "text-emerald-400", icon: "✓" },
+  rejected: { label: "已拒绝", color: "text-red-400", icon: "✕" },
+  expired: { label: "已过期", color: "text-slate-500", icon: "⌛" },
+  auto_approved: { label: "自动批准", color: "text-emerald-400", icon: "⚡" },
+  unavailable: { label: "审批不可用", color: "text-slate-500", icon: "—" },
+};
+
+const APPROVAL_REASON_CODE_LABELS: Record<string, string> = {
+  REJECTED_BY_REVIEWER: "审批人拒绝",
+  APPROVAL_TIMEOUT: "审批超时",
+};
+
+function ApprovalActivityCard({ block }: { block: ApprovalActivityBlockType }) {
+  const decisionConfig =
+    APPROVAL_DECISION_CONFIG[block.decision] ?? APPROVAL_DECISION_CONFIG.unavailable;
+  const reasonLabel = block.reasonCode
+    ? APPROVAL_REASON_CODE_LABELS[block.reasonCode] ?? block.reasonCode
+    : null;
+
+  return (
+    <div
+      data-testid="approval-activity-card"
+      className="my-2 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-3"
+    >
+      <div className="flex items-center gap-2 text-sm text-indigo-400">
+        <ScrollText className="size-4" aria-hidden="true" />
+        <span className="font-medium">{block.label}</span>
+        <span className={`text-[11px] ml-1 ${decisionConfig.color}`}>
+          {decisionConfig.icon} {decisionConfig.label}
+        </span>
+      </div>
+      <div className="mt-1.5 text-xs text-muted-foreground space-y-0.5">
+        <div>
+          触发原因: <span className="text-foreground/80">{block.triggerReason}</span>
+        </div>
+        <div>
+          风险:{" "}
+          <span className="text-foreground/80">{block.riskLevel}</span>
+          {" · "}
+          自动化: <span className="text-foreground/80">{block.automationLevel}</span>
+        </div>
+        <div>
+          动作摘要: <span className="text-foreground/80">{block.actionSummary}</span>
+        </div>
+        {block.expiresAt && block.decision === "pending" && (
+          <div>
+            到期时间:{" "}
+            <span className="text-foreground/80">
+              {new Date(block.expiresAt).toLocaleString("zh-CN")}
+            </span>
+          </div>
+        )}
+        {block.decidedAt && (
+          <div>
+            决策时间:{" "}
+            <span className="text-foreground/80">
+              {new Date(block.decidedAt).toLocaleString("zh-CN")}
+            </span>
+          </div>
+        )}
+        {reasonLabel && (
+          <div>
+            原因:{" "}
+            <span className="text-foreground/80">{reasonLabel}</span>
+          </div>
+        )}
+        {block.decision === "pending" && (
+          <div className="mt-1 text-[11px] text-amber-400/80">
+            ⓘ 审批需通过 Hermes 治理 API 执行，不能通过卡片直接操作
+          </div>
+        )}
+      </div>
+      {/* 引用 ID 隐藏在 data 属性中，不作为可读文本展示 */}
+      <data value={block.checkpointId} hidden />
+      <data value={block.auditTraceId} hidden />
+    </div>
+  );
+}
+
+const ROLLBACK_STATUS_CONFIG: Record<
+  RollbackActivityBlockType["status"],
+  { label: string; color: string; icon: string }
+> = {
+  requested: { label: "回滚请求已创建", color: "text-amber-400", icon: "📝" },
+  pending_approval: { label: "等待审批", color: "text-amber-400", icon: "⏳" },
+  in_progress: { label: "回滚进行中", color: "text-blue-400", icon: "🔄" },
+  completed: { label: "回滚已完成", color: "text-emerald-400", icon: "✓" },
+  failed: { label: "回滚失败", color: "text-red-400", icon: "✕" },
+  unavailable: { label: "回滚不可用", color: "text-slate-500", icon: "—" },
+};
+
+const ROLLBACK_TYPE_LABELS: Record<RollbackActivityBlockType["rollbackType"], string> = {
+  harness_snapshot: "Harness 快照回滚",
+  delivery_manual: "交付手动回滚",
+  unknown: "未知类型",
+};
+
+const ROLLBACK_REASON_CODE_LABELS: Record<string, string> = {
+  ROLLBACK_EXECUTION_FAILED: "回滚执行失败",
+};
+
+function RollbackActivityCard({ block }: { block: RollbackActivityBlockType }) {
+  const statusConfig =
+    ROLLBACK_STATUS_CONFIG[block.status] ?? ROLLBACK_STATUS_CONFIG.unavailable;
+  const typeLabel = ROLLBACK_TYPE_LABELS[block.rollbackType] ?? block.rollbackType;
+  const reasonLabel = block.reasonCode
+    ? ROLLBACK_REASON_CODE_LABELS[block.reasonCode] ?? block.reasonCode
+    : null;
+
+  return (
+    <div
+      data-testid="rollback-activity-card"
+      className="my-2 rounded-lg border border-rose-500/20 bg-rose-500/5 p-3"
+    >
+      <div className="flex items-center gap-2 text-sm text-rose-400">
+        <Undo2 className="size-4" aria-hidden="true" />
+        <span className="font-medium">{block.label}</span>
+        <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
+          {statusConfig.icon} {statusConfig.label}
+        </span>
+      </div>
+      <div className="mt-1.5 text-xs text-muted-foreground space-y-0.5">
+        <div>
+          回滚类型: <span className="text-foreground/80">{typeLabel}</span>
+        </div>
+        <div>
+          影响摘要: <span className="text-foreground/80">{block.impactSummary}</span>
+        </div>
+        {block.requestedAt && (
+          <div>
+            请求时间:{" "}
+            <span className="text-foreground/80">
+              {new Date(block.requestedAt).toLocaleString("zh-CN")}
+            </span>
+          </div>
+        )}
+        {block.completedAt && (
+          <div>
+            完成时间:{" "}
+            <span className="text-foreground/80">
+              {new Date(block.completedAt).toLocaleString("zh-CN")}
+            </span>
+          </div>
+        )}
+        {reasonLabel && (
+          <div>
+            原因:{" "}
+            <span className="text-foreground/80">{reasonLabel}</span>
+          </div>
+        )}
+        {(block.status === "requested" || block.status === "pending_approval") && (
+          <div className="mt-1 text-[11px] text-amber-400/80">
+            ⓘ 回滚需通过 Hermes 治理 API 由具备权限的人确认，不能一键自动执行
+          </div>
+        )}
+      </div>
+      {/* 引用 ID 隐藏在 data 属性中，不作为可读文本展示 */}
+      <data value={block.rollbackId} hidden />
+      {block.approvalCheckpointId && (
+        <data value={block.approvalCheckpointId} hidden />
+      )}
+      <data value={block.auditTraceId} hidden />
+    </div>
+  );
+}
+
 /** redacted_notice block → 安全通知/审批通知 */
 const REASON_CODE_LABELS: Record<string, { label: string; type: "approval" | "security" }> = {
   approval_required: { label: "高危动作等待审批", type: "approval" },
@@ -576,6 +855,12 @@ function renderBlock(
       return <AgentActivityCard key={index} block={block} />;
     case "evaluation_summary":
       return <EvaluationSummaryCard key={index} block={block} />;
+    case "proposal_activity":
+      return <ProposalActivityCard key={index} block={block} />;
+    case "approval_activity":
+      return <ApprovalActivityCard key={index} block={block} />;
+    case "rollback_activity":
+      return <RollbackActivityCard key={index} block={block} />;
     default:
       // 未知 block kind：UnsupportedBlockNotice（不渲染原始 payload）
       return (
@@ -637,24 +922,47 @@ function ProjectionLoader({
   messageId: string;
   fallbackContent: string;
 }) {
-  const { data: projection, isLoading, isError } = useConversationProjection(
+  // v3.44.x-dev 修复：必须先判断"查询是否启用",再决定是否显示降级提示。
+  // 历史问题：4 个 LLM 驱动的快捷工作流 (分析询盘/开发信/报价单/客户画像)
+  //   走纯 LLM 流,没有持久化 conversationId/messageId,导致 useConversationProjection
+  //   因 enabled=false 而返回 data=undefined、isError=false。
+  //   旧逻辑 `if (isError || !projection)` 会把"未启用"误判为"失败",
+  //   渲染 <FallbackNotice> 提示"执行详情暂不可用",误导用户认为内容有问题。
+  //
+  // 修复策略：
+  //   - 未启用查询 (无 conversationId/messageId) → 静默渲染 content,不显示降级提示
+  //     (这类消息本来就没有服务端 projection 元数据,提示毫无意义)
+  //   - 启用了但 API 返回 404 (服务端没这条 message 的投影) → 也是"无数据"状态,
+  //     静默渲染 content,不显示降级提示。典型场景: 流式消息的 messageId 是
+  //     client-side Date.now() 时间戳,服务端根本没有这条 message。
+  //   - 启用了但 API 真正报错 (5xx / 网络异常 / 格式错误) → 保留降级提示
+  //   - 加载中 → 继续用 fallbackContent 避免空白闪烁
+  const queryEnabled = !!conversationId && !!messageId
+  const { data: projection, isLoading, isError, isNotFound } = useConversationProjection(
     conversationId,
     messageId,
-  );
+  )
 
   // 加载中：显示 fallbackContent（避免空白闪烁）
   if (isLoading) {
-    return <MarkdownRenderer content={fallbackContent} />;
+    return <MarkdownRenderer content={fallbackContent} />
   }
 
-  // API 失败：降级到 content + "执行详情暂不可用"提示
+  // 未启用查询 OR 查询返回 404 (无数据)：
+  // 直接渲染 content,不显示"执行详情暂不可用"误导用户
+  if (!queryEnabled || isNotFound) {
+    return <MarkdownRenderer content={fallbackContent} />
+  }
+
+  // API 真正失败 (5xx/网络/格式错误)：
+  // 降级到 content + 提示。仅在"启用了查询且非 404"时才显示
   if (isError || !projection) {
     return (
       <>
         <MarkdownRenderer content={fallbackContent} />
         <FallbackNotice messageId={messageId} />
       </>
-    );
+    )
   }
 
   // 有 projection：按 blocks 分流渲染（结构化真相源）

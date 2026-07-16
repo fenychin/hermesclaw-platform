@@ -168,6 +168,70 @@ const P0_PATTERNS = [
     regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:evaluationReport|evalReport|evaluationResult)\b/,
     hint: "禁止把 EvaluationReport JSON 化塞进 content；应使用 evaluation_summary block。",
   },
+  // PR-3C: proposal_activity 禁止字段泄露检测
+  {
+    name: "ProposalActivityCard: proposedChange / signalSnapshot / reasoning",
+    regex: /<ProposalActivityCard[^>]*\b(?:proposedChange|signalSnapshot|reasoning)\b/,
+    hint: "ProposalActivityCard 禁止接收 proposedChange/signalSnapshot/reasoning；应只接收 label + status + riskLevel + impactSummary。",
+  },
+  {
+    name: "ProposalActivityCard: rollbackPlan / previousSnapshot / canaryMetrics",
+    regex: /<ProposalActivityCard[^>]*\b(?:rollbackPlan|previousSnapshot|canaryMetrics|triggerData)\b/,
+    hint: "ProposalActivityCard 禁止接收 rollbackPlan/previousSnapshot/canaryMetrics/triggerData；只接收 impactSummary 受控文本。",
+  },
+  {
+    name: "ProposalActivityCard: evidence / riskAssessment / proposedChanges",
+    regex: /<ProposalActivityCard[^>]*\b(?:evidence|riskAssessment|proposedChanges)\b/,
+    hint: "ProposalActivityCard 禁止接收 evidence/riskAssessment/proposedChanges；只接收 riskLevel + automationLevel。",
+  },
+  {
+    name: "content: JSON.stringify(harnessProposal) / proposal",
+    regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:harnessProposal|proposal|harnessProposalRecord)\b/,
+    hint: "禁止把 HarnessProposal JSON 化塞进 content；应使用 proposal_activity block。",
+  },
+  // PR-3C: approval_activity 禁止字段泄露检测
+  {
+    name: "ApprovalActivityCard: inputSnapshot / policySnapshotVersion / requiredSigners",
+    regex: /<ApprovalActivityCard[^>]*\b(?:inputSnapshot|policySnapshotVersion|requiredSigners)\b/,
+    hint: "ApprovalActivityCard 禁止接收 inputSnapshot/policySnapshotVersion/requiredSigners；应只接收 decision + riskLevel + actionSummary。",
+  },
+  {
+    name: "ApprovalActivityCard: signedList / leaseToken / signature / rawDecidedBy",
+    regex: /<ApprovalActivityCard[^>]*\b(?:signedList|leaseToken|signature|rawDecidedBy|signerPersonalData)\b/,
+    hint: "ApprovalActivityCard 禁止接收 signedList/leaseToken/signature/rawDecidedBy；审批人隐私字段不投影。",
+  },
+  {
+    name: "content: JSON.stringify(approvalCheckpoint) / checkpoint",
+    regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:approvalCheckpoint|checkpoint|approvalCheckpointRecord)\b/,
+    hint: "禁止把 ApprovalCheckpoint JSON 化塞进 content；应使用 approval_activity block。",
+  },
+  // PR-3C: rollback_activity 禁止字段泄露检测
+  {
+    name: "RollbackActivityCard: rollbackPlan / restoredArtifacts / errorMessage",
+    regex: /<RollbackActivityCard[^>]*\b(?:rollbackPlan|restoredArtifacts|errorMessage)\b/,
+    hint: "RollbackActivityCard 禁止接收 rollbackPlan/restoredArtifacts/errorMessage；应只接收 status + rollbackType + impactSummary。",
+  },
+  {
+    name: "RollbackActivityCard: rawSnapshot / previousSnapshot / internalRestoreDetails",
+    regex: /<RollbackActivityCard[^>]*\b(?:rawSnapshot|previousSnapshot|internalRestoreDetails)\b/,
+    hint: "RollbackActivityCard 禁止接收 rawSnapshot/previousSnapshot/internalRestoreDetails；只接收 impactSummary 受控文本。",
+  },
+  {
+    name: "content: JSON.stringify(rollbackRecord) / rollback",
+    regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:rollbackRecord|rollback|rollbackRecordRecord)\b/,
+    hint: "禁止把 RollbackRecord JSON 化塞进 content；应使用 rollback_activity block。",
+  },
+  // PR-3C: 一键执行禁止模式（approve/reject/rollback 按钮直接调用 API）
+  {
+    name: "ProposalActivityCard: 一键 approve/reject 按钮",
+    regex: /<ProposalActivityCard[^>]*\b(?:onApprove|onReject|onApproveClick|onRejectClick)\b/,
+    hint: "ProposalActivityCard 禁止包含 onApprove/onReject 直接执行回调；审批必须通过 Hermes 治理 API + RBAC + AutomationGate。",
+  },
+  {
+    name: "RollbackActivityCard: 一键 rollback 按钮",
+    regex: /<RollbackActivityCard[^>]*\b(?:onRollback|onRollbackClick|onExecuteRollback)\b/,
+    hint: "RollbackActivityCard 禁止包含 onRollback/onExecuteRollback 直接执行回调；回滚必须先创建 rollback request 再由人确认。",
+  },
 ];
 
 // ============================================================
@@ -199,6 +263,24 @@ const B_PATTERNS = [
   { name: "rawEvidence", regex: /\brawEvidence\b/ },
   { name: "internalScoreExplanation", regex: /\binternalScoreExplanation\b/ },
   { name: "summaryMd", regex: /\bsummaryMd\b/ },
+  // PR-3C: proposal / approval / rollback 敏感字段
+  { name: "proposedChange", regex: /\bproposedChange\b/ },
+  { name: "signalSnapshot", regex: /\bsignalSnapshot\b/ },
+  { name: "rollbackPlan", regex: /\brollbackPlan\b/ },
+  { name: "previousSnapshot", regex: /\bpreviousSnapshot\b/ },
+  { name: "canaryMetrics", regex: /\bcanaryMetrics\b/ },
+  { name: "triggerData", regex: /\btriggerData\b/ },
+  { name: "riskAssessment", regex: /\briskAssessment\b/ },
+  { name: "proposedChanges", regex: /\bproposedChanges\b/ },
+  { name: "inputSnapshot", regex: /\binputSnapshot\b/ },
+  { name: "policySnapshotVersion", regex: /\bpolicySnapshotVersion\b/ },
+  { name: "requiredSigners", regex: /\brequiredSigners\b/ },
+  { name: "signedList", regex: /\bsignedList\b/ },
+  { name: "leaseToken", regex: /\bleaseToken\b/i },
+  { name: "signature", regex: /\bsignature\b/i },
+  { name: "restoredArtifacts", regex: /\brestoredArtifacts\b/ },
+  { name: "rawSnapshot", regex: /\brawSnapshot\b/ },
+  { name: "internalRestoreDetails", regex: /\binternalRestoreDetails\b/ },
 ];
 
 // ============================================================
