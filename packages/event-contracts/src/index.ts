@@ -421,6 +421,27 @@ export type {
   ResearchContextProjection,
 } from "./research-projection"
 
+// conversation-projection (方案 A：Hermes ConversationProjection —— Typed Blocks)
+export {
+  CONVERSATION_PROJECTION_VERSION,
+  AnswerBlockSchema,
+  CodeBlockSchema,
+  ExecutionSummaryBlockSchema,
+  RedactedNoticeBlockSchema,
+  ConversationBlockSchema,
+  ProjectionMetaSchema,
+  ConversationProjectionSchema,
+} from "./conversation-projection"
+export type {
+  AnswerBlock,
+  CodeBlock,
+  ExecutionSummaryBlock,
+  RedactedNoticeBlock,
+  ConversationBlock,
+  ProjectionMeta,
+  ConversationProjection,
+} from "./conversation-projection"
+
 // M11.2 #10: SkillDraft（Skill 自学习产出契约）
 export {
   SkillDraftSchema,

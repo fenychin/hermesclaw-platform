@@ -59,7 +59,7 @@ describe("ReasoningChainPanel · 退化路径（无 traceId）", () => {
     expect(screen.getByText("模型生成")).toBeTruthy();
   });
 
-  it("展开分组显示步骤详情 + reasoning", () => {
+  it("展开分组显示步骤详情（reasoning 原文不展示，属于日志隔离职责）", () => {
     const trace = {
       traceId: "trace-1",
       steps: [
@@ -72,7 +72,10 @@ describe("ReasoningChainPanel · 退化路径（无 traceId）", () => {
       (details as HTMLDetailsElement).open = true;
       details.dispatchEvent(new Event("toggle", { bubbles: true }));
     });
-    expect(screen.getByText("思考过程 A")).toBeTruthy();
+    // 步骤 label 仍然展示
+    expect(screen.getByText("模型生成")).toBeTruthy();
+    // reasoning 原文不展示（Hermes 内核内部决策链，不是用户内容）
+    expect(screen.queryByText("思考过程 A")).toBeNull();
   });
 
   it("流式中显示骨架态", () => {

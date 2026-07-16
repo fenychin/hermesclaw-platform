@@ -138,6 +138,22 @@ const REF_META: Record<
   other: { label: "其他", Icon: Wrench, className: "text-muted-foreground" },
 };
 
+/**
+ * 脱敏错误消息：移除文件路径、行号、堆栈跟踪
+ * 只保留用户可读的错误类型和描述
+ */
+function sanitizeErrorMessage(msg: string): string {
+  return msg
+    // 移除文件路径+行号（如 chat-handler.ts:123:45）
+    .replace(/\w+\.(ts|js|tsx|jsx):\d+:\d+/g, "[源码位置]")
+    // 移除 at 开头的堆栈行
+    .replace(/\bat\s+\w[\w.]*\s*\([^)]*\)/g, "[调用栈]")
+    // 移除 node:internal 路径
+    .replace(/node:internal\/[^\s]+/g, "[内部模块]")
+    // 限制长度
+    .slice(0, 150);
+}
+
 function StepRow({ step }: { step: ReasoningStepView }) {
   return (
     <div className="ml-1 pl-3 border-l-2 border-border/50 flex flex-col gap-2 mt-0.5" data-testid="trace-step-row">
@@ -154,9 +170,9 @@ function StepRow({ step }: { step: ReasoningStepView }) {
         )}
       </div>
 
-      {step.reasoning && (
-        <p className="text-muted-foreground leading-relaxed text-[11px]">{step.reasoning}</p>
-      )}
+      {/* reasoning 原文不展示：仅展示结构化摘要（label + status + duration + model）
+          reasoning 是 Hermes 内核的内部决策链，不是用户需要读的内容。
+          如需调试，管理员应通过审计控制台查看受权限控制的追踪记录。 */}
 
       {step.dataSources && step.dataSources.length > 0 && (
         <div className="flex flex-col gap-1.5 mt-0.5">
@@ -174,7 +190,9 @@ function StepRow({ step }: { step: ReasoningStepView }) {
                   <span className="font-medium text-foreground truncate">{ds.label}</span>
                 </div>
                 {ds.excerpt && (
-                  <p className="text-muted-foreground leading-relaxed text-[10px] line-clamp-2">{ds.excerpt}</p>
+                  <p className="text-muted-foreground leading-relaxed text-[10px] line-clamp-2">
+                    {ds.excerpt.length > 200 ? ds.excerpt.slice(0, 200) + "…" : ds.excerpt}
+                  </p>
                 )}
               </div>
             );
@@ -183,7 +201,10 @@ function StepRow({ step }: { step: ReasoningStepView }) {
       )}
 
       {step.errorMessage && (
-        <p className="text-[11px] text-danger line-clamp-2">{step.errorMessage}</p>
+        <p className="text-[11px] text-danger line-clamp-2">
+          {/* 脱敏：移除文件路径、行号、堆栈跟踪，只保留用户可读的错误描述 */}
+          {sanitizeErrorMessage(step.errorMessage)}
+        </p>
       )}
     </div>
   );

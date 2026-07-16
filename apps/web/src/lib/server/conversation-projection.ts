@@ -1,0 +1,244 @@
+/**
+ * Conversation Projection Service —— 对话投影服务
+ *
+ * 方案 A：Hermes ConversationProjection —— Typed Blocks 架构。
+ *
+ * 职责：
+ * - 从现有数据源（WorkflowRun / ApprovalCheckpoint / AuditLog）投影出 ConversationBlock[]
+ * - 不再把执行事实塞进 content: string
+ * - 前端通过此服务获取结构化 block，按 kind 分流渲染
+ *
+ * 三域归属：Hermes Control Kernel（控制域生成投影，apps/web 集成层消费）
+ *
+ * 设计原则（用户红线）：
+ * - 前端不根据字符串猜测执行事实
+ * - OpenClaw 事件不直接渲染进 Markdown
+ * - 模型 reasoning 不当作用户内容
+ */
+import { prisma } from "@/lib/prisma"
+import {
+  CONVERSATION_PROJECTION_VERSION,
+  type ConversationBlock,
+  type ConversationProjection,
+  type ProjectionMeta,
+} from "@hermesclaw/event-contracts"
+
+// ─── 投影输入 ─────────────────────────────────────────────────────────────
+
+export interface ProjectConversationInput {
+  /** 消息 ID */
+  messageId: string
+  /** 消息 content（LLM 回答文本，如有） */
+  content?: string | null
+  /** 审计关联：任务 ID */
+  taskId?: string | null
+  /** 审计关联：工作流运行 ID */
+  workflowRunId?: string | null
+  /** 审计关联：端到端追踪 ID */
+  traceId?: string | null
+  /** workspaceId（用于 RBAC 隔离查询） */
+  workspaceId?: string | null
+}
+
+// ─── 投影服务 ─────────────────────────────────────────────────────────────
+
+/**
+ * 为一条消息生成 ConversationProjection。
+ *
+ * 投影规则：
+ * 1. 如果 content 非空 → answer block（markdown = content）
+ * 2. 如果 workflowRunId 存在：
+ *    - 查询 WorkflowRun 状态
+ *    - 状态为 waiting（审批中）→ redacted_notice (approval_required)
+ *    - 状态为终态（completed/failed/cancelled）→ execution_summary (summaryId)
+ * 3. 如果有 traceId 但无 workflowRunId → redacted_notice (internal_log_redacted)
+ * 4. 填充 ProjectionMeta（automationLevel/riskLevel/approvalStatus/eventStreamStatus/receiptCompleteness/auditTraceId）
+ *
+ * 注意：投影服务只生成引用 ID（summaryId / reasonCode），
+ * 不把完整执行数据塞进 block。前端通过引用 ID 调用受控 API 拉取详情。
+ */
+export async function projectConversation(
+  input: ProjectConversationInput,
+): Promise<ConversationProjection> {
+  const blocks: ConversationBlock[] = []
+  const meta: ProjectionMeta = {}
+
+  // 1. answer block：LLM 回答文本
+  if (input.content && input.content.trim().length > 0) {
+    blocks.push({
+      kind: "answer",
+      markdown: input.content,
+    })
+  }
+
+  // 2. 根据 workflowRunId 查询执行事实 + 填充 meta
+  if (input.workflowRunId) {
+    // 构建 where 条件（带 workspaceId 隔离）
+    const runWhere = input.workspaceId
+      ? { runId: input.workflowRunId, workspaceId: input.workspaceId }
+      : { runId: input.workflowRunId }
+
+    const workflowRun = await prisma.workflowRun.findFirst({
+      where: runWhere,
+      select: {
+        runId: true,
+        status: true,
+      },
+    });
+
+    if (workflowRun) {
+      const status = workflowRun.status;
+
+      // 填充 eventStreamStatus
+      meta.eventStreamStatus = mapWorkflowStatusToEventStream(status);
+
+      if (status === "waiting") {
+        // 审批中：查询是否有 pending 的 ApprovalCheckpoint
+        const approvalWhere = input.workspaceId
+          ? { workflowRunId: input.workflowRunId, decision: "pending" as const, workspaceId: input.workspaceId }
+          : { workflowRunId: input.workflowRunId, decision: "pending" as const }
+
+        const pendingApproval = await prisma.approvalCheckpoint.findFirst({
+          where: approvalWhere,
+          select: {
+            checkpointId: true,
+            riskLevel: true,
+            automationLevel: true,
+          },
+        });
+
+        if (pendingApproval) {
+          // 审批拦截 → redacted_notice
+          blocks.push({
+            kind: "redacted_notice",
+            reasonCode: "approval_required",
+          });
+
+          // 填充审批 meta
+          meta.approvalStatus = "pending"
+          meta.riskLevel = pendingApproval.riskLevel as ProjectionMeta["riskLevel"]
+          meta.automationLevel = pendingApproval.automationLevel as ProjectionMeta["automationLevel"]
+        }
+      } else if (
+        status === "completed" ||
+        status === "failed" ||
+        status === "cancelled"
+      ) {
+        // 终态 → 查询真实的 ExecutionSummary 获取独立 summaryId
+        const summaryWhere = input.workspaceId
+          ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+          : { workflowRunId: input.workflowRunId }
+
+        const summary = await prisma.executionSummary.findFirst({
+          where: summaryWhere,
+          orderBy: { createdAt: "desc" },
+          select: { summaryId: true },
+        });
+
+        if (summary) {
+          blocks.push({
+            kind: "execution_summary",
+            summaryId: summary.summaryId,
+          });
+        } else {
+          // workflowRun 已终态但 ExecutionSummary 尚未生成
+          blocks.push({
+            kind: "redacted_notice",
+            reasonCode: "summary_pending",
+          });
+        }
+
+        // 终态时查询回执完整性
+        const receiptWhere = input.workspaceId
+          ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+          : { workflowRunId: input.workflowRunId }
+
+        const receipts = await prisma.actionReceipt.findMany({
+          where: receiptWhere,
+          select: { outcome: true },
+        });
+        meta.receiptCompleteness = computeReceiptCompleteness(receipts.map(r => r.outcome))
+
+        // 终态时审批状态
+        if (receipts.length > 0 || status === "completed") {
+          meta.approvalStatus = "approved"
+        }
+      }
+      // running/pending 状态不生成额外 block（streamingContent 负责实时进度）
+    }
+  }
+
+  // 3. 有 traceId 但无 workflowRunId → 内部日志脱敏通知
+  if (input.traceId && !input.workflowRunId && blocks.length === 0) {
+    blocks.push({
+      kind: "redacted_notice",
+      reasonCode: "internal_log_redacted",
+    });
+  }
+
+  // 4. 兜底：如果没有生成任何 block，用 content 生成 answer block（或空 answer）
+  if (blocks.length === 0) {
+    blocks.push({
+      kind: "answer",
+      markdown: input.content ?? "",
+    });
+  }
+
+  // 5. 填充 auditTraceId（从 traceId 派生，用于跳转审计详情页）
+  if (input.traceId) {
+    meta.auditTraceId = input.traceId
+  }
+
+  return {
+    messageId: input.messageId,
+    blocks,
+    taskId: input.taskId ?? undefined,
+    workflowRunId: input.workflowRunId ?? undefined,
+    traceId: input.traceId ?? undefined,
+    meta: Object.keys(meta).length > 0 ? meta : undefined,
+    projectedAt: new Date().toISOString(),
+    version: CONVERSATION_PROJECTION_VERSION,
+  };
+}
+
+// ─── 辅助函数 ─────────────────────────────────────────────────────────────
+
+/** WorkflowRun.status → ProjectionMeta.eventStreamStatus 映射 */
+function mapWorkflowStatusToEventStream(
+  status: string,
+): ProjectionMeta["eventStreamStatus"] {
+  switch (status) {
+    case "completed":
+      return "completed"
+    case "failed":
+      return "failed"
+    case "running":
+    case "pending":
+      return "streaming"
+    default:
+      return "idle"
+  }
+}
+
+/** 根据 ActionReceipt.outcome 数组计算回执完整性 */
+function computeReceiptCompleteness(
+  outcomes: string[],
+): ProjectionMeta["receiptCompleteness"] {
+  if (outcomes.length === 0) return "none"
+  const successCount = outcomes.filter(o => o === "success").length
+  if (successCount === outcomes.length) return "complete"
+  return "partial"
+}
+
+// ─── 批量投影 ─────────────────────────────────────────────────────────────
+
+/**
+ * 为多条消息批量生成 ConversationProjection。
+ *
+ * 用于对话加载时一次性投影所有消息，避免 N+1 查询。
+ */
+export async function projectConversations(
+  inputs: ProjectConversationInput[],
+): Promise<ConversationProjection[]> {
+  return Promise.all(inputs.map(projectConversation));
+}

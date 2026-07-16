@@ -513,18 +513,9 @@ export function useChat() {
             const status = String(data.status || "").toLowerCase();
             const progress = data.progress ?? 0;
 
-            // 更新 streamingContent 展示轮询进度
-            let statusMsg = `⚠️ 连接已降级到轮询模式\n任务状态: ${status}\n进度: ${progress}%`;
-            if (data.currentNodeId) {
-              statusMsg += `\n当前节点: ${data.currentNodeId}`;
-            }
-            if (data.steps) {
-              const stepDetails = data.steps
-                .map((s: { nodeId?: string; nodeType?: string; status?: string }) => `- 节点 ${s.nodeId} (${s.nodeType}): ${s.status}`)
-                .join("\n");
-              statusMsg += `\n节点执行轨迹:\n${stepDetails}`;
-            }
-            setStreamingContent(statusMsg);
+            // 断点 B 修复：streamingContent 只存简短状态，不塞节点详情
+            // 节点执行轨迹是执行事实，通过投影服务（workflowRunId）查询
+            setStreamingContent(`连接已降级到轮询模式（进度: ${progress}%）`);
 
             // 终态：停止轮询，展示最终结果
             if (SSE_TERMINAL_STATUSES.includes(status)) {
@@ -534,13 +525,15 @@ export function useChat() {
               }
               setReconnectStatus("idle");
 
+              // 断点 C 修复：content 只存简短状态，不塞 errorMessage（可能含堆栈）
+              // 执行详情通过投影服务（workflowRunId/taskId）查询
               let finalContent = "";
               if (status === "completed") {
-                finalContent = "✅ 任务已完成（连接中断，详细结果请查看任务详情）";
+                finalContent = "任务已完成（连接中断，详细结果请查看任务详情）";
               } else if (status === "failed") {
-                finalContent = `❌ 任务失败: ${data.errorMessage || "未知错误"}`;
+                finalContent = "任务失败，请查看任务详情";
               } else {
-                finalContent = "⚠️ 任务已取消";
+                finalContent = "任务已取消";
               }
 
               const assistantMessage: Message = {
@@ -899,14 +892,24 @@ export function useChat() {
         if (resData.status === "pending_approval") {
           setIsStreaming(false);
           setStreamingContent("");
+          // 断点 F 修复：不再把 checkpointId 塞进 content 字符串
+          // checkpointId 是执行事实，通过审计关联字段（workflowRunId）查询
+          // content 只存用户可读的简短说明
+          const wfRunId = resData.workflowRunId ?? null;
+          const task = resData.taskId ?? null;
+          const trace = resData.traceId ?? null;
           const assistantMessage: Message = {
             id: (Date.now() + 1).toString(),
             role: "assistant",
-            content: `⚠️ 高危动作等待审批中...\n审批单号: ${resData.checkpointId}`,
+            content: "高危动作等待审批中",
             timestamp: new Date(),
+            taskId: task,
+            workflowRunId: wfRunId,
+            traceId: trace,
           };
           setMessages((prev) => [...prev, assistantMessage]);
-          void persistConversation(input.trim(), assistantMessage.content);
+          // 透传审计关联字段（修复：之前只传 2 个参数导致审计字段丢失）
+          void persistConversation(input.trim(), assistantMessage.content, undefined, task ?? undefined, wfRunId ?? undefined, trace ?? undefined);
           return;
         }
 
@@ -930,43 +933,23 @@ export function useChat() {
 
           const status = statusResult.status;
           const progress = statusResult.progress;
-          const currentNodeId = statusResult.currentNodeId;
 
-          let displayMsg = `正在执行工作流 (ID: ${runId})...\n进度: ${progress}%\n`;
-          if (currentNodeId) {
-            displayMsg += `当前节点: ${currentNodeId}\n`;
-          }
-          if (statusResult.steps) {
-            const stepDetails = statusResult.steps
-              .map((s: { nodeId?: string; nodeType?: string; status?: string }) => `- 节点 ${s.nodeId} (${s.nodeType}): ${s.status}`)
-              .join("\n");
-            displayMsg += `节点执行轨迹:\n${stepDetails}`;
-          }
-
-          setStreamingContent(displayMsg);
+          // 断点 D 修复：streamingContent 只存简短状态，不塞节点详情
+          // 节点执行轨迹是执行事实，通过投影服务（workflowRunId）查询
+          setStreamingContent(`正在执行工作流（进度: ${progress}%）`);
 
           if (status === "completed" || status === "failed" || status === "cancelled") {
             completed = true;
             setIsStreaming(false);
             setStreamingContent("");
 
-            let finalContent = `工作流执行完成 (ID: ${runId})\n`;
+            // 断点 E 修复：不再把节点 outputData JSON 塞进 content
+            // content 只存简短状态说明，执行详情通过投影服务（workflowRunId）查询
+            let finalContent = "工作流执行完成";
             if (status === "failed") {
-              finalContent = `❌ 工作流执行失败: ${statusResult.errorMessage || "未知错误"}\n`;
+              finalContent = `工作流执行失败: ${statusResult.errorMessage || "未知错误"}`;
             } else if (status === "cancelled") {
-              finalContent = `⚠️ 工作流已被取消\n`;
-            }
-
-            if (statusResult.steps) {
-              const completedSteps = statusResult.steps.filter((s: { status?: string }) => s.status === "completed");
-              if (completedSteps.length > 0) {
-                finalContent += `\n输出结果摘要:\n`;
-                completedSteps.forEach((s: { nodeId?: string; outputData?: unknown }) => {
-                  if (s.outputData) {
-                    finalContent += `\n**节点 ${s.nodeId} 输出:**\n${typeof s.outputData === "object" ? JSON.stringify(s.outputData, null, 2) : String(s.outputData)}\n`;
-                  }
-                });
-              }
+              finalContent = "工作流已被取消";
             }
 
             const assistantMessage: Message = {
@@ -974,9 +957,11 @@ export function useChat() {
               role: "assistant",
               content: finalContent,
               timestamp: new Date(),
+              workflowRunId: runId,
             };
             setMessages((prev) => [...prev, assistantMessage]);
-            void persistConversation(input.trim(), finalContent);
+            // 透传审计关联字段（修复：之前只传 2 个参数导致审计字段丢失）
+            void persistConversation(input.trim(), finalContent, undefined, undefined, runId, undefined);
           }
         }
       } catch (err: unknown) {

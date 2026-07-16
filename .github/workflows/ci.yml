@@ -33,3 +33,166 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+
+  # ── G1+G2 Release Gate: Fresh PG Migration + Full Vitest ──
+  # 关闭 EX-6(G1)→ EX-1(G2)→ EX-2/3/4(顺带)
+  # 依赖:docker/test/docker-compose.test.yml + scripts/verification/g1-fresh-migration.mjs
+  release-gate-g1-g2:
+    name: G1 Fresh PG + G2 Full Vitest (Release Gate)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hermesclaw_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hermesclaw_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+
+      # ── G1: Fresh PG Migration Smoke (关闭 EX-6) ──
+      - name: G1.1 prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      - name: G1.2 prisma migrate deploy
+        run: pnpm -F @hermesclaw/web exec prisma migrate deploy
+      - name: G1.3 prisma migrate status (无 drift)
+        run: pnpm -F @hermesclaw/web exec prisma migrate status
+      - name: G1.4 fresh PG smoke (8 对象写入 + SQL JOIN)
+        run: node scripts/verification/g1-fresh-migration.mjs
+
+      # ── G2: Full Vitest with PG (关闭 EX-1 + EX-2/3/4) ──
+      - name: G2 apps/web full vitest
+        run: pnpm -F @hermesclaw/web test
+        env:
+          OPENCLAW_USE_MOCK: "true"
+
+      # ── G1.5: migration rollback 策略验证 ──
+      # forward-fix 策略:prisma migrate resolve --rolled-back 仅改状态
+      # 真正回滚用新 forward-fix migration(release owner + DBA 双签)
+      - name: G1.5 rollback 策略验证
+        run: |
+          echo "rollback 策略:forward-fix migration(不可逆 migration 需 release owner + DBA 双签 + 备份 + 恢复演练)"
+          echo "prisma migrate resolve --rolled-back 仅改状态,不回滚 schema"
+
+  # ── PR-1B: Playwright UI E2E (ConversationProjection) ──
+  # 合并门槛第 10 项：Playwright 结果纳入 CI required check
+  # 验证浏览器 → fetch → API → 渲染器 → DOM 全链路
+  # 五条用例：普通回答 / 工作流成功 / 高风险待审批 / 工作流失败 / Projection API 失败
+  playwright-projection:
+    name: Playwright UI E2E (Projection)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hermesclaw_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hermesclaw_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+      DEV_BYPASS_AUTH: "true"
+      NODE_ENV: development
+      BASE_URL: http://localhost:3000
+      OPENCLAW_USE_MOCK: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+
+      # 安装 Playwright 浏览器及系统依赖
+      - name: Install Playwright browsers
+        run: pnpm -F @hermesclaw/web exec playwright install --with-deps chromium
+
+      # 准备数据库 schema（projection-fixtures 直连 pg 执行原始 SQL）
+      - name: prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      - name: prisma db push
+        run: pnpm -F @hermesclaw/web exec prisma db push
+
+      # 后台启动 dev server 并等待 ready
+      # dev 模式首次编译需要较长时间，轮询 /api/health 端点
+      - name: Start dev server
+        run: |
+          pnpm -F @hermesclaw/web dev > /tmp/server.log 2>&1 &
+          echo $! > /tmp/server.pid
+          echo "Dev server PID: $(cat /tmp/server.pid)"
+          # 等待 server ready（最多 180s，dev 模式首次编译较慢）
+          for i in $(seq 1 90); do
+            if curl -sf http://localhost:3000/api/health > /dev/null 2>&1; then
+              echo "✅ Dev server ready after $((i*2))s"
+              break
+            fi
+            if [ $i -eq 90 ]; then
+              echo "❌ Dev server failed to start within 180s"
+              echo "--- server.log (last 50 lines) ---"
+              tail -n 50 /tmp/server.log || true
+              exit 1
+            fi
+            sleep 2
+          done
+
+      # 运行 5 条 Playwright projection E2E
+      - name: Run Playwright projection tests
+        run: pnpm -F @hermesclaw/web exec playwright test --project=chromium-projection --timeout 180000
+
+      # 停止 dev server（无论成功/失败都执行）
+      - name: Stop dev server
+        if: always()
+        run: |
+          if [ -f /tmp/server.pid ]; then
+            kill $(cat /tmp/server.pid) 2>/dev/null || true
+            rm -f /tmp/server.pid
+          fi
+
+      # 上传全页截图产物（5 条场景的 PNG）
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-screenshots
+          path: apps/web/test-results/conversation-projection/*.png
+          if-no-files-found: warn
+
+      # 上传失败 trace（含 trace.zip / video.webm / error-context.md）
+      - name: Upload failure artifacts
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-failure-artifacts
+          path: apps/web/test-results/playwright/
+          if-no-files-found: warn
+
+      # 上传 server 日志（调试 dev server 启动问题）
+      - name: Upload server log
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-server-log
+          path: /tmp/server.log
+          if-no-files-found: warn

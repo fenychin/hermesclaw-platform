@@ -123,6 +123,19 @@ export async function getExecutionSummaryByTask(taskId: string) {
 }
 
 /**
+ * 按 summaryId 精确查询 ExecutionSummary（PR-1B 修正 2：验证 summaryId 真实性）。
+ *
+ * 投影服务返回的 summaryId 必须能通过此函数反向查询到真实记录。
+ * 若查不到，说明 summaryId 不指向真实持久化的 ExecutionSummary，
+ * 前端应显示 pending/unavailable，不能用 workflowRunId 冒充 summaryId。
+ */
+export async function getExecutionSummaryBySummaryId(summaryId: string) {
+  return prisma.executionSummary.findUnique({
+    where: { summaryId },
+  })
+}
+
+/**
  * [Hermes 层] WorkflowRun 完成后，将 ExecutionSummary 自动存入 Memory（short 类型）
  * 并写入 AuditLog，使结果可在【记忆体】查看。
  * 审计点：memory.created + workflow.run.completed

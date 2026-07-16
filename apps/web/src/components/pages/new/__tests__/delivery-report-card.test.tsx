@@ -99,8 +99,8 @@ describe("DeliveryReportCard", () => {
 
     render(<DeliveryReportCard content={REPORT_WITH_TABLE_CODE_DIFF} />);
 
-    // 等待懒加载完成，"复制"按钮出现
-    const copyBtn = await screen.findByText("复制");
+    // Streamdown 代码块复制按钮：title="Copy Code"（英文，由库内置）
+    const copyBtn = await screen.findByTitle("Copy Code");
     expect(copyBtn).toBeTruthy();
 
     fireEvent.click(copyBtn);

@@ -54,7 +54,7 @@ async function setupWorkspace(wsId: string) {
 
 async function cleanupWorkspace(wsId: string) {
   for (const t of ["executionSummary","actionReceipt","executionEvent","taskEnvelope","auditLog","approvalCheckpoint","harnessRollback","harnessCanary","harnessSnapshot","workflowRun","workflow","connectorSetup","industryPackInstallation","agent"]) {
-    try { // @ts-expect-error
+    try { // @ts-expect-error - dynamic prisma table name
       await prisma[t].deleteMany({ where: { workspaceId: wsId } })
     } catch {}
   }
