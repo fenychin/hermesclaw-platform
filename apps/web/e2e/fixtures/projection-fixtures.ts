@@ -44,6 +44,11 @@ export const SENTINELS = {
   skillRawInput: "__SKILL_RAW_INPUT_NEVER_RENDER__",
   skillError: "__SKILL_ERROR_NEVER_RENDER__",
   mcpPayload: "__MCP_PAYLOAD_NEVER_RENDER__",
+  // PR-3: agent_activity 专用 sentinel
+  agentSystemPrompt: "__AGENT_SYSTEM_PROMPT_NEVER_RENDER__",
+  agentHandoff: "__AGENT_HANDOFF_NEVER_RENDER__",
+  agentMessage: "__AGENT_MESSAGE_NEVER_RENDER__",
+  agentReasoning: "__AGENT_REASONING_NEVER_RENDER__",
 } as const
 
 // 4 条消息 ID（对应 4 个场景，第 5 个 fallback 复用已有消息 + API 拦截）
@@ -57,6 +62,11 @@ export const MESSAGE_IDS = {
   skillExternalSuccess: "msg-pw-skill-external-success",
   skillHighRiskBlocked: "msg-pw-skill-high-risk-blocked",
   skillFailed: "msg-pw-skill-failed",
+  // PR-3: agent_activity 4 条新消息
+  agentSequential: "msg-pw-agent-sequential",
+  agentParallel: "msg-pw-agent-parallel",
+  agentBlocked: "msg-pw-agent-blocked",
+  agentFailed: "msg-pw-agent-failed",
 } as const
 
 // 关联 ID（用于闭环验证）
@@ -93,6 +103,37 @@ export const RUN_ID_SKILL_HIGH_RISK = "run-pw-skill-high-risk"
 export const RUN_ID_SKILL_FAILED = "run-pw-skill-failed"
 export const TRACE_ID_SKILL = "trace-pw-skill-0002"
 export const SUMMARY_ID_SKILL_EXTERNAL = "sum-pw-skill-external-20260716"
+
+// PR-3: agent_activity 相关常量
+export const AGENT_IDS = {
+  analyst: "agent-pw-analyst",
+  generator: "agent-pw-generator",
+  reviewer: "agent-pw-reviewer",
+  writer: "agent-pw-writer",
+} as const
+export const SESSION_IDS = {
+  sequential: "session-pw-sequential",
+  parallel: "session-pw-parallel",
+  blocked: "session-pw-blocked",
+  failed: "session-pw-failed",
+} as const
+export const SUBTASK_IDS = {
+  seqAnalyst: "subtask-pw-seq-analyst",
+  seqGenerator: "subtask-pw-seq-generator",
+  parReviewer: "subtask-pw-par-reviewer",
+  parWriter: "subtask-pw-par-writer",
+  blockedWriter: "subtask-pw-blocked-writer",
+  failedAnalyst: "subtask-pw-failed-analyst",
+} as const
+export const TASK_ID_AGENT_SEQ = "task-pw-agent-seq"
+export const TASK_ID_AGENT_PAR = "task-pw-agent-par"
+export const TASK_ID_AGENT_BLOCKED = "task-pw-agent-blocked"
+export const TASK_ID_AGENT_FAILED = "task-pw-agent-failed"
+export const RUN_ID_AGENT_SEQ = "run-pw-agent-seq"
+export const RUN_ID_AGENT_PAR = "run-pw-agent-par"
+export const RUN_ID_AGENT_BLOCKED = "run-pw-agent-blocked"
+export const RUN_ID_AGENT_FAILED = "run-pw-agent-failed"
+export const TRACE_ID_AGENT = "trace-pw-agent-0003"
 
 // ============================================================
 // Seed：创建全部测试数据
@@ -435,6 +476,224 @@ export async function seedProjectionFixtures(): Promise<void> {
         TASK_ID_SKILL_FAILED, RUN_ID_SKILL_FAILED, TRACE_ID_SKILL,
       ],
     )
+
+    // ── PR-3: agent_activity seed 数据 ──────────────────────────
+
+    // 14. 创建 4 个 Agent 记录
+    const agentRecords = [
+      { id: AGENT_IDS.analyst, name: "市场分析师", role: "analyst" },
+      { id: AGENT_IDS.generator, name: "报价生成器", role: "generator" },
+      { id: AGENT_IDS.reviewer, name: "质量审核员", role: "reviewer" },
+      { id: AGENT_IDS.writer, name: "文档撰写员", role: "writer" },
+    ]
+    for (const a of agentRecords) {
+      await client.query(
+        `INSERT INTO "Agent" (id, "workspaceId", name, role, description, status, source, category, "bindSkills", "bindConnectors", "memoryPermission", "harnessVersion", "automationLevel", "canDo", "cannotDo", "statsJson", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, 'idle', 'custom', '[]', '[]', '[]', 'read', 'v1.0.0', 'L2', '[]', '[]', '{}', NOW(), NOW())
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role`,
+        [a.id, TEST_WORKSPACE_ID, a.name, a.role, `${a.name}测试Agent`],
+      )
+    }
+
+    // 15. 场景 9：串行协作完成（分析师 → 生成器）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_AGENT_SEQ}`, RUN_ID_AGENT_SEQ, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "OrchestrationSession" (id, "sessionId", "workspaceId", "workflowRunId", "orchestratorAgentId", "subAgentIds", mode, status, goal, "inputContext", "startedAt", "completedAt", "createdBy", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'system', NOW(), NOW())`,
+      [
+        "id-os-pw-seq", SESSION_IDS.sequential, TEST_WORKSPACE_ID, RUN_ID_AGENT_SEQ,
+        AGENT_IDS.analyst, JSON.stringify([AGENT_IDS.analyst, AGENT_IDS.generator]),
+        "sequential", "completed", "分析市场并生成报价",
+        JSON.stringify({ systemPrompt: SENTINELS.agentSystemPrompt }),  // sentinel 植入 inputContext
+        new Date(Date.now() - 15_000), new Date(Date.now() - 5_000),
+      ],
+    )
+    // 子任务 1：分析师已完成
+    await client.query(
+      `INSERT INTO "SubAgentTask" (id, "taskId", "sessionId", "workspaceId", "agentId", "instruction", "inputData", "status", "output", "startedAt", "completedAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())`,
+      [
+        "id-sat-pw-seq-1", SUBTASK_IDS.seqAnalyst, SESSION_IDS.sequential, TEST_WORKSPACE_ID,
+        AGENT_IDS.analyst,
+        `Analyze market: ${SENTINELS.agentSystemPrompt}`,  // sentinel 植入 instruction
+        JSON.stringify({ handoffPrompt: SENTINELS.agentHandoff }),  // sentinel 植入 inputData
+        "completed",
+        JSON.stringify({ analysis: "done", agentMessage: SENTINELS.agentMessage }),  // sentinel 植入 output
+        new Date(Date.now() - 15_000), new Date(Date.now() - 10_000),
+      ],
+    )
+    // 子任务 2：生成器已完成
+    await client.query(
+      `INSERT INTO "SubAgentTask" (id, "taskId", "sessionId", "workspaceId", "agentId", "instruction", "inputData", "status", "output", "startedAt", "completedAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())`,
+      [
+        "id-sat-pw-seq-2", SUBTASK_IDS.seqGenerator, SESSION_IDS.sequential, TEST_WORKSPACE_ID,
+        AGENT_IDS.generator,
+        "Generate quote based on analysis",
+        JSON.stringify({ modelReasoning: SENTINELS.agentReasoning }),  // sentinel 植入
+        "completed",
+        JSON.stringify({ quote: "generated" }),
+        new Date(Date.now() - 10_000), new Date(Date.now() - 5_000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.agentSequential, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "市场分析师和报价生成器已完成串行协作。",
+        TASK_ID_AGENT_SEQ, RUN_ID_AGENT_SEQ, TRACE_ID_AGENT,
+      ],
+    )
+
+    // 16. 场景 10：并行协作中（审核员 + 撰写员 running）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_AGENT_PAR}`, RUN_ID_AGENT_PAR, TEST_WORKSPACE_ID, "wf-playwright-projection", "running"],
+    )
+    await client.query(
+      `INSERT INTO "OrchestrationSession" (id, "sessionId", "workspaceId", "workflowRunId", "orchestratorAgentId", "subAgentIds", mode, status, goal, "inputContext", "startedAt", "createdBy", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'system', NOW(), NOW())`,
+      [
+        "id-os-pw-par", SESSION_IDS.parallel, TEST_WORKSPACE_ID, RUN_ID_AGENT_PAR,
+        AGENT_IDS.reviewer, JSON.stringify([AGENT_IDS.reviewer, AGENT_IDS.writer]),
+        "parallel", "running", "并行审核与撰写",
+        JSON.stringify({ systemPrompt: SENTINELS.agentSystemPrompt }),
+        new Date(Date.now() - 3_000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "SubAgentTask" (id, "taskId", "sessionId", "workspaceId", "agentId", "instruction", "inputData", "status", "startedAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())`,
+      [
+        "id-sat-pw-par-1", SUBTASK_IDS.parReviewer, SESSION_IDS.parallel, TEST_WORKSPACE_ID,
+        AGENT_IDS.reviewer,
+        `Review document: ${SENTINELS.agentSystemPrompt}`,
+        JSON.stringify({ handoffPrompt: SENTINELS.agentHandoff }),
+        "running",
+        new Date(Date.now() - 3_000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "SubAgentTask" (id, "taskId", "sessionId", "workspaceId", "agentId", "instruction", "inputData", "status", "startedAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())`,
+      [
+        "id-sat-pw-par-2", SUBTASK_IDS.parWriter, SESSION_IDS.parallel, TEST_WORKSPACE_ID,
+        AGENT_IDS.writer,
+        "Write document section",
+        JSON.stringify({ modelReasoning: SENTINELS.agentReasoning }),
+        "running",
+        new Date(Date.now() - 3_000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.agentParallel, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "质量审核员和文档撰写员正在并行协作中。",
+        TASK_ID_AGENT_PAR, RUN_ID_AGENT_PAR, TRACE_ID_AGENT,
+      ],
+    )
+
+    // 17. 场景 11：高风险子任务阻断
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_AGENT_BLOCKED}`, RUN_ID_AGENT_BLOCKED, TEST_WORKSPACE_ID, "wf-playwright-projection", "waiting"],
+    )
+    await client.query(
+      `INSERT INTO "OrchestrationSession" (id, "sessionId", "workspaceId", "workflowRunId", "orchestratorAgentId", "subAgentIds", mode, status, goal, "inputContext", "startedAt", "createdBy", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'system', NOW(), NOW())`,
+      [
+        "id-os-pw-blocked", SESSION_IDS.blocked, TEST_WORKSPACE_ID, RUN_ID_AGENT_BLOCKED,
+        AGENT_IDS.writer, JSON.stringify([AGENT_IDS.writer]),
+        "sequential", "waiting", "高风险写入操作",
+        JSON.stringify({ systemPrompt: SENTINELS.agentSystemPrompt }),
+        new Date(Date.now() - 2_000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "SubAgentTask" (id, "taskId", "sessionId", "workspaceId", "agentId", "instruction", "inputData", "status", "startedAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())`,
+      [
+        "id-sat-pw-blocked-1", SUBTASK_IDS.blockedWriter, SESSION_IDS.blocked, TEST_WORKSPACE_ID,
+        AGENT_IDS.writer,
+        `Write to CRM: ${SENTINELS.agentSystemPrompt}`,
+        JSON.stringify({ handoffPrompt: SENTINELS.agentHandoff }),
+        "waiting",
+        new Date(Date.now() - 2_000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ApprovalCheckpoint" (id, "checkpointId", "workspaceId", "taskId", "workflowRunId", decision, "triggerReason", "riskLevel", "automationLevel", "actionSummary", "inputSnapshot", "policySnapshotVersion", "expiresAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
+      [
+        "id-acp-pw-agent-bl", "acp-pw-agent-blocked", TEST_WORKSPACE_ID, TASK_ID_AGENT_BLOCKED, RUN_ID_AGENT_BLOCKED,
+        "pending", "risk.level.critical", "critical", "L3", "Agent CRM 写入操作",
+        JSON.stringify({ policy: SENTINELS.policy }),
+        "1.0.0", new Date(Date.now() + 24 * 60 * 60 * 1000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.agentBlocked, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "文档撰写员的高风险操作需要审批后执行。",
+        TASK_ID_AGENT_BLOCKED, RUN_ID_AGENT_BLOCKED, TRACE_ID_AGENT,
+      ],
+    )
+
+    // 18. 场景 12：子 Agent 失败降级
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "errorMessage", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())`,
+      [
+        `id-${RUN_ID_AGENT_FAILED}`, RUN_ID_AGENT_FAILED, TEST_WORKSPACE_ID, "wf-playwright-projection", "failed",
+        `Agent execution error: ${SENTINELS.skillError}`,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "OrchestrationSession" (id, "sessionId", "workspaceId", "workflowRunId", "orchestratorAgentId", "subAgentIds", mode, status, goal, "inputContext", "startedAt", "failedAt", "failureReason", "createdBy", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'system', NOW(), NOW())`,
+      [
+        "id-os-pw-failed", SESSION_IDS.failed, TEST_WORKSPACE_ID, RUN_ID_AGENT_FAILED,
+        AGENT_IDS.analyst, JSON.stringify([AGENT_IDS.analyst]),
+        "sequential", "failed", "分析任务失败",
+        JSON.stringify({ systemPrompt: SENTINELS.agentSystemPrompt }),
+        new Date(Date.now() - 5_000), new Date(Date.now() - 2_000),
+        `SubAgent failed: ${SENTINELS.skillError}`,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "SubAgentTask" (id, "taskId", "sessionId", "workspaceId", "agentId", "instruction", "inputData", "status", "errorCode", "errorMessage", "startedAt", "completedAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())`,
+      [
+        "id-sat-pw-failed-1", SUBTASK_IDS.failedAnalyst, SESSION_IDS.failed, TEST_WORKSPACE_ID,
+        AGENT_IDS.analyst,
+        `Analyze data: ${SENTINELS.agentSystemPrompt}`,
+        JSON.stringify({ handoffPrompt: SENTINELS.agentHandoff }),
+        "failed",
+        "ANALYSIS_ERROR",
+        `Data analysis failed: ${SENTINELS.skillError}`,
+        new Date(Date.now() - 5_000), new Date(Date.now() - 2_000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.agentFailed, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "市场分析师执行失败，部分结果可能不可用。",
+        TASK_ID_AGENT_FAILED, RUN_ID_AGENT_FAILED, TRACE_ID_AGENT,
+      ],
+    )
   } finally {
     client.release()
   }
@@ -449,6 +708,9 @@ export async function cleanupProjectionFixtures(): Promise<void> {
   try {
     // 按外键逆序删除
     await client.query(`DELETE FROM "ConversationMessage" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "SubAgentTask" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "AgentMessage" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "OrchestrationSession" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "StepRun" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ExecutionSummary" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ActionReceipt" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
@@ -457,6 +719,7 @@ export async function cleanupProjectionFixtures(): Promise<void> {
     await client.query(`DELETE FROM "Conversation" WHERE id = $1`, [TEST_CONVERSATION_ID])
     await client.query(`DELETE FROM "Workflow" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Skill" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "Agent" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "WorkspaceSettings" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "AuditLog" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Workspace" WHERE id = $1`, [TEST_WORKSPACE_ID])

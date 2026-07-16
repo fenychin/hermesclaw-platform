@@ -22,6 +22,7 @@ import {
   type ConversationProjection,
   type ProjectionMeta,
   type SkillActivityBlock,
+  type AgentActivityBlock,
 } from "@hermesclaw/event-contracts"
 
 // ─── 投影输入 ─────────────────────────────────────────────────────────────
@@ -201,6 +202,49 @@ export async function projectConversation(
           blocks.push(skillBlock)
         }
       }
+
+      // PR-3: 查询 OrchestrationSession + SubAgentTask 生成 agent_activity blocks
+      const sessionWhere = input.workspaceId
+        ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+        : { workflowRunId: input.workflowRunId }
+
+      const sessions = await prisma.orchestrationSession.findMany({
+        where: sessionWhere,
+        select: {
+          sessionId: true,
+          mode: true,
+          status: true,
+          subAgentTasks: {
+            select: {
+              taskId: true,
+              agentId: true,
+              status: true,
+              startedAt: true,
+              completedAt: true,
+            },
+          },
+        },
+      })
+
+      for (const session of sessions) {
+        for (const subTask of session.subAgentTasks) {
+          const agentBlock = await projectAgentActivity({
+            sessionId: session.sessionId,
+            mode: session.mode,
+            subAgentTaskId: subTask.taskId,
+            agentId: subTask.agentId,
+            status: subTask.status,
+            startedAt: subTask.startedAt,
+            completedAt: subTask.completedAt,
+            workspaceId: input.workspaceId,
+            workflowRunId: input.workflowRunId,
+            traceId: input.traceId,
+          })
+          if (agentBlock) {
+            blocks.push(agentBlock)
+          }
+        }
+      }
     }
   }
 
@@ -342,6 +386,167 @@ function mapStepRunStatusToSkillActivity(
       return "degraded"
     default:
       return "queued"
+  }
+}
+
+/**
+ * PR-3: 为一个 SubAgentTask 投影出 AgentActivityBlock。
+ *
+ * 从 Agent 表拉取 name + role，从 StepRun 统计 completedStepCount/totalStepCount，
+ * 从 ActionReceipt 计算 receiptCompleteness，从 AgentTaskEvaluation 获取 evaluationStatus。
+ *
+ * 红线：不查询/不返回 instruction / inputData / output / errorMessage / AgentMessage.payload
+ */
+async function projectAgentActivity(input: {
+  sessionId: string
+  mode: string
+  subAgentTaskId: string
+  agentId: string
+  status: string
+  startedAt: Date | null
+  completedAt: Date | null
+  workspaceId?: string | null
+  workflowRunId: string
+  traceId?: string | null
+}): Promise<AgentActivityBlock | null> {
+  // 1. 查询 Agent 获取 name + role（不查 systemPrompt 等）
+  const agentWhere = input.workspaceId
+    ? { id: input.agentId, workspaceId: input.workspaceId }
+    : { id: input.agentId }
+
+  const agent = await prisma.agent.findFirst({
+    where: agentWhere,
+    select: { name: true, role: true },
+  })
+
+  if (!agent) return null
+
+  // 2. 映射 SubAgentTask.status → AgentActivityBlock.status
+  const mappedStatus = mapSubAgentTaskStatus(input.status)
+
+  // 3. 统计 StepRun 完成情况
+  const stepRunWhere = input.workspaceId
+    ? { runId: input.workflowRunId, workspaceId: input.workspaceId }
+    : { runId: input.workflowRunId }
+
+  const totalStepCount = await prisma.stepRun.count({
+    where: stepRunWhere,
+  })
+  const completedStepCount = await prisma.stepRun.count({
+    where: { ...stepRunWhere, status: "completed" },
+  })
+
+  // 4. 计算 receiptCompleteness
+  const receiptWhere = input.workspaceId
+    ? { workflowRunId: input.workflowRunId, workspaceId: input.workspaceId }
+    : { workflowRunId: input.workflowRunId }
+
+  const receipts = await prisma.actionReceipt.findMany({
+    where: receiptWhere,
+    select: { outcome: true },
+  })
+  const receiptCompleteness = computeReceiptCompleteness(receipts.map((r) => r.outcome))
+
+  // 5. 查询 AgentTaskEvaluation 获取 evaluationStatus（如有）
+  //    注意：AgentTaskEvaluation 模型没有 workspaceId 字段，
+  //    通过 taskId + workflowRunId 双重隔离（workflowRunId 已是 workspace 隔离的）。
+  //    该模型用 outcomeLabel 字段记录评估结果（非 status）。
+  const evalWhere = { taskId: input.subAgentTaskId, workflowRunId: input.workflowRunId }
+
+  const evaluation = await prisma.agentTaskEvaluation.findFirst({
+    where: evalWhere,
+    orderBy: { createdAt: "desc" },
+    select: { outcomeLabel: true },
+  })
+  const evaluationStatus = mapOutcomeLabelToEvalStatus(evaluation?.outcomeLabel)
+
+  // 6. 计算时长
+  let durationMs: number | undefined
+  if (input.startedAt && input.completedAt) {
+    durationMs = input.completedAt.getTime() - input.startedAt.getTime()
+  }
+
+  return {
+    kind: "agent_activity",
+    orchestrationSessionId: input.sessionId,
+    subAgentTaskId: input.subAgentTaskId,
+    agentId: input.agentId,
+    label: agent.name,
+    role: agent.role,
+    status: mappedStatus,
+    handoffMode: mapHandoffMode(input.mode),
+    durationMs,
+    evidence: {
+      completedStepCount,
+      totalStepCount,
+      receiptCompleteness,
+      evaluationStatus,
+    },
+    auditTraceId: input.traceId ?? "",
+  }
+}
+
+/** SubAgentTask.status → AgentActivityBlock.status 映射 */
+function mapSubAgentTaskStatus(status: string): AgentActivityBlock["status"] {
+  switch (status) {
+    case "pending":
+      return "queued"
+    case "running":
+      return "running"
+    case "waiting":
+      return "blocked"
+    case "completed":
+    case "succeeded":
+      return "completed"
+    case "failed":
+      return "failed"
+    case "degraded":
+    case "partial":
+      return "degraded"
+    default:
+      return "queued"
+  }
+}
+
+/** OrchestrationSession.mode → AgentActivityBlock.handoffMode 映射 */
+function mapHandoffMode(mode: string): AgentActivityBlock["handoffMode"] {
+  switch (mode) {
+    case "sequential":
+      return "sequential"
+    case "parallel":
+      return "parallel"
+    case "conditional":
+      return "conditional"
+    default:
+      return "sequential"
+  }
+}
+
+/**
+ * AgentTaskEvaluation.outcomeLabel → AgentActivityBlock.evidence.evaluationStatus 映射
+ *
+ * outcomeLabel 取值（industry-packs/foreign-trade/src/harness-evolution-engine.ts:21）：
+ *   "success" | "partial_success" | "failure" | "human_override"
+ *
+ * 映射规则（对齐 harness-evolution-engine.ts:155 的成功分支判定）：
+ *   success / partial_success → passed（两者都被自进化引擎视为成功经验写入 midTerm）
+ *   failure → failed
+ *   human_override → pending（需人工复核确认结果）
+ */
+function mapOutcomeLabelToEvalStatus(
+  label: string | null | undefined,
+): "pending" | "passed" | "failed" | undefined {
+  if (!label) return undefined
+  switch (label) {
+    case "success":
+    case "partial_success":
+      return "passed"
+    case "failure":
+      return "failed"
+    case "human_override":
+      return "pending"
+    default:
+      return undefined
   }
 }
 

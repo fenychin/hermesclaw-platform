@@ -30,12 +30,14 @@ import {
   AlertTriangle,
   Info,
   Zap,
+  Users,
 } from "lucide-react";
 import type {
   ConversationBlock,
   ConversationProjection,
   ProjectionMeta,
   SkillActivityBlock as SkillActivityBlockType,
+  AgentActivityBlock as AgentActivityBlockType,
 } from "@hermesclaw/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";
@@ -262,6 +264,87 @@ function SkillActivityCard({ block }: { block: SkillActivityBlockType }) {
   );
 }
 
+/** agent_activity block → 多 Agent 协作活动卡片（PR-3） */
+const AGENT_STATUS_CONFIG: Record<
+  AgentActivityBlockType["status"],
+  { label: string; color: string; icon: string }
+> = {
+  queued: { label: "已排队", color: "text-slate-400", icon: "⏳" },
+  running: { label: "执行中", color: "text-blue-400", icon: "⚡" },
+  completed: { label: "已完成", color: "text-emerald-400", icon: "✓" },
+  failed: { label: "执行失败", color: "text-red-400", icon: "✕" },
+  blocked: { label: "已阻断", color: "text-amber-400", icon: "⊘" },
+  degraded: { label: "降级执行", color: "text-amber-400", icon: "⚠" },
+};
+
+const HANDOFF_MODE_LABELS: Record<string, string> = {
+  sequential: "串行协作",
+  parallel: "并行协作",
+  conditional: "条件分支",
+};
+
+const EVAL_STATUS_LABELS: Record<string, string> = {
+  pending: "评估中",
+  passed: "评估通过",
+  failed: "评估未通过",
+};
+
+function AgentActivityCard({ block }: { block: AgentActivityBlockType }) {
+  const statusConfig = AGENT_STATUS_CONFIG[block.status] ?? AGENT_STATUS_CONFIG.queued;
+  const handoffLabel = HANDOFF_MODE_LABELS[block.handoffMode] ?? block.handoffMode;
+  const receiptLabel =
+    RECEIPT_COMPLETENESS_LABELS[block.evidence.receiptCompleteness] ??
+    block.evidence.receiptCompleteness;
+
+  return (
+    <div
+      data-testid="agent-activity-card"
+      className="my-2 rounded-lg border border-purple-500/20 bg-purple-500/5 p-3"
+    >
+      <div className="flex items-center gap-2 text-sm text-purple-400">
+        <Users className="size-4" aria-hidden="true" />
+        <span className="font-medium">{block.label}</span>
+        <span className="text-[11px] text-muted-foreground">{block.role}</span>
+        <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
+          {statusConfig.icon} {statusConfig.label}
+        </span>
+      </div>
+      <div className="mt-1.5 text-xs text-muted-foreground space-y-0.5">
+        <div>
+          协作模式: <span className="text-foreground/80">{handoffLabel}</span>
+        </div>
+        <div>
+          步骤进度:{" "}
+          <span className="text-foreground/80">
+            {block.evidence.completedStepCount}/{block.evidence.totalStepCount}
+          </span>
+        </div>
+        <div>
+          回执状态: <span className="text-foreground/80">{receiptLabel}</span>
+        </div>
+        {block.evidence.evaluationStatus && (
+          <div>
+            评估:{" "}
+            <span className="text-foreground/80">
+              {EVAL_STATUS_LABELS[block.evidence.evaluationStatus] ?? block.evidence.evaluationStatus}
+            </span>
+          </div>
+        )}
+        {block.durationMs != null && (
+          <div>
+            耗时: <span className="text-foreground/80">{block.durationMs}ms</span>
+          </div>
+        )}
+      </div>
+      {/* 引用 ID 隐藏在 data 属性中，不作为可读文本展示 */}
+      <data value={block.orchestrationSessionId} hidden />
+      <data value={block.subAgentTaskId} hidden />
+      <data value={block.agentId} hidden />
+      <data value={block.auditTraceId} hidden />
+    </div>
+  );
+}
+
 /** redacted_notice block → 安全通知/审批通知 */
 const REASON_CODE_LABELS: Record<string, { label: string; type: "approval" | "security" }> = {
   approval_required: { label: "高危动作等待审批", type: "approval" },
@@ -400,6 +483,8 @@ function renderBlock(
       );
     case "skill_activity":
       return <SkillActivityCard key={index} block={block} />;
+    case "agent_activity":
+      return <AgentActivityCard key={index} block={block} />;
     default:
       // 未知 block kind：UnsupportedBlockNotice（不渲染原始 payload）
       return (

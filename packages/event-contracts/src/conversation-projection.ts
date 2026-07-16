@@ -19,10 +19,10 @@ import {
  * - 只持有引用 ID（summaryId / reasonCode），不持有完整执行数据
  *   前端通过引用 ID 调用受控 API 拉取详情
  */
-export const CONVERSATION_PROJECTION_VERSION = "1.1.0"
+export const CONVERSATION_PROJECTION_VERSION = "1.2.0"
 
 // ============================================================
-// 5 类 ConversationBlock（最小投影契约 + PR-2 skill_activity）
+// 6 类 ConversationBlock（最小投影契约 + PR-2 skill_activity + PR-3 agent_activity）
 // ============================================================
 
 /**
@@ -134,10 +134,61 @@ export const SkillActivityBlockSchema = z.object({
 export type SkillActivityBlock = z.infer<typeof SkillActivityBlockSchema>
 
 /**
- * ConversationBlock —— 5 类 block 的 discriminated union。
+ * agent_activity block —— 多 Agent 协作活动投影（PR-3）。
+ *
+ * 让用户看见 Hermes 如何将任务拆分、委派、并行/串行执行、汇聚与评估。
+ * 每个 SubAgentTask 生成一个 agent_activity block，展示该 Agent 的职责、状态、耗时和受控证据。
+ *
+ * 禁止字段（红线）：systemPrompt, agentMessage.content, handoffPrompt,
+ *   modelReasoning, toolArguments, memoryPayload, rawEvaluation, rawError
+ */
+export const AgentActivityBlockSchema = z.object({
+  kind: z.literal("agent_activity"),
+  /** 编排会话 ID（关联 OrchestrationSession.sessionId） */
+  orchestrationSessionId: IdSchema,
+  /** 子 Agent 任务 ID（关联 SubAgentTask.taskId） */
+  subAgentTaskId: IdSchema,
+  /** Agent ID（关联 Agent.id） */
+  agentId: IdSchema,
+  /** Agent 可读名称（从 Agent.name 派生） */
+  label: z.string(),
+  /** Agent 职责（从 Agent.role 派生，不含 systemPrompt） */
+  role: z.string(),
+  /** 调用状态 */
+  status: z.enum([
+    "queued",     // 已排队，尚未开始
+    "running",    // 正在执行
+    "completed",  // 成功完成
+    "failed",     // 执行失败
+    "blocked",    // 被审批/策略阻断
+    "degraded",   // 降级执行（部分成功或回退）
+  ]),
+  /** 协作模式（sequential 串行 / parallel 并行 / conditional 条件） */
+  handoffMode: z.enum(["sequential", "parallel", "conditional"]),
+  /** 执行时长（毫秒） */
+  durationMs: z.number().int().nonnegative().optional(),
+  /** 执行证据聚合（不含原始 payload） */
+  evidence: z.object({
+    /** 已完成 StepRun 数量 */
+    completedStepCount: z.number().int().nonnegative(),
+    /** 总 StepRun 数量 */
+    totalStepCount: z.number().int().nonnegative(),
+    /** 回执完整性 */
+    receiptCompleteness: z.enum(["none", "partial", "complete"]),
+    /** 评估状态（如有 Evaluator 介入） */
+    evaluationStatus: z.enum(["pending", "passed", "failed"]).optional(),
+  }),
+  /** 审计追溯 ID */
+  auditTraceId: z.string(),
+}).strict() // strict: 拒绝禁止字段（systemPrompt/handoffPrompt/modelReasoning 等）
+export type AgentActivityBlock = z.infer<typeof AgentActivityBlockSchema>
+
+/**
+ * ConversationBlock —— 6 类 block 的 discriminated union。
  *
  * 第三步最小投影契约：4 类基础 block。
  * PR-2 扩展：新增 skill_activity block（技能调用活动投影）。
+ * PR-3 扩展：新增 agent_activity block（多 Agent 协作活动投影）。
  */
 export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   AnswerBlockSchema,
@@ -145,6 +196,7 @@ export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   ExecutionSummaryBlockSchema,
   RedactedNoticeBlockSchema,
   SkillActivityBlockSchema,
+  AgentActivityBlockSchema,
 ])
 export type ConversationBlock = z.infer<typeof ConversationBlockSchema>
 

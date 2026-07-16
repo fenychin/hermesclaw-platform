@@ -126,6 +126,27 @@ const P0_PATTERNS = [
     regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:stepRun|skillInput|skillOutput)\b/,
     hint: "禁止把 StepRun/skillInput/skillOutput JSON 化塞进 content；应使用 skill_activity block。",
   },
+  // PR-3: agent_activity 禁止字段泄露检测
+  {
+    name: "AgentActivityCard: systemPrompt / handoffPrompt / modelReasoning",
+    regex: /<AgentActivityCard[^>]*\b(?:systemPrompt|handoffPrompt|modelReasoning)\b/,
+    hint: "AgentActivityCard 禁止接收 systemPrompt/handoffPrompt/modelReasoning；应只接收 label + role + status + evidence。",
+  },
+  {
+    name: "AgentActivityCard: agentMessage / memoryPayload / rawEvaluation",
+    regex: /<AgentActivityCard[^>]*\b(?:agentMessage|memoryPayload|rawEvaluation|rawError)\b/,
+    hint: "AgentActivityCard 禁止接收 agentMessage/memoryPayload/rawEvaluation/rawError；失败时用 status=failed。",
+  },
+  {
+    name: "AgentActivityCard: instruction / inputData / output",
+    regex: /<AgentActivityCard[^>]*\b(?:instruction|inputData|output)\b/,
+    hint: "AgentActivityCard 禁止接收 instruction/inputData/output；只接收 evidence 聚合统计。",
+  },
+  {
+    name: "content: JSON.stringify(subAgentTask) / orchestrationSession",
+    regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:subAgentTask|orchestrationSession|agentMessage)\b/,
+    hint: "禁止把 SubAgentTask/OrchestrationSession/AgentMessage JSON 化塞进 content；应使用 agent_activity block。",
+  },
 ];
 
 // ============================================================
@@ -145,6 +166,12 @@ const B_PATTERNS = [
   { name: "rawOutput", regex: /\brawOutput\b/ },
   { name: "receiptPayload", regex: /\breceiptPayload\b/ },
   { name: "apiKey", regex: /\bapiKey\b/i },
+  // PR-3: agent_activity 敏感字段
+  { name: "systemPrompt", regex: /\bsystemPrompt\b/ },
+  { name: "handoffPrompt", regex: /\bhandoffPrompt\b/ },
+  { name: "modelReasoning", regex: /\bmodelReasoning\b/ },
+  { name: "memoryPayload", regex: /\bmemoryPayload\b/ },
+  { name: "rawEvaluation", regex: /\brawEvaluation\b/ },
 ];
 
 // ============================================================

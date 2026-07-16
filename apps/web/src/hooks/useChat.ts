@@ -30,6 +30,32 @@ const SSE_POLLING_MAX_ATTEMPTS = 36;
 
 export type MessageContentType = "default" | "delivery-report";
 
+/**
+ * /api/chat 在命中 deliverable 模式时返回的结构化 payload。
+ * 修正 v3.44.x-dev：useChat 识别该响应后把 taskId/workflowRunId/traceId 写入 assistant message。
+ * 字段子集与 /api/tasks/dispatch + /api/chat (chat/route.ts:67-91) 对齐。
+ */
+export interface DeliverableResponseData {
+  intent?: {
+    decision?: string;
+    actionType?: string;
+    automationLevel?: string;
+    riskLevel?: string;
+    requiresApproval?: boolean;
+    rationale?: string;
+  };
+  dispatched?: boolean;
+  taskId?: string;
+  workflowRunId?: string;
+  status?: string;
+  automationLevel?: string;
+  riskLevel?: string;
+  actionType?: string;
+  checkpointId?: string;
+  plan?: unknown;
+  traceId?: string;
+}
+
 export interface TraceStep {
   id?: string;
   type?: string;
@@ -321,7 +347,8 @@ export function useChat() {
 
       let fullContent = "";
       let traceObj: unknown = undefined;
-      let contentType: MessageContentType | undefined = undefined;
+      // 使用对象包装避免 Turbopack 控制流分析将 let 误判为 const（闭包内赋值场景）
+      const contentTypeRef: { current: MessageContentType | undefined } = { current: undefined };
       const finalContent = content.trim();
 
       // P1-16: 在 setMessages 触发 ref 同步前，先快照请求体 messages，保证重连重发时上下文一致
@@ -332,7 +359,18 @@ export function useChat() {
       ].map((m) => ({ role: m.role, content: m.content }));
 
       /** P1-16: SSE 单次流尝试（fetch + parseSSEStream），成功时返回 true */
-      const attemptStream = async (): Promise<boolean> => {
+      // 修正 v3.44.x-dev：识别 /api/chat 的 deliverable JSON 响应（HTTP 200 + Content-Type: application/json）。
+      // 历史问题：dispatchTaskFromChat 在 prompt 命中 deliverable 模式（如"触发工作流"）时，
+      //   /api/chat 直接返回 JSON（{ ok: true, kind: "deliverable", data: {...} }）而非 SSE 流。
+      //   parseSSEStream 找不到 `data: ` 前缀会让流立即结束，fullContent 为空，
+      //   最终创建出 taskId=null/workflowRunId=null 的空 assistant 消息，
+      //   下游 ConversationProjectionRenderer 也拉不到 execution_summary。
+      // 修复：先 clone() 解析响应，识别 deliverable 后立即返回结构化结果跳过 SSE 解析，
+      //   并在外层把 taskId/workflowRunId/traceId 写入 assistant message。
+      const attemptStream = async (): Promise<
+        | { kind: "stream" }
+        | { kind: "deliverable"; data: DeliverableResponseData }
+      > => {
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -383,6 +421,36 @@ export function useChat() {
           (err as { httpStatus?: number }).httpStatus = response.status;
           throw err;
         }
+
+        // ── 关键修复：识别 deliverable JSON 响应 ──────────────────────
+        // /api/chat 命中 deliverable 模式时返回 application/json（非 SSE）。
+        // 不能用 parseSSEStream 解析（找不到 `data: ` 行），
+        // 必须先 clone() 解析为 JSON，再判断 kind 分流。
+        // 注意：变量名避让外层 sendMessage 的 `let contentType`（line 350），
+        //   避免 shadowing 后被解析为 const 重新赋值。
+        const responseContentType = response.headers.get("content-type") || "";
+        if (responseContentType.includes("application/json")) {
+          let json: unknown;
+          try {
+            json = await response.clone().json();
+          } catch {
+            // JSON 解析失败：按非 deliverable 处理（理论上不会发生）
+            json = null;
+          }
+          if (
+            json &&
+            typeof json === "object" &&
+            (json as { ok?: unknown }).ok === true &&
+            (json as { kind?: unknown }).kind === "deliverable" &&
+            (json as { data?: unknown }).data
+          ) {
+            const data = (json as { data: DeliverableResponseData }).data;
+            return { kind: "deliverable", data };
+          }
+          // JSON 但非 deliverable：通常为错误响应包（已经被 response.ok 过滤）。
+          // 这里不应该到达，但兜底走流读取以保留原行为。
+        }
+
         if (!response.body) throw new Error("响应流为空");
 
         const reader = response.body.getReader();
@@ -440,7 +508,7 @@ export function useChat() {
               }
             } else if (parsed.type === "contentType" && parsed.contentType) {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
-              contentType = parsed.contentType as MessageContentType;
+              contentTypeRef.current = parsed.contentType as MessageContentType;
             } else if (parsed.error) {
               // 服务端通过 SSE error 事件主动下发错误：标记后 abort，区别于用户主动中断，不触发重连
               const errMsg = typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);
@@ -450,7 +518,7 @@ export function useChat() {
             }
           },
         });
-        return true; // 流正常结束
+        return { kind: "stream" }; // 流正常结束
       };
 
       /** P1-16: 指数退避重连等待（可被 stopStreaming / unmount 提前放行） */
@@ -565,7 +633,10 @@ export function useChat() {
       // ── P1-16: 主流程 —— SSE 重连循环 ──────────────────────────────
       // 违反契约修复：§3.2 Execution Truth Source（断流期间不应误显示"已完成"）
       //               §3.5 v3.11 Fast-fail（用户主动中断 / 服务端 error 立即终止，不重连）
+      // 修正 v3.44.x-dev：识别 deliverable JSON 响应，把 taskId/workflowRunId/traceId
+      //   写入 assistant message（不再创建 taskId=null 的空消息）。
       let streamCompleted = false;
+      let deliverableData: DeliverableResponseData | null = null;
       let abortedByUser = false;
       let lastError: unknown = null;
 
@@ -591,16 +662,22 @@ export function useChat() {
           // 重置累加器：重连后从新流重新接收（LLM 会重新生成完整回复）
           fullContent = "";
           traceObj = undefined;
-          contentType = undefined;
+          contentTypeRef.current = undefined;
           rafScheduledRef.current = false;
           traceRef.current = null;
           setCurrentTrace(null);
         }
 
         try {
-          await attemptStream();
+          const attemptResult = await attemptStream();
+          if (attemptResult.kind === "deliverable") {
+            // deliverable 响应：派发已由后端完成，保存元数据后立即退出重连循环
+            deliverableData = attemptResult.data;
+            break;
+          }
+          // SSE 流正常结束
           streamCompleted = true;
-          break; // 流正常结束，退出重连循环
+          break;
         } catch (err: unknown) {
           // 用户主动中断：不重连
           if (err instanceof Error && err.name === "AbortError") {
@@ -638,7 +715,61 @@ export function useChat() {
       }
       reconnectResolveRef.current = null;
 
-      if (streamCompleted) {
+      if (deliverableData) {
+          // ── deliverable 路径：后端已派发 taskId/workflowRunId/traceId ─────
+          // 修正 v3.44.x-dev：把真实 ID 写入 assistant message，
+          //   下游 ConversationProjectionRenderer / 任务执行面板可拉到结构化数据。
+          // content 只放简短提示（不展示后端原始 JSON），避免泄露内部细节。
+          if (typeof window !== "undefined" && (window as { __HERMES_DEBUG__?: boolean }).__HERMES_DEBUG__) {
+            // eslint-disable-next-line no-console
+            console.log("[useChat] deliverable 分支执行", { taskId: deliverableData.taskId, workflowRunId: deliverableData.workflowRunId });
+          }
+          const derivedTaskId = deliverableData.taskId ?? taskId ?? null;
+        const derivedWorkflowRunId =
+          deliverableData.workflowRunId ?? workflowRunId ?? null;
+        const derivedTraceId = deliverableData.traceId ?? traceId ?? null;
+        const actionType = deliverableData.actionType ?? deliverableData.intent?.actionType;
+        const riskLevel = deliverableData.riskLevel ?? deliverableData.intent?.riskLevel;
+        const automationLevel =
+          deliverableData.automationLevel ?? deliverableData.intent?.automationLevel;
+        const statusLabel = deliverableData.status
+          ? `（状态：${deliverableData.status}）`
+          : "";
+        const actionLabel = actionType ? `（${actionType}）` : "";
+        const summaryText = `已派发交付任务${actionLabel}${statusLabel}。\n\n执行结果将自动从后端拉取，请稍候。`;
+
+        const assistantMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          role: "assistant",
+          content: summaryText,
+          timestamp: new Date(),
+          contentType: "delivery-report",
+          // 关键修复：把后端返回的真实 ID 写入 message 元数据
+          taskId: derivedTaskId,
+          workflowRunId: derivedWorkflowRunId,
+          traceId: derivedTraceId,
+        };
+        rafScheduledRef.current = false;
+        traceRef.current = null;
+        setMessages((prev) => [...prev, assistantMessage]);
+        setStreamingContent("");
+        setCurrentTrace(null);
+        setReconnectStatus("idle");
+
+        // 持久化（关联 taskId/workflowRunId/traceId，便于回放）
+        void persistConversation(
+          content.trim(),
+          summaryText,
+          undefined,
+          derivedTaskId ?? undefined,
+          derivedWorkflowRunId ?? undefined,
+          derivedTraceId ?? undefined,
+        );
+
+        setIsStreaming(false);
+        abortControllerRef.current = null;
+        serverErrorRef.current = null;
+      } else if (streamCompleted) {
         // 正常完成：设置 assistant 消息并持久化（与原逻辑一致）
         const assistantMessage: Message = {
           id: (Date.now() + 1).toString(),
@@ -646,7 +777,7 @@ export function useChat() {
           content: fullContent,
           timestamp: new Date(),
           trace: traceObj,
-          contentType,
+          contentType: contentTypeRef.current,
           // P0-M11: 将任务/工作流/trace 关联透传到消息级，让回放时面板可拉到真实数据
           taskId: taskId ?? null,
           workflowRunId: workflowRunId ?? null,
@@ -674,7 +805,7 @@ export function useChat() {
             content: fullContent,
             timestamp: new Date(),
             trace: traceObj,
-            contentType,
+            contentType: contentTypeRef.current,
             taskId: taskId ?? null,
             workflowRunId: workflowRunId ?? null,
             traceId: traceId ?? null,

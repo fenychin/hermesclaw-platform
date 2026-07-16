@@ -535,7 +535,7 @@ export function ConversationArea({
           // 先结果后论证：答案必须在最上方，trace 折叠区在答案之下
           <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words relative group/ai">
             {/* 第一层：最终答案正文（默认展开，视觉权重最高） */}
-            <div data-testid="ai-message-content" className="relative">
+            <div data-testid="ai-message-content" data-message-id={msg.id} className="relative">
               {msg.content ? (
                 <ConversationProjectionRenderer
                   conversationId={conversationId}

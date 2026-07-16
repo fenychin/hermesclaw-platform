@@ -11,6 +11,7 @@ import {
   ExecutionSummaryBlockSchema,
   RedactedNoticeBlockSchema,
   SkillActivityBlockSchema,
+  AgentActivityBlockSchema,
   ConversationBlockSchema,
   ConversationProjectionSchema,
   CONVERSATION_PROJECTION_VERSION,
@@ -220,8 +221,159 @@ describe("ConversationBlock 契约", () => {
     })
   })
 
+  describe("AgentActivityBlock (PR-3)", () => {
+    it("合法 agent_activity block（最小字段）", () => {
+      const block = {
+        kind: "agent_activity",
+        orchestrationSessionId: "session-001",
+        subAgentTaskId: "subtask-001",
+        agentId: "agent-001",
+        label: "市场分析师",
+        role: "analyst",
+        status: "completed",
+        handoffMode: "sequential",
+        evidence: {
+          completedStepCount: 2,
+          totalStepCount: 2,
+          receiptCompleteness: "complete",
+        },
+        auditTraceId: "trace-001",
+      }
+      const parsed = AgentActivityBlockSchema.parse(block)
+      expect(parsed.kind).toBe("agent_activity")
+      expect(parsed.label).toBe("市场分析师")
+      expect(parsed.role).toBe("analyst")
+      expect(parsed.status).toBe("completed")
+      expect(parsed.handoffMode).toBe("sequential")
+      expect(parsed.evidence.completedStepCount).toBe(2)
+      expect(parsed.evidence.totalStepCount).toBe(2)
+      expect(parsed.evidence.evaluationStatus).toBeUndefined()
+      expect(parsed.durationMs).toBeUndefined()
+    })
+
+    it("合法 agent_activity block（完整字段含评估）", () => {
+      const block = {
+        kind: "agent_activity",
+        orchestrationSessionId: "session-002",
+        subAgentTaskId: "subtask-002",
+        agentId: "agent-002",
+        label: "报价生成器",
+        role: "generator",
+        status: "completed",
+        handoffMode: "parallel",
+        durationMs: 12000,
+        evidence: {
+          completedStepCount: 3,
+          totalStepCount: 4,
+          receiptCompleteness: "partial",
+          evaluationStatus: "passed",
+        },
+        auditTraceId: "trace-002",
+      }
+      const parsed = AgentActivityBlockSchema.parse(block)
+      expect(parsed.handoffMode).toBe("parallel")
+      expect(parsed.durationMs).toBe(12000)
+      expect(parsed.evidence.evaluationStatus).toBe("passed")
+    })
+
+    it("支持所有合法 status", () => {
+      const statuses = ["queued", "running", "completed", "failed", "blocked", "degraded"]
+      for (const status of statuses) {
+        const parsed = AgentActivityBlockSchema.parse({
+          kind: "agent_activity",
+          orchestrationSessionId: "s",
+          subAgentTaskId: "st",
+          agentId: "a",
+          label: "Test",
+          role: "test",
+          status,
+          handoffMode: "sequential",
+          evidence: { completedStepCount: 0, totalStepCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "t",
+        })
+        expect(parsed.status).toBe(status)
+      }
+    })
+
+    it("支持所有合法 handoffMode", () => {
+      const modes = ["sequential", "parallel", "conditional"]
+      for (const mode of modes) {
+        const parsed = AgentActivityBlockSchema.parse({
+          kind: "agent_activity",
+          orchestrationSessionId: "s",
+          subAgentTaskId: "st",
+          agentId: "a",
+          label: "Test",
+          role: "test",
+          status: "completed",
+          handoffMode: mode,
+          evidence: { completedStepCount: 0, totalStepCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "t",
+        })
+        expect(parsed.handoffMode).toBe(mode)
+      }
+    })
+
+    it("拒绝禁止字段（systemPrompt）", () => {
+      expect(() =>
+        AgentActivityBlockSchema.parse({
+          kind: "agent_activity",
+          orchestrationSessionId: "s",
+          subAgentTaskId: "st",
+          agentId: "a",
+          label: "Test",
+          role: "test",
+          status: "completed",
+          handoffMode: "sequential",
+          evidence: { completedStepCount: 0, totalStepCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "t",
+          systemPrompt: "You are...", // 禁止字段
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（handoffPrompt / modelReasoning）", () => {
+      expect(() =>
+        AgentActivityBlockSchema.parse({
+          kind: "agent_activity",
+          orchestrationSessionId: "s",
+          subAgentTaskId: "st",
+          agentId: "a",
+          label: "Test",
+          role: "test",
+          status: "completed",
+          handoffMode: "sequential",
+          evidence: { completedStepCount: 0, totalStepCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "t",
+          handoffPrompt: "Please handle...",
+          modelReasoning: "I think...",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（instruction / memoryPayload / rawEvaluation）", () => {
+      expect(() =>
+        AgentActivityBlockSchema.parse({
+          kind: "agent_activity",
+          orchestrationSessionId: "s",
+          subAgentTaskId: "st",
+          agentId: "a",
+          label: "Test",
+          role: "test",
+          status: "completed",
+          handoffMode: "sequential",
+          evidence: { completedStepCount: 0, totalStepCount: 0, receiptCompleteness: "none" },
+          auditTraceId: "t",
+          instruction: "Do X then Y",
+          memoryPayload: { key: "value" },
+          rawEvaluation: { score: 0.8 },
+        }),
+      ).toThrow()
+    })
+  })
+
   describe("ConversationBlock discriminated union", () => {
-    it("按 kind 正确分流（含 skill_activity）", () => {
+    it("按 kind 正确分流（含 skill_activity 和 agent_activity）", () => {
       const blocks = [
         { kind: "answer", markdown: "hello" },
         { kind: "code", code: "x=1", language: "python" },
@@ -234,6 +386,18 @@ describe("ConversationBlock 契约", () => {
           label: "测试技能",
           status: "completed",
           evidence: { eventCount: 2, receiptCompleteness: "complete" },
+          auditTraceId: "trace-1",
+        },
+        {
+          kind: "agent_activity",
+          orchestrationSessionId: "session-1",
+          subAgentTaskId: "subtask-1",
+          agentId: "agent-1",
+          label: "测试Agent",
+          role: "analyst",
+          status: "completed",
+          handoffMode: "sequential",
+          evidence: { completedStepCount: 1, totalStepCount: 1, receiptCompleteness: "complete" },
           auditTraceId: "trace-1",
         },
       ]
@@ -252,7 +416,7 @@ describe("ConversationBlock 契约", () => {
 })
 
 describe("ConversationProjection 聚合类型", () => {
-  it("合法投影：含 5 类 block + 审计字段", () => {
+  it("合法投影：含 6 类 block + 审计字段", () => {
     const projection = {
       messageId: "msg-1",
       blocks: [
@@ -269,6 +433,18 @@ describe("ConversationProjection 聚合类型", () => {
           evidence: { eventCount: 2, receiptCompleteness: "complete" },
           auditTraceId: "trace-1",
         },
+        {
+          kind: "agent_activity",
+          orchestrationSessionId: "session-1",
+          subAgentTaskId: "subtask-1",
+          agentId: "agent-1",
+          label: "测试Agent",
+          role: "analyst",
+          status: "completed",
+          handoffMode: "sequential",
+          evidence: { completedStepCount: 1, totalStepCount: 1, receiptCompleteness: "complete" },
+          auditTraceId: "trace-1",
+        },
       ],
       taskId: "task-1",
       workflowRunId: "run-1",
@@ -278,7 +454,7 @@ describe("ConversationProjection 聚合类型", () => {
     }
     const parsed = ConversationProjectionSchema.parse(projection)
     expect(parsed.messageId).toBe("msg-1")
-    expect(parsed.blocks).toHaveLength(5)
+    expect(parsed.blocks).toHaveLength(6)
     expect(parsed.taskId).toBe("task-1")
     expect(parsed.workflowRunId).toBe("run-1")
     expect(parsed.traceId).toBe("trace-1")
