@@ -139,7 +139,7 @@ function scanFiles(targetPath, patterns) {
     let rgOutput = "";
     try {
       rgOutput = execSync(
-        `rg -n --glob "!**/*.test.*" --glob "!**/__tests__/**" -e "${pattern.regex.source.replace(/"/g, '\\"')}" "${absPath}"`,
+        `rg -n -H --glob "!**/*.test.*" --glob "!**/__tests__/**" -e "${pattern.regex.source.replace(/"/g, '\\"')}" "${absPath}"`,
         { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
       );
     } catch (err) {
@@ -152,9 +152,10 @@ function scanFiles(targetPath, patterns) {
     }
 
     if (rgOutput.trim()) {
-      const lines = rgOutput.trim().split("\n");
+      const lines = rgOutput.trim().split(/\r?\n/);
       for (const line of lines) {
-        const match = line.match(/^([^:]+):(\d+):(.*)$/);
+        // Windows 路径包含盘符冒号（如 D:\...），使用贪婪匹配 .+ 避免 ^([^:]+) 截断
+        const match = line.match(/^(.+):(\d+):(.*)$/);
         if (match) {
           hits.push({
             file: match[1].replace(/\\/g, "/"),
