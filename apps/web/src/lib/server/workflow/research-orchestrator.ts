@@ -139,9 +139,16 @@ export async function runResearchOrchestrator(
   // 2) 构造 TaskEnvelope(12 字段)
   // M3 RBAC:workspaceId **必须**由 caller 从 session/membership 派生;
   //         caller 传入的 workspaceId 不为空时才使用(空值则抛错 — 绝不静默 fallback)。
-  if (!input.workspaceId || input.workspaceId === "" || input.workspaceId === "default") {
+  //         例外:本项目 dev DB 第一个 workspace id 为 "default"(seed 脚本钦定),
+  //         在 development/staging 环境允许该 id;production 由 caller 严格派生真实 membership workspace。
+  if (!input.workspaceId || input.workspaceId === "") {
     throw new Error(
-      "[runResearchOrchestrator] workspaceId 必须由 caller 从 session 派生,不允许空/default",
+      "[runResearchOrchestrator] workspaceId 必须由 caller 从 session 派生,不允许空值",
+    )
+  }
+  if (process.env.NODE_ENV === "production" && input.workspaceId === "default") {
+    throw new Error(
+      "[runResearchOrchestrator] production 环境不允许 workspaceId='default',必须从 session 派生",
     )
   }
   const workspaceId = input.workspaceId

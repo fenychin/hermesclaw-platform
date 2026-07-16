@@ -435,13 +435,32 @@ export function useReasoningChain(params: {
   useEffect(() => {
     if (streaming) return
     if (!traceId) return
+    // v3.44.x-dev 修复：如果 SSE 已推送过 liveTrace (即使是空骨架),
+    //   就别把 API 404 当成"加载失败"展示给用户 —— 流式消息的 traceId
+    //   是 client-side crypto.randomUUID(),服务端根本不会有记录。
+    //   此时应当用 liveTrace 兜底,UI 层把它当成"暂无持久化 trace"处理。
+    if (liveTrace !== undefined && liveTrace !== null) return
     let alive = true
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
     fetch(`/api/reasoning-traces/${encodeURIComponent(traceId)}`)
-      .then((r) => r.json())
-      .then((json) => {
+      .then((r) => {
+        if (!alive) return null as any
+        // 404 (trace 不存在) 是一种正常的"空数据"状态,不是加载失败
+        // 典型场景: 流式消息的 traceId 是 client-side UUID,服务端无记录
+        if (r.status === 404) {
+          return { __notFound: true as const, status: 404 }
+        }
+        return r.json().then((j) => ({ __json: j, status: r.status }))
+      })
+      .then((payload: any) => {
         if (!alive) return
+        if (payload?.__notFound) {
+          // 404 → 不算 error,空数据由 UI 显示"暂无"
+          setError(null)
+          return
+        }
+        const json = payload?.__json
         if (json?.success && json.data) {
           setStoredTrace(json.data as RawTrace)
           setError(null)
@@ -460,7 +479,7 @@ export function useReasoningChain(params: {
     return () => {
       alive = false
     }
-  }, [traceId, streaming, tick])
+  }, [traceId, streaming, tick, liveTrace])
 
   // 2) 拉取 workflow 状态（用于补全 ActionReceipt / Memory 引用）
   useEffect(() => {

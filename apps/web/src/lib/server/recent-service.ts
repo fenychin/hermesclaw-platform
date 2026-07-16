@@ -51,9 +51,27 @@ function formatActionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action
 }
 
-/** 提取展示标题 */
+/** 提取展示标题
+ * —— 治理/过程态/诊断型 detail（如 "blocks=answer" / "attempted read projection for conversation=..."）
+ *    不可作为用户可见标题：识别为诊断型 payload 时回退到 action 标签。
+ * —— 长度限制：单行 ≤ 80 字符（与侧栏/列表展示一致，避免长 detail 占满屏幕）。
+ */
 function extractTitle(detail: string | null, action: string): string {
-  if (detail) return detail
+  if (detail) {
+    // 诊断型 payload 检测：
+    // 1) 包含 "="（key=value 模式，常用于 projection detail / intent payload）
+    // 2) 以 "attempted" 开头（跨工作区拒绝审计固定前缀）
+    // 3) 包含 ",projection" / "blocks=answer" / "redacted_notice" 等已知诊断关键词
+    const isDiagPayload =
+      /=/.test(detail) ||
+      detail.startsWith("attempted ") ||
+      /(blocks=|redacted_notice|evaluation_summary|projection)/i.test(detail)
+    if (!isDiagPayload) {
+      const trimmed =
+        detail.length > 80 ? detail.slice(0, 80) + "…" : detail
+      return trimmed
+    }
+  }
   return formatActionLabel(action)
 }
 
@@ -61,8 +79,43 @@ function extractTitle(detail: string | null, action: string): string {
 // type 筛选 → action 映射（仅用于 AuditLog 查询）
 // ============================================================
 
+/**
+ * 单一真源：用户可见的 AuditLog action 白名单
+ * —— 治理/过程态/诊断型 action（如 conversation.projection.read、
+ *    conversation.projection.cross_workspace_denied、task.intent.classified、
+ *    model.route、chat.*、workflow.run.* 等）一律不在此集合内，绝不出现在"最近"面板
+ * —— 最近面板 = 用户可感知的真实事件（CLAUDE.md §8.1 / 三域原则）
+ *
+ * 添加新 action 时请同时评估：
+ *   1) 是否为用户可感知事件（治理/过程态/诊断/内部记账应排除）
+ *   2) 对应 TYPE_ACTION_MAP 是否需要补充分组
+ */
+const USER_FACING_AUDIT_ACTIONS = new Set<string>([
+  "task.create",
+  "task.dispatch",
+  "task.cancel",
+  "project.create",
+  "project.update",
+  "project.archive",
+  "file.upload",
+  "file.delete",
+  "proposal.create",
+  "proposal.approve",
+  "proposal.reject",
+  "workflow.generate",
+  "workflow.run",
+  "connector.create",
+  "connector.authorize",
+  "connector.execute",
+  "approval.requested",
+  "approval.resolved",
+  "approval.rejected",
+])
+
 const TYPE_ACTION_MAP: Record<string, string[]> = {
-  conversation: ["conversation.create", "conversation.message"],
+  // 注：conversation 类型不走 AuditLog 路径（直接查 Conversation 表，保证对话完整性）
+  // 保留键是为了类型对齐与未来扩展需要
+  conversation: [],
   task: ["task.create", "task.dispatch", "task.cancel"],
   project: ["project.create", "project.update", "project.archive"],
   file: ["file.upload", "file.delete"],
@@ -137,20 +190,37 @@ export async function getRecentRecords(
     }
 
     // 其他类型：查 AuditLog
+    // —— 关键修复：使用 USER_FACING_AUDIT_ACTIONS 白名单，仅查询用户可感知的真实事件
+    //    治理/过程态/诊断型 action（如 conversation.projection.*、task.intent.classified、
+    //    model.route、chat.*、workflow.run.* 等）一律排除，绝不外露到"最近"面板
+    //    历史问题：原实现仅 notIn(["conversation.create","conversation.message"])，
+    //    导致 AuditLog 中的诊断型/跨工作区拒绝记录被前缀匹配为 "conversation"/"task"，
+    //    进而显示成 "blocks=answer" / "attempted read projection for ..." 等无意义标题，
+    //    且点击后跳转 404（targetId 实际不存在于 Conversation 表）。
     if (type === "all" || type !== "conversation") {
       const auditWhere: Record<string, unknown> = {
         workspaceId,
         status: "success",
       }
 
-      // 排除 conversation 类型（已直接查 Conversation 表）
+      // 严格白名单：未知 type（如 "garbage"）不允许查询 AuditLog，避免全量审计事件外露
+      let auditQueryAllowed = false
       if (type === "all") {
-        auditWhere.action = { notIn: ["conversation.create", "conversation.message"] }
-      } else if (TYPE_ACTION_MAP[type]) {
+        // 白名单：仅查询用户可见 action
+        auditWhere.action = { in: Array.from(USER_FACING_AUDIT_ACTIONS) }
+        auditQueryAllowed = true
+      } else if (TYPE_ACTION_MAP[type] && TYPE_ACTION_MAP[type].length > 0) {
         auditWhere.action = { in: TYPE_ACTION_MAP[type] }
+        auditQueryAllowed = true
+      } else {
+        // type 是 conversation / 未知 / 空数组 → 跳过 AuditLog 分支
+        // 对话走 Conversation 表（前面已处理），未知 type 应返回空，绝不返回全量 AuditLog
       }
 
-      const logs = await prisma.auditLog.findMany({
+      if (!auditQueryAllowed) {
+        // 不查询，直接跳过 AuditLog 分支
+      } else {
+        const logs = await prisma.auditLog.findMany({
         where: auditWhere,
         orderBy: { createdAt: "desc" },
         take: LIMIT,
@@ -197,6 +267,9 @@ export async function getRecentRecords(
 
       for (const log of uniqueLogs) {
         const uiType = inferUiTypeFromAction(log.action)
+        // 防御层：即便上游 SQL 因迁移/边界情况漏过滤，未在白名单的 action 也跳过
+        // 避免 "blocks=answer" / "attempted read projection for ..." 等诊断型记录污染用户面板
+        if (uiType === "system") continue
         const associatedProjectId = log.targetType === "conversation"
           ? convProjectMap.get(log.targetId) || null
           : null
@@ -232,7 +305,8 @@ export async function getRecentRecords(
           },
         })
       }
-    }
+      }  // closes else (auditQueryAllowed)
+    }  // closes if (type === "all" || type !== "conversation")
 
     // 合并结果按时间降序排列
     records.sort((a, b) => {
@@ -258,11 +332,20 @@ export async function getRecentRecords(
   }
 }
 
-/** action 前缀 → UI type 推断 */
-function inferUiTypeFromAction(action: string): RecentRecordItem["type"] {
+/** action 前缀 → UI type 推断
+ * —— 严格白名单匹配：仅 USER_FACING_AUDIT_ACTIONS 内的 action 才返回有意义类型
+ * —— 未在白名单内的 action（治理/过程态/诊断型）返回 "system"，调用方应据此过滤
+ * —— 历史问题：原实现用 action.split(".")[0] 前缀匹配，把
+ *    "conversation.projection.read" / "task.intent.classified" / "chat.*" /
+ *    "workflow.run.*" 等内部事件错误归类为"对话/任务/工作流"，污染"最近"面板
+ */
+function inferUiTypeFromAction(action: string): RecentRecordItem["type"] | "system" {
+  // 严格白名单：未注册的 action 一律归为 system（防御层，即便上游 SQL 漏过滤也不会污染）
+  if (!USER_FACING_AUDIT_ACTIONS.has(action)) {
+    return "system"
+  }
   const prefix = action.split(".")[0]
   const map: Record<string, RecentRecordItem["type"]> = {
-    conversation: "conversation",
     task: "task",
     project: "project",
     file: "file",

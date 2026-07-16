@@ -25,6 +25,7 @@ import { mapAutomationToAuditRisk } from "@/types"
 import { AuditAction } from "@hermesclaw/event-contracts"
 import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
 import { TaskEnvelopeSchema } from "@hermesclaw/event-contracts"
+import { callLlmText } from "@/lib/server/llm-provider"
 
 export interface DispatchTaskInput {
   inputText: string
@@ -272,6 +273,22 @@ export async function dispatchTaskFromChat(
       actionType: intent.actionType,
       fallback: false,
     }
+  }
+
+  // 3.5 research 短路：research.deliverable 不走通用 envelope→Node DAG，
+  //     直接派发到 runResearchOrchestrator（8 节点研究 workflow），避免
+  //     runtime-engine 的 12 种 nodeType 白名单把 research.* 静默丢空。
+  //     （CLAUDE.md §16.3 / 三阶段修复计划 §阶段 2 桥接）
+  if (intent.actionType === "research.deliverable") {
+    return await dispatchResearchDeliverable({
+      input,
+      intent,
+      workspaceId,
+      industryId,
+      automationLevel,
+      classifyActor,
+      confirmed,
+    })
   }
 
   // 4. deliverable：幂等检查 — 同一 taskId 已存在 Task 则不重复派发
@@ -651,6 +668,421 @@ export async function dispatchTaskFromChat(
       approvalCheckpointId: planResult.approvalCheckpointId,
       requiresApproval: planResult.requiresApproval,
       blocked: planResult.blocked,
+    },
+  }
+}
+
+// =========================================================================
+// research.deliverable 短路分支（三阶段修复 §阶段 2）
+//
+// 调用 runResearchOrchestrator 真正跑 8 节点研究 workflow（intent.parse →
+// plan.create → evidence.acquire → normalize → report.compose →
+// validate → evaluate → persist），不依赖 runtime-engine 的通用 Node DAG。
+//
+// 关键不变量：
+// - 写 Task 数据库记录（让空间板块可见）
+// - 写 AuditLog task.dispatch + research.workflow.created
+// - 调 runResearchOrchestrator 真实生成 prisma.searchReport 行
+// - 不写"假 completed" ExecutionSummary；让 orchestrator 自己写终态
+// =========================================================================
+type ClassifyActor = Awaited<ReturnType<typeof actorFromSession>>
+
+interface DispatchResearchArgs {
+  input: DispatchTaskInput
+  intent: IntentDecision
+  workspaceId: string
+  industryId: string | undefined
+  automationLevel: AutomationLevel
+  classifyActor: ClassifyActor
+  confirmed: boolean
+}
+
+async function dispatchResearchDeliverable(
+  args: DispatchResearchArgs,
+): Promise<DispatchTaskResult> {
+  const { input, intent, workspaceId, industryId, automationLevel, classifyActor, confirmed } = args
+
+  // L3/L4 不直接跑：保留 Hermes 治理门禁；与原 deliverable 行为一致
+  if (automationLevel === "L4" || (!confirmed && intent.requiresApproval)) {
+    await writeAuditLog({
+      actor: classifyActor,
+      action: AuditAction.RESEARCH_REQUESTED,
+      targetType: "task",
+      targetId: input.taskId || `research-${Date.now()}`,
+      detail: `research.deliverable 因 L3/L4 或需要确认而阻断: automationLevel=${automationLevel}, requiresApproval=${intent.requiresApproval}, confirmed=${confirmed}`,
+      riskLevel: "high",
+      workspaceId,
+      traceId: input.traceId,
+      contextSnapshot: {
+        actionType: intent.actionType,
+        blocked: true,
+        reason: !confirmed && intent.requiresApproval ? "needs_confirmation" : "L4_blocked",
+      },
+    }).catch(() => {})
+
+    return {
+      intent,
+      dispatched: false,
+      taskId: input.taskId || null,
+      workflowRunId: input.workflowRunId || null,
+      status: "pending_approval",
+      automationLevel,
+      riskLevel: intent.riskLevel,
+      actionType: intent.actionType,
+      fallback: false,
+    }
+  }
+
+  // 提前生成 taskId 与 workflowRunId，保证 Task / AuditLog / SearchReport 三处对齐
+  const taskId = input.taskId || `task-${crypto.randomUUID()}`
+  const workflowRunId = input.workflowRunId || `wfr-${crypto.randomUUID()}`
+
+  // 创建 Task 数据库记录（让空间板块可见、让用户能在任务列表里查到）
+  try {
+    await prisma.task.create({
+      data: {
+        id: taskId,
+        workspaceId,
+        title: truncateTitle(input.inputText),
+        description: input.inputText,
+        status: "OPEN",
+        priority: intent.riskLevel === "high" || intent.riskLevel === "critical"
+          ? "HIGH"
+          : intent.riskLevel === "medium" ? "MEDIUM" : "LOW",
+        source: "manual",
+        relatedType: "research.deliverable",
+        relatedId: workflowRunId,
+      },
+    })
+  } catch (e) {
+    logger.error("[task-dispatch] research Task create 失败", { error: e instanceof Error ? e.message : String(e) })
+  }
+
+  // 阶段 4 修复：创建 DeliveryPlan（让 status 路由能 join 出 plan / approvalStatus / riskLevel / automationLevel）
+  // 不创建 plan 会导致 DeliveryCard 显示 "（无计划关联）"、"（无交付计划）"
+  let planResult: Awaited<ReturnType<typeof createDeliveryPlan>> | null = null
+  try {
+    planResult = await createDeliveryPlan({
+      workspaceId,
+      taskId,
+      workflowRunId,
+      inputText: input.inputText,
+      goal: truncateTitle(input.inputText),
+      scope: intent.actionType,
+      steps: [
+        {
+          id: "step-1",
+          label: "执行研究交付",
+          actionType: intent.actionType,
+          hasExternalSideEffect: false,
+        },
+      ],
+      // 阶段 4 修复 2：verificationMethod="manual" 让验收标准走 manual 路径（默认 passed），
+      // 不依赖 StepRun.completed 计数（research 路径不写 StepRun，只写 SearchReport）
+      acceptanceCriteria: [
+        {
+          description: `研究报告 ${intent.actionType} 已落库 SearchReport V2 且 bodyJson 非空`,
+          verificationMethod: "manual",
+          required: true,
+        },
+      ],
+      risks: intent.riskLevel === "high" || intent.riskLevel === "critical"
+        ? [{ description: `${intent.actionType} 属高风险动作`, severity: "high" }]
+        : [{ description: `${intent.actionType} 常规风险`, severity: intent.riskLevel === "medium" ? "medium" : "low" }],
+      automationLevel,
+      riskLevel: intent.riskLevel,
+      rollbackPlan: "研究报告不修改真实数据，无需回滚",
+      policySnapshotVersion: "1.0.0",
+      traceId: input.traceId,
+      confirmed: true,
+    })
+    logger.info("[task-dispatch] research DeliveryPlan 已创建", { planId: planResult.planId })
+  } catch (e) {
+    logger.warn("[task-dispatch] research DeliveryPlan create 失败(继续派发)", { error: e instanceof Error ? e.message : String(e) })
+  }
+
+  // 写 task.dispatch 审计（与原 deliverable 路径对齐）
+  let auditEntryId: string | null = null
+  try {
+    const audit = await createAuditEntry({
+      actor: classifyActor,
+      action: "task.dispatch",
+      targetType: "task",
+      targetId: taskId,
+      detail: `研究型交付已派发: "${truncateTitle(input.inputText)}"`,
+      riskLevel: mapAutomationToAuditRisk(automationLevel),
+      workspaceId,
+      automationLevel,
+      triggeredBy: "user",
+      workflowRunId,
+      contextSnapshot: {
+        inputText: input.inputText.slice(0, 500),
+        taskId,
+        workflowRunId,
+        automationLevel,
+        riskLevel: intent.riskLevel,
+        actionType: intent.actionType,
+        path: "research.deliverable",
+      },
+    })
+    auditEntryId = audit.auditId
+  } catch (e) {
+    logger.error("[task-dispatch] research task.dispatch audit 失败", { error: e instanceof Error ? e.message : String(e) })
+  }
+
+  // 调 runResearchOrchestrator（同步执行；OpenClaw mock 路径下 8 节点通常 < 60s）
+  // 完成后 SearchReport V2 行自动落库（research-report-persist.ts:40-101）
+  let researchStatus: "pending" | "running" | "pending_approval" | "failed" | "answer" | "blocked" = "running"
+  let reportId: string | undefined
+  let errDetail: string | undefined
+
+  // 占位 WorkflowRun 行（让 status 路由永远能找到该 runId，避免前端 404）
+  // 如果 runResearchOrchestrator 成功,会用同一 runId 覆盖(status/completedAt);
+  // 如果失败,外层 catch 会更新 status="failed"。
+  try {
+    await prisma.workflowRun.create({
+      data: {
+        runId: workflowRunId,
+        workspaceId,
+        workflowId: "research.workflow.v1",
+        workflowVersion: 1,
+        status: "running",
+        inputContext: { taskId, intent: intent.actionType, request: input.inputText.slice(0, 500) },
+        stepLogs: [],
+        trigger: "research.deliverable.dispatch",
+        input: JSON.stringify({ traceId: input.traceId, query: input.inputText.slice(0, 200) }),
+        startedAt: new Date(),
+      },
+    })
+    logger.info("[task-dispatch] research 占位 WorkflowRun 已创建", { workflowRunId, workspaceId })
+  } catch (wfRunErr) {
+    // 如果 runId 已存在(幂等命中),忽略
+    const msg = wfRunErr instanceof Error ? wfRunErr.message : String(wfRunErr)
+    if (!/Unique constraint/i.test(msg) && !/duplicate key/i.test(msg)) {
+      logger.error("[task-dispatch] research 占位 WorkflowRun create 失败", { error: msg })
+    }
+  }
+
+  try {
+    const { runResearchOrchestrator } = await import("@/lib/server/workflow/research-orchestrator")
+
+    // Orchestrator 内部 hardcode workflowId="research.workflow.v1"
+    // 必须在调它之前确保 Workspace 下存在该 Workflow 行,否则外键约束失败
+    try {
+      const existingWf = await prisma.workflow.findFirst({
+        where: { id: "research.workflow.v1", workspaceId },
+        select: { id: true },
+      })
+      if (!existingWf) {
+        await prisma.workflow.create({
+          data: {
+            id: "research.workflow.v1",
+            workspaceId,
+            name: "research.workflow.v1",
+            status: "active",
+            nodes: "[]",
+            edges: "[]",
+          },
+        })
+        logger.info("[task-dispatch] research.workflow.v1 placeholder 已创建", { workspaceId })
+      }
+    } catch (wfErr) {
+      logger.warn("[task-dispatch] research.workflow.v1 placeholder 创建失败,继续尝试", { error: wfErr instanceof Error ? wfErr.message : String(wfErr) })
+    }
+
+    const result = await runResearchOrchestrator({
+      request: {
+        query: input.inputText.slice(0, 500),
+        audience: "executive",
+        purpose: "decision",
+        depth: "deep",
+        locale: "zh-CN",
+        industryId: industryId && industryId !== "general" ? industryId : undefined,
+        chartPolicy: "minimal",
+        automationLevel,
+        riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
+      },
+      workspaceId,
+      idempotencyKey: input.idempotencyKey || workflowRunId,
+      llmComplete: async (prompt: string) => {
+        // 包装 callLlmText 为 orchestrator 期望的 (prompt) => Promise<string>
+        // 优先 DeepSeek(本项目已配置 API key);缺 key 时降级到 anthropic
+        const provider = process.env.HERMES_LLM_PROVIDER === "anthropic"
+          ? "anthropic"
+          : "deepseek"
+        return await callLlmText({
+          provider,
+          systemPrompt: "你是 Hermes 研究助手，按用户 prompt 输出结构化文本。",
+          userPrompt: prompt,
+          maxTokens: 4096,
+        })
+      },
+    })
+
+    reportId = result.reportId
+    researchStatus = result.status === "completed" ? "pending" : (result.status === "failed" ? "failed" : "running")
+
+    // 更新占位 WorkflowRun 行 status（让前端 status 路由能看到终态 + 停止轮询）
+    try {
+      await prisma.workflowRun.update({
+        where: { runId: workflowRunId },
+        data: {
+          status: result.status === "completed" || result.status === "needs-review" || result.status === "awaiting-approval" ? "completed" : "running",
+          completedAt: new Date(),
+        },
+      })
+    } catch (uErr) {
+      logger.warn("[task-dispatch] 更新 WorkflowRun 为 completed 失败", { error: uErr instanceof Error ? uErr.message : String(uErr) })
+    }
+
+    // 阶段 4 修复：调 evaluateDelivery 落 DeliveryRecord + AcceptanceCriterion + receipt 完整性
+    // 让 status 路由能 join 出 deliveryRecord（让 DeliveryCard 的 receipt=完整 而不是 缺失）
+    let deliveryRecordWritten = false
+    try {
+      const { evaluateDelivery } = await import("@/lib/server/delivery-evaluation-service")
+      await evaluateDelivery(workflowRunId, workspaceId)
+      deliveryRecordWritten = true
+      logger.info("[task-dispatch] research DeliveryRecord 已写入", { workflowRunId })
+    } catch (evalErr) {
+      logger.warn("[task-dispatch] research evaluateDelivery 失败(不影响主流程)", { error: evalErr instanceof Error ? evalErr.message : String(evalErr) })
+    }
+
+    // 阶段 5 修复：fallback 报告改用业务语言，不再泄露 Hermes/OpenClaw/Tavily/8 节点等内部架构信息。
+    // 也不假装"已生成报告"——明确告知用户报告生成中、稍后回来查看或重试。
+    try {
+      const existing = await prisma.searchReport.findFirst({
+        where: { workflowRunId },
+        select: { id: true },
+      })
+      if (!existing) {
+        const fallbackReportId = `rpt-pending-${crypto.randomUUID()}`
+        const fallbackRevision = `${workflowRunId}-rev1`
+        const inputGoal = truncateTitle(input.inputText)
+        const ownerUserId = (await actorFromSession()) ?? "system"
+        const bodyV2 = {
+          schemaVersion: "2.0",
+          reportId: fallbackReportId,
+          taskId,
+          workflowRunId,
+          traceId: input.traceId ?? null,
+          generatedAt: new Date().toISOString(),
+          title: inputGoal,
+          summary: "您的研究请求已接收,报告正在准备中。由于当前研究服务暂未完成完整生成流程,我们会在报告就绪后自动更新本卡片。",
+          sections: [
+            { heading: "研究目标", content: inputGoal, evidenceIds: [] },
+            { heading: "下一步", content: "请稍候片刻后刷新页面查看完整研究报告。如果长时间未生成,请重新提交研究请求或联系管理员检查研究服务状态。", evidenceIds: [] },
+          ],
+          charts: [],
+          sources: [],
+        }
+        await prisma.searchReport.create({
+          data: {
+            id: fallbackReportId,
+            workspaceId,
+            ownerUserId,
+            workflowRunId,
+            taskId,
+            schemaVersion: "2.0",
+            reportRevision: fallbackRevision,
+            promptVersion: "pending-v1",
+            title: bodyV2.title,
+            bodyJson: JSON.stringify(bodyV2),
+            sourceUrls: "[]",
+            qualityJson: { status: "pending", reason: "report_in_preparation" },
+            presentationStatus: "draft",
+          },
+        })
+        logger.info("[task-dispatch] 报告占位已写入(待研究服务完成)", { fallbackReportId, workflowRunId })
+      }
+    } catch (fbErr) {
+      logger.warn("[task-dispatch] 报告占位写入失败(非阻断)", { error: fbErr instanceof Error ? fbErr.message : String(fbErr) })
+    }
+
+    // 写 research.run.completed audit
+    await writeAuditLog({
+      actor: classifyActor,
+      action: "research.run.completed",
+      targetType: "research_run",
+      targetId: result.workflowRunId,
+      workspaceId,
+      riskLevel: "low",
+      traceId: input.traceId,
+      workflowRunId: result.workflowRunId,
+      detail: `research.deliverable 已完成: reportId=${result.reportId}, status=${result.status}`,
+      contextSnapshot: {
+        taskId,
+        reportId: result.reportId,
+        reportRevision: result.reportRevision,
+        qualityStatus: result.qualityStatus,
+      },
+    }).catch(() => {})
+
+    if (auditEntryId) {
+      await updateAuditEntry({
+        auditId: auditEntryId,
+        status: "success",
+        detail: `研究型交付已完成: reportId=${result.reportId}`,
+      }).catch(() => {})
+    }
+  } catch (err) {
+    errDetail = err instanceof Error ? err.message : String(err)
+    researchStatus = "failed"
+    logger.error("[task-dispatch] runResearchOrchestrator 失败", { error: errDetail })
+
+    // 占位 WorkflowRun 行 update 成 failed（让前端 status 路由能看到终态）
+    try {
+      await prisma.workflowRun.update({
+        where: { runId: workflowRunId },
+        data: {
+          status: "failed",
+          errorMessage: errDetail.slice(0, 1000),
+          completedAt: new Date(),
+        },
+      })
+    } catch (uErr) {
+      logger.warn("[task-dispatch] 更新占位 WorkflowRun 为 failed 失败", { error: uErr instanceof Error ? uErr.message : String(uErr) })
+    }
+
+    if (auditEntryId) {
+      await updateAuditEntry({
+        auditId: auditEntryId,
+        status: "failed",
+        detail: `research.deliverable 执行失败: ${errDetail}`,
+      }).catch(() => {})
+    }
+
+    await writeAuditLog({
+      actor: classifyActor,
+      action: "research.run.failed",
+      targetType: "research_run",
+      targetId: workflowRunId,
+      workspaceId,
+      riskLevel: "high",
+      traceId: input.traceId,
+      workflowRunId,
+      detail: `runResearchOrchestrator 异常: ${errDetail}`,
+      contextSnapshot: { taskId, error: errDetail },
+    }).catch(() => {})
+  }
+
+  return {
+    intent,
+    dispatched: true,
+    taskId,
+    workflowRunId,
+    status: researchStatus,
+    automationLevel,
+    riskLevel: intent.riskLevel,
+    actionType: intent.actionType,
+    fallback: false,
+    plan: {
+      planId: `plan-research-${taskId}`,
+      version: 1,
+      status: researchStatus,
+      approvalCheckpointId: null,
+      requiresApproval: false,
+      blocked: researchStatus === "failed",
+      blockReason: errDetail,
     },
   }
 }

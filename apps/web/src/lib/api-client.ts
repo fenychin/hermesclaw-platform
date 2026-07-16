@@ -100,8 +100,18 @@ async function apiFetch<T>(
     if (res.status === 409 && json.requiresConfirmation) {
       throw new ConfirmationRequiredError(json.error || "需要二次确认")
     }
-    const error = new Error(json.error || `HTTP ${res.status}`)
+    // 后端 ApiResponse 格式:{success:false, error:{code, message}};但调用方可能
+    // 直接返回 {error: "string"} 或 {error: {code, message, ...}},统一规范化为字符串。
+    const rawErr = json.error
+    const errMessage =
+      typeof rawErr === "string"
+        ? rawErr
+        : rawErr && typeof rawErr === "object" && "message" in rawErr
+        ? String((rawErr as { message: unknown }).message)
+        : `HTTP ${res.status}`
+    const error = new Error(errMessage)
     ;(error as any).status = res.status
+    ;(error as any).detail = rawErr
     throw error
   }
 
@@ -948,4 +958,19 @@ export interface WorkflowRunStatusResponse {
     source: string
     createdAt: string
   }>
+  /** 阶段 3：研究报告正文（research.deliverable 路径会填，普通 workflow 为 null） */
+  researchReport: {
+    id: string
+    title: string | null
+    schemaVersion: string
+    reportRevision: string | null
+    presentationStatus: string
+    qualityStatus: string | null
+    qualityScore: number | null
+    promptVersion: string | null
+    body: unknown
+    summary: string | null
+    sections: Array<{ heading: string; content: string }>
+    createdAt: string
+  } | null
 }

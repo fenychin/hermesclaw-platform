@@ -44,6 +44,29 @@ export interface IntentDecision {
 }
 
 /**
+ * LLM 驱动的技能工作流前缀（前端 /workspace/chat 四个快捷卡片）。
+ *
+ * 历史问题 v3.44.x-dev：四个快捷工作流（分析询盘 / 生成开发信 / 创建报价单 / 客户画像）
+ *   的 prompt 模板以 `[触发工作流: ...]` 开头，被下方通配 `触发(工作流|任务)` 吞噬，
+ *   误判为 `connector.call` deliverable 派发 → /api/chat 返回 JSON 而不调 LLM → 用户
+ *   看到 "已派发交付任务（connector.call）（状态：running）" 短文本，看不到 LLM 实际
+ *   生成的询盘分析 / 开发信 / 报价表 / 客户画像内容，"OPENCLAW 执行证据" 区始终为空。
+ *
+ * 修复：在通配 deliverable 匹配前先检查这 4 个 LLM 驱动的技能工作流前缀，命中则直接
+ *   判定为 answer（走 LLM 流，把工作流的实际生成内容通过 SSE 推到前端，由
+ *   Streamdown 渲染为 Markdown）。Skill/Agent 上下文由调用方在 systemPrompt 透传。
+ *
+ * 严禁放在 DELIVERABLE_PATTERNS 之后：DELIVERABLE_PATTERNS.find() 会优先命中
+ *   "触发(工作流|任务)" 通配，把 4 个工作流错分为 connector.call。
+ */
+const LLM_DRIVEN_SKILL_WORKFLOWS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
+  { pattern: /\[触发工作流:\s*分析询盘/i, label: "分析询盘" },
+  { pattern: /\[触发工作流:\s*生成开发信/i, label: "生成开发信" },
+  { pattern: /\[触发工作流:\s*创建报价单/i, label: "创建报价单" },
+  { pattern: /\[触发工作流:\s*客户画像/i, label: "客户画像" },
+]
+
+/**
  * 交付型意图关键词集合（Industry Pack 语义层）。
  * 命中任一即判为 deliverable；未命中则 answer。
  * 覆盖：代码修改 / 文件生成 / 研究 / 外部动作 / 数据写入 / 部署。
@@ -83,6 +106,21 @@ export function classifyChatIntent(
   opts: { automationLevel?: AutomationLevel; workspaceAutomationLevel?: AutomationLevel } = {},
 ): IntentDecision {
   const automationLevel: AutomationLevel = opts.automationLevel || opts.workspaceAutomationLevel || "L2"
+
+  // v3.44.x-dev 修复：先检查 LLM 驱动的 4 个快捷技能工作流前缀。
+  // 必须先于下方通配 deliverable 匹配，否则会被 `触发(工作流|任务)` 误判为 connector.call。
+  const llmDrivenWorkflow = LLM_DRIVEN_SKILL_WORKFLOWS.find((w) => w.pattern.test(inputText))
+  if (llmDrivenWorkflow) {
+    return {
+      decision: "answer",
+      actionType: "skill.compose",
+      automationLevel,
+      riskLevel: "low",
+      requiresApproval: false,
+      rationale: `命中 LLM 驱动的技能工作流（${llmDrivenWorkflow.label}），走 LLM 流生成内容`,
+    }
+  }
+
   const matched = DELIVERABLE_PATTERNS.find((p) => p.pattern.test(inputText))
 
   if (!matched) {

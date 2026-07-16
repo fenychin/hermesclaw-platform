@@ -38,7 +38,7 @@ function StreamdownRendererImpl({ content, isStreaming = false }: { content: str
   const safeContent = useMemo(() => stripInternalReasoningHeaders(content), [content]);
 
   return (
-    <div className="text-sm leading-7 text-foreground/90 min-w-0 max-w-full">
+    <div className="markdown-code text-sm leading-7 text-foreground/90 min-w-0 max-w-full">
       <Streamdown
         mode={isStreaming ? "streaming" : "static"}
         isAnimating={isStreaming}

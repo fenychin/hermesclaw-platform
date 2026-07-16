@@ -96,6 +96,55 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
 
     const evidence = await getWorkflowRunEvidence(ctx.workspaceId, id)
 
+    // 阶段 3 修复：搜索报告（SearchReport）— Join 最新 reportRevision 的正文，供 DeliveryCard 渲染
+    let researchReport: {
+      id: string
+      title: string | null
+      schemaVersion: string
+      reportRevision: string | null
+      presentationStatus: string
+      qualityStatus: string | null
+      qualityScore: number | null
+      promptVersion: string | null
+      body: unknown
+      summary: string | null
+      sections: Array<{ heading: string; content: string }>
+      createdAt: string
+    } | null = null
+    try {
+      const sr = await prisma.searchReport.findFirst({
+        where: { workflowRunId: id },
+        orderBy: { reportRevision: 'desc' },
+      })
+      if (sr) {
+        const bodyJson = sr.bodyJson ? (typeof sr.bodyJson === 'string' ? JSON.parse(sr.bodyJson) : sr.bodyJson) : {}
+        const summary = bodyJson?.summary ?? null
+        const sections = Array.isArray(bodyJson?.sections)
+          ? bodyJson.sections.map((s: { heading?: string; content?: string }) => ({
+              heading: s.heading ?? '',
+              content: s.content ?? '',
+            }))
+          : []
+        researchReport = {
+          id: sr.id,
+          title: sr.title,
+          schemaVersion: sr.schemaVersion,
+          reportRevision: sr.reportRevision,
+          presentationStatus: sr.presentationStatus,
+          qualityStatus: sr.qualityStatus ?? null,
+          qualityScore: sr.qualityScore ?? null,
+          promptVersion: sr.promptVersion ?? null,
+          body: bodyJson,
+          summary,
+          sections,
+          createdAt: sr.createdAt.toISOString(),
+        }
+      }
+    } catch (srErr) {
+      // SearchReport 不存在不算错误（普通工作流没报告）
+      void srErr
+    }
+
     return ApiResponse.ok({
       status: run.status,
       policySnapshotVersion: evidence.policySnapshotVersion,
@@ -200,6 +249,8 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
         source: m.source,
         createdAt: m.createdAt.toISOString(),
       })),
+      // 阶段 3：研究报告正文（research.deliverable 路径会填，普通 workflow 为 null）
+      researchReport,
     })
   } catch (err: any) { return ApiResponse.apiError(err.message, 404, 'NOT_FOUND') }
 }, 'MEMBER')

@@ -13,7 +13,7 @@
  *   3. OpenClaw 执行证据（steps + actionReceipts + auditLogs + executionSummaries + deliveryRecord）
  *   4. 人工控制点（approvalStatus + 审批/取消/回滚按钮）
  */
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   CheckCircle2,
   XCircle,
@@ -29,14 +29,24 @@ import {
   FileText,
   Receipt,
   ScrollText,
+  BookOpen,
 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { WorkflowRunStatusResponse } from "@/lib/api-client";
+import { POLLING_INTERVAL_MS, TERMINAL_STATUSES } from "@/lib/streaming-constants";
+import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 
 interface DeliveryCardProps {
   workflowRunId: string;
   onDismiss?: () => void;
 }
+
+// 终态集合（含 rollback/cancelled）— 复用 streaming-constants 并扩展
+const DELIVERY_TERMINAL_STATUSES = new Set<string>([
+  ...TERMINAL_STATUSES,
+  "rolled_back",
+  "awaiting_approval", // 审批等待态也算半终态，不再轮询（等用户操作）
+]);
 
 const statusConfig: Record<string, { label: string; color: string; icon: typeof CheckCircle2 }> = {
   completed: { label: "已完成", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400", icon: CheckCircle2 },
@@ -60,6 +70,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [evidenceExpanded, setEvidenceExpanded] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -67,17 +78,42 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
     try {
       const res = await apiClient.getWorkflowRunStatus(workflowRunId);
       setData(res);
+      return res;
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载交付状态失败");
+      return null;
     } finally {
       setLoading(false);
     }
   }, [workflowRunId]);
 
+  // 轮询 + 终态自停（阶段 1 修复：消除"派发后静默"）
   useEffect(() => {
-    // 数据获取是 effect 的合法用途（mount 时拉取交付状态）
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchData();
+    let cancelled = false;
+    const stopPolling = () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+
+    const tick = async () => {
+      if (cancelled) return;
+      const res = await fetchData();
+      if (res && DELIVERY_TERMINAL_STATUSES.has(res.status)) {
+        stopPolling();
+      }
+    };
+
+    // 立即拉一次
+    void tick();
+    // 启动轮询
+    pollRef.current = setInterval(tick, POLLING_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      stopPolling();
+    };
   }, [fetchData]);
 
   const handleApprove = async () => {
@@ -217,6 +253,59 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
         )}
       </div>
 
+      {/* ---- §1.5 研究报告正文（仅 research.deliverable 路径填充；阶段 3 修复） ---- */}
+      {data.researchReport && (
+        <div className="border-b border-border px-4 py-3">
+          <div className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 mb-2">
+            <BookOpen className="size-3" />
+            研究报告正文
+            <span
+              className={`ml-auto inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                data.researchReport.presentationStatus === "published"
+                  ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                  : data.researchReport.presentationStatus === "degraded"
+                  ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {data.researchReport.presentationStatus}
+            </span>
+            {data.researchReport.qualityScore !== null && (
+              <span className="text-[10px] text-muted-foreground ml-1">
+                质量分 {Math.round(data.researchReport.qualityScore * 100)}
+              </span>
+            )}
+          </div>
+          {data.researchReport.title && (
+            <div className="text-sm font-medium text-foreground mb-2">{data.researchReport.title}</div>
+          )}
+          {data.researchReport.summary && (
+            <div className="text-sm text-foreground mb-3">{data.researchReport.summary}</div>
+          )}
+          {data.researchReport.sections.length > 0 ? (
+            <div className="space-y-3">
+              {data.researchReport.sections.map((s, i) => (
+                <div key={i}>
+                  {s.heading && (
+                    <div className="text-xs font-semibold text-foreground mb-1">{s.heading}</div>
+                  )}
+                  <div className="text-xs text-foreground/90 prose prose-sm dark:prose-invert max-w-none">
+                    <MarkdownRenderer content={s.content || ""} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            !data.researchReport.summary && (
+              <div className="text-xs text-muted-foreground">（报告正文为空）</div>
+            )
+          )}
+          <div className="mt-2 text-[10px] text-muted-foreground/70 font-mono">
+            reportId: {data.researchReport.id.slice(0, 16)}… · revision: {data.researchReport.reportRevision?.slice(-12) || "—"} · schema: {data.researchReport.schemaVersion}
+          </div>
+        </div>
+      )}
+
       {/* ---- §2 Hermes 决策与计划 ---- */}
       <div className="border-b border-border px-4 py-3">
         <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 mb-1">2. Hermes 决策与计划</div>
@@ -257,7 +346,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
                 )) : (
                   <div className="flex flex-wrap gap-1">
                     {data.plan.acceptanceCriteria.map((c, i) => (
-                      <span key={i} className="text-muted-foreground">• {c}</span>
+                      <span key={i} className="text-muted-foreground">• {typeof c === "string" ? c : (c && typeof c === "object" && "description" in c ? String((c as { description: unknown }).description) : String(c))}</span>
                     ))}
                   </div>
                 )}
