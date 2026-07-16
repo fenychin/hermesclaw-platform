@@ -290,6 +290,36 @@ OpenClaw 不得：
 - 所有与高危动作相关的改动，必须在测试中覆盖：拒绝路径、审批路径、回滚路径。  
 - CI 流水线必须执行：类型检查 + 单元测试 + e2e 测试 + lint + schema 断言。
 
+## 10.1 门禁临时豁免框架
+
+当 CI 门禁项因环境限制（如本机无 Docker/PostgreSQL/Gateway）或历史技术债无法在当前 release 周期内关闭时，可申请临时豁免。
+
+### 豁免条件（必须全部满足）
+
+1. **不影响 V2 runtime contract / migration / OpenClaw / RBAC / AuditLog**
+2. **有正式 issue 编号 / owner / due date（≤30 天）**
+3. **有风险说明与隔离证明**（证明不影响 release 路径）
+4. **release owner 显式签字**（记录在 `docs/verification/EXEMPTIONS.md`）
+5. **不得通过 skip / ignore / eslint-disable 隐藏**
+
+### 不可豁免的项
+
+- V2 contract 测试失败
+- V2 migration 失败
+- V2 OpenClaw 闭环失败
+- V2 RBAC 失败
+- 安全漏洞
+
+### 豁免上限
+
+- 同一 release 周期内豁免项总数 ≤10
+- 单项豁免累计 ≤30 天；逾期自动升级为 P0 blocker
+- lint 类豁免需配套治理工单（按域分批，有中间里程碑）
+
+### 豁免记录
+
+所有豁免项必须登记在 `docs/verification/EXEMPTIONS.md`，包含：门禁、失败项、类别、根因、修复路径、owner、due date、status。
+
 ---
 
 # 11. 性能优化方法论（v3.0 新增）

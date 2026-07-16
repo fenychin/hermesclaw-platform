@@ -77,7 +77,7 @@ async function setupWs(wsId: string, members: Array<{ userId: string; role: stri
 
 async function cleanupWs(wsId: string) {
   for (const t of ["executionSummary","actionReceipt","executionEvent","taskEnvelope","auditLog","approvalCheckpoint","harnessRollback","harnessCanary","harnessSnapshot","workflowRun","workflow","connectorSetup","industryPackInstallation","agent","workspaceMember"]) {
-    try { // @ts-expect-error
+    try { // @ts-expect-error - dynamic prisma table name
       await prisma[t].deleteMany({ where: { workspaceId: wsId } })
     } catch {}
   }

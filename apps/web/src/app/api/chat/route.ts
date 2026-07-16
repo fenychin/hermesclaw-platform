@@ -15,7 +15,7 @@ import { createSseResponse } from "@hermesclaw/hermes-kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
 import { validateLlmMarkdownOutput } from "@/lib/server/llm-output-guard";
-import { checkConfidentialLeak } from "@/lib/server/confidential-output-filter";
+import { checkConfidentialLeak, StreamingContentGuard } from "@/lib/server/confidential-output-filter";
 // P1-4 修复：接入 guardOutput 内容安全校验（AGENTS.md 第五章 A6）
 import { guardOutput } from "@/lib/server/output-guard";
 import { prisma } from "@/lib/prisma";
@@ -266,6 +266,12 @@ export async function POST(req: NextRequest) {
       detectContentType: (content: string) => {
         return isDeliveryReportContent(content) ? "delivery-report" : null;
       },
+      // 流式实时守卫：在 SSE delta 推送到前端前检测敏感内容
+      // 命中时停止转发并替换为安全占位符，防止日志/JSON/堆栈泄露到用户 DOM
+      onStreamDelta: (() => {
+        const guard = new StreamingContentGuard();
+        return (text: string) => guard.appendAndCheck(text);
+      })(),
       onComplete: async (content: string) => {
         // AGENTS.md §6.7.3 item 5：对话输出机密泄露检测与审计
         const confidentialCheck = checkConfidentialLeak(content);

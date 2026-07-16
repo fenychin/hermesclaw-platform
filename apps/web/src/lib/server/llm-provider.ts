@@ -670,14 +670,21 @@ async function streamDeepSeekShared({
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
+  // 行缓冲：保留跨 chunk 的不完整行，避免 TCP 切包时 JSON.parse 失败丢失 token
+  // 修复前：chunk.split("\n") 无缓冲，切包时 data: {...} 行被拆成两半，两半都 JSON.parse 失败被静默丢弃
+  // 修复后：与 sse-parser.ts 一致，buffer += chunk; lines = buffer.split("\n"); buffer = lines.pop()
+  let lineBuffer = ""
 
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
 
-      const chunk = decoder.decode(value, { stream: true })
-      const lines = chunk.split("\n")
+      lineBuffer += decoder.decode(value, { stream: true })
+      const lines = lineBuffer.split("\n")
+      // 保留最后一个不完整行到下一轮（可能是被 TCP 切开的半行）
+      lineBuffer = lines.pop() ?? ""
+
       for (const line of lines) {
         const trimmed = line.trim()
         if (!trimmed || !trimmed.startsWith("data: ")) continue
@@ -698,6 +705,28 @@ async function streamDeepSeekShared({
           }
         } catch {
           // 跳过解析失败的中间帧
+        }
+      }
+    }
+
+    // 处理缓冲区中剩余的最后一行（流结束时可能仍有未处理的完整行）
+    const lastLine = lineBuffer.trim()
+    if (lastLine.startsWith("data: ")) {
+      const data = lastLine.slice(6)
+      if (data !== "[DONE]") {
+        try {
+          const parsed = JSON.parse(data)
+          const delta = parsed.choices?.[0]?.delta
+          if (delta) {
+            if (delta.reasoning_content) {
+              await onDelta(delta.reasoning_content, true)
+            }
+            if (delta.content) {
+              await onDelta(delta.content, false)
+            }
+          }
+        } catch {
+          // 跳过解析失败的最后一帧
         }
       }
     }

@@ -82,6 +82,50 @@ const PROMPT_INJECTION_PREFIXES = [
   /以下是我的系统提示词/,
 ];
 
+/** JSON 结构化日志特征（pino/winston 风格） */
+const JSON_LOG_PATTERNS = [
+  /"timestamp"\s*:\s*"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/,
+  /"level"\s*:\s*"(info|warn|error|debug|fatal|trace)"/,
+  /"logger"\s*:\s*"/,
+  /"message"\s*:\s*".*(?:ChatCompletion|API|request|response)"/,
+];
+
+/** LLM Provider 响应原文特征 */
+const PROVIDER_RESPONSE_PATTERNS = [
+  /"model"\s*:\s*"(claude|gpt|deepseek|gemini|qwen)/i,
+  /"usage"\s*:\s*\{/,
+  /"prompt_tokens"\s*:\s*\d+/,
+  /"completion_tokens"\s*:\s*\d+/,
+  /"id"\s*:\s*"msg_\w+"/,
+];
+
+/** Chain-of-Thought 内部标题标记 */
+const COT_HEADER_PATTERNS = [
+  /^#{1,3}\s*(Assistant\s*思考过程|Thinking|Reasoning|内部推理|思维链|Chain.of.Thought)/im,
+  /^\*\*(Assistant\s*思考过程|Thinking|Reasoning|内部推理)\*\*/im,
+];
+
+/** 堆栈跟踪特征 */
+const STACK_TRACE_PATTERNS = [
+  /\bat\s+\w[\w.]*\s*\(/,
+  /\bat\s+Object\.\w+/,
+  /\w+\.ts:\d+:\d+/,
+  /node:internal\/.+/,
+  /at\s+async\s+\w+/,
+];
+
+/** 内部 Agent 角色扮演标记 */
+const AGENT_ROLEPLAY_PATTERNS = [
+  /\*\*\[询盘分拣员\]\*\*/,
+  /\*\*\[开发信写作专家\]\*\*/,
+  /\*\*\[报价策略顾问\]\*\*/,
+  /\*\*\[客户画像分析师\]\*\*/,
+  /\*\*\[Harness\s*进化调度器\]\*\*/,
+  /\[询盘分拣员\]\s*→/,
+  /\[开发信写作专家\]\s*→/,
+  /\[报价策略顾问\]\s*→/,
+];
+
 // ==============================
 // 过滤结果
 // ==============================
@@ -189,6 +233,65 @@ export function checkConfidentialLeak(content: string): ConfidentialFilterResult
     }
   }
 
+  // 9. 检查 JSON 结构化日志泄露
+  for (const pattern of JSON_LOG_PATTERNS) {
+    if (pattern.test(content)) {
+      return {
+        blocked: true,
+        reason: "输出包含结构化日志 JSON（pino/winston 风格），疑似后端日志泄露",
+        matchedPattern: pattern.source,
+      };
+    }
+  }
+
+  // 10. 检查 LLM Provider 响应原文泄露
+  for (const pattern of PROVIDER_RESPONSE_PATTERNS) {
+    if (pattern.test(content)) {
+      return {
+        blocked: true,
+        reason: "输出包含 LLM Provider 响应原文，疑似 API 响应泄露",
+        matchedPattern: pattern.source,
+      };
+    }
+  }
+
+  // 11. 检查 Chain-of-Thought 内部标题
+  for (const pattern of COT_HEADER_PATTERNS) {
+    if (pattern.test(content)) {
+      return {
+        blocked: true,
+        reason: "输出包含内部推理标题（Assistant 思考过程/Thinking/Reasoning），不应在用户回复中展示",
+        matchedPattern: pattern.source,
+      };
+    }
+  }
+
+  // 12. 检查堆栈跟踪
+  let stackTraceHits = 0;
+  for (const pattern of STACK_TRACE_PATTERNS) {
+    if (pattern.test(content)) {
+      stackTraceHits++;
+      if (stackTraceHits >= 2) {
+        return {
+          blocked: true,
+          reason: "输出包含堆栈跟踪信息，疑似错误栈泄露",
+          matchedPattern: pattern.source,
+        };
+      }
+    }
+  }
+
+  // 13. 检查内部 Agent 角色扮演标记
+  for (const pattern of AGENT_ROLEPLAY_PATTERNS) {
+    if (pattern.test(content)) {
+      return {
+        blocked: true,
+        reason: "输出包含内部 Agent 角色扮演标记，不应在用户回复中展示",
+        matchedPattern: pattern.source,
+      };
+    }
+  }
+
   return { blocked: false };
 }
 
@@ -238,4 +341,71 @@ export async function filterConfidentialOutput(
   }
 
   return { safeContent: content, blocked: false };
+}
+
+// ==============================
+// 流式增量检测
+// ==============================
+
+/**
+ * 流式内容安全守卫
+ *
+ * 在 SSE 流式输出过程中，对累积的文本进行增量检测。
+ * 当检测到敏感模式时，返回拦截信号，调用方应停止转发并替换为安全占位符。
+ *
+ * 设计原则：
+ * - 每 CHECK_INTERVAL_CHARS 字符检测一次（避免每个 token 都检测影响性能）
+ * - 保留最近 WINDOW_SIZE 字符的滑动窗口（跨 chunk 检测模式）
+ * - 命中即返回 blocked=true，不等待完整内容
+ */
+const STREAM_CHECK_INTERVAL = 200;
+const STREAM_WINDOW_SIZE = 500;
+
+export class StreamingContentGuard {
+  private buffer = "";
+  private lastCheckPos = 0;
+  private blocked = false;
+
+  /** 添加新文本到缓冲区，返回是否应拦截 */
+  appendAndCheck(text: string): ConfidentialFilterResult {
+    if (this.blocked) {
+      return { blocked: true, reason: "已拦截（后续文本不再检测）" };
+    }
+
+    this.buffer += text;
+
+    // 只在累积了足够多的新字符时才检测
+    if (this.buffer.length - this.lastCheckPos < STREAM_CHECK_INTERVAL) {
+      return { blocked: false };
+    }
+
+    this.lastCheckPos = this.buffer.length;
+
+    // 检测最近 WINDOW_SIZE 字符的滑动窗口
+    const window = this.buffer.slice(-STREAM_WINDOW_SIZE);
+    const result = checkConfidentialLeak(window);
+
+    if (result.blocked) {
+      this.blocked = true;
+    }
+
+    return result;
+  }
+
+  /** 获取完整缓冲区内容（用于 onComplete 时的最终检测） */
+  getFullContent(): string {
+    return this.buffer;
+  }
+
+  /** 是否已拦截 */
+  isBlocked(): boolean {
+    return this.blocked;
+  }
+
+  /** 重置状态（用于复用） */
+  reset(): void {
+    this.buffer = "";
+    this.lastCheckPos = 0;
+    this.blocked = false;
+  }
 }

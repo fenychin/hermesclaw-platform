@@ -2,6 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Streamdown: 让 Tailwind v4 扫描 streamdown 及其插件的 dist 目录，
+   确保动态类名不被 purge */
+@source "../node_modules/streamdown/dist/*.js";
+@source "../node_modules/@streamdown/code/dist/*.js";
+@source "../node_modules/@streamdown/cjk/dist/*.js";
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -173,6 +179,29 @@
 
 *::-webkit-scrollbar {
   display: none;                   /* Chrome / Safari / Edge */
+}
+
+/* ============================================================
+   代码块恢复可见滚动条 —— 仅 pre 元素，不影响全局隐藏策略
+   长代码行需要横向滚动，用户必须能看到滚动条位置
+   ============================================================ */
+.markdown-code-pre {
+  scrollbar-width: thin;           /* Firefox: 显示细滚动条 */
+  -ms-overflow-style: auto;        /* IE/Edge: 恢复默认 */
+}
+.markdown-code-pre::-webkit-scrollbar {
+  display: block;                  /* 恢复显示 */
+  height: 6px;
+}
+.markdown-code-pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+.markdown-code-pre::-webkit-scrollbar-thumb {
+  background: #3a3a42;             /* 暗色主题适配 */
+  border-radius: 3px;
+}
+.markdown-code-pre::-webkit-scrollbar-thumb:hover {
+  background: #4a4a52;
 }
 
 /* ============================================================

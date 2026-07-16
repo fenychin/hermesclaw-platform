@@ -130,6 +130,17 @@ export interface ChatHandlerDeps {
    * 由调用方（apps/web route.ts）注入 isDeliveryReportContent 实现
    */
   detectContentType?: (content: string) => string | null;
+
+  /**
+   * 流式增量内容守卫（可选，实时拦截敏感内容）
+   *
+   * 在每个 delta 推送到 SSE 前调用。
+   * 返回 { blocked: true } 表示拦截该增量及后续所有增量，
+   * 调用方应替换为安全占位符并停止转发。
+   *
+   * 由 apps/web route.ts 注入 StreamingContentGuard 实现。
+   */
+  onStreamDelta?: (text: string, isReasoning: boolean) => { blocked: boolean; reason?: string };
 }
 
 // ==============================
@@ -313,6 +324,8 @@ export async function executeChatStream(
 
   // 累积完整内容用于流结束后的内容类型检测（交付报告判定）
   let fullContent = "";
+  // 流式守卫拦截标记：一旦命中，后续所有 delta 不再转发
+  let streamBlocked = false;
 
   try {
     await deps.openStream(
@@ -325,10 +338,24 @@ export async function executeChatStream(
       },
       (text, isReasoning) => {
         if (isReasoning) {
+          // reasoning 不经过守卫（reasoning 本身是内部数据，由前端 reasoning panel 控制）
           enqueue(
             `data: ${JSON.stringify({ reasoning: text })}\n\n`,
           );
         } else {
+          // 流式守卫：检测到敏感内容后停止转发
+          if (streamBlocked) return;
+
+          if (deps.onStreamDelta) {
+            const guardResult = deps.onStreamDelta(text, false);
+            if (guardResult.blocked) {
+              streamBlocked = true;
+              // 推送安全占位符替代剩余内容
+              enqueue(`data: ${JSON.stringify({ text: "\n\n---\n[内容已安全拦截：检测到内部数据泄露，请联系管理员]" })}\n\n`);
+              return;
+            }
+          }
+
           fullContent += text;
           enqueue(`data: ${JSON.stringify({ text })}\n\n`);
         }

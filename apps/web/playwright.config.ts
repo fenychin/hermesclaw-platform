@@ -1,47 +1,64 @@
 /**
- * Playwright 配置（仅用于批次 1+ 浏览器 perf 测试）
+ * Playwright 配置
  *
- * 设计原则（v3.45 批次 1 子步骤 1）：
- * 1. **不替代 vitest**：vitest 跑单元 + 集成测试；playwright 仅跑浏览器端 perf/memtest。
- * 2. **不侵入现有测试结构**：playwright 跑测试位置 `apps/web/src/__tests__/perf/**`
- *    （与现有 `__tests__/` 同级，由 playwright 单独 exclude vitest）。
- * 3. **单 worker**：避免多 worker 跑同一路由相互干扰（§14 死亡螺旋风险）。
- * 4. **复用生产模式基线**：`pnpm build && pnpm start` 起本地 server，playwright 跑 perf。
+ * 两类测试项目：
+ * 1. **perf**：批次 1+ 浏览器 perf/memtest（testDir: ./src/__tests__/perf）
+ * 2. **projection**：ConversationProjection UI E2E（testDir: ./e2e）
+ *    —— 真实浏览器 → fetch → API → 渲染器 → DOM 全链路验证
  *
- * 不在此配置 runner 集成（不写到 vitest.config），仅 standalone。
- * 子步骤 3 接入测试时用 `npx playwright test` 直接调用。
+ * 设计原则：
+ * 1. **不替代 vitest**：vitest 跑单元 + 集成测试；playwright 跑浏览器端 UI/perf。
+ * 2. **单 worker**：避免多 worker 跑同一路由相互干扰（§14 死亡螺旋风险）。
+ * 3. **dev 模式**：projection 测试用 `pnpm dev`（DEV_BYPASS_AUTH=true）起 server。
+ *
+ * 使用：
+ *   npx playwright test --project=projection    # 仅跑 projection E2E
+ *   npx playwright test --project=perf          # 仅跑 perf
+ *   npx playwright test                          # 全跑
  */
 import { defineConfig, devices } from "@playwright/test"
 
-/**
- * 注意：此文件位于 apps/web/ 下，使用 apps/web 的 Node 环境。
- * 与根 tsconfig.scripts.json 正交——后者覆盖 scripts/perf/，本配置覆盖 playwright test。
- */
 export default defineConfig({
-  testDir: "./src/__tests__/perf",
-  // perf/memtest 测试运行时间较长（每个测试 30s-数分钟），默认 30s 不够
-  timeout: 120_000,
+  // 顶层 testDir 设为 apps/web 根目录，各 project 用 testDir 独立指定
+  testDir: "./",
+  // perf 测试较慢，projection 较快，统一用 60s
+  timeout: 60_000,
   expect: {
     timeout: 10_000,
   },
-  // 单 worker：避免并发跑同一 SSE 端点触发 §14 死亡螺旋
+  // 单 worker：避免并发跑同一 SSE 端点触发死亡螺旋，也避免 projection 测试并发修改 DB
   fullyParallel: false,
   workers: 1,
-  // 仅 chromium：批次 1 跨浏览器覆盖率不是目标
   projects: [
     {
-      name: "chromium",
+      name: "chromium-perf",
+      testDir: "./src/__tests__/perf",
+      testMatch: /.*\.test\.ts$/,
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      name: "chromium-projection",
+      // 只匹配顶层 e2e/ 目录，不匹配 src/ 下的 __tests__/e2e/
+      testDir: "./e2e",
+      testMatch: /.*\.spec\.ts$/,
+      use: {
+        ...devices["Desktop Chrome"],
+        // PR-1B 修正 4：固定环境，确保截图可做视觉回归对比
+        viewport: { width: 1440, height: 1000 },
+        locale: "zh-CN",
+        timezoneId: "UTC",
+        reducedMotion: "reduce",
+      },
+    },
   ],
-  // 不自动起 server——批次 1 用 production mode 由调用方 `pnpm build && pnpm start` 起
-  // 这里只声明 baseURL
+  // 不自动起 server——由调用方 `pnpm dev` 或 `pnpm build && pnpm start` 起
   use: {
     baseURL: process.env.BASE_URL ?? "http://localhost:3000",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
-  // 不开 reporter JSON（CI 阶段再开），本地用 line
+  // 截图输出目录（projection 测试每条用例额外手动截全页 PNG）
+  outputDir: "test-results/playwright/",
   reporter: process.env.CI ? "github" : "list",
 })

@@ -17,7 +17,7 @@ import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 import * as fs from "fs"
 import * as path from "path"
-// @ts-ignore
+// @ts-expect-error - js-yaml 模块类型由运行时提供
 import * as yaml from "js-yaml"
 
 type RouteParams = { params: Promise<{ id: string }> }

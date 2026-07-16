@@ -6,13 +6,19 @@ import { AlertTriangle } from "lucide-react";
 
 /**
  * AI 消息 Markdown 渲染组件（懒加载包装 + 错误边界）
- * —— 真正的渲染逻辑在 markdown-renderer-impl.tsx，react-markdown + remark-gfm 体积较大，
- *    这里用 next/dynamic(ssr:false) 将其拆为独立块、按需加载，降低引用页面的首屏编译与 JS 体积。
- *    外层包裹 MarkdownErrorBoundary，确保渲染异常不会导致整条消息白屏，降级为原始文本展示。
- *    对外仍导出同名 MarkdownRenderer，调用方无需改动。
+ *
+ * 方案 B 止血：Streamdown 作为唯一渲染器，移除自研 react-markdown 链路。
+ * —— Streamdown 内置 remend（未闭合语法修复）、Shiki 高亮、GFM 表格、KaTeX、CJK 优化，
+ *    不再需要自研的 normalize → reconstruct → repair → fallback 链路。
+ *
+ * 真正的渲染逻辑在 streamdown-renderer.tsx，
+ * 这里用 next/dynamic(ssr:false) 将其拆为独立块、按需加载。
+ * 外层包裹 MarkdownErrorBoundary，确保渲染异常不会导致整条消息白屏。
+ * 对外仍导出同名 MarkdownRenderer，调用方无需改动。
  */
-const MarkdownRendererImpl = dynamic(
-  () => import("./markdown-renderer-impl"),
+
+const StreamdownRendererImpl = dynamic(
+  () => import("./streamdown-renderer").then(m => ({ default: m.StreamdownRenderer })),
   {
     ssr: false,
     loading: () => (
@@ -64,10 +70,10 @@ class MarkdownErrorBoundary extends Component<
   }
 }
 
-export function MarkdownRenderer({ content }: { content: string }) {
+export function MarkdownRenderer({ content, isStreaming = false }: { content: string; isStreaming?: boolean }) {
   return (
     <MarkdownErrorBoundary>
-      <MarkdownRendererImpl content={content} />
+      <StreamdownRendererImpl content={content} isStreaming={isStreaming} />
     </MarkdownErrorBoundary>
   );
 }

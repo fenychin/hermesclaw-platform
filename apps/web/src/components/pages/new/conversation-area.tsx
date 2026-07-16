@@ -22,6 +22,7 @@ import {
   Info,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
+import { ConversationProjectionRenderer } from "@/components/conversation/conversation-blocks-renderer";
 import { DeliveryReportCard } from "@/components/pages/new/delivery-report-card";
 import { TaskExecutionPanel } from "@/components/pages/new/task-execution-panel";
 import { ReasoningChainPanel } from "@/components/pages/new/reasoning-chain-panel";
@@ -536,7 +537,11 @@ export function ConversationArea({
             {/* 第一层：最终答案正文（默认展开，视觉权重最高） */}
             <div data-testid="ai-message-content" className="relative">
               {msg.content ? (
-                <MarkdownRenderer content={msg.content} />
+                <ConversationProjectionRenderer
+                  conversationId={conversationId}
+                  messageId={msg.id}
+                  fallbackContent={msg.content}
+                />
               ) : (
                 <div className="text-slate-400 animate-pulse">…</div>
               )}
@@ -821,11 +826,11 @@ export function ConversationArea({
               <div className="w-full min-w-0 flex flex-col gap-2 text-sm leading-relaxed text-foreground break-words">
                 {/* 第一层：流式答案正文（正文流式输出模式） */}
                 {/* 使用 MarkdownRenderer 实时渲染，避免流结束后整版突现造成视觉冲击 */}
-                {/* 渲染管线：normalizeMarkdown 闭合未配对语法 → splitMarkdownIntoBlocks 分块 → per-block memo */}
-                {/* 分块 memo 使流式输出时只有最后一块重新解析，已完成的表格/代码块保持稳定不抖动 */}
+                {/* 渲染管线：stripInternalReasoningHeaders 内容安全 → Streamdown 流式渲染 */}
+                {/* Streamdown 内置 remend 处理未闭合语法，无需自研格式猜测 */}
                 {streamingContent ? (
                   <div data-testid="streaming-content" className="relative">
-                    <MarkdownRenderer content={streamingContent} />
+                    <MarkdownRenderer content={streamingContent} isStreaming={true} />
                     {/* 光标动画放在 MarkdownRenderer 之外，避免被 markdown 解析干扰 */}
                     <span className="inline-block w-0.5 h-4 bg-primary animate-pulse ml-0.5 align-text-bottom" />
                   </div>

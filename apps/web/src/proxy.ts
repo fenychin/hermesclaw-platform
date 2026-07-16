@@ -134,6 +134,12 @@ export function proxy(request: NextRequest) {
   );
   if (isPublic) return NextResponse.next();
 
+  // 开发环境 bypass：跳过页面 session 检查（Playwright E2E 测试和本地开发使用）
+  // 生产环境此开关无效，仍走完整认证流程
+  if (isDevAuthBypassEnabled()) {
+    return NextResponse.next();
+  }
+
   if (!getSessionToken(request)) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
