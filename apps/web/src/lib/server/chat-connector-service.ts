@@ -30,6 +30,8 @@ import {
   bridgeChatSearch,
   isChatSearchTaskEnabled,
 } from "@/lib/server/search/chat-search-bridge";
+// P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 E）：入口处接入熔断器
+import { assertContextInjectionAllowed } from "@/lib/server/context-security/emergency-circuit-breaker";
 const BUILTIN_WEB_SCRAPER_ID = "conn-builtin-web-scraper";
 const BUILTIN_SEARCH_ID = "conn-builtin-search";
 const GITHUB_CONNECTOR_ID = "conn-010";
@@ -80,6 +82,15 @@ export interface InjectExternalContextResult {
 export async function injectExternalContext(
   input: InjectExternalContextInput,
 ): Promise<InjectExternalContextResult> {
+  // ─── P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 E） ───
+  // 入口处接入熔断器：熔断器 tripped 时直接返回空结果（Fail-Closed）。
+  // 不抛异常 — 调用方（route.ts）已显式丢弃返回值，此处仅需保证不执行外部检索。
+  try {
+    assertContextInjectionAllowed("chat-connector.injectExternalContext");
+  } catch {
+    return { userText: "", systemContext: "" };
+  }
+
   // SEARCH-V3-#C1：feature flag 开启时走统一 SearchTask 桥接路径
   if (isChatSearchTaskEnabled()) {
     try {

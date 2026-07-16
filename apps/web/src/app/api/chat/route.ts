@@ -23,12 +23,98 @@ import { logger } from "@/lib/logger";
 // P0-1 修复：接入 Hermes 意图分类 + 任务调度闭环
 import { dispatchTaskFromChat } from "@/lib/server/task-dispatch-service";
 import { TaskDispatchError } from "@/lib/server/task-dispatch-service";
+import { classifyChatIntent } from "@/lib/server/intent-service";
+import { callLlmText } from "@/lib/server/llm-provider";
+import { emitEvent } from "@hermesclaw/openclaw-adapter";
 
 import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
 import { bindCognitiveSession, completeCognitiveSession } from "@/lib/server/chat-cognitive-service";
 import { retrieveMemoryContext, writeChatMemory, backfillMemoryRefs } from "@/lib/server/chat-memory-service";
+// P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 B）：接入 ContextCapsule 生产 + 消费链路
+import { buildContextCapsule, type ContextRetriever } from "@/lib/server/context-security/broker/context-broker";
+import { getCapsuleStore } from "@/lib/server/context-security/capsule-store";
+import { isContextInjectionBlocked } from "@/lib/server/context-security/emergency-circuit-breaker";
+// p0-2-6 阶段 D：接入 Output DLP Gate（模型输出 DLP 裁决）
+import { evaluateOutput } from "@/lib/server/context-security/output-dlp-gate";
+import type { ContextRequest } from "@hermesclaw/event-contracts";
 
 export const runtime = "nodejs";
+
+/**
+ * P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 B）
+ *
+ * 默认 ContextRetriever — 返回 null，即所有 selector 都被记为 denied。
+ *
+ * 设计意图：
+ *   - 当前 chat 主链路不主动生产 capsule（保持向后兼容）
+ *   - 此 retriever 作为"受控检索基础设施"的占位实现
+ *   - 未来扩展：根据 selector.resourceType 路由到 Prisma / OpenClaw Connector 等
+ *
+ * 安全保证：
+ *   - 返回 null 不会泄露任何数据
+ *   - ContextBroker 会将该 selector 记为 denied（reasonCode: NOT_AUTHORIZED）
+ *   - capsule.content 为空数组，capsule.denied 非空
+ */
+const defaultChatRetriever: ContextRetriever = async () => null;
+
+/**
+ * 为 chat 请求构建 ContextCapsule（p0-2-6 阶段 B 生产端入口）。
+ *
+ * 调用方约定：
+ *   - 仅当 chat 请求需要受控上下文检索时调用（例如用户显式要求"查询项目资料"）
+ *   - 默认 POST handler 不调用此函数（保持 P0 第一批止血行为）
+ *   - 未来扩展点：当 chat 协议扩展支持 dataSelectors 字段时，在此处激活
+ *
+ * Fail Closed：
+ *   - 熔断器 tripped → 返回空 capsule（capsuleId 以 "cap-empty-" 前缀）
+ *   - 任何异常 → 返回空 capsule
+ *
+ * @returns capsuleId（已存入 CapsuleStore，可由 handler 通过 deps.consumeCapsule 消费）
+ */
+async function buildCapsuleForChat(params: {
+  taskId: string;
+  workflowRunId: string;
+  tenantId: string;
+  projectId: string;
+  actorId: string;
+  actorRoles: string[];
+  traceId: string;
+  userQuery: string;
+  purpose?: ContextRequest["purpose"];
+  classificationCeiling?: ContextRequest["classificationCeiling"];
+}): Promise<string> {
+  const request: ContextRequest = {
+    requestId: `req-${randomUUID()}`,
+    taskId: params.taskId,
+    workflowRunId: params.workflowRunId,
+    tenantId: params.tenantId,
+    projectId: params.projectId,
+    actor: {
+      type: "user",
+      id: params.actorId,
+      roles: params.actorRoles.length > 0 ? params.actorRoles : ["VIEWER"],
+    },
+    purpose: params.purpose ?? "reasoning",
+    requestedCapabilities: ["project_search"],
+    classificationCeiling: params.classificationCeiling ?? "INTERNAL",
+    dataSelectors: [
+      {
+        resourceType: "document",
+        query: params.userQuery.slice(0, 500),
+      },
+    ],
+    traceId: params.traceId,
+  };
+
+  const capsule = await buildContextCapsule(request, defaultChatRetriever, {
+    policyVersion: "1.0.0",
+  });
+
+  // 存入 CapsuleStore（5 分钟 TTL，一次性消费）
+  getCapsuleStore().store_capsule(capsule, params.projectId);
+
+  return capsule.capsuleId;
+}
 
 /**
  * P0 上下文安全边界：简单哈希函数，用于审计日志中替代明文片段。
@@ -55,6 +141,152 @@ export async function POST(req: NextRequest) {
   const traceId = `trace-${randomUUID()}`;
 
   const lastMessage = p.messages[p.messages.length - 1];
+
+  // 阶段 6 修复：research.deliverable 异步派发短路
+  // 1) 立即 fire-and-forget 调 runResearchOrchestrator（不等 8 节点 deepseek 调用完成）
+  // 2) chat route 立刻返回 deliverable JSON，前端 DeliveryCard 5s 轮询 status 路由
+  // 3) orchestrator 内部通过 emitEvent 推 SSE 到 /api/openclaw/events
+  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
+    try {
+      // 查 workspace 拿默认 automationLevel（intent 分类需要）
+      const ws = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId } })
+      const workspaceAutomationLevel = (ws?.automationLevel as "L1" | "L2" | "L3" | "L4") || "L2"
+      const intent = classifyChatIntent(lastMessage.content, {
+        workspaceAutomationLevel,
+      })
+      if (intent.decision === "deliverable" && intent.actionType === "research.deliverable") {
+        const taskId = p.taskId ?? `task-${randomUUID()}`
+        const workflowRunId = p.workflowRunId ?? `wfr-${randomUUID()}`
+
+        // 占位 WorkflowRun 行（避免 status 路由 404，参考阶段 4 修复 1）
+        prisma.workflowRun.create({
+          data: {
+            runId: workflowRunId,
+            workspaceId: ctx.workspaceId,
+            workflowId: "research.workflow.v1",
+            workflowVersion: 1,
+            status: "running",
+            inputContext: { taskId, intent: intent.actionType, request: lastMessage.content.slice(0, 500) },
+            stepLogs: [],
+            trigger: "research.deliverable.dispatch",
+            input: JSON.stringify({ traceId, query: lastMessage.content.slice(0, 200) }),
+            startedAt: new Date(),
+          },
+        }).catch((wfErr) => {
+          const msg = wfErr instanceof Error ? wfErr.message : String(wfErr)
+          if (!/Unique constraint/i.test(msg) && !/duplicate key/i.test(msg)) {
+            logger.error("[chat/route] research 占位 WorkflowRun create 失败", { error: msg })
+          }
+        })
+
+        // 写 task.intent.classified + task.dispatch audit（与其他 deliverable 路径对齐）
+        writeAuditLog({
+          actor: await actorFromSession(),
+          action: "task.dispatch",
+          targetType: "task",
+          targetId: taskId,
+          workspaceId: ctx.workspaceId,
+          workflowRunId,
+          traceId,
+          riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
+          detail: `研究型交付已派发(fire-and-forget): "${lastMessage.content.slice(0, 80)}"`,
+          contextSnapshot: { path: "research.deliverable.async", actionType: intent.actionType, automationLevel: workspaceAutomationLevel },
+        }).catch(() => {})
+
+        // 立即 fire-and-forget（不 await — 治本解决 HTTP 客户端超时）
+        ;(async () => {
+          try {
+            const { runResearchOrchestrator } = await import("@/lib/server/workflow/research-orchestrator")
+            const result = await runResearchOrchestrator({
+              request: {
+                query: lastMessage.content.slice(0, 500),
+                audience: "executive",
+                purpose: "decision",
+                depth: "deep",
+                locale: "zh-CN",
+                industryId: ctx.industryId && ctx.industryId !== "general" ? ctx.industryId : undefined,
+                chartPolicy: "minimal",
+                automationLevel: workspaceAutomationLevel,
+                riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
+              },
+              workspaceId: ctx.workspaceId,
+              idempotencyKey: workflowRunId,
+              llmComplete: async (prompt: string) => {
+                const provider = process.env.HERMES_LLM_PROVIDER === "anthropic" ? "anthropic" : "deepseek"
+                return await callLlmText({
+                  provider,
+                  systemPrompt: "你是 Hermes 研究助手，按用户 prompt 输出结构化文本。",
+                  userPrompt: prompt,
+                  maxTokens: 4096,
+                })
+              },
+            })
+            await prisma.workflowRun.update({
+              where: { runId: workflowRunId },
+              data: { status: "completed", completedAt: new Date() },
+            }).catch(() => {})
+            emitEvent({
+              eventId: `evt-${randomUUID()}`,
+              taskId,
+              workflowRunId,
+              runtimeId: "research-orchestrator",
+              eventType: "run.completed",
+              status: "completed",
+              timestamp: new Date().toISOString(),
+              payload: {
+                workflowRunId,
+                reportId: result.reportId,
+                reportRevision: result.reportRevision,
+                qualityStatus: result.qualityStatus,
+              },
+              version: "1.0.0",
+            })
+          } catch (err) {
+            await prisma.workflowRun.update({
+              where: { runId: workflowRunId },
+              data: {
+                status: "failed",
+                errorMessage: err instanceof Error ? err.message.slice(0, 1000) : String(err),
+                completedAt: new Date(),
+              },
+            }).catch(() => {})
+            emitEvent({
+              eventId: `evt-${randomUUID()}`,
+              taskId,
+              workflowRunId,
+              runtimeId: "research-orchestrator",
+              eventType: "run.failed",
+              status: "failed",
+              timestamp: new Date().toISOString(),
+              payload: { workflowRunId, error: err instanceof Error ? err.message : String(err) },
+              version: "1.0.0",
+            })
+            logger.error("[chat/route] runResearchOrchestrator (fire-and-forget) 失败", { error: err instanceof Error ? err.message : String(err) })
+          }
+        })()
+
+        // 立即返回 deliverable JSON（不等 orchestrator 跑完）
+        return Response.json({
+          ok: true,
+          kind: "deliverable",
+          data: {
+            intent,
+            dispatched: true,
+            taskId,
+            workflowRunId,
+            status: "running",
+            automationLevel: workspaceAutomationLevel,
+            riskLevel: intent.riskLevel,
+            actionType: intent.actionType,
+            traceId,
+          },
+        }, { status: 202 })
+      }
+    } catch (researchRouteErr) {
+      logger.error("[chat/route] research.deliverable fire-and-forget 启动失败,降级到通用派发", { error: researchRouteErr instanceof Error ? researchRouteErr.message : String(researchRouteErr) })
+      // 不阻断,继续走 dispatchTaskFromChat
+    }
+  }
 
   // P0-1 修复：deliverable 请求必须经 Hermes 任务调度闭环，不直接走 LLM 流
   // 仅对用户最后一条消息进行意图分类；answer → 继续 SSE 流；deliverable → 派发任务并返回 JSON
@@ -286,6 +518,30 @@ export async function POST(req: NextRequest) {
         const guard = new StreamingContentGuard();
         return (text: string) => guard.appendAndCheck(text);
       })(),
+
+      // ─── P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 B） ───
+      // 注入 ContextCapsule 消费 + 熔断器查询依赖到 chat-handler
+      // handler 在 input.capsuleId 存在时调用 consumeCapsule 取出受控上下文
+      // 当前 POST handler 默认不设置 input.capsuleId（保持向后兼容）
+      // 未来扩展：当 chat 协议支持 dataSelectors 时，调用 buildCapsuleForChat 生产 capsuleId
+      consumeCapsule: (capsuleId, tenantId, projectId) => {
+        const capsule = getCapsuleStore().consume(capsuleId, tenantId, projectId);
+        if (!capsule) return null;
+        // 映射 ContextCapsule → handler 期望的简化形态
+        return {
+          content: capsule.content.map((c) => ({
+            sourceRef: c.sourceRef,
+            excerpt: c.excerpt,
+            allowedUse: c.allowedUse,
+          })),
+          denied: capsule.denied.map((d) => ({
+            resourceClass: d.resourceClass,
+            reasonCode: d.reasonCode,
+          })),
+          expiresAt: capsule.expiresAt,
+        };
+      },
+      isContextInjectionBlocked: () => isContextInjectionBlocked(),
       onComplete: async (content: string) => {
         // AGENTS.md §6.7.3 item 5：对话输出机密泄露检测与审计
         const confidentialCheck = checkConfidentialLeak(content);
@@ -310,6 +566,63 @@ export async function POST(req: NextRequest) {
             },
           }).catch((err) => {
             console.error("[chat/route] dialog.confidential.leak.blocked 审计写入失败:", err);
+          });
+        }
+
+        // ─── P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 D） ───
+        // 接入 OutputDlpGate：对 LLM 输出做 DLP 裁决（ALLOW/REDACT/BLOCK/REQUIRE_APPROVAL）
+        //
+        // 注意：流式输出已经推送给客户端，此处无法拦截内容返回。
+        //       但仍执行裁决以：
+        //         1. 检测 L4 严重泄露 → 触发 LeakIncident + tripCircuitBreaker（阻断后续请求）
+        //         2. 记录完整审计链路（findingIds、riskLevel、auditTraceId）
+        //         3. 为未来"先裁决再返回"的同步模式预留接口
+        //
+        // 熔断器联动：L4 命中时 evaluateOutput 内部调用 tripCircuitBreaker
+        try {
+          const dlpDecision = evaluateOutput(content, traceId);
+          if (dlpDecision.status !== "ALLOW") {
+            await writeAuditLog({
+              actor: await actorFromSession(),
+              action: "llm.output.dlp.violation",
+              targetType: "task",
+              targetId: resolvedTaskId,
+              detail: `LLM 输出被 OutputDlpGate 裁决为 ${dlpDecision.status}（风险等级: ${dlpDecision.riskLevel}），findingIds: ${dlpDecision.findingIds.join(",") || "(none)"}`,
+              riskLevel: dlpDecision.riskLevel === "L4" ? "critical" : (dlpDecision.riskLevel === "L3" ? "high" : "medium"),
+              workspaceId: ctx.workspaceId,
+              workflowRunId: resolvedWorkflowRunId,
+              traceId,
+              contextSnapshot: {
+                taskId: resolvedTaskId,
+                workflowRunId: resolvedWorkflowRunId,
+                dlpStatus: dlpDecision.status,
+                riskLevel: dlpDecision.riskLevel,
+                findingIds: dlpDecision.findingIds,
+                findingCount: dlpDecision.findingIds.length,
+                contentLength: content.length,
+                contentHash: simpleHash(content),
+                hasSanitizedContent: !!dlpDecision.sanitizedContent,
+              },
+            }).catch((err) => {
+              console.error("[chat/route] llm.output.dlp.violation 审计写入失败:", err);
+            });
+
+            // L4 严重泄露：额外记录 LeakIncident 级别审计（便于安全运营监控）
+            if (dlpDecision.riskLevel === "L4") {
+              logger.error("[chat/route] OutputDlpGate L4 严重泄露，熔断器已联动触发", {
+                taskId: resolvedTaskId,
+                workflowRunId: resolvedWorkflowRunId,
+                traceId,
+                findingCount: dlpDecision.findingIds.length,
+              });
+            }
+          }
+        } catch (dlpErr) {
+          // DLP 裁决本身故障 → Fail-Closed 记录但不阻断主链路（流已完成）
+          logger.error("[chat/route] OutputDlpGate 裁决异常", {
+            taskId: resolvedTaskId,
+            traceId,
+            error: dlpErr instanceof Error ? dlpErr.message : String(dlpErr),
           });
         }
 

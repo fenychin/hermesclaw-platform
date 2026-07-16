@@ -1,0 +1,405 @@
+/**
+ * Context Security 审计记录器单元测试（P0 第二批架构修复 · p0-2-7）
+ *
+ * 覆盖 9 类审计事件 + 注册器 + 故障回退 + traceId 贯穿
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("@/lib/logger", () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
+import {
+  recordContextSecurityEvent,
+  registerContextSecurityAuditRecorder,
+  resetContextSecurityAuditRecorder,
+  auditContextRequestReceived,
+  auditContextPolicyEvaluated,
+  auditContextRetrieved,
+  auditContextRedacted,
+  auditContextCapsuleBuilt,
+  auditContextCapsuleConsumed,
+  auditContextCapsuleExpired,
+  auditContextInjectionBlocked,
+  auditOutputDlpViolation,
+  type ContextSecurityAuditEvent,
+  type ContextSecurityEventType,
+} from "../audit-recorder";
+
+describe("Context Security 审计记录器", () => {
+  let recordedEvents: ContextSecurityAuditEvent[];
+  let recorderMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    recordedEvents = [];
+    recorderMock = vi.fn((event: ContextSecurityAuditEvent) => {
+      recordedEvents.push(event);
+    });
+    registerContextSecurityAuditRecorder(recorderMock);
+  });
+
+  afterEach(() => {
+    resetContextSecurityAuditRecorder();
+    vi.clearAllMocks();
+  });
+
+  // ============================================================
+  // 1. 基础注册器与 traceId 贯穿
+  // ============================================================
+
+  describe("注册器与 traceId 贯穿", () => {
+    it("注册后所有事件经注册器回调", () => {
+      recordContextSecurityEvent("context.capsule.built", {
+        traceId: "trace-001",
+        metadata: { capsuleId: "cap-001" },
+      });
+      expect(recordedEvents).toHaveLength(1);
+      expect(recordedEvents[0].traceId).toBe("trace-001");
+      expect(recordedEvents[0].metadata.capsuleId).toBe("cap-001");
+    });
+
+    it("每个事件含 ISO-8601 timestamp", () => {
+      recordContextSecurityEvent("context.capsule.built", {
+        traceId: "trace-001",
+        metadata: {},
+      });
+      expect(recordedEvents[0].timestamp).toMatch(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+      );
+    });
+
+    it("重置后回退到默认 recorder（不再调用注入的）", () => {
+      resetContextSecurityAuditRecorder();
+      recordContextSecurityEvent("context.capsule.built", {
+        traceId: "trace-002",
+        metadata: {},
+      });
+      // 注入的 recorder 不应被调用（已被重置）
+      expect(recorderMock).not.toHaveBeenCalled();
+    });
+
+    it("recorder 抛异常时不阻断主链路（失败不抛出）", () => {
+      const throwingRecorder = vi.fn(() => {
+        throw new Error("recorder failure");
+      });
+      registerContextSecurityAuditRecorder(throwingRecorder);
+      expect(() =>
+        recordContextSecurityEvent("context.capsule.built", {
+          traceId: "trace-003",
+          metadata: {},
+        }),
+      ).not.toThrow();
+    });
+  });
+
+  // ============================================================
+  // 2. 9 类审计事件 — 类型与字段正确性
+  // ============================================================
+
+  describe("9 类审计事件字段约定", () => {
+    const ALL_EVENT_TYPES: ContextSecurityEventType[] = [
+      "context.request.received",
+      "context.policy.evaluated",
+      "context.retrieved",
+      "context.redacted",
+      "context.capsule.built",
+      "context.capsule.consumed",
+      "context.capsule.expired",
+      "context.injection.blocked",
+      "output.dlp.violation",
+    ];
+
+    it("9 类事件类型全部存在", () => {
+      expect(ALL_EVENT_TYPES).toHaveLength(9);
+    });
+
+    it("1. context.request.received — 含 actor 与 purpose 元数据", () => {
+      auditContextRequestReceived({
+        traceId: "trace-req",
+        requestId: "req-001",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        tenantId: "tenant-001",
+        projectId: "proj-001",
+        actorId: "user-001",
+        actorType: "user",
+        actorRoles: ["OWNER"],
+        purpose: "reasoning",
+        classificationCeiling: "INTERNAL",
+        selectorCount: 2,
+      });
+      expect(recordedEvents).toHaveLength(1);
+      const e = recordedEvents[0];
+      expect(e.type).toBe("context.request.received");
+      expect(e.traceId).toBe("trace-req");
+      expect(e.taskId).toBe("task-001");
+      expect(e.workflowRunId).toBe("wf-001");
+      expect(e.tenantId).toBe("tenant-001");
+      expect(e.projectId).toBe("proj-001");
+      expect(e.metadata.requestId).toBe("req-001");
+      expect(e.metadata.actorId).toBe("user-001");
+      expect(e.metadata.actorType).toBe("user");
+      expect(e.metadata.actorRoles).toEqual(["OWNER"]);
+      expect(e.metadata.purpose).toBe("reasoning");
+      expect(e.metadata.classificationCeiling).toBe("INTERNAL");
+      expect(e.metadata.selectorCount).toBe(2);
+      expect(e.metadata.rejected).toBeUndefined();
+    });
+
+    it("1b. context.request.received — forbiddenFieldHit 时含 rejected: true", () => {
+      auditContextRequestReceived({
+        traceId: "trace-req",
+        requestId: "req-001",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        tenantId: "tenant-001",
+        projectId: "proj-001",
+        actorId: "user-001",
+        actorType: "user",
+        actorRoles: ["OWNER"],
+        purpose: "reasoning",
+        classificationCeiling: "INTERNAL",
+        selectorCount: 1,
+        forbiddenFieldHit: "systemPrompt",
+      });
+      expect(recordedEvents[0].metadata.forbiddenFieldHit).toBe("systemPrompt");
+      expect(recordedEvents[0].metadata.rejected).toBe(true);
+    });
+
+    it("2. context.policy.evaluated — 含 decisions 列表", () => {
+      auditContextPolicyEvaluated({
+        traceId: "trace-pol",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        tenantId: "tenant-001",
+        projectId: "proj-001",
+        allowedSelectorCount: 2,
+        deniedCount: 1,
+        deniedReasonCodes: ["SYSTEM_CONFIG_NEVER_EXPOSE"],
+        decisions: [
+          { resourceClass: "document", classification: "INTERNAL", decision: "allow" },
+          { resourceClass: "system_config", classification: "RESTRICTED", decision: "deny", reasonCode: "SYSTEM_CONFIG_NEVER_EXPOSE" },
+        ],
+      });
+      const e = recordedEvents[0];
+      expect(e.type).toBe("context.policy.evaluated");
+      expect(e.metadata.allowedSelectorCount).toBe(2);
+      expect(e.metadata.deniedCount).toBe(1);
+      expect(e.metadata.deniedReasonCodes).toEqual(["SYSTEM_CONFIG_NEVER_EXPOSE"]);
+      expect((e.metadata.decisions as any[])).toHaveLength(2);
+    });
+
+    it("3. context.retrieved — 含 restrictedHitsInRetrieved", () => {
+      auditContextRetrieved({
+        traceId: "trace-ret",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        retrievedCount: 3,
+        deniedCount: 1,
+        deniedReasonCodes: ["NOT_AUTHORIZED"],
+        restrictedHitsInRetrieved: 0,
+      });
+      expect(recordedEvents[0].type).toBe("context.retrieved");
+      expect(recordedEvents[0].metadata.retrievedCount).toBe(3);
+      expect(recordedEvents[0].metadata.deniedCount).toBe(1);
+      expect(recordedEvents[0].metadata.restrictedHitsInRetrieved).toBe(0);
+    });
+
+    it("4. context.redacted — 含 redactedPatterns 列表", () => {
+      auditContextRedacted({
+        traceId: "trace-red",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        contentCount: 2,
+        redactionCount: 3,
+        redactedPatterns: ["aws_access_key", "field_assignment"],
+      });
+      expect(recordedEvents[0].type).toBe("context.redacted");
+      expect(recordedEvents[0].metadata.contentCount).toBe(2);
+      expect(recordedEvents[0].metadata.redactionCount).toBe(3);
+      expect(recordedEvents[0].metadata.redactedPatterns).toEqual([
+        "aws_access_key",
+        "field_assignment",
+      ]);
+    });
+
+    it("5. context.capsule.built — 含 capsuleId 与 expiresAt", () => {
+      auditContextCapsuleBuilt({
+        traceId: "trace-cap",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        tenantId: "tenant-001",
+        capsuleId: "cap-001",
+        contentCount: 2,
+        deniedCount: 1,
+        policyVersion: "1.0.0",
+        expiresAt: "2026-07-17T12:00:00.000Z",
+      });
+      expect(recordedEvents[0].type).toBe("context.capsule.built");
+      expect(recordedEvents[0].metadata.capsuleId).toBe("cap-001");
+      expect(recordedEvents[0].metadata.contentCount).toBe(2);
+      expect(recordedEvents[0].metadata.deniedCount).toBe(1);
+      expect(recordedEvents[0].metadata.policyVersion).toBe("1.0.0");
+      expect(recordedEvents[0].metadata.expiresAt).toBe("2026-07-17T12:00:00.000Z");
+    });
+
+    it("5b. context.capsule.built — Fail Closed 时含 failClosedReason", () => {
+      auditContextCapsuleBuilt({
+        traceId: "trace-cap",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        tenantId: "tenant-001",
+        capsuleId: "cap-empty-xxx",
+        contentCount: 0,
+        deniedCount: 1,
+        policyVersion: "1.0.0",
+        expiresAt: "2026-07-17T12:00:00.000Z",
+        failClosedReason: "CIRCUIT_BREAKER_TRIPPED",
+      });
+      expect(recordedEvents[0].metadata.failClosedReason).toBe("CIRCUIT_BREAKER_TRIPPED");
+    });
+
+    it("6. context.capsule.consumed — 含 consumerId 与 contentCount", () => {
+      auditContextCapsuleConsumed({
+        traceId: "trace-cons",
+        capsuleId: "cap-001",
+        tenantId: "tenant-001",
+        projectId: "proj-001",
+        consumerId: "chat-handler",
+        consumedAt: "2026-07-17T12:00:00.000Z",
+        contentCount: 2,
+        deniedCount: 1,
+      });
+      expect(recordedEvents[0].type).toBe("context.capsule.consumed");
+      expect(recordedEvents[0].metadata.capsuleId).toBe("cap-001");
+      expect(recordedEvents[0].metadata.consumerId).toBe("chat-handler");
+      expect(recordedEvents[0].metadata.contentCount).toBe(2);
+    });
+
+    it("6b. context.capsule.consumed — traceId 缺失时为 'unknown'", () => {
+      auditContextCapsuleConsumed({
+        capsuleId: "cap-001",
+        tenantId: "tenant-001",
+        projectId: "proj-001",
+        consumedAt: "2026-07-17T12:00:00.000Z",
+        contentCount: 1,
+        deniedCount: 0,
+      });
+      expect(recordedEvents[0].traceId).toBe("unknown");
+    });
+
+    it("7. context.capsule.expired — 含 storageDurationMs", () => {
+      const storedAt = Date.now() - 5 * 60 * 1000;
+      auditContextCapsuleExpired({
+        capsuleId: "cap-001",
+        tenantId: "tenant-001",
+        projectId: "proj-001",
+        storedAt,
+        expiresAt: storedAt + 5 * 60 * 1000,
+        purgedAt: "2026-07-17T12:05:00.000Z",
+      });
+      expect(recordedEvents[0].type).toBe("context.capsule.expired");
+      expect(recordedEvents[0].traceId).toBe("unknown"); // 过期清理无活跃 traceId
+      expect(typeof recordedEvents[0].metadata.storageDurationMs).toBe("number");
+      expect((recordedEvents[0].metadata.storageDurationMs as number)).toBeGreaterThanOrEqual(5 * 60 * 1000 - 100);
+    });
+
+    it("8. context.injection.blocked — 含 feature 与 reason", () => {
+      auditContextInjectionBlocked({
+        traceId: "trace-block",
+        feature: "chat-connector.injectExternalContext",
+        reason: "DLP_HIGH_CONFIDENCE_LEAK",
+        trippedAt: "2026-07-17T12:00:00.000Z",
+        previousTrippedAt: "2026-07-17T11:00:00.000Z",
+        workspaceId: "ws-001",
+      });
+      expect(recordedEvents[0].type).toBe("context.injection.blocked");
+      expect(recordedEvents[0].metadata.feature).toBe("chat-connector.injectExternalContext");
+      expect(recordedEvents[0].metadata.reason).toBe("DLP_HIGH_CONFIDENCE_LEAK");
+      expect(recordedEvents[0].metadata.previousTrippedAt).toBe("2026-07-17T11:00:00.000Z");
+      expect(recordedEvents[0].metadata.workspaceId).toBe("ws-001");
+    });
+
+    it("9. output.dlp.violation — 含 findingIds 与 leakIncidentId", () => {
+      auditOutputDlpViolation({
+        traceId: "trace-dlp",
+        taskId: "task-001",
+        workflowRunId: "wf-001",
+        workspaceId: "ws-001",
+        status: "BLOCK",
+        riskLevel: "L4",
+        findingIds: ["find-001", "find-002"],
+        findingCount: 2,
+        contentLength: 500,
+        contentHash: "abc123def456",
+        hasSanitizedContent: false,
+        leakIncidentId: "leak-001",
+        leakIncidentReason: "MULTIPLE_HIGH_CONFIDENCE_HITS",
+        circuitBreakerTripped: true,
+      });
+      const e = recordedEvents[0];
+      expect(e.type).toBe("output.dlp.violation");
+      expect(e.tenantId).toBe("ws-001");
+      expect(e.metadata.status).toBe("BLOCK");
+      expect(e.metadata.riskLevel).toBe("L4");
+      expect(e.metadata.findingIds).toEqual(["find-001", "find-002"]);
+      expect(e.metadata.findingCount).toBe(2);
+      expect(e.metadata.contentHash).toBe("abc123def456");
+      expect(e.metadata.hasSanitizedContent).toBe(false);
+      expect(e.metadata.leakIncidentId).toBe("leak-001");
+      expect(e.metadata.leakIncidentReason).toBe("MULTIPLE_HIGH_CONFIDENCE_HITS");
+      expect(e.metadata.circuitBreakerTripped).toBe(true);
+    });
+
+    it("9b. output.dlp.violation — 无 LeakIncident 时不含 leakIncidentId 字段", () => {
+      auditOutputDlpViolation({
+        traceId: "trace-dlp",
+        status: "REDACT",
+        riskLevel: "L2",
+        findingIds: ["find-001"],
+        findingCount: 1,
+        contentLength: 100,
+        contentHash: "abc123",
+        hasSanitizedContent: true,
+        circuitBreakerTripped: false,
+      });
+      expect(recordedEvents[0].metadata.leakIncidentId).toBeUndefined();
+      expect(recordedEvents[0].metadata.leakIncidentReason).toBeUndefined();
+      expect(recordedEvents[0].metadata.circuitBreakerTripped).toBe(false);
+    });
+  });
+
+  // ============================================================
+  // 3. 不记录原始敏感数据
+  // ============================================================
+
+  describe("不记录原始敏感数据", () => {
+    it("metadata 中只记录元数据，不含原始文件路径/凭据/token", () => {
+      auditOutputDlpViolation({
+        traceId: "trace-dlp",
+        status: "BLOCK",
+        riskLevel: "L4",
+        findingIds: ["find-001"],
+        findingCount: 1,
+        contentLength: 500,
+        contentHash: "hash123",
+        hasSanitizedContent: false,
+        circuitBreakerTripped: true,
+      });
+      const serialized = JSON.stringify(recordedEvents[0]);
+      // 不应包含常见的敏感字段
+      expect(serialized).not.toContain("password");
+      expect(serialized).not.toContain("api_key");
+      expect(serialized).not.toContain("secret");
+      expect(serialized).not.toContain("token");
+      // 不应包含原始内容（仅哈希）
+      expect(serialized).not.toMatch(/"rawOutput"/);
+      expect(serialized).not.toMatch(/"originalContent"/);
+    });
+  });
+});
