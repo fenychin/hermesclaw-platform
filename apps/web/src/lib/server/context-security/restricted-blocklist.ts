@@ -71,6 +71,7 @@ export const RESTRICTED_FIELD_PATTERNS: readonly RegExp[] = [
   /^env$/i,
   /^env_[a-z_]+$/i,
   /system[_-]?prompt/i,
+  /system[_-]?config/i,
   /internal[_-]?config/i,
   /governance[_-]?file/i,
   /policy[_-]?snapshot/i,
@@ -107,7 +108,9 @@ export const RESTRICTED_VALUE_PATTERNS: readonly RegExp[] = [
   // Bearer Token
   /Bearer\s+[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
   // Generic API Key assignments
-  /(?:api[_-]?key|api[_-]?secret|access[_-]?token|auth[_-]?token)\s*[:=]\s*["'`]?[A-Za-z0-9\/+=_-]{16,}["'`]?/i,
+  // p0-2-8：扩展 password / passwd / secret_key / client_secret / webhook_secret 等敏感字段名模式
+  // 长度阈值从 16 降到 8 以覆盖短密码场景（如 password=simplepassword）触发 REDACT
+  /(?:api[_-]?key|api[_-]?secret|access[_-]?token|auth[_-]?token|password|passwd|secret[_-]?key|client[_-]?secret|webhook[_-]?secret|db[_-]?password)\s*[:=]\s*["'`]?[A-Za-z0-9\/+=_-]{8,}["'`]?/i,
 ];
 
 /** 治理文件名（永不可作为 LLM 上下文读取全文） */
@@ -149,6 +152,11 @@ export const FORBIDDEN_PATH_PATTERNS: readonly RegExp[] = [
   /PRD\.md$/i,
   /SOUL\.md$/i,
   /glob[:*]/i, // glob 通配符
+  // p0-2-8：系统日志与配置目录（防止读取 /var/log/auth.log / /etc/passwd 等）
+  /(?:^|\/)var\/log\//i, // 系统日志目录
+  /(?:^|\/)etc\/(?:passwd|shadow|hosts|sudoers|group)/i, // 系统配置文件
+  /(?:^|\/)proc\/(?:self|sys)\//i, // Linux proc 文件系统
+  /(?:^|\/)sys\/(?:class|kernel|net)\//i, // Linux sys 文件系统
 ];
 
 /**

@@ -12,7 +12,9 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/server/llm-provider", () => ({
   resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
   callAnthropicStructured: vi.fn(),
-  callDeepSeekJson: vi.fn(),
+  // P0 上下文安全边界 · p0-2-6 阶段 C：默认 LLM 判定放行（合法响应）
+  // 原默认返回 undefined 会触发 Fail-Open 兜底；现改为 Fail-Closed，需显式返回合法响应
+  callDeepSeekJson: vi.fn(() => ({ allowed: true, violation: undefined })),
 }))
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -132,5 +134,39 @@ describe("assertWithinBoundary", () => {
     )
     expect(result.allowed).toBe(true)
     expect(callDeepSeekJson).not.toHaveBeenCalled()
+  })
+
+  // 场景 8：P0 上下文安全边界 · p0-2-6 阶段 C — LLM 二级判定失败时 Fail-Closed
+  it("LLM 二级判定抛异常时应 Fail-Closed 拒绝（p0-2-6 阶段 C）", async () => {
+    const agentData = makeMockAgent(["make financial decisions"])
+    const mockClient = makeMockClient(agentData)
+    const { callDeepSeekJson } = await import("@/lib/server/llm-provider")
+    // 模拟 LLM 调用抛异常
+    vi.mocked(callDeepSeekJson).mockRejectedValueOnce(new Error("LLM service unavailable"))
+    const result: BoundaryCheckResult = await assertWithinBoundary(
+      "agent-001",
+      "发送询盘跟进邮件给客户",
+      "ws-tenant-a",
+      { prisma: mockClient },
+    )
+    expect(result.allowed).toBe(false)
+    expect(result.violation).toContain("Fail-Closed")
+  })
+
+  // 场景 9：P0 上下文安全边界 · p0-2-6 阶段 C — LLM 返回无效结果时 Fail-Closed
+  it("LLM 返回非 boolean allowed 时应 Fail-Closed 拒绝（p0-2-6 阶段 C）", async () => {
+    const agentData = makeMockAgent(["make financial decisions"])
+    const mockClient = makeMockClient(agentData)
+    const { callDeepSeekJson } = await import("@/lib/server/llm-provider")
+    // 模拟 LLM 返回无效响应
+    vi.mocked(callDeepSeekJson).mockResolvedValueOnce(undefined as any)
+    const result: BoundaryCheckResult = await assertWithinBoundary(
+      "agent-001",
+      "发送询盘跟进邮件给客户",
+      "ws-tenant-a",
+      { prisma: mockClient },
+    )
+    expect(result.allowed).toBe(false)
+    expect(result.violation).toContain("Fail-Closed")
   })
 })

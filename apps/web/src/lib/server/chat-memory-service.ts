@@ -24,6 +24,8 @@
 import { MemoryService } from "@/lib/server/memory-service"
 import { MemoryPolicyService } from "@/lib/server/memory-policy-service"
 import { logger } from "@/lib/logger"
+// P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 E）：记忆检索入口接入熔断器
+import { assertContextInjectionAllowed } from "@/lib/server/context-security/emergency-circuit-breaker"
 
 // ==============================
 // 类型
@@ -93,6 +95,21 @@ export async function retrieveMemoryContext(
   input: RetrieveMemoryContextInput,
 ): Promise<RetrieveMemoryContextResult> {
   const { workspaceId, userMessage, taskId } = input
+
+  // ─── P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 E） ───
+  // 记忆检索入口接入熔断器：熔断器 tripped 时直接返回空结果（Fail-Closed）。
+  // 不抛异常 — 调用方（route.ts）已显式丢弃 memoryContextBlock，此处仅需保证不执行检索。
+  try {
+    assertContextInjectionAllowed("chat-memory.retrieveMemoryContext");
+  } catch {
+    return {
+      memoryContextBlock: "",
+      hitCount: 0,
+      topK: 0,
+      retrievalStrategy: "circuit-breaker-tripped",
+      memoryRefs: [],
+    };
+  }
 
   try {
     // 1. 拿 MemoryPolicy（含 topK）

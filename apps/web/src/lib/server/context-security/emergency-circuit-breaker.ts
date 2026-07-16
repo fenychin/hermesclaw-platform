@@ -25,6 +25,8 @@
  * 三域归属：Hermes Control Kernel（策略与治理层）
  */
 import { logger } from "@/lib/logger";
+// p0-2-7：9 类审计事件落地
+import { auditContextInjectionBlocked } from "./audit-recorder";
 
 /** 熔断原因码 */
 export type CircuitBreakerReason =
@@ -112,6 +114,7 @@ export function tripCircuitBreaker(
     });
     return;
   }
+  const previousTrippedAt = state.trippedAt;
   state = {
     tripped: true,
     reason,
@@ -124,6 +127,14 @@ export function tripCircuitBreaker(
     trippedAt: state.trippedAt,
     trippedBy: actor,
     incidentId,
+  });
+
+  // p0-2-7 审计：context.injection.blocked
+  auditContextInjectionBlocked({
+    feature: "circuit-breaker.trip",
+    reason,
+    trippedAt: state.trippedAt,
+    previousTrippedAt,
   });
 }
 
