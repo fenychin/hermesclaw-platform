@@ -47,6 +47,8 @@ yarn-error.log*
 .env.local
 .env.production
 .env.test.local
+# 保留测试环境变量示例文件（不含敏感信息）
+!.env.test.example
 
 # vercel
 .vercel
