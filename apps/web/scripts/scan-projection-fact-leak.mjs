@@ -147,6 +147,27 @@ const P0_PATTERNS = [
     regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:subAgentTask|orchestrationSession|agentMessage)\b/,
     hint: "禁止把 SubAgentTask/OrchestrationSession/AgentMessage JSON 化塞进 content；应使用 agent_activity block。",
   },
+  // PR-3B: evaluation_summary 禁止字段泄露检测
+  {
+    name: "EvaluationSummaryCard: rawRuleDefinition / rulePrompt / modelReasoning",
+    regex: /<EvaluationSummaryCard[^>]*\b(?:rawRuleDefinition|rulePrompt|modelReasoning)\b/,
+    hint: "EvaluationSummaryCard 禁止接收 rawRuleDefinition/rulePrompt/modelReasoning；应只接收 label + status + score + rules + evidence。",
+  },
+  {
+    name: "EvaluationSummaryCard: rawEvidence / connectorPayload / receiptPayload",
+    regex: /<EvaluationSummaryCard[^>]*\b(?:rawEvidence|connectorPayload|receiptPayload|agentMessage)\b/,
+    hint: "EvaluationSummaryCard 禁止接收 rawEvidence/connectorPayload/receiptPayload/agentMessage；只接收 evidenceCompleteness 聚合状态。",
+  },
+  {
+    name: "EvaluationSummaryCard: errorStack / internalScoreExplanation / summaryMd",
+    regex: /<EvaluationSummaryCard[^>]*\b(?:errorStack|internalScoreExplanation|summaryMd)\b/,
+    hint: "EvaluationSummaryCard 禁止接收 errorStack/internalScoreExplanation/summaryMd；失败时用 status=failed + recommendedAction。",
+  },
+  {
+    name: "content: JSON.stringify(evaluationReport) / evalReport",
+    regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:evaluationReport|evalReport|evaluationResult)\b/,
+    hint: "禁止把 EvaluationReport JSON 化塞进 content；应使用 evaluation_summary block。",
+  },
 ];
 
 // ============================================================
@@ -172,6 +193,12 @@ const B_PATTERNS = [
   { name: "modelReasoning", regex: /\bmodelReasoning\b/ },
   { name: "memoryPayload", regex: /\bmemoryPayload\b/ },
   { name: "rawEvaluation", regex: /\brawEvaluation\b/ },
+  // PR-3B: evaluation_summary 敏感字段
+  { name: "rawRuleDefinition", regex: /\brawRuleDefinition\b/ },
+  { name: "rulePrompt", regex: /\brulePrompt\b/ },
+  { name: "rawEvidence", regex: /\brawEvidence\b/ },
+  { name: "internalScoreExplanation", regex: /\binternalScoreExplanation\b/ },
+  { name: "summaryMd", regex: /\bsummaryMd\b/ },
 ];
 
 // ============================================================

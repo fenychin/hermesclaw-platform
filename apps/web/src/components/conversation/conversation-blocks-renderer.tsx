@@ -31,6 +31,7 @@ import {
   Info,
   Zap,
   Users,
+  ClipboardCheck,
 } from "lucide-react";
 import type {
   ConversationBlock,
@@ -38,6 +39,7 @@ import type {
   ProjectionMeta,
   SkillActivityBlock as SkillActivityBlockType,
   AgentActivityBlock as AgentActivityBlockType,
+  EvaluationSummaryBlock as EvaluationSummaryBlockType,
 } from "@hermesclaw/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";
@@ -345,6 +347,93 @@ function AgentActivityCard({ block }: { block: AgentActivityBlockType }) {
   );
 }
 
+// ============================================================
+// PR-3B: evaluation_summary block → EvaluationSummaryCard
+// ============================================================
+
+const EVAL_SUMMARY_STATUS_CONFIG: Record<
+  EvaluationSummaryBlockType["status"],
+  { label: string; color: string; icon: string }
+> = {
+  pending: { label: "评估中", color: "text-slate-400", icon: "⏳" },
+  passed: { label: "评估通过", color: "text-emerald-400", icon: "✓" },
+  failed: { label: "评估失败", color: "text-red-400", icon: "✕" },
+  needs_review: { label: "需人工复核", color: "text-amber-400", icon: "⚠" },
+  unavailable: { label: "评估不可用", color: "text-slate-500", icon: "—" },
+};
+
+const RECOMMENDED_ACTION_LABELS: Record<
+  EvaluationSummaryBlockType["recommendedAction"],
+  { label: string; color: string }
+> = {
+  none: { label: "无需额外动作", color: "text-emerald-400" },
+  review: { label: "需人工复核", color: "text-amber-400" },
+  propose: { label: "需提出修正提案", color: "text-orange-400" },
+  approve: { label: "需审批（高风险）", color: "text-red-400" },
+  rollback: { label: "建议回滚", color: "text-red-400" },
+};
+
+const EVIDENCE_COMPLETENESS_LABELS: Record<string, string> = {
+  none: "无证据",
+  partial: "证据不完整",
+  complete: "证据完整",
+};
+
+function EvaluationSummaryCard({ block }: { block: EvaluationSummaryBlockType }) {
+  const statusConfig =
+    EVAL_SUMMARY_STATUS_CONFIG[block.status] ?? EVAL_SUMMARY_STATUS_CONFIG.pending;
+  const actionConfig =
+    RECOMMENDED_ACTION_LABELS[block.recommendedAction] ??
+    { label: block.recommendedAction, color: "text-muted-foreground" };
+  const evidenceLabel =
+    EVIDENCE_COMPLETENESS_LABELS[block.evidenceCompleteness] ??
+    block.evidenceCompleteness;
+
+  return (
+    <div
+      data-testid="evaluation-summary-card"
+      className="my-2 rounded-lg border border-teal-500/20 bg-teal-500/5 p-3"
+    >
+      <div className="flex items-center gap-2 text-sm text-teal-400">
+        <ClipboardCheck className="size-4" aria-hidden="true" />
+        <span className="font-medium">{block.label}</span>
+        <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
+          {statusConfig.icon} {statusConfig.label}
+        </span>
+      </div>
+      <div className="mt-1.5 text-xs text-muted-foreground space-y-0.5">
+        {block.score && (
+          <div>
+            评分:{" "}
+            <span className="text-foreground/80">
+              {block.score.value}/{block.score.max}
+            </span>
+          </div>
+        )}
+        <div>
+          规则统计:{" "}
+          <span className="text-foreground/80">
+            评估 {block.rules.evaluated} · 通过 {block.rules.passed} · 失败{" "}
+            {block.rules.failed}
+          </span>
+        </div>
+        <div>
+          证据完整性: <span className="text-foreground/80">{evidenceLabel}</span>
+        </div>
+        <div>
+          建议动作:{" "}
+          <span className={`font-medium ${actionConfig.color}`}>
+            {actionConfig.label}
+          </span>
+        </div>
+      </div>
+      {/* 引用 ID 隐藏在 data 属性中，不作为可读文本展示 */}
+      <data value={block.evaluationReportId} hidden />
+      <data value={block.auditTraceId} hidden />
+    </div>
+  );
+}
+
 /** redacted_notice block → 安全通知/审批通知 */
 const REASON_CODE_LABELS: Record<string, { label: string; type: "approval" | "security" }> = {
   approval_required: { label: "高危动作等待审批", type: "approval" },
@@ -485,6 +574,8 @@ function renderBlock(
       return <SkillActivityCard key={index} block={block} />;
     case "agent_activity":
       return <AgentActivityCard key={index} block={block} />;
+    case "evaluation_summary":
+      return <EvaluationSummaryCard key={index} block={block} />;
     default:
       // 未知 block kind：UnsupportedBlockNotice（不渲染原始 payload）
       return (

@@ -12,6 +12,7 @@ import {
   RedactedNoticeBlockSchema,
   SkillActivityBlockSchema,
   AgentActivityBlockSchema,
+  EvaluationSummaryBlockSchema,
   ConversationBlockSchema,
   ConversationProjectionSchema,
   CONVERSATION_PROJECTION_VERSION,
@@ -372,8 +373,141 @@ describe("ConversationBlock 契约", () => {
     })
   })
 
+  describe("EvaluationSummaryBlock", () => {
+    it("合法 evaluation_summary block（最小字段，无 score）", () => {
+      const block = {
+        kind: "evaluation_summary",
+        evaluationReportId: "eval-001",
+        label: "质量评估",
+        status: "pending",
+        rules: { evaluated: 5, passed: 3, failed: 2 },
+        evidenceCompleteness: "partial",
+        recommendedAction: "review",
+        auditTraceId: "trace-001",
+      }
+      const parsed = EvaluationSummaryBlockSchema.parse(block)
+      expect(parsed.kind).toBe("evaluation_summary")
+      expect(parsed.label).toBe("质量评估")
+      expect(parsed.status).toBe("pending")
+      expect(parsed.rules.evaluated).toBe(5)
+      expect(parsed.rules.passed).toBe(3)
+      expect(parsed.rules.failed).toBe(2)
+      expect(parsed.evidenceCompleteness).toBe("partial")
+      expect(parsed.recommendedAction).toBe("review")
+      expect(parsed.score).toBeUndefined()
+    })
+
+    it("合法 evaluation_summary block（完整字段含 score）", () => {
+      const block = {
+        kind: "evaluation_summary",
+        evaluationReportId: "eval-002",
+        label: "交付评估",
+        status: "passed",
+        score: { value: 92, min: 0, max: 100 },
+        rules: { evaluated: 10, passed: 10, failed: 0 },
+        evidenceCompleteness: "complete",
+        recommendedAction: "none",
+        auditTraceId: "trace-002",
+      }
+      const parsed = EvaluationSummaryBlockSchema.parse(block)
+      expect(parsed.status).toBe("passed")
+      expect(parsed.score?.value).toBe(92)
+      expect(parsed.score?.min).toBe(0)
+      expect(parsed.score?.max).toBe(100)
+      expect(parsed.recommendedAction).toBe("none")
+    })
+
+    it("支持所有合法 status", () => {
+      const statuses = ["pending", "passed", "failed", "needs_review", "unavailable"]
+      for (const status of statuses) {
+        const parsed = EvaluationSummaryBlockSchema.parse({
+          kind: "evaluation_summary",
+          evaluationReportId: "e",
+          label: "Test",
+          status,
+          rules: { evaluated: 0, passed: 0, failed: 0 },
+          evidenceCompleteness: "none",
+          recommendedAction: "none",
+          auditTraceId: "t",
+        })
+        expect(parsed.status).toBe(status)
+      }
+    })
+
+    it("支持所有合法 recommendedAction", () => {
+      const actions = ["none", "review", "propose", "approve", "rollback"]
+      for (const action of actions) {
+        const parsed = EvaluationSummaryBlockSchema.parse({
+          kind: "evaluation_summary",
+          evaluationReportId: "e",
+          label: "Test",
+          status: "needs_review",
+          rules: { evaluated: 0, passed: 0, failed: 0 },
+          evidenceCompleteness: "none",
+          recommendedAction: action,
+          auditTraceId: "t",
+        })
+        expect(parsed.recommendedAction).toBe(action)
+      }
+    })
+
+    it("拒绝禁止字段（rawRuleDefinition / rulePrompt）", () => {
+      expect(() =>
+        EvaluationSummaryBlockSchema.parse({
+          kind: "evaluation_summary",
+          evaluationReportId: "e",
+          label: "Test",
+          status: "passed",
+          rules: { evaluated: 0, passed: 0, failed: 0 },
+          evidenceCompleteness: "complete",
+          recommendedAction: "none",
+          auditTraceId: "t",
+          rawRuleDefinition: "{ severity: 'error' }",
+          rulePrompt: "Evaluate the following...",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（modelReasoning / rawEvidence / errorStack）", () => {
+      expect(() =>
+        EvaluationSummaryBlockSchema.parse({
+          kind: "evaluation_summary",
+          evaluationReportId: "e",
+          label: "Test",
+          status: "failed",
+          rules: { evaluated: 1, passed: 0, failed: 1 },
+          evidenceCompleteness: "partial",
+          recommendedAction: "propose",
+          auditTraceId: "t",
+          modelReasoning: "I think this fails because...",
+          rawEvidence: { data: "sensitive" },
+          errorStack: "Error: at line 42...",
+        }),
+      ).toThrow()
+    })
+
+    it("拒绝禁止字段（connectorPayload / receiptPayload / agentMessage / internalScoreExplanation）", () => {
+      expect(() =>
+        EvaluationSummaryBlockSchema.parse({
+          kind: "evaluation_summary",
+          evaluationReportId: "e",
+          label: "Test",
+          status: "passed",
+          rules: { evaluated: 0, passed: 0, failed: 0 },
+          evidenceCompleteness: "complete",
+          recommendedAction: "none",
+          auditTraceId: "t",
+          connectorPayload: { url: "http://..." },
+          receiptPayload: { hash: "abc" },
+          agentMessage: { content: "..." },
+          internalScoreExplanation: "The score is high because...",
+        }),
+      ).toThrow()
+    })
+  })
+
   describe("ConversationBlock discriminated union", () => {
-    it("按 kind 正确分流（含 skill_activity 和 agent_activity）", () => {
+    it("按 kind 正确分流（含 skill_activity / agent_activity / evaluation_summary）", () => {
       const blocks = [
         { kind: "answer", markdown: "hello" },
         { kind: "code", code: "x=1", language: "python" },
@@ -400,6 +534,17 @@ describe("ConversationBlock 契约", () => {
           evidence: { completedStepCount: 1, totalStepCount: 1, receiptCompleteness: "complete" },
           auditTraceId: "trace-1",
         },
+        {
+          kind: "evaluation_summary",
+          evaluationReportId: "eval-1",
+          label: "质量评估",
+          status: "passed",
+          score: { value: 95, min: 0, max: 100 },
+          rules: { evaluated: 10, passed: 9, failed: 1 },
+          evidenceCompleteness: "complete",
+          recommendedAction: "none",
+          auditTraceId: "trace-1",
+        },
       ]
       for (const block of blocks) {
         const parsed = ConversationBlockSchema.parse(block)
@@ -416,7 +561,7 @@ describe("ConversationBlock 契约", () => {
 })
 
 describe("ConversationProjection 聚合类型", () => {
-  it("合法投影：含 6 类 block + 审计字段", () => {
+  it("合法投影：含 7 类 block + 审计字段", () => {
     const projection = {
       messageId: "msg-1",
       blocks: [
@@ -445,6 +590,17 @@ describe("ConversationProjection 聚合类型", () => {
           evidence: { completedStepCount: 1, totalStepCount: 1, receiptCompleteness: "complete" },
           auditTraceId: "trace-1",
         },
+        {
+          kind: "evaluation_summary",
+          evaluationReportId: "eval-1",
+          label: "质量评估",
+          status: "passed",
+          score: { value: 95, min: 0, max: 100 },
+          rules: { evaluated: 10, passed: 9, failed: 1 },
+          evidenceCompleteness: "complete",
+          recommendedAction: "none",
+          auditTraceId: "trace-1",
+        },
       ],
       taskId: "task-1",
       workflowRunId: "run-1",
@@ -454,7 +610,7 @@ describe("ConversationProjection 聚合类型", () => {
     }
     const parsed = ConversationProjectionSchema.parse(projection)
     expect(parsed.messageId).toBe("msg-1")
-    expect(parsed.blocks).toHaveLength(6)
+    expect(parsed.blocks).toHaveLength(7)
     expect(parsed.taskId).toBe("task-1")
     expect(parsed.workflowRunId).toBe("run-1")
     expect(parsed.traceId).toBe("trace-1")

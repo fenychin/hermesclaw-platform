@@ -19,10 +19,10 @@ import {
  * - 只持有引用 ID（summaryId / reasonCode），不持有完整执行数据
  *   前端通过引用 ID 调用受控 API 拉取详情
  */
-export const CONVERSATION_PROJECTION_VERSION = "1.2.0"
+export const CONVERSATION_PROJECTION_VERSION = "1.3.0"
 
 // ============================================================
-// 6 类 ConversationBlock（最小投影契约 + PR-2 skill_activity + PR-3 agent_activity）
+// 7 类 ConversationBlock（最小投影契约 + PR-2 skill_activity + PR-3 agent_activity + PR-3B evaluation_summary）
 // ============================================================
 
 /**
@@ -184,11 +184,74 @@ export const AgentActivityBlockSchema = z.object({
 export type AgentActivityBlock = z.infer<typeof AgentActivityBlockSchema>
 
 /**
- * ConversationBlock —— 6 类 block 的 discriminated union。
+ * evaluation_summary block —— 评估报告摘要投影（PR-3B）。
+ *
+ * 把 Hermes 的 EvaluationReport / EvalRuleSet 输出投影为最小的、可审计的摘要。
+ * 只展示结论、状态、评分范围、规则统计、证据完整性和建议的下一控制动作。
+ *
+ * 禁止字段（红线）：rawRuleDefinition, rulePrompt, modelReasoning, rawEvidence,
+ *   connectorPayload, receiptPayload, agentMessage, errorStack, internalScoreExplanation
+ *
+ * recommendedAction=approve：只显示审批建议，必须由人类通过 ApprovalCheckpoint 决定；
+ * recommendedAction=rollback：只提出回滚建议，不能由 UI 或 Evaluation block 自动执行；
+ * evidenceCompleteness 不是 complete：评价可标记 needs_review，但不能表示"可安全交付"。
+ */
+export const EvaluationSummaryBlockSchema = z.object({
+  kind: z.literal("evaluation_summary"),
+  /** 评估报告 ID（关联 EvaluationReport.reportId） */
+  evaluationReportId: IdSchema,
+  /** 可读标签（如"质量评估"或"交付评估"） */
+  label: z.string(),
+  /** 评估状态 */
+  status: z.enum([
+    "pending",       // 评估进行中或尚未生成
+    "passed",        // 评估通过
+    "failed",        // 评估失败
+    "needs_review",  // 需人工复核（证据不完整或边界情况）
+    "unavailable",   // 评估不可用（报告未生成或查询失败）
+  ]),
+  /** 评分（含值和量程） */
+  score: z
+    .object({
+      /** 评分值 */
+      value: z.number(),
+      /** 量程最小值 */
+      min: z.number(),
+      /** 量程最大值 */
+      max: z.number(),
+    })
+    .optional(),
+  /** 规则统计 */
+  rules: z.object({
+    /** 评估的规则总数 */
+    evaluated: z.number().int().nonnegative(),
+    /** 通过的规则数 */
+    passed: z.number().int().nonnegative(),
+    /** 失败的规则数 */
+    failed: z.number().int().nonnegative(),
+  }),
+  /** 证据完整性 */
+  evidenceCompleteness: z.enum(["none", "partial", "complete"]),
+  /** 建议的下一控制动作 */
+  recommendedAction: z.enum([
+    "none",      // 无需额外动作（评估通过）
+    "review",    // 需人工复核
+    "propose",   // 需提出修正提案
+    "approve",   // 需审批（高风险 remediation）
+    "rollback",  // 建议回滚
+  ]),
+  /** 审计追溯 ID */
+  auditTraceId: z.string(),
+}).strict() // strict: 拒绝禁止字段（rawRuleDefinition/rulePrompt/modelReasoning/rawEvidence 等）
+export type EvaluationSummaryBlock = z.infer<typeof EvaluationSummaryBlockSchema>
+
+/**
+ * ConversationBlock —— 7 类 block 的 discriminated union。
  *
  * 第三步最小投影契约：4 类基础 block。
  * PR-2 扩展：新增 skill_activity block（技能调用活动投影）。
  * PR-3 扩展：新增 agent_activity block（多 Agent 协作活动投影）。
+ * PR-3B 扩展：新增 evaluation_summary block（评估报告摘要投影）。
  */
 export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   AnswerBlockSchema,
@@ -197,6 +260,7 @@ export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   RedactedNoticeBlockSchema,
   SkillActivityBlockSchema,
   AgentActivityBlockSchema,
+  EvaluationSummaryBlockSchema,
 ])
 export type ConversationBlock = z.infer<typeof ConversationBlockSchema>
 
