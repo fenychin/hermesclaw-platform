@@ -67,8 +67,10 @@ jobs:
       # projection-fixtures 直连 pg 执行原始 SQL，需要表结构已创建
       - name: prisma generate
         run: pnpm -F @hermesclaw/web exec prisma generate
-      - name: prisma db push
-        run: pnpm -F @hermesclaw/web exec prisma db push
+      # PR-3C: 必须使用 migrate deploy 而非 db push
+      # migrate deploy 验证迁移历史在全新环境中可部署，避免 schema 只在本地"看起来对齐"
+      - name: prisma migrate deploy
+        run: pnpm -F @hermesclaw/web exec prisma migrate deploy --schema=../../prisma/schema.prisma
 
       # ── Layer 1: 静态回归扫描（P0 字符串事实回流检测）──
       # 检测 content: JSON.stringify(workflowRun) / <Streamdown>{outputData} 等模式
