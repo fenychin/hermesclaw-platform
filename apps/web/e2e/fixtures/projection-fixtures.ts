@@ -40,6 +40,10 @@ export const SENTINELS = {
   policy: "__DO_NOT_RENDER_POLICY_42__",
   reasoning: "__DO_NOT_RENDER_REASONING_42__",
   connectorParam: "__DO_NOT_RENDER_CONNECTOR_PARAM_42__",
+  // PR-2: skill_activity 专用 sentinel
+  skillRawInput: "__SKILL_RAW_INPUT_NEVER_RENDER__",
+  skillError: "__SKILL_ERROR_NEVER_RENDER__",
+  mcpPayload: "__MCP_PAYLOAD_NEVER_RENDER__",
 } as const
 
 // 4 条消息 ID（对应 4 个场景，第 5 个 fallback 复用已有消息 + API 拦截）
@@ -48,6 +52,11 @@ export const MESSAGE_IDS = {
   workflowSuccess: "msg-playwright-workflow-success",
   approvalPending: "msg-playwright-approval-pending",
   workflowFailed: "msg-playwright-workflow-failed",
+  // PR-2: skill_activity 4 条新消息
+  skillNoSideEffect: "msg-pw-skill-no-side-effect",
+  skillExternalSuccess: "msg-pw-skill-external-success",
+  skillHighRiskBlocked: "msg-pw-skill-high-risk-blocked",
+  skillFailed: "msg-pw-skill-failed",
 } as const
 
 // 关联 ID（用于闭环验证）
@@ -60,6 +69,30 @@ export const RUN_ID_FAILED = "run-playwright-failed"
 export const RUN_ID_APPROVAL = "run-playwright-approval"
 export const SUMMARY_ID_SUCCESS = "sum-playwright-success-20260716"
 export const SUMMARY_ID_FAILED = "sum-playwright-failed-20260716"
+
+// PR-2: skill_activity 相关常量
+export const SKILL_IDS = {
+  noSideEffect: "skill-pw-no-side-effect",
+  externalSideEffect: "skill-pw-external-side-effect",
+  highRisk: "skill-pw-high-risk",
+  failed: "skill-pw-failed",
+} as const
+export const STEP_RUN_IDS = {
+  noSideEffect: "step-pw-no-side-effect",
+  externalSideEffect: "step-pw-external-side-effect",
+  highRisk: "step-pw-high-risk",
+  failed: "step-pw-failed",
+} as const
+export const TASK_ID_SKILL_SUCCESS = "task-pw-skill-success"
+export const TASK_ID_SKILL_EXTERNAL = "task-pw-skill-external"
+export const TASK_ID_SKILL_HIGH_RISK = "task-pw-skill-high-risk"
+export const TASK_ID_SKILL_FAILED = "task-pw-skill-failed"
+export const RUN_ID_SKILL_SUCCESS = "run-pw-skill-success"
+export const RUN_ID_SKILL_EXTERNAL = "run-pw-skill-external"
+export const RUN_ID_SKILL_HIGH_RISK = "run-pw-skill-high-risk"
+export const RUN_ID_SKILL_FAILED = "run-pw-skill-failed"
+export const TRACE_ID_SKILL = "trace-pw-skill-0002"
+export const SUMMARY_ID_SKILL_EXTERNAL = "sum-pw-skill-external-20260716"
 
 // ============================================================
 // Seed：创建全部测试数据
@@ -236,6 +269,172 @@ export async function seedProjectionFixtures(): Promise<void> {
         TASK_ID_FAILED, RUN_ID_FAILED, TRACE_ID,
       ],
     )
+
+    // ── PR-2: skill_activity seed 数据 ──────────────────────────
+
+    // 9. 创建 4 个 Skill 记录
+    const skillRecords = [
+      { id: SKILL_IDS.noSideEffect, name: "询盘智能分级", category: "analysis", automationLevel: "L1" },
+      { id: SKILL_IDS.externalSideEffect, name: "外贸报价生成", category: "external", automationLevel: "L2" },
+      { id: SKILL_IDS.highRisk, name: "客户跟进CRM同步", category: "external", automationLevel: "L3" },
+      { id: SKILL_IDS.failed, name: "单证解析与合规检查", category: "analysis", automationLevel: "L2" },
+    ]
+    for (const s of skillRecords) {
+      await client.query(
+        `INSERT INTO "Skill" (id, "workspaceId", name, description, version, category, source, status, "inputSchema", "outputSchema", "usedByAgents", scenarios, "automationLevel", "isValid", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, 'CUSTOM', 'active', '{}', '{}', '[]', '[]', $7, true, NOW(), NOW())
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, "automationLevel" = EXCLUDED."automationLevel"`,
+        [s.id, TEST_WORKSPACE_ID, s.name, `${s.name}测试技能`, "v1.0.0", s.category, s.automationLevel],
+      )
+    }
+
+    // 10. 场景 5：无副作用 Skill 成功
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_SKILL_SUCCESS}`, RUN_ID_SKILL_SUCCESS, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    // StepRun: inputData 植入 sentinel，但投影服务不查询 inputData
+    await client.query(
+      `INSERT INTO "StepRun" (id, "stepId", "runId", "workspaceId", "nodeId", "nodeType", status, "inputData", "outputData", "capabilityId", "startedAt", "completedAt", "durationMs", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
+      [
+        "srid-pw-skill-success", STEP_RUN_IDS.noSideEffect, RUN_ID_SKILL_SUCCESS, TEST_WORKSPACE_ID,
+        "node-skill-1", "skill-call", "completed",
+        JSON.stringify({ rawPrompt: SENTINELS.skillRawInput }),  // sentinel 植入 inputData
+        JSON.stringify({ result: "graded" }),
+        SKILL_IDS.noSideEffect,
+        new Date(Date.now() - 5_000), new Date(), 5000,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.skillNoSideEffect, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "已使用询盘智能分级技能完成分析。",
+        TASK_ID_SKILL_SUCCESS, RUN_ID_SKILL_SUCCESS, TRACE_ID_SKILL,
+      ],
+    )
+
+    // 11. 场景 6：外部副作用 Skill 成功（含 receipt + summary）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_SKILL_EXTERNAL}`, RUN_ID_SKILL_EXTERNAL, TEST_WORKSPACE_ID, "wf-playwright-projection", "completed"],
+    )
+    await client.query(
+      `INSERT INTO "StepRun" (id, "stepId", "runId", "workspaceId", "nodeId", "nodeType", status, "inputData", "outputData", "capabilityId", "startedAt", "completedAt", "durationMs", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
+      [
+        "srid-pw-skill-external", STEP_RUN_IDS.externalSideEffect, RUN_ID_SKILL_EXTERNAL, TEST_WORKSPACE_ID,
+        "node-skill-2", "skill-call", "completed",
+        JSON.stringify({ mcpPayload: SENTINELS.mcpPayload }),  // sentinel 植入
+        JSON.stringify({ quote: "generated" }),
+        SKILL_IDS.externalSideEffect,
+        new Date(Date.now() - 8_000), new Date(), 8000,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ExecutionSummary" (id, "summaryId", "taskId", "workflowRunId", "workspaceId", "finalStatus", "startedAt", "completedAt", "eventCount", "receiptHashes", version, "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())`,
+      [
+        `id-${SUMMARY_ID_SKILL_EXTERNAL}`, SUMMARY_ID_SKILL_EXTERNAL, TASK_ID_SKILL_EXTERNAL, RUN_ID_SKILL_EXTERNAL, TEST_WORKSPACE_ID,
+        "completed", new Date(Date.now() - 10_000), new Date(),
+        4, JSON.stringify(["hash-skill-1"]), "1.0.0",
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ActionReceipt" (id, "receiptId", "taskId", "workflowRunId", "connectorId", "idempotencyKey", outcome, "executedAt", response, "workspaceId", "traceId", version, "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())`,
+      [
+        "id-rcpt-pw-skill-ext", "rcpt-pw-skill-ext-1", TASK_ID_SKILL_EXTERNAL, RUN_ID_SKILL_EXTERNAL,
+        "conn-crm", "idem-pw-skill-ext-1", "success",
+        new Date().toISOString(),
+        JSON.stringify({ id: "crm-123", payload: SENTINELS.mcpPayload }),  // sentinel 植入 receipt response
+        TEST_WORKSPACE_ID, TRACE_ID_SKILL, "1.0.0",
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.skillExternalSuccess, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "已使用外贸报价生成技能完成报价。",
+        TASK_ID_SKILL_EXTERNAL, RUN_ID_SKILL_EXTERNAL, TRACE_ID_SKILL,
+      ],
+    )
+
+    // 12. 场景 7：高风险 Skill 待批准（status=waiting → blocked）
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+      [`id-${RUN_ID_SKILL_HIGH_RISK}`, RUN_ID_SKILL_HIGH_RISK, TEST_WORKSPACE_ID, "wf-playwright-projection", "waiting"],
+    )
+    await client.query(
+      `INSERT INTO "StepRun" (id, "stepId", "runId", "workspaceId", "nodeId", "nodeType", status, "inputData", "outputData", "capabilityId", "startedAt", "completedAt", "durationMs", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
+      [
+        "srid-pw-skill-highrisk", STEP_RUN_IDS.highRisk, RUN_ID_SKILL_HIGH_RISK, TEST_WORKSPACE_ID,
+        "node-skill-3", "skill-call", "waiting",
+        JSON.stringify({ crmAction: "write", rawPrompt: SENTINELS.skillRawInput }),
+        null,
+        SKILL_IDS.highRisk,
+        new Date(Date.now() - 2_000), null, null,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ApprovalCheckpoint" (id, "checkpointId", "workspaceId", "taskId", "workflowRunId", decision, "triggerReason", "riskLevel", "automationLevel", "actionSummary", "inputSnapshot", "policySnapshotVersion", "expiresAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
+      [
+        "id-acp-pw-skill-hr", "acp-pw-skill-high-risk", TEST_WORKSPACE_ID, TASK_ID_SKILL_HIGH_RISK, RUN_ID_SKILL_HIGH_RISK,
+        "pending", "risk.level.critical", "critical", "L3", "CRM 写入操作",
+        JSON.stringify({ target: "crm-contact-123", policy: SENTINELS.policy }),
+        "1.0.0", new Date(Date.now() + 24 * 60 * 60 * 1000),
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.skillHighRiskBlocked, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "客户跟进CRM同步技能需要审批后执行。",
+        TASK_ID_SKILL_HIGH_RISK, RUN_ID_SKILL_HIGH_RISK, TRACE_ID_SKILL,
+      ],
+    )
+
+    // 13. 场景 8：Skill 失败
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, "errorMessage", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())`,
+      [
+        `id-${RUN_ID_SKILL_FAILED}`, RUN_ID_SKILL_FAILED, TEST_WORKSPACE_ID, "wf-playwright-projection", "failed",
+        `Skill execution error: ${SENTINELS.skillError}`,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "StepRun" (id, "stepId", "runId", "workspaceId", "nodeId", "nodeType", status, "inputData", "outputData", "errorCode", "errorMessage", "capabilityId", "startedAt", "completedAt", "durationMs", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW())`,
+      [
+        "srid-pw-skill-failed", STEP_RUN_IDS.failed, RUN_ID_SKILL_FAILED, TEST_WORKSPACE_ID,
+        "node-skill-4", "skill-call", "failed",
+        JSON.stringify({ rawPrompt: SENTINELS.skillRawInput }),
+        null,
+        "PARSE_ERROR",
+        `Document parsing failed: ${SENTINELS.skillError}`,
+        SKILL_IDS.failed,
+        new Date(Date.now() - 3_000), new Date(), 3000,
+      ],
+    )
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+      [
+        MESSAGE_IDS.skillFailed, TEST_WORKSPACE_ID, TEST_CONVERSATION_ID,
+        "assistant", "单证解析与合规检查技能执行失败。",
+        TASK_ID_SKILL_FAILED, RUN_ID_SKILL_FAILED, TRACE_ID_SKILL,
+      ],
+    )
   } finally {
     client.release()
   }
@@ -250,12 +449,14 @@ export async function cleanupProjectionFixtures(): Promise<void> {
   try {
     // 按外键逆序删除
     await client.query(`DELETE FROM "ConversationMessage" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "StepRun" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ExecutionSummary" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ActionReceipt" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "ApprovalCheckpoint" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "WorkflowRun" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Conversation" WHERE id = $1`, [TEST_CONVERSATION_ID])
     await client.query(`DELETE FROM "Workflow" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "Skill" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "WorkspaceSettings" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "AuditLog" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Workspace" WHERE id = $1`, [TEST_WORKSPACE_ID])

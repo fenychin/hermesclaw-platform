@@ -29,11 +29,13 @@ import {
   Code2,
   AlertTriangle,
   Info,
+  Zap,
 } from "lucide-react";
 import type {
   ConversationBlock,
   ConversationProjection,
   ProjectionMeta,
+  SkillActivityBlock as SkillActivityBlockType,
 } from "@hermesclaw/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";
@@ -199,6 +201,67 @@ function ExecutionEvidenceCard({
   );
 }
 
+/** skill_activity block → 技能调用活动卡片（PR-2） */
+const SKILL_STATUS_CONFIG: Record<
+  SkillActivityBlockType["status"],
+  { label: string; color: string; icon: string }
+> = {
+  queued: { label: "已排队", color: "text-slate-400", icon: "⏳" },
+  running: { label: "执行中", color: "text-blue-400", icon: "⚡" },
+  completed: { label: "已完成", color: "text-emerald-400", icon: "✓" },
+  failed: { label: "执行失败", color: "text-red-400", icon: "✕" },
+  blocked: { label: "已阻断", color: "text-amber-400", icon: "⊘" },
+  degraded: { label: "降级执行", color: "text-amber-400", icon: "⚠" },
+};
+
+const RECEIPT_COMPLETENESS_LABELS: Record<string, string> = {
+  none: "无回执",
+  partial: "部分回执",
+  complete: "回执完整",
+};
+
+function SkillActivityCard({ block }: { block: SkillActivityBlockType }) {
+  const statusConfig = SKILL_STATUS_CONFIG[block.status] ?? SKILL_STATUS_CONFIG.queued;
+  const receiptLabel =
+    RECEIPT_COMPLETENESS_LABELS[block.evidence.receiptCompleteness] ??
+    block.evidence.receiptCompleteness;
+
+  return (
+    <div
+      data-testid="skill-activity-card"
+      className="my-2 rounded-lg border border-blue-500/20 bg-blue-500/5 p-3"
+    >
+      <div className="flex items-center gap-2 text-sm text-blue-400">
+        <Zap className="size-4" aria-hidden="true" />
+        <span className="font-medium">{block.label}</span>
+        <span className={`text-[11px] ml-1 ${statusConfig.color}`}>
+          {statusConfig.icon} {statusConfig.label}
+        </span>
+      </div>
+      <div className="mt-1.5 text-xs text-muted-foreground space-y-0.5">
+        <div>
+          事件记录: <span className="text-foreground/80">{block.evidence.eventCount}</span> 条
+        </div>
+        <div>
+          回执状态: <span className="text-foreground/80">{receiptLabel}</span>
+        </div>
+        {block.durationMs != null && (
+          <div>
+            耗时: <span className="text-foreground/80">{block.durationMs}ms</span>
+          </div>
+        )}
+      </div>
+      {/* 引用 ID 隐藏在 data 属性中，不作为可读文本展示 */}
+      <data value={block.invocationId} hidden />
+      <data value={block.skillId} hidden />
+      <data value={block.auditTraceId} hidden />
+      {block.evidence.executionSummaryId && (
+        <data value={block.evidence.executionSummaryId} hidden />
+      )}
+    </div>
+  );
+}
+
 /** redacted_notice block → 安全通知/审批通知 */
 const REASON_CODE_LABELS: Record<string, { label: string; type: "approval" | "security" }> = {
   approval_required: { label: "高危动作等待审批", type: "approval" },
@@ -335,6 +398,8 @@ function renderBlock(
           meta={meta}
         />
       );
+    case "skill_activity":
+      return <SkillActivityCard key={index} block={block} />;
     default:
       // 未知 block kind：UnsupportedBlockNotice（不渲染原始 payload）
       return (

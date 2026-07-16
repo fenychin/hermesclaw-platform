@@ -19,10 +19,10 @@ import {
  * - 只持有引用 ID（summaryId / reasonCode），不持有完整执行数据
  *   前端通过引用 ID 调用受控 API 拉取详情
  */
-export const CONVERSATION_PROJECTION_VERSION = "1.0.0"
+export const CONVERSATION_PROJECTION_VERSION = "1.1.0"
 
 // ============================================================
-// 4 类 ConversationBlock（最小投影契约）
+// 5 类 ConversationBlock（最小投影契约 + PR-2 skill_activity）
 // ============================================================
 
 /**
@@ -83,16 +83,68 @@ export const RedactedNoticeBlockSchema = z.object({
 export type RedactedNoticeBlock = z.infer<typeof RedactedNoticeBlockSchema>
 
 /**
- * ConversationBlock —— 4 类 block 的 discriminated union。
+ * skill_activity block —— 技能调用活动投影（PR-2）。
  *
- * 第三步最小投影契约：仅这 4 类。
- * 后续才逐步增加结构化表格、receipt、approval、artifact。
+ * 把既有内外部 Skill 调用显示为有状态、可审计、可追溯的运行步骤。
+ * 只持有引用 ID 和聚合统计，不持有工具参数、输出原文、MCP payload 或内部推理。
+ *
+ * 禁止字段（红线）：input, rawPrompt, toolArguments, connectorPayload,
+ *   rawOutput, errorMessage, reasoning, apiKey, receiptPayload
+ *
+ * 如果需要向用户呈现 Skill 输出，输出应经 Hermes 处理为：
+ * - answer block：可安全展示的自然语言结论
+ * - code block：安全、独立的代码交付物
+ * - execution_summary：可追溯的执行总结引用
+ */
+export const SkillActivityBlockSchema = z.object({
+  kind: z.literal("skill_activity"),
+  /** 调用实例 ID（关联 StepRun.stepId，唯一标识本次调用） */
+  invocationId: IdSchema,
+  /** 技能 ID（关联 Skill.id） */
+  skillId: IdSchema,
+  /** 技能可读名称（从 Skill.name 派生，不含敏感配置） */
+  label: z.string(),
+  /** 调用状态 */
+  status: z.enum([
+    "queued",     // 已排队，尚未开始
+    "running",    // 正在执行
+    "completed",  // 成功完成
+    "failed",     // 执行失败
+    "blocked",    // 被审批/策略阻断
+    "degraded",   // 降级执行（部分成功或回退）
+  ]),
+  /** 开始时间（ISO 8601） */
+  startedAt: z.string().optional(),
+  /** 完成时间（ISO 8601） */
+  completedAt: z.string().optional(),
+  /** 执行时长（毫秒） */
+  durationMs: z.number().int().nonnegative().optional(),
+  /** 执行证据聚合（不含原始 payload） */
+  evidence: z.object({
+    /** ExecutionEvent 数量（只统计条数，不含 payload） */
+    eventCount: z.number().int().nonnegative(),
+    /** 回执完整性（none 无回执 / partial 部分成功 / complete 全部成功） */
+    receiptCompleteness: z.enum(["none", "partial", "complete"]),
+    /** 关联的 ExecutionSummary ID（如有，前端可拉取详情） */
+    executionSummaryId: IdSchema.optional(),
+  }),
+  /** 审计追溯 ID（用于跳转审计详情页） */
+  auditTraceId: z.string(),
+}).strict() // strict: 拒绝禁止字段（toolArguments/rawOutput/errorMessage/connectorPayload 等）
+export type SkillActivityBlock = z.infer<typeof SkillActivityBlockSchema>
+
+/**
+ * ConversationBlock —— 5 类 block 的 discriminated union。
+ *
+ * 第三步最小投影契约：4 类基础 block。
+ * PR-2 扩展：新增 skill_activity block（技能调用活动投影）。
  */
 export const ConversationBlockSchema = z.discriminatedUnion("kind", [
   AnswerBlockSchema,
   CodeBlockSchema,
   ExecutionSummaryBlockSchema,
   RedactedNoticeBlockSchema,
+  SkillActivityBlockSchema,
 ])
 export type ConversationBlock = z.infer<typeof ConversationBlockSchema>
 

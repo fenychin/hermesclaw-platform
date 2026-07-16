@@ -105,6 +105,27 @@ const P0_PATTERNS = [
     regex: /<MarkdownRenderer[^>]*content\s*=\s*\{\s*JSON\.stringify\s*\(\s*(?:workflowRun|run|workflow)\b/,
     hint: "MarkdownRenderer 禁止接收 workflowRun JSON；应使用 ExecutionEvidenceCard。",
   },
+  // PR-2: skill_activity 禁止字段泄露检测
+  {
+    name: "SkillActivityCard: toolArguments / rawPrompt / input",
+    regex: /<SkillActivityCard[^>]*\b(?:toolArguments|rawPrompt|rawInput|input)\b/,
+    hint: "SkillActivityCard 禁止接收 toolArguments/rawPrompt/input；应只接收 invocationId + label + status + evidence。",
+  },
+  {
+    name: "SkillActivityCard: rawOutput / errorMessage / reasoning",
+    regex: /<SkillActivityCard[^>]*\b(?:rawOutput|errorMessage|reasoning)\b/,
+    hint: "SkillActivityCard 禁止接收 rawOutput/errorMessage/reasoning；失败时用 status=failed + reasonCode。",
+  },
+  {
+    name: "SkillActivityCard: connectorPayload / receiptPayload / apiKey",
+    regex: /<SkillActivityCard[^>]*\b(?:connectorPayload|receiptPayload|apiKey)\b/,
+    hint: "SkillActivityCard 禁止接收 connectorPayload/receiptPayload/apiKey；只接收 evidence.eventCount + receiptCompleteness。",
+  },
+  {
+    name: "content: JSON.stringify(stepRun) / skillInput",
+    regex: /content\s*[:=]\s*JSON\.stringify\s*\(\s*(?:stepRun|skillInput|skillOutput)\b/,
+    hint: "禁止把 StepRun/skillInput/skillOutput JSON 化塞进 content；应使用 skill_activity block。",
+  },
 ];
 
 // ============================================================
@@ -117,6 +138,13 @@ const B_PATTERNS = [
   { name: "errorMessage", regex: /\berrorMessage\b/ },
   { name: "receipt", regex: /\breceipt\b/i },
   { name: "reasoning", regex: /\breasoning\b/ },
+  // PR-2: skill_activity 敏感字段
+  { name: "toolArguments", regex: /\btoolArguments\b/ },
+  { name: "rawPrompt", regex: /\brawPrompt\b/ },
+  { name: "connectorPayload", regex: /\bconnectorPayload\b/ },
+  { name: "rawOutput", regex: /\brawOutput\b/ },
+  { name: "receiptPayload", regex: /\breceiptPayload\b/ },
+  { name: "apiKey", regex: /\bapiKey\b/i },
 ];
 
 // ============================================================
