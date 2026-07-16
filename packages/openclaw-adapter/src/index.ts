@@ -169,6 +169,34 @@ export type { InstalledEngines } from './browser/engines'
 // Search URL Builder（P2 #10）：把 SearchTarget 翻译为可访问 URL
 export { buildSearchUrl, isHttpUrl } from './browser/search-url-builder'
 
+// ─── PR-4A: Artifact 生成与持久化执行层 ────────────────────────────
+// OpenClaw 是唯一文件生成与存储执行层。
+// Hermes 负责任务、策略、审批、审计与提案治理；UI 只读取投影。
+//
+// 安全约束：
+// - storageRef 是不透明内部引用，绝不向客户端返回 bucket key / filesystem path / presigned URL
+// - 完整 sha256 仅在运行时事件中传递，对话投影只暴露前 12 位
+// - 没有 artifact.created Event 与完整 ActionReceipt 的文件，不能存在 ready 状态
+export {
+  writeArtifact,
+  createLocalFilesystemAdapter,
+  isValidStorageRef,
+  STORAGE_PROVIDER,
+  computeSha256,
+  validateMagicBytes,
+  inferPreviewKind,
+} from './artifacts'
+export type {
+  WriteArtifactParams,
+  WriteArtifactResult,
+  ArtifactWriterDeps,
+  ArtifactEventCallback,
+  ArtifactReceiptCallback,
+  ArtifactStorageAdapter,
+  LocalFilesystemAdapterOptions,
+  MagicByteValidationResult,
+} from './artifacts'
+
 // 类型
 export type {
   OpenClawAdapterConfig,

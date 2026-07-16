@@ -111,6 +111,9 @@ export const ModelName = {
   ExecutionEvent: 'ExecutionEvent',
   TaskEnvelope: 'TaskEnvelope',
   Artifact: 'Artifact',
+  ArtifactRecord: 'ArtifactRecord',
+  ArtifactAccessGrant: 'ArtifactAccessGrant',
+  ArtifactIntegrityCheck: 'ArtifactIntegrityCheck',
   ConnectorLease: 'ConnectorLease',
   CapabilityVersion: 'CapabilityVersion',
   CapabilityUsageLog: 'CapabilityUsageLog',
@@ -1399,6 +1402,75 @@ export const ArtifactScalarFieldEnum = {
 } as const
 
 export type ArtifactScalarFieldEnum = (typeof ArtifactScalarFieldEnum)[keyof typeof ArtifactScalarFieldEnum]
+
+
+export const ArtifactRecordScalarFieldEnum = {
+  id: 'id',
+  artifactId: 'artifactId',
+  workspaceId: 'workspaceId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  runtimeId: 'runtimeId',
+  connectorId: 'connectorId',
+  receiptId: 'receiptId',
+  receiptHash: 'receiptHash',
+  eventId: 'eventId',
+  idempotencyKey: 'idempotencyKey',
+  displayName: 'displayName',
+  mediaType: 'mediaType',
+  byteSize: 'byteSize',
+  sha256: 'sha256',
+  storageRef: 'storageRef',
+  previewKind: 'previewKind',
+  retentionUntil: 'retentionUntil',
+  sensitivity: 'sensitivity',
+  status: 'status',
+  failureReasonCode: 'failureReasonCode',
+  failureMessage: 'failureMessage',
+  automationLevel: 'automationLevel',
+  riskLevel: 'riskLevel',
+  approvalStatus: 'approvalStatus',
+  auditTraceId: 'auditTraceId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ArtifactRecordScalarFieldEnum = (typeof ArtifactRecordScalarFieldEnum)[keyof typeof ArtifactRecordScalarFieldEnum]
+
+
+export const ArtifactAccessGrantScalarFieldEnum = {
+  id: 'id',
+  grantId: 'grantId',
+  artifactId: 'artifactId',
+  workspaceId: 'workspaceId',
+  actor: 'actor',
+  action: 'action',
+  issuedAt: 'issuedAt',
+  expiresAt: 'expiresAt',
+  revokedAt: 'revokedAt',
+  consumedAt: 'consumedAt',
+  status: 'status',
+  auditTraceId: 'auditTraceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ArtifactAccessGrantScalarFieldEnum = (typeof ArtifactAccessGrantScalarFieldEnum)[keyof typeof ArtifactAccessGrantScalarFieldEnum]
+
+
+export const ArtifactIntegrityCheckScalarFieldEnum = {
+  id: 'id',
+  artifactId: 'artifactId',
+  workspaceId: 'workspaceId',
+  expectedSha256: 'expectedSha256',
+  actualSha256: 'actualSha256',
+  verified: 'verified',
+  checkedAt: 'checkedAt',
+  checkReason: 'checkReason',
+  auditTraceId: 'auditTraceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ArtifactIntegrityCheckScalarFieldEnum = (typeof ArtifactIntegrityCheckScalarFieldEnum)[keyof typeof ArtifactIntegrityCheckScalarFieldEnum]
 
 
 export const ConnectorLeaseScalarFieldEnum = {

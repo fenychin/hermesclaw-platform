@@ -1883,6 +1883,102 @@ model Artifact {
 }
 
 // ============================================================
+// PR-4A: ArtifactRecord — 执行产物治理记录
+// OpenClaw 生成、SHA-256 校验、持久化后的产物 truth source。
+// 与现有 Artifact 模型（文件附件解析）分离，本模型专注于
+// 可追溯、可验证、可受控下载的治理产物。
+//
+// 完成标准：没有 artifact.created Event 与完整 ActionReceipt 的文件，
+// 不能存在 ready 状态（由 canArtifactBeReady() 在应用层强制）。
+// ============================================================
+model ArtifactRecord {
+  id              String   @id @default(cuid())
+  artifactId      String   @unique
+  workspaceId     String
+  taskId          String
+  workflowRunId   String
+  runtimeId       String
+  connectorId     String?
+  // 关联执行证据
+  receiptId       String
+  receiptHash     String
+  eventId         String
+  idempotencyKey  String
+  // 产物 metadata（对齐 ArtifactMetadataSchema）
+  displayName     String
+  mediaType       String
+  byteSize        Int
+  sha256          String
+  storageRef      String
+  previewKind     String   @default("none")
+  retentionUntil  DateTime?
+  sensitivity     String   @default("internal")
+  // 生命周期状态
+  status          String   @default("pending")
+  failureReasonCode String?
+  failureMessage  String?
+  // 治理信息
+  automationLevel String   @default("L2")
+  riskLevel       String   @default("low")
+  approvalStatus  String   @default("not_required")
+  auditTraceId    String   @default("")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([taskId])
+  @@index([workflowRunId])
+  @@index([status])
+  @@index([receiptHash])
+  @@unique([taskId, workflowRunId, idempotencyKey])
+}
+
+// ============================================================
+// PR-4A: ArtifactAccessGrant — 一次性短期访问授权
+// Hermes 在 RBAC + workspace + approval gate 通过后签发。
+// 绑定 actor + artifact + workspace + action，短期有效。
+// ============================================================
+model ArtifactAccessGrant {
+  id              String   @id @default(cuid())
+  grantId         String   @unique
+  artifactId      String
+  workspaceId     String
+  actor           String
+  action          String
+  issuedAt        DateTime @default(now())
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  consumedAt      DateTime?
+  status          String   @default("active")
+  auditTraceId    String   @default("")
+  createdAt       DateTime @default(now())
+
+  @@index([workspaceId, artifactId])
+  @@index([actor, status])
+  @@index([expiresAt])
+}
+
+// ============================================================
+// PR-4A: ArtifactIntegrityCheck — 完整性校验记录
+// 记录每次 SHA-256 校验结果，用于 quarantine 决策和审计追溯。
+// ============================================================
+model ArtifactIntegrityCheck {
+  id              String   @id @default(cuid())
+  artifactId      String
+  workspaceId     String
+  expectedSha256  String
+  actualSha256    String
+  verified        Boolean
+  checkedAt       DateTime @default(now())
+  checkReason     String   @default("initial")
+  auditTraceId    String   @default("")
+  createdAt       DateTime @default(now())
+
+  @@index([workspaceId, artifactId])
+  @@index([verified])
+}
+
+// ============================================================
 // 连接器租约（ConnectorLease）
 // Hermes 授予 OpenClaw Runtime 在限定窗口内使用某连接器的授权凭证
 // 对应 event-contracts ConnectorLeaseSchema（AGENTS §3.4 / §6）
