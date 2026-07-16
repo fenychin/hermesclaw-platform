@@ -35,6 +35,7 @@ import {
   Gavel,
   ScrollText,
   Undo2,
+  FileText,
 } from "lucide-react";
 import type {
   ConversationBlock,
@@ -46,6 +47,7 @@ import type {
   ProposalActivityBlock as ProposalActivityBlockType,
   ApprovalActivityBlock as ApprovalActivityBlockType,
   RollbackActivityBlock as RollbackActivityBlockType,
+  ArtifactBlock as ArtifactBlockType,
 } from "@hermesclaw/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";
@@ -817,6 +819,223 @@ function FallbackNotice({ messageId }: { messageId: string }) {
 }
 
 // ============================================================
+// PR-4B: ArtifactCard —— 可追溯交付物卡片（纯渲染，无 fetch）
+// ============================================================
+
+/** Artifact status → UI 映射 */
+const ARTIFACT_STATUS_META: Record<
+  ArtifactBlockType["status"],
+  { label: string; color: string; icon: string }
+> = {
+  pending: { label: "生成中", color: "sky", icon: "⏳" },
+  ready: { label: "可用", color: "emerald", icon: "✅" },
+  failed: { label: "失败", color: "red", icon: "❌" },
+  expired: { label: "已过期", color: "zinc", icon: "⌛" },
+  quarantined: { label: "已隔离", color: "orange", icon: "🔒" },
+};
+
+/** Approval status → 中文标签 */
+const APPROVAL_STATUS_LABELS: Record<
+  ArtifactBlockType["governance"]["approvalStatus"],
+  string
+> = {
+  not_required: "无需审批",
+  pending: "待审批",
+  approved: "已批准",
+  rejected: "已拒绝",
+  expired: "审批过期",
+};
+
+/** Preview kind → 中文标签 */
+const PREVIEW_KIND_LABELS: Record<
+  ArtifactBlockType["preview"]["kind"],
+  string
+> = {
+  none: "无预览",
+  image: "图片预览",
+  pdf: "PDF 预览",
+  html_sandbox: "沙盒 HTML 预览",
+  table: "表格预览",
+};
+
+/** 格式化文件大小 */
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+/**
+ * PR-4B: ArtifactCard —— 可追溯交付物卡片。
+ *
+ * 红线（用户规范 §D + §L）：
+ * - 纯渲染组件，不发起任何 fetch（预览/下载由用户点击后调用 Hermes API）
+ * - 不展示 storageRef / 公开 URL / connector token
+ * - 不展示完整 sha256，只展示 sha256Prefix（前 12 位）
+ * - 不渲染 raw HTML / file bytes / base64
+ * - 预览/下载按钮通过 Hermes API 请求 grant，不直接访问存储
+ */
+function ArtifactCard({ block }: { block: ArtifactBlockType }) {
+  const statusMeta = ARTIFACT_STATUS_META[block.status];
+  const borderClass = `border-${statusMeta.color}-500/20`;
+  const bgClass = `bg-${statusMeta.color}-500/5`;
+
+  return (
+    <div
+      data-testid="artifact-card"
+      className={`my-2 rounded-lg border ${borderClass} ${bgClass} p-3`}
+    >
+      {/* 顶部：图标 + 文件名 + 状态徽章 */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <FileText
+            className={`size-4 shrink-0 text-${statusMeta.color}-400`}
+            aria-hidden="true"
+          />
+          <span className="truncate text-sm font-medium text-foreground">
+            {block.title}
+          </span>
+        </div>
+        <span
+          className={`shrink-0 rounded px-1.5 py-0.5 text-xs text-${statusMeta.color}-400`}
+        >
+          {statusMeta.icon} {statusMeta.label}
+        </span>
+      </div>
+
+      {/* 文件 metadata */}
+      <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+        <div className="flex justify-between">
+          <span>类型</span>
+          <span className="font-mono">{block.file.mediaType}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>大小</span>
+          <span>{formatByteSize(block.file.byteSize)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>SHA-256</span>
+          <span className="font-mono">{block.file.sha256Prefix}…</span>
+        </div>
+      </div>
+
+      {/* 来源追溯 */}
+      <div className="mt-2 space-y-0.5 border-t border-border/40 pt-2 text-xs text-muted-foreground">
+        <div className="flex justify-between">
+          <span>任务</span>
+          <data value={block.provenance.taskId} hidden />
+          <span className="font-mono text-[10px]">
+            {block.provenance.taskId.slice(0, 8)}…
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>工作流</span>
+          <data value={block.provenance.workflowRunId} hidden />
+          <span className="font-mono text-[10px]">
+            {block.provenance.workflowRunId.slice(0, 8)}…
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>回执</span>
+          <span>
+            {block.provenance.receiptStatus === "complete" && "✅ 完整"}
+            {block.provenance.receiptStatus === "partial" && "⚠️ 部分"}
+            {block.provenance.receiptStatus === "missing" && "❌ 缺失"}
+          </span>
+        </div>
+      </div>
+
+      {/* 治理信息 */}
+      <div className="mt-2 space-y-0.5 border-t border-border/40 pt-2 text-xs text-muted-foreground">
+        <div className="flex justify-between">
+          <span>自动化</span>
+          <span>{block.governance.automationLevel}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>风险等级</span>
+          <span>{block.governance.riskLevel}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>审批</span>
+          <span>
+            {APPROVAL_STATUS_LABELS[block.governance.approvalStatus]}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>审计</span>
+          <data value={block.governance.auditTraceId} hidden />
+          <span className="font-mono text-[10px]">
+            {block.governance.auditTraceId
+              ? `${block.governance.auditTraceId.slice(0, 8)}…`
+              : "—"}
+          </span>
+        </div>
+      </div>
+
+      {/* 预览能力 + 操作提示 */}
+      <div className="mt-2 border-t border-border/40 pt-2 text-xs">
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">
+            预览: {PREVIEW_KIND_LABELS[block.preview.kind]}
+          </span>
+          {block.preview.available && (
+            <span className="text-emerald-400">可预览</span>
+          )}
+        </div>
+
+        {/* 操作能力（纯展示，不执行——用户需通过 Hermes API 请求 grant） */}
+        <div className="mt-1 flex gap-3 text-[11px] text-muted-foreground">
+          <span className={block.actions.canPreview ? "text-emerald-400" : ""}>
+            {block.actions.canPreview ? "✓" : "✗"} 预览
+          </span>
+          <span className={block.actions.canDownload ? "text-emerald-400" : ""}>
+            {block.actions.canDownload ? "✓" : "✗"} 下载
+          </span>
+          {block.actions.requiresApproval && (
+            <span className="text-amber-400">⚠ 需审批</span>
+          )}
+        </div>
+
+        {/* 审批提示 */}
+        {block.actions.requiresApproval && (
+          <div className="mt-1 text-[11px] text-amber-400/80">
+            <Info className="inline size-3 mr-1" aria-hidden="true" />
+            审批需通过 Hermes 治理 API 执行，不能通过卡片直接操作
+          </div>
+        )}
+
+        {/* 状态提示 */}
+        {block.status === "failed" && (
+          <div className="mt-1 text-[11px] text-red-400/80">
+            <Info className="inline size-3 mr-1" aria-hidden="true" />
+            产物生成失败，请通过任务详情查看受控错误码
+          </div>
+        )}
+        {block.status === "quarantined" && (
+          <div className="mt-1 text-[11px] text-orange-400/80">
+            <Info className="inline size-3 mr-1" aria-hidden="true" />
+            产物已隔离，预览和下载均被禁止
+          </div>
+        )}
+        {block.status === "expired" && (
+          <div className="mt-1 text-[11px] text-zinc-400/80">
+            <Info className="inline size-3 mr-1" aria-hidden="true" />
+            产物已过期，存储字节已删除
+          </div>
+        )}
+        {block.status === "pending" && (
+          <div className="mt-1 text-[11px] text-sky-400/80">
+            <Info className="inline size-3 mr-1" aria-hidden="true" />
+            产物生成中，请稍后刷新
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
 // block 分流（严格映射）
 // ============================================================
 
@@ -861,6 +1080,8 @@ function renderBlock(
       return <ApprovalActivityCard key={index} block={block} />;
     case "rollback_activity":
       return <RollbackActivityCard key={index} block={block} />;
+    case "artifact":
+      return <ArtifactCard key={index} block={block} />;
     default:
       // 未知 block kind：UnsupportedBlockNotice（不渲染原始 payload）
       return (
