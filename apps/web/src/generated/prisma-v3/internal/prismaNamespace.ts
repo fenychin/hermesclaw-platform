@@ -444,6 +444,9 @@ export const ModelName = {
   ExecutionEvent: 'ExecutionEvent',
   TaskEnvelope: 'TaskEnvelope',
   Artifact: 'Artifact',
+  ArtifactRecord: 'ArtifactRecord',
+  ArtifactAccessGrant: 'ArtifactAccessGrant',
+  ArtifactIntegrityCheck: 'ArtifactIntegrityCheck',
   ConnectorLease: 'ConnectorLease',
   CapabilityVersion: 'CapabilityVersion',
   CapabilityUsageLog: 'CapabilityUsageLog',
@@ -506,7 +509,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -4947,6 +4950,228 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ArtifactCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ArtifactCountAggregateOutputType> | number
+        }
+      }
+    }
+    ArtifactRecord: {
+      payload: Prisma.$ArtifactRecordPayload<ExtArgs>
+      fields: Prisma.ArtifactRecordFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ArtifactRecordFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ArtifactRecordFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>
+        }
+        findFirst: {
+          args: Prisma.ArtifactRecordFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ArtifactRecordFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>
+        }
+        findMany: {
+          args: Prisma.ArtifactRecordFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>[]
+        }
+        create: {
+          args: Prisma.ArtifactRecordCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>
+        }
+        createMany: {
+          args: Prisma.ArtifactRecordCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ArtifactRecordCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>[]
+        }
+        delete: {
+          args: Prisma.ArtifactRecordDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>
+        }
+        update: {
+          args: Prisma.ArtifactRecordUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>
+        }
+        deleteMany: {
+          args: Prisma.ArtifactRecordDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ArtifactRecordUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ArtifactRecordUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>[]
+        }
+        upsert: {
+          args: Prisma.ArtifactRecordUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactRecordPayload>
+        }
+        aggregate: {
+          args: Prisma.ArtifactRecordAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateArtifactRecord>
+        }
+        groupBy: {
+          args: Prisma.ArtifactRecordGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ArtifactRecordGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ArtifactRecordCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ArtifactRecordCountAggregateOutputType> | number
+        }
+      }
+    }
+    ArtifactAccessGrant: {
+      payload: Prisma.$ArtifactAccessGrantPayload<ExtArgs>
+      fields: Prisma.ArtifactAccessGrantFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ArtifactAccessGrantFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ArtifactAccessGrantFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>
+        }
+        findFirst: {
+          args: Prisma.ArtifactAccessGrantFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ArtifactAccessGrantFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>
+        }
+        findMany: {
+          args: Prisma.ArtifactAccessGrantFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>[]
+        }
+        create: {
+          args: Prisma.ArtifactAccessGrantCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>
+        }
+        createMany: {
+          args: Prisma.ArtifactAccessGrantCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ArtifactAccessGrantCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>[]
+        }
+        delete: {
+          args: Prisma.ArtifactAccessGrantDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>
+        }
+        update: {
+          args: Prisma.ArtifactAccessGrantUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>
+        }
+        deleteMany: {
+          args: Prisma.ArtifactAccessGrantDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ArtifactAccessGrantUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ArtifactAccessGrantUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>[]
+        }
+        upsert: {
+          args: Prisma.ArtifactAccessGrantUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactAccessGrantPayload>
+        }
+        aggregate: {
+          args: Prisma.ArtifactAccessGrantAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateArtifactAccessGrant>
+        }
+        groupBy: {
+          args: Prisma.ArtifactAccessGrantGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ArtifactAccessGrantGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ArtifactAccessGrantCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ArtifactAccessGrantCountAggregateOutputType> | number
+        }
+      }
+    }
+    ArtifactIntegrityCheck: {
+      payload: Prisma.$ArtifactIntegrityCheckPayload<ExtArgs>
+      fields: Prisma.ArtifactIntegrityCheckFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ArtifactIntegrityCheckFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ArtifactIntegrityCheckFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>
+        }
+        findFirst: {
+          args: Prisma.ArtifactIntegrityCheckFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ArtifactIntegrityCheckFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>
+        }
+        findMany: {
+          args: Prisma.ArtifactIntegrityCheckFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>[]
+        }
+        create: {
+          args: Prisma.ArtifactIntegrityCheckCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>
+        }
+        createMany: {
+          args: Prisma.ArtifactIntegrityCheckCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ArtifactIntegrityCheckCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>[]
+        }
+        delete: {
+          args: Prisma.ArtifactIntegrityCheckDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>
+        }
+        update: {
+          args: Prisma.ArtifactIntegrityCheckUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>
+        }
+        deleteMany: {
+          args: Prisma.ArtifactIntegrityCheckDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ArtifactIntegrityCheckUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ArtifactIntegrityCheckUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>[]
+        }
+        upsert: {
+          args: Prisma.ArtifactIntegrityCheckUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ArtifactIntegrityCheckPayload>
+        }
+        aggregate: {
+          args: Prisma.ArtifactIntegrityCheckAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateArtifactIntegrityCheck>
+        }
+        groupBy: {
+          args: Prisma.ArtifactIntegrityCheckGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ArtifactIntegrityCheckGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ArtifactIntegrityCheckCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ArtifactIntegrityCheckCountAggregateOutputType> | number
         }
       }
     }
@@ -9692,6 +9917,75 @@ export const ArtifactScalarFieldEnum = {
 export type ArtifactScalarFieldEnum = (typeof ArtifactScalarFieldEnum)[keyof typeof ArtifactScalarFieldEnum]
 
 
+export const ArtifactRecordScalarFieldEnum = {
+  id: 'id',
+  artifactId: 'artifactId',
+  workspaceId: 'workspaceId',
+  taskId: 'taskId',
+  workflowRunId: 'workflowRunId',
+  runtimeId: 'runtimeId',
+  connectorId: 'connectorId',
+  receiptId: 'receiptId',
+  receiptHash: 'receiptHash',
+  eventId: 'eventId',
+  idempotencyKey: 'idempotencyKey',
+  displayName: 'displayName',
+  mediaType: 'mediaType',
+  byteSize: 'byteSize',
+  sha256: 'sha256',
+  storageRef: 'storageRef',
+  previewKind: 'previewKind',
+  retentionUntil: 'retentionUntil',
+  sensitivity: 'sensitivity',
+  status: 'status',
+  failureReasonCode: 'failureReasonCode',
+  failureMessage: 'failureMessage',
+  automationLevel: 'automationLevel',
+  riskLevel: 'riskLevel',
+  approvalStatus: 'approvalStatus',
+  auditTraceId: 'auditTraceId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ArtifactRecordScalarFieldEnum = (typeof ArtifactRecordScalarFieldEnum)[keyof typeof ArtifactRecordScalarFieldEnum]
+
+
+export const ArtifactAccessGrantScalarFieldEnum = {
+  id: 'id',
+  grantId: 'grantId',
+  artifactId: 'artifactId',
+  workspaceId: 'workspaceId',
+  actor: 'actor',
+  action: 'action',
+  issuedAt: 'issuedAt',
+  expiresAt: 'expiresAt',
+  revokedAt: 'revokedAt',
+  consumedAt: 'consumedAt',
+  status: 'status',
+  auditTraceId: 'auditTraceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ArtifactAccessGrantScalarFieldEnum = (typeof ArtifactAccessGrantScalarFieldEnum)[keyof typeof ArtifactAccessGrantScalarFieldEnum]
+
+
+export const ArtifactIntegrityCheckScalarFieldEnum = {
+  id: 'id',
+  artifactId: 'artifactId',
+  workspaceId: 'workspaceId',
+  expectedSha256: 'expectedSha256',
+  actualSha256: 'actualSha256',
+  verified: 'verified',
+  checkedAt: 'checkedAt',
+  checkReason: 'checkReason',
+  auditTraceId: 'auditTraceId',
+  createdAt: 'createdAt'
+} as const
+
+export type ArtifactIntegrityCheckScalarFieldEnum = (typeof ArtifactIntegrityCheckScalarFieldEnum)[keyof typeof ArtifactIntegrityCheckScalarFieldEnum]
+
+
 export const ConnectorLeaseScalarFieldEnum = {
   id: 'id',
   leaseId: 'leaseId',
@@ -11022,6 +11316,9 @@ export type GlobalOmitConfig = {
   executionEvent?: Prisma.ExecutionEventOmit
   taskEnvelope?: Prisma.TaskEnvelopeOmit
   artifact?: Prisma.ArtifactOmit
+  artifactRecord?: Prisma.ArtifactRecordOmit
+  artifactAccessGrant?: Prisma.ArtifactAccessGrantOmit
+  artifactIntegrityCheck?: Prisma.ArtifactIntegrityCheckOmit
   connectorLease?: Prisma.ConnectorLeaseOmit
   capabilityVersion?: Prisma.CapabilityVersionOmit
   capabilityUsageLog?: Prisma.CapabilityUsageLogOmit

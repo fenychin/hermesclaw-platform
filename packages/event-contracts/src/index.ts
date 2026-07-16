@@ -856,5 +856,81 @@ export type {
   ResearchProfileSnapshot,
 } from "./research-report-profile"
 
+// ============================================================
+// PR-4A: Artifact 运行时契约与对话投影 block
+// ============================================================
+export {
+  ArtifactPreviewKindSchema,
+  ArtifactSensitivitySchema,
+  ArtifactStatusSchema,
+  ArtifactReceiptStatusSchema,
+  ArtifactApprovalStatusSchema,
+  ArtifactMetadataSchema,
+  ARTIFACT_CREATED_EVENT_VERSION,
+  ArtifactCreatedEventSchema,
+  ARTIFACT_FAILED_EVENT_VERSION,
+  ArtifactFailedEventSchema,
+  ArtifactBlockSchema,
+  toSha256Prefix,
+  canArtifactBeReady,
+} from "./artifact"
+export type {
+  ArtifactPreviewKind,
+  ArtifactSensitivity,
+  ArtifactStatus,
+  ArtifactReceiptStatus,
+  ArtifactApprovalStatus,
+  ArtifactMetadata,
+  ArtifactCreatedEvent,
+  ArtifactFailedEvent,
+  ArtifactBlock,
+} from "./artifact"
+
+// ============================================================
+// P0 上下文安全边界（第二批架构修复 — Context Security Boundary）
+// 域：Hermes Control Kernel（策略与治理层）
+// 依据：docs/security/p0-context-leak-incident-2026-07-17.md 第二批计划
+// ============================================================
+export {
+  CONTEXT_SECURITY_VERSION,
+  // 数据分级
+  DataClassificationSchema,
+  ClassificationCeilingSchema,
+  // ContextRequest
+  ContextPurposeSchema,
+  RequestedCapabilitySchema,
+  DataSelectorSchema,
+  ContextActorSchema,
+  ContextRequestSchema,
+  // ContextCapsule
+  CapsuleContentItemSchema,
+  DenialReasonCodeSchema,
+  CapsuleDeniedItemSchema,
+  ContextCapsuleSchema,
+  // OutputDecision
+  OutputDecisionStatusSchema,
+  OutputRiskLevelSchema,
+  OutputDecisionSchema,
+  // 强制拒绝常量
+  FORBIDDEN_REQUEST_FIELDS,
+  RESTRICTED_RESOURCE_CLASSES,
+  DENIAL_REASON_MESSAGES,
+} from "./context-security"
+export type {
+  DataClassification,
+  ClassificationCeiling,
+  ContextPurpose,
+  RequestedCapability,
+  DataSelector,
+  ContextActor,
+  ContextRequest,
+  CapsuleContentItem,
+  DenialReasonCode,
+  CapsuleDeniedItem,
+  ContextCapsule,
+  OutputDecisionStatus,
+  OutputRiskLevel,
+  OutputDecision,
+} from "./context-security"
 
 

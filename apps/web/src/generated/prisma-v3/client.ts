@@ -346,6 +346,21 @@ export type TaskEnvelope = Prisma.TaskEnvelopeModel
  */
 export type Artifact = Prisma.ArtifactModel
 /**
+ * Model ArtifactRecord
+ * 
+ */
+export type ArtifactRecord = Prisma.ArtifactRecordModel
+/**
+ * Model ArtifactAccessGrant
+ * 
+ */
+export type ArtifactAccessGrant = Prisma.ArtifactAccessGrantModel
+/**
+ * Model ArtifactIntegrityCheck
+ * 
+ */
+export type ArtifactIntegrityCheck = Prisma.ArtifactIntegrityCheckModel
+/**
  * Model ConnectorLease
  * 
  */

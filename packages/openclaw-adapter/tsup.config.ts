@@ -7,6 +7,8 @@ export default defineConfig({
     executor: "src/executor/index.ts",
     browser: "src/browser/index.ts",
     "browser/engines": "src/browser/engines/index.ts",
+    // PR-4A: Artifact 生成与持久化执行层（OpenClaw 唯一文件写入入口）
+    artifacts: "src/artifacts/index.ts",
   },
   format: ["esm", "cjs"],
   dts: true,

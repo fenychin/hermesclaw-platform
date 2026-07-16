@@ -444,6 +444,54 @@ export const AuditAction = {
   RESEARCH_RUN_COMPLETED: "research.run.completed",
   /** WorkflowRun.run.failed — 任一节点 throw 不可恢复 */
   RESEARCH_RUN_FAILED: "research.run.failed",
+
+  // ─── PR-4A：Artifact 生命周期审计（用户规范 §E）─────────────────
+  // Hermes 域：访问策略与治理决策
+  /** Hermes 收到 artifact 生成请求（关联 taskId / workflowRunId / policy snapshot / trace） */
+  ARTIFACT_CREATE_REQUESTED: "artifact.create.requested",
+  /** Hermes 收到预览请求（actor / workspace / trace / policy decision） */
+  ARTIFACT_PREVIEW_REQUESTED: "artifact.preview.requested",
+  /** Hermes 授权预览（policy reason code / approval checkpoint 如有） */
+  ARTIFACT_PREVIEW_GRANTED: "artifact.preview.granted",
+  /** Hermes 拒绝预览（policy reason code） */
+  ARTIFACT_PREVIEW_DENIED: "artifact.preview.denied",
+  /** Hermes 收到下载请求（actor / purpose / workspace / trace） */
+  ARTIFACT_DOWNLOAD_REQUESTED: "artifact.download.requested",
+  /** Hermes 授权下载（signed-access issuance ID，不记实际 URL） */
+  ARTIFACT_DOWNLOAD_GRANTED: "artifact.download.granted",
+  /** Hermes 拒绝下载（deny reason code） */
+  ARTIFACT_DOWNLOAD_DENIED: "artifact.download.denied",
+  /** Hermes 检测到 hash 不匹配 / quarantine 决策（expected/actual hash 摘要） */
+  ARTIFACT_INTEGRITY_FAILED: "artifact.integrity.failed",
+  /** Artifact 过期（retention 到期，storage bytes 删除/封存） */
+  ARTIFACT_EXPIRED: "artifact.expired",
+  /** Artifact 被隔离（安全原因码 / trace） */
+  ARTIFACT_QUARANTINED: "artifact.quarantined",
+
+  // ─── P0 上下文安全边界（第二批架构修复）─────────────────
+  // 治理域：CONTEXT_SECURITY
+  // 每条审计 targetType="context"，targetId=requestId/capsuleId，
+  // 至少包含 traceId/riskLevel/contextSnapshot:{tenantId,projectId,classificationCeiling,purpose,policyVersion}
+  // 共 9 类事件，覆盖 ContextRequest → 策略评估 → 检索 → 脱敏 → Prompt 装配 →
+  //          模型输出扫描 → 外部动作 → 回执 → 泄露事件 完整链路
+  /** ContextRequest 已接收（Broker 入口，requestId/actor/purpose 已校验） */
+  CONTEXT_REQUEST_RECEIVED: "context.request.received",
+  /** 策略评估已完成（classificationCeiling/capability/dataSelector 裁决） */
+  CONTEXT_POLICY_EVALUATED: "context.policy.evaluated",
+  /** 受控检索已完成（resourceType/resourceId/provenanceHash） */
+  CONTEXT_RETRIEVED: "context.retrieved",
+  /** 内容已脱敏（命中规则/脱敏条目数/原长度与脱敏后长度） */
+  CONTEXT_REDACTED: "context.redacted",
+  /** Prompt 已装配（capsuleId/组装后长度/allowedUse 计数，不记 prompt 原文） */
+  PROMPT_ASSEMBLED: "prompt.assembled",
+  /** 模型输出已扫描（OutputDecision.status/riskLevel/findingIds） */
+  MODEL_OUTPUT_SCANNED: "model.output.scanned",
+  /** 外部动作已请求（connectorId/capability/leaseId/riskLevel） */
+  EXTERNAL_ACTION_REQUESTED: "external.action.requested",
+  /** ActionReceipt 已记录（receiptHash/outcome/与 ExecutionEvent 关联） */
+  ACTION_RECEIPT_RECORDED: "action.receipt.recorded",
+  /** 泄露事件已触发（L4 风险 / 熔断器联动 / LeakIncident ID） */
+  LEAK_INCIDENT_RAISED: "leak.incident.raised",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]
