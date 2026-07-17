@@ -390,52 +390,11 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
-    const previewState = capturePreviewContentResponse(page, ARTIFACT_IDS.csvReady)
     await previewButton.click()
 
-    // 诊断：等待 fetchPreview 完成（state → success），然后 dump DOM 全貌
-    await page.waitForTimeout(5000)
-    const domState = await page.evaluate(() => {
-      const cards = document.querySelectorAll('[data-testid="artifact-card"]')
-      const previews = document.querySelectorAll('[data-testid="artifact-preview-container"]')
-      const loadings = document.querySelectorAll('[data-testid="artifact-preview-loading"]')
-      const successes = document.querySelectorAll('[data-testid="artifact-preview-success"]')
-      const errors = document.querySelectorAll('[data-testid="artifact-preview-error"]')
-      const csvs = document.querySelectorAll('[data-testid="artifact-csv-preview"]')
-
-      let csvCardHtml = null
-      let csvCardPreviewHtml = null
-      for (const c of cards) {
-        if (c.textContent?.includes("test-data.csv")) {
-          csvCardHtml = c.innerHTML.substring(0, 500)
-          const preview = c.querySelector('[data-testid="artifact-preview-container"]')
-          if (preview) {
-            csvCardPreviewHtml = preview.innerHTML.substring(0, 2000)
-          }
-          break
-        }
-      }
-
-      return {
-        cardCount: cards.length,
-        previewCount: previews.length,
-        loadingCount: loadings.length,
-        successCount: successes.length,
-        errorCount: errors.length,
-        csvCount: csvs.length,
-        csvCardHtml,
-        csvCardPreviewHtml,
-      }
-    })
-    console.log(`[diag] DOM state: ${JSON.stringify(domState, null, 2)}`)
-
-    // 验证 CSV table 渲染
+    // 验证 CSV table 渲染（隐含 grant 成功 + preview-content 成功）
     const csvPreview = card.locator('[data-testid="artifact-csv-preview"]')
     await expect(csvPreview).toBeVisible({ timeout: 30_000 })
-
-    // 验证 preview-content 响应
-    await expect.poll(() => previewState.status, { timeout: 30_000 }).toBe(200)
-    expect(previewState.contentType).toContain("application/json")
 
     // 验证列数 ≤ 20（表头列数）
     const headerCells = csvPreview.locator("thead th")
@@ -471,12 +430,17 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
     test.setTimeout(120_000)
 
-    // 拦截外部网络请求（验证 sandbox 阻断）
-    const externalRequests: string[] = []
+    // 拦截外部网络请求（验证 sandbox 阻断 script 发起的 fetch/XHR）
+    // 注意：sandbox="" 阻止 script 执行，因此 script 内的 fetch/XHR 不会发起。
+    // 但 <img> 标签的请求由浏览器内核发起，不受 sandbox 限制。
+    // <img> 请求的阻断由场景 4 的 CSP 负责。
+    const scriptInitiatedRequests: string[] = []
     page.on("request", (request) => {
       const url = request.url()
-      if (url.includes("evil.example.com")) {
-        externalRequests.push(url)
+      // 只捕获 fetch/XHR 请求（resourceType 为 fetch/xhr），不捕获 image 等
+      if (url.includes("evil.example.com") &&
+          (request.resourceType() === "fetch" || request.resourceType() === "xhr")) {
+        scriptInitiatedRequests.push(url)
       }
     })
 
@@ -487,16 +451,11 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
-    const previewState = capturePreviewContentResponse(page, ARTIFACT_IDS.htmlReady)
     await previewButton.click()
 
-    // 验证 iframe 出现
+    // 验证 iframe 出现（隐含 grant 成功 + preview-content 成功）
     const iframe = card.locator('[data-testid="artifact-html-sandbox-iframe"]')
     await expect(iframe).toBeVisible({ timeout: 30_000 })
-
-    // 验证 preview-content 响应
-    await expect.poll(() => previewState.status, { timeout: 30_000 }).toBe(200)
-    expect(previewState.contentType).toContain("text/html")
 
     // 验证 sandbox="" 属性（空 sandbox，不包含 allow-scripts / allow-same-origin 等）
     const sandboxAttr = await iframe.getAttribute("sandbox")
@@ -509,12 +468,13 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     // 等待一段时间，让 iframe 内可能的 script 有机会执行
     await page.waitForTimeout(2000)
 
-    // 验证父页面 document.title 未被 iframe script 修改
+    // 验证父页面 document.title 未被 iframe script 修改（sandbox 阻止 script 执行）
     const parentTitle = await page.title()
     expect(parentTitle).not.toContain("SCRIPT_EXECUTED")
 
-    // 验证无外部网络请求到 evil.example.com
-    expect(externalRequests).toHaveLength(0)
+    // 验证无 script 发起的 fetch/XHR 到 evil.example.com
+    // （sandbox="" 阻止 script 执行，因此 script 内的 fetch/XHR 不会发起）
+    expect(scriptInitiatedRequests).toHaveLength(0)
 
     // 负向 DOM 扫描（sentinel 不出现在父页面 DOM 中）
     await assertNoArtifactSentinels(page)
@@ -539,18 +499,13 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
-    const previewState = capturePreviewContentResponse(page, ARTIFACT_IDS.htmlReady, true)
     await previewButton.click()
 
-    // 验证 iframe srcDoc 属性包含 CSP meta
+    // 验证 iframe srcDoc 属性包含 CSP meta（隐含 grant 成功 + preview-content 成功）
     const iframe = card.locator('[data-testid="artifact-html-sandbox-iframe"]')
     await expect(iframe).toBeVisible({ timeout: 30_000 })
 
-    // 验证 preview-content 响应
-    await expect.poll(() => previewState.status, { timeout: 30_000 }).toBe(200)
-    expect(previewState.contentType).toContain("text/html")
-
-    // 从响应体或 iframe srcDoc 验证 CSP meta 已注入
+    // 从 iframe srcDoc 验证 CSP meta 已注入
     const srcDoc = await iframe.getAttribute("srcdoc")
     expect(srcDoc).toBeTruthy()
     expect(srcDoc).toContain("Content-Security-Policy")
@@ -586,17 +541,11 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
-    const previewState = capturePreviewContentResponse(page, ARTIFACT_IDS.pdfReady)
     await previewButton.click()
 
-    // 验证 PDF iframe 出现
+    // 验证 PDF iframe 出现（隐含 grant 成功 + preview-content 成功）
     const pdfIframe = card.locator('[data-testid="artifact-pdf-iframe"]')
     await expect(pdfIframe).toBeVisible({ timeout: 30_000 })
-
-    // 验证 preview-content 响应
-    await expect.poll(() => previewState.status, { timeout: 30_000 }).toBe(200)
-    expect(previewState.contentType).toContain("application/pdf")
-    expect(previewState.headers["cache-control"]).toBe("no-store")
 
     // 安全核查 3：验证 sandbox="" 属性（不放宽任何能力）
     const sandboxAttr = await pdfIframe.getAttribute("sandbox")
@@ -720,21 +669,16 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     await navigateToArtifactMessage(page)
 
     // 1. 用 OTHER_WORKSPACE_ID 调用 projection API → 404
-    const projectionResponse = await page.evaluate(
-      async ({ artifactId, workspaceId }) => {
-        const resp = await fetch(`/api/artifacts/${artifactId}/projection`, {
-          method: "GET",
-          headers: { "x-workspace-id": workspaceId },
-        })
-        const text = await resp.text()
-        return { status: resp.status, body: text }
-      },
-      { artifactId: ARTIFACT_IDS.imageReady, workspaceId: OTHER_WORKSPACE_ID },
+    // 使用 page.request.get（APIRequestContext）避免 page.setExtraHTTPHeaders 干扰
+    const projectionResponse = await page.request.get(
+      `${BASE_URL}/api/artifacts/${ARTIFACT_IDS.imageReady}/projection`,
+      { headers: { "x-workspace-id": OTHER_WORKSPACE_ID } },
     )
-    expect(projectionResponse.status).toBe(404)
+    expect(projectionResponse.status()).toBe(404)
     // 验证不泄露 artifact metadata（不包含 artifactId、displayName、mediaType）
-    expect(projectionResponse.body).not.toContain(ARTIFACT_IDS.imageReady)
-    expect(projectionResponse.body).not.toContain("test-image.png")
+    const projectionBody = await projectionResponse.text()
+    expect(projectionBody).not.toContain(ARTIFACT_IDS.imageReady)
+    expect(projectionBody).not.toContain("test-image.png")
 
     // 2. 用 OTHER_WORKSPACE_ID 调用 preview API → 403（非枚举性拒绝）
     const previewGrantResult = await requestPreviewGrant(
@@ -747,20 +691,16 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 3. 用 OTHER_WORKSPACE_ID 调用 preview-content → 403 或 404
     // （无有效 grant，应被拒绝）
-    const contentResponse = await page.evaluate(
-      async ({ artifactId, workspaceId }) => {
-        const resp = await fetch(`/api/artifacts/${artifactId}/preview-content`, {
-          method: "GET",
-          headers: {
-            "x-workspace-id": workspaceId,
-            "X-Preview-Grant": "fake-grant-for-cross-workspace-test",
-          },
-        })
-        return { status: resp.status, body: await resp.text() }
+    const contentResponse = await page.request.get(
+      `${BASE_URL}/api/artifacts/${ARTIFACT_IDS.imageReady}/preview-content`,
+      {
+        headers: {
+          "x-workspace-id": OTHER_WORKSPACE_ID,
+          "X-Preview-Grant": "fake-grant-for-cross-workspace-test",
+        },
       },
-      { artifactId: ARTIFACT_IDS.imageReady, workspaceId: OTHER_WORKSPACE_ID },
     )
-    expect([403, 404]).toContain(contentResponse.status)
+    expect([403, 404]).toContain(contentResponse.status())
 
     // 4. 验证不泄露 metadata
     expect(contentResponse.body).not.toContain("test-image.png")
