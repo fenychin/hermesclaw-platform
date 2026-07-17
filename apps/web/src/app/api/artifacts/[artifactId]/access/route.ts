@@ -45,8 +45,10 @@ export async function POST(
   const { artifactId } = await params
 
   // 解析 grantId 和请求的 action
+  // R9 修复：默认 deny —— body 解析失败或 action 字段缺失/非法时返回 400，
+  // 不再静默赋予 download 权限（最小权限原则）。
   let grantId: string | undefined
-  let requestedAction: "preview" | "download" = "download"
+  let requestedAction: "preview" | "download" | undefined
   try {
     const body = await request.json()
     grantId = typeof body?.grantId === "string" ? body.grantId : undefined
@@ -54,11 +56,19 @@ export async function POST(
       requestedAction = body.action
     }
   } catch {
-    // body 为空或非 JSON
+    // body 为空或非 JSON —— requestedAction 保持 undefined，下方会拒绝
   }
 
   if (!grantId) {
     return errorResponse("Missing grantId", 400)
+  }
+
+  // R9 修复：要求显式 action 字段 —— 未指定或非法值时拒绝（最小权限）
+  if (requestedAction === undefined) {
+    return errorResponse(
+      "Missing or invalid 'action' field (must be 'preview' or 'download')",
+      400,
+    )
   }
 
   // 1. 验证 grant（workspace + actor + action + 有效期 + 未消费 + artifactId 绑定）

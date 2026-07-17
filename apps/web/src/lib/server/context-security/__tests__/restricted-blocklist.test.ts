@@ -281,14 +281,18 @@ SLACK=xoxb-1234567890-abcdef`;
       expect(hit.index).toBeGreaterThanOrEqual(0);
     });
 
-    it("match 预览超过 32 字符时以 … 截断", () => {
+    it("match 返回完整匹配字符串（R8 修复：不再截断加 …）", () => {
       const longJwt = `eyJ${"A".repeat(100)}.eyJzdWIiOiIxIn0.signature`;
       const hits = scanRestrictedValues(longJwt);
       const jwtHit = hits.find((h) => h.match.startsWith("eyJ"));
       expect(jwtHit).toBeTruthy();
       if (jwtHit) {
-        expect(jwtHit.match.endsWith("…")).toBe(true);
-        expect(jwtHit.match.length).toBe(33); // 32 + …
+        // R8 修复：match 现在返回完整匹配字符串，不再 slice(0,32)+"…"
+        // 原行为会导致调用方用 .replace("…","") 还原时，若合法值本身含 … 则部分匹配
+        expect(jwtHit.match.endsWith("…")).toBe(false);
+        expect(jwtHit.match.length).toBeGreaterThan(32);
+        // match 是 longJwt 的前缀（正则可能不含尾部 signature）
+        expect(longJwt.startsWith(jwtHit.match)).toBe(true);
       }
     });
   });

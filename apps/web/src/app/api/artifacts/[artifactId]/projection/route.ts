@@ -57,7 +57,7 @@ export async function GET(
     // 跨 workspace 非枚举性拒绝：返回 404，不泄露存在性
     await writeAuditLog({
       actor: ctx.userId ?? "unknown",
-      action: AuditAction.ARTIFACT_PREVIEW_DENIED,
+      action: AuditAction.ARTIFACT_PROJECTION_DENIED,
       targetType: "artifact",
       targetId: artifactId,
       workspaceId: ctx.workspaceId,
@@ -73,10 +73,10 @@ export async function GET(
   // 组装 ArtifactBlock（严格只暴露允许字段）
   const block = buildArtifactBlock(record)
 
-  // 审计：projection read
+  // 审计：projection read（R1 修复 — 使用 AuditAction 枚举，不再自由拼接字符串）
   await writeAuditLog({
     actor: ctx.userId ?? "unknown",
-    action: "artifact.projection.read",
+    action: AuditAction.ARTIFACT_PROJECTION_READ,
     targetType: "artifact",
     targetId: artifactId,
     workspaceId: ctx.workspaceId,

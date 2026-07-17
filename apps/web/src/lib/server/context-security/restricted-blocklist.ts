@@ -204,6 +204,12 @@ export function isForbiddenRequestField(fieldName: string): boolean {
 /**
  * 扫描文本中是否包含 RESTRICTED 值模式。
  * 返回命中的模式列表（用于审计与告警）。
+ *
+ * R8 修复：match 字段返回完整匹配字符串（不再截断加 "…"）。
+ * 原实现 `m[0].slice(0, 32) + "…"` 是为审计展示截断，
+ * 但调用方 context-broker 用 `hit.match.replace("…", "")` 还原后构造正则做替换，
+ * 若合法值本身含 "…"（某些 Unicode 文档）会被部分匹配，导致脱敏不彻底。
+ * 新实现：match 返回完整值；若需展示截断版，调用方自行处理（审计日志层独立截断）。
  */
 export function scanRestrictedValues(text: string): Array<{
   pattern: string;
@@ -217,7 +223,7 @@ export function scanRestrictedValues(text: string): Array<{
     if (m) {
       hits.push({
         pattern: re.source,
-        match: m[0].slice(0, 32) + (m[0].length > 32 ? "…" : ""),
+        match: m[0],
         index: m.index,
       });
     }
