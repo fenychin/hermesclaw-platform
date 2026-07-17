@@ -469,7 +469,7 @@ export async function rollbackPolicyVersion(params: {
   }
 
   // 确定目标版本
-  let targetVersionId = params.toVersionId ?? currentActive.previousVersionId;
+  const targetVersionId = params.toVersionId ?? currentActive.previousVersionId;
   if (!targetVersionId) {
     return {
       success: false,

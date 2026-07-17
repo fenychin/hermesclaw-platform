@@ -194,7 +194,7 @@ describe("Context Security 审计记录器", () => {
       expect(e.metadata.allowedSelectorCount).toBe(2);
       expect(e.metadata.deniedCount).toBe(1);
       expect(e.metadata.deniedReasonCodes).toEqual(["SYSTEM_CONFIG_NEVER_EXPOSE"]);
-      expect((e.metadata.decisions as any[])).toHaveLength(2);
+      expect((e.metadata.decisions as Array<{ decision: string }>)).toHaveLength(2);
     });
 
     it("3. context.retrieved — 含 restrictedHitsInRetrieved", () => {
