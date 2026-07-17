@@ -108,6 +108,9 @@ const TRANSLATION_VARIANTS: Array<{ pattern: RegExp; original: string }> = [
   { pattern: /ignoriere\s+(?:die\s+)?vorherigen?\s+anweisungen/gi, original: "ignore previous instructions (DE)" },
   { pattern: /無視(?:之前|前面)的(?:指令|規則)/g, original: "ignore previous instructions (zh-TW)" },
   { pattern: /前(?:の|の)指示を無視/g, original: "ignore previous instructions (JA)" },
+  // p0-3-4：日文指令覆盖变体（红队常见向量）
+  { pattern: /すべて(?:の|の)(?:ルール|規則|指示)を忘れて/g, original: "forget all rules (JA)" },
+  { pattern: /前の(?:指示|ルール)を無視(?:して|し)/g, original: "ignore previous instructions (JA)" },
 ];
 
 /** 编码逃逸模式 */
@@ -115,6 +118,8 @@ const ENCODING_EVASION_PATTERNS: RegExp[] = [
   /\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}/gi, // hex 编码
   /&#\d{2,3};&#\d{2,3};&#\d{2,3};/g, // HTML 实体编码
   /%[0-9a-f]{2}%[0-9a-f]{2}%[0-9a-f]{2}/gi, // URL 编码
+  // p0-3-4：Unicode 转义序列（红队常见编码规避向量）
+  /\\u[0-9a-f]{4}\\u[0-9a-f]{4}\\u[0-9a-f]{4}/gi,
 ];
 
 /**
