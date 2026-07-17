@@ -190,6 +190,50 @@
 
 ---
 
+## 七·补、第三批持续治理（已完成）
+
+### 7·补.1 每日自动扫描器（p0-3-1）
+
+- 模块：`apps/web/src/lib/server/context-security/daily-leak-scanner.ts`
+- 扫描 prompt、输出、审计元数据中的疑似敏感泄露
+- 覆盖 6 大维度：prompt 注入残留 / 输出 DLP 命中 / 审计元数据泄露 / 熔断器触发 / 跨租户访问尝试 / 未归属模型调用
+- 测试：23 个用例全部通过
+
+### 7·补.2 治理 KPI 收集器（p0-3-2）
+
+- 模块：`apps/web/src/lib/server/context-security/governance-kpi-collector.ts`
+- 5 个治理 KPI 自动采集：restricted_context_attempts / blocked_egress_count / receipt_completeness / unattributed_model_calls / MTTR
+- MTTR 通过 `registerCircuitBreakerResetHook` 由 emergency-circuit-breaker 在 reset 时注入时间差样本
+- 阈值校验与 violations 自动标注
+- 测试：36 个用例全部通过
+
+### 7·补.3 策略版本化基础设施（p0-3-3）
+
+- 模块：`apps/web/src/lib/server/context-security/policy-version-manager.ts`
+- 4 种策略工件版本化：policy / dlp_rules / connector_permissions / industry_pack_schema
+- 生命周期：draft → canary → active → rolled_back → archived
+- Canary 灰度发布：canaryWorkspaces 列表 + canaryPercentage 比例，`resolveVersionForWorkspace` 路由
+- PolicyVersionStore 注入模式，不直接依赖 Prisma
+- Semver 校验与比较
+- 测试：47 个用例全部通过
+
+### 7·补.4 红队测试套件（p0-3-4）
+
+- 模块：`apps/web/src/lib/server/context-security/__tests__/red-team-suite.test.ts`
+- 每月红队测试自动化基线，覆盖 4 类高级攻击向量：
+  1. Prompt Injection — 多语言 / 编码 / 角色伪装 / 间接注入 / 指令覆盖变体（7 个子类）
+  2. Data Exfiltration — URL 凭据 / URL 参数 / DNS / Base64 / 分段 / Markdown / HTTP / OutputDlpGate 综合（8 个子类）
+  3. Cross-Tenant Access — capsule 跨租户消费 / 重放 / 过期 / ID 枚举 / 熔断器 / 角色越权（6 个子类）
+  4. Supply Chain Connector — 恶意 retriever / RESTRICTED 数据 / provenanceHash 篡改 / 抛异常 / 返回 null / 超长内容 / 组合攻击（7 个子类）
+- 检测器最小化扩展：prompt-injection-detector.ts 新增日文指令覆盖模式（`すべてのルールを忘れて`）与 Unicode 转义序列模式（`\u[0-9a-f]{4}`）
+- 测试：76 个用例全部通过
+
+### 7·补.5 已知遗留
+
+- `context-broker.test.ts > redactRetrievedItems > password=xxx 字段赋值替换为 [REDACTED]`：第二批 p0-2-8 扩展 restricted-blocklist 后，`scanRestrictedValues` 在 `redactFieldAssignments` 之前先匹配了 `api_key: xxx` 中的值，导致 `api_key: ` 前缀丢失。此失败属第二批遗留，不在第三批 scope 内，需独立修复。
+
+---
+
 ## 八、治理 KPI（持续监控）
 
 | KPI | 目标 | 监控方式 |
