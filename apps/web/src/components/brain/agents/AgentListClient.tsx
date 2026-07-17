@@ -111,13 +111,13 @@ function AgentCard({ agent }: { agent: Agent }) {
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            window.location.href = `/workspace/chat?agent=${agent.id}`;
+            window.location.href = `/brain/agents/${agent.id}`;
           }}
           className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 shadow-sm border border-border"
           style={{ backgroundColor: "#a1a1aa", color: "#18181b" }}
         >
           <Play className="size-3" fill="#18181b" />
-          运行智能体
+          进入详情
         </button>
       </div>
     </div>

@@ -14,6 +14,17 @@ import { storeReceipt } from "@/lib/server/receipt-store"
 
 // ---- LLM Token 使用统计（Phase 2.5.3）----
 
+/**
+ * P3-3.3 修复(2026-07-17): 单次 LLM 调用的 token 使用明细。
+ * 由 callDeepSeekText / callDeepSeekJson 解析 OpenAI 兼容 usage 字段后回传给调用方,
+ * 供 deep-research-engine 等需要按调用累计真实 token 的场景使用。
+ */
+export interface LlmTokenUsage {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+}
+
 interface LlmUsageStats {
   totalCalls: number
   totalInputTokens: number
@@ -107,6 +118,13 @@ export interface DeepSeekJsonOptions {
   maxTokens?: number
   /** 采样温度，默认 0.4 */
   temperature?: number
+  /**
+   * P3-3.3 修复(2026-07-17): 单次调用 token 使用回调。
+   * DeepSeek API 返回 usage 字段时触发, 供调用方累计真实 token 消耗
+   * (替代 deep-research-engine 旧版用 maxTokens 估算的做法)。
+   * 未传则不回调, 不影响现有调用方。
+   */
+  onUsage?: (usage: LlmTokenUsage) => void
 }
 
 /** Anthropic 文本调用参数 */
@@ -352,6 +370,7 @@ export async function callDeepSeekJson(
     model = DEFAULT_DEEPSEEK_MODEL,
     maxTokens = 4096,
     temperature = 0.4,
+    onUsage,
   } = options
 
   const apiKey = process.env.DEEPSEEK_API_KEY
@@ -386,10 +405,25 @@ export async function callDeepSeekJson(
 
   const data = (await res.json()) as {
     choices?: { message?: { content?: string } }[]
+    // P3-3.3: 解析 usage 字段 (与 callDeepSeekText 对齐)
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
   }
   const content = data.choices?.[0]?.message?.content
   if (!content) {
     throw new Error("DeepSeek 未返回内容")
+  }
+
+  // P3-3.3 修复(2026-07-17): 记录 token 使用统计 + 回调调用方
+  // 旧版 callDeepSeekJson 完全忽略 usage 字段, 既不记入全局统计也不通知调用方,
+  // 导致 deep-research-engine 只能用 maxTokens 估算 token 消耗。
+  if (data.usage) {
+    const promptTokens = data.usage.prompt_tokens ?? 0
+    const completionTokens = data.usage.completion_tokens ?? 0
+    const totalTokens = data.usage.total_tokens ?? (promptTokens + completionTokens)
+    recordLlmUsage("deepseek", model, promptTokens, completionTokens)
+    if (onUsage) {
+      onUsage({ promptTokens, completionTokens, totalTokens })
+    }
   }
 
   // 复用 harness-llm.ts 的 JSON 解析器（静态导入）

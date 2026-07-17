@@ -78,6 +78,27 @@ const TYPE_ACTION_MAP: Record<string, string[]> = {
   connector: ["connector.create", "connector.authorize", "connector.execute"],
 }
 
+/**
+ * "最近"可展示的 AuditLog action 白名单（type=all 时使用）。
+ *
+ * 根因防线（v3.6 §14.2/§14.5）：AuditLog 会记录大量内部治理 / 投影 / 读取类
+ * 事件（如 conversation.projection.read，detail 形如 "blocks=answer,..."）。
+ * 这些技术记录绝不能作为面向用户的"最近"条目泄漏出去。
+ *
+ * 因此这里采用**白名单**而非黑名单：只有明确定义在 TYPE_ACTION_MAP 中的
+ * 用户可见 action 才进入聚合结果。任何未来新增的内部审计 action 默认被拒，
+ * 从根本上杜绝技术字符串泄漏到 UI（避免黑名单遗漏导致问题反复出现）。
+ *
+ * 排除 conversation.* —— 对话记录由 Conversation 表直接提供。
+ */
+const RECENT_VISIBLE_ACTIONS: string[] = Array.from(
+  new Set(
+    Object.entries(TYPE_ACTION_MAP)
+      .filter(([type]) => type !== "conversation")
+      .flatMap(([, actions]) => actions),
+  ),
+)
+
 // ============================================================
 // 核心函数
 // ============================================================
@@ -145,9 +166,15 @@ export async function getRecentRecords(
 
       // 排除 conversation 类型（已直接查 Conversation 表）
       if (type === "all") {
-        auditWhere.action = { notIn: ["conversation.create", "conversation.message"] }
+        // 白名单：仅放行 TYPE_ACTION_MAP 中明确定义的用户可见 action。
+        // 未知 / 内部审计 action（如 conversation.projection.read）默认被拒，
+        // 从根本上防止技术 detail 泄漏到"最近"（v3.6 §14.2/§14.5）。
+        auditWhere.action = { in: RECENT_VISIBLE_ACTIONS }
       } else if (TYPE_ACTION_MAP[type]) {
         auditWhere.action = { in: TYPE_ACTION_MAP[type] }
+      } else {
+        // 未知筛选类型：不返回任何 AuditLog 记录（安全默认）
+        auditWhere.action = { in: [] }
       }
 
       const logs = await prisma.auditLog.findMany({

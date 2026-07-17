@@ -482,6 +482,32 @@ export type {
   MemoryRevisionEditedBy,
 } from "./memory-revision"
 
+// UserSchedule（用户级定时任务跨域契约）
+export {
+  USER_SCHEDULE_VERSION,
+  CronExpressionSchema,
+  ScheduleTimezoneSchema,
+  ScheduleOwnerSchema,
+  ScheduleExecutionStatusSchema,
+  ScheduleTriggerTypeSchema,
+  ScheduleTemplateInputSchema,
+  ScheduleTemplateSchema,
+  CreateUserScheduleRequestSchema,
+  UpdateUserScheduleRequestSchema,
+  UserScheduleSchema,
+  ScheduleExecutionSchema,
+} from "./user-schedule"
+export type {
+  ScheduleOwner,
+  ScheduleExecutionStatus,
+  ScheduleTemplateInput,
+  ScheduleTemplate,
+  CreateUserScheduleRequest,
+  UpdateUserScheduleRequest,
+  UserSchedule,
+  ScheduleExecution,
+} from "./user-schedule"
+
 // Supermemory（§L.12 批次 C P2.3 契约定义 — 当前 0% 实现）
 export {
   SUPERMEMORY_VERSION,

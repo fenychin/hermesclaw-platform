@@ -21,6 +21,13 @@ export interface EventSubscriptionFilter {
   agentId?: string
   /** 按工作流运行 ID 过滤（可选） */
   workflowRunId?: string
+  /**
+   * P3-3.1 修复(2026-07-17): 按任务 ID 过滤（可选）。
+   * 前端 use-search-run 可订阅 /api/openclaw/events?taskId=xxx 实时接收
+   * 单个搜索任务的 ExecutionEvent (started/progress/completed/failed),
+   * 无需轮询 /api/search/runs/:id。
+   */
+  taskId?: string
 }
 
 /** SSE 连接包装：持有 controller 引用与过滤器，便于定向推送 */
@@ -80,6 +87,10 @@ function matchesFilter(event: ExecutionEvent, filter: EventSubscriptionFilter): 
   }
   // workflowRunId 过滤：指定则必须匹配 event.workflowRunId
   if (filter.workflowRunId && filter.workflowRunId !== event.workflowRunId) {
+    return false
+  }
+  // P3-3.1: taskId 过滤 — 指定则必须匹配 event.taskId
+  if (filter.taskId && filter.taskId !== event.taskId) {
     return false
   }
   return true

@@ -368,6 +368,98 @@ async function main() {
   console.log(`   - 记忆：${mockMemories.length} 条`)
   console.log(`   - Harness 提案：${seedProposals.length} 条`)
   console.log('   - 行业包安装记录：1 条 (foreign-trade)')
+
+  // ---- Harness 快照 seed（消除 /brain/agents 详情页 Harness Tab fallback）----
+  console.log('\n→ 写入 Harness 快照...')
+  const HARNESS_SNAPSHOT_PLAN = [
+    { snapshotType: 'pre-active', status: 'superseded', label: '基线快照（v1.0.0）' },
+    { snapshotType: 'pre-active', status: 'active', label: '预激活校验（v1.1.0）' },
+    { snapshotType: 'manual', status: 'rolled-back-to', label: '人工基线（v0.9.0）' },
+  ] as const
+
+  function parseJsonFieldSafe<T>(value: unknown, fallback: T): T {
+    if (typeof value !== 'string') return fallback
+    try {
+      return JSON.parse(value) as T
+    } catch {
+      return fallback
+    }
+  }
+
+  const packAgents = await prisma.agent.findMany({
+    where: { source: 'pack' },
+    select: {
+      id: true,
+      workspaceId: true,
+      name: true,
+      automationLevel: true,
+      bindSkills: true,
+      bindConnectors: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  })
+
+  let snapCreated = 0
+  let snapSkipped = 0
+
+  for (const agent of packAgents) {
+    for (let i = 0; i < HARNESS_SNAPSHOT_PLAN.length; i++) {
+      const plan = HARNESS_SNAPSHOT_PLAN[i]
+      const snapshotId = `${agent.id}-snap-${i}`
+      const policyVersion = `v1.${i}.0`
+      const offsetMs = i * 24 * 60 * 60 * 1000
+      const createdAt = new Date(Date.now() - offsetMs)
+
+      const existing = await prisma.harnessSnapshot.findUnique({
+        where: { snapshotId },
+      })
+      if (existing) {
+        snapSkipped++
+        continue
+      }
+
+      const skills = parseJsonFieldSafe<string[]>(agent.bindSkills, [])
+      const connectors = parseJsonFieldSafe<string[]>(agent.bindConnectors, [])
+
+      await prisma.harnessSnapshot.create({
+        data: {
+          snapshotId,
+          workspaceId: agent.workspaceId,
+          agentId: agent.id,
+          proposalId: i === 2 ? null : `hep-seed-${agent.id}-${i}`,
+          snapshotType: plan.snapshotType,
+          agentConfig: {
+            name: agent.name,
+            automationLevel: agent.automationLevel,
+          },
+          workflowTemplates: [],
+          skillBindings: skills.map((skillId) => ({ skillId, enabled: true })),
+          connectorBindings: connectors.map((connectorId) => ({
+            connectorId,
+            enabled: true,
+          })),
+          memoryPolicy: {
+            permission: 'read',
+            short: true,
+            mid: false,
+            long: false,
+            frozen: false,
+          },
+          policySnapshotVersion: policyVersion,
+          status: plan.status,
+          createdAt,
+          createdBy: 'seed',
+          workflowRunId: null,
+        },
+      })
+      snapCreated++
+    }
+  }
+
+  console.log(
+    `   - Harness 快照：新建 ${snapCreated} 条，跳过 ${snapSkipped} 条（已存在）`,
+  )
+  console.log(`   - 覆盖 ${packAgents.length} 个 pack 智能体 × 3 条快照`)
 }
 
 main()

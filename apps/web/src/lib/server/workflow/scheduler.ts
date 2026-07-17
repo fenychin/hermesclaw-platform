@@ -71,6 +71,10 @@ export interface ScheduleOptions {
   projectId?: string
   /** 关联的智能体 ID (可选) */
   agentId?: string
+  /** 触发类型；定时任务必须显式传 scheduled */
+  triggerType?: "manual" | "scheduled" | "event" | "agent-dispatch"
+  /** 触发主体 */
+  triggeredBy?: string
 }
 
 export interface ScheduleResult {
@@ -94,7 +98,15 @@ export class WorkflowSchedulerService {
    * @returns 统一封装后的执行结果（含向后兼容字段）
    */
   static async runWorkflow(options: ScheduleOptions): Promise<ScheduleResult> {
-    const { workflowId, inputs = {}, workspaceId, projectId, agentId } = options
+    const {
+      workflowId,
+      inputs = {},
+      workspaceId,
+      projectId,
+      agentId,
+      triggerType = agentId ? "agent-dispatch" : "manual",
+      triggeredBy = projectId ? `project-${projectId}` : "system",
+    } = options
 
     // 1. 参数校验：如果属于高危/关键动作，验证输入是否符合 Zod schema
     const actionType = typeof inputs._type === "string" ? inputs._type : ""
@@ -261,8 +273,8 @@ export class WorkflowSchedulerService {
           workflowId,
           workspaceId,
           inputContext: localInputs,
-          triggeredBy: projectId ? `project-${projectId}` : "system",
-          triggerType: agentId ? "agent-dispatch" : "manual",
+          triggeredBy,
+          triggerType,
           agentId,
         })
 

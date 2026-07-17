@@ -363,7 +363,15 @@ export function useTaskExecution(params: {
       .getWorkflowRunStatus(workflowRunId)
       .then((res) => {
         if (!alive) return
-        setData(res as WorkflowRunStatusResponse)
+        const payload = res as WorkflowRunStatusResponse
+        // P2-3.2 修复(2026-07-17): 后端对未找到的 workflowRun 返回 status='not_found'
+        //   (而非 404), 让前端走「暂无任务」占位而非「加载失败」红色错误。
+        if (payload?.status === "not_found") {
+          // 视为数据空, 不设 error
+          setData(payload)
+        } else {
+          setData(payload)
+        }
       })
       .catch((err) => {
         if (!alive) return
@@ -379,8 +387,10 @@ export function useTaskExecution(params: {
   }, [workflowRunId, tick])
 
   // 计算任务清单：优先 plan，退化 trace
+  // P2-3.2: 后端 status='not_found' 时 plan=null + steps=[] → extractTaskItems 返回 [],
+  //   此时若 trace 流式存在, 退化到 extractItemsFromTrace (用上游 SSE 已推的 steps)。
   const items = (() => {
-    if (workflowRunId) {
+    if (workflowRunId && data?.status !== "not_found") {
       return extractTaskItems(data)
     }
     return extractItemsFromTrace(trace)
@@ -400,10 +410,13 @@ export function useTaskExecution(params: {
 
   return {
     loading: !!workflowRunId && loading,
-    error: !!workflowRunId ? error : null,
+    // P2-3.2 修复(2026-07-17): data.status='not_found' 视为「数据空」, 不算 error;
+    //   只有真正的网络 / 解析失败才抛 error 给前端展示红色「加载失败」。
+    error:
+      !!workflowRunId && data?.status !== "not_found" ? error : null,
     items,
     progress,
-    fromPlan: !!workflowRunId && !!data?.plan,
+    fromPlan: !!workflowRunId && data?.status !== "not_found" && !!data?.plan,
     workflowRunId: workflowRunId || null,
     refetch,
   }
@@ -442,11 +455,19 @@ export function useReasoningChain(params: {
       .then((r) => r.json())
       .then((json) => {
         if (!alive) return
+        // P2-3.2 修复(2026-07-17): 后端对未找到的 trace 返回 success=true + data=null
+        //   而不是 404 "Trace not found"。避免前端展示「推理链路加载失败」红色错误
+        //   误导用户认为系统故障——这其实是数据缺失(SSE 丢包 / 刷新页面 / 流中断)。
         if (json?.success && json.data) {
           setStoredTrace(json.data as RawTrace)
           setError(null)
+        } else if (json?.success && json.data === null) {
+          // 数据空 — 视为「暂无推理轨迹」, 不设 error
+          setStoredTrace(null)
+          setError(null)
         } else {
-          setError(json?.error || "trace not found")
+          // success=false 才是真正的服务器错误
+          setError(json?.error || "trace 加载失败")
         }
       })
       .catch((err) => {

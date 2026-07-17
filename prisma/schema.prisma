@@ -3104,17 +3104,28 @@ model UserSchedule {
   name                     String
   description              String?
   cronExpression           String
+  timezone                 String              @default("UTC")
   targetWorkflowTemplateId String?
-  templateId               String? // 来源模板 ID（用于触发时查找 inputTemplate）
-  enabled                  Boolean             @default(true)
+  templateId               String? // Industry Pack 模板 ID（packId:workflowId）
+  workflowId               String? // 真实 DB Workflow.id（执行入口）
+  packId                   String?
+  packVersion              String?
+  inputContext             Json                @default("{}")
+  schedulerOwner           String              @default("local") // local | openclaw
+  openclawJobId            String?
+  enabled                  Boolean             @default(false)
   lastRunAt                DateTime?
   nextRunAt                DateTime?
+  consecutiveFailures      Int                 @default(0)
+  lastError                String?
   createdAt                DateTime            @default(now())
   updatedAt                DateTime            @updatedAt
   executions               ScheduleExecution[]
 
   @@index([workspaceId])
   @@index([workspaceId, enabled])
+  @@index([schedulerOwner, enabled, nextRunAt])
+  @@unique([openclawJobId])
 }
 
 // ============================================================
@@ -3141,18 +3152,22 @@ model ScheduleExecution {
   scheduleId    String
   schedule      UserSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   workspaceId   String
+  scheduledFor  DateTime
+  attempt       Int          @default(1)
   triggeredAt   DateTime     @default(now())
   finishedAt    DateTime?
-  status        String       @default("pending") // pending | running | success | failed | skipped
-  triggerType   String       @default("cron") // cron | manual | template
+  status        String       @default("pending") // pending | running | completed | failed | skipped | cancelled
+  triggerType   String       @default("cron") // cron | manual
   workflowRunId String? // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
   errorMessage  String?
-  output        String? // 执行输出摘要（LLM 生成或模板描述）
+  output        Json?
   createdAt     DateTime     @default(now())
 
+  @@unique([scheduleId, scheduledFor, attempt])
   @@index([workspaceId, triggeredAt])
   @@index([scheduleId, triggeredAt])
   @@index([status, triggeredAt])
+  @@index([workflowRunId])
 }
 
 // ============================================================

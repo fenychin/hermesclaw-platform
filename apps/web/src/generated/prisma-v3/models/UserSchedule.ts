@@ -20,8 +20,18 @@ export type UserScheduleModel = runtime.Types.Result.DefaultSelection<Prisma.$Us
 
 export type AggregateUserSchedule = {
   _count: UserScheduleCountAggregateOutputType | null
+  _avg: UserScheduleAvgAggregateOutputType | null
+  _sum: UserScheduleSumAggregateOutputType | null
   _min: UserScheduleMinAggregateOutputType | null
   _max: UserScheduleMaxAggregateOutputType | null
+}
+
+export type UserScheduleAvgAggregateOutputType = {
+  consecutiveFailures: number | null
+}
+
+export type UserScheduleSumAggregateOutputType = {
+  consecutiveFailures: number | null
 }
 
 export type UserScheduleMinAggregateOutputType = {
@@ -30,11 +40,19 @@ export type UserScheduleMinAggregateOutputType = {
   name: string | null
   description: string | null
   cronExpression: string | null
+  timezone: string | null
   targetWorkflowTemplateId: string | null
   templateId: string | null
+  workflowId: string | null
+  packId: string | null
+  packVersion: string | null
+  schedulerOwner: string | null
+  openclawJobId: string | null
   enabled: boolean | null
   lastRunAt: Date | null
   nextRunAt: Date | null
+  consecutiveFailures: number | null
+  lastError: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -45,11 +63,19 @@ export type UserScheduleMaxAggregateOutputType = {
   name: string | null
   description: string | null
   cronExpression: string | null
+  timezone: string | null
   targetWorkflowTemplateId: string | null
   templateId: string | null
+  workflowId: string | null
+  packId: string | null
+  packVersion: string | null
+  schedulerOwner: string | null
+  openclawJobId: string | null
   enabled: boolean | null
   lastRunAt: Date | null
   nextRunAt: Date | null
+  consecutiveFailures: number | null
+  lastError: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -60,16 +86,33 @@ export type UserScheduleCountAggregateOutputType = {
   name: number
   description: number
   cronExpression: number
+  timezone: number
   targetWorkflowTemplateId: number
   templateId: number
+  workflowId: number
+  packId: number
+  packVersion: number
+  inputContext: number
+  schedulerOwner: number
+  openclawJobId: number
   enabled: number
   lastRunAt: number
   nextRunAt: number
+  consecutiveFailures: number
+  lastError: number
   createdAt: number
   updatedAt: number
   _all: number
 }
 
+
+export type UserScheduleAvgAggregateInputType = {
+  consecutiveFailures?: true
+}
+
+export type UserScheduleSumAggregateInputType = {
+  consecutiveFailures?: true
+}
 
 export type UserScheduleMinAggregateInputType = {
   id?: true
@@ -77,11 +120,19 @@ export type UserScheduleMinAggregateInputType = {
   name?: true
   description?: true
   cronExpression?: true
+  timezone?: true
   targetWorkflowTemplateId?: true
   templateId?: true
+  workflowId?: true
+  packId?: true
+  packVersion?: true
+  schedulerOwner?: true
+  openclawJobId?: true
   enabled?: true
   lastRunAt?: true
   nextRunAt?: true
+  consecutiveFailures?: true
+  lastError?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -92,11 +143,19 @@ export type UserScheduleMaxAggregateInputType = {
   name?: true
   description?: true
   cronExpression?: true
+  timezone?: true
   targetWorkflowTemplateId?: true
   templateId?: true
+  workflowId?: true
+  packId?: true
+  packVersion?: true
+  schedulerOwner?: true
+  openclawJobId?: true
   enabled?: true
   lastRunAt?: true
   nextRunAt?: true
+  consecutiveFailures?: true
+  lastError?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -107,11 +166,20 @@ export type UserScheduleCountAggregateInputType = {
   name?: true
   description?: true
   cronExpression?: true
+  timezone?: true
   targetWorkflowTemplateId?: true
   templateId?: true
+  workflowId?: true
+  packId?: true
+  packVersion?: true
+  inputContext?: true
+  schedulerOwner?: true
+  openclawJobId?: true
   enabled?: true
   lastRunAt?: true
   nextRunAt?: true
+  consecutiveFailures?: true
+  lastError?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -155,6 +223,18 @@ export type UserScheduleAggregateArgs<ExtArgs extends runtime.Types.Extensions.I
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: UserScheduleAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: UserScheduleSumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: UserScheduleMinAggregateInputType
@@ -185,6 +265,8 @@ export type UserScheduleGroupByArgs<ExtArgs extends runtime.Types.Extensions.Int
   take?: number
   skip?: number
   _count?: UserScheduleCountAggregateInputType | true
+  _avg?: UserScheduleAvgAggregateInputType
+  _sum?: UserScheduleSumAggregateInputType
   _min?: UserScheduleMinAggregateInputType
   _max?: UserScheduleMaxAggregateInputType
 }
@@ -195,14 +277,25 @@ export type UserScheduleGroupByOutputType = {
   name: string
   description: string | null
   cronExpression: string
+  timezone: string
   targetWorkflowTemplateId: string | null
   templateId: string | null
+  workflowId: string | null
+  packId: string | null
+  packVersion: string | null
+  inputContext: runtime.JsonValue
+  schedulerOwner: string
+  openclawJobId: string | null
   enabled: boolean
   lastRunAt: Date | null
   nextRunAt: Date | null
+  consecutiveFailures: number
+  lastError: string | null
   createdAt: Date
   updatedAt: Date
   _count: UserScheduleCountAggregateOutputType | null
+  _avg: UserScheduleAvgAggregateOutputType | null
+  _sum: UserScheduleSumAggregateOutputType | null
   _min: UserScheduleMinAggregateOutputType | null
   _max: UserScheduleMaxAggregateOutputType | null
 }
@@ -231,11 +324,20 @@ export type UserScheduleWhereInput = {
   name?: Prisma.StringFilter<"UserSchedule"> | string
   description?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   cronExpression?: Prisma.StringFilter<"UserSchedule"> | string
+  timezone?: Prisma.StringFilter<"UserSchedule"> | string
   targetWorkflowTemplateId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   templateId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  workflowId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  packId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  inputContext?: Prisma.JsonFilter<"UserSchedule">
+  schedulerOwner?: Prisma.StringFilter<"UserSchedule"> | string
+  openclawJobId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   enabled?: Prisma.BoolFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
+  consecutiveFailures?: Prisma.IntFilter<"UserSchedule"> | number
+  lastError?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -248,11 +350,20 @@ export type UserScheduleOrderByWithRelationInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   cronExpression?: Prisma.SortOrder
+  timezone?: Prisma.SortOrder
   targetWorkflowTemplateId?: Prisma.SortOrderInput | Prisma.SortOrder
   templateId?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  inputContext?: Prisma.SortOrder
+  schedulerOwner?: Prisma.SortOrder
+  openclawJobId?: Prisma.SortOrderInput | Prisma.SortOrder
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
   nextRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  consecutiveFailures?: Prisma.SortOrder
+  lastError?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
@@ -261,6 +372,7 @@ export type UserScheduleOrderByWithRelationInput = {
 
 export type UserScheduleWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  openclawJobId?: string
   AND?: Prisma.UserScheduleWhereInput | Prisma.UserScheduleWhereInput[]
   OR?: Prisma.UserScheduleWhereInput[]
   NOT?: Prisma.UserScheduleWhereInput | Prisma.UserScheduleWhereInput[]
@@ -268,16 +380,24 @@ export type UserScheduleWhereUniqueInput = Prisma.AtLeast<{
   name?: Prisma.StringFilter<"UserSchedule"> | string
   description?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   cronExpression?: Prisma.StringFilter<"UserSchedule"> | string
+  timezone?: Prisma.StringFilter<"UserSchedule"> | string
   targetWorkflowTemplateId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   templateId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  workflowId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  packId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  inputContext?: Prisma.JsonFilter<"UserSchedule">
+  schedulerOwner?: Prisma.StringFilter<"UserSchedule"> | string
   enabled?: Prisma.BoolFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
+  consecutiveFailures?: Prisma.IntFilter<"UserSchedule"> | number
+  lastError?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   executions?: Prisma.ScheduleExecutionListRelationFilter
-}, "id">
+}, "id" | "openclawJobId">
 
 export type UserScheduleOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -285,16 +405,27 @@ export type UserScheduleOrderByWithAggregationInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   cronExpression?: Prisma.SortOrder
+  timezone?: Prisma.SortOrder
   targetWorkflowTemplateId?: Prisma.SortOrderInput | Prisma.SortOrder
   templateId?: Prisma.SortOrderInput | Prisma.SortOrder
+  workflowId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packId?: Prisma.SortOrderInput | Prisma.SortOrder
+  packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
+  inputContext?: Prisma.SortOrder
+  schedulerOwner?: Prisma.SortOrder
+  openclawJobId?: Prisma.SortOrderInput | Prisma.SortOrder
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
   nextRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  consecutiveFailures?: Prisma.SortOrder
+  lastError?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.UserScheduleCountOrderByAggregateInput
+  _avg?: Prisma.UserScheduleAvgOrderByAggregateInput
   _max?: Prisma.UserScheduleMaxOrderByAggregateInput
   _min?: Prisma.UserScheduleMinOrderByAggregateInput
+  _sum?: Prisma.UserScheduleSumOrderByAggregateInput
 }
 
 export type UserScheduleScalarWhereWithAggregatesInput = {
@@ -306,11 +437,20 @@ export type UserScheduleScalarWhereWithAggregatesInput = {
   name?: Prisma.StringWithAggregatesFilter<"UserSchedule"> | string
   description?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
   cronExpression?: Prisma.StringWithAggregatesFilter<"UserSchedule"> | string
+  timezone?: Prisma.StringWithAggregatesFilter<"UserSchedule"> | string
   targetWorkflowTemplateId?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
   templateId?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
+  workflowId?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
+  packId?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
+  packVersion?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
+  inputContext?: Prisma.JsonWithAggregatesFilter<"UserSchedule">
+  schedulerOwner?: Prisma.StringWithAggregatesFilter<"UserSchedule"> | string
+  openclawJobId?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
   enabled?: Prisma.BoolWithAggregatesFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableWithAggregatesFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableWithAggregatesFilter<"UserSchedule"> | Date | string | null
+  consecutiveFailures?: Prisma.IntWithAggregatesFilter<"UserSchedule"> | number
+  lastError?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"UserSchedule"> | Date | string
 }
@@ -320,11 +460,20 @@ export type UserScheduleCreateInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutUserSchedulesInput
@@ -337,11 +486,20 @@ export type UserScheduleUncheckedCreateInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   executions?: Prisma.ScheduleExecutionUncheckedCreateNestedManyWithoutScheduleInput
@@ -352,11 +510,20 @@ export type UserScheduleUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutUserSchedulesNestedInput
@@ -369,11 +536,20 @@ export type UserScheduleUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   executions?: Prisma.ScheduleExecutionUncheckedUpdateManyWithoutScheduleNestedInput
@@ -385,11 +561,20 @@ export type UserScheduleCreateManyInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -399,11 +584,20 @@ export type UserScheduleUpdateManyMutationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -414,11 +608,20 @@ export type UserScheduleUncheckedUpdateManyInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -439,13 +642,26 @@ export type UserScheduleCountOrderByAggregateInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
   cronExpression?: Prisma.SortOrder
+  timezone?: Prisma.SortOrder
   targetWorkflowTemplateId?: Prisma.SortOrder
   templateId?: Prisma.SortOrder
+  workflowId?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
+  inputContext?: Prisma.SortOrder
+  schedulerOwner?: Prisma.SortOrder
+  openclawJobId?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrder
   nextRunAt?: Prisma.SortOrder
+  consecutiveFailures?: Prisma.SortOrder
+  lastError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+}
+
+export type UserScheduleAvgOrderByAggregateInput = {
+  consecutiveFailures?: Prisma.SortOrder
 }
 
 export type UserScheduleMaxOrderByAggregateInput = {
@@ -454,11 +670,19 @@ export type UserScheduleMaxOrderByAggregateInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
   cronExpression?: Prisma.SortOrder
+  timezone?: Prisma.SortOrder
   targetWorkflowTemplateId?: Prisma.SortOrder
   templateId?: Prisma.SortOrder
+  workflowId?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
+  schedulerOwner?: Prisma.SortOrder
+  openclawJobId?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrder
   nextRunAt?: Prisma.SortOrder
+  consecutiveFailures?: Prisma.SortOrder
+  lastError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -469,13 +693,25 @@ export type UserScheduleMinOrderByAggregateInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
   cronExpression?: Prisma.SortOrder
+  timezone?: Prisma.SortOrder
   targetWorkflowTemplateId?: Prisma.SortOrder
   templateId?: Prisma.SortOrder
+  workflowId?: Prisma.SortOrder
+  packId?: Prisma.SortOrder
+  packVersion?: Prisma.SortOrder
+  schedulerOwner?: Prisma.SortOrder
+  openclawJobId?: Prisma.SortOrder
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrder
   nextRunAt?: Prisma.SortOrder
+  consecutiveFailures?: Prisma.SortOrder
+  lastError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+}
+
+export type UserScheduleSumOrderByAggregateInput = {
+  consecutiveFailures?: Prisma.SortOrder
 }
 
 export type UserScheduleScalarRelationFilter = {
@@ -544,11 +780,20 @@ export type UserScheduleCreateWithoutWorkspaceInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   executions?: Prisma.ScheduleExecutionCreateNestedManyWithoutScheduleInput
@@ -559,11 +804,20 @@ export type UserScheduleUncheckedCreateWithoutWorkspaceInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   executions?: Prisma.ScheduleExecutionUncheckedCreateNestedManyWithoutScheduleInput
@@ -604,11 +858,20 @@ export type UserScheduleScalarWhereInput = {
   name?: Prisma.StringFilter<"UserSchedule"> | string
   description?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   cronExpression?: Prisma.StringFilter<"UserSchedule"> | string
+  timezone?: Prisma.StringFilter<"UserSchedule"> | string
   targetWorkflowTemplateId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   templateId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  workflowId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  packId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  packVersion?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
+  inputContext?: Prisma.JsonFilter<"UserSchedule">
+  schedulerOwner?: Prisma.StringFilter<"UserSchedule"> | string
+  openclawJobId?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   enabled?: Prisma.BoolFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
+  consecutiveFailures?: Prisma.IntFilter<"UserSchedule"> | number
+  lastError?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
 }
@@ -618,11 +881,20 @@ export type UserScheduleCreateWithoutExecutionsInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutUserSchedulesInput
@@ -634,11 +906,20 @@ export type UserScheduleUncheckedCreateWithoutExecutionsInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -664,11 +945,20 @@ export type UserScheduleUpdateWithoutExecutionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutUserSchedulesNestedInput
@@ -680,11 +970,20 @@ export type UserScheduleUncheckedUpdateWithoutExecutionsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -694,11 +993,20 @@ export type UserScheduleCreateManyWorkspaceInput = {
   name: string
   description?: string | null
   cronExpression: string
+  timezone?: string
   targetWorkflowTemplateId?: string | null
   templateId?: string | null
+  workflowId?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: string
+  openclawJobId?: string | null
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  consecutiveFailures?: number
+  lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -708,11 +1016,20 @@ export type UserScheduleUpdateWithoutWorkspaceInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   executions?: Prisma.ScheduleExecutionUpdateManyWithoutScheduleNestedInput
@@ -723,11 +1040,20 @@ export type UserScheduleUncheckedUpdateWithoutWorkspaceInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   executions?: Prisma.ScheduleExecutionUncheckedUpdateManyWithoutScheduleNestedInput
@@ -738,11 +1064,20 @@ export type UserScheduleUncheckedUpdateManyWithoutWorkspaceInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cronExpression?: Prisma.StringFieldUpdateOperationsInput | string
+  timezone?: Prisma.StringFieldUpdateOperationsInput | string
   targetWorkflowTemplateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   templateId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workflowId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  schedulerOwner?: Prisma.StringFieldUpdateOperationsInput | string
+  openclawJobId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  consecutiveFailures?: Prisma.IntFieldUpdateOperationsInput | number
+  lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -784,11 +1119,20 @@ export type UserScheduleSelect<ExtArgs extends runtime.Types.Extensions.Internal
   name?: boolean
   description?: boolean
   cronExpression?: boolean
+  timezone?: boolean
   targetWorkflowTemplateId?: boolean
   templateId?: boolean
+  workflowId?: boolean
+  packId?: boolean
+  packVersion?: boolean
+  inputContext?: boolean
+  schedulerOwner?: boolean
+  openclawJobId?: boolean
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  consecutiveFailures?: boolean
+  lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -802,11 +1146,20 @@ export type UserScheduleSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   name?: boolean
   description?: boolean
   cronExpression?: boolean
+  timezone?: boolean
   targetWorkflowTemplateId?: boolean
   templateId?: boolean
+  workflowId?: boolean
+  packId?: boolean
+  packVersion?: boolean
+  inputContext?: boolean
+  schedulerOwner?: boolean
+  openclawJobId?: boolean
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  consecutiveFailures?: boolean
+  lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -818,11 +1171,20 @@ export type UserScheduleSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   name?: boolean
   description?: boolean
   cronExpression?: boolean
+  timezone?: boolean
   targetWorkflowTemplateId?: boolean
   templateId?: boolean
+  workflowId?: boolean
+  packId?: boolean
+  packVersion?: boolean
+  inputContext?: boolean
+  schedulerOwner?: boolean
+  openclawJobId?: boolean
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  consecutiveFailures?: boolean
+  lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -834,16 +1196,25 @@ export type UserScheduleSelectScalar = {
   name?: boolean
   description?: boolean
   cronExpression?: boolean
+  timezone?: boolean
   targetWorkflowTemplateId?: boolean
   templateId?: boolean
+  workflowId?: boolean
+  packId?: boolean
+  packVersion?: boolean
+  inputContext?: boolean
+  schedulerOwner?: boolean
+  openclawJobId?: boolean
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  consecutiveFailures?: boolean
+  lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type UserScheduleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "description" | "cronExpression" | "targetWorkflowTemplateId" | "templateId" | "enabled" | "lastRunAt" | "nextRunAt" | "createdAt" | "updatedAt", ExtArgs["result"]["userSchedule"]>
+export type UserScheduleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "description" | "cronExpression" | "timezone" | "targetWorkflowTemplateId" | "templateId" | "workflowId" | "packId" | "packVersion" | "inputContext" | "schedulerOwner" | "openclawJobId" | "enabled" | "lastRunAt" | "nextRunAt" | "consecutiveFailures" | "lastError" | "createdAt" | "updatedAt", ExtArgs["result"]["userSchedule"]>
 export type UserScheduleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   executions?: boolean | Prisma.UserSchedule$executionsArgs<ExtArgs>
@@ -868,11 +1239,20 @@ export type $UserSchedulePayload<ExtArgs extends runtime.Types.Extensions.Intern
     name: string
     description: string | null
     cronExpression: string
+    timezone: string
     targetWorkflowTemplateId: string | null
     templateId: string | null
+    workflowId: string | null
+    packId: string | null
+    packVersion: string | null
+    inputContext: runtime.JsonValue
+    schedulerOwner: string
+    openclawJobId: string | null
     enabled: boolean
     lastRunAt: Date | null
     nextRunAt: Date | null
+    consecutiveFailures: number
+    lastError: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["userSchedule"]>
@@ -1305,11 +1685,20 @@ export interface UserScheduleFieldRefs {
   readonly name: Prisma.FieldRef<"UserSchedule", 'String'>
   readonly description: Prisma.FieldRef<"UserSchedule", 'String'>
   readonly cronExpression: Prisma.FieldRef<"UserSchedule", 'String'>
+  readonly timezone: Prisma.FieldRef<"UserSchedule", 'String'>
   readonly targetWorkflowTemplateId: Prisma.FieldRef<"UserSchedule", 'String'>
   readonly templateId: Prisma.FieldRef<"UserSchedule", 'String'>
+  readonly workflowId: Prisma.FieldRef<"UserSchedule", 'String'>
+  readonly packId: Prisma.FieldRef<"UserSchedule", 'String'>
+  readonly packVersion: Prisma.FieldRef<"UserSchedule", 'String'>
+  readonly inputContext: Prisma.FieldRef<"UserSchedule", 'Json'>
+  readonly schedulerOwner: Prisma.FieldRef<"UserSchedule", 'String'>
+  readonly openclawJobId: Prisma.FieldRef<"UserSchedule", 'String'>
   readonly enabled: Prisma.FieldRef<"UserSchedule", 'Boolean'>
   readonly lastRunAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
   readonly nextRunAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
+  readonly consecutiveFailures: Prisma.FieldRef<"UserSchedule", 'Int'>
+  readonly lastError: Prisma.FieldRef<"UserSchedule", 'String'>
   readonly createdAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
 }

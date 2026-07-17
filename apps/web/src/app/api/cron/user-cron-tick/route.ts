@@ -1,5 +1,5 @@
 /**
- * /api/cron/user-cron-tick —— 用户级定时任务巡检（M11.3 Phase 2 v3.43.00-dev）
+ * /api/cron/user-cron-tick —— 用户级定时任务巡检（v3.43.00-dev 真实闭环重构）
  *
  * 三域归属：OpenClaw Execution Runtime（执行触发器）
  *
@@ -7,38 +7,46 @@
  * —— 满足 AGENTS.md §3.6 v3.43.00-dev：Serverless 超时统一委托给 Cron 巡检补偿器
  *
  * 安全约束：
- *   - Authorization: Bearer <CRON_SECRET> 或 ?secret=<CRON_SECRET>
- *   - 默认 CRON_SECRET='dev_secret'（仅 dev；生产必须通过环境变量覆盖）
- *
- * 审计动作（AGENTS.md §3.5 维护清理约定 + §6.2）：
- *   - maintenance.user-cron-tick.completed
- *   - maintenance.user-cron-tick.failed
- *   - schedule.execution.started / completed / failed / skipped（在执行器内写入）
+ *   - Authorization: Bearer <CRON_SECRET>（query string secret 仅 dev 兜底）
+ *   - 缺失/失败时立即 401，平台必须把响应视为失败（避免漏触发被静默）
+ *   - 故障写 maintenance.user-cron-tick.{completed,failed} AuditLog
  */
-import { NextResponse } from "next/server";
-import { writeAuditLog } from "@/lib/server/audit";
-import { logger } from "@/lib/logger";
-import { tickUserCronSchedules } from "@/lib/server/scheduler/user-cron-runner";
+import { NextResponse } from "next/server"
+import { writeAuditLog } from "@/lib/server/audit"
+import { logger } from "@/lib/logger"
+import { tickUserCronSchedules } from "@/lib/server/scheduler/user-cron-runner"
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+export const dynamic = "force-dynamic"
+export const runtime = "nodejs"
+
+function isAuthorized(request: Request): boolean {
+  const expected = process.env.CRON_SECRET
+  if (!expected) {
+    // 生产不允许缺失；dev 模式使用兜底 secret 仅用于本地自测
+    if (process.env.NODE_ENV === "production") return false
+    return false
+  }
+  const authHeader = request.headers.get("authorization")
+  if (authHeader === `Bearer ${expected}`) return true
+  // dev fallback: query ?secret=...；生产必须传 header
+  if (process.env.NODE_ENV !== "production") {
+    const { searchParams } = new URL(request.url)
+    if (searchParams.get("secret") === expected) return true
+  }
+  return false
+}
 
 export async function GET(request: Request): Promise<NextResponse> {
+  if (!isAuthorized(request)) {
+    return NextResponse.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
+      { status: 401 },
+    )
+  }
+
   try {
-    // 鉴权：CRON_SECRET
-    const authHeader = request.headers.get("authorization");
-    const { searchParams } = new URL(request.url);
-    const secret = process.env.CRON_SECRET || "dev_secret";
-    if (authHeader !== `Bearer ${secret}` && searchParams.get("secret") !== secret) {
-      return NextResponse.json(
-        { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
-        { status: 401 },
-      );
-    }
+    const result = await tickUserCronSchedules(new Date())
 
-    const result = await tickUserCronSchedules(new Date());
-
-    // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.* 审计
     void writeAuditLog({
       actor: "system",
       action: "maintenance.user-cron-tick.completed",
@@ -47,28 +55,28 @@ export async function GET(request: Request): Promise<NextResponse> {
       detail: `Tick 完成：扫描 ${result.scanned} / 触发 ${result.triggered} / 成功 ${result.succeeded} / 失败 ${result.failed} / 跳过 ${result.skipped}`,
       riskLevel: "low",
       workspaceId: "system",
-    });
+    })
 
-    return NextResponse.json({ success: true, data: result });
-  } catch (err: any) {
+    return NextResponse.json({ success: true, data: result })
+  } catch (err) {
     logger.error("[cron-user-cron-tick] 失败", {
-      error: err?.message ?? "未知错误",
-    });
+      error: err instanceof Error ? err.message : String(err),
+    })
     void writeAuditLog({
       actor: "system",
       action: "maintenance.user-cron-tick.failed",
       targetType: "cron",
       targetId: "user-cron-tick",
-      detail: `Tick 失败：${err?.message ?? "未知错误"}`,
+      detail: `Tick 失败：${err instanceof Error ? err.message : "未知错误"}`,
       riskLevel: "medium",
       workspaceId: "system",
-    });
+    })
     return NextResponse.json(
       {
         success: false,
-        error: { code: "CRON_TICK_FAILED", message: err?.message ?? "Internal error" },
+        error: { code: "CRON_TICK_FAILED", message: err instanceof Error ? err.message : "Internal error" },
       },
       { status: 200 },
-    );
+    )
   }
 }

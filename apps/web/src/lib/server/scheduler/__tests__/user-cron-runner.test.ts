@@ -1,102 +1,81 @@
 /**
- * user-cron-runner 单元测试（M11.3 Phase 4 v3.43.00-dev）
+ * user-cron-runner 单元测试（v3.43.00-dev 真实闭环）
  *
  * 测试覆盖：
- *   1. tickUserCronSchedules 完整执行流程
- *   2. cron 表达式无效 → skipped
- *   3. 空任务列表 → 零操作
- *   4. 任务执行失败 → failed 计数 + 不阻塞其他任务
- *   5. nextRunAt 计算与更新
- *   6. targetWorkflowTemplateId 存在时 → 调用 startWorkflowRun
- *   7. WorkflowRun 启动失败 → failed 但不阻塞 tick
- *
- * 三域归属：OpenClaw Execution Runtime（执行面测试）
+ *   1. tick 命中 due schedule：原子抢占 + WorkflowSchedulerService 调度 + 写终态
+ *   2. 抢占失败 → skipped 计数 + 不影响其他 schedule
+ *   3. workflow 执行失败 → 写 status=failed + 增加 consecutiveFailures
+ *   4. tick 上限 25
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock prisma
-vi.mock("@/lib/prisma", () => {
-  const mockPrisma = {
+import { describe, it, expect, vi, beforeEach } from "vitest"
+
+// vi.hoisted 在 vi.mock 之前运行，避免 ReferenceError
+const mocks = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  updateSchedule: vi.fn(),
+  updateExecution: vi.fn(),
+  createExecution: vi.fn(),
+  runWorkflow: vi.fn(),
+  executeWorkflowRun: vi.fn(),
+  parseCronSchedule: vi.fn(),
+}))
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
     userSchedule: {
-      findMany: vi.fn(),
-      update: vi.fn(),
+      findMany: mocks.findMany,
+      update: mocks.updateSchedule,
     },
     scheduleExecution: {
-      create: vi.fn(),
-      update: vi.fn(),
+      create: mocks.createExecution,
+      update: mocks.updateExecution,
     },
-  };
-  return { prisma: mockPrisma };
-});
+    $transaction: (fn: (tx: unknown) => unknown) =>
+      fn({
+        scheduleExecution: { create: mocks.createExecution },
+        userSchedule: { update: mocks.updateSchedule },
+      }),
+  },
+}))
 
-// Mock audit
 vi.mock("@/lib/server/audit", () => ({
   writeAuditLog: vi.fn().mockResolvedValue(undefined),
-}));
+}))
 
-// Mock logger
 vi.mock("@/lib/logger", () => ({
-  logger: {
-    error: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-  },
-}));
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}))
 
-// Mock llm-provider（防止 Anthropic SDK 在测试环境初始化失败）
-vi.mock("@/lib/server/llm-provider", () => ({
-  callDeepSeekText: vi.fn().mockResolvedValue("mocked LLM output"),
-}));
+vi.mock("@/lib/server/workflow/scheduler", () => ({
+  WorkflowSchedulerService: { runWorkflow: mocks.runWorkflow },
+}))
 
-// Mock multi-search-engine
-vi.mock("@/lib/server/search/multi-search-engine", () => ({
-  multiSearch: vi.fn().mockResolvedValue({
-    results: [
-      { title: "Test Result 1", link: "https://example.com/1", snippet: "Test snippet 1", engine: "必应RSS" },
-      { title: "Test Result 2", link: "https://example.com/2", snippet: "Test snippet 2", engine: "必应RSS" },
-    ],
-    enginesUsed: ["必应RSS"],
-    enginesFailed: [],
-    totalDurationMs: 500,
-  }),
-  formatMultiSearchResult: vi.fn().mockReturnValue("\n\n【多引擎聚合搜索结果】\n查询：test\n\n[1] [必应RSS] Test Result 1\n    链接: https://example.com/1\n    内容摘要: Test snippet 1"),
-}));
+vi.mock("@/lib/server/workflow/runtime-engine", () => ({
+  executeWorkflowRun: mocks.executeWorkflowRun,
+}))
 
-// Mock openclaw-adapter（Tavily）
-vi.mock("@hermesclaw/openclaw-adapter", () => ({
-  searchWeb: vi.fn(),
-  isTavilyAvailable: vi.fn().mockReturnValue(false),
-}));
+vi.mock("@/lib/server/scheduler/cron-utils", () => ({
+  parseCronSchedule: mocks.parseCronSchedule,
+}))
 
-// Mock github-connector（DuckDuckGo）
-vi.mock("@/lib/server/connectors/github-connector", () => ({
-  searchDuckDuckGo: vi.fn().mockResolvedValue("[1] DDG Result\n链接: https://ddg.example.com"),
-}));
-
-// Mock automation-templates
-vi.mock("@/lib/server/scheduler/automation-templates", () => ({
-  findTemplate: vi.fn(),
-}));
-
-import { tickUserCronSchedules } from "../user-cron-runner";
-import { prisma } from "@/lib/prisma";
-import { writeAuditLog } from "@/lib/server/audit";
-
-const mockPrisma = prisma as any;
-const mockWriteAuditLog = writeAuditLog as any;
+import { tickUserCronSchedules } from "../user-cron-runner"
 
 beforeEach(() => {
-  vi.clearAllMocks();
-});
+  vi.clearAllMocks()
+  mocks.createExecution.mockResolvedValue({ id: "exec-1" })
+  mocks.updateExecution.mockResolvedValue({})
+  mocks.updateSchedule.mockResolvedValue({ consecutiveFailures: 1, enabled: true, name: "task" })
+  mocks.parseCronSchedule.mockReturnValue(new Date("2026-07-09T10:00:00Z"))
+  mocks.executeWorkflowRun.mockResolvedValue(undefined)
+  mocks.runWorkflow.mockResolvedValue({ runId: "run-1" })
+})
 
 describe("tickUserCronSchedules", () => {
-  // ============================================================
-  // 测试 1：空任务列表 → 零操作
-  // ============================================================
   it("空任务列表时返回零计数", async () => {
-    mockPrisma.userSchedule.findMany.mockResolvedValue([]);
+    mocks.findMany.mockResolvedValue([])
 
-    const result = await tickUserCronSchedules(new Date("2026-07-09T09:00:00Z"));
+    const result = await tickUserCronSchedules(new Date("2026-07-09T09:00:00Z"))
 
     expect(result).toEqual({
       scanned: 0,
@@ -104,271 +83,115 @@ describe("tickUserCronSchedules", () => {
       succeeded: 0,
       failed: 0,
       skipped: 0,
-    });
-    expect(mockPrisma.scheduleExecution.create).not.toHaveBeenCalled();
-  });
+    })
+    expect(mocks.createExecution).not.toHaveBeenCalled()
+  })
 
-  // ============================================================
-  // 测试 2：有效 cron 表达式 → 成功执行
-  // ============================================================
-  it("有效 cron 表达式的任务应成功执行", async () => {
+  it("命中 due schedule → 抢占 + 调 WorkflowSchedulerService + 标记 completed", async () => {
     const task = {
       id: "sched-1",
       workspaceId: "ws-1",
-      name: "每日新闻",
-      cronExpression: "0 9 * * *",
-      targetWorkflowTemplateId: null,
-      enabled: true,
-    };
-    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
-    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-1" });
-    mockPrisma.userSchedule.update.mockResolvedValue({});
+      name: "客户跟进提醒",
+      cronExpression: "0 9 * * 1-5",
+      timezone: "Asia/Shanghai",
+      workflowId: "wf-followup-remind",
+      inputContext: { customer_name: "Acme" },
+      nextRunAt: new Date("2026-07-09T01:00:00Z"),
+      templateId: "foreign-trade:followup-remind",
+      requiredAutomationLevel: "L2",
+      riskLevel: "low",
+    }
+    mocks.findMany.mockResolvedValue([task])
 
-    const result = await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
+    const result = await tickUserCronSchedules(new Date("2026-07-09T09:00:00Z"))
 
-    expect(result.scanned).toBe(1);
-    expect(result.triggered).toBe(1);
-    expect(result.succeeded).toBe(1);
-    expect(result.failed).toBe(0);
-    expect(result.skipped).toBe(0);
+    expect(result.scanned).toBe(1)
+    expect(result.triggered).toBe(1)
 
-    // 验证创建了执行记录
-    expect(mockPrisma.scheduleExecution.create).toHaveBeenCalledWith({
-      data: {
-        scheduleId: "sched-1",
-        workspaceId: "ws-1",
-        status: "running",
-        triggerType: "cron",
-      },
-    });
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
-    // 验证更新了 lastRunAt
-    expect(mockPrisma.userSchedule.update).toHaveBeenCalledWith({
-      where: { id: "sched-1" },
-      data: expect.objectContaining({ lastRunAt: expect.any(Date) }),
-    });
-
-    // 验证审计日志被写入
-    expect(mockWriteAuditLog).toHaveBeenCalled();
-  });
-
-  // ============================================================
-  // 测试 3：无效 cron 表达式 → skipped
-  // ============================================================
-  it("无效 cron 表达式的任务应被跳过", async () => {
-    const task = {
-      id: "sched-2",
+    expect(mocks.runWorkflow).toHaveBeenCalledWith(expect.objectContaining({
+      workflowId: "wf-followup-remind",
       workspaceId: "ws-1",
-      name: "无效任务",
-      cronExpression: "invalid cron",
-      targetWorkflowTemplateId: null,
-      enabled: true,
-    };
-    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
-    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-2" });
-    mockPrisma.userSchedule.update.mockResolvedValue({});
+      triggerType: "scheduled",
+      inputs: { customer_name: "Acme" },
+    }))
+    expect(mocks.executeWorkflowRun).toHaveBeenCalledWith("run-1", "ws-1")
+  })
 
-    const result = await tickUserCronSchedules();
-
-    expect(result.skipped).toBe(1);
-    expect(result.succeeded).toBe(0);
-
-    // 验证 scheduleExecution 被标记为 skipped
-    const skippedUpdateCall = mockPrisma.scheduleExecution.update.mock.calls.find(
-      (call: any[]) => call[0]?.data?.status === "skipped",
-    );
-    expect(skippedUpdateCall).toBeDefined();
-  });
-
-  // ============================================================
-  // 测试 4：多条任务，其中一条失败 → 不阻塞其他任务
-  // ============================================================
-  it("多条任务其中一条执行失败时不阻塞其他任务", async () => {
-    const tasks = [
+  it("抢占失败 → skipped +=1，不影响 tick 继续", async () => {
+    mocks.findMany.mockResolvedValue([
       {
         id: "sched-a",
         workspaceId: "ws-1",
-        name: "任务 A",
+        name: "a",
         cronExpression: "0 9 * * *",
-        targetWorkflowTemplateId: null,
-        enabled: true,
+        timezone: "UTC",
+        workflowId: "wf-x",
+        inputContext: {},
+        nextRunAt: new Date(),
+        templateId: "tpl",
+        requiredAutomationLevel: "L2",
+        riskLevel: "low",
       },
-      {
-        id: "sched-b",
-        workspaceId: "ws-1",
-        name: "任务 B（将失败）",
-        cronExpression: "0 10 * * *",
-        targetWorkflowTemplateId: null,
-        enabled: true,
-      },
-    ];
-    mockPrisma.userSchedule.findMany.mockResolvedValue(tasks);
+    ])
+    mocks.createExecution.mockRejectedValue(new Error("connection lost"))
 
-    let callCount = 0;
-    mockPrisma.scheduleExecution.create.mockImplementation(() => {
-      callCount++;
-      if (callCount === 2) {
-        // 第二个任务创建执行记录时抛错
-        return Promise.reject(new Error("DB connection failed"));
-      }
-      return Promise.resolve({ id: `exec-${callCount}` });
-    });
-    mockPrisma.userSchedule.update.mockResolvedValue({});
+    const result = await tickUserCronSchedules()
+    expect(result.skipped).toBe(1)
+    expect(result.triggered).toBe(0)
+  })
 
-    const result = await tickUserCronSchedules();
-
-    // 第一条应该成功，第二条应该失败
-    expect(result.triggered).toBeGreaterThanOrEqual(1);
-    expect(result.failed).toBeGreaterThanOrEqual(1);
-  });
-
-  // ============================================================
-  // 测试 5：nextRunAt 被正确更新
-  // ============================================================
-  it("成功执行后应更新 nextRunAt", async () => {
+  it("workflow 执行失败 → status=failed + consecutiveFailures++", async () => {
     const task = {
-      id: "sched-5",
+      id: "sched-fail",
       workspaceId: "ws-1",
-      name: "每日任务",
+      name: "失败任务",
       cronExpression: "0 9 * * *",
-      targetWorkflowTemplateId: null,
-      enabled: true,
-    };
-    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
-    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-5" });
-    mockPrisma.userSchedule.update.mockResolvedValue({});
+      timezone: "UTC",
+      workflowId: "wf-broken",
+      inputContext: {},
+      nextRunAt: new Date(),
+      templateId: "tpl",
+      requiredAutomationLevel: "L2",
+      riskLevel: "low",
+    }
+    mocks.findMany.mockResolvedValue([task])
+    mocks.runWorkflow.mockResolvedValue({ runId: "run-broken" })
+    mocks.executeWorkflowRun.mockRejectedValue(new Error("引擎崩溃"))
 
-    await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
+    const result = await tickUserCronSchedules()
+    expect(result.triggered).toBe(1)
 
-    // 第二次调用 userSchedule.update 应该包含 nextRunAt
-    const nextRunUpdateCall = mockPrisma.userSchedule.update.mock.calls.find(
-      (call: any[]) => call[0]?.data?.nextRunAt !== undefined,
-    );
-    expect(nextRunUpdateCall).toBeDefined();
-    expect(nextRunUpdateCall[0].data.nextRunAt).toBeInstanceOf(Date);
-  });
+    await new Promise((resolve) => setTimeout(resolve, 10))
 
-  // ============================================================
-  // 测试 6：MAX_TASKS_PER_TICK 限制（模拟 60 条任务）
-  // ============================================================
-  it("超过 MAX_TASKS_PER_TICK 的任务被截断", async () => {
+    const failureUpdateCalls = mocks.updateSchedule.mock.calls.filter((call: unknown[]) => {
+      const data = (call[0] as { data?: { consecutiveFailures?: { increment?: number } } } | undefined)?.data
+      return data?.consecutiveFailures?.increment === 1
+    })
+    expect(failureUpdateCalls.length).toBeGreaterThan(0)
+  })
+
+  it("tick 上限为 25（防雪崩）", async () => {
     const tasks = Array.from({ length: 60 }, (_, i) => ({
       id: `sched-${i}`,
       workspaceId: "ws-1",
-      name: `任务 ${i}`,
+      name: `task-${i}`,
       cronExpression: "0 9 * * *",
-      targetWorkflowTemplateId: null,
-      enabled: true,
-    }));
-    mockPrisma.userSchedule.findMany.mockResolvedValue(tasks.slice(0, 50));
-    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-x" });
-    mockPrisma.userSchedule.update.mockResolvedValue({});
-
-    const result = await tickUserCronSchedules();
-
-    // findMany 的 take 参数应为 50
-    expect(mockPrisma.userSchedule.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ take: 50 }),
-    );
-    expect(result.scanned).toBe(50);
-  });
-
-  // ============================================================
-  // 测试 7：templateId 任务 → multiSearch 搜索链路（[长期红线]）
-  // 验证搜索关键词从 inputTemplate.topic 正确提取，
-  // 且调用 multiSearch 而非仅 DuckDuckGo
-  // ============================================================
-  it("templateId 任务应调用 multiSearch 进行聚合搜索", async () => {
-    const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
-    const mockFindTemplate = findTemplate as any;
-    mockFindTemplate.mockReturnValue({
-      id: "tpl-daily-news",
-      title: "每日 AI 新闻简报",
-      description: "自动搜集 AI 行业新闻与动态，生成简报并发送邮件通知",
-      icon: "Newspaper",
-      defaultCron: "0 9 * * *",
-      defaultCronLabel: "每天 09:00",
-      riskLevel: "low",
+      timezone: "UTC",
+      workflowId: "wf-x",
+      inputContext: {},
+      nextRunAt: new Date(),
+      templateId: "tpl",
       requiredAutomationLevel: "L2",
-      capabilityKey: "intel-news-daily",
-      targetWorkflowTemplateId: null,
-      inputTemplate: {
-        action: "collect_news",
-        topic: "AI industry news",
-        output_format: "daily_brief",
-        notify_email: true,
-      },
-      enabled: true,
-    });
-
-    const task = {
-      id: "sched-tpl",
-      workspaceId: "ws-1",
-      name: "每日 AI 新闻简报",
-      cronExpression: "0 9 * * *",
-      targetWorkflowTemplateId: null,
-      templateId: "tpl-daily-news",
-      enabled: true,
-    };
-    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
-    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-tpl" });
-    mockPrisma.userSchedule.update.mockResolvedValue({});
-
-    const result = await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
-
-    expect(result.succeeded).toBe(1);
-    expect(result.failed).toBe(0);
-
-    // 验证 multiSearch 被调用（而非直接调用 DuckDuckGo）
-    const { multiSearch } = await import("@/lib/server/search/multi-search-engine");
-    expect(multiSearch).toHaveBeenCalled();
-    const callArgs = (multiSearch as any).mock.calls[0];
-    // searchQuery 应从 inputTemplate.topic 提取，而非 description
-    expect(callArgs[0]).toBe("AI industry news");
-  });
-
-  // ============================================================
-  // 测试 8：templateId 无 topic 时 → 从 title 提炼搜索词（[长期红线]）
-  // ============================================================
-  it("inputTemplate 无 topic 时应从 title 提炼搜索关键词", async () => {
-    // mock findTemplate 返回一个无 topic 的模板
-    const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
-    const mockFindTemplate = findTemplate as any;
-    mockFindTemplate.mockReturnValue({
-      id: "tpl-custom",
-      title: "AI 行业竞品动态",
-      description: "定期追踪竞品官网与产品发布",
-      icon: "Crosshair",
-      defaultCron: "0 8 * * 1-5",
-      defaultCronLabel: "工作日 08:00",
       riskLevel: "low",
-      requiredAutomationLevel: "L2",
-      capabilityKey: "custom",
-      targetWorkflowTemplateId: null,
-      inputTemplate: { action: "track" }, // 无 topic/searchQuery/keywords
-      enabled: true,
-    });
+    }))
+    mocks.findMany.mockResolvedValue(tasks.slice(0, 25))
 
-    const task = {
-      id: "sched-custom",
-      workspaceId: "ws-1",
-      name: "自定义任务",
-      cronExpression: "0 9 * * *",
-      targetWorkflowTemplateId: null,
-      templateId: "tpl-custom",
-      enabled: true,
-    };
-    mockPrisma.userSchedule.findMany.mockResolvedValue([task]);
-    mockPrisma.scheduleExecution.create.mockResolvedValue({ id: "exec-custom" });
-    mockPrisma.userSchedule.update.mockResolvedValue({});
-
-    await tickUserCronSchedules(new Date("2026-07-09T09:01:00Z"));
-
-    const { multiSearch } = await import("@/lib/server/search/multi-search-engine");
-    expect(multiSearch).toHaveBeenCalled();
-    const callArgs = (multiSearch as any).mock.calls[0];
-    // 应从 title "AI 行业竞品动态" 提炼（去除动作词后）
-    expect(callArgs[0]).toBeTruthy();
-    expect(callArgs[0].length).toBeGreaterThan(0);
-  });
-});
+    const result = await tickUserCronSchedules()
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 25 }),
+    )
+    expect(result.scanned).toBe(25)
+  })
+})

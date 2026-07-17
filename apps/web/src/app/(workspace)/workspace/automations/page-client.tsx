@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -35,29 +35,74 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-// ============================================================
-// 类型定义（与 /api/schedules 返回对齐，系统边界字段允许 null）
-// ============================================================
+const TIMEZONES = ["UTC", "Asia/Shanghai", "Asia/Tokyo", "Europe/London", "America/New_York", "America/Los_Angeles"];
+
+const CRON_PRESETS = [
+  { label: "每天 09:00", value: "0 9 * * *" },
+  { label: "每天 20:00", value: "0 20 * * *" },
+  { label: "每周一 10:00", value: "0 10 * * 1" },
+  { label: "工作日 08:00", value: "0 8 * * 1-5" },
+  { label: "每小时", value: "0 * * * *" },
+];
+
+interface TemplateInput {
+  key: string;
+  label: string;
+  type: "text" | "textarea" | "select" | "number" | "boolean";
+  required: boolean;
+  placeholder?: string;
+  options?: { label: string; value: string }[];
+}
+
+interface ScheduleTemplate {
+  id: string;
+  packId: string;
+  packVersion: string;
+  workflowId: string;
+  title: string;
+  description: string;
+  defaultCron: string;
+  riskLevel: "low" | "medium" | "high";
+  requiredAutomationLevel: "L1" | "L2" | "L3" | "L4";
+  inputs: TemplateInput[];
+}
 
 interface UserSchedule {
   id: string;
   name: string;
   description: string | null;
   cronExpression: string;
-  targetWorkflowTemplateId: string | null;
+  timezone: string;
+  packId: string | null;
+  packVersion: string | null;
+  workflowId: string | null;
   templateId: string | null;
+  inputContext: Record<string, unknown>;
+  schedulerOwner: "local" | "openclaw";
+  openclawJobId: string | null;
   enabled: boolean;
   lastRunAt: string | null;
   nextRunAt: string | null;
+  consecutiveFailures: number;
+  lastError: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-// ============================================================
-// 工具函数
-// ============================================================
+interface ScheduleExecution {
+  id: string;
+  scheduleId: string;
+  scheduleName?: string;
+  triggerType: "cron" | "manual";
+  status: "pending" | "running" | "completed" | "failed" | "skipped" | "cancelled";
+  workflowRunId: string | null;
+  scheduledFor: string;
+  triggeredAt: string;
+  finishedAt: string | null;
+  errorMessage: string | null;
+  output: unknown;
+}
 
-/** 简单人类可读 cron 转换 */
 function humanizeCron(cron: string): string {
   const parts = cron.trim().split(/\s+/);
   if (parts.length < 5) return cron;
@@ -78,8 +123,7 @@ function humanizeCron(cron: string): string {
   return cron;
 }
 
-/** 格式化时间 */
-function formatTime(iso: string | null): string {
+function formatDateTime(iso: string | null): string {
   if (!iso) return "—";
   try {
     return new Date(iso).toLocaleString("zh-CN", {
@@ -87,131 +131,172 @@ function formatTime(iso: string | null): string {
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
+      second: "2-digit",
     });
   } catch {
     return iso;
   }
 }
 
-// ============================================================
-// 任务模板类型
-// ============================================================
-
-interface AutomationTemplate {
-  id: string;
-  title: string;
-  description: string;
-  icon: string;
-  defaultCron: string;
-  defaultCronLabel: string;
-  riskLevel: "low" | "medium" | "high";
-  requiredAutomationLevel: "L1" | "L2" | "L3" | "L4";
-  capabilityKey: string;
-  targetWorkflowTemplateId: string | null;
-  /** 模板来源：static=8张系统模板，ai_generated=对话中创建的待确认模板 */
-  source?: "static" | "ai_generated";
-  /** AI 生成的模板关联的 UserSchedule ID，用于确认启用 */
-  scheduleId?: string;
+function summarizeExecutionOutput(output: unknown): string | null {
+  if (!output) return null;
+  if (typeof output === "string") return output;
+  try {
+    return JSON.stringify(output, null, 2);
+  } catch {
+    return null;
+  }
 }
 
-// ============================================================
-// Dialog 状态
-// ============================================================
-
-interface CreateDialogState {
-  open: boolean;
-  templateId: string | null;
-  scheduleId: string | null; // 编辑模式
-  name: string;
-  cronExpression: string;
-  description: string;
-  /** 手动新建时用户选择的模板 ID（独立于 templateId，避免与模板快速创建混淆） */
-  selectedTemplateId: string | null;
-}
-
-const EMPTY_DIALOG: CreateDialogState = {
-  open: false,
-  templateId: null,
-  scheduleId: null,
-  name: "",
-  cronExpression: "0 9 * * *",
-  description: "",
-  selectedTemplateId: null,
+const STATUS_LABELS: Record<ScheduleExecution["status"], string> = {
+  pending: "等待中",
+  running: "执行中",
+  completed: "成功",
+  failed: "失败",
+  skipped: "跳过",
+  cancelled: "已取消",
 };
 
-// ============================================================
-// 创建/编辑 Dialog（模板使用 + 手动新建 + 编辑共用）
-// ============================================================
+const STATUS_STYLES: Record<ScheduleExecution["status"], string> = {
+  pending: "bg-muted/30 text-muted-foreground",
+  running: "bg-primary/10 text-primary",
+  completed: "bg-success/10 text-success",
+  failed: "bg-danger/10 text-danger",
+  skipped: "bg-warning/10 text-warning",
+  cancelled: "bg-muted/30 text-muted-foreground",
+};
 
-function CreateScheduleDialog({
+const TRIGGER_LABELS: Record<ScheduleExecution["triggerType"], string> = {
+  cron: "自动",
+  manual: "手动",
+};
+
+const RISK_LABELS: Record<"low" | "medium" | "high", string> = {
+  low: "低风险",
+  medium: "中风险",
+  high: "高风险",
+};
+
+const RISK_STYLES: Record<"low" | "medium" | "high", string> = {
+  low: "bg-success/10 text-success border-success/20",
+  medium: "bg-warning/10 text-warning border-warning/20",
+  high: "bg-danger/10 text-danger border-danger/20",
+};
+
+interface DialogState {
+  mode: "create" | "edit" | "view";
+  scheduleId: string | null;
+  templateId: string | null;
+  template: ScheduleTemplate | null;
+  name: string;
+  description: string;
+  cronExpression: string;
+  timezone: string;
+  inputContext: Record<string, unknown>;
+  initialInputContext: Record<string, unknown>;
+  initialEnabled: boolean;
+  enabled: boolean;
+}
+
+const EMPTY_DIALOG: DialogState = {
+  mode: "create",
+  scheduleId: null,
+  templateId: null,
+  template: null,
+  name: "",
+  description: "",
+  cronExpression: "0 9 * * *",
+  timezone: "Asia/Shanghai",
+  inputContext: {},
+  initialInputContext: {},
+  initialEnabled: false,
+  enabled: false,
+};
+
+function DialogForSchedule({
   state,
   onClose,
-  onSuccess,
+  onSaved,
+  templates,
 }: {
-  state: CreateDialogState;
+  state: DialogState;
   onClose: () => void;
-  onSuccess: () => void;
+  onSaved: () => void;
+  templates: ScheduleTemplate[];
 }) {
   const [name, setName] = useState(state.name);
   const [cron, setCron] = useState(state.cronExpression);
-  const [desc, setDesc] = useState(state.description);
+  const [timezone, setTimezone] = useState(state.timezone);
+  const [description, setDescription] = useState(state.description);
+  const [inputContext, setInputContext] = useState<Record<string, unknown>>(state.inputContext);
+  const [enabled, setEnabled] = useState(state.enabled);
+  const [manualTemplateId, setManualTemplateId] = useState<string | null>(state.templateId);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // 手动新建时用户选择的模板（独立于 state.templateId）
-  const [manualTemplateId, setManualTemplateId] = useState<string | null>(state.selectedTemplateId);
 
-  // 当 state 变化时同步内部状态（编辑模式切换 + 手动新建数据链闭环）
   useEffect(() => {
     setName(state.name);
     setCron(state.cronExpression);
-    setDesc(state.description);
+    setTimezone(state.timezone);
+    setDescription(state.description);
+    setInputContext(state.inputContext);
+    setEnabled(state.enabled);
+    setManualTemplateId(state.templateId);
     setError(null);
-    setManualTemplateId(state.selectedTemplateId);
-  }, [state.open, state.scheduleId, state.name, state.cronExpression, state.description, state.selectedTemplateId]);
+  }, [state]);
 
-  // 加载可用模板列表（用于手动新建时的模板选择器）
-  const [availableTemplates, setAvailableTemplates] = useState<AutomationTemplate[]>([]);
+  const isEdit = state.mode === "edit" && !!state.scheduleId;
+  const template = useMemo(() => {
+    const id = state.templateId ?? manualTemplateId;
+    return templates.find((t) => t.id === id) ?? null;
+  }, [state.templateId, manualTemplateId, templates]);
+
   useEffect(() => {
-    if (!state.open) return;
-    fetch("/api/schedules/templates")
-      .then((r) => r.json())
-      .then((body) => setAvailableTemplates(body.data?.templates ?? []))
-      .catch(() => setAvailableTemplates([]));
-  }, [state.open]);
+    if (state.mode !== "create") return;
+    if (template) {
+      setCron((current) => current === EMPTY_DIALOG.cronExpression ? template.defaultCron : current);
+      setInputContext((current) => ({ ...defaultInputFromTemplate(template), ...current }));
+    }
+  }, [template?.id]);
 
-  const isEditMode = !!state.scheduleId;
-  // 模板来源：优先 state.templateId（从模板 tab 点击），其次 manualTemplateId（手动选择）
-  const effectiveTemplateId = state.templateId || manualTemplateId;
+  function defaultInputFromTemplate(tpl: ScheduleTemplate): Record<string, unknown> {
+    const obj: Record<string, unknown> = {};
+    for (const input of tpl.inputs) {
+      if (input.type === "boolean") obj[input.key] = false;
+      else if (input.options && input.options.length > 0) obj[input.key] = input.options[0].value;
+      else obj[input.key] = "";
+    }
+    return obj;
+  }
 
-  const cronPresets = [
-    { label: "每天 09:00", value: "0 9 * * *" },
-    { label: "每天 20:00", value: "0 20 * * *" },
-    { label: "每周一 10:00", value: "0 10 * * 1" },
-    { label: "工作日 08:00", value: "0 8 * * 1-5" },
-    { label: "每小时", value: "0 * * * *" },
-  ];
-
-  // 选中模板时自动预填名称、cron、描述
-  const handleTemplateSelect = (tplId: string | null) => {
+  function applyTemplate(tplId: string | null) {
     setManualTemplateId(tplId);
-    if (tplId) {
-      const tpl = availableTemplates.find((t) => t.id === tplId);
-      if (tpl) {
-        setName(tpl.title);
-        setCron(tpl.defaultCron);
-        setDesc(tpl.description);
-      }
+    const next = templates.find((t) => t.id === tplId);
+    if (next) {
+      setName(next.title);
+      setDescription(next.description);
+      setCron(next.defaultCron);
+      setInputContext(defaultInputFromTemplate(next));
     }
-  };
+  }
 
-  const handleSave = async () => {
-    if (!name.trim()) {
-      setError("任务名称不能为空");
-      return;
+  async function handleSave() {
+    if (!name.trim()) return setError("任务名称不能为空");
+    if (!cron.trim()) return setError("触发时间不能为空");
+    const effectiveTemplateId = state.templateId ?? manualTemplateId;
+    if (!isEdit && !effectiveTemplateId) {
+      return setError("请选择真实可执行的任务模板");
     }
-    if (!cron.trim()) {
-      setError("触发时间不能为空");
-      return;
+    if (template) {
+      const missing = template.inputs
+        .filter((i) => i.required)
+        .filter((i) => {
+          const v = inputContext[i.key];
+          return v === undefined || v === null || v === "";
+        });
+      if (missing.length > 0) {
+        return setError(`缺少必填输入：${missing.map((m) => m.label).join("、")}`);
+      }
     }
 
     setIsSaving(true);
@@ -219,74 +304,63 @@ function CreateScheduleDialog({
 
     try {
       const body: Record<string, unknown> = {
-        name: name.trim(),
-        cronExpression: cron.trim(),
-        description: desc.trim() || null,
         confirm: true,
       };
-      // 传入模板 ID（优先 state.templateId，其次手动选择的模板）
-      if (effectiveTemplateId) {
+      if (!isEdit) {
         body.templateId = effectiveTemplateId;
-      }
-
-      let res: Response;
-      if (isEditMode) {
-        // 编辑模式 → PATCH
-        res = await fetch(`/api/schedules/${state.scheduleId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
+        body.name = name.trim();
+        body.cronExpression = cron.trim();
+        body.timezone = timezone;
+        if (description.trim()) body.description = description.trim();
+        body.inputContext = inputContext;
+        body.schedulerOwner = "local";
       } else {
-        // 创建模式 → POST
-        res = await fetch("/api/schedules", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
+        if (name.trim() !== state.name) body.name = name.trim();
+        if (description.trim() !== state.description) body.description = description.trim() || null;
+        if (cron.trim() !== state.cronExpression) body.cronExpression = cron.trim();
+        if (timezone !== state.timezone) body.timezone = timezone;
+        if (JSON.stringify(inputContext) !== JSON.stringify(state.initialInputContext)) {
+          body.inputContext = inputContext;
+        }
+        if (enabled !== state.initialEnabled) body.enabled = enabled;
       }
-
+      const url = isEdit ? `/api/schedules/${state.scheduleId}` : "/api/schedules";
+      const method = isEdit ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         throw new Error(errBody?.error?.message ?? `HTTP ${res.status}`);
       }
-
-      onSuccess();
+      onSaved();
       onClose();
-    } catch (err: any) {
-      setError(err?.message ?? "保存失败");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败");
     } finally {
       setIsSaving(false);
     }
-  };
+  }
 
-  const selectedTemplate = effectiveTemplateId
-    ? availableTemplates.find((t) => t.id === effectiveTemplateId)
-    : null;
-
-  const dialogTitle = isEditMode
-    ? "编辑定时任务"
-    : state.templateId
-      ? "新建自动化任务"
-      : "手动新建定时任务";
-
-  const dialogDesc = isEditMode
-    ? "修改任务名称、触发时间与描述"
-    : state.templateId
-      ? `基于「${state.name}」模板创建，可修改名称、触发时间与描述`
-      : "选择任务模板并配置定时规则，系统将按计划自动搜索并生成摘要";
+  const dialogTitle = isEdit ? "编辑定时任务" : state.templateId ? "基于模板新建任务" : "手动新建定时任务";
+  const dialogDesc = isEdit
+    ? "修改任务名称、触发时间、时区、模板输入；启用/停用开关立即生效"
+    : template
+      ? `基于「${template.title}」模板创建，按模板要求填写输入并设置触发时间`
+      : "选择真实可执行的任务模板并配置定时规则";
 
   return (
-    <Dialog open={state.open} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg sm:max-w-md">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{dialogTitle}</DialogTitle>
           <DialogDescription>{dialogDesc}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* 模板选择器（仅在创建模式且非模板卡点击时显示） */}
-          {!isEditMode && !state.templateId && (
+        <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+          {!isEdit && (
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-foreground">
                 <span className="inline-flex items-center gap-1">
@@ -295,100 +369,165 @@ function CreateScheduleDialog({
                 </span>
               </label>
               <select
-                value={manualTemplateId ?? ""}
-                onChange={(e) => handleTemplateSelect(e.target.value || null)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+                value={state.templateId ?? manualTemplateId ?? ""}
+                onChange={(e) => applyTemplate(e.target.value || null)}
+                disabled={!!state.templateId}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 disabled:opacity-60"
               >
-                <option value="">无模板（仅定时记录）</option>
-                {availableTemplates.map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.title}
-                  </option>
+                {!state.templateId && <option value="">请选择模板…</option>}
+                {templates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>{tpl.title} · {tpl.packId}</option>
                 ))}
               </select>
-              {selectedTemplate && (
+              {template && (
                 <p className="text-[10px] text-muted-foreground mt-1">
-                  选择模板后，触发时将自动执行全网搜索 + AI 摘要生成
+                  工作流：<code className="font-mono">{template.workflowId}</code> · 需要 {template.requiredAutomationLevel} · {RISK_LABELS[template.riskLevel]}
                 </p>
               )}
-              {!selectedTemplate && (
-                <p className="text-[10px] text-muted-foreground mt-1">
-                  不选择模板时，触发后将使用任务描述调用 AI 生成执行结果
+              {!template && (
+                <p className="text-[10px] text-warning mt-1">
+                  未选择模板时无法保存。请先安装并激活支持定时执行的工作流所在行业包。
                 </p>
               )}
             </div>
           )}
 
-          {/* 任务名称 */}
+          {template && template.inputs.length > 0 && (
+            <div className="space-y-3 rounded-lg border border-border/40 bg-muted/20 p-3">
+              <div className="text-xs font-medium text-foreground">模板输入</div>
+              {template.inputs.map((input) => (
+                <div key={input.key} className="space-y-1">
+                  <label className="text-[11px] font-medium text-foreground">
+                    {input.label}
+                    {input.required ? <span className="text-danger ml-1">*</span> : null}
+                  </label>
+                  {input.type === "textarea" ? (
+                    <textarea
+                      value={String(inputContext[input.key] ?? "")}
+                      onChange={(e) => setInputContext((s) => ({ ...s, [input.key]: e.target.value }))}
+                      placeholder={input.placeholder}
+                      rows={2}
+                      className="w-full rounded border border-border bg-background px-2 py-1.5 text-xs resize-none focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    />
+                  ) : input.type === "select" && input.options ? (
+                    <select
+                      value={String(inputContext[input.key] ?? "")}
+                      onChange={(e) => setInputContext((s) => ({ ...s, [input.key]: e.target.value }))}
+                      className="w-full rounded border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    >
+                      <option value="">请选择…</option>
+                      {input.options.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  ) : input.type === "boolean" ? (
+                    <label className="inline-flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(inputContext[input.key])}
+                        onChange={(e) => setInputContext((s) => ({ ...s, [input.key]: e.target.checked }))}
+                      />
+                      启用
+                    </label>
+                  ) : input.type === "number" ? (
+                    <input
+                      type="number"
+                      value={String(inputContext[input.key] ?? "")}
+                      onChange={(e) => setInputContext((s) => ({ ...s, [input.key]: e.target.value }))}
+                      placeholder={input.placeholder}
+                      className="w-full rounded border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      value={String(inputContext[input.key] ?? "")}
+                      onChange={(e) => setInputContext((s) => ({ ...s, [input.key]: e.target.value }))}
+                      placeholder={input.placeholder}
+                      className="w-full rounded border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-foreground">任务名称</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="输入任务名称"
+              placeholder="例如：客户跟进提醒"
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
             />
           </div>
 
-          {/* 描述 */}
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">
-              <span className="inline-flex items-center gap-1">
-                <FileText className="size-3" />
-                任务描述
-              </span>
-            </label>
+            <label className="text-xs font-medium text-foreground">任务描述（可选）</label>
             <textarea
-              value={desc}
-              onChange={(e) => setDesc(e.target.value)}
-              placeholder="描述这个定时任务要做什么（可选）"
-              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="描述这个定时任务要做什么"
+              rows={2}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 resize-none"
             />
           </div>
 
-          {/* 触发时间 */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">触发时间</label>
-            <select
-              value={cronPresets.find((p) => p.value === cron)?.value ?? ""}
-              onChange={(e) => setCron(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
-            >
-              {cronPresets.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-              <option value="custom">自定义…</option>
-            </select>
-            {!cronPresets.find((p) => p.value === cron) && (
-              <input
-                type="text"
-                value={cron}
-                onChange={(e) => setCron(e.target.value)}
-                placeholder="0 9 * * *"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
-              />
-            )}
-            <p className="text-[10px] text-muted-foreground">
-              Cron：<code className="font-mono bg-muted/30 px-1 py-0.5 rounded">{cron}</code>
-              <span className="ml-1">· {humanizeCron(cron)}</span>
-            </p>
-          </div>
-
-          {/* 模板信息（仅模板创建时显示） */}
-          {state.templateId && !isEditMode && (
-            <div className="rounded-lg border border-border/50 bg-muted/30 p-3">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <LayoutTemplate className="size-3.5" />
-                <span>模板：{state.name}</span>
-              </div>
-              <p className="text-[10px] text-muted-foreground mt-1">
-                {state.description}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-foreground">触发时间（Cron）</label>
+              <select
+                value={CRON_PRESETS.find((p) => p.value === cron)?.value ?? "custom"}
+                onChange={(e) => {
+                  if (e.target.value !== "custom") setCron(e.target.value);
+                }}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+              >
+                {CRON_PRESETS.map((p) => (
+                  <option key={p.value} value={p.value}>{p.label}</option>
+                ))}
+                <option value="custom">自定义…</option>
+              </select>
+              {!CRON_PRESETS.find((p) => p.value === cron) && (
+                <input
+                  type="text"
+                  value={cron}
+                  onChange={(e) => setCron(e.target.value)}
+                  placeholder="0 9 * * 1-5"
+                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+                />
+              )}
+              <p className="text-[10px] text-muted-foreground">
+                <code className="font-mono bg-muted/30 px-1 py-0.5 rounded">{cron}</code>
+                <span className="ml-1">· {humanizeCron(cron)}</span>
               </p>
             </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-foreground">执行时区</label>
+              <select
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+              >
+                {TIMEZONES.map((tz) => (
+                  <option key={tz} value={tz}>{tz}</option>
+                ))}
+              </select>
+              <p className="text-[10px] text-muted-foreground">
+                影响 Cron 触发时间，跨夏令时自动跟随
+              </p>
+            </div>
+          </div>
+
+          {isEdit && (
+            <label className="inline-flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)}
+              />
+              启用此任务
+            </label>
           )}
 
           {error && (
@@ -411,20 +550,11 @@ function CreateScheduleDialog({
           <button
             type="button"
             onClick={handleSave}
-            disabled={isSaving || !name.trim()}
+            disabled={isSaving || !name.trim() || !template}
             className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isSaving ? (
-              <>
-                <Loader2 className="size-3 animate-spin" />
-                {isEditMode ? "保存中…" : "创建中…"}
-              </>
-            ) : (
-              <>
-                <Check className="size-3" />
-                {isEditMode ? "保存" : "创建"}
-              </>
-            )}
+            {isSaving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+            {isEdit ? "保存" : "创建"}
           </button>
         </DialogFooter>
       </DialogContent>
@@ -432,176 +562,13 @@ function CreateScheduleDialog({
   );
 }
 
-// ============================================================
-// 主页面组件
-// ============================================================
-
-export function AutomationsPageClient() {
-  const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"templates" | "configured" | "history">("templates");
-  const [dialog, setDialog] = useState<CreateDialogState>(EMPTY_DIALOG);
-
-  const handleDialogSuccess = () => {
-    queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
-    queryClient.invalidateQueries({ queryKey: ["schedules", "templates"] });
-    // 创建成功后自动切换到"已配置" tab，让用户立即看到新任务
-    setActiveTab("configured");
-  };
-
-  /** AI 生成的模板：直接确认启用（PATCH enabled=true），跳过对话框 */
-  const handleConfirmAiTemplate = async (tpl: AutomationTemplate) => {
-    if (!tpl.scheduleId) return;
-    try {
-      const res = await fetch(`/api/schedules/${tpl.scheduleId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: true, confirm: true }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.error?.message ?? `HTTP ${res.status}`);
-      }
-      queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
-      queryClient.invalidateQueries({ queryKey: ["schedules", "templates"] });
-      setActiveTab("configured");
-    } catch (err: any) {
-      // 静默失败，用户可以重试
-      console.error("确认AI模板失败:", err);
-    }
-  };
-
-  const openManualCreate = () => {
-    setDialog({
-      open: true,
-      templateId: null,
-      scheduleId: null,
-      name: "",
-      cronExpression: "0 9 * * *",
-      description: "",
-      selectedTemplateId: null,
-    });
-  };
-
-  const openEditDialog = (task: UserSchedule) => {
-    setDialog({
-      open: true,
-      templateId: null,
-      scheduleId: task.id,
-      name: task.name,
-      cronExpression: task.cronExpression,
-      description: task.description ?? "",
-      selectedTemplateId: null,
-    });
-  };
-
-  return (
-    <PageTransition>
-      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
-        <PageHeader
-          title="自动化"
-          description="定时任务、执行历史与任务模板的统一控制面"
-          actions={
-            <div className="flex items-center gap-2">
-              <Link
-                href="/workspace/chat?intent=create_automation"
-                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-border hover:bg-accent/40 transition-colors"
-              >
-                <Sparkles className="size-3.5" />
-                在对话中创建
-              </Link>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-                onClick={openManualCreate}
-              >
-                <Plus className="size-3.5" />
-                手动新建
-              </button>
-            </div>
-          }
-        />
-
-        <Tabs
-          value={activeTab}
-          onValueChange={(v) => setActiveTab(v as typeof activeTab)}
-        >
-          <TabsList>
-            <TabsTrigger value="templates">
-              <LayoutTemplate className="size-3.5" />
-              任务模板
-            </TabsTrigger>
-            <TabsTrigger value="configured">
-              <Timer className="size-3.5" />
-              已配置
-            </TabsTrigger>
-            <TabsTrigger value="history">
-              <History className="size-3.5" />
-              执行历史
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="templates" className="mt-4">
-            <TemplatesTab
-              onUseTemplate={(tpl) => {
-                if (tpl.source === "ai_generated") {
-                  handleConfirmAiTemplate(tpl);
-                } else {
-                  setDialog({
-                    open: true,
-                    templateId: tpl.id,
-                    scheduleId: null,
-                    name: tpl.title,
-                    cronExpression: tpl.defaultCron,
-                    description: tpl.description,
-                    selectedTemplateId: null,
-                  });
-                }
-              }}
-            />
-          </TabsContent>
-
-          <TabsContent value="configured" className="mt-4">
-            <ConfiguredTab onEdit={openEditDialog} />
-          </TabsContent>
-
-          <TabsContent value="history" className="mt-4">
-            <HistoryTab />
-          </TabsContent>
-        </Tabs>
-
-        {/* Dialog 提升到顶层，避免 tab 切换时 unmount */}
-        <CreateScheduleDialog
-          state={dialog}
-          onClose={() => setDialog(EMPTY_DIALOG)}
-          onSuccess={handleDialogSuccess}
-        />
-      </div>
-    </PageTransition>
-  );
-}
-
-// ============================================================
-// Tab 1: 任务模板
-// ============================================================
-
-function TemplatesTab({
-  onUseTemplate,
-}: {
-  onUseTemplate: (tpl: AutomationTemplate) => void;
+function TemplatesTab({ onUseTemplate, templates, isLoading, isError, refetch }: {
+  onUseTemplate: (tpl: ScheduleTemplate) => void;
+  templates: ScheduleTemplate[];
+  isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
 }) {
-  const { data, isLoading, isError, error, refetch } = useQuery<{
-    templates: AutomationTemplate[];
-  }>({
-    queryKey: ["schedules", "templates"],
-    queryFn: async () => {
-      const res = await fetch("/api/schedules/templates");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = await res.json();
-      return { templates: body.data?.templates ?? [] };
-    },
-    retry: 1,
-  });
-
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12 gap-2 text-sm text-muted-foreground">
@@ -610,7 +577,6 @@ function TemplatesTab({
       </div>
     );
   }
-
   if (isError) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-3">
@@ -618,9 +584,7 @@ function TemplatesTab({
           <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-danger font-medium">模板加载失败</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {error instanceof Error ? error.message : "未知错误"}
-            </p>
+            <p className="text-xs text-muted-foreground mt-1">当前工作空间可能尚未安装支持定时执行的工作流所在行业包。</p>
           </div>
         </div>
         <button
@@ -628,132 +592,51 @@ function TemplatesTab({
           onClick={() => refetch()}
           className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
         >
-          <RefreshCw className="size-3" />
-          重试
+          <RefreshCw className="size-3" /> 重试
         </button>
       </div>
     );
   }
-
-  const templates = data?.templates ?? [];
-
   if (templates.length === 0) {
     return (
       <EmptyState
         icon={LayoutTemplate}
-        title="暂无任务模板"
-        description="任务模板将通过 Industry Pack 注入，敬请期待"
+        title="暂无可执行的定时任务模板"
+        description="请先安装并激活支持定时执行的工作流所在行业包（manifest 必须声明 workflows 与 skills）"
       />
     );
   }
-
-  const aiTemplates = templates.filter((t) => t.source === "ai_generated");
-  const staticTemplates = templates.filter((t) => t.source !== "ai_generated");
-
   return (
-    <div>
-      {/* AI 建议区 */}
-      {aiTemplates.length > 0 && (
-        <div className="mb-6">
-          <div className="flex items-center gap-2 mb-3">
-            <Sparkles className="size-4 text-amber-500" />
-            <span className="text-sm font-semibold text-foreground">AI 建议</span>
-            <span className="text-[10px] text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded">
-              对话中生成，待你确认
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {aiTemplates.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="border border-amber-500/30 rounded-xl bg-amber-500/[0.02] p-4 hover:border-amber-500/50 transition-all group"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="bg-amber-500/10 rounded-lg p-2 shrink-0">
-                    <Sparkles className="size-4 text-amber-500" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-foreground truncate">
-                        {tpl.title}
-                      </h3>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20">
-                        待确认
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                      {tpl.description}
-                    </p>
-                    <div className="flex items-center gap-2 mt-3 text-[10px] text-muted-foreground">
-                      <Clock className="size-3" />
-                      <code className="font-mono bg-muted/30 px-1.5 py-0.5 rounded">
-                        {tpl.defaultCron}
-                      </code>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onUseTemplate(tpl)}
-                      className="mt-3 w-full inline-flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors"
-                    >
-                      <Check className="size-3" />
-                      确认启用
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 系统模板区 */}
-      <div className="mb-4 text-xs text-muted-foreground">
-        点击「使用此模板」可快速创建定时任务
+    <div className="space-y-3">
+      <div className="text-xs text-muted-foreground">
+        点击「使用此模板」创建真实定时任务。模板要求填写完整输入后才能创建。
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {staticTemplates.map((tpl) => (
-          <div
-            key={tpl.id}
-            className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group"
-          >
+        {templates.map((tpl) => (
+          <div key={tpl.id} className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 transition-colors">
             <div className="flex items-start gap-3">
               <div className="bg-primary/10 rounded-lg p-2 shrink-0">
                 <LayoutTemplate className="size-4 text-primary" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-foreground truncate cursor-pointer hover:text-primary transition-colors" title="点击查看详情">
-                    {tpl.title}
-                  </h3>
-                  <RiskBadge level={tpl.riskLevel} />
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-semibold text-foreground truncate">{tpl.title}</h3>
+                  <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded border", RISK_STYLES[tpl.riskLevel])}>
+                    {RISK_LABELS[tpl.riskLevel]}
+                  </span>
                 </div>
-                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                  {tpl.description}
-                </p>
+                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{tpl.description}</p>
                 <div className="flex items-center gap-2 mt-3 text-[10px] text-muted-foreground">
                   <Clock className="size-3" />
-                  <code className="font-mono bg-muted/30 px-1.5 py-0.5 rounded">
-                    {tpl.defaultCron}
-                  </code>
-                  <span>· {tpl.defaultCronLabel}</span>
-                </div>
-                <div className="flex items-center gap-1 mt-2 text-[10px]">
-                  <span className="text-muted-foreground">需要</span>
-                  <span className="bg-accent/40 px-1.5 py-0.5 rounded font-semibold">
-                    {tpl.requiredAutomationLevel}
-                  </span>
-                  <span className="text-muted-foreground">·</span>
-                  <code className="text-muted-foreground font-mono">
-                    {tpl.capabilityKey}
-                  </code>
+                  <code className="font-mono bg-muted/30 px-1.5 py-0.5 rounded">{tpl.defaultCron}</code>
+                  <span>· {tpl.packId}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => onUseTemplate(tpl)}
                   className="mt-3 w-full inline-flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 transition-colors"
                 >
-                  <Plus className="size-3" />
-                  使用此模板
+                  <Plus className="size-3" /> 使用此模板
                 </button>
               </div>
             </div>
@@ -764,373 +647,269 @@ function TemplatesTab({
   );
 }
 
-function RiskBadge({ level }: { level: "low" | "medium" | "high" }) {
-  const styles = {
-    low: "bg-success/10 text-success border-success/20",
-    medium: "bg-warning/10 text-warning border-warning/20",
-    high: "bg-danger/10 text-danger border-danger/20",
-  };
-  const labels = { low: "低风险", medium: "中风险", high: "高风险" };
+function ConfiguredTab({ schedules, onEdit, onToggle, onTrigger, onDelete, busy }: {
+  schedules: UserSchedule[];
+  onEdit: (task: UserSchedule) => void;
+  onToggle: (task: UserSchedule) => void;
+  onTrigger: (task: UserSchedule) => void;
+  onDelete: (task: UserSchedule) => void;
+  busy: Record<string, boolean>;
+}) {
+  if (schedules.length === 0) {
+    return (
+      <EmptyState
+        icon={Timer}
+        title="暂无定时任务"
+        description="点击「手动新建」或从「任务模板」选择模板来创建第一个定时任务"
+      />
+    );
+  }
   return (
-    <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded border", styles[level])}>
-      {labels[level]}
-    </span>
+    <div className="space-y-2">
+      {schedules.map((task) => (
+        <div
+          key={task.id}
+          className={cn("border border-border/50 rounded-xl bg-card p-4 flex items-start gap-3", !task.enabled && "opacity-60")}
+        >
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => onEdit(task)}
+                className="text-sm font-semibold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
+              >
+                {task.name}
+                <Pencil className="size-3 opacity-0 group-hover:opacity-60 transition-opacity" />
+              </button>
+              <code className="text-[10px] bg-muted/30 px-1.5 py-0.5 rounded font-mono">
+                {task.cronExpression}
+              </code>
+              <span className="text-[10px] text-muted-foreground">· {humanizeCron(task.cronExpression)}</span>
+              <span className="text-[10px] text-muted-foreground">· {task.timezone}</span>
+              {task.packId && <span className="text-[10px] text-muted-foreground">· {task.packId}</span>}
+              {task.consecutiveFailures > 0 && (
+                <span className="text-[10px] text-warning">已连续失败 {task.consecutiveFailures} 次</span>
+              )}
+            </div>
+            {task.description && (
+              <p className="text-[11px] text-muted-foreground mt-1 line-clamp-1">{task.description}</p>
+            )}
+            <div className="text-[10px] text-muted-foreground mt-1 flex items-center gap-3 flex-wrap">
+              <span>下次执行：{formatDateTime(task.nextRunAt)}</span>
+              <span>上次执行：{formatDateTime(task.lastRunAt)}</span>
+              {task.lastError && (
+                <span className="text-danger" title={task.lastError}>最近失败：{task.lastError.slice(0, 40)}{task.lastError.length > 40 ? "…" : ""}</span>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!task.enabled || busy[task.id]}
+              onClick={() => onTrigger(task)}
+              className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-success/10 text-muted-foreground hover:text-success transition-colors disabled:opacity-40"
+              title="立即运行"
+            >
+              {busy[task.id] ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => onEdit(task)}
+              className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-accent/40 text-muted-foreground hover:text-foreground transition-colors"
+              title="编辑"
+            >
+              <Pencil className="size-4" />
+            </button>
+            <button
+              type="button"
+              disabled={busy[task.id]}
+              onClick={() => onToggle(task)}
+              className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-accent/40 text-muted-foreground transition-colors disabled:opacity-40"
+              title={task.enabled ? "停用" : "启用"}
+            >
+              {task.enabled ? <ToggleRight className="size-4 text-success" /> : <ToggleLeft className="size-4 text-muted-foreground" />}
+            </button>
+            <button
+              type="button"
+              disabled={busy[task.id]}
+              onClick={() => onDelete(task)}
+              className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-danger/10 text-muted-foreground hover:text-danger transition-colors disabled:opacity-40"
+              title="删除"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
-// ============================================================
-// Tab 2: 已配置（支持编辑 + 立即运行 + 增强反馈）
-// ============================================================
-
-function ConfiguredTab({ onEdit }: { onEdit: (task: UserSchedule) => void }) {
-  const queryClient = useQueryClient();
-  const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [triggeringId, setTriggeringId] = useState<string | null>(null);
-  const [triggerResult, setTriggerResult] = useState<{
-    id: string;
-    success: boolean;
-    executionId?: string;
-    workflowRunId?: string;
-    message: string;
-    output?: string;
-    triggeredAt?: string;
-  } | null>(null);
-
-  const { data, isLoading, isError, error, refetch } = useQuery<UserSchedule[]>({
-    queryKey: ["schedules", "configured"],
-    queryFn: async () => {
-      const res = await fetch("/api/schedules");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = await res.json();
-      return body.data ?? [];
-    },
-    retry: 1,
-    refetchOnMount: true,
-    refetchOnWindowFocus: true,
-  });
-
-  const toggleMutation = useMutation({
-    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const res = await fetch(`/api/schedules/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled, confirm: true }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await fetch(`/api/schedules/${id}`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: true }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
-    },
-  });
-
-  // Trigger 立即运行 mutation（增强反馈）
-  const triggerMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await fetch(`/api/schedules/${id}/trigger`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: true }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
-      }
-      return res.json() as Promise<{
-        data?: {
-          executionId?: string;
-          scheduleId?: string;
-          status?: string;
-          workflowRunId?: string;
-          output?: string;
-          triggeredAt?: string;
-        };
-      }>;
-    },
-    onSuccess: (resData, id) => {
-      queryClient.invalidateQueries({ queryKey: ["schedules", "configured"] });
-      queryClient.invalidateQueries({ queryKey: ["schedules", "executions"] });
-      const d = resData?.data;
-      const triggeredTime = d?.triggeredAt
-        ? new Date(d.triggeredAt).toLocaleTimeString("zh-CN", { hour12: false })
-        : new Date().toLocaleTimeString("zh-CN", { hour12: false });
-      setTriggerResult({
-        id,
-        success: true,
-        executionId: d?.executionId,
-        workflowRunId: d?.workflowRunId,
-        output: d?.output,
-        message: d?.workflowRunId
-          ? `✓ 已触发执行（WorkflowRun: ${d.workflowRunId.slice(0, 8)}...）`
-          : d?.output
-            ? "✓ 已触发执行并生成结果"
-            : "✓ 已触发执行（记录模式，无关联 Workflow）",
-        triggeredAt: triggeredTime,
-      });
-      // 延长显示时间到 8 秒
-      setTimeout(() => setTriggerResult(null), 8000);
-    },
-    onError: (err: any, id) => {
-      setTriggerResult({
-        id,
-        success: false,
-        message: `✗ 触发失败：${err?.message ?? "未知错误"}`,
-        triggeredAt: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
-      });
-      setTimeout(() => setTriggerResult(null), 8000);
-    },
-  });
-
-  const handleToggle = (id: string, currentEnabled: boolean) => {
-    setTogglingId(id);
-    toggleMutation.mutate(
-      { id, enabled: !currentEnabled },
-      { onSettled: () => setTogglingId(null) },
-    );
-  };
-
-  const handleDelete = (id: string) => {
-    if (!confirm("确定要删除这个定时任务吗？此操作不可恢复。")) return;
-    setDeletingId(id);
-    deleteMutation.mutate(id, { onSettled: () => setDeletingId(null) });
-  };
-
-  const handleTrigger = (id: string) => {
-    setTriggeringId(id);
-    triggerMutation.mutate(id, { onSettled: () => setTriggeringId(null) });
-  };
-
+function HistoryTab({ executions, isLoading, isError, refetch, onReload }: {
+  executions: ScheduleExecution[];
+  isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
+  onReload: () => void;
+}) {
+  const [selected, setSelected] = useState<ScheduleExecution | null>(null);
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12 gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        正在加载定时任务…
+        <Loader2 className="size-4 animate-spin" /> 正在加载执行历史…
       </div>
     );
   }
-
   if (isError) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-3">
         <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4 max-w-md">
           <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm text-danger font-medium">定时任务加载失败</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {error instanceof Error ? error.message : "未知错误"}
-            </p>
+            <p className="text-sm text-danger font-medium">执行历史加载失败</p>
+            <p className="text-xs text-muted-foreground mt-1">请稍后重试；如果持续失败，请检查 /api/schedules/* 路由。</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
-        >
-          <RefreshCw className="size-3" />
-          重试
+        <button type="button" onClick={() => refetch()} className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline">
+          <RefreshCw className="size-3" /> 重试
         </button>
       </div>
     );
   }
-
-  const list = data ?? [];
-
-  if (list.length === 0) {
+  if (executions.length === 0) {
     return (
       <EmptyState
-        icon={Timer}
-        title="暂无定时任务"
-        description="点击右上方「手动新建」创建第一个定时任务，或从「任务模板」tab 选择模板快速创建"
+        icon={History}
+        title="暂无执行历史"
+        description="当定时任务被 cron 自动触发或手动触发后，执行记录会出现在这里"
       />
     );
   }
-
   return (
     <div className="space-y-2">
-      {list.map((task) => {
-        const isTriggered = triggerResult?.id === task.id;
-        return (
-          <div
-            key={task.id}
-            className={cn(
-              "border border-border/50 rounded-xl bg-card p-4 flex items-start gap-3",
-              !task.enabled && "opacity-60",
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>最近 50 条记录（按触发时间倒序）</span>
+        <button type="button" onClick={onReload} className="inline-flex items-center gap-1 text-primary hover:underline">
+          <RefreshCw className="size-3" /> 刷新
+        </button>
+      </div>
+      {executions.map((exec) => (
+        <button
+          key={exec.id}
+          type="button"
+          onClick={() => setSelected(exec)}
+          className="w-full text-left border border-border/50 rounded-xl bg-card p-3 hover:border-primary/30 transition-colors"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded", STATUS_STYLES[exec.status] ?? STATUS_STYLES.pending)}>
+              {STATUS_LABELS[exec.status] ?? exec.status}
+            </span>
+            <span className="text-[10px] text-muted-foreground">{TRIGGER_LABELS[exec.triggerType] ?? exec.triggerType}</span>
+            <span className="text-[10px] text-muted-foreground">· 计划 {formatDateTime(exec.scheduledFor)}</span>
+            <span className="text-[10px] text-muted-foreground">· 触发 {formatDateTime(exec.triggeredAt)}</span>
+            {exec.finishedAt && (
+              <span className="text-[10px] text-muted-foreground">→ 完成 {formatDateTime(exec.finishedAt)}</span>
             )}
-          >
-            <div className="flex-1 min-w-0">
-              {/* 标题行：点击标题编辑 + cron */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onEdit(task)}
-                  className="text-sm font-semibold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 group/title"
-                  title="点击编辑"
-                >
-                  {task.name}
-                  <Pencil className="size-3 opacity-0 group-hover/title:opacity-60 transition-opacity" />
-                </button>
-                <code className="text-[10px] bg-muted/30 px-1.5 py-0.5 rounded font-mono">
-                  {task.cronExpression}
-                </code>
-                <span className="text-[10px] text-muted-foreground">
-                  · {humanizeCron(task.cronExpression)}
-                </span>
-              </div>
-              {/* 描述 */}
-              {task.description && (
-                <p className="text-[11px] text-muted-foreground mt-1 line-clamp-1">
-                  {task.description}
-                </p>
-              )}
-              {/* 执行时间 */}
-              <div className="text-[10px] text-muted-foreground mt-1 flex items-center gap-3">
-                <span>上次执行：{formatTime(task.lastRunAt)}</span>
-                <span>下次执行：{formatTime(task.nextRunAt)}</span>
-              </div>
-              {task.targetWorkflowTemplateId && (
-                <div className="text-[10px] text-muted-foreground mt-0.5">
-                  关联 Workflow：{task.targetWorkflowTemplateId}
-                </div>
-              )}
-              {/* 触发结果提示（增强） */}
-              {isTriggered && (
-                <div className="mt-1.5 space-y-1.5">
-                  <div className={cn(
-                    "text-[10px] flex items-center gap-1.5 rounded px-2 py-1",
-                    triggerResult.success
-                      ? "bg-success/10 text-success"
-                      : "bg-danger/10 text-danger",
-                  )}>
-                    {triggerResult.success ? <Check className="size-3" /> : <AlertCircle className="size-3" />}
-                    <span>{triggerResult.message}</span>
-                    {triggerResult.executionId && (
-                      <code className="font-mono opacity-70">#{triggerResult.executionId.slice(-6)}</code>
-                    )}
-                  </div>
-                  {triggerResult.output && (
-                    <div className="text-[10px] rounded px-2 py-1.5 bg-muted/30 text-foreground/80 leading-relaxed">
-                      {triggerResult.output}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              {/* 立即运行按钮 */}
-              <button
-                type="button"
-                disabled={triggeringId === task.id}
-                onClick={() => handleTrigger(task.id)}
-                className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-success/10 text-muted-foreground hover:text-success transition-colors disabled:opacity-50"
-                title="立即运行"
-              >
-                {triggeringId === task.id ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Play className="size-4" />
-                )}
-              </button>
-              {/* 编辑按钮 */}
-              <button
-                type="button"
-                onClick={() => onEdit(task)}
-                className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-accent/40 text-muted-foreground hover:text-foreground transition-colors"
-                title="编辑任务"
-              >
-                <Pencil className="size-4" />
-              </button>
-              {/* Toggle 按钮 */}
-              <button
-                type="button"
-                disabled={togglingId === task.id}
-                onClick={() => handleToggle(task.id, task.enabled)}
-                className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
-                title={task.enabled ? "点击停用" : "点击启用"}
-              >
-                {togglingId === task.id ? (
-                  <Loader2 className="size-4 animate-spin text-muted-foreground" />
-                ) : task.enabled ? (
-                  <ToggleRight className="size-4 text-success" />
-                ) : (
-                  <ToggleLeft className="size-4 text-muted-foreground" />
-                )}
-              </button>
-              {/* Delete 按钮 */}
-              <button
-                type="button"
-                disabled={deletingId === task.id}
-                onClick={() => handleDelete(task.id)}
-                className="inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-danger/10 text-muted-foreground hover:text-danger transition-colors disabled:opacity-50"
-                title="删除任务"
-              >
-                {deletingId === task.id ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Trash2 className="size-4" />
-                )}
-              </button>
-            </div>
           </div>
-        );
-      })}
+          {exec.scheduleName && <div className="text-[10px] text-foreground/80 mt-1 font-medium">{exec.scheduleName}</div>}
+          {exec.workflowRunId && (
+            <div className="text-[10px] text-muted-foreground mt-0.5">WorkflowRun: <code className="font-mono">{exec.workflowRunId}</code></div>
+          )}
+          {exec.errorMessage && (
+            <div className="text-[10px] text-danger mt-1 line-clamp-2">{exec.errorMessage}</div>
+          )}
+        </button>
+      ))}
+
+      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{selected?.scheduleName ?? "执行详情"}</DialogTitle>
+            <DialogDescription>
+              {selected && (
+                <span className="flex items-center gap-2 flex-wrap text-xs">
+                  <span className={cn("px-1.5 py-0.5 rounded text-[10px]", STATUS_STYLES[selected.status])}>{STATUS_LABELS[selected.status]}</span>
+                  <span>{TRIGGER_LABELS[selected.triggerType]}</span>
+                  <span>· {formatDateTime(selected.triggeredAt)}</span>
+                  {selected.finishedAt && <span>→ {formatDateTime(selected.finishedAt)}</span>}
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {selected && (
+            <div className="space-y-3">
+              {selected.workflowRunId && (
+                <div className="text-xs text-muted-foreground">
+                  WorkflowRun: <code className="font-mono bg-muted/50 px-1.5 py-0.5 rounded">{selected.workflowRunId}</code>
+                </div>
+              )}
+              {selected.errorMessage && (
+                <div className="rounded-lg border border-danger/30 bg-danger/5 p-3">
+                  <div className="text-xs font-semibold text-danger mb-1">错误信息</div>
+                  <div className="text-xs text-danger/90 whitespace-pre-wrap break-words">{selected.errorMessage}</div>
+                </div>
+              )}
+              {(() => {
+                const text = summarizeExecutionOutput(selected.output);
+                if (!text) {
+                  return (
+                    <div className="rounded-lg border border-border/30 bg-muted/10 p-4 text-center text-xs text-muted-foreground">
+                      本次执行无输出内容
+                    </div>
+                  );
+                }
+                return (
+                  <div>
+                    <div className="text-xs font-semibold text-foreground mb-1.5">执行输出</div>
+                    <div className="rounded-lg border border-border/50 bg-muted/20 p-3">
+                      <pre className="text-xs text-foreground/90 whitespace-pre-wrap break-words leading-relaxed font-sans">{text}</pre>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-// ============================================================
-// Tab 3: 执行历史
-// ============================================================
+export function AutomationsPageClient() {
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<"templates" | "configured" | "history">("templates");
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
 
-interface ScheduleExecutionSummary {
-  id: string;
-  scheduleId: string;
-  scheduleName?: string;
-  triggeredAt: string;
-  finishedAt: string | null;
-  status: string;
-  triggerType: string;
-  workflowRunId: string | null;
-  errorMessage: string | null;
-  output: string | null;
-}
+  const templatesQuery = useQuery({
+    queryKey: ["schedules", "templates"],
+    queryFn: async () => {
+      const res = await fetch("/api/schedules/templates");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      return (body.data?.templates ?? []) as ScheduleTemplate[];
+    },
+    retry: 1,
+  });
 
-function HistoryTab() {
-  const [selectedExec, setSelectedExec] = useState<ScheduleExecutionSummary | null>(null);
-
-  const { data, isLoading, isError, error, refetch } = useQuery<{
-    executions: ScheduleExecutionSummary[];
-    total: number;
-  }>({
-    queryKey: ["schedules", "executions"],
+  const schedulesQuery = useQuery({
+    queryKey: ["schedules", "configured"],
     queryFn: async () => {
       const res = await fetch("/api/schedules");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.json();
-      const schedules: UserSchedule[] = body.data ?? [];
+      return (body.data ?? []) as UserSchedule[];
+    },
+    retry: 1,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+  });
 
-      const allExecutions: ScheduleExecutionSummary[] = [];
+  const executionsQuery = useQuery({
+    queryKey: ["schedules", "executions", "unified"],
+    queryFn: async () => {
+      const schedules = schedulesQuery.data ?? [];
+      const all: ScheduleExecution[] = [];
       const batchSize = 5;
       for (let i = 0; i < schedules.length; i += batchSize) {
         const batch = schedules.slice(i, i + batchSize);
@@ -1139,233 +918,235 @@ function HistoryTab() {
             const r = await fetch(`/api/schedules/${s.id}/executions?limit=5`);
             if (!r.ok) return [];
             const b = await r.json();
-            const execs = (b.data?.executions ?? []) as ScheduleExecutionSummary[];
-            // 注入 scheduleName 便于弹窗展示
+            const execs = (b.data?.executions ?? []) as ScheduleExecution[];
             return execs.map((e) => ({ ...e, scheduleName: s.name }));
           }),
         );
-        for (const list of results) {
-          allExecutions.push(...list);
-        }
+        for (const list of results) all.push(...list);
       }
-
-      allExecutions.sort(
-        (a, b) =>
-          new Date(b.triggeredAt).getTime() - new Date(a.triggeredAt).getTime(),
-      );
-
-      return {
-        executions: allExecutions.slice(0, 50),
-        total: allExecutions.length,
-      };
+      all.sort((a, b) => new Date(b.triggeredAt).getTime() - new Date(a.triggeredAt).getTime());
+      return all.slice(0, 50);
     },
-    retry: 1,
+    enabled: !!schedulesQuery.data,
   });
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12 gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        正在加载执行历史…
-      </div>
-    );
+  const refreshAll = () => {
+    queryClient.invalidateQueries({ queryKey: ["schedules"] });
+  };
+
+  const handleOpenCreateFromTemplate = (tpl: ScheduleTemplate) => {
+    setDialog({
+      mode: "create",
+      scheduleId: null,
+      templateId: tpl.id,
+      template: tpl,
+      name: tpl.title,
+      description: tpl.description,
+      cronExpression: tpl.defaultCron,
+      timezone: "Asia/Shanghai",
+      inputContext: {},
+      initialInputContext: {},
+      initialEnabled: false,
+      enabled: false,
+    });
+  };
+
+  const handleOpenCreateManual = () => {
+    if ((templatesQuery.data ?? []).length === 0) {
+      templatesQuery.refetch();
+      return;
+    }
+    setDialog({
+      mode: "create",
+      scheduleId: null,
+      templateId: null,
+      template: null,
+      name: "",
+      description: "",
+      cronExpression: "0 9 * * *",
+      timezone: "Asia/Shanghai",
+      inputContext: {},
+      initialInputContext: {},
+      initialEnabled: false,
+      enabled: false,
+    });
+  };
+
+  const handleOpenEdit = (task: UserSchedule) => {
+    const tpl = (templatesQuery.data ?? []).find((t) => t.workflowId === task.workflowId) ?? null;
+    setDialog({
+      mode: "edit",
+      scheduleId: task.id,
+      templateId: task.templateId ?? tpl?.id ?? null,
+      template: tpl,
+      name: task.name,
+      description: task.description ?? "",
+      cronExpression: task.cronExpression,
+      timezone: task.timezone,
+      inputContext: task.inputContext ?? {},
+      initialInputContext: task.inputContext ?? {},
+      initialEnabled: task.enabled,
+      enabled: task.enabled,
+    });
+  };
+
+  const patchSchedule = useMutation({
+    mutationFn: async (input: { id: string; body: Record<string, unknown> }) => {
+      const res = await fetch(`/api/schedules/${input.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input.body, confirm: true }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.error?.message ?? `HTTP ${res.status}`);
+      }
+      return res.json();
+    },
+    onSuccess: refreshAll,
+  });
+
+  const triggerSchedule = useMutation({
+    mutationFn: async (task: UserSchedule) => {
+      const res = await fetch(`/api/schedules/${task.id}/trigger`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.error?.message ?? `HTTP ${res.status}`);
+      }
+      return res.json();
+    },
+    onSuccess: refreshAll,
+  });
+
+  const deleteSchedule = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/schedules/${id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.error?.message ?? `HTTP ${res.status}`);
+      }
+      return res.json();
+    },
+    onSuccess: refreshAll,
+  });
+
+  function setBusyFlag(id: string, value: boolean) {
+    setBusy((s) => ({ ...s, [id]: value }));
   }
 
-  if (isError) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 gap-3">
-        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4 max-w-md">
-          <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm text-danger font-medium">执行历史加载失败</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {error instanceof Error ? error.message : "未知错误"}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
-        >
-          <RefreshCw className="size-3" />
-          重试
-        </button>
-      </div>
+  const handleToggle = (task: UserSchedule) => {
+    setBusyFlag(task.id, true);
+    patchSchedule.mutate(
+      { id: task.id, body: { enabled: !task.enabled } },
+      { onSettled: () => setBusyFlag(task.id, false) },
     );
-  }
+  };
 
-  const list = data?.executions ?? [];
+  const handleDelete = (task: UserSchedule) => {
+    if (!confirm(`确定删除「${task.name}」吗？此操作不可恢复。`)) return;
+    setBusyFlag(task.id, true);
+    deleteSchedule.mutate(task.id, { onSettled: () => setBusyFlag(task.id, false) });
+  };
 
-  if (list.length === 0) {
-    return (
-      <EmptyState
-        icon={History}
-        title="暂无执行历史"
-        description="当定时任务被触发后（cron 自动触发或手动触发），执行记录将出现在这里"
-      />
-    );
-  }
+  const handleTrigger = (task: UserSchedule) => {
+    setBusyFlag(task.id, true);
+    triggerSchedule.mutate(task, { onSettled: () => setBusyFlag(task.id, false) });
+  };
 
   return (
-    <>
-      <div className="space-y-2">
-        {list.map((exec) => {
-          const status = exec.status as "pending" | "running" | "success" | "failed" | "skipped";
-          const statusStyles = {
-            pending: "bg-muted/30 text-muted-foreground",
-            running: "bg-primary/10 text-primary",
-            success: "bg-success/10 text-success",
-            failed: "bg-danger/10 text-danger",
-            skipped: "bg-warning/10 text-warning",
-          };
-          const statusLabels = {
-            pending: "等待中",
-            running: "执行中",
-            success: "成功",
-            failed: "失败",
-            skipped: "跳过",
-          };
-          const triggerLabels: Record<string, string> = {
-            cron: "自动",
-            manual: "手动",
-            template: "模板",
-          };
-          return (
-            <button
-              key={exec.id}
-              type="button"
-              onClick={() => setSelectedExec(exec)}
-              className="w-full text-left border border-border/50 rounded-xl bg-card p-3 flex items-start gap-3 hover:border-primary/30 hover:bg-primary/[0.02] transition-all group cursor-pointer"
-            >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded", statusStyles[status] ?? statusStyles.pending)}>
-                    {statusLabels[status] ?? status}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">
-                    {triggerLabels[exec.triggerType] ?? exec.triggerType}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">
-                    · {formatTime(exec.triggeredAt)}
-                  </span>
-                  {exec.finishedAt && (
-                    <span className="text-[10px] text-muted-foreground">
-                      → {formatTime(exec.finishedAt)}
-                    </span>
-                  )}
-                </div>
-                {exec.scheduleName && (
-                  <div className="text-[10px] text-foreground/70 mt-0.5 font-medium">
-                    {exec.scheduleName}
-                  </div>
-                )}
-                {exec.workflowRunId && (
-                  <div className="text-[10px] text-muted-foreground mt-0.5">
-                    WorkflowRun: <code className="font-mono">{exec.workflowRunId}</code>
-                  </div>
-                )}
-                {exec.errorMessage && (
-                  <div className="text-[10px] text-danger mt-0.5 line-clamp-2">
-                    {exec.errorMessage}
-                  </div>
-                )}
-                {exec.output && (
-                  <div className="text-[10px] mt-1 rounded px-2 py-1 bg-muted/30 text-foreground/80 leading-relaxed line-clamp-3">
-                    {exec.output}
-                  </div>
-                )}
-                <div className="text-[9px] text-muted-foreground mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  点击查看完整输出 →
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 执行详情弹窗 */}
-      <Dialog open={!!selectedExec} onOpenChange={(open) => !open && setSelectedExec(null)}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {selectedExec?.scheduleName ?? "执行详情"}
-            </DialogTitle>
-            <DialogDescription>
-              {selectedExec && (
-                <span className="flex items-center gap-2 flex-wrap">
-                  <ExecutionStatusBadge status={selectedExec.status} />
-                  <span>{selectedExec.triggerType === "cron" ? "自动触发" : selectedExec.triggerType === "manual" ? "手动触发" : selectedExec.triggerType}</span>
-                  <span>·</span>
-                  <span>{formatTime(selectedExec.triggeredAt)}</span>
-                  {selectedExec.finishedAt && (
-                    <>
-                      <span>→</span>
-                      <span>{formatTime(selectedExec.finishedAt)}</span>
-                    </>
-                  )}
-                </span>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          {selectedExec && (
-            <div className="space-y-3">
-              {selectedExec.workflowRunId && (
-                <div className="text-xs text-muted-foreground">
-                  WorkflowRun: <code className="font-mono bg-muted/50 px-1.5 py-0.5 rounded">{selectedExec.workflowRunId}</code>
-                </div>
-              )}
-
-              {selectedExec.errorMessage && (
-                <div className="rounded-lg border border-danger/30 bg-danger/5 p-3">
-                  <div className="text-xs font-semibold text-danger mb-1">错误信息</div>
-                  <div className="text-xs text-danger/90 whitespace-pre-wrap break-words">
-                    {selectedExec.errorMessage}
-                  </div>
-                </div>
-              )}
-
-              {selectedExec.output ? (
-                <div>
-                  <div className="text-xs font-semibold text-foreground mb-1.5">执行输出</div>
-                  <div className="rounded-lg border border-border/50 bg-muted/20 p-3">
-                    <pre className="text-xs text-foreground/90 whitespace-pre-wrap break-words leading-relaxed font-sans">
-                      {selectedExec.output}
-                    </pre>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-lg border border-border/30 bg-muted/10 p-4 text-center text-xs text-muted-foreground">
-                  本次执行无输出内容
-                </div>
-              )}
+    <PageTransition>
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="自动化"
+          description="定时任务、执行历史与任务模板的统一控制面（仅展示真实可执行的工作流）"
+          actions={
+            <div className="flex items-center gap-2">
+              <Link
+                href="/workspace/chat?intent=create_automation"
+                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-border hover:bg-accent/40 transition-colors"
+              >
+                <Sparkles className="size-3.5" /> 在对话中创建
+              </Link>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                onClick={handleOpenCreateManual}
+              >
+                <Plus className="size-3.5" /> 手动新建
+              </button>
             </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
+          }
+        />
 
-function ExecutionStatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    pending: "bg-muted/30 text-muted-foreground",
-    running: "bg-primary/10 text-primary",
-    success: "bg-success/10 text-success",
-    failed: "bg-danger/10 text-danger",
-    skipped: "bg-warning/10 text-warning",
-  };
-  const labels: Record<string, string> = {
-    pending: "等待中",
-    running: "执行中",
-    success: "成功",
-    failed: "失败",
-    skipped: "跳过",
-  };
-  return (
-    <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded", styles[status] ?? styles.pending)}>
-      {labels[status] ?? status}
-    </span>
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
+          <TabsList>
+            <TabsTrigger value="templates">
+              <LayoutTemplate className="size-3.5" /> 任务模板
+            </TabsTrigger>
+            <TabsTrigger value="configured">
+              <Timer className="size-3.5" /> 已配置
+            </TabsTrigger>
+            <TabsTrigger value="history">
+              <History className="size-3.5" /> 执行历史
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="templates" className="mt-4">
+            <TemplatesTab
+              templates={templatesQuery.data ?? []}
+              isLoading={templatesQuery.isLoading}
+              isError={templatesQuery.isError}
+              refetch={() => templatesQuery.refetch()}
+              onUseTemplate={handleOpenCreateFromTemplate}
+            />
+          </TabsContent>
+
+          <TabsContent value="configured" className="mt-4">
+            <ConfiguredTab
+              schedules={schedulesQuery.data ?? []}
+              onEdit={handleOpenEdit}
+              onToggle={handleToggle}
+              onTrigger={handleTrigger}
+              onDelete={handleDelete}
+              busy={busy}
+            />
+          </TabsContent>
+
+          <TabsContent value="history" className="mt-4">
+            <HistoryTab
+              executions={executionsQuery.data ?? []}
+              isLoading={executionsQuery.isLoading}
+              isError={executionsQuery.isError}
+              refetch={() => executionsQuery.refetch()}
+              onReload={() => {
+                schedulesQuery.refetch();
+                executionsQuery.refetch();
+              }}
+            />
+          </TabsContent>
+        </Tabs>
+
+        {dialog && (
+          <DialogForSchedule
+            state={dialog}
+            templates={templatesQuery.data ?? []}
+            onClose={() => setDialog(null)}
+            onSaved={() => {
+              setDialog(null);
+              setActiveTab("configured");
+              refreshAll();
+            }}
+          />
+        )}
+      </div>
+    </PageTransition>
   );
 }

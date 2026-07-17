@@ -14,6 +14,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { resolveBudgetTier, createResearchBudget, BudgetTracker } from "@hermesclaw/hermes-kernel"
 import type { ResearchBudgetInput } from "@hermesclaw/hermes-kernel"
+// P4-1: 复用生产 DDG 正则常量, 避免测试与生产逻辑漂移
+import {
+  DDG_BLOCK_TITLE_REGEX,
+  DDG_BLOCK_LINK_REGEX,
+  DDG_BLOCK_SNIPPET_REGEX,
+} from "../deep-research-engine"
 
 // ─── 测试工具 ─────────────────────────────────────────────────────────
 
@@ -393,9 +399,9 @@ describe("[SEARCH-V3-#C5] DuckDuckGo 降级搜索格式解析", () => {
     const items: Array<{ title: string; url: string; content: string }> = []
     const blocks = raw.split(/\n\n+/)
     for (const block of blocks) {
-      const titleMatch = block.match(/\[\d+\]\s*(.+)/)
-      const linkMatch = block.match(/链接:\s*(https?:\/\/\S+)/)
-      const snippetMatch = block.match(/摘要:\s*(.+)/)
+      const titleMatch = block.match(DDG_BLOCK_TITLE_REGEX)
+      const linkMatch = block.match(DDG_BLOCK_LINK_REGEX)
+      const snippetMatch = block.match(DDG_BLOCK_SNIPPET_REGEX)
       if (titleMatch && linkMatch) {
         items.push({
           title: titleMatch[1].trim(),

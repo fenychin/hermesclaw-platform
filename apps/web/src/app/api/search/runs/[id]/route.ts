@@ -89,6 +89,9 @@ export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
             evidencePackId: task.evidence.evidencePackId,
             apiUrl: `/api/search/status/${task.taskId}/evidence`,
             sourceUrls: safeJsonArray(task.evidence.sourceUrls),
+            // P1-1.2 修复(2026-07-17):补全 resultSnippets 字段回传
+            // 前端 handleSearchSend 需要页面正文摘要(非仅 URL)注入 LLM 上下文
+            resultSnippets: safeJsonObjectArray(task.evidence.resultSnippets),
             generatedAt: task.evidence.generatedAt,
             version: task.evidence.version,
           }
@@ -157,6 +160,22 @@ function safeJsonArray(value: string | null | undefined): string[] {
   try {
     const parsed = JSON.parse(value)
     return Array.isArray(parsed) ? (parsed as string[]) : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 解析 JSON 字符串为对象数组。
+ * 用于 resultSnippets 字段（元素结构为 { url, title, snippet, ... }）。
+ */
+function safeJsonObjectArray(
+  value: string | null | undefined,
+): Array<{ url?: string; title?: string; snippet?: string; [key: string]: unknown }> {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? (parsed as Array<{ url?: string; title?: string; snippet?: string }>) : []
   } catch {
     return []
   }

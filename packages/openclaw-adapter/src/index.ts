@@ -166,6 +166,24 @@ export type {
 export { installBrowserEngines, hasFullBrowserStack } from './browser/engines'
 export type { InstalledEngines } from './browser/engines'
 
+// SSRF Guard — OpenClaw 执行安全边界（apps/web 与内部模块均可复用）
+// - checkSsrf: URL 字面值校验
+// - checkSsrfWithDns: 含 DNS 解析校验（防 DNS rebinding）
+// - fetchWithSsrfGuard: 带 SSRF 防护的 fetch 高阶函数（逐跳校验重定向）
+export {
+  checkSsrf,
+  checkRedirectSsrf,
+  checkSsrfBatch,
+  checkSsrfWithDns,
+  fetchWithSsrfGuard,
+} from './browser/ssrf-guard'
+export type {
+  SsrfCheckResult,
+  FetchWithSsrfGuardOptions,
+  FetchSsrfFailure,
+  FetchSsrfSuccess,
+} from './browser/ssrf-guard'
+
 // Search URL Builder（P2 #10）：把 SearchTarget 翻译为可访问 URL
 export { buildSearchUrl, isHttpUrl } from './browser/search-url-builder'
 

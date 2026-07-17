@@ -496,6 +496,9 @@ export function ConversationArea({
                   excerpt: ds.excerpt,
                 })),
               )}
+              deliveryStatus={msg.deliveryStatus ?? null}
+              reportId={msg.reportId ?? null}
+              errorMessage={msg.errorMessage ?? null}
             />
             {/* 第四层：技术溯源信息（traceId），hover 才显示 */}
             {msgTrace?.traceId && (

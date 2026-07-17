@@ -117,8 +117,26 @@ export async function addProjectFile(
     if (!existing) {
       throw new Error("文件记录不存在")
     }
+
+    // P0-3 修复（2026-07-17）：强制复合校验 (id, relatedProjectId, workspaceId)
+    //   原代码允许"任何 fileId"被强制 update 到当前 project，存在跨 project 挪动风险
+    //   修复策略：先校验 existing 归属本 workspace + 本 project，再决定 update 或 reject
+    if (existing.workspaceId !== workspaceId) {
+      throw new Error("FileRecord 不属于当前 workspace（跨租户访问被拒绝）")
+    }
+
     // 如果 relatedProjectId 未设置（旧数据兼容）或文件被软删除过，则更新
     if (existing.relatedProjectId !== projectId || existing.deletedAt !== null) {
+      // 如果文件已绑定到另一个 project（且未软删除），拒绝跨 project 挪动
+      if (
+        existing.relatedProjectId &&
+        existing.relatedProjectId !== projectId &&
+        existing.deletedAt === null
+      ) {
+        throw new Error(
+          `FileRecord 已被其他 Project 引用（relatedProjectId=${existing.relatedProjectId}），禁止跨 Project 挪动`,
+        )
+      }
       file = await prisma.fileRecord.update({
         where: { id: data.id },
         data: { relatedProjectId: projectId, deletedAt: null },
@@ -166,11 +184,27 @@ export async function addProjectFile(
 
 export async function removeProjectFile(fileId: string, projectId: string, workspaceId: string) {
   const actor = await actorFromSession()
+
+  // P0-2 修复（2026-07-17）：复合 where 校验文件归属 (id, relatedProjectId, workspaceId)
+  //   原代码仅按主键 id 软删除，无 projectId / workspaceId 过滤，存在跨 project 删除风险
+  //   修复策略：先用复合 where findFirst 校验归属，再用 updateMany 复合条件确保只命中匹配记录
+  const existing = await prisma.fileRecord.findFirst({
+    where: { id: fileId, relatedProjectId: projectId, workspaceId },
+    select: { id: true, relatedProjectId: true, workspaceId: true },
+  })
+  if (!existing) {
+    throw new Error("FileRecord 不存在或不属于指定 Project（跨租户访问被拒绝）")
+  }
+
   // 遵循 AGENTS.md §3.5：禁止物理删除，使用软删除
-  await prisma.fileRecord.update({
-    where: { id: fileId },
+  // updateMany 复合条件：即使并发删除也只命中匹配的那一条
+  const { count } = await prisma.fileRecord.updateMany({
+    where: { id: fileId, relatedProjectId: projectId, workspaceId, deletedAt: null },
     data: { deletedAt: new Date() },
   })
+  if (count === 0) {
+    throw new Error("FileRecord 软删除失败（已删除或并发冲突）")
+  }
 
   void writeAuditLog({
     actor,
@@ -429,11 +463,20 @@ export async function removeProjectSkillBinding(
 /**
  * 审批通过：pending → approved（v3.44.03-dev 治理对齐 SkillBindingService.approveBinding）
  *
+ * P1-4 修复（2026-07-17）：增加显式 workspaceId / projectId 校验参数。
+ *   原 service 仅按 approvalCheckpointId 查找，不校验归属，存在被绕过 route 手工校验的风险。
+ *   修复策略：service 函数签名增加 `projectId` 和 `workspaceId` 参数，
+ *   强制要求调用方传入并做归属校验，防止 service 被未来新调用方绕过。
+ *
  * @param checkpointId L4 绑定创建时的 ApprovalCheckpoint ID
+ * @param projectId Project ID（防御性校验：必须与 binding.projectId 一致）
+ * @param workspaceId Workspace ID（防御性校验：必须与 binding.workspaceId 一致）
  * @param approvedBy 审批人
  */
 export async function approveProjectSkillBinding(
   checkpointId: string,
+  projectId: string,
+  workspaceId: string,
   approvedBy: string,
 ): Promise<{
   bindingId: string
@@ -448,6 +491,14 @@ export async function approveProjectSkillBinding(
     throw new Error(
       `未找到 checkpointId=${checkpointId} 对应的 pending ProjectSkillBinding`,
     )
+  }
+
+  // P1-4 修复：service 层强制校验归属（不依赖上游手工校验）
+  if (binding.workspaceId !== workspaceId) {
+    throw new Error("ProjectSkillBinding 不属于当前 workspace（跨租户访问被拒绝）")
+  }
+  if (binding.projectId !== projectId) {
+    throw new Error("ProjectSkillBinding 不属于指定 Project")
   }
 
   await prisma.projectSkillBinding.update({
@@ -485,9 +536,13 @@ export async function approveProjectSkillBinding(
 
 /**
  * 审批拒绝：pending → rejected（v3.44.03-dev 治理对齐 SkillBindingService.rejectBinding）
+ *
+ * P1-4 修复（2026-07-17）：同 approve，增加 workspaceId / projectId 校验参数。
  */
 export async function rejectProjectSkillBinding(
   checkpointId: string,
+  projectId: string,
+  workspaceId: string,
   rejectedBy: string,
   reason?: string,
 ): Promise<{
@@ -503,6 +558,14 @@ export async function rejectProjectSkillBinding(
     throw new Error(
       `未找到 checkpointId=${checkpointId} 对应的 pending ProjectSkillBinding`,
     )
+  }
+
+  // P1-4 修复：service 层强制校验归属
+  if (binding.workspaceId !== workspaceId) {
+    throw new Error("ProjectSkillBinding 不属于当前 workspace（跨租户访问被拒绝）")
+  }
+  if (binding.projectId !== projectId) {
+    throw new Error("ProjectSkillBinding 不属于指定 Project")
   }
 
   await prisma.projectSkillBinding.update({
@@ -576,7 +639,31 @@ export async function removeProjectConnector(
   workspaceId: string,
 ) {
   const actor = await actorFromSession()
-  await prisma.projectConnectorPolicy.delete({ where: { id: connectorId } })
+
+  // P0-1 修复（2026-07-17）：复合 where 强制 (id, projectId, workspaceId) 三键校验
+  //   原代码仅按主键 id 删除，无任何 projectId / workspaceId 过滤，存在跨 workspace/project 删除风险
+  //   修复策略：先用复合 where findUnique 校验归属，再 deleteMany 复合条件确保只删一条匹配记录
+  const existing = await prisma.projectConnectorPolicy.findUnique({
+    where: { id: connectorId },
+    select: { id: true, projectId: true, workspaceId: true },
+  })
+  if (!existing) {
+    throw new Error(`ProjectConnectorPolicy 不存在: ${connectorId}`)
+  }
+  if (existing.workspaceId !== workspaceId) {
+    throw new Error("ProjectConnectorPolicy 不属于当前 workspace（跨租户访问被拒绝）")
+  }
+  if (existing.projectId !== projectId) {
+    throw new Error("ProjectConnectorPolicy 不属于指定 Project")
+  }
+
+  // deleteMany 复合条件：即使并发删除也只命中匹配的那一条
+  const { count } = await prisma.projectConnectorPolicy.deleteMany({
+    where: { id: connectorId, projectId, workspaceId },
+  })
+  if (count === 0) {
+    throw new Error("ProjectConnectorPolicy 删除失败（并发冲突或已删除）")
+  }
 
   void writeAuditLog({
     actor,

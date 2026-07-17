@@ -91,15 +91,34 @@ export function useSearchRun(): {
   requestHandoff: () => void
   clear: () => void
   liveBrowserUrl: string | null
+  /**
+   * P2-2.2: 提交人工接管决策 — 调用 /api/search/handoff/[id]/resolve。
+   * 用户在 LiveBrowser 中完成 captcha 后, 前端调用此函数提交 captured content。
+   * approved + capturedHtml → 后端写 SearchEvidenceRecord + 更新 SearchTask 为 succeeded。
+   */
+  resolveHandoff: (input: {
+    decision: "approved" | "rejected" | "continue" | "cancel"
+    capturedHtml?: string
+    capturedScreenshot?: string
+    finalUrl?: string
+    note?: string
+  }) => Promise<boolean>
 } {
   const [snapshot, setSnapshot] = useState<SearchRunSnapshot>(INITIAL_SNAPSHOT)
   const startedAtRef = useRef<number | null>(null)
   const stopRef = useRef<(() => void) | null>(null)
+  // P3-3.1: SSE 订阅 AbortController — 组件卸载或 clear() 时中止
+  const sseAbortRef = useRef<AbortController | null>(null)
 
   const stop = useCallback(() => {
     if (stopRef.current) {
       stopRef.current()
       stopRef.current = null
+    }
+    // P3-3.1: 同时中止 SSE 订阅
+    if (sseAbortRef.current) {
+      sseAbortRef.current.abort()
+      sseAbortRef.current = null
     }
   }, [])
 
@@ -108,6 +127,65 @@ export function useSearchRun(): {
     startedAtRef.current = null
     setSnapshot(INITIAL_SNAPSHOT)
   }, [stop])
+
+  /**
+   * P3-3.1: 启动 SSE 订阅 /api/openclaw/events?taskId=xxx
+   * 收到 run.completed / run.failed / run.cancelled 事件时调用 onTerminal 回调,
+   * 触发一次立即轮询拉取最终态 (避免 3s 轮询延迟)。
+   * SSE 失败静默降级, 轮询兜底。
+   *
+   * P1-5 修复（2026-07-17，CLAUDE.md §14.2/§14.4）：dev 模式跳过 EventSource 建立，
+   *   仅靠已有轮询兜底，避免冷编译触发全站雪崩。生产模式正常建立。
+   */
+  function startSSESubscription(taskId: string, onTerminal: () => void) {
+    if (typeof window === "undefined" || typeof EventSource === "undefined") return
+    // dev 模式短路：仅靠轮询兜底，不建立 SSE
+    if (process.env.NODE_ENV !== "production") {
+      // eslint-disable-next-line no-console
+      console.info("[useSearchRun] dev 模式：跳过 EventSource 连接，仅依赖轮询兜底")
+      return
+    }
+    // 中止之前的 SSE 连接
+    if (sseAbortRef.current) {
+      sseAbortRef.current.abort()
+    }
+    const controller = new AbortController()
+    sseAbortRef.current = controller
+    try {
+      const url = `/api/openclaw/events?taskId=${encodeURIComponent(taskId)}`
+      const eventSource = new EventSource(url)
+      controller.signal.addEventListener("abort", () => {
+        eventSource.close()
+      })
+      eventSource.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data) as {
+            eventType?: string
+            status?: string
+            taskId?: string
+          }
+          // 仅处理匹配 taskId 的事件 (后端已过滤, 双保险)
+          if (data.taskId && data.taskId !== taskId) return
+          // 终态事件 → 触发立即轮询
+          if (
+            data.eventType === "run.completed" ||
+            data.eventType === "run.failed" ||
+            data.eventType === "run.cancelled"
+          ) {
+            onTerminal()
+          }
+        } catch {
+          // 解析失败忽略, 心跳帧不是 JSON
+        }
+      }
+      eventSource.onerror = () => {
+        // SSE 连接错误 → 静默关闭, 轮询兜底
+        eventSource.close()
+      }
+    } catch {
+      // EventSource 创建失败 → 静默降级到轮询
+    }
+  }
 
   const dispatch = useCallback(
     async (input: DispatchRequest): Promise<DispatchResponse | null> => {
@@ -184,6 +262,17 @@ export function useSearchRun(): {
   function startPolling(taskId: string, traceId: string) {
     let cancelled = false
     let attempts = 0
+
+    // P3-3.1: 启动 SSE 订阅 (按 taskId 过滤) — 实时接收 ExecutionEvent,
+    //   收到 run.completed/run.failed 时立即触发一次轮询拉取最终态,
+    //   收到 run.progress 时更新 phase=running (避免轮询延迟)。
+    //   SSE 失败不阻断主流程, 轮询仍会按 3s 间隔兜底。
+    startSSESubscription(taskId, () => {
+      if (!cancelled) {
+        // SSE 收到终态事件 → 立即触发一次轮询拉取最新状态
+        tick()
+      }
+    })
 
     const tick = async () => {
       if (cancelled) return
@@ -279,13 +368,20 @@ export function useSearchRun(): {
         return "dispatched"
       case "running":
         return "running"
+      // P2-2.2 修复(2026-07-17): handoff_pending 是非阻塞 captcha 接管的中间态,
+      // 由 captcha-handoff-impl.onHandoff 设置; 前端需识别此状态并展示接管 UI。
+      case "handoff_pending":
+        return "handoff_required"
       case "succeeded":
       case "completed":
         return "succeeded"
       case "failed":
         return "failed"
       case "cancelled":
-        return approvalCheckpointId ? "handoff_required" : "failed"
+      // P2-3.1 修复(2026-07-17): cancel 后 SearchTask.executionStatus=failed 已是终态,
+      // 不能再回退到 handoff_required, 否则会再次弹出接管面板。
+      // 原逻辑：approvalCheckpointId 存在时返回 handoff_required — 隐藏 BUG
+        return "failed"
       default:
         return "running"
     }
@@ -309,6 +405,63 @@ export function useSearchRun(): {
     }))
   }, [])
 
+  /**
+   * P2-2.2: 提交人工接管决策 — 调用 /api/search/handoff/[taskId]/resolve。
+   *
+   * 调用契约（与 route.ts ResolveSchema 对齐）：
+   * - decision: "approved" | "rejected"
+   * - approved + capturedHtml → 后端 upsert SearchEvidenceRecord + SearchTask → succeeded
+   * - approved 但无 capturedHtml → SearchTask → failed (browser_session_lost, 接受失败优于接受谎言)
+   * - rejected → SearchTask → failed (cancelled_by_user)
+   *
+   * 成功时本地切 phase 为 polling 以便轮询拉取最新 evidence/resultSnippets；
+   * 失败时返回 false 让调用方决定是否弹 toast（不在此处强提示，避免与 SearchEntryBoard 状态条重复）。
+   */
+  const resolveHandoff = useCallback(
+    async (input: {
+      decision: "approved" | "rejected" | "continue" | "cancel"
+      capturedHtml?: string
+      capturedScreenshot?: string
+      finalUrl?: string
+      note?: string
+    }): Promise<boolean> => {
+      const taskId = snapshot.taskId
+      if (!taskId) return false
+
+      try {
+        const res = await fetch(
+          `/api/search/handoff/${encodeURIComponent(taskId)}/resolve`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify(input),
+          },
+        )
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok || !json.success) {
+          return false
+        }
+        // P2-2.2: 切回 polling 让 startPolling 拉取 resolve 后的最终状态
+        //   (succeeded / failed)。此处不直接置 succeeded/failed, 因为后端可能因
+        //   captured content 缺失而落 failed (browser_session_lost), 由轮询权威反映。
+        const traceIdForPoll = snapshot.traceId ?? ""
+        if (!startedAtRef.current) {
+          startedAtRef.current = Date.now()
+        }
+        setSnapshot((prev) => ({
+          ...prev,
+          phase: "polling",
+        }))
+        startPolling(taskId, traceIdForPoll)
+        return true
+      } catch {
+        return false
+      }
+    },
+    [snapshot.taskId, snapshot.traceId],
+  )
+
   // handoff URL 派生：浏览器 session 接管时打开新窗口
   useEffect(() => {
     if (snapshot.handoffUrl && snapshot.phase === "handoff_required") {
@@ -325,6 +478,7 @@ export function useSearchRun(): {
     snapshot,
     dispatch,
     requestHandoff,
+    resolveHandoff,
     clear,
     liveBrowserUrl: snapshot.handoffUrl,
   }

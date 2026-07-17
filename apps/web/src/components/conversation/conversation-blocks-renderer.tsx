@@ -892,9 +892,11 @@ function formatByteSize(bytes: number): string {
 function ArtifactCard({ block }: { block: ArtifactBlockType }) {
   const statusMeta = ARTIFACT_STATUS_META[block.status];
 
-  // PR-4C: 预览状态管理由 hook 负责，ArtifactCard 仅消费状态/回调
+  // PR-4C: 预览状态管理由 hook 负责，ArtifactCard 仅消费状态/回调。
+  // hook 在事件处理器中完成 grant 请求 + content 获取（不使用 useEffect，
+  // 避免 React 19 StrictMode 双调用导致 async setState 丢失）
   const {
-    grantId: previewGrant,
+    content: previewContent,
     loading: previewLoading,
     error: previewError,
     requestPreview: handleRequestPreview,
@@ -1017,8 +1019,8 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
           )}
         </div>
 
-        {/* PR-4C: 预览按钮（可预览且无审批要求时显示） */}
-        {block.actions.canPreview && !previewGrant && (
+        {/* PR-4C: 预览按钮（可预览且无审批要求时显示；content 未获取时显示） */}
+        {block.actions.canPreview && !previewContent && (
           <div className="mt-2">
             <button
               type="button"
@@ -1038,11 +1040,11 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
           </div>
         )}
 
-        {/* PR-4C: 预览内容（grant 签发后展示） */}
-        {previewGrant && (
+        {/* PR-4C: 预览内容（content 获取成功后展示） */}
+        {previewContent && (
           <ArtifactPreview
             block={block}
-            grantId={previewGrant}
+            content={previewContent}
             onClose={handleClosePreview}
           />
         )}

@@ -72,15 +72,16 @@ export async function createScheduleViaOpenClaw(
       });
 
       // 同步写入本地 DB（用于列表查询 + 离线可用）
-      const { computeNextRunAt } = await import("@/lib/server/scheduler/cron-utils");
+      const { parseCronSchedule } = await import("@/lib/server/scheduler/cron-utils");
       const local = await prisma.userSchedule.create({
         data: {
           workspaceId: input.workspaceId,
           name: input.name,
           description: input.description || null,
           cronExpression: input.cronExpression,
+          timezone: "UTC",
           enabled: input.enabled ?? true,
-          nextRunAt: computeNextRunAt(input.cronExpression),
+          nextRunAt: parseCronSchedule({ cronExpression: input.cronExpression, timezone: "UTC" }),
           templateId: input.enabled === false ? "__ai_generated__" : null,
         },
         select: { id: true, name: true, cronExpression: true },
@@ -117,15 +118,16 @@ export async function createScheduleViaOpenClaw(
 
 /** 本地 Prisma 创建（降级路径） */
 async function createLocalSchedule(input: CronScheduleInput): Promise<CronScheduleResult> {
-  const { computeNextRunAt } = await import("@/lib/server/scheduler/cron-utils");
+  const { parseCronSchedule } = await import("@/lib/server/scheduler/cron-utils");
   const schedule = await prisma.userSchedule.create({
     data: {
       workspaceId: input.workspaceId,
       name: input.name,
       description: input.description || null,
       cronExpression: input.cronExpression,
+      timezone: "UTC",
       enabled: input.enabled ?? true,
-      nextRunAt: computeNextRunAt(input.cronExpression),
+      nextRunAt: parseCronSchedule({ cronExpression: input.cronExpression, timezone: "UTC" }),
       templateId: input.enabled === false ? "__ai_generated__" : null,
     },
     select: { id: true, name: true, cronExpression: true },

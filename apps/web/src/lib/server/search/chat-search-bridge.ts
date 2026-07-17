@@ -425,8 +425,8 @@ async function executeUrlFetchViaSearchTask(
     return { userText: `\n\n【系统已尝试抓取，但未获得有效内容】\n` }
   }
 
-  const sourceUrls: string[] = safeJsonArray(evidence.sourceUrls)
-  const snippets: Array<{ url?: string; title?: string; snippet?: string }> = safeJsonArray(evidence.resultSnippets)
+  const sourceUrls = safeJsonArray<string>(evidence.sourceUrls)
+  const snippets = safeJsonArray<{ url?: string; title?: string; snippet?: string }>(evidence.resultSnippets)
 
   let userText = `\n\n【系统已通过 BrowserRuntime（L0→L1→L2→L3）为您抓取网页内容】\n`
   userText += `来源 URL：${sourceUrls.join(", ") || "(无)"}\n`
@@ -774,11 +774,17 @@ async function createSearchEvidence(input: CreateEvidenceInput): Promise<void> {
 
 // ─── 工具函数 ────────────────────────────────────────────────────────────
 
-function safeJsonArray(value: string | null | undefined): never[] {
+/**
+ * P4-6 技术债清理(2026-07-17): 修复 never[] 类型 bug。
+ * 旧版返回 never[], 调用方靠结构类型隐式放宽 (never[] 可赋给 string[] / 对象数组),
+ * 导致 JSON.parse 的 any 完全绕过类型校验。现改为泛型 <T = unknown>,
+ * 调用方必须显式指定类型参数, 恢复类型安全。
+ */
+function safeJsonArray<T = unknown>(value: string | null | undefined): T[] {
   if (!value) return []
   try {
     const parsed = JSON.parse(value)
-    return Array.isArray(parsed) ? (parsed as never[]) : []
+    return Array.isArray(parsed) ? (parsed as T[]) : []
   } catch {
     return []
   }

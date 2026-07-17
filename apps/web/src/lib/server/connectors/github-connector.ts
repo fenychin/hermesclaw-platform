@@ -237,6 +237,18 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
  * 自动从 Windows 注册表读取系统代理并以显式 -Proxy 参数传入，
  * 解决 child_process 子进程不继承 WinINET 代理的 Windows 系统级缺陷。
  */
+/**
+ * P4-5 技术债清理(2026-07-17): 上游 429 限流错误类。
+ * fetchWithCurl / fetchWithNodeFetch 在上游返回 429 时抛此错误,
+ * 供 multi-search-engine 标记 enginesFailed, 供 dispatch/route.ts 映射为 user-facing 消息。
+ */
+export class RateLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RateLimitError";
+  }
+}
+
 /** 
  * 物理利用系统 curl 命令抓取外部网页，自动探测本机系统代理（SOCKS5/HTTP），
  * 并强制使用 TLS 1.2 以规避 Windows schannel 库的 TLS 1.3 协商握手失败问题。
@@ -253,6 +265,10 @@ export async function fetchWithCurl(url: string): Promise<string> {
   try {
     return await fetchWithCurlExe(url);
   } catch (curlErr) {
+    // P4-5: 429 限流不降级 (上游已限流, 换通道无意义), 直接抛出
+    if (curlErr instanceof RateLimitError) {
+      throw curlErr;
+    }
     console.warn(`[Scraper] curl.exe 抓取失败，降级到 Node.js fetch: ${curlErr instanceof Error ? curlErr.message : String(curlErr)}`);
     try {
       return await fetchWithNodeFetch(url);
@@ -288,6 +304,10 @@ async function fetchWithNodeFetch(url: string): Promise<string> {
     });
 
     if (!response.ok) {
+      // P4-5: 429 限流抛 RateLimitError, 供上层映射为 user-facing 消息
+      if (response.status === 429) {
+        throw new RateLimitError(`HTTP 429: Too Many Requests (url=${url})`);
+      }
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
 

@@ -1,70 +1,39 @@
 /**
- * GET /api/schedules/templates — 获取所有可用的自动化任务模板
+ * GET /api/schedules/templates — 获取当前工作空间真正可执行的自动化任务模板
  *
- * 三域归属：Hermes Control Kernel（查询接口）
+ * 三域归属：Hermes Control Kernel
+ *
+ * 仅返回真实可执行的 Industry Pack 工作流：
+ *   - 已安装并 active 的 Industry Pack
+ *   - meta / dag / steps 资产完整
+ *   - DAG 中没有不支持的节点类型或 human-approval
+ *   - requiredSkills 在 DB 中已 active
+ *   - 对应 Workflow 已在当前 workspace 注册并 active
  *
  * 安全约束：
  *   - 最低角色 VIEWER
- *   - 返回模板列表：8 张静态模板 + AI 对话生成的待确认模板
+ *   - 只读，不写
  */
-import { prisma } from "@/lib/prisma";
-import { withRBAC } from "@/lib/server/api-handler";
-import { ApiResponse } from "@/lib/server/api-response";
-import { getEnabledTemplates } from "@/lib/server/scheduler/automation-templates";
+import { withRBAC } from "@/lib/server/api-handler"
+import { ApiResponse } from "@/lib/server/api-response"
+import { logger } from "@/lib/logger"
+import { listRunnableScheduleTemplates } from "@/lib/server/scheduler/schedule-template-catalog"
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+export const dynamic = "force-dynamic"
+export const runtime = "nodejs"
 
 export const GET = withRBAC(async (_req, ctx) => {
-  // 静态模板
-  const staticTemplates = getEnabledTemplates().map((t) => ({
-    id: t.id,
-    title: t.title,
-    description: t.description,
-    icon: t.icon,
-    defaultCron: t.defaultCron,
-    defaultCronLabel: t.defaultCronLabel,
-    riskLevel: t.riskLevel,
-    requiredAutomationLevel: t.requiredAutomationLevel,
-    capabilityKey: t.capabilityKey,
-    targetWorkflowTemplateId: t.targetWorkflowTemplateId,
-    source: "static" as const,
-  }));
-
-  // AI 对话生成的待确认模板
-  const aiSchedules = await prisma.userSchedule.findMany({
-    where: {
+  try {
+    const templates = await listRunnableScheduleTemplates(ctx.workspaceId)
+    return ApiResponse.ok({ templates, total: templates.length })
+  } catch (error) {
+    logger.error("[GET /api/schedules/templates] 模板加载失败", {
       workspaceId: ctx.workspaceId,
-      templateId: "__ai_generated__",
-      enabled: false,
-    },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      cronExpression: true,
-      createdAt: true,
-    },
-  });
-
-  const aiTemplates = aiSchedules.map((s) => ({
-    id: `ai-${s.id}`,
-    title: s.name,
-    description: s.description ?? "AI 根据对话生成的定时任务模板",
-    icon: "Sparkles",
-    defaultCron: s.cronExpression,
-    defaultCronLabel: s.cronExpression,
-    riskLevel: "low" as const,
-    requiredAutomationLevel: "L2" as const,
-    capabilityKey: "ai-generated",
-    targetWorkflowTemplateId: null,
-    source: "ai_generated" as const,
-    /** 原始 UserSchedule ID，用于确认启用时 PATCH */
-    scheduleId: s.id,
-  }));
-
-  const allTemplates = [...aiTemplates, ...staticTemplates];
-
-  return ApiResponse.ok({ templates: allTemplates, total: allTemplates.length });
-}, "VIEWER");
+      error: error instanceof Error ? error.message : "未知错误",
+    })
+    return ApiResponse.apiError(
+      error instanceof Error ? error.message : "加载模板失败",
+      500,
+    )
+  }
+}, "VIEWER")

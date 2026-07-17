@@ -82,6 +82,10 @@ export const SearchFailureReasonSchema = z.enum([
   "captcha_required",
   // SEARCH-P2-#101：L1/L2 拉起 playwright/patchright BrowserContext 失败
   "browser_session_failed",
+  // P2-2.1 修复(2026-07-17)：非阻塞人工接管 — onHandoff 立即返回此原因,
+  // 表示任务已进入 handoff_pending 状态等待用户在 resolve 端点完成接管。
+  // 不是真实"失败",而是 pending 信号; execute-search-task 据此保留 handoff_pending 状态不被覆盖为 failed。
+  "handoff_pending",
 ])
 export type SearchFailureReason = z.infer<typeof SearchFailureReasonSchema>
 

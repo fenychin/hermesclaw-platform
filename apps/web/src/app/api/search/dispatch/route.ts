@@ -80,8 +80,14 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       if (err instanceof DispatchCoreError) {
         return errorResponse(err.message, err.status)
       }
+      // P4-5: 检测上游搜索引擎 429 限流, 映射为 user-facing 消息而非通用 500
+      const errMsg = err instanceof Error ? err.message : String(err)
+      if (errMsg.startsWith("rate_limited:")) {
+        logger.warn("[search/dispatch] 搜索引擎限流", { error: errMsg })
+        return errorResponse("搜索引擎请求过于频繁，请稍后重试", 429)
+      }
       logger.error("[search/dispatch] 派发失败", {
-        error: err instanceof Error ? err.message : String(err),
+        error: errMsg,
       })
       return errorResponse("搜索任务派发失败", 500)
     }

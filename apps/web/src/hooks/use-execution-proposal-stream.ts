@@ -106,6 +106,18 @@ export function useExecutionProposalStream(
       return
     }
 
+    // P1-5 修复（2026-07-17，CLAUDE.md §14.2/§14.4）：dev 模式短路 EventSource，
+    //   防止执行提案页面首次访问触发 Turbopack 冷编译 → SSE 超时 → 重连死亡螺旋。
+    //   dev 模式：标记为 disconnected，UI 走兜底轮询（如有）。
+    //   生产模式：正常建立连接。
+    if (process.env.NODE_ENV !== "production") {
+      // eslint-disable-next-line no-console
+      console.info("[useExecutionProposalStream] dev 模式：跳过 EventSource 连接")
+      setConnectionStatus("disconnected")
+      connectRef.current = null
+      return
+    }
+
     reconnectCountRef.current = 0
 
     const connect = () => {

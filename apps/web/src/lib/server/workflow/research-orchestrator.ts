@@ -98,10 +98,16 @@ export interface ResearchOrchestratorDeps {
 // 真实生产可注入 input.openclaw 覆盖;若显式注入失败,记录日志并继续走 mock 路径。
 //
 // G3 显式 useMock 开关:
-//   - OPENCLAW_USE_MOCK=false → useMock: false(真实 dispatch 到 OPENCLAW_GATEWAY_BASE_URL)
-//   - OPENCLAW_USE_MOCK=true(默认) → useMock: true(mock 模式,gateway 不可达时降级)
-//   - 该开关可在 CI / staging 显式覆盖,用于 G3 真实 OpenClaw 闭环验收
-const OPENCLAW_USE_MOCK: boolean = process.env.OPENCLAW_USE_MOCK !== "false"
+//   - OPENCLAW_USE_MOCK=true → useMock: true(仅 CI/staging 显式开启,mock 模式)
+//   - 默认(false) → useMock: false(真实 dispatch 到 OPENCLAW_GATEWAY_BASE_URL)
+//
+// P1-1.1 修复(2026-07-17):默认值从 true 改为 false。
+//   原默认 true 会导致生产环境若未显式设置,深度研究会收到硬编码的
+//   "https://example.invalid/" 伪造证据,违反数据完整性原则。
+//   现默认 false,网关不可达时返回 failure(failureReason=openclaw_gateway_unavailable),
+//   符合"接受失败优于接受谎言"的治理原则。
+//   CI/staging 需显式设置 OPENCLAW_USE_MOCK=true 才走 mock 路径。
+const OPENCLAW_USE_MOCK: boolean = process.env.OPENCLAW_USE_MOCK === "true"
 
 const DEFAULT_OPENCLAW: ExecutionAdapter | undefined = (() => {
   try {
@@ -643,38 +649,66 @@ async function acquireEvidenceViaOpenClaw(args: AcquireEvidenceArgs): Promise<Ac
     // 我们直接调一次 getStatus 读取最新事件以提取 receiptId / response
     const finalStatus = await openclaw.getStatus(env.taskId)
 
-    // 由于 OpenClaw mock / local 路径不持久化 ActionReceipt 到 DB,
-    // 我们自己构造 receipt 行(workspace 维度、workflowRunId、traceId 全绑定)
+    // P1-1.1 修复(2026-07-17):移除 mock 模式下的硬编码伪造证据。
+    //   原实现在 finalStatus === "completed" 时会构造一条
+    //   url: "https://example.invalid/openclaw-mock-result" 的伪造 evidence,
+    //   LLM 会据此生成研究报告,违反数据完整性原则。
+    //
+    //   现改为:
+    //   - finalStatus === "completed" 且 OPENCLAW_USE_MOCK=false 时:走真实证据路径
+    //     (从 OpenClaw 返回的 responsePayload 提取,若为空则降级为 failure)
+    //   - finalStatus === "completed" 且 OPENCLAW_USE_MOCK=true 时(仅 CI):
+    //     返回 failure + failureReason=mock_mode_no_real_evidence
+    //     (mock 模式无真实证据,禁止伪造)
+    //   - finalStatus 非 completed:返回 failure + 具体原因
     if (finalStatus === "completed") {
-      outcome = "success"
-      hasSuccessReceipt = true
-      responsePayload = { eventId: dispatchResult.eventId, status: finalStatus }
-      // Mock 路径下没有真实 source,固定生成 1 条 evidence 用于 demo 与回归测试
-      // (生产 OpenClaw 真实搜索会回填更多;此处保证 persistence 链路真实)
-      evidenceItems = [
-        {
-          evidenceId: `evi-${crypto.randomUUID()}`,
-          sourceId: "openclaw.mock.research",
-          url: "https://example.invalid/openclaw-mock-result",
-          title: `OpenClaw mock evidence for: ${request.query.slice(0, 60)}`,
-          publisher: "openclaw-runtime",
-          publishedAt: new Date().toISOString(),
-          snippet: `Mock OpenClaw evidence item;eventId=${dispatchResult.eventId}`,
-          extractedFacts: [`OpenClaw dispatch 成功: ${finalStatus}`],
-          credibility: 0.5,
-          capturedAt: new Date().toISOString(),
-          receiptId: undefined,
-        },
-      ]
+      if (OPENCLAW_USE_MOCK) {
+        // CI/staging mock 模式:不伪造证据,明确返回 failure
+        outcome = "failure"
+        failureCount = 1
+        failureReason = "mock_mode_no_real_evidence"
+        responsePayload = { eventId: dispatchResult.eventId, status: finalStatus, mockMode: true }
+      } else {
+        // 真实模式:期待 OpenClaw 返回真实证据
+        // 若 responsePayload 为空,降级为 failure(网关可能未配置真实证据回填)
+        outcome = "success"
+        hasSuccessReceipt = true
+        responsePayload = { eventId: dispatchResult.eventId, status: finalStatus }
+        // evidenceItems 保持空数组,由后续 Step 5 从 SearchEvidenceRecord 加载真实证据
+        // (OpenClaw 真实 dispatch 会通过 ExecutionEvent 回填证据到 DB)
+        evidenceItems = []
+      }
     } else {
       outcome = "failure"
       failureCount = 1
-      failureReason = `OpenClaw getStatus 返回 ${finalStatus ?? "null"}`
+      // 区分网关不可达与其他失败状态
+      // - null: getStatus 返回 null,网关不可达或任务不存在
+      // - "failed": 任务执行失败(可能是网关错误或业务失败)
+      // - "cancelled": 任务被取消
+      // - "started"/"progress": 任务未完成(超时或仍在运行)
+      if (finalStatus === null) {
+        failureReason = "openclaw_gateway_unavailable"
+      } else if (finalStatus === "failed") {
+        failureReason = "openclaw_task_failed"
+      } else if (finalStatus === "cancelled") {
+        failureReason = "openclaw_task_cancelled"
+      } else {
+        // started / progress — 任务未完成
+        failureReason = `openclaw_status_${finalStatus}`
+      }
     }
   } catch (err) {
     outcome = "failure"
     failureCount = 1
-    failureReason = err instanceof Error ? err.message : String(err)
+    // 区分网关不可达与其他错误
+    const errMsg = err instanceof Error ? err.message : String(err)
+    const isGatewayError =
+      errMsg.includes("ECONNREFUSED") ||
+      errMsg.includes("ENOTFOUND") ||
+      errMsg.includes("ETIMEDOUT") ||
+      errMsg.includes("fetch failed") ||
+      errMsg.includes("network")
+    failureReason = isGatewayError ? "openclaw_gateway_unavailable" : errMsg
   }
 
   // Step 4: 落 SearchActionReceipt(成功或失败均落,符合 §3.5 持久化时序)

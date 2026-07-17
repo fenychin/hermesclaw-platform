@@ -21,8 +21,19 @@ export { createPlaywrightSession, createPlaywrightBrowser } from "./playwright-s
 export type { PlaywrightSessionDeps } from "./playwright-session"
 
 // SEARCH-V3-#C2: L0 安全与质量层
-export { checkSsrf, checkRedirectSsrf, checkSsrfBatch } from "./ssrf-guard"
-export type { SsrfCheckResult } from "./ssrf-guard"
+export {
+  checkSsrf,
+  checkRedirectSsrf,
+  checkSsrfBatch,
+  checkSsrfWithDns,
+  fetchWithSsrfGuard,
+} from "./ssrf-guard"
+export type {
+  SsrfCheckResult,
+  FetchWithSsrfGuardOptions,
+  FetchSsrfFailure,
+  FetchSsrfSuccess,
+} from "./ssrf-guard"
 export { extractMainContent } from "./content-extractor"
 export type { ExtractedContent } from "./content-extractor"
 export { evaluateContentQuality, isLowQuality } from "./content-quality"

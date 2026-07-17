@@ -24,13 +24,22 @@ import {
   type BudgetTier,
   type ResearchBudgetInput,
 } from "@hermesclaw/hermes-kernel"
-import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
+import { callDeepSeekJson, isProviderAvailable, type LlmTokenUsage } from "../llm-provider"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { searchDuckDuckGo } from "../connectors/github-connector"
 import { multiSearch } from "./multi-search-engine"
 
 // ─── 类型 ─────────────────────────────────────────────────────────────
+
+/**
+ * P4-1 技术债清理(2026-07-17): DuckDuckGo 降级解析正则常量。
+ * 旧版在 deep-research-engine.ts 生产代码与 __tests__/deep-research-engine.test.ts 测试中逐字符复制,
+ * 生产解析逻辑变更会导致测试静默漂移。现统一导出, 测试 import 复用。
+ */
+export const DDG_BLOCK_TITLE_REGEX = /\[\d+\]\s*(.+)/
+export const DDG_BLOCK_LINK_REGEX = /链接:\s*(https?:\/\/\S+)/
+export const DDG_BLOCK_SNIPPET_REGEX = /摘要:\s*(.+)/
 
 export interface DeepResearchRound {
   /** 轮次编号（从 1 开始） */
@@ -93,6 +102,40 @@ export interface DeepResearchOptions {
   taskId?: string
   /** P1-001 修复：workflowRunId 用于搜索溯源（AGENTS.md §3.5） */
   workflowRunId?: string
+}
+
+/**
+ * P3-3.3 修复(2026-07-17): 单轮搜索实际命中的搜索引擎。
+ * 优先级: multi-search (3) > tavily (2) > duckduckgo (1)。
+ * 一轮内若不同 query 命中不同引擎, 取优先级最低者 (反映"最降级程度")。
+ */
+type SearchEngineUsed = "multi-search" | "tavily" | "duckduckgo"
+
+/** 引擎优先级数值 (越大优先级越高) */
+const ENGINE_PRIORITY: Record<SearchEngineUsed, number> = {
+  "multi-search": 3,
+  tavily: 2,
+  duckduckgo: 1,
+}
+
+/**
+ * 将候选引擎与当前记录的引擎按"取最低优先级"策略合并。
+ * 用于在一轮内多个 query 命中不同引擎时反映"最降级程度"。
+ */
+function downgradeEngine(current: SearchEngineUsed, candidate: SearchEngineUsed): SearchEngineUsed {
+  return ENGINE_PRIORITY[candidate] < ENGINE_PRIORITY[current] ? candidate : current
+}
+
+/** 将 SearchEngineUsed 映射为 DeepResearchResult.mode 的取值 */
+function engineToMode(engine: SearchEngineUsed): DeepResearchResult["mode"] {
+  switch (engine) {
+    case "multi-search":
+      return "llm+multi-search"
+    case "tavily":
+      return "llm+tavily"
+    case "duckduckgo":
+      return "llm+duckduckgo"
+  }
 }
 
 // ─── LLM JSON 格式说明（嵌入 systemPrompt，callDeepSeekJson 不支持 schema 参数）──
@@ -168,8 +211,12 @@ export async function executeDeepResearch(
 
   // ─── 先执行一轮搜索，即使 LLM 不可用也能返回 degraded evidence ──
   let initialSearchResults: Array<{ title: string; url: string; snippet: string }> = []
+  // P3-3.3: 跟踪实际命中的搜索引擎, 替代旧版硬编码 "llm+multi-search"
+  let searchEngine: SearchEngineUsed | null = null
   try {
-    initialSearchResults = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk, options)
+    const initialSearch = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk, options)
+    initialSearchResults = initialSearch.results
+    searchEngine = initialSearch.engine
     tracker.trackConnectorCall()
   } catch (err) {
     logger.warn("[DeepResearch] 初始搜索失败", {
@@ -231,7 +278,7 @@ export async function executeDeepResearch(
   const rounds: DeepResearchRound[] = []
   const allFindings: string[] = []
   const allSourceUrls = new Set<string>()
-  let searchMode: "llm+multi-search" | "llm+tavily" | "llm+duckduckgo" = "llm+multi-search"
+  // P3-3.3: searchEngine 已在初始搜索处初始化, 此处无需再声明默认值
   let stopReason: DeepResearchResult["stopReason"] = "completed"
 
   // 将初始搜索结果加入 allSourceUrls
@@ -256,7 +303,12 @@ export async function executeDeepResearch(
       searchResults = initialSearchResults
     } else {
       try {
-        searchResults = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk, options)
+        const roundSearch = await executeSearchRound(currentQueries, budget.maxResultsPerQuery, budget.maxSnippetChars, tavilyOk, options)
+        searchResults = roundSearch.results
+        // P3-3.3: 按最低优先级策略合并本轮 engine (反映"最降级程度")
+        searchEngine = searchEngine
+          ? downgradeEngine(searchEngine, roundSearch.engine)
+          : roundSearch.engine
         tracker.trackConnectorCall()
       } catch (err) {
         logger.warn("[DeepResearch] 搜索失败", { round, error: err instanceof Error ? err.message : String(err) })
@@ -312,6 +364,10 @@ export async function executeDeepResearch(
         userPrompt: `# 研究主题\n${topic}\n\n# 第 ${round} 轮搜索结果（共 ${evidenceCards.length} 条证据，新增 ${newSourcesCount} 条来源）\n${resultsSummary}\n\n# 任务\n判断是否需要更多研究，并提取关键发现。`,
         maxTokens: budget.maxDecisionTokens,
         temperature: 0.3,
+        // P3-3.3: 用真实 token 数替代 maxDecisionTokens 估算
+        onUsage: (usage: LlmTokenUsage) => {
+          tokensUsed = usage.totalTokens
+        },
       })) as {
         needsMoreResearch: boolean
         reasoning: string
@@ -324,7 +380,7 @@ export async function executeDeepResearch(
       nextQueries = decision.nextQueries ?? []
       keyFindings = decision.keyFindings ?? []
       confidenceScore = decision.confidenceScore ?? 0
-      tokensUsed = budget.maxDecisionTokens // 估算（实际 token 数需从 LLM 响应获取）
+      // P3-3.3: onUsage 未触发时 (DeepSeek 未返回 usage) 退回 0, 不再用 maxTokens 估算
       tracker.trackDecision(tokensUsed)
 
       logger.info("[DeepResearch] LLM 决策", {
@@ -436,10 +492,14 @@ ${sourceList}`,
       userPrompt: `# 研究主题\n${topic}\n\n# 多轮研究结果\n${evidenceSummary}\n\n# 任务\n撰写综合研究报告。仅引用上述"可用来源"中的 URL。`,
       maxTokens: budget.maxSynthesisTokens,
       temperature: 0.4,
+      // P3-3.3: 用真实 token 数替代 maxSynthesisTokens 估算
+      onUsage: (usage: LlmTokenUsage) => {
+        synthesisTokens = usage.totalTokens
+      },
     })) as { report: string; sourceUrls: string[] }
 
     synthesis = result.report
-    synthesisTokens = budget.maxSynthesisTokens
+    // P3-3.3: onUsage 未触发时 (DeepSeek 未返回 usage) 退回 0, 不再用 maxTokens 估算
     tracker.trackSynthesis(synthesisTokens)
 
     // 只保留 LLM 引用的、且在 allSourceUrls 中的 URL（防止虚构）
@@ -465,7 +525,10 @@ ${sourceList}`,
     synthesis,
     sourceUrls: [...allSourceUrls],
     totalDurationMs: Date.now() - totalStart,
-    mode: searchMode,
+    // P3-3.3: 反映实际命中的搜索引擎 (取所有轮次中最低优先级者)。
+    //   searchEngine 为 null 仅在初始搜索抛异常但 LLM 仍能基于空证据生成的边界场景,
+    //   此时不伪造引擎信息, 显式回退为 llm+multi-search (后续应转为 failed)。
+    mode: searchEngine ? engineToMode(searchEngine) : "llm+multi-search",
     degraded: false,
     budget: {
       plannedTokens: snapshot.plannedTokens,
@@ -482,6 +545,13 @@ ${sourceList}`,
 
 /**
  * 执行一轮搜索：multiSearch 优先（免费），Tavily 保底（费用高）。
+ *
+ * P3-3.3 修复(2026-07-17): 返回值改为 { results, engine }。
+ *   engine 反映本轮实际命中的搜索引擎 (取优先级最低者),
+ *   供主循环更新 DeepResearchResult.mode, 替代旧版"永远 llm+multi-search"的硬编码。
+ *   - multiSearch 成功且未降级 → "multi-search"
+ *   - multiSearch 失败/空, Tavily 成功 → "tavily"
+ *   - 全部失败, DuckDuckGo 成功 → "duckduckgo"
  */
 async function executeSearchRound(
   queries: string[],
@@ -489,13 +559,20 @@ async function executeSearchRound(
   maxSnippetChars: number,
   tavilyOk: boolean,
   options: DeepResearchOptions = {},
-): Promise<Array<{ title: string; url: string; snippet: string }>> {
+): Promise<{
+  results: Array<{ title: string; url: string; snippet: string }>
+  engine: SearchEngineUsed
+}> {
   const results: Array<{ title: string; url: string; snippet: string }> = []
+  // P3-3.3: 默认 multi-search, 一旦任一 query 降级到更低引擎就 downgrade
+  let engine: SearchEngineUsed = "multi-search"
 
   for (const query of queries) {
     // 1. 优先使用 multiSearch（6 引擎免费聚合）
+    let multiSucceeded = false
     try {
       const multiResult = await multiSearch(query, 3, false)
+      const beforeLen = results.length
       for (const r of multiResult.results.slice(0, maxResultsPerQuery)) {
         results.push({
           title: r.title,
@@ -503,8 +580,9 @@ async function executeSearchRound(
           snippet: r.snippet.slice(0, maxSnippetChars),
         })
       }
+      multiSucceeded = results.length > beforeLen
       if (results.length >= maxResultsPerQuery * queries.length) {
-        return results
+        return { results, engine }
       }
     } catch (err) {
       logger.warn("[DeepResearch] multiSearch 失败，尝试 Tavily 保底", {
@@ -513,61 +591,81 @@ async function executeSearchRound(
       })
     }
 
-    // 2. multiSearch 失败或结果不足 → Tavily 保底（仅当配置了 API Key）
-    if (tavilyOk) {
-      try {
-        // P1-001 修复：搜索溯源日志
-        logger.info("[DeepResearch] searchWebBatch 调用", { taskId: options.taskId, workflowRunId: options.workflowRunId, query: query.slice(0, 50) })
-        const tavilyResults = await searchWebBatch([query], {
-          searchDepth: "basic",
-          topic: "general",
-          maxResults: maxResultsPerQuery,
-          includeAnswer: false,
-        })
-        for (const item of (tavilyResults[0]?.results ?? [])) {
-          results.push({
-            title: item.title,
-            url: item.url,
-            snippet: (item.content ?? "").slice(0, maxSnippetChars),
-          })
-        }
-      } catch (err) {
-        logger.warn("[DeepResearch] Tavily 保底也失败，降级到 DuckDuckGo", {
-          query: query.slice(0, 50),
-          error: err instanceof Error ? err.message : String(err),
-        })
-        // 3. Tavily 也失败 → DuckDuckGo HTML 版
+    // multiSearch 本 query 无结果 → 本 query 降级, 反映到 engine (取最低优先级)
+    if (!multiSucceeded) {
+      // 2. multiSearch 失败或结果不足 → Tavily 保底（仅当配置了 API Key）
+      if (tavilyOk) {
+        let tavilySucceeded = false
         try {
-          const ddgResults = await searchDuckDuckGoAsTavily(query)
-          for (const item of (ddgResults?.results ?? [])) {
+          // P1-001 修复：搜索溯源日志
+          logger.info("[DeepResearch] searchWebBatch 调用", { taskId: options.taskId, workflowRunId: options.workflowRunId, query: query.slice(0, 50) })
+          const tavilyResults = await searchWebBatch([query], {
+            searchDepth: "basic",
+            topic: "general",
+            maxResults: maxResultsPerQuery,
+            includeAnswer: false,
+          })
+          const beforeLen = results.length
+          for (const item of (tavilyResults[0]?.results ?? [])) {
             results.push({
               title: item.title,
               url: item.url,
               snippet: (item.content ?? "").slice(0, maxSnippetChars),
             })
           }
-        } catch {
-          // 所有搜索引擎都失败，跳过这个 query
-        }
-      }
-    } else {
-      // Tavily 未配置，直接用 DuckDuckGo
-      try {
-        const ddgResults = await searchDuckDuckGoAsTavily(query)
-        for (const item of (ddgResults?.results ?? [])) {
-          results.push({
-            title: item.title,
-            url: item.url,
-            snippet: (item.content ?? "").slice(0, maxSnippetChars),
+          tavilySucceeded = results.length > beforeLen
+        } catch (err) {
+          logger.warn("[DeepResearch] Tavily 保底也失败，降级到 DuckDuckGo", {
+            query: query.slice(0, 50),
+            error: err instanceof Error ? err.message : String(err),
           })
         }
-      } catch {
-        // DuckDuckGo 也失败，跳过
+        if (tavilySucceeded) {
+          engine = downgradeEngine(engine, "tavily")
+        } else {
+          // 3. Tavily 也失败 → DuckDuckGo HTML 版
+          const ddgSucceeded = await tryDuckDuckGo(query, results, maxSnippetChars)
+          if (ddgSucceeded) {
+            engine = downgradeEngine(engine, "duckduckgo")
+          }
+        }
+      } else {
+        // Tavily 未配置，直接用 DuckDuckGo
+        const ddgSucceeded = await tryDuckDuckGo(query, results, maxSnippetChars)
+        if (ddgSucceeded) {
+          engine = downgradeEngine(engine, "duckduckgo")
+        }
       }
     }
   }
 
-  return results
+  return { results, engine }
+}
+
+/**
+ * P3-3.3: 抽取 DuckDuckGo 降级尝试为独立辅助函数, 避免在 executeSearchRound 内重复两段相同代码。
+ * 返回是否成功 push 至少一条结果。
+ */
+async function tryDuckDuckGo(
+  query: string,
+  results: Array<{ title: string; url: string; snippet: string }>,
+  maxSnippetChars: number,
+): Promise<boolean> {
+  try {
+    const ddgResults = await searchDuckDuckGoAsTavily(query)
+    const beforeLen = results.length
+    for (const item of (ddgResults?.results ?? [])) {
+      results.push({
+        title: item.title,
+        url: item.url,
+        snippet: (item.content ?? "").slice(0, maxSnippetChars),
+      })
+    }
+    return results.length > beforeLen
+  } catch {
+    // DuckDuckGo 也失败，跳过
+    return false
+  }
 }
 
 // ─── 证据卡构建 ───────────────────────────────────────────────────────
@@ -623,9 +721,9 @@ async function searchDuckDuckGoAsTavily(query: string): Promise<{ results: Tavil
     const items: TavilySearchResultItem[] = []
     const blocks = raw.split(/\n\n+/)
     for (const block of blocks) {
-      const titleMatch = block.match(/\[\d+\]\s*(.+)/)
-      const linkMatch = block.match(/链接:\s*(https?:\/\/\S+)/)
-      const snippetMatch = block.match(/摘要:\s*(.+)/)
+      const titleMatch = block.match(DDG_BLOCK_TITLE_REGEX)
+      const linkMatch = block.match(DDG_BLOCK_LINK_REGEX)
+      const snippetMatch = block.match(DDG_BLOCK_SNIPPET_REGEX)
       if (titleMatch && linkMatch) {
         items.push({
           title: titleMatch[1].trim(),

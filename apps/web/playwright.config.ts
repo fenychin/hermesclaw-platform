@@ -47,6 +47,8 @@ export default defineConfig({
         viewport: { width: 1440, height: 1000 },
         locale: "zh-CN",
         timezoneId: "UTC",
+        // @ts-expect-error — reducedMotion 是 BrowserContextOptions 属性，
+        //   Playwright Test 的 use 选项类型未直接暴露，但运行时支持
         reducedMotion: "reduce",
       },
     },

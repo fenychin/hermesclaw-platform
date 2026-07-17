@@ -170,60 +170,72 @@ export function useRuntimeInstancesSSE(
   useEffect(() => {
     if (!workspaceId) return
 
+    // P1-5 修复（2026-07-17，CLAUDE.md §14.2/§14.4）：dev 模式短路 EventSource
+    //   dev 模式下首次访问触发 Turbopack 冷编译 → /api/runtime/instances/events 编译挂起 →
+    //   fetch 超时 → 重连 → 又触发编译 → 死亡螺旋。
+    //   修复策略：dev 模式不建立 EventSource 连接，直接降级到兜底轮询（已有 fallbackPollTimer）。
+    //   生产模式：正常建立 EventSource 连接。
     let isMounted = true
 
-    /** 打开 EventSource。 */
-    const connect = () => {
-      if (!isMounted) return
-      startTransition(() => {
-        setData((prev) => ({ ...prev, connectionStatus: "connecting" }))
-      })
+    if (process.env.NODE_ENV !== "production") {
+      // dev 模式仅启动兜底轮询（fallbackPollTimer 已在下方注册）
+      // eslint-disable-next-line no-console
+      console.info("[useRuntimeInstancesSSE] dev 模式：跳过 EventSource 连接，仅启动兜底轮询")
+    } else {
 
-      const url = `/api/runtime/instances/events?workspaceId=${encodeURIComponent(workspaceId)}`
-      const es = new EventSource(url)
-      eventSourceRef.current = es
-
-      es.onopen = () => {
+      /** 打开 EventSource。 */
+      const connect = () => {
         if (!isMounted) return
         startTransition(() => {
-          setData((prev) => ({
-            ...prev,
-            connectionStatus: "connected",
-            isLoading: false,
-            error: null,
-          }))
+          setData((prev) => ({ ...prev, connectionStatus: "connecting" }))
         })
-      }
 
-      es.onmessage = (msg) => {
-        if (!isMounted) return
-        try {
-          const event: RuntimeEvent = JSON.parse(msg.data)
-          // PERF(v3.44): startTransition 标记为低优先级，避免心跳事件阻塞用户点击/输入
+        const url = `/api/runtime/instances/events?workspaceId=${encodeURIComponent(workspaceId)}`
+        const es = new EventSource(url)
+        eventSourceRef.current = es
+
+        es.onopen = () => {
+          if (!isMounted) return
           startTransition(() => {
-            applyEvent(event)
+            setData((prev) => ({
+              ...prev,
+              connectionStatus: "connected",
+              isLoading: false,
+              error: null,
+            }))
           })
-        } catch (err) {
-          // 解析失败仅 console.warn，不抛出（§3.5 Fail-safe）
-          console.warn("[useRuntimeInstancesSSE] 解析事件失败", err)
+        }
+
+        es.onmessage = (msg) => {
+          if (!isMounted) return
+          try {
+            const event: RuntimeEvent = JSON.parse(msg.data)
+            // PERF(v3.44): startTransition 标记为低优先级，避免心跳事件阻塞用户点击/输入
+            startTransition(() => {
+              applyEvent(event)
+            })
+          } catch (err) {
+            // 解析失败仅 console.warn，不抛出（§3.5 Fail-safe）
+            console.warn("[useRuntimeInstancesSSE] 解析事件失败", err)
+          }
+        }
+
+        es.onerror = () => {
+          if (!isMounted) return
+          startTransition(() => {
+            setData((prev) => ({ ...prev, connectionStatus: "reconnecting" }))
+          })
+          es.close()
+          eventSourceRef.current = null
+          // 自动重连
+          if (options?.autoReconnect !== false) {
+            reconnectTimerRef.current = setTimeout(connect, RECONNECT_DELAY_MS)
+          }
         }
       }
 
-      es.onerror = () => {
-        if (!isMounted) return
-        startTransition(() => {
-          setData((prev) => ({ ...prev, connectionStatus: "reconnecting" }))
-        })
-        es.close()
-        eventSourceRef.current = null
-        // 自动重连
-        if (options?.autoReconnect !== false) {
-          reconnectTimerRef.current = setTimeout(connect, RECONNECT_DELAY_MS)
-        }
-      }
+      connect()
     }
-
-    connect()
 
     // 30s 兜底轮询（满足 §3.4 序列缺口保护）
     fallbackPollTimerRef.current = setInterval(() => {

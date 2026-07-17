@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
-import { getWorkflowRunStatus } from '@/lib/server/workflow/runtime-engine'; import { prisma } from '@/lib/prisma'
+import { getWorkflowRunStatus, WorkflowRunNotFoundError } from '@/lib/server/workflow/runtime-engine'; import { prisma } from '@/lib/prisma'
 import { getWorkflowRunEvidence } from '@/lib/server/evidence-helpers'
 import { getDeliveryPlanByWorkflowRun } from '@/lib/server/delivery-plan-service'
 import { getDeliveryRecordByWorkflowRun } from '@/lib/server/delivery-evaluation-service'
@@ -201,5 +201,40 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
         createdAt: m.createdAt.toISOString(),
       })),
     })
-  } catch (err: any) { return ApiResponse.apiError(err.message, 404, 'NOT_FOUND') }
+  } catch (err: any) {
+    // P2-3.2 修复(2026-07-17): message.workflowRunId 回查时经常无对应行
+    //   (dispatch 端不创建 WorkflowRun, 仅关联上游父工作流)。
+    //   旧逻辑: 直接 catch → apiError JSON 404, dev 模式 Turbopack 还可能误返 HTML 500。
+    //   新逻辑: WorkflowRunNotFoundError → success=true, status='not_found', items=[]
+    //   让前端按「暂无任务」占位, 不显示红色错误。
+    if (err instanceof WorkflowRunNotFoundError) {
+      return ApiResponse.ok({
+        status: 'not_found',
+        progress: 0,
+        steps: [],
+        plan: null,
+        deliveryRecord: null,
+        rollback: null,
+        evidence: null,
+        errorMessage: null,
+        completedAt: null,
+        auditLogs: [],
+        actionReceipts: [],
+        executionSummaries: [],
+        memories: [],
+        auditTraceId: null,
+        leaseStatus: null,
+        runtimeHealth: null,
+        currentNodeId: null,
+        checkpointId: null,
+        taskProjectId: null,
+        approvalStatus: null,
+        riskLevel: null,
+        automationLevel: null,
+        eventStreamStatus: 'not_found',
+        policySnapshotVersion: null,
+      })
+    }
+    return ApiResponse.apiError(err.message, 404, 'NOT_FOUND')
+  }
 }, 'MEMBER')

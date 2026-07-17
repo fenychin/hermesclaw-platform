@@ -8,13 +8,13 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageTransition } from "@/components/common/PageTransition";
 import { CommandBox } from "@/components/pages/new/command-box";
+import { SearchEntryBoard } from "@/components/pages/new/search-entry-board";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
 import { ConversationArea } from "@/components/pages/new/conversation-area";
 
 import { RiskConfirmDialog } from "@/components/pages/new/risk-confirm-dialog";
-import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner";
 import { DeliveryCard } from "@/components/pages/new/delivery-card";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
@@ -618,11 +618,26 @@ function NewTopicPageInner() {
           return;
         }
 
-        const { taskId, policy, approvalCheckpointId } = json.data as {
+        const { taskId, policy, approvalCheckpointId, workflowRunId: dispatchWorkflowRunId } = json.data as {
           taskId: string;
+          workflowRunId?: string | null;
           policy: { riskLevel: string; requiresApproval: boolean };
           approvalCheckpointId?: string;
         };
+
+        // P2-2.3 修复(2026-07-17):补全 setCurrentTaskContext, 与 handleConfirmedSend 对齐。
+        //   此前 handleSearchSend 派发成功后未设置 currentTaskContext, 导致 TaskDispatchBanner
+        //   不显示搜索任务的执行 ID 按钮, 用户无法通过 banner 查看任务状态/追溯。
+        //   actionType 根据 searchMode.primary 窄化; workflowRunId 可空(独立搜索任务)。
+        setCurrentTaskContext({
+          taskId,
+          workflowRunId: dispatchWorkflowRunId ?? null,
+          actionType: toFrontendPrimary(searchMode.primary),
+          riskLevel: policy.riskLevel,
+          automationLevel: "L2",
+          fallback: false,
+        });
+        setBannerDismissed(false);
 
         // 2. 高风险：显示审批入口，不直接对话
         if (policy.requiresApproval) {
@@ -645,6 +660,9 @@ function NewTopicPageInner() {
         const pollIntervalMs = 3_000;
         let finalStatus: string | null = null;
         let finalSourceUrls: string[] = [];
+        // P1-1.3 修复(2026-07-17):消费 resultSnippets 页面正文摘要(非仅 URL)
+        // 后端 /api/search/status/:id 现已补全 resultSnippets 字段
+        let finalResultSnippets: Array<{ url?: string; title?: string; snippet?: string }> = [];
         let finalRiskLevel: string | null = policy.riskLevel;
         let lastError: string | null = null;
 
@@ -660,6 +678,8 @@ function NewTopicPageInner() {
             const d = statusJson.data;
             finalStatus = d.executionStatus;
             finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
+            // 读取页面正文摘要(含 url/title/snippet)
+            finalResultSnippets = d.evidencePackLinks?.resultSnippets ?? [];
             finalRiskLevel = d.riskLevel ?? finalRiskLevel;
             if (finalStatus === "completed" || finalStatus === "succeeded") break;
             if (finalStatus === "failed" || finalStatus === "cancelled") {
@@ -683,15 +703,42 @@ function NewTopicPageInner() {
         toast.dismiss(dispatchToastId);
         toast.success("联网搜索完成，正在生成回答");
 
-        // evidence pack 文本（status 端点不返回 evidence 全文，只返回 sourceUrls + 摘要）
-        // 这里注入 sourceUrls 列表 + 任务摘要，让 AI 知道真实来源并可继续抓取详情
-        const evidenceBlock = [
+        // P1-1.3 修复(2026-07-17):evidenceBlock 同时注入 sourceUrls 与 resultSnippets 正文摘要
+        // 原实现仅注入 URL 字符串列表,LLM 看不到页面正文,回答实质是无外部信息的自由回答
+        // 现注入页面正文摘要(title + snippet),让 LLM 能基于真实抓取内容回答
+        const evidenceLines: string[] = [
           "\n\n[系统提示：联网搜索结果]",
           `【用户查询】: ${finalPrompt}`,
           `【任务 ID】: ${taskId}`,
           `【风险等级】: ${finalRiskLevel ?? "L2"}`,
           `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
-        ].join("\n");
+        ];
+
+        if (finalResultSnippets.length > 0) {
+          evidenceLines.push("【页面正文摘要】:");
+          // 每条摘要限制 800 字符,最多 5 条,避免 token 爆炸
+          const MAX_SNIPPETS = 5;
+          const MAX_SNIPPET_CHARS = 800;
+          const snippetsToInject = finalResultSnippets.slice(0, MAX_SNIPPETS);
+          for (let i = 0; i < snippetsToInject.length; i++) {
+            const s = snippetsToInject[i];
+            const title = s.title ? `[${s.title}]` : `[来源 ${i + 1}]`;
+            const url = s.url ? `(${s.url})` : "";
+            const snippet = s.snippet
+              ? s.snippet.length > MAX_SNIPPET_CHARS
+                ? s.snippet.substring(0, MAX_SNIPPET_CHARS) + "…"
+                : s.snippet
+              : "(无正文摘要)";
+            evidenceLines.push(`${title}${url}: ${snippet}`);
+          }
+          if (finalResultSnippets.length > MAX_SNIPPETS) {
+            evidenceLines.push(`…还有 ${finalResultSnippets.length - MAX_SNIPPETS} 条未展示`);
+          }
+        } else {
+          evidenceLines.push("【页面正文摘要】: （后端未返回正文,仅有 URL 列表）");
+        }
+
+        const evidenceBlock = evidenceLines.join("\n");
 
         const INJECT_BUDGET = 9_000;
         const truncated = evidenceBlock.length > INJECT_BUDGET
@@ -897,30 +944,18 @@ function NewTopicPageInner() {
           {hasMessages && (
             <div className="flex-1 px-4 md:px-8 pt-6 pb-2">
               <div className="max-w-2xl mx-auto">
-                {/* 任务分发 Banner — 回显 taskId / automationLevel / riskLevel */}
-                {currentTaskContext && !bannerDismissed && (
-                  <div className="mb-4">
-                    <TaskDispatchBanner
-                      taskId={currentTaskContext.taskId}
-                      workflowRunId={currentTaskContext.workflowRunId}
-                      actionType={currentTaskContext.actionType}
-                      riskLevel={currentTaskContext.riskLevel}
-                      automationLevel={currentTaskContext.automationLevel}
-                      fallback={currentTaskContext.fallback}
-                      durationMs={currentTaskContext.durationMs}
-                      onDismiss={() => {
-                        setBannerDismissed(true);
-                        setTimeout(() => setCurrentTaskContext(null), 300);
-                      }}
-                    />
-                  </div>
-                )}
-                {/* Phase 4: 交付卡片 — 展示真实交付状态/证据/审批/回滚，禁止假数据 */}
+                {/* C1 修复：合并 TaskDispatchBanner + DeliveryCard 为单一可折叠交付卡片。
+                    TaskDispatchBanner 的信息（taskId/automationLevel/riskLevel）已由 DeliveryCard
+                    通过 workflowRunId 自行拉取，无需重复渲染。
+                    用户要求"把过程全部折叠起来"——DeliveryCard 是唯一的过程信息入口。 */}
                 {currentTaskContext?.workflowRunId && !bannerDismissed && (
                   <div className="mb-4">
                     <DeliveryCard
                       workflowRunId={currentTaskContext.workflowRunId}
-                      onDismiss={() => setBannerDismissed(true)}
+                      onDismiss={() => {
+                        setBannerDismissed(true);
+                        setTimeout(() => setCurrentTaskContext(null), 300);
+                      }}
                     />
                   </div>
                 )}
@@ -1082,13 +1117,16 @@ function NewTopicPageInner() {
             <>
               <div className="w-full max-w-2xl mx-auto">
                 {!hasMessages && (
-                  <h1 
+                  <h1
                     className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
                     style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", -apple-system, sans-serif' }}
                   >
                     {username}, 有什么可以帮你的？
                   </h1>
                 )}
+                {/* P2-2.2: 联网搜索入口板 — 折叠态常驻, 展开后提供 dispatch + handoff resolve 调用链。
+                    与 CommandBox 内部 search 通路并存, 用户可按需选择。 */}
+                <SearchEntryBoard enabled={hasMessages} />
                 <CommandBox
                   value={input}
                   onChange={setInput}

@@ -403,15 +403,64 @@ export async function dispatchSearchCore(
       },
     }
   } catch (error) {
+    const errorDetail = error instanceof Error ? error.message : String(error)
     await updateAuditEntry({
       auditId: auditEntry.auditId,
       status: "failed",
-      detail: `派发失败: ${error instanceof Error ? error.message : "未知错误"}`,
+      detail: `派发失败: ${errorDetail}`,
     })
     logger.error("[dispatch-core] 派发失败", {
       taskId,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorDetail,
     })
+
+    // P1-1.5 修复(2026-07-17): 外层 catch 补全 SearchTask 状态更新 + 失败 AuditLog
+    // 若 SearchTask 已创建成功(状态为 dispatched)但后续步骤失败,
+    // 需将状态推进到 failed 并补写 search.dispatch.failed 审计;
+    // 若 SearchTask 尚未创建(update 抛 404), 说明创建本身失败, 此时无需状态更新。
+    // 符合用户决策: "拒绝请求必须产出可审计的拒绝原因,不能静默 fallback"。
+    try {
+      await prisma.searchTask.update({
+        where: { taskId },
+        data: {
+          executionStatus: "failed",
+          lastFailureReason: "dispatch_error",
+          lastErrorMessage: errorDetail.slice(0, 1000),
+          completedAt: new Date(),
+        },
+      })
+      void writeAuditLog({
+        actor: await actorFromSession().catch(() => "system"),
+        action: "search.dispatch.failed",
+        targetType: "search_task",
+        targetId: taskId,
+        detail: `failureReason=dispatch_error error=${errorDetail.slice(0, 500)}`,
+        riskLevel: "high",
+        workspaceId: ctx.workspaceId,
+        workflowRunId: workflowRunId ?? undefined,
+        traceId,
+        contextSnapshot: {
+          failureReason: "dispatch_error",
+          error: errorDetail.slice(0, 1000),
+          stage: "dispatch_core",
+        },
+      }).catch((auditErr) => {
+        logger.warn("[dispatch-core] search.dispatch.failed AuditLog 写入失败", {
+          taskId,
+          workflowRunId: workflowRunId ?? null,
+          traceId,
+          auditError: auditErr instanceof Error ? auditErr.message : String(auditErr),
+        })
+      })
+    } catch (updateErr) {
+      // SearchTask 不存在(创建本身失败)时 prisma update 会抛 P2025,
+      // 此时无法更新状态, 但已通过 updateAuditEntry 记录了失败审计, 无需额外处理。
+      logger.debug("[dispatch-core] SearchTask 状态更新跳过(可能未创建成功)", {
+        taskId,
+        updateError: updateErr instanceof Error ? updateErr.message : String(updateErr),
+      })
+    }
+
     void resolveFailureAction("network_error", 0, 1)
     throw error
   }

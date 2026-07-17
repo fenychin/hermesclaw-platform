@@ -83,6 +83,70 @@ export interface Message {
   workflowRunId?: string | null;
   /** 关联 traceId：用于「查看 AI 推理过程」面板从 /api/reasoning-traces/[id] 拉取完整 trace。 */
   traceId?: string | null;
+  /**
+   * P2-2.4 修复(2026-07-17): governance metadata 平面字段。
+   * 由 deliverable 分支(L731-734)从 DeliverableResponseData.intent / 顶层字段写入,
+   * 供 ResearchReportCardV2 的 ExistingExecutionTrace 消费(显示「信任/治理」条)。
+   * 缺失值在 UI 层显示"未提供",绝不伪造。
+   */
+  automationLevel?: string | null;
+  riskLevel?: string | null;
+  actionType?: string | null;
+  /**
+   * A1 修复：真实交付状态，由 deliverable 分支或 B2 SSE 桥接写入。
+   * 禁止硬编码"任务完成"——UI 必须由此字段驱动渲染。
+   * - running：orchestrator 执行中（初始派发后的占位状态）
+   * - completed：orchestrator 成功，reportId 已就绪
+   * - failed：orchestrator 失败，errorMessage 填充
+   * - partial：部分完成（质量裁定为 needs-review）
+   * - pending：等待审批（L3 门禁）
+   * - rolled_back：已回滚
+   */
+  deliveryStatus?: "pending" | "running" | "completed" | "failed" | "partial" | "rolled_back" | null;
+  /** 报告 ID：orchestrator 完成后通过 SSE 事件回传，用于调 GET /api/search/reports/[id] 拉取正文 */
+  reportId?: string | null;
+  /** 错误信息：deliveryStatus='failed' 时填充，UI 展示给用户 */
+  errorMessage?: string | null;
+}
+
+/**
+ * B2: 从 GET /api/search/reports/[id] 拉取报告正文（带竞态重试）。
+ * orchestrator emit run.completed 后，DB 写入可能延迟 ~200ms，需重试。
+ * @returns { content, title } 或 null（重试耗尽 / 非 404 错误）
+ */
+export async function fetchReportContent(
+  reportId: string,
+  maxRetries = 3,
+): Promise<{ content: string; title: string } | null> {
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      const resp = await fetch(
+        `/api/search/reports/${encodeURIComponent(reportId)}`,
+      );
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          title?: string;
+          body?: { sections?: Array<{ bodyMarkdown?: string }> };
+        };
+        const sections = data?.body?.sections ?? [];
+        const title = data?.title ?? "研究报告";
+        const markdown = sections
+          .map((s) => s?.bodyMarkdown ?? "")
+          .filter(Boolean)
+          .join("\n\n");
+        return { content: markdown || title, title };
+      }
+      if (resp.status === 404) {
+        // DB 写入延迟，等待重试
+        await new Promise((r) => setTimeout(r, 500));
+        continue;
+      }
+      return null;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  return null;
 }
 
 /**
@@ -138,6 +202,8 @@ export function useChat() {
   const isMountedRef = useRef(true);
   /** 服务端通过 SSE error 事件主动下发的错误（区别于用户主动 abort，不应触发重连） */
   const serverErrorRef = useRef<string | null>(null);
+  /** B2: 交付事件 SSE 桥接——监听 run.completed/run.failed */
+  const deliveryEventSourceRef = useRef<EventSource | null>(null);
 
   // PERF: 用 ref 持有 messages 最新值，避免 sendMessage 因 messages 变化而重建，
   // 防止每条消息发送/接收后触发 CommandBox / QuickCards 全量重渲染
@@ -218,8 +284,107 @@ export function useChat() {
         clearInterval(pollingTimerRef.current);
         pollingTimerRef.current = null;
       }
+      // B2: 清理交付事件 SSE 桥接
+      if (deliveryEventSourceRef.current) {
+        deliveryEventSourceRef.current.close();
+        deliveryEventSourceRef.current = null;
+      }
     };
   }, []);
+
+  /** B2: 交付事件 SSE 桥接——监听 run.completed/run.failed（ref 定义已移至 useRef 区域） */
+
+  /**
+   * B2: 订阅 /api/openclaw/events?workflowRunId=X，监听交付事件。
+   * - run.completed → 调 fetchReportContent 拉取报告正文 → 更新占位 message（deliveryStatus='completed'）
+   * - run.failed → 更新占位 message 为失败状态（deliveryStatus='failed'）
+   * - SSE 错误 → 静默关闭，不改变 message 状态
+   *
+   * 这是"诚实交付"的核心链路：A1 删掉了"自动从后端拉取"的假话，
+   * B2 补上了真正去拉取的实现。
+   */
+  const subscribeDeliveryEvents = useCallback(
+    (workflowRunId: string, targetMessageId: string) => {
+      if (typeof window === "undefined" || typeof EventSource === "undefined")
+        return;
+      // 清理之前的连接
+      if (deliveryEventSourceRef.current) {
+        deliveryEventSourceRef.current.close();
+        deliveryEventSourceRef.current = null;
+      }
+      const url = `/api/openclaw/events?workflowRunId=${encodeURIComponent(workflowRunId)}`;
+      const eventSource = new EventSource(url);
+      deliveryEventSourceRef.current = eventSource;
+
+      eventSource.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data) as {
+            eventType?: string;
+            workflowRunId?: string;
+            payload?: { reportId?: string; error?: string };
+          };
+          // 双保险过滤
+          if (data.workflowRunId && data.workflowRunId !== workflowRunId)
+            return;
+
+          if (
+            data.eventType === "run.completed" &&
+            data.payload?.reportId
+          ) {
+            eventSource.close();
+            deliveryEventSourceRef.current = null;
+            const reportId = data.payload.reportId;
+            // 异步拉取报告正文（带竞态重试）
+            void (async () => {
+              const report = await fetchReportContent(reportId);
+              if (!isMountedRef.current) return;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === targetMessageId
+                    ? {
+                        ...m,
+                        content:
+                          report?.content ??
+                          "报告已生成，但暂时无法读取内容。",
+                        deliveryStatus: "completed" as const,
+                        reportId,
+                        errorMessage: null,
+                      }
+                    : m,
+                ),
+              );
+            })();
+          } else if (data.eventType === "run.failed") {
+            eventSource.close();
+            deliveryEventSourceRef.current = null;
+            const errMsg = data.payload?.error ?? "执行失败";
+            if (!isMountedRef.current) return;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === targetMessageId
+                  ? {
+                      ...m,
+                      deliveryStatus: "failed" as const,
+                      errorMessage: errMsg,
+                    }
+                  : m,
+              ),
+            );
+          }
+        } catch {
+          // 解析失败忽略，心跳帧不是 JSON
+        }
+      };
+
+      eventSource.onerror = () => {
+        // SSE 连接错误 → 静默关闭，不改变 message 状态
+        // 依赖 startPollingFallback（已在 streamCompleted 分支处理）作为降级
+        eventSource.close();
+        deliveryEventSourceRef.current = null;
+      };
+    },
+    [setMessages],
+  );
 
   /**
    * 将当前对话持久化到数据库
@@ -732,11 +897,14 @@ export function useChat() {
         const riskLevel = deliverableData.riskLevel ?? deliverableData.intent?.riskLevel;
         const automationLevel =
           deliverableData.automationLevel ?? deliverableData.intent?.automationLevel;
+        // A1 修复：禁止"自动从后端拉取"等不诚实文案。
+        // deliverable 分支不创建 SSE 流，只设置 deliveryStatus='running' 占位。
+        // 真实结果由 B2 阶段的 SSE 桥接（订阅 /api/openclaw/events）回写到新 assistant message。
         const statusLabel = deliverableData.status
-          ? `（状态：${deliverableData.status}）`
+          ? `（${deliverableData.status}）`
           : "";
         const actionLabel = actionType ? `（${actionType}）` : "";
-        const summaryText = `已派发交付任务${actionLabel}${statusLabel}。\n\n执行结果将自动从后端拉取，请稍候。`;
+        const summaryText = `任务执行中${actionLabel}${statusLabel}。`;
 
         const assistantMessage: Message = {
           id: (Date.now() + 1).toString(),
@@ -748,6 +916,15 @@ export function useChat() {
           taskId: derivedTaskId,
           workflowRunId: derivedWorkflowRunId,
           traceId: derivedTraceId,
+          // P2-2.4: governance metadata 平面字段 — 供 ResearchReportCardV2 的 ExistingExecutionTrace 消费
+          automationLevel: automationLevel ?? null,
+          riskLevel: riskLevel ?? null,
+          actionType: actionType ?? null,
+          // A1：真实交付状态，由 A2 的 DeliveryReportCard 消费。
+          // 初始为 running，B2 SSE 桥接收到 run.completed/run.failed 后更新。
+          deliveryStatus: "running",
+          reportId: null,
+          errorMessage: null,
         };
         rafScheduledRef.current = false;
         traceRef.current = null;
@@ -769,6 +946,12 @@ export function useChat() {
         setIsStreaming(false);
         abortControllerRef.current = null;
         serverErrorRef.current = null;
+        // B2: 启动 SSE 桥接，监听 run.completed/run.failed 事件。
+        // 收到 run.completed → 调 GET /api/search/reports/[reportId] 拉取报告正文 → 更新此 message
+        // 收到 run.failed → 更新此 message 为失败状态
+        if (derivedWorkflowRunId) {
+          subscribeDeliveryEvents(derivedWorkflowRunId, assistantMessage.id);
+        }
       } else if (streamCompleted) {
         // 正常完成：设置 assistant 消息并持久化（与原逻辑一致）
         const assistantMessage: Message = {
@@ -850,7 +1033,7 @@ export function useChat() {
         }
       }
     },
-    [persistConversation, flushTraceState],
+    [persistConversation, flushTraceState, subscribeDeliveryEvents],
   );
 
   const stopStreaming = useCallback(() => {
@@ -899,6 +1082,11 @@ export function useChat() {
     if (pollingTimerRef.current) {
       clearInterval(pollingTimerRef.current);
       pollingTimerRef.current = null;
+    }
+    // B2: 清理交付事件 SSE 桥接
+    if (deliveryEventSourceRef.current) {
+      deliveryEventSourceRef.current.close();
+      deliveryEventSourceRef.current = null;
     }
     reconnectCountRef.current = 0;
     serverErrorRef.current = null;

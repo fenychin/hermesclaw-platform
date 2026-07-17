@@ -47,6 +47,10 @@
     {
       "path": "/api/cron/user-cron-tick",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/search-cache-cleanup",
+      "schedule": "0 * * * *"
     }
   ]
 }

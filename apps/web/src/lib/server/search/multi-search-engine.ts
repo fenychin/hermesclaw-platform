@@ -11,7 +11,9 @@
  * 4. 自动抓取 Top 2-3 个结果页面的正文内容
  */
 
-import { fetchWithCurl } from "@/lib/server/connectors/github-connector";
+import { fetchWithCurl, RateLimitError } from "@/lib/server/connectors/github-connector";
+import { checkSsrf } from "@hermesclaw/openclaw-adapter";
+import { logger } from "@/lib/logger";
 
 // ─── 搜索引擎配置 ───────────────────────────────────────────────────────────
 
@@ -339,15 +341,37 @@ function extractTextFromHtml(html: string): string {
 }
 
 /**
- * 抓取指定 URL 的页面正文内容。
+ * 抓取指定 URL 的页面正文内容（含 SSRF 二次校验）。
+ *
+ * 搜索引擎返回的 r.link 是外部可控 URL，必须在抓取前做 SSRF 校验，
+ * 防止搜索引擎被污染或返回内网 URL 导致 SSRF 攻击。
+ *
+ * SSRF 拒绝时返回 null（与抓取失败一致），但通过 logger 记录可审计的拒绝原因。
  */
 async function fetchPageContent(url: string): Promise<string | null> {
+  // SSRF 二次校验：搜索引擎返回的 URL 不可信
+  const ssrfCheck = checkSsrf(url);
+  if (!ssrfCheck.ok) {
+    // 可审计的拒绝日志（不抛错，避免污染主流程）
+    logger.warn("[multi-search-engine] SSRF 拦截搜索结果 URL", {
+      url,
+      reason: ssrfCheck.reason,
+      resolvedIp: ssrfCheck.resolvedIp,
+    });
+    return null;
+  }
+
   try {
     const html = await fetchWithCurl(url);
     const text = extractTextFromHtml(html);
     // 只返回前 3000 字符，避免 token 爆炸
     return text.length > 3000 ? text.substring(0, 3000) + "..." : text;
-  } catch {
+  } catch (err) {
+    // 抓取失败记录可观测日志，不再完全静默
+    logger.warn("[multi-search-engine] fetchPageContent 抓取失败", {
+      url,
+      error: err instanceof Error ? err.message : String(err),
+    });
     return null;
   }
 }
@@ -379,9 +403,11 @@ export async function multiSearch(
       const url = engine.buildUrl(query);
       const html = await fetchWithCurl(url);
       const results = engine.parseResults(html);
-      return { engine: engine.name, results, failed: false };
-    } catch {
-      return { engine: engine.name, results: [], failed: true };
+      return { engine: engine.name, results, failed: false, rateLimited: false };
+    } catch (err) {
+      // P4-5: 检测 429 限流, 标记到 enginesFailed 供上层映射为 user-facing 消息
+      const rateLimited = err instanceof RateLimitError;
+      return { engine: engine.name, results: [], failed: true, rateLimited };
     }
   });
 
@@ -392,10 +418,14 @@ export async function multiSearch(
   const seenLinks = new Set<string>();
   const enginesUsed: string[] = [];
   const enginesFailed: string[] = [];
+  // P4-5: 跟踪被限流的引擎数量, 用于错误消息标记
+  let rateLimitedCount = 0;
 
   for (const fr of fetchResults) {
     if (fr.failed) {
-      enginesFailed.push(fr.engine);
+      // P4-5: 限流引擎用 "rate_limited:引擎名" 标记, 区分于普通失败
+      enginesFailed.push(fr.rateLimited ? `rate_limited:${fr.engine}` : fr.engine);
+      if (fr.rateLimited) rateLimitedCount++;
       continue;
     }
     if (fr.results.length === 0) {
@@ -415,8 +445,12 @@ export async function multiSearch(
   //    修复降级链断裂 bug：原实现只返回空结果不抛错，导致 multiSearchWithLease
   //    的 onError（降级到 DuckDuckGo）永远不会被触发
   if (allResults.length === 0) {
+    // P4-5: 全部引擎被 429 限流时, 错误消息包含 "rate_limited" 标记,
+    // 供 dispatch/route.ts 检测并返回 429 + user-facing 消息
+    const allRateLimited = rateLimitedCount > 0 && rateLimitedCount === fetchResults.length;
+    const prefix = allRateLimited ? "rate_limited: " : "";
     throw new Error(
-      `所有搜索引擎均无结果或抓取失败: ${enginesFailed.join(", ") || "无引擎响应"}`
+      `${prefix}所有搜索引擎均无结果或抓取失败: ${enginesFailed.join(", ") || "无引擎响应"}`
     );
   }
 

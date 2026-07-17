@@ -65,13 +65,29 @@ export function serializeProposal(p: any) {
     }
   }
 
+  // ── 规范化 DB → 契约字段：Prisma 允许的值范围大于 Zod 契约，需在序列化层收敛
+  // 1) triggeredBy：DB 允许 null / "auto" / "manual" / "cron.evaluation" / "cron" 等，
+  //    契约仅接受 "auto" | "manual"。非 manual 一律视为 auto（含 cron 触发也算自动）。
+  const triggeredBy = p.triggeredBy === "manual" ? "manual" : "auto"
+
+  // 2) evidence：DB 为 Json，可能存储对象数组；契约要求 string[]。
+  //    将每个元素降级为字符串（对象则 JSON.stringify，保留可读信息）。
+  const rawEvidence = parseJsonField(p.evidence, [])
+  const evidence = Array.isArray(rawEvidence)
+    ? rawEvidence.map((e: any) => (typeof e === "string" ? e : JSON.stringify(e)))
+    : []
+
+  // 3) rollbackPlan：DB 为 nullable String，契约为 z.string().default("")。
+  //    Zod 的 default 仅对 undefined 生效，对 null 仍会报错，故显式归一为空串。
+  const rollbackPlan = p.rollbackPlan ?? ""
+
   return HarnessProposalSchema.parse({
     id: p.id, proposalId: p.proposalId, workspaceId: p.workspaceId,
-    triggeredBy: p.triggeredBy, triggerReason: p.triggerReason,
-    problemStatement: p.problemStatement, evidence: parseJsonField(p.evidence),
+    triggeredBy, triggerReason: p.triggerReason ?? "",
+    problemStatement: p.problemStatement ?? "", evidence,
     proposedChange, requiresHumanApproval: p.requiresHumanApproval,
-    estimatedImpact: p.estimatedImpact, affectedAgents: parseJsonField(p.affectedAgents),
-    rollbackPlan: p.rollbackPlan, status: p.status === "rolled_back" ? "rolled-back" : p.status,
+    estimatedImpact: p.estimatedImpact ?? "", affectedAgents: parseJsonField(p.affectedAgents),
+    rollbackPlan, status: p.status === "rolled_back" ? "rolled-back" : p.status,
     reviewedBy: p.reviewedBy ?? null, reviewedAt: p.reviewedAt ? p.reviewedAt.toISOString() : null,
     previousSnapshot: p.previousSnapshot ?? null,
     createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(), version: "1.0.0",

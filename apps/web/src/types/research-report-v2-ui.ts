@@ -60,8 +60,9 @@ function isProvided(value: unknown): value is string {
  *
  * 只搬运已存在的命名字段(已知 `Message` 字段是有限集),不做语义推断。
  *   - msg.trace 可能是 unknown,这里不展开,直接忽略(避免运行时 panic)
- *   - 未来 AI 决策状态(automationLevel / riskLevel / ...)若 Message 上有字段亦读,
- *     否则都置 undefined(显示"未提供")
+ *   - P2-2.4 修复(2026-07-17):补读 Message.automationLevel / riskLevel / actionType
+ *     (由 useChat deliverable 分支写入),供 ResearchReportCardV2 GovernanceStrip 消费。
+ *     缺失值显示"未提供",绝不伪造。
  */
 export function mapMessageToTrace(msg: Message | undefined | null): ExistingExecutionTrace {
   if (!msg || typeof msg !== "object") return {}
@@ -70,6 +71,9 @@ export function mapMessageToTrace(msg: Message | undefined | null): ExistingExec
     taskId: msg.taskId ?? undefined,
     workflowRunId: msg.workflowRunId ?? undefined,
     traceId: msg.traceId ?? undefined,
+    // P2-2.4: 补读 governance metadata 平面字段
+    automationLevel: msg.automationLevel ?? undefined,
+    riskLevel: msg.riskLevel ?? undefined,
   }
 
   // 仅在确实有值时填充（防御性 NULL → undefined）

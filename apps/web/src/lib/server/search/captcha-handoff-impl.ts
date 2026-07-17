@@ -1,17 +1,13 @@
 /**
- * CaptchaHandoff Real Implementation —— 真实人工接管处理器
+ * CaptchaHandoff Real Implementation —— 非阻塞人工接管处理器
  *
- * P0-#3 修复：
- * - 注册到 BrowserRuntimeDeps.captchaHandoff.onHandoff
- * - 收到 L1/L2 全部失败时：
- *   1. 写 search.handoff.requested 审计日志（action + workflowRunId 顶层字段）
- *   2. 推送 ExecutionEvent（run.progress, stage=captcha-handoff-requested）
- *      —— M11.2 修正：原 tool.call.progress 不在 EventTypeSchema 合法枚举内，
- *         改用 run.progress（同样是 progress 状态信号，跨阶段可见）
- *   3. 同步生成 ApprovalCheckpoint（decision=pending, 24h 过期）
- *   4. 在 SearchTask 上写 executionStatus=handoff_pending + lastFailureReason
- *   5. 等待 10s 短窗口（前端可在此期间打开接管弹窗并 resolve）
- *   6. 超时返回 handled=false，由上层 BrowserRuntime 落 "captcha_timeout" 失败回执
+ * P2-2.1 修复(2026-07-17)：非阻塞改造
+ * - 移除 60s 阻塞轮询 (waitForHandoffDecision), onHandoff 立即返回
+ * - 移除 stub HTML fallback (违反"接受失败优于接受谎言"治理原则)
+ * - 移除 captured content upsert (完成逻辑迁移到 resolve 端点)
+ * - onHandoff 仅负责: 审计 + SSE 推送 + ApprovalCheckpoint 创建 + 状态置 handoff_pending
+ * - 用户在前端 resolve 后, /api/search/handoff/[id]/resolve 承接完成逻辑:
+ *   写 SearchEvidenceRecord.resultSnippets + 更新 SearchTask 为 succeeded
  *
  * 三域边界：apps/web 集成层（不侵入 OpenClaw 与 Hermes 核心）
  */
@@ -24,12 +20,6 @@ import type { HandoffEvidence, HandoffResult } from "@hermesclaw/openclaw-adapte
 import type { SearchTaskEnvelope, SearchFailureReason } from "@hermesclaw/event-contracts"
 import crypto from "crypto"
 
-/** 人工接管短窗口：等用户在 UI 上确认或拒绝 */
-// SEARCH-P2-#101：扩展到 60s（让用户在接管窗口手动完成验证）
-const HANDOFF_WAIT_TIMEOUT_MS = 60_000
-/** 轮询间隔：每 500ms 检查一次 ApprovalCheckpoint 决策 */
-const HANDOFF_POLL_INTERVAL_MS = 500
-
 export interface RealCaptchaHandoffDeps {
   /** 人类可读触发原因（写入 checkpoint.triggerReason） */
   describeReason(reason: SearchFailureReason): string
@@ -39,6 +29,12 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
   const describeReason = deps.describeReason ?? defaultDescribeReason
 
   return {
+    /**
+     * P2-2.1: 非阻塞接管 — 立即返回 handled=false + failureReason=handoff_pending。
+     *
+     * 不再等待用户决策(原 60s 阻塞轮询已移除)。
+     * 完成逻辑由 /api/search/handoff/[id]/resolve 端点承接。
+     */
     async onHandoff(
       task: SearchTaskEnvelope,
       reason: SearchFailureReason,
@@ -56,10 +52,14 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
         logger.warn("[captcha-handoff] 找不到对应 SearchTask，跳过审计", {
           taskId: task.taskId,
         })
-        return { handled: false, message: "SearchTask not found", failureReason: "parse_failed" }
+        return {
+          handled: false,
+          message: "SearchTask not found",
+          failureReason: "parse_failed",
+        }
       }
 
-      // 2. 写二阶段审计：pending → success
+      // 2. 写二阶段审计：pending → 由 resolve 端点更新为 success/failed
       const actor = (await actorFromSession().catch(() => null)) ?? "system"
       const auditEntry = await createAuditEntry({
         actor,
@@ -84,6 +84,7 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
       })
 
       // 3. 推送 ExecutionEvent（订阅 SSE 的前端可收到）
+      //    P2-2.1: 这是唯一的实时通知通道, 前端应订阅 /api/openclaw/events 收到此事件后弹出接管 UI
       try {
         emitEvent({
           eventId: `evt-${crypto.randomUUID()}`,
@@ -140,7 +141,9 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
         })
       }
 
-      // 5. 更新 SearchTask 状态
+      // 5. 更新 SearchTask 状态为 handoff_pending
+      //    P2-2.1: 不再等待, 不再尝试加载 captured content, 不再 upsert evidence
+      //    完成逻辑由 resolve 端点承接
       try {
         await prisma.searchTask.update({
           where: { id: searchTask.id },
@@ -157,89 +160,22 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
         })
       }
 
-      // 6. 短窗口等待：用户可在 UI 上 resolve（前端 POST /api/search/handoff/[id]/resolve）
-      const handled = await waitForHandoffDecision(searchTask.taskId, HANDOFF_WAIT_TIMEOUT_MS)
-
+      // 6. 更新审计条目为 pending 状态（由 resolve 端点最终更新为 success/failed）
       if (auditEntry) {
         await updateAuditEntry({
           auditId: auditEntry.auditId,
-          status: handled ? "success" : "failed",
-          detail: handled ? "人工接管已 resolve" : "等待用户接管超时",
+          status: "success",
+          detail: `已置 handoff_pending, 等待用户在 resolve 端点完成接管 (checkpointId=${checkpointId})`,
         }).catch(() => {})
       }
 
-      if (!handled) {
-        return {
-          handled: false,
-          message: "等待用户接管超时",
-          failureReason: "browser_session_lost",
-        }
-      }
-
-      // 7. 用户已 resolve：返回 captured pageContent（如有）
-      const captured = await loadCapturedPageContent(searchTask.taskId)
-
-      // SEARCH-P2-#101：用户接管成功 → SearchTask 改 succeeded + SearchEvidenceRecord 注入 captured content
-      if (captured) {
-        try {
-          await prisma.searchEvidenceRecord.upsert({
-            where: { searchTaskId: searchTask.id },
-            create: {
-              evidencePackId: `evp-${crypto.randomUUID()}`,
-              searchTaskId: searchTask.id,
-              workspaceId: searchTask.workspaceId,
-              workflowRunId: searchTask.workflowRunId ?? "",
-              traceId: task.traceId,
-              sourceUrls: JSON.stringify([captured.url || evidence.url || ""]),
-              resultSnippets: JSON.stringify([
-                {
-                  url: captured.url || evidence.url || "",
-                  title: captured.title || "Captured by human handoff",
-                  snippet: captured.html.slice(0, 3000),
-                },
-              ]),
-              generatedAt: new Date(),
-              version: task.version,
-            },
-            update: {
-              sourceUrls: JSON.stringify([captured.url || evidence.url || ""]),
-              resultSnippets: JSON.stringify([
-                {
-                  url: captured.url || evidence.url || "",
-                  title: captured.title || "Captured by human handoff",
-                  snippet: captured.html.slice(0, 3000),
-                },
-              ]),
-              generatedAt: new Date(),
-              version: task.version,
-            },
-          })
-          await prisma.searchTask.update({
-            where: { id: searchTask.id },
-            data: {
-              executionStatus: "succeeded",
-              lastFailureReason: null,
-              lastErrorMessage: null,
-              completedAt: new Date(),
-            },
-          })
-        } catch (err) {
-          logger.warn("[captcha-handoff] 写 captured content 回 SearchTask 失败", {
-            error: err instanceof Error ? err.message : String(err),
-          })
-        }
-      }
-
+      // 7. 立即返回 — 非阻塞
+      //    executeSearchTask 据此写 failure receipt (failureReason=handoff_pending),
+      //    但保留 SearchTask.executionStatus = "handoff_pending" 不被覆盖为 "failed"。
       return {
-        handled: true,
-        pageContent: captured ?? {
-          url: evidence.url ?? "",
-          title: "Captured by human handoff",
-          html: "<html><body>Captured</body></html>",
-          statusCode: 200,
-          headers: {},
-        },
-        message: "人工接管已处理",
+        handled: false,
+        message: "已进入人工接管等待状态, 请通过 /api/search/handoff/[id]/resolve 完成",
+        failureReason: "handoff_pending",
       }
     },
   }
@@ -259,90 +195,15 @@ function defaultDescribeReason(reason: SearchFailureReason): string {
       return "浏览器会话丢失"
     case "network_error":
       return "网络错误"
+    case "cloudflare_challenge":
+      return "Cloudflare Just a moment 挑战"
+    case "captcha_required":
+      return "通用验证码挑战 (reCAPTCHA/hCaptcha/Turnstile)"
+    case "browser_session_failed":
+      return "浏览器会话拉起失败"
+    case "handoff_pending":
+      return "等待人工接管"
     default:
       return reason
   }
 }
-
-/**
- * 短窗口轮询：检查 ApprovalCheckpoint 是否被用户 resolve。
- * resolve 路径：用户在前端点击"接管"按钮 → POST /api/search/handoff/[id]/resolve → 写 decision=approved。
- * 实现策略：直接轮询 DB 中与该 task 关联的最新 handoff checkpoint。
- *
- * 真实生产可替换为 Redis pub/sub 或 SSE 回调，本期保留 DB 轮询（§11 反模式规避：限流到 10s）。
- */
-async function waitForHandoffDecision(taskId: string, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    try {
-      const checkpoint = await prisma.approvalCheckpoint.findFirst({
-        where: {
-          taskId,
-          actionSummary: { startsWith: "search.handoff:" },
-        },
-        orderBy: { createdAt: "desc" },
-        select: { decision: true },
-      })
-      if (checkpoint && checkpoint.decision !== "pending") {
-        return checkpoint.decision === "approved"
-      }
-    } catch {
-      // ignore
-    }
-    await new Promise((r) => setTimeout(r, HANDOFF_POLL_INTERVAL_MS))
-  }
-  return false
-}
-
-/**
- * SEARCH-P2-#101：从 SearchActionReceipt.errorMessage 中解码用户在 resolve 端点
- *   提交的 captured content（带 __CAPTCHA_EVIDENCE__: 前缀 + base64）。
- *
- * 协议：
- *   resolve 端点把 capturedHtmlBase64 写入 SearchActionReceipt.errorMessage
- *   字段，格式：`__CAPTCHA_EVIDENCE__:<base64>`；这里解码并返回 html 字符串。
- *
- * 边界：找不到 receipt 或前缀不匹配 → 返回 null（让上层 fallback）
- */
-async function loadCapturedPageContent(
-  taskId: string,
-): Promise<HandoffResult["pageContent"] | null> {
-  try {
-    // taskId 是外部 ID；Prisma 的 searchActionReceipt 用 searchTaskId（内部 id）
-    const task = await prisma.searchTask.findFirst({
-      where: { taskId },
-      select: { id: true },
-    })
-    if (!task) return null
-
-    const latestReceipt = await prisma.searchActionReceipt.findFirst({
-      where: { searchTaskId: task.id },
-      orderBy: { executedAt: "desc" },
-      select: { errorMessage: true },
-    })
-    const raw = latestReceipt?.errorMessage ?? ""
-    if (!raw.startsWith(CAPTCHA_EVIDENCE_PREFIX)) return null
-    const b64 = raw.slice(CAPTCHA_EVIDENCE_PREFIX.length)
-    let html: string
-    try {
-      html = Buffer.from(b64, "base64").toString("utf-8")
-    } catch {
-      return null
-    }
-    return {
-      url: "",
-      title: "Captured by human handoff",
-      html,
-      statusCode: 200,
-      headers: {},
-    }
-  } catch {
-    return null
-  }
-}
-
-/**
- * SEARCH-P2-#101：resolve 端点写入 captured content 时的协议前缀。
- * 把 base64 payload 写入 SearchActionReceipt.errorMessage 字段即可。
- */
-export const CAPTCHA_EVIDENCE_PREFIX = "__CAPTCHA_EVIDENCE__:"
