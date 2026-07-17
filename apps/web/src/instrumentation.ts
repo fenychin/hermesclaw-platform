@@ -99,6 +99,25 @@ export async function register() {
     }
   }
 
+  // 上线前动作 1：注入熔断器 DB 后端（多实例一致性）
+  // 生产环境通过 DB 共享熔断状态，多实例一致
+  // 开发环境也注入，以便开发时验证多实例行为
+  try {
+    const { PrismaClient } = await import("@prisma/client");
+    const { createPrismaCircuitBreakerBackend } = await import(
+      "@/lib/server/context-security/circuit-breaker-backend"
+    );
+    const { registerCircuitBreakerBackend } = await import(
+      "@/lib/server/context-security/emergency-circuit-breaker"
+    );
+    const prisma = new PrismaClient();
+    const backend = createPrismaCircuitBreakerBackend(prisma);
+    registerCircuitBreakerBackend(backend);
+  } catch (err) {
+    console.error("[instrumentation] 熔断器 DB 后端注入失败，退化为纯内存模式", err);
+    // 退化不阻断启动 — 纯内存模式下当前实例仍能熔断，只是多实例不一致
+  }
+
   // dev 模式：服务端预热 auth 端点，提前触发 Turbopack 冷编译
   // —— 客户端 DevAuthGate 会轮询确认就绪，这里提前 2s 发起可减少客户端等待
   if (process.env.NODE_ENV === "development") {

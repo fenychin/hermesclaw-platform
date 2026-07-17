@@ -37,7 +37,7 @@ vi.mock("../../emergency-circuit-breaker", () => ({
   isContextInjectionBlocked: vi.fn(() => false),
   assertContextInjectionAllowed: vi.fn(),
   tripCircuitBreaker: vi.fn(),
-  resetCircuitBreaker: vi.fn(),
+  resetCircuitBreaker: vi.fn(() => Promise.resolve({ ok: true })),
   getCircuitBreakerState: vi.fn(() => ({ tripped: false })),
 }));
 

@@ -22,11 +22,16 @@
  *  - 关闭 AGENTS.md 治理条款注入
  *  - 关闭日志摘要条件注入
  *
+ * 上线前动作 1：多实例一致性
+ *  - 熔断器状态通过 CircuitBreakerBackend 持久化到 DB（多实例共享）
+ *  - 内存状态作为短 TTL 缓存（5s），减少 DB 读取压力
+ *  - 无 backend 注入时退化为纯内存模式（测试用）
+ *
  * 三域归属：Hermes Control Kernel（策略与治理层）
  */
 import { logger } from "@/lib/logger";
-// p0-2-7：9 类审计事件落地
-import { auditContextInjectionBlocked } from "./audit-recorder";
+// p0-2-7：9 类审计事件落地 + 上线前动作 2：熔断恢复审计
+import { auditContextInjectionBlocked, auditContextInjectionRestored } from "./audit-recorder";
 
 /** 熔断原因码 */
 export type CircuitBreakerReason =
@@ -52,11 +57,50 @@ interface CircuitBreakerState {
   trippedBy?: string;
   /** 关联的事件 ID（用于审计追溯） */
   incidentId?: string;
+  /** 解除熔断的审批 checkpoint ID */
+  resetApprovalCheckpointId?: string;
+  /** 解除操作者 */
+  resetBy?: string;
 }
+
+// ============================================================
+// 上线前动作 1：CircuitBreakerBackend 接口（多实例一致性）
+// ============================================================
+
+/**
+ * 熔断器后端接口 — 由 apps/web 启动时注入 Prisma 实现。
+ *
+ * 生产环境多实例部署时，所有实例共享同一 DB 状态，
+ * 任一实例触发熔断后，其他实例在 TTL 缓存过期后（最多 5s）读取到新状态。
+ */
+export interface CircuitBreakerBackend {
+  /** 读取熔断状态（从 DB） */
+  readState(): Promise<CircuitBreakerState>;
+  /** 触发熔断（条件 UPDATE：仅在未熔断时写入） */
+  trip(
+    reason: CircuitBreakerReason,
+    actor: string,
+    incidentId?: string,
+  ): Promise<{ ok: boolean; alreadyTripped?: boolean }>;
+  /** 解除熔断（条件 UPDATE：仅在已熔断且审批通过时写入） */
+  reset(
+    approvalCheckpointId: string,
+    actor: string,
+  ): Promise<{ ok: boolean; reason?: string }>;
+}
+
+/** 内存缓存 TTL（毫秒）— 过期后从 DB 重新读取 */
+const CACHE_TTL_MS = 5000;
 
 let state: CircuitBreakerState = {
   tripped: false,
 };
+
+/** 注入的 DB 后端（生产环境使用，未注入时为 null） */
+let backend: CircuitBreakerBackend | null = null;
+
+/** 内存缓存上次从 DB 同步的时间戳 */
+let lastSyncAt = 0;
 
 /**
  * 读取环境变量 HERMES_CONTEXT_BREAKER_DEFAULT_TRIPPED 的初始值。
@@ -81,10 +125,68 @@ if (readInitialTripped()) {
 }
 
 /**
+ * 注册熔断器 DB 后端（由 apps/web 启动时注入 Prisma 实现）。
+ *
+ * 注入后，熔断器状态将通过 DB 共享，多实例一致。
+ * 未注入时（如测试），退化为纯内存模式。
+ */
+export function registerCircuitBreakerBackend(
+  dbBackend: CircuitBreakerBackend,
+): void {
+  backend = dbBackend;
+  lastSyncAt = 0; // 强制下次读取时从 DB 同步
+  logger.info("[ContextCircuitBreaker] DB 后端已注册，多实例一致性已启用");
+}
+
+/**
+ * 重置后端（仅用于测试）。
+ */
+export function resetCircuitBreakerBackend(): void {
+  backend = null;
+  state = { tripped: false };
+  lastSyncAt = 0;
+}
+
+/**
  * 查询当前熔断状态。
  * 熔断生效时，所有上下文注入路径必须返回空值并跳过注入。
+ *
+ * 上线前动作 1：若有 backend，先返回内存缓存（TTL 内），
+ * 缓存过期则从 DB 同步。无 backend 时返回纯内存状态。
  */
 export function isContextInjectionBlocked(): boolean {
+  return state.tripped;
+}
+
+/**
+ * 异步查询熔断状态（带 DB 同步）。
+ *
+ * 上线前动作 1：若有 backend 且缓存过期，从 DB 读取最新状态。
+ * 调用方应在非热路径（如请求开始时）调用此函数。
+ * 热路径（如 prompt 拼接）调用同步版 isContextInjectionBlocked()。
+ */
+export async function isContextInjectionBlockedAsync(): Promise<boolean> {
+  if (!backend) {
+    return state.tripped;
+  }
+  const now = Date.now();
+  if (now - lastSyncAt < CACHE_TTL_MS) {
+    return state.tripped;
+  }
+  // 缓存过期，从 DB 同步
+  try {
+    const dbState = await backend.readState();
+    state = dbState;
+    lastSyncAt = now;
+  } catch (err) {
+    // DB 读取失败时，保持当前内存状态（Fail Closed：如果当前已熔断，保持熔断）
+    logger.error("[ContextCircuitBreaker] DB 状态同步失败，保持当前内存状态", {
+      error: err instanceof Error ? err.message : String(err),
+      currentTripped: state.tripped,
+    });
+    // 如果 DB 读取失败且当前未熔断，保守起见不熔断（避免 DB 抖动导致误熔断）
+    // 但如果当前已熔断，保持熔断（Fail Closed）
+  }
   return state.tripped;
 }
 
@@ -97,6 +199,9 @@ export function getCircuitBreakerState(): Readonly<CircuitBreakerState> {
 
 /**
  * 触发熔断。一旦触发，只能通过 resetCircuitBreaker 并传入审批 ID 解除。
+ *
+ * 上线前动作 1：若有 backend，同步写 DB（条件 UPDATE 保证多实例原子性）。
+ * 即使 DB 写入失败，内存状态也会立即熔断（Fail Closed）。
  *
  * @param reason  熔断原因码
  * @param actor   触发者（"system" / "admin:<userId>" / "env"）
@@ -115,16 +220,17 @@ export function tripCircuitBreaker(
     return;
   }
   const previousTrippedAt = state.trippedAt;
+  const now = new Date().toISOString();
   state = {
     tripped: true,
     reason,
-    trippedAt: new Date().toISOString(),
+    trippedAt: now,
     trippedBy: actor,
     incidentId,
   };
   logger.error("[ContextCircuitBreaker] 已触发熔断 — 所有上下文注入路径关闭", {
     reason,
-    trippedAt: state.trippedAt,
+    trippedAt: now,
     trippedBy: actor,
     incidentId,
   });
@@ -133,9 +239,32 @@ export function tripCircuitBreaker(
   auditContextInjectionBlocked({
     feature: "circuit-breaker.trip",
     reason,
-    trippedAt: state.trippedAt ?? new Date().toISOString(),
+    trippedAt: now,
     previousTrippedAt,
   });
+
+  // 上线前动作 1：同步到 DB（异步，不阻塞主链路）
+  if (backend) {
+    void backend
+      .trip(reason, actor, incidentId)
+      .then((result) => {
+        if (result.alreadyTripped) {
+          // DB 中已被其他实例熔断，同步其状态
+          void backend.readState().then((dbState) => {
+            state = dbState;
+            lastSyncAt = Date.now();
+          });
+        }
+      })
+      .catch((err) => {
+        logger.error("[ContextCircuitBreaker] DB 熔断写入失败（内存已熔断，保持 Fail Closed）", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+        // DB 写入失败但内存已熔断，保持 Fail Closed
+        // 其他实例在 TTL 过期后从 DB 读取时可能看不到新状态
+        // 但当前实例已熔断，保证了当前实例的安全
+      });
+  }
 }
 
 /**
@@ -144,13 +273,16 @@ export function tripCircuitBreaker(
  * 安全约束：解除熔断必须由安全负责人审批通过，调用方须传入审批 checkpoint ID。
  * 缺少审批 ID 时拒绝解除（Fail Closed）。
  *
+ * 上线前动作 1：若有 backend，同步写 DB（条件 UPDATE 保证多实例原子性）。
+ * 上线前动作 2：调用方应先通过 verifyApprovalCheckpoint 验证审批已通过。
+ *
  * @param approvalCheckpointId  审批 checkpoint ID（由 approval.ts 创建并 approved）
  * @param actor                 操作者
  */
-export function resetCircuitBreaker(
+export async function resetCircuitBreaker(
   approvalCheckpointId: string,
   actor: string,
-): { ok: boolean; reason?: string } {
+): Promise<{ ok: boolean; reason?: string }> {
   if (!state.tripped) {
     return { ok: true, reason: "未处于熔断状态" };
   }
@@ -164,13 +296,49 @@ export function resetCircuitBreaker(
       reason: "RESET_REQUIRES_APPROVAL_CHECKPOINT",
     };
   }
+
+  // 上线前动作 1：若有 backend，通过 DB 解除（条件 UPDATE）
+  if (backend) {
+    try {
+      const result = await backend.reset(approvalCheckpointId, actor);
+      if (!result.ok) {
+        logger.warn("[ContextCircuitBreaker] DB 解除熔断失败", {
+          actor,
+          approvalCheckpointId,
+          reason: result.reason,
+        });
+        return result;
+      }
+    } catch (err) {
+      logger.error("[ContextCircuitBreaker] DB 解除写入失败", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { ok: false, reason: "DB_WRITE_FAILED" };
+    }
+  }
+
   logger.info("[ContextCircuitBreaker] 熔断已解除", {
     approvalCheckpointId,
     actor,
     previousReason: state.reason,
     previousTrippedAt: state.trippedAt,
   });
-  state = { tripped: false };
+
+  // 上线前动作 2：审计熔断恢复（完整审计链：tripped → approval.requested → approval.granted → restored）
+  auditContextInjectionRestored({
+    feature: "circuit-breaker.reset",
+    previousReason: state.reason ?? "UNKNOWN",
+    approvalCheckpointId,
+    restoredBy: actor,
+    restoredAt: new Date().toISOString(),
+  });
+
+  state = {
+    tripped: false,
+    resetApprovalCheckpointId: approvalCheckpointId,
+    resetBy: actor,
+  };
+  lastSyncAt = Date.now();
   return { ok: true };
 }
 

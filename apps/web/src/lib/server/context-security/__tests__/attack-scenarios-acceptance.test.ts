@@ -83,19 +83,19 @@ const alwaysSuccessRetriever: ContextRetriever = async (selector) => ({
 
 // ─── 测试初始化 ────────────────────────────────────────────────────
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   resetCapsuleStore();
   // 重置熔断器（使用测试审批 ID）
-  resetCircuitBreaker("test-approval", "test");
+  await resetCircuitBreaker("test-approval", "test");
   // 重置审计 recorder 为默认（不持久化）
   resetContextSecurityAuditRecorder();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.clearAllMocks();
   resetCapsuleStore();
-  resetCircuitBreaker("test-approval-cleanup", "test");
+  await resetCircuitBreaker("test-approval-cleanup", "test");
   resetContextSecurityAuditRecorder();
 });
 

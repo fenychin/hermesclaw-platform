@@ -2454,6 +2454,37 @@ model RuntimeIncident {
 }
 
 // ============================================================
+// 上下文安全熔断器状态（P0 上线前动作 1：多实例一致性）
+// 将熔断器状态从纯内存迁移到 DB，多实例通过 DB 共享状态。
+// 各实例读时走 DB（带短 TTL 内存缓存），写时走条件 UPDATE 实现原子性。
+// ============================================================
+model CircuitBreakerState {
+  id           String   @id @default(cuid())
+  // 全局唯一：整个系统只有一条熔断器状态记录（singleton）
+  // key 固定为 "global"，保证多实例读取同一行
+  breakerKey   String   @unique @default("global")
+  // 是否已熔断
+  tripped      Boolean  @default(false)
+  // 熔断原因码（CircuitBreakerReason 枚举值）
+  reason       String?
+  // 熔断时间戳
+  trippedAt    DateTime?
+  // 熔断操作者（system / admin:<userId> / env）
+  trippedBy    String?
+  // 关联的事件 ID
+  incidentId   String?
+  // 解除熔断的审批 checkpoint ID
+  resetApprovalCheckpointId String?
+  // 解除熔断的操作者
+  resetBy     String?
+  // 解除时间戳
+  resetAt     DateTime?
+  // 记录创建/更新时间
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ============================================================
 // (保留原有 IndustryPackInstallation 模型)
 // ============================================================
 model IndustryPackInstallation {

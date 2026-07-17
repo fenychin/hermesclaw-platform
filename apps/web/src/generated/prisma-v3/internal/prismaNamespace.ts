@@ -468,6 +468,7 @@ export const ModelName = {
   RuntimeBinding: 'RuntimeBinding',
   RuntimeHeartbeat: 'RuntimeHeartbeat',
   RuntimeIncident: 'RuntimeIncident',
+  CircuitBreakerState: 'CircuitBreakerState',
   IndustryPackInstallation: 'IndustryPackInstallation',
   AgentMemoryEntry: 'AgentMemoryEntry',
   AgentTaskEvaluation: 'AgentTaskEvaluation',
@@ -509,7 +510,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectContextPolicy" | "projectSkillBinding" | "projectConnectorPolicy" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -6729,6 +6730,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    CircuitBreakerState: {
+      payload: Prisma.$CircuitBreakerStatePayload<ExtArgs>
+      fields: Prisma.CircuitBreakerStateFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.CircuitBreakerStateFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.CircuitBreakerStateFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>
+        }
+        findFirst: {
+          args: Prisma.CircuitBreakerStateFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.CircuitBreakerStateFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>
+        }
+        findMany: {
+          args: Prisma.CircuitBreakerStateFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>[]
+        }
+        create: {
+          args: Prisma.CircuitBreakerStateCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>
+        }
+        createMany: {
+          args: Prisma.CircuitBreakerStateCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.CircuitBreakerStateCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>[]
+        }
+        delete: {
+          args: Prisma.CircuitBreakerStateDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>
+        }
+        update: {
+          args: Prisma.CircuitBreakerStateUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>
+        }
+        deleteMany: {
+          args: Prisma.CircuitBreakerStateDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.CircuitBreakerStateUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.CircuitBreakerStateUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>[]
+        }
+        upsert: {
+          args: Prisma.CircuitBreakerStateUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$CircuitBreakerStatePayload>
+        }
+        aggregate: {
+          args: Prisma.CircuitBreakerStateAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateCircuitBreakerState>
+        }
+        groupBy: {
+          args: Prisma.CircuitBreakerStateGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CircuitBreakerStateGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.CircuitBreakerStateCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.CircuitBreakerStateCountAggregateOutputType> | number
+        }
+      }
+    }
     IndustryPackInstallation: {
       payload: Prisma.$IndustryPackInstallationPayload<ExtArgs>
       fields: Prisma.IndustryPackInstallationFieldRefs
@@ -10365,6 +10440,24 @@ export const RuntimeIncidentScalarFieldEnum = {
 export type RuntimeIncidentScalarFieldEnum = (typeof RuntimeIncidentScalarFieldEnum)[keyof typeof RuntimeIncidentScalarFieldEnum]
 
 
+export const CircuitBreakerStateScalarFieldEnum = {
+  id: 'id',
+  breakerKey: 'breakerKey',
+  tripped: 'tripped',
+  reason: 'reason',
+  trippedAt: 'trippedAt',
+  trippedBy: 'trippedBy',
+  incidentId: 'incidentId',
+  resetApprovalCheckpointId: 'resetApprovalCheckpointId',
+  resetBy: 'resetBy',
+  resetAt: 'resetAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CircuitBreakerStateScalarFieldEnum = (typeof CircuitBreakerStateScalarFieldEnum)[keyof typeof CircuitBreakerStateScalarFieldEnum]
+
+
 export const IndustryPackInstallationScalarFieldEnum = {
   id: 'id',
   installationId: 'installationId',
@@ -11340,6 +11433,7 @@ export type GlobalOmitConfig = {
   runtimeBinding?: Prisma.RuntimeBindingOmit
   runtimeHeartbeat?: Prisma.RuntimeHeartbeatOmit
   runtimeIncident?: Prisma.RuntimeIncidentOmit
+  circuitBreakerState?: Prisma.CircuitBreakerStateOmit
   industryPackInstallation?: Prisma.IndustryPackInstallationOmit
   agentMemoryEntry?: Prisma.AgentMemoryEntryOmit
   agentTaskEvaluation?: Prisma.AgentTaskEvaluationOmit
