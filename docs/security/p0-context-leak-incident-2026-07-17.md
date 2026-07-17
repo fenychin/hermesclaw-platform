@@ -273,6 +273,103 @@
 - 全量 context-security：613/613 通过（13 文件）
 - TypeScript 编译：本次修改文件无新增错误（预存 `agents-md/route.ts:45` 字符串未闭合错误属 v3.44.x-dev 范围，不在本次 scope 内）
 
+### 7·补.7 第五批：发布前必做动作 — 审计失败也拒绝 + HMAC + 治理闭环（已完成）
+
+**触发**：用户方案 §1 发布前必做动作 — 不能用"预存错误"豁免生产发布，全量 CI 必须通过。
+
+**Commit 链**：
+- `1474c5a` — fix: 修复 agents-md/route.ts 语法错误 + auth 导入（1 file, +6/-5）
+- `dbfc59c` — feat: 第五批 审计失败也拒绝 + HMAC 关联证据 + 治理闭环（9 files, +459/-36）
+- `f60e934` — test: 更新契约测试 — 版本 1.1.0 + REDACTION_RESIDUAL_BLOCKED（1 file, +9/-2）
+- `ebff66f` — fix: 修复预存 lint 错误 — no-explicit-any + prefer-const（3 files, +5/-5）
+
+#### 1. 修复 agents-md/route.ts 语法错误（commit `1474c5a`）
+
+- 补全第 45 行未闭合的字符串字面量（`guidance: "如需查看治理规则，请前往 /brain` → 补全闭合）
+- `getServerSession`/`authOptions` → `auth()`（与项目其他路由一致）
+- `req` → `_req`（未使用参数标记）
+
+#### 2. 审计失败也拒绝（Fail Closed · 用户方案 §1 动作 4）
+
+**audit-recorder.ts 重大重构**：
+- **HMAC 关联证据**：每条审计事件携带 `eventHash`（SHA-256 前 16 字符）和 `hmac`（基于 eventHash + secret 的 HMAC-SHA256 前 16 字符），用于防篡改与链路完整性校验
+- **审计溢出缓冲**：recorder 故障时关键安全事件暂存到内存缓冲（上限 100），防止 OOM；缓冲内容应由后台任务定期重试持久化
+- **`recordContextSecurityEvent` 返回 `{ persisted: boolean }`**：让调用方知道审计是否成功持久化；失败时进入溢出缓冲
+- **`persisted` 语义修复**：`writeToSpillBuffer` 返回 `true` 表示"成功写入缓冲"而非"成功持久化"，recorder 故障时 `persisted` 必须返回 `false`，让 Context Broker 正确触发熔断器
+- **`registerContextSecurityAuditRecorder` 不再吞异常**：recorder 故障时不再回退到 console，而是让 `recordContextSecurityEvent` 的 try-catch 捕获，返回 `persisted=false`
+
+**context-broker.ts 拒绝路径增强**：
+- `residualRisk="blocked"` 后返回空 capsule（`content: []`），**停止 prompt 组装、模型路由、缓存写入和任何外部 egress**（用户方案 §1 动作 3）
+- `auditContextRedactionFailed` 返回 `persisted=false` 时，`buildContextCapsule` 调用 `tripCircuitBreaker("AUDIT_WRITE_FAILED")` 触发熔断器（审计失败也拒绝）
+- `buildEmptyCapsule` 根据 reason 选择正确的 reasonCode：`REDACTION_RESIDUAL_BLOCKED` 或 `SYSTEM_CONFIG_NEVER_EXPOSE`
+
+#### 3. REDACTION_RESIDUAL_BLOCKED 拒绝原因码（契约升级 1.0.0 → 1.1.0）
+
+- `DenialReasonCodeSchema` 新增 `REDACTION_RESIDUAL_BLOCKED` 枚举值
+- `DENIAL_REASON_MESSAGES` 新增对应消息："脱敏后仍残留敏感数据，已拒绝生成上下文 capsule（Fail Closed）。"
+- `CONTEXT_SECURITY_VERSION` 升级 `1.0.0` → `1.1.0`
+
+#### 4. 治理闭环接入（用户方案 §1 动作 5）
+
+**daily-leak-scanner.ts**：
+- 新增 `context.redaction.failed` 检测项（`dimension: "audit_metadata"`, `severity: "critical"`）
+- 扫描脱敏后二次扫描残留 RESTRICTED 值导致的 capsule 拒绝事件
+
+**governance-kpi-collector.ts**：
+- 新增 KPI 6 `redaction_failures`：扫描 `context.redaction.failed` 事件计数，按 tenantId 聚合
+- 新增 `redaction_failures_by_tenant`：同 tenant 集中命中检测（≥3 次 → 自动冻结告警）
+- 阈值 `redaction_failures_target: 0`
+
+#### 5. 端到端审计断言测试
+
+**audit-recorder.test.ts**（+7 测试）：
+1. `auditContextRedactionFailed` 记录完整审计事件 + taskId/workflowRunId/traceId 绑定
+2. 每条审计事件携带 HMAC 关联证据（eventHash + hmac，长度 16）
+3. HMAC 相同输入产生相同输出（可复现性）
+4. 审计持久化失败时返回 persisted=false 并写入溢出缓冲
+5. 溢出缓冲有上限保护（100）
+6. 审计事件不泄露原始 RESTRICTED 数据
+7. clearAuditSpillBuffer 清空溢出缓冲
+
+**context-broker.test.ts**（+3 测试）：
+1. residualRisk=blocked 时 capsule.denied 使用 REDACTION_RESIDUAL_BLOCKED reasonCode
+2. REDACTION_RESIDUAL_BLOCKED 是合法的 DenialReasonCode（契约验证）
+3. 审计失败时 tripCircuitBreaker 可用（机制验证）
+
+#### 6. 预存 lint 错误修复（commit `ebff66f`）
+
+- `context-broker.ts:858-860`：`as any` → 具体类型 `{ id?: string }` / `{ type?: string }` / `{ roles?: string[] }`
+- `audit-recorder.test.ts:197`：`as any[]` → `Array<{ decision: string }>`
+- `policy-version-manager.ts:472`：`let` → `const`（targetVersionId 从未重新赋值）
+
+#### 验证结果
+
+| 验证项 | 结果 |
+|---|---|
+| context-security 测试 | **623/613 通过**（13 文件） |
+| event-contracts 测试 | **809/809 通过**（36 文件） |
+| context-security lint | **0 errors, 12 warnings**（均为预存未使用变量） |
+| TypeScript typecheck | context-security 目录 **0 错误**（预存错误在 PR-4B/chat/route.ts 等其他模块） |
+| agents-md/route.ts 语法错误 | **已修复**（commit `1474c5a`） |
+
+#### 六项交付核对
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 所属层级 | ✅ | Hermes Context Broker + Governance Audit |
+| 输入契约 | ✅ | 受控检索文本及任务、工作流、租户、追踪标识；继续强制校验 |
+| 输出契约 | ✅ | RedactionResult 与 residualRisk；阻断时不可生成 ContextCapsule |
+| 审计日志 | ✅ | 已新增第 10 类失败事件 `context.redaction.failed`；已补充完整 HMAC 关联证据（eventHash + hmac） |
+| 人工审批 | ✅ | RESTRICTED 命中继续"拒绝/隔离/轮换"，而非普通审批可放行 |
+| 回滚/降级 | ✅ | 新逻辑失败、残余命中或审计失败时保持"无 capsule、无模型调用"的降级 |
+
+#### Canary 部署建议
+
+1. 选取无敏感数据的测试租户
+2. 验证指标：`context.redaction.failed` 事件数、capsule 拒绝率、模型调用数、`unattributed_model_calls`
+3. 确认指标稳定后再逐步扩大范围
+4. Canary、审批和回滚均应受 Hermes 管理，并保留上一策略快照
+
 ---
 
 ## 八、治理 KPI（持续监控）
@@ -284,6 +381,7 @@
 | receipt_completeness | 100% | 对比 ExternalActionRequested 与 ActionReceiptRecorded |
 | unattributed_model_calls | 0 | 扫描缺少 taskId/workflowRunId/traceId 的模型调用 |
 | MTTR（平均恢复时间） | < 15 分钟 | P0 演练计时 |
+| **redaction_failures**（第五批新增） | **0** | **扫描 `context.redaction.failed` 事件计数，按 tenantId 聚合** |
 
 ---
 
