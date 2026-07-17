@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * PR-4C: ArtifactPreview 组件 —— 受控预览渲染
+ * PR-4C: ArtifactPreview 组件 —— 受控预览渲染（纯渲染，无 fetch）
  *
  * 安全设计（用户规范 §C PR-4C）：
  * - 图片：直接 <img> 渲染（bytes → blob URL → img src）
@@ -13,99 +13,22 @@
  * 红线：
  * - 永远不使用 dangerouslySetInnerHTML 渲染不可信 HTML
  * - HTML 预览只通过 sandbox iframe（无 allow-scripts / allow-same-origin）
- * - 预览内容通过 Hermes preview-content API 获取（携带 grant）
+ * - 预览内容由 useArtifactPreviewGrant hook 在事件处理器中获取（不使用 useEffect）
  * - 不直接访问 storage / connector
  */
-import { useState, useCallback, useRef, useEffect, useMemo } from "react"
-import { FileText, Loader2, AlertTriangle, Table, FileImage, Code2 } from "lucide-react"
+import { useRef, useEffect, useMemo } from "react"
+import { FileText, AlertTriangle, Table, FileImage, Code2 } from "lucide-react"
 import type { ArtifactBlock } from "@hermesclaw/event-contracts"
+import type { PreviewContent } from "@/hooks/use-artifact-preview-grant"
 
 interface ArtifactPreviewProps {
   block: ArtifactBlock
-  grantId: string
+  content: PreviewContent
   onClose: () => void
 }
 
-type PreviewState =
-  | { status: "loading" }
-  | { status: "success"; kind: string; payload: ArrayBuffer | string; truncated?: boolean; rowCount?: number; columnCount?: number }
-  | { status: "error"; message: string; code?: string }
-
-export function ArtifactPreview({ block, grantId, onClose }: ArtifactPreviewProps) {
-  const [state, setState] = useState<PreviewState>({ status: "loading" })
+export function ArtifactPreview({ block, content, onClose }: ArtifactPreviewProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
-
-  const fetchPreview = useCallback(async () => {
-    setState({ status: "loading" })
-
-    try {
-      // 安全核查 2：grant token 走请求头（不写入 query string / localStorage / 日志）
-      const response = await fetch(
-        `/api/artifacts/${block.artifactId}/preview-content`,
-        {
-          method: "GET",
-          headers: { "X-Preview-Grant": grantId },
-        },
-      )
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "Preview failed")
-        setState({
-          status: "error",
-          message: errorText,
-          code: response.status.toString(),
-        })
-        return
-      }
-
-      const contentType = response.headers.get("Content-Type") ?? ""
-      const previewKind = response.headers.get("X-Preview-Kind") ?? block.preview.kind
-      const truncated = response.headers.get("X-Preview-Truncated") === "true"
-      const rowCount = response.headers.get("X-Preview-Row-Count")
-      const columnCount = response.headers.get("X-Preview-Column-Count")
-
-      // CSV table → JSON
-      if (contentType.includes("application/json")) {
-        const json = await response.json()
-        setState({
-          status: "success",
-          kind: previewKind,
-          payload: JSON.stringify(json),
-          truncated,
-          rowCount: rowCount ? parseInt(rowCount, 10) : undefined,
-          columnCount: columnCount ? parseInt(columnCount, 10) : undefined,
-        })
-        return
-      }
-
-      // 图片 / PDF / HTML → ArrayBuffer
-      const buffer = await response.arrayBuffer()
-      setState({
-        status: "success",
-        kind: previewKind,
-        payload: buffer,
-        truncated,
-        rowCount: rowCount ? parseInt(rowCount, 10) : undefined,
-        columnCount: columnCount ? parseInt(columnCount, 10) : undefined,
-      })
-    } catch (error) {
-      setState({
-        status: "error",
-        message: error instanceof Error ? error.message : "Unknown error",
-      })
-    }
-  }, [block.artifactId, block.preview.kind, grantId])
-
-  // 挂载 / artifact / grant 变更时发起受控预览请求（与服务端同步，属正当 effect 用途）
-  // 使用 ref 防止 React StrictMode 双调用导致同一 grant 被消费两次（第一次 200 消费 grant，第二次 403）
-  const lastFetchKeyRef = useRef<string | null>(null)
-  useEffect(() => {
-    const fetchKey = `${block.artifactId}:${grantId}`
-    if (lastFetchKeyRef.current === fetchKey) return
-    lastFetchKeyRef.current = fetchKey
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchPreview()
-  }, [fetchPreview, block.artifactId, grantId])
 
   return (
     <div
@@ -128,29 +51,10 @@ export function ArtifactPreview({ block, grantId, onClose }: ArtifactPreviewProp
         </button>
       </div>
 
-      {/* 预览内容 */}
-      {state.status === "loading" && (
-        <div data-testid="artifact-preview-loading" className="flex items-center justify-center py-8 text-sm text-muted-foreground">
-          <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
-          加载预览中…
-        </div>
-      )}
-
-      {state.status === "error" && (
-        <div data-testid="artifact-preview-error" className="flex items-center gap-2 py-4 text-sm text-red-500">
-          <AlertTriangle className="size-4" aria-hidden="true" />
-          <span>预览失败：{state.message}</span>
-          {state.code && (
-            <span className="text-xs text-muted-foreground">（{state.code}）</span>
-          )}
-        </div>
-      )}
-
-      {state.status === "success" && (
-        <div data-testid="artifact-preview-success">
-          <PreviewContent state={state} iframeRef={iframeRef} block={block} />
-        </div>
-      )}
+      {/* 预览内容（content 已由 hook 获取，直接渲染） */}
+      <div data-testid="artifact-preview-success">
+        <PreviewContentRenderer content={content} iframeRef={iframeRef} block={block} />
+      </div>
     </div>
   )
 }
@@ -159,31 +63,31 @@ export function ArtifactPreview({ block, grantId, onClose }: ArtifactPreviewProp
 // 预览内容渲染（按 kind 分流）
 // ============================================================
 
-interface PreviewContentProps {
-  state: Extract<PreviewState, { status: "success" }>
+interface PreviewContentRendererProps {
+  content: PreviewContent
   iframeRef: React.RefObject<HTMLIFrameElement | null>
   block: ArtifactBlock
 }
 
-function PreviewContent({ state, iframeRef, block }: PreviewContentProps) {
+function PreviewContentRenderer({ content, iframeRef, block }: PreviewContentRendererProps) {
   // CSV table → HTML table
-  if (state.kind === "table") {
-    return <CsvTableView json={state.payload as string} truncated={state.truncated} />
+  if (content.kind === "table") {
+    return <CsvTableView json={content.payload as string} truncated={content.truncated} />
   }
 
   // HTML sandbox → iframe（不渲染到 DOM）
-  if (state.kind === "html_sandbox") {
-    return <HtmlSandboxView buffer={state.payload as ArrayBuffer} iframeRef={iframeRef} />
+  if (content.kind === "html_sandbox") {
+    return <HtmlSandboxView buffer={content.payload as ArrayBuffer} iframeRef={iframeRef} />
   }
 
   // 图片 → <img>
-  if (state.kind === "image") {
-    return <ImageView buffer={state.payload as ArrayBuffer} mediaType={block.file.mediaType} />
+  if (content.kind === "image") {
+    return <ImageView buffer={content.payload as ArrayBuffer} mediaType={block.file.mediaType} />
   }
 
   // PDF → iframe（受控 viewer，安全核查 3：sandbox="" 隔离）
-  if (state.kind === "pdf") {
-    return <PdfView buffer={state.payload as ArrayBuffer} />
+  if (content.kind === "pdf") {
+    return <PdfView buffer={content.payload as ArrayBuffer} />
   }
 
   // metadata_only
@@ -297,7 +201,7 @@ function HtmlSandboxView({
   buffer: ArrayBuffer
   iframeRef: React.RefObject<HTMLIFrameElement | null>
 }) {
-  // 将 ArrayBuffer 转为 base64 用于 srcdoc（避免使用 blob URL，确保 sandbox 生效）
+  // 将 ArrayBuffer 转为 HTML 字符串用于 srcdoc
   const bytes = new Uint8Array(buffer)
   let htmlContent = ""
   try {

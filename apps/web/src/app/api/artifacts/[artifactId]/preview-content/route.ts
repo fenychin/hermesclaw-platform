@@ -263,7 +263,11 @@ export async function GET(
   }
 
   // image_bytes / pdf_bytes / html_sandbox_payload → 字节流
-  const payloadBytes = renderResult.payload as Buffer
-  headers.set("Content-Length", String(payloadBytes.length))
-  return new NextResponse(payloadBytes, { status: 200, headers })
+  // 注意：renderPreview 对 HTML 返回 string payload，对 image/pdf 返回 Buffer。
+  // 统一转换为 Buffer，避免 Content-Length 字符数 ≠ 字节数导致响应体截断。
+  // 不显式设置 Content-Length，让 Next.js 自动计算（避免 string vs byte length 不匹配）
+  const payloadBuffer = Buffer.isBuffer(renderResult.payload)
+    ? renderResult.payload
+    : Buffer.from(String(renderResult.payload), "utf-8")
+  return new NextResponse(payloadBuffer, { status: 200, headers })
 }

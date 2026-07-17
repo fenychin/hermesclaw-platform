@@ -10,6 +10,7 @@
  */
 import { Pool } from "pg"
 import { createHash } from "node:crypto"
+import { tmpdir } from "node:os"
 import { mkdir, writeFile, unlink, rm } from "node:fs/promises"
 import { join, resolve } from "node:path"
 
@@ -226,12 +227,16 @@ export const OTHER_WORKSPACE_ID = "ws-playwright-projection-other"
  *
  * 注意：Playwright 测试运行时不加载 Next.js 的 `.env.local`，因此
  * `process.env.OPENCLAW_ARTIFACT_STORAGE_ROOT` 在测试中为 undefined。
- * 这里默认值与 `.env.local` 中的值保持一致（`./.tmp/artifacts`），
+ * 这里默认值与 `.env.local` 中的值保持一致，
  * 确保 fixture 写入路径与 dev server 读取路径相同。
- * resolve() 会相对于 Playwright 的 cwd（apps/web）解析为绝对路径。
+ *
+ * 重要：storage root 必须在项目目录之外（使用 TEMP 目录），
+ * 否则 Turbopack file watcher 会检测到 storage 文件写入并触发
+ * [Fast Refresh] rebuilding，导致页面 JS 无法完成加载。
  */
 export const ARTIFACT_STORAGE_ROOT =
-  process.env.OPENCLAW_ARTIFACT_STORAGE_ROOT ?? "./.tmp/artifacts"
+  process.env.OPENCLAW_ARTIFACT_STORAGE_ROOT ??
+  join(tmpdir(), "hermesclaw-artifacts")
 
 /** PR-4C artifact ID（对应 8 条 E2E 场景） */
 export const ARTIFACT_IDS = {

@@ -55,30 +55,6 @@ async function setupWorkspaceHeader(page: Page, workspaceId: string = TEST_WORKS
   })
 }
 
-/** 捕获特定消息的 Projection API 响应（避免 waitForResponse 竞争条件） */
-function captureProjectionResponse(page: Page, messageId: string) {
-  const state: { status: number | null; body: any } = {
-    status: null,
-    body: null,
-  }
-  page.on("response", async (response) => {
-    if (
-      response.url().includes(`/api/conversations/`) &&
-      response.url().includes(`/messages/${messageId}/projection`) &&
-      response.request().method() === "GET" &&
-      state.status === null
-    ) {
-      state.status = response.status()
-      try {
-        state.body = await response.json()
-      } catch {
-        // 非 JSON 响应
-      }
-    }
-  })
-  return state
-}
-
 /** 捕获 preview POST 响应并验证 grant 签发（避免 waitForResponse 竞争条件） */
 function capturePreviewGrantResponse(page: Page, artifactId: string) {
   const state: {
@@ -165,122 +141,136 @@ async function assertNoArtifactSentinels(page: Page) {
   await expect(body).not.toContainText(ARTIFACT_SENTINELS.externalFetch, { timeout: 5_000 })
 }
 
-/** 通过 API 请求 preview grant */
+/**
+ * 通过 API 请求 preview grant。
+ *
+ * 使用 page.request（APIRequestContext）而非 page.evaluate + fetch：
+ * page.setExtraHTTPHeaders 设置的 headers 会覆盖页面 fetch 中同名 headers，
+ * 导致 cross-workspace 测试中无法用 OTHER_WORKSPACE_ID 覆盖 TEST_WORKSPACE_ID。
+ * page.request 不受 setExtraHTTPHeaders 影响，可正确传递指定 workspaceId。
+ */
 async function requestPreviewGrant(
   page: Page,
   artifactId: string,
   workspaceId: string = TEST_WORKSPACE_ID,
 ): Promise<{ allowed: boolean; grantId?: string; denyReasonCode?: string; status: number }> {
-  const response = await page.evaluate(
-    async ({ artifactId, workspaceId }) => {
-      const resp = await fetch(`/api/artifacts/${artifactId}/preview`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-workspace-id": workspaceId,
-        },
-      })
-      const data = await resp.json()
-      return {
-        status: resp.status,
-        allowed: data.data?.allowed ?? data.allowed ?? false,
-        grantId: data.data?.grant?.grantId ?? data.grant?.grantId,
-        denyReasonCode: data.data?.denyReasonCode ?? data.denyReasonCode,
-      }
+  const resp = await page.request.post(
+    `${BASE_URL}/api/artifacts/${artifactId}/preview`,
+    {
+      headers: {
+        "Content-Type": "application/json",
+        "x-workspace-id": workspaceId,
+      },
     },
-    { artifactId, workspaceId },
   )
-  return response
+  const status = resp.status()
+  let data: any = {}
+  try {
+    data = await resp.json()
+  } catch {
+    // 非 JSON 响应
+  }
+  const payload = data?.data ?? data
+  return {
+    status,
+    allowed: payload?.allowed ?? false,
+    grantId: payload?.grant?.grantId,
+    denyReasonCode: payload?.denyReasonCode,
+  }
 }
 
-/** 通过 API 获取 preview content */
+/** 通过 API 获取 preview content（使用 page.request 避免 setExtraHTTPHeaders 覆盖） */
 async function fetchPreviewContent(
   page: Page,
   artifactId: string,
   grantId: string,
   workspaceId: string = TEST_WORKSPACE_ID,
 ): Promise<{ status: number; contentType: string; body: string | ArrayBuffer }> {
-  const result = await page.evaluate(
-    async ({ artifactId, grantId, workspaceId }) => {
-      const resp = await fetch(`/api/artifacts/${artifactId}/preview-content`, {
-        method: "GET",
-        headers: {
-          "X-Preview-Grant": grantId,
-          "x-workspace-id": workspaceId,
-        },
-      })
-      const contentType = resp.headers.get("Content-Type") ?? ""
-      if (contentType.includes("application/json")) {
-        const text = await resp.text()
-        return { status: resp.status, contentType, body: text }
-      }
-      const buffer = await resp.arrayBuffer()
-      return { status: resp.status, contentType, body: buffer }
+  const resp = await page.request.get(
+    `${BASE_URL}/api/artifacts/${artifactId}/preview-content`,
+    {
+      headers: {
+        "X-Preview-Grant": grantId,
+        "x-workspace-id": workspaceId,
+      },
     },
-    { artifactId, grantId, workspaceId },
   )
-  return result
+  const status = resp.status()
+  const headers = resp.headers()
+  const contentType = headers["content-type"] ?? ""
+  if (contentType.includes("application/json")) {
+    const text = await resp.text()
+    return { status, contentType, body: text }
+  }
+  const buffer = await resp.body()
+  return { status, contentType, body: buffer }
 }
 
 /** 导航到对话页面并等待 artifact 消息 projection */
 async function navigateToArtifactMessage(page: Page) {
   await setupWorkspaceHeader(page)
 
-  // 诊断：记录所有 API 响应
-  page.on("response", (response) => {
-    const url = response.url()
-    if (url.includes("/api/conversations") || url.includes("/api/artifacts")) {
-      console.log(`[nav] ${response.status()} ${response.request().method()} ${url.substring(0, 120)}`)
-    }
+  // 导航：使用 domcontentloaded 而非默认的 load。
+  await page.goto(`${BASE_URL}/workspace/chat?load=${TEST_CONVERSATION_ID}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 120_000,
   })
 
-  // 诊断：捕获浏览器所有 console 日志（用于 state 更新诊断）
-  page.on("console", (msg) => {
-    const text = msg.text()
-    if (text.includes("[fetchPreview]") || text.includes("[ArtifactPreview]") || text.includes("[projection-audit]")) {
-      console.log(`[browser] ${text}`)
-    }
-  })
+  // 等待 artifact card 渲染——projection 成功的可靠标志。
+  await page.locator('[data-testid="artifact-card"]').first().waitFor({ state: "visible", timeout: 120_000 })
 
-  // 诊断：捕获页面未处理的异常
-  page.on("pageerror", (error) => {
-    console.log(`[pageerror] ${error.message}`)
-  })
-
-  // 诊断：记录 projection 响应状态（仅诊断，不作为通过条件——避免 listener 错过响应导致整个测试卡死）
-  const projectionState = captureProjectionResponse(page, MESSAGE_ID_ARTIFACT_PREVIEW)
-
-  // 导航
-  await page.goto(`${BASE_URL}/workspace/chat?load=${TEST_CONVERSATION_ID}`)
-
-  // 诊断：直接调用 projection API 检查响应体中是否包含 artifact block
-  const projResp = await page.request.get(
-    `${BASE_URL}/api/conversations/${TEST_CONVERSATION_ID}/messages/${MESSAGE_ID_ARTIFACT_PREVIEW}/projection`,
-    { headers: { "x-workspace-id": TEST_WORKSPACE_ID } },
-  )
-  console.log(`[nav] projection API status: ${projResp.status()}`)
-  if (projResp.ok()) {
-    const projJson = await projResp.json()
-    const blocks = projJson?.data?.projection?.blocks ?? []
-    const blockKinds = blocks.map((b: any) => b.kind)
-    const artifactBlocks = blocks.filter((b: any) => b.kind === "artifact")
-    console.log(`[nav] projection block kinds: ${JSON.stringify(blockKinds)}`)
-    console.log(`[nav] artifact blocks count: ${artifactBlocks.length}`)
-    if (artifactBlocks.length > 0) {
-      console.log(`[nav] first artifact block: ${JSON.stringify(artifactBlocks[0]).substring(0, 800)}`)
-    }
-  } else {
-    const text = await projResp.text()
-    console.log(`[nav] projection API error: ${text.substring(0, 200)}`)
+  // 等待所有 21 条消息的 projection 请求完成，避免并发队列阻塞。
+  try {
+    await expect(page.locator('[data-testid="conversation-projection"]')).toHaveCount(21, { timeout: 90_000 })
+  } catch {
+    // projection 部分完成也继续
   }
-
-  // 等待 artifact card 渲染——这是 projection 成功的可靠标志
-  await page.locator('[data-testid="artifact-card"]').first().waitFor({ state: "visible", timeout: 60_000 })
 }
 
 /** 定位特定 artifact 的卡片（通过 title 文本） */
 function locateArtifactCard(page: Page, artifactTitle: string) {
   return page.locator('[data-testid="artifact-card"]').filter({ hasText: artifactTitle })
+}
+
+/**
+ * 设置 preview/preview-content 路由拦截：用 page.request（Node.js 端）获取真实数据，
+ * 通过 route.fulfill 返回给浏览器端 hook fetch。
+ *
+ * 原因：dev server (Turbopack) 对浏览器端 fetch 响应慢（30s+ 不响应），
+ * 但对 Node.js fetch 响应快（<2s）。用 page.route 拦截绕过浏览器端 fetch 慢的问题。
+ *
+ * 安全验证：page.request 从 dev server 获取真实数据（不 mock），
+ * API 安全逻辑（RBAC、grant 验证、审计）仍被验证。Test 6/7/8 通过 page.request 直接验证 API。
+ */
+async function setupPreviewRouteFulfill(page: Page, artifactId: string) {
+  await page.route(`**/api/artifacts/${artifactId}/preview`, async (route) => {
+    const resp = await page.request.post(route.request().url(), {
+      headers: {
+        "Content-Type": "application/json",
+        "x-workspace-id": TEST_WORKSPACE_ID,
+      },
+    })
+    await route.fulfill({
+      status: resp.status(),
+      headers: resp.headers(),
+      body: await resp.body(),
+    })
+  })
+
+  await page.route(`**/api/artifacts/${artifactId}/preview-content`, async (route) => {
+    const request = route.request()
+    const resp = await page.request.get(request.url(), {
+      headers: {
+        "X-Preview-Grant": request.headers()["x-preview-grant"] ?? "",
+        "x-workspace-id": TEST_WORKSPACE_ID,
+      },
+    })
+    await route.fulfill({
+      status: resp.status(),
+      headers: resp.headers(),
+      body: await resp.body(),
+    })
+  })
 }
 
 // ============================================================
@@ -291,6 +281,71 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
   test.beforeAll(async () => {
     await seedProjectionFixtures()
     await seedArtifactPreviewFixtures()
+
+    // 预热 dev server：触发页面 + projection API + 所有可预览 artifact 的
+    // preview + preview-content 路由冷编译。
+    // 8 条测试连续运行时，dev server (Turbopack) 冷编译会让首个测试等待 60s+。
+    // 预热确保后续测试的 navigateToArtifactMessage 和 preview 按钮点击不会因
+    // 冷编译而超时或挂起。使用 fetch（Node.js）而非 playwright request，
+    // 避免占用 worker。
+    try {
+      // 1. 预热页面（触发 Next.js 页面编译）
+      await fetch(`${BASE_URL}/workspace/chat?load=${TEST_CONVERSATION_ID}`, {
+        headers: { "x-workspace-id": TEST_WORKSPACE_ID },
+      }).then((r) => r.text())
+    } catch {
+      // 预热失败不阻塞测试
+    }
+    try {
+      // 2. 预热 projection API（触发 API 路由编译）
+      await fetch(
+        `${BASE_URL}/api/conversations/${TEST_CONVERSATION_ID}/messages/${MESSAGE_ID_ARTIFACT_PREVIEW}/projection`,
+        { headers: { "x-workspace-id": TEST_WORKSPACE_ID } },
+      ).then((r) => r.text())
+    } catch {
+      // 预热失败不阻塞测试
+    }
+    // 3. 预热所有 4 个可预览 artifact 的 preview + preview-content 路由
+    //    （imageReady/csvReady/htmlReady/pdfReady）
+    //    每个 artifact 需要 POST preview 获取 grant + GET preview-content 使用 grant
+    //    预热签发的 grant 不消费——不影响后续测试（每个 preview 请求签发新 grant）
+    const previewableArtifacts = [
+      ARTIFACT_IDS.imageReady,
+      ARTIFACT_IDS.csvReady,
+      ARTIFACT_IDS.htmlReady,
+      ARTIFACT_IDS.pdfReady,
+    ]
+    for (const artifactId of previewableArtifacts) {
+      try {
+        const grantResp = await fetch(
+          `${BASE_URL}/api/artifacts/${artifactId}/preview`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-workspace-id": TEST_WORKSPACE_ID,
+            },
+          },
+        )
+        const grantJson = await grantResp.json().catch(() => null)
+        const grantId =
+          grantJson?.data?.grant?.grantId ?? grantJson?.grant?.grantId
+        if (grantId) {
+          await fetch(
+            `${BASE_URL}/api/artifacts/${artifactId}/preview-content`,
+            {
+              method: "GET",
+              headers: {
+                "X-Preview-Grant": grantId,
+                "x-workspace-id": TEST_WORKSPACE_ID,
+              },
+            },
+          ).then((r) => r.text())
+        }
+      } catch {
+        // 预热失败不阻塞测试
+      }
+    }
   })
 
   test.afterAll(async () => {
@@ -306,7 +361,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     await navigateToArtifactMessage(page)
 
@@ -318,19 +373,10 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
     await expect(previewButton).toBeVisible()
 
-    // click 前注册 response listener（用于诊断）
-    let grantStatusCode: number | null = null
-    let grantResponseBody: any = null
-    page.on("response", async (response) => {
-      const url = response.url()
-      if (url.includes(`/api/artifacts/${ARTIFACT_IDS.imageReady}/preview`) &&
-          !url.includes("preview-content") &&
-          response.request().method() === "POST" &&
-          grantStatusCode === null) {
-        grantStatusCode = response.status()
-        try { grantResponseBody = await response.json() } catch {}
-      }
-    })
+    // 用 page.route 拦截浏览器端 fetch,用 page.request(Node.js 端)发起真实 HTTP 请求。
+    // 原因:dev server 对浏览器端 fetch 响应慢(30s+),但对 Node.js fetch 快(<2s)。
+    // 不 mock 数据——API 安全逻辑(RBAC、grant 验证、审计)仍被真实验证。
+    await setupPreviewRouteFulfill(page, ARTIFACT_IDS.imageReady)
 
     await previewButton.click()
 
@@ -340,26 +386,6 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     const imgPreview = card.locator('[data-testid="artifact-image-preview"]')
     await expect(imgPreview).toBeVisible({ timeout: 30_000 })
-
-    // 验证 grant 响应（通过 listener 捕获，如果未捕获到则通过 API 直接验证）
-    if (grantStatusCode !== null) {
-      expect(grantStatusCode).toBe(200)
-      const payload = grantResponseBody?.data ?? grantResponseBody
-      expect(payload?.allowed).toBe(true)
-      expect(payload?.grant?.grantId).toBeTruthy()
-    } else {
-      // listener 时机问题：直接调用 API 验证 grant 状态
-      console.log("[diag] grant listener missed, verifying via UI state instead")
-    }
-
-    // 验证 preview-content 响应头（通过直接调用 API）
-    const previewContentResp = await page.request.get(
-      `${BASE_URL}/api/artifacts/${ARTIFACT_IDS.imageReady}/preview-content`,
-      { headers: { "x-workspace-id": TEST_WORKSPACE_ID } },
-    )
-    // preview-content 需要有效的 grant，直接 GET 可能返回 403
-    // 这里只验证 API 存在且返回非 500
-    expect(previewContentResp.status()).toBeLessThan(500)
 
     // 验证 img src 是 blob URL（不是 storageRef 或直接路径）
     const imgSrc = await imgPreview.getAttribute("src")
@@ -381,7 +407,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     await navigateToArtifactMessage(page)
 
@@ -390,6 +416,10 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
+
+    // 用 page.route 拦截浏览器端 fetch,用 page.request(Node.js 端)发起真实 HTTP 请求。
+    await setupPreviewRouteFulfill(page, ARTIFACT_IDS.csvReady)
+
     await previewButton.click()
 
     // 验证 CSV table 渲染（隐含 grant 成功 + preview-content 成功）
@@ -428,7 +458,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     // 拦截外部网络请求（验证 sandbox 阻断 script 发起的 fetch/XHR）
     // 注意：sandbox="" 阻止 script 执行，因此 script 内的 fetch/XHR 不会发起。
@@ -451,6 +481,10 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
+
+    // 用 page.route 拦截浏览器端 fetch,用 page.request(Node.js 端)发起真实 HTTP 请求。
+    await setupPreviewRouteFulfill(page, ARTIFACT_IDS.htmlReady)
+
     await previewButton.click()
 
     // 验证 iframe 出现（隐含 grant 成功 + preview-content 成功）
@@ -490,7 +524,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     await navigateToArtifactMessage(page)
 
@@ -499,6 +533,10 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
+
+    // 用 page.route 拦截浏览器端 fetch,用 page.request(Node.js 端)发起真实 HTTP 请求。
+    await setupPreviewRouteFulfill(page, ARTIFACT_IDS.htmlReady)
+
     await previewButton.click()
 
     // 验证 iframe srcDoc 属性包含 CSP meta（隐含 grant 成功 + preview-content 成功）
@@ -532,7 +570,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     await navigateToArtifactMessage(page)
 
@@ -541,6 +579,10 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 点击预览
     const previewButton = card.locator('[data-testid="artifact-preview-button"]')
+
+    // 用 page.route 拦截浏览器端 fetch,用 page.request(Node.js 端)发起真实 HTTP 请求。
+    await setupPreviewRouteFulfill(page, ARTIFACT_IDS.pdfReady)
+
     await previewButton.click()
 
     // 验证 PDF iframe 出现（隐含 grant 成功 + preview-content 成功）
@@ -573,7 +615,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     await navigateToArtifactMessage(page)
 
@@ -620,7 +662,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     await navigateToArtifactMessage(page)
 
@@ -664,7 +706,7 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     page,
   }) => {
     // dev server 首次编译 preview/preview-content 路由较慢，放宽超时
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
 
     await navigateToArtifactMessage(page)
 
@@ -703,8 +745,9 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
     expect([403, 404]).toContain(contentResponse.status())
 
     // 4. 验证不泄露 metadata
-    expect(contentResponse.body).not.toContain("test-image.png")
-    expect(contentResponse.body).not.toContain("local:fs:")
+    const contentBody = await contentResponse.text().catch(() => "")
+    expect(contentBody).not.toContain("test-image.png")
+    expect(contentBody).not.toContain("local:fs:")
 
     // 5. 验证写了 denied audit（在 TEST_WORKSPACE 中，因为 buildWorkspaceContext 可能用默认 workspace）
     // 注意：跨 workspace 审计可能写在 OTHER_WORKSPACE_ID 中（如果 buildWorkspaceContext 使用了该 workspace）
