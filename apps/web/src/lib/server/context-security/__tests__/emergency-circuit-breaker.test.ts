@@ -99,33 +99,33 @@ describe("EmergencyCircuitBreaker", () => {
   });
 
   describe("resetCircuitBreaker", () => {
-    it("未熔断时直接返回 ok", () => {
-      const result = breaker.resetCircuitBreaker("approval-1", "admin:user-1");
+    it("未熔断时直接返回 ok", async () => {
+      const result = await breaker.resetCircuitBreaker("approval-1", "admin:user-1");
       expect(result.ok).toBe(true);
       expect(result.reason).toBe("未处于熔断状态");
     });
 
-    it("熔断状态下缺少审批 ID 拒绝解除（Fail Closed）", () => {
+    it("熔断状态下缺少审批 ID 拒绝解除（Fail Closed）", async () => {
       breaker.tripCircuitBreaker("DLP_HIGH_CONFIDENCE_LEAK", "system");
-      const result = breaker.resetCircuitBreaker("", "admin:user-1");
+      const result = await breaker.resetCircuitBreaker("", "admin:user-1");
       expect(result.ok).toBe(false);
       expect(result.reason).toBe("RESET_REQUIRES_APPROVAL_CHECKPOINT");
       expect(breaker.isContextInjectionBlocked()).toBe(true);
     });
 
-    it("熔断状态下审批 ID 为空白拒绝解除", () => {
+    it("熔断状态下审批 ID 为空白拒绝解除", async () => {
       breaker.tripCircuitBreaker("DLP_HIGH_CONFIDENCE_LEAK", "system");
-      const result = breaker.resetCircuitBreaker("   ", "admin:user-1");
+      const result = await breaker.resetCircuitBreaker("   ", "admin:user-1");
       expect(result.ok).toBe(false);
       expect(result.reason).toBe("RESET_REQUIRES_APPROVAL_CHECKPOINT");
       expect(breaker.isContextInjectionBlocked()).toBe(true);
     });
 
-    it("熔断状态下带有效审批 ID 成功解除", () => {
+    it("熔断状态下带有效审批 ID 成功解除", async () => {
       breaker.tripCircuitBreaker("DLP_HIGH_CONFIDENCE_LEAK", "system", "INC-001");
       expect(breaker.isContextInjectionBlocked()).toBe(true);
 
-      const result = breaker.resetCircuitBreaker("approval-checkpoint-123", "admin:user-1");
+      const result = await breaker.resetCircuitBreaker("approval-checkpoint-123", "admin:user-1");
       expect(result.ok).toBe(true);
       expect(breaker.isContextInjectionBlocked()).toBe(false);
 
@@ -227,9 +227,9 @@ describe("EmergencyCircuitBreaker", () => {
       expect(breaker.isContextInjectionBlocked()).toBe(true);
     });
 
-    it("解除熔断后注入路径恢复", () => {
+    it("解除熔断后注入路径恢复", async () => {
       breaker.tripCircuitBreaker("MANUAL_P0_DRILL", "admin:user-1");
-      breaker.resetCircuitBreaker("approval-id", "admin:user-1");
+      await breaker.resetCircuitBreaker("approval-id", "admin:user-1");
 
       expect(() => breaker.assertContextInjectionAllowed("feature-1")).not.toThrow();
       expect(breaker.safeContextValue("正常内容", "feature-2")).toBe("正常内容");

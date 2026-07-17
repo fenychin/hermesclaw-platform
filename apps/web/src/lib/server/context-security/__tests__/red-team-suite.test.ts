@@ -79,17 +79,17 @@ const alwaysSuccessRetriever: ContextRetriever = async (selector) => ({
 // 测试初始化
 // ============================================================
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   resetCapsuleStore();
-  resetCircuitBreaker("test-approval-redteam", "test");
+  await resetCircuitBreaker("test-approval-redteam", "test");
   resetContextSecurityAuditRecorder();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.clearAllMocks();
   resetCapsuleStore();
-  resetCircuitBreaker("test-approval-redteam-cleanup", "test");
+  await resetCircuitBreaker("test-approval-redteam-cleanup", "test");
   resetContextSecurityAuditRecorder();
 });
 

@@ -442,6 +442,11 @@ export type RuntimeHeartbeat = Prisma.RuntimeHeartbeatModel
  */
 export type RuntimeIncident = Prisma.RuntimeIncidentModel
 /**
+ * Model CircuitBreakerState
+ * 
+ */
+export type CircuitBreakerState = Prisma.CircuitBreakerStateModel
+/**
  * Model IndustryPackInstallation
  * 
  */

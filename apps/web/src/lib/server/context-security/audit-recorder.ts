@@ -28,7 +28,7 @@
 import { createHmac, createHash } from "node:crypto";
 import { logger } from "@/lib/logger";
 
-/** 9 类审计事件类型（+1 类脱敏失败事件，用户方案 §1） */
+/** 9 类审计事件类型（+1 类脱敏失败事件 +1 类熔断恢复事件） */
 export type ContextSecurityEventType =
   | "context.request.received"
   | "context.policy.evaluated"
@@ -40,7 +40,9 @@ export type ContextSecurityEventType =
   | "context.injection.blocked"
   | "output.dlp.violation"
   // 用户方案 §1：脱敏后二次扫描残留 → 拒绝生成 capsule
-  | "context.redaction.failed";
+  | "context.redaction.failed"
+  // 上线前动作 2：熔断器审批恢复
+  | "context.injection.restored";
 
 /** 审计事件基础字段 */
 export interface ContextSecurityAuditEvent {
@@ -449,6 +451,29 @@ export function auditContextInjectionBlocked(params: {
       reason: params.reason,
       trippedAt: params.trippedAt,
       previousTrippedAt: params.previousTrippedAt,
+      workspaceId: params.workspaceId,
+    },
+  });
+}
+
+/** 8b. context.injection.restored（上线前动作 2：熔断器审批恢复） */
+export function auditContextInjectionRestored(params: {
+  traceId?: string;
+  feature: string;
+  previousReason: string;
+  approvalCheckpointId: string;
+  restoredBy: string;
+  restoredAt: string;
+  workspaceId?: string;
+}): void {
+  recordContextSecurityEvent("context.injection.restored", {
+    traceId: params.traceId ?? "unknown",
+    metadata: {
+      feature: params.feature,
+      previousReason: params.previousReason,
+      approvalCheckpointId: params.approvalCheckpointId,
+      restoredBy: params.restoredBy,
+      restoredAt: params.restoredAt,
       workspaceId: params.workspaceId,
     },
   });

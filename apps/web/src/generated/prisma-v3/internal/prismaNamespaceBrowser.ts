@@ -135,6 +135,7 @@ export const ModelName = {
   RuntimeBinding: 'RuntimeBinding',
   RuntimeHeartbeat: 'RuntimeHeartbeat',
   RuntimeIncident: 'RuntimeIncident',
+  CircuitBreakerState: 'CircuitBreakerState',
   IndustryPackInstallation: 'IndustryPackInstallation',
   AgentMemoryEntry: 'AgentMemoryEntry',
   AgentTaskEvaluation: 'AgentTaskEvaluation',
@@ -1850,6 +1851,24 @@ export const RuntimeIncidentScalarFieldEnum = {
 } as const
 
 export type RuntimeIncidentScalarFieldEnum = (typeof RuntimeIncidentScalarFieldEnum)[keyof typeof RuntimeIncidentScalarFieldEnum]
+
+
+export const CircuitBreakerStateScalarFieldEnum = {
+  id: 'id',
+  breakerKey: 'breakerKey',
+  tripped: 'tripped',
+  reason: 'reason',
+  trippedAt: 'trippedAt',
+  trippedBy: 'trippedBy',
+  incidentId: 'incidentId',
+  resetApprovalCheckpointId: 'resetApprovalCheckpointId',
+  resetBy: 'resetBy',
+  resetAt: 'resetAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CircuitBreakerStateScalarFieldEnum = (typeof CircuitBreakerStateScalarFieldEnum)[keyof typeof CircuitBreakerStateScalarFieldEnum]
 
 
 export const IndustryPackInstallationScalarFieldEnum = {
