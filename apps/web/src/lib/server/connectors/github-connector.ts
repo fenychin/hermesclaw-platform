@@ -773,7 +773,7 @@ export async function fetchGitHubRawFallback(
   let branch: string;
   let path: string;
   let workspaceId: string | undefined;
-  let connectorId = "conn-010";
+  let connectorId = "conn-real-github";
   let lease: ConnectorLease | undefined;
   let idempotencyKey: string | undefined;
   let workflowRunId: string | undefined;

@@ -323,7 +323,7 @@ async function performGitHubFetch(
 
   try {
     repoData = await fetchGitHubRepoContents({
-      connectorId: "conn-010",
+      connectorId: "conn-real-github",
       workspaceId: lease.workspaceId,
       repoOwner: githubInfo.owner,
       repoName: githubInfo.repo,
@@ -342,7 +342,7 @@ async function performGitHubFetch(
         branch: githubInfo.branch,
         path: githubInfo.path,
         workspaceId: lease.workspaceId,
-        connectorId: "conn-010",
+        connectorId: "conn-real-github",
         lease,
         idempotencyKey,
         workflowRunId,

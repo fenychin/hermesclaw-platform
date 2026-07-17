@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/exhaustive-deps */
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plug,
@@ -116,6 +116,111 @@ function formatRelativeTime(iso: string): string {
   if (hours < 24) return `${hours}小时前`;
   const days = Math.floor(hours / 24);
   return `${days}天前`;
+}
+
+/** v3.44.10-dev：凭据入口面板 — 展示官方申请 URL / env vars / 文档 */
+function ConnectorCredentialPanel({
+  connector,
+}: {
+  connector: Connector & {
+    applyUrl?: string | null;
+    docsUrl?: string | null;
+    applyHint?: string | null;
+    envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>;
+    registryType?: string | null;
+    credentialKind?: string | null;
+  };
+}) {
+  const hasApplyUrl = !!connector.applyUrl;
+  const hasDocsUrl = !!connector.docsUrl;
+  const envVars = connector.envVars ?? [];
+
+  if (!hasApplyUrl && !hasDocsUrl && envVars.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+      <div className="flex items-center gap-2">
+        <FileCheck className="size-4 text-brand" />
+        <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+          凭据接入指引
+        </h3>
+        {connector.credentialKind && (
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent text-foreground/70 border border-border/60 font-mono">
+            {connector.credentialKind}
+          </span>
+        )}
+      </div>
+
+      {connector.applyHint && (
+        <p className="text-muted-foreground text-xs leading-relaxed">{connector.applyHint}</p>
+      )}
+
+      {/* 官方申请入口 */}
+      {hasApplyUrl && (
+        <a
+          href={connector.applyUrl!}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors"
+        >
+          <ExternalLink className="size-4" />
+          前往官方申请凭据
+        </a>
+      )}
+
+      {/* 文档 */}
+      {hasDocsUrl && (
+        <a
+          href={connector.docsUrl!}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="border-border text-foreground hover:bg-accent inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-medium transition-colors"
+        >
+          <Info className="size-3.5" />
+          查看集成文档
+        </a>
+      )}
+
+      {/* 必填环境变量 */}
+      {envVars.length > 0 && (
+        <div className="pt-2 border-t border-border">
+          <p className="text-foreground text-xs font-semibold mb-2">
+            需配置的环境变量
+            <span className="text-hint ml-1 font-normal">
+              （写入 apps/web/.env.local 或部署环境）
+            </span>
+          </p>
+          <div className="space-y-1.5">
+            {envVars.map((v) => (
+              <div key={v.key} className="flex items-start gap-2 text-xs">
+                <code
+                  className={cn(
+                    "px-1.5 py-0.5 rounded font-mono text-[10px] shrink-0 mt-px",
+                    v.required
+                      ? "bg-danger/10 text-danger border border-danger/30"
+                      : "bg-accent text-foreground/70 border border-border/60",
+                  )}
+                >
+                  {v.required ? "必填" : "可选"}
+                </code>
+                <div className="min-w-0 flex-1">
+                  <code className="text-foreground font-mono text-[11px]">{v.key}</code>
+                  <p className="text-hint text-[10px]">{v.label}</p>
+                  {v.placeholder && (
+                    <p className="text-hint text-[10px] italic">
+                      示例：{v.placeholder}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** 连接器详情 Drawer */
@@ -955,6 +1060,10 @@ function ConnectorDrawer({
                   </p>
                 </div>
               </div>
+
+              {/* v3.44.10-dev 上线前：真实凭据入口（官方申请 URL + env vars） */}
+              <ConnectorCredentialPanel connector={connector as Connector & { applyUrl?: string | null; docsUrl?: string | null; applyHint?: string | null; envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>; registryType?: string | null; credentialKind?: string | null }} />
+
               <button
                 onClick={() => {
                   onClose();
@@ -1559,8 +1668,9 @@ export default function ConnectorsPage() {
     []) as Connector[];
 
   const toggleMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      return apiClient.toggleBrainConnector(id, status);
+    mutationFn: async ({ id, status, approvalCheckpointId }: { id: string; status: string; approvalCheckpointId?: string }) => {
+      // v3.44.10-dev：透传审批 checkpoint id 到 PATCH（高危 connector 激活门禁）
+      return apiClient.toggleBrainConnector(id, status, approvalCheckpointId);
     },
     onMutate: async ({ id, status }) => {
       await queryClient.cancelQueries({ queryKey: ["brain-connectors"] });
@@ -1615,6 +1725,49 @@ export default function ConnectorsPage() {
       }
     },
   });
+
+  // v3.44.10-dev 上线闭环：审批通过后回跳时携带 ?approved=...&connector=...
+  // 解析后自动 PATCH 激活对应 connector → toast 提示 → 清参数
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const approvedCp = params.get("approved");
+    const targetConnectorId = params.get("connector");
+    if (!approvedCp || !targetConnectorId) return;
+    if (connectors.length === 0) return; // 等列表加载
+    if (!connectors.some((c) => c.id === targetConnectorId)) {
+      // 参数错位，清掉即可
+      window.history.replaceState({}, "", "/brain/connectors");
+      return;
+    }
+    // 防重复触发：标记到 sessionStorage
+    const autoKey = `brain-connector-auto:${targetConnectorId}:${approvedCp}`;
+    if (sessionStorage.getItem(autoKey)) {
+      window.history.replaceState({}, "", "/brain/connectors");
+      return;
+    }
+    sessionStorage.setItem(autoKey, "1");
+    toast.loading("正在自动激活连接器…");
+    toggleMutation.mutate(
+      { id: targetConnectorId, status: "connected", approvalCheckpointId: approvedCp },
+      {
+        onSettled: () => {
+          window.history.replaceState({}, "", "/brain/connectors");
+        },
+        onSuccess: () => {
+          toast.dismiss();
+          toast.success("连接器已激活（审批通过 → 状态变更已闭环）");
+          queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+        },
+        onError: (err) => {
+          toast.dismiss();
+          toast.error(`自动激活失败：${err instanceof Error ? err.message : "未知错误"}`);
+          sessionStorage.removeItem(autoKey);
+        },
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectors]);
 
   const handleToggle = (id: string, next: "connected" | "available") => {
     toggleMutation.mutate({ id, status: next });

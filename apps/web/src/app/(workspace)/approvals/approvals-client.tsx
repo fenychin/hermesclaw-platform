@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, startTransition } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ClipboardCheck,
@@ -46,8 +47,33 @@ interface ApprovalsClientProps {
 }
 
 export default function ApprovalsClient({ initialCheckpoints, initialProposals, currentUser }: ApprovalsClientProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [activeCategory, setActiveCategory] = useState<"proposals" | "checkpoints" | "all">("proposals");
-  
+
+  // v3.44.10-dev 上线闭环：URL ?checkpoint=xxx → 自动切到 checkpoints 列表 + 展开高亮该条
+  const checkpointParam = searchParams?.get("checkpoint") ?? null;
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [activeRejectId, setActiveRejectId] = useState<string | null>(null);
+  const [rejectComment, setRejectComment] = useState<string>("");
+
+  useEffect(() => {
+    if (!checkpointParam) return;
+    // 切到 checkpoints 列表 + 选中 pending + 展开该条
+    setActiveCategory("checkpoints");
+    setCheckpointFilter("pending");
+    setExpandedId(checkpointParam);
+    // 滚动到目标卡片（延迟 200ms 等列表重渲染完成）
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`checkpoint-${checkpointParam}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [checkpointParam]);
+
   // Proposals 状态
   const [proposals, setProposals] = useState<HarnessProposal[]>(initialProposals);
   const [proposalFilter, setProposalFilter] = useState<"all" | "pending" | "canary" | "approved" | "active" | "archived">("all");
@@ -60,13 +86,8 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   const [isDeciding, setIsDeciding] = useState<string | null>(null);
   const [hasFetchError, setHasFetchError] = useState(false);
 
-  // 展开卡片状态
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   // 复制状态记录
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   // 拒绝理由填写状态
-  const [activeRejectId, setActiveRejectId] = useState<string | null>(null);
-  const [rejectComment, setRejectComment] = useState<string>("");
 
   const { workspace } = useWorkspaceData();
 
@@ -169,6 +190,22 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       );
       setActiveRejectId(null);
       setRejectComment("");
+
+      // v3.44.10-dev 上线闭环：批准后回跳到来源页面（connector 激活自动恢复链路）
+      // —— 仅当 URL 携带 checkpoint 参数（即来自 brain/connectors 审批引导）时回跳
+      if (decision === "approved" && checkpointParam) {
+        // 找到原始 checkpoint，从 inputSnapshot 提取 connectorId
+        const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
+        const connectorId = (target as any)?.connectorId
+          || (target as any)?.inputSnapshot?.connectorId
+          || null;
+        if (connectorId) {
+          toast.success(`已批准，正在激活「${connectorId}」…`);
+          router.push(`/brain/connectors?approved=${encodeURIComponent(checkpointParam)}&connector=${encodeURIComponent(connectorId)}`);
+          return;
+        }
+      }
+
       fetchCheckpoints(checkpointFilter, true);
     } catch (err) {
       setCheckpoints(originalCheckpoints);

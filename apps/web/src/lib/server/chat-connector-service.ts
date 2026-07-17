@@ -34,7 +34,7 @@ import {
 import { assertContextInjectionAllowed } from "@/lib/server/context-security/emergency-circuit-breaker";
 const BUILTIN_WEB_SCRAPER_ID = "conn-builtin-web-scraper";
 const BUILTIN_SEARCH_ID = "conn-builtin-search";
-const GITHUB_CONNECTOR_ID = "conn-010";
+const GITHUB_CONNECTOR_ID = "conn-real-github";
 const CHAT_CONNECTOR_POLICY_VERSION = "chat-default-v1";
 
 /** 深度研究关键词正则 */
