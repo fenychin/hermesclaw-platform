@@ -1,10 +1,10 @@
 /**
  * Context Security 审计记录器（P0 上下文安全边界 · 第二批架构修复 · p0-2-7）
  *
- * 作用：统一记录 9 类上下文安全事件的审计日志，形成完整审计链路。
+ * 作用：统一记录 10 类上下文安全事件的审计日志，形成完整审计链路。
  *       所有事件携带 traceId，可与 chat.started / chat.completed 等业务审计事件关联。
  *
- * 9 类审计事件（用户规范 §E）：
+ * 10 类审计事件（用户规范 §E + 用户方案 §1）：
  *   1. context.request.received     — ContextRequest 接收（含 forbiddenField 拒绝）
  *   2. context.policy.evaluated     — 策略评估完成（含 allow/deny 决策）
  *   3. context.retrieved            — 受控检索完成（含命中/拒绝）
@@ -14,15 +14,18 @@
  *   7. context.capsule.expired      — Capsule 过期清理（含存储时长）
  *   8. context.injection.blocked    — 上下文注入被熔断器阻止（含 reason）
  *   9. output.dlp.violation         — 输出 DLP 违规（含 status/riskLevel/findingIds）
+ *  10. context.redaction.failed     — 脱敏后二次扫描残留 → 拒绝生成 capsule（用户方案 §1）
  *
  * 设计原则：
  *   - 不直接依赖 Prisma / Next.js — 通过注入的 recorder 回调持久化
  *   - 不记录原始敏感数据 — 只记录元数据（哈希、长度、模式名、ID）
- *   - 失败不阻断 — 审计写入异常仅记日志，不抛出
+ *   - 失败不阻断主链路 — 但关键安全事件（context.redaction.failed）失败时进入本地不可变缓冲
  *   - traceId 贯穿 — 所有事件携带 traceId，可与业务审计关联
+ *   - HMAC 关联证据 — 每条事件携带 hmac 字段，用于防篡改与链路完整性校验
  *
  * 三域归属：Hermes Control Kernel（策略与治理层）
  */
+import { createHmac, createHash } from "node:crypto";
 import { logger } from "@/lib/logger";
 
 /** 9 类审计事件类型（+1 类脱敏失败事件，用户方案 §1） */
@@ -41,7 +44,7 @@ export type ContextSecurityEventType =
 
 /** 审计事件基础字段 */
 export interface ContextSecurityAuditEvent {
-  /** 事件类型（9 类之一） */
+  /** 事件类型（10 类之一） */
   type: ContextSecurityEventType;
   /** 事件触发时间（ISO-8601） */
   timestamp: string;
@@ -57,6 +60,10 @@ export interface ContextSecurityAuditEvent {
   projectId?: string;
   /** 事件特定的元数据（不含原始敏感数据，仅哈希/长度/模式名/ID） */
   metadata: Record<string, unknown>;
+  /** HMAC 关联证据（防篡改，基于 eventHash + secret 计算） */
+  hmac?: string;
+  /** 事件内容哈希（用于 HMAC 计算的输入） */
+  eventHash?: string;
 }
 
 /** 审计记录器回调（由调用方注入持久化实现，如 Prisma 写入） */
@@ -65,6 +72,9 @@ export type ContextSecurityAuditRecorder = (event: ContextSecurityAuditEvent) =>
 /** 默认 recorder — 仅记日志，不持久化 */
 let activeRecorder: ContextSecurityAuditRecorder = defaultConsoleRecorder;
 
+/** HMAC 密钥（从环境变量读取，开发环境使用默认值） */
+const AUDIT_HMAC_SECRET = process.env.AUDIT_HMAC_SECRET ?? "hermesclaw-audit-hmac-dev-only";
+
 /** 默认控制台 recorder（开发环境使用） */
 function defaultConsoleRecorder(event: ContextSecurityAuditEvent): void {
   logger.info("[ContextSecurityAudit]", {
@@ -72,32 +82,22 @@ function defaultConsoleRecorder(event: ContextSecurityAuditEvent): void {
     traceId: event.traceId,
     taskId: event.taskId,
     metadata: event.metadata,
+    hmac: event.hmac,
   });
 }
 
 /**
  * 注册审计 recorder（由 apps/web 在启动时注入 Prisma 持久化实现）。
  *
- * 注意：recorder 内部异常不阻断主链路，但仍会被 logger.error 记录。
+ * 用户方案 §1：recorder 故障时不再吞异常回退到 console —
+ * 而是让 recordContextSecurityEvent 的 try-catch 捕获，返回 persisted=false，
+ * 关键安全事件进入溢出缓冲，Context Broker 触发熔断器。
  */
 export function registerContextSecurityAuditRecorder(
   recorder: ContextSecurityAuditRecorder,
 ): void {
-  const previous = activeRecorder;
-  activeRecorder = (event) => {
-    try {
-      recorder(event);
-    } catch (err) {
-      // recorder 故障 → 回退到默认 console recorder，确保审计不丢失
-      logger.error("[ContextSecurityAudit] recorder 故障，回退到默认 recorder", {
-        eventType: event.type,
-        traceId: event.traceId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      defaultConsoleRecorder(event);
-    }
-    void previous; // 保留 previous 引用以便未来支持链式 recorder
-  };
+  void activeRecorder; // 保留 previous 引用以便未来支持链式 recorder
+  activeRecorder = recorder;
 }
 
 /**
@@ -105,12 +105,76 @@ export function registerContextSecurityAuditRecorder(
  */
 export function resetContextSecurityAuditRecorder(): void {
   activeRecorder = defaultConsoleRecorder;
+  auditSpillBuffer.length = 0;
+}
+
+// ============================================================
+// 本地不可变缓冲（用户方案 §1：审计失败也拒绝）
+// ============================================================
+
+/**
+ * 审计溢出缓冲 — 当 recorder 故障时，关键安全事件被暂存到内存缓冲。
+ *
+ * 缓冲区有上限（防止 OOM），溢出时触发熔断器。
+ * 缓冲内容应被后台任务定期重试持久化（由治理层实现）。
+ */
+const AUDIT_SPILL_BUFFER_MAX = 100;
+const auditSpillBuffer: ContextSecurityAuditEvent[] = [];
+
+/** 获取审计溢出缓冲快照（用于治理层重试持久化） */
+export function getAuditSpillBuffer(): readonly ContextSecurityAuditEvent[] {
+  return [...auditSpillBuffer];
+}
+
+/** 清空审计溢出缓冲（仅用于测试或持久化恢复后） */
+export function clearAuditSpillBuffer(): void {
+  auditSpillBuffer.length = 0;
+}
+
+/** 将事件写入溢出缓冲（recorder 故障时的兜底） */
+function writeToSpillBuffer(event: ContextSecurityAuditEvent): boolean {
+  if (auditSpillBuffer.length >= AUDIT_SPILL_BUFFER_MAX) {
+    logger.error("[ContextSecurityAudit] 溢出缓冲已满，事件可能丢失", {
+      eventType: event.type,
+      traceId: event.traceId,
+      bufferSize: auditSpillBuffer.length,
+    });
+    return false;
+  }
+  auditSpillBuffer.push(event);
+  return true;
+}
+
+// ============================================================
+// HMAC 关联证据（防篡改链路完整性）
+// ============================================================
+
+/** 计算事件内容哈希（用于 HMAC 输入） */
+function computeEventHash(event: Omit<ContextSecurityAuditEvent, "hmac" | "eventHash">): string {
+  const payload = JSON.stringify({
+    type: event.type,
+    timestamp: event.timestamp,
+    traceId: event.traceId,
+    taskId: event.taskId,
+    workflowRunId: event.workflowRunId,
+    tenantId: event.tenantId,
+    projectId: event.projectId,
+    metadata: event.metadata,
+  });
+  // 使用简单哈希摘要（SHA-256 前 16 字符）
+  return createHash("sha256").update(payload).digest("hex").slice(0, 16);
+}
+
+/** 计算 HMAC 签名（基于 eventHash + secret） */
+function computeHmac(eventHash: string): string {
+  return createHmac("sha256", AUDIT_HMAC_SECRET).update(eventHash).digest("hex").slice(0, 16);
 }
 
 /**
  * 记录一个上下文安全审计事件。
  *
- * 失败不阻断 — 任何异常仅记日志，不抛出。
+ * 返回 { persisted: boolean } — 让调用方知道审计是否成功持久化。
+ * 失败不阻断主链路（仍返回空 capsule），但关键安全事件失败时进入溢出缓冲。
  */
 export function recordContextSecurityEvent(
   type: ContextSecurityEventType,
@@ -122,7 +186,18 @@ export function recordContextSecurityEvent(
     projectId?: string;
     metadata: Record<string, unknown>;
   },
-): void {
+): { persisted: boolean } {
+  const eventHash = computeEventHash({
+    type,
+    timestamp: new Date().toISOString(),
+    traceId: payload.traceId,
+    taskId: payload.taskId,
+    workflowRunId: payload.workflowRunId,
+    tenantId: payload.tenantId,
+    projectId: payload.projectId,
+    metadata: payload.metadata,
+  });
+
   const event: ContextSecurityAuditEvent = {
     type,
     timestamp: new Date().toISOString(),
@@ -132,17 +207,30 @@ export function recordContextSecurityEvent(
     tenantId: payload.tenantId,
     projectId: payload.projectId,
     metadata: payload.metadata,
+    eventHash,
+    hmac: computeHmac(eventHash),
   };
 
   try {
     activeRecorder(event);
+    return { persisted: true };
   } catch (err) {
-    // 兜底：activeRecorder 故障 → 仅 logger.error，不抛出
-    logger.error("[ContextSecurityAudit] 事件记录失败", {
+    // 兜底：activeRecorder 故障 → 写入溢出缓冲 + logger.error
+    // 注意：写入溢出缓冲不算持久化成功，persisted 必须返回 false，
+    // 让调用方（Context Broker）知道审计未持久化，触发熔断器继续阻断 capsule（用户方案 §1：审计失败也拒绝）。
+    logger.error("[ContextSecurityAudit] 事件记录失败，已写入溢出缓冲", {
       eventType: type,
       traceId: payload.traceId,
       error: err instanceof Error ? err.message : String(err),
     });
+    const spilled = writeToSpillBuffer(event);
+    if (!spilled) {
+      logger.error("[ContextSecurityAudit] 溢出缓冲已满，事件丢失", {
+        eventType: type,
+        traceId: payload.traceId,
+      });
+    }
+    return { persisted: false };
   }
 }
 
@@ -406,6 +494,9 @@ export function auditOutputDlpViolation(params: {
 /** 10. context.redaction.failed（用户方案 §1：脱敏后二次扫描残留 → 拒绝生成 capsule）
  *
  * 与 taskId / workflowRunId / traceId 绑定，用于安全负责人追溯脱敏规则未覆盖的变体。
+ *
+ * 返回 { persisted: boolean } — 让 Context Broker 知道审计是否成功持久化。
+ * 若持久化失败，Context Broker 应触发熔断器并继续阻断 capsule（用户方案 §1：审计失败也拒绝）。
  */
 export function auditContextRedactionFailed(params: {
   traceId: string;
@@ -421,8 +512,8 @@ export function auditContextRedactionFailed(params: {
   findingsCount: number;
   /** 拒绝生成的 capsule 数量（本次为 1） */
   rejectedCapsuleCount: number;
-}): void {
-  recordContextSecurityEvent("context.redaction.failed", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.redaction.failed", {
     traceId: params.traceId,
     taskId: params.taskId,
     workflowRunId: params.workflowRunId,

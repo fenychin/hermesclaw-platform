@@ -37,6 +37,7 @@ import { logger } from "@/lib/logger";
 import {
   isContextInjectionBlocked,
   assertContextInjectionAllowed,
+  tripCircuitBreaker,
 } from "../emergency-circuit-breaker";
 import {
   isRestrictedField,
@@ -908,7 +909,7 @@ export async function buildContextCapsule(
       traceId: request.traceId,
       deniedCount: evaluation.deniedItems.length,
     });
-    const emptyCapsule = buildCapsule(request, { content: [], redactionCount: 0, redactedPatterns: [] }, evaluation.deniedItems, options);
+    const emptyCapsule = buildCapsule(request, { content: [], redactionCount: 0, redactedPatterns: [], findings: [], residualRisk: "none" }, evaluation.deniedItems, options);
     // p0-2-7 审计：context.capsule.built（全部拒绝，contentCount=0）
     auditContextCapsuleBuilt({
       traceId: request.traceId,
@@ -962,7 +963,8 @@ export async function buildContextCapsule(
       findingsCount: redactionResult.findings.length,
     });
     // 记录 context.redaction.failed 审计事件（与 taskId/workflowRunId/traceId 绑定）
-    auditContextRedactionFailed({
+    // 用户方案 §1：审计失败也拒绝 — 若持久化失败，触发熔断器，后续所有请求被阻断
+    const auditResult = auditContextRedactionFailed({
       traceId: request.traceId,
       taskId: request.taskId,
       workflowRunId: request.workflowRunId,
@@ -973,6 +975,15 @@ export async function buildContextCapsule(
       findingsCount: redactionResult.findings.length,
       rejectedCapsuleCount: 1,
     });
+    if (!auditResult.persisted) {
+      // 审计持久化失败 → 触发熔断器（AUDIT_WRITE_FAILED），后续所有上下文注入被阻断
+      logger.error("[ContextBroker] 脱敏失败审计无法持久化，触发熔断器（审计失败也拒绝）", {
+        traceId: request.traceId,
+        eventType: "context.redaction.failed",
+      });
+      tripCircuitBreaker("AUDIT_WRITE_FAILED", "context-broker.redaction-failed-audit");
+    }
+    // 无论如何都返回空 capsule（不放行）— content: [] 确保无上下文传给模型
     return buildEmptyCapsule(request, options, "REDACTION_RESIDUAL_BLOCKED");
   }
 
@@ -1021,6 +1032,13 @@ function buildEmptyCapsule(
   const ttlMs = options.ttlMs ?? 5 * 60 * 1000;
   const expiresAt = new Date(now.getTime() + ttlMs);
 
+  // 用户方案 §1：根据 reason 选择正确的 reasonCode
+  // REDACTION_RESIDUAL_BLOCKED → 用专用 reasonCode，让调用方能识别脱敏阻断
+  const reasonCode: DenialReasonCode =
+    reason === "REDACTION_RESIDUAL_BLOCKED"
+      ? "REDACTION_RESIDUAL_BLOCKED"
+      : "SYSTEM_CONFIG_NEVER_EXPOSE";
+
   return {
     capsuleId: "cap-empty-" + createHash("sha256").update(`${Date.now()}:${reason}`).digest("hex").slice(0, 12),
     taskId: (r.taskId as string) ?? "unknown",
@@ -1033,7 +1051,7 @@ function buildEmptyCapsule(
     denied: [
       {
         resourceClass: "system_config",
-        reasonCode: "SYSTEM_CONFIG_NEVER_EXPOSE",
+        reasonCode,
       },
     ],
     policyVersion: options.policyVersion ?? "1.0.0",

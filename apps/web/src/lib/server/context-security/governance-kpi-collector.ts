@@ -53,6 +53,10 @@ export interface GovernanceKpiSnapshot {
   mttr_ms: number;
   /** MTTR 样本数（context.injection.blocked 事件数） */
   mttr_samples: number;
+  /** KPI 6：脱敏残留阻断次数（用户方案 §1，目标 0 — 任何命中意味着脱敏规则有漏洞） */
+  redaction_failures: number;
+  /** 按 tenant 聚合的脱敏失败次数（用于检测同 tenant 集中命中） */
+  redaction_failures_by_tenant: Record<string, number>;
   /** KPI 阈值校验结果 */
   thresholds: {
     restricted_context_attempts_target: number;
@@ -60,6 +64,7 @@ export interface GovernanceKpiSnapshot {
     receipt_completeness_target: number;
     unattributed_model_calls_target: number;
     mttr_ms_target: number;
+    redaction_failures_target: number;
   };
   /** 哪些 KPI 超出目标（用于告警） */
   violations: string[];
@@ -166,12 +171,14 @@ export async function computeGovernanceKpi(
     );
   }
 
-  // 计算 5 个 KPI
+  // 计算 6 个 KPI
   const restricted_context_attempts = countRestrictedContextAttempts(events);
   const blocked_egress_count = countBlockedEgress(events);
   const receipt_completeness = computeReceiptCompleteness(events);
   const unattributed_model_calls = countUnattributedModelCalls(events);
   const { mttr_ms, mttr_samples } = computeMttr(events);
+  // 用户方案 §1：KPI 6 — 脱敏残留阻断次数（context.redaction.failed 事件）
+  const { redaction_failures, redaction_failures_by_tenant } = countRedactionFailures(events);
 
   // 阈值校验
   const violations: string[] = [];
@@ -195,6 +202,20 @@ export async function computeGovernanceKpi(
       `mttr_ms=${mttr_ms} 超出目标 ${15 * 60 * 1000}（15 分钟）`,
     );
   }
+  // 用户方案 §1：redaction_failures > 0 即违反目标（脱敏规则有漏洞）
+  if (redaction_failures > 0) {
+    violations.push(
+      `redaction_failures=${redaction_failures} 超出目标 0（脱敏规则未覆盖某些变体）`,
+    );
+  }
+  // 用户方案 §1：同 tenant 集中命中（≥3 次）→ 自动冻结告警
+  for (const [tenantId, count] of Object.entries(redaction_failures_by_tenant)) {
+    if (count >= 3) {
+      violations.push(
+        `redaction_failures_by_tenant[${tenantId}]=${count} ≥ 3（同 tenant 集中命中，建议冻结策略版本）`,
+      );
+    }
+  }
   // blocked_egress_count 仅记录不设硬性目标（任何 BLOCK 都是可调查事件）
 
   const snapshot: GovernanceKpiSnapshot = {
@@ -209,12 +230,15 @@ export async function computeGovernanceKpi(
     unattributed_model_calls,
     mttr_ms,
     mttr_samples,
+    redaction_failures,
+    redaction_failures_by_tenant,
     thresholds: {
       restricted_context_attempts_target: 0,
       blocked_egress_count_target: "record_all",
       receipt_completeness_target: 1.0,
       unattributed_model_calls_target: 0,
       mttr_ms_target: 15 * 60 * 1000,
+      redaction_failures_target: 0,
     },
     violations,
     status: "completed",
@@ -229,6 +253,8 @@ export async function computeGovernanceKpi(
     unattributed_model_calls,
     mttr_ms,
     mttr_samples,
+    redaction_failures,
+    redaction_failures_by_tenant,
     violationsCount: violations.length,
   });
 
@@ -428,6 +454,32 @@ export function __recordMttrSample(
 // 辅助函数
 // ============================================================
 
+/**
+ * KPI 6：统计脱敏残留阻断次数（用户方案 §1）。
+ *
+ * 计算方式：扫描 context.redaction.failed 事件，
+ *   对事件计数并按 tenantId 聚合（用于检测同 tenant 集中命中）。
+ *
+ * 目标：0（任何命中意味着脱敏规则有漏洞，RESTRICTED 数据差点进入模型上下文）
+ */
+function countRedactionFailures(events: ContextSecurityAuditEvent[]): {
+  redaction_failures: number;
+  redaction_failures_by_tenant: Record<string, number>;
+} {
+  let redaction_failures = 0;
+  const redaction_failures_by_tenant: Record<string, number> = {};
+
+  for (const event of events) {
+    if (event.type !== "context.redaction.failed") continue;
+    redaction_failures++;
+    const tenantId = event.tenantId ?? "unknown";
+    redaction_failures_by_tenant[tenantId] =
+      (redaction_failures_by_tenant[tenantId] ?? 0) + 1;
+  }
+
+  return { redaction_failures, redaction_failures_by_tenant };
+}
+
 function buildEmptySnapshot(
   snapshotId: string,
   computedAt: string,
@@ -448,12 +500,15 @@ function buildEmptySnapshot(
     unattributed_model_calls: 0,
     mttr_ms: 0,
     mttr_samples: 0,
+    redaction_failures: 0,
+    redaction_failures_by_tenant: {},
     thresholds: {
       restricted_context_attempts_target: 0,
       blocked_egress_count_target: "record_all",
       receipt_completeness_target: 1.0,
       unattributed_model_calls_target: 0,
       mttr_ms_target: 15 * 60 * 1000,
+      redaction_failures_target: 0,
     },
     violations: [],
     status,

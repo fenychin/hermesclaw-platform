@@ -489,6 +489,7 @@ function scanOutputDimension(
  *   1. traceId 缺失或为 "unknown"（无法追溯的事件）
  *   2. context.capsule.built 事件中 failClosedReason 非空（Fail-Closed 触发）
  *   3. context.injection.blocked 事件（熔断器触发记录）
+ *   4. context.redaction.failed 事件（用户方案 §1：脱敏残留阻断 — critical 级别）
  */
 function scanAuditMetadataDimension(
   events: ContextSecurityAuditEvent[],
@@ -552,6 +553,29 @@ function scanAuditMetadataDimension(
           feature: metadata.feature,
           reason: metadata.reason,
           trippedAt: metadata.trippedAt,
+        },
+      });
+    }
+
+    // 4. context.redaction.failed 事件（用户方案 §1：脱敏残留阻断 — critical 级别）
+    // 此事件意味着脱敏规则未覆盖某些变体，RESTRICTED 数据差点进入模型上下文
+    if (event.type === "context.redaction.failed") {
+      findings.push({
+        findingId: `${reportId}-meta-redaction-failed-${event.traceId.slice(0, 8)}`,
+        dimension: "audit_metadata",
+        severity: "critical",
+        eventType: event.type,
+        traceId: event.traceId,
+        taskId: event.taskId,
+        description: `脱敏后二次扫描残留 RESTRICTED 值，capsule 被拒绝生成（Fail Closed）`,
+        metadata: {
+          workflowRunId: event.workflowRunId,
+          tenantId: event.tenantId,
+          projectId: event.projectId,
+          residualPatternCount: metadata.residualPatternCount,
+          residualPatterns: metadata.residualPatterns,
+          findingsCount: metadata.findingsCount,
+          rejectedCapsuleCount: metadata.rejectedCapsuleCount,
         },
       });
     }

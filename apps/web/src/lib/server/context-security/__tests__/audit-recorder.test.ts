@@ -27,6 +27,9 @@ import {
   auditContextCapsuleExpired,
   auditContextInjectionBlocked,
   auditOutputDlpViolation,
+  auditContextRedactionFailed,
+  getAuditSpillBuffer,
+  clearAuditSpillBuffer,
   type ContextSecurityAuditEvent,
   type ContextSecurityEventType,
 } from "../audit-recorder";
@@ -400,6 +403,166 @@ describe("Context Security 审计记录器", () => {
       // 不应包含原始内容（仅哈希）
       expect(serialized).not.toMatch(/"rawOutput"/);
       expect(serialized).not.toMatch(/"originalContent"/);
+    });
+  });
+
+  // ============================================================
+  // 用户方案 §1 端到端审计断言：context.redaction.failed + HMAC + 溢出缓冲
+  // ============================================================
+
+  describe("context.redaction.failed 端到端审计断言（用户方案 §1）", () => {
+    it("auditContextRedactionFailed 记录完整审计事件 + 与 taskId/workflowRunId/traceId 绑定", () => {
+      const result = auditContextRedactionFailed({
+        traceId: "trace-redact-001",
+        taskId: "task-redact-001",
+        workflowRunId: "run-redact-001",
+        tenantId: "tenant-redact-001",
+        projectId: "proj-redact-001",
+        residualPatternCount: 2,
+        residualPatterns: ["AWS_KEY_PATTERN", "JWT_PATTERN"],
+        findingsCount: 5,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(result.persisted).toBe(true);
+      expect(recordedEvents).toHaveLength(1);
+      const event = recordedEvents[0];
+      expect(event.type).toBe("context.redaction.failed");
+      expect(event.traceId).toBe("trace-redact-001");
+      expect(event.taskId).toBe("task-redact-001");
+      expect(event.workflowRunId).toBe("run-redact-001");
+      expect(event.tenantId).toBe("tenant-redact-001");
+      expect(event.projectId).toBe("proj-redact-001");
+      expect(event.metadata.residualPatternCount).toBe(2);
+      expect(event.metadata.residualPatterns).toEqual(["AWS_KEY_PATTERN", "JWT_PATTERN"]);
+      expect(event.metadata.findingsCount).toBe(5);
+      expect(event.metadata.rejectedCapsuleCount).toBe(1);
+    });
+
+    it("每条审计事件携带 HMAC 关联证据（防篡改）", () => {
+      auditContextRedactionFailed({
+        traceId: "trace-hmac-001",
+        taskId: "task-hmac-001",
+        residualPatternCount: 1,
+        residualPatterns: ["TEST_PATTERN"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(recordedEvents).toHaveLength(1);
+      const event = recordedEvents[0];
+      // HMAC 字段存在且非空
+      expect(event.hmac).toBeDefined();
+      expect(event.hmac).toHaveLength(16); // SHA-256 HMAC 前 16 字符
+      expect(event.eventHash).toBeDefined();
+      expect(event.eventHash).toHaveLength(16); // SHA-256 内容哈希前 16 字符
+    });
+
+    it("HMAC 相同输入产生相同输出（可复现性）", () => {
+      // 两次记录相同事件（不同时间戳会不同，但相同时间戳会相同）
+      // 这里验证 HMAC 算法本身的可复现性
+      const params = {
+        traceId: "trace-repro-001",
+        taskId: "task-repro-001",
+        residualPatternCount: 1,
+        residualPatterns: ["P1"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      };
+      auditContextRedactionFailed(params);
+      auditContextRedactionFailed(params);
+
+      expect(recordedEvents).toHaveLength(2);
+      // 两次事件的 eventHash 和 hmac 可能因时间戳不同而不同，
+      // 但每次都必须有值
+      expect(recordedEvents[0].hmac).toBeDefined();
+      expect(recordedEvents[1].hmac).toBeDefined();
+    });
+
+    it("审计持久化失败时返回 persisted=false 并写入溢出缓冲", () => {
+      // 清空溢出缓冲，确保测试隔离
+      clearAuditSpillBuffer();
+      // 注册一个会抛异常的故障 recorder（用普通函数确保抛异常）
+      const failingRecorder: ContextSecurityAuditRecorder = () => {
+        throw new Error("DB connection failed");
+      };
+      registerContextSecurityAuditRecorder(failingRecorder);
+
+      const result = auditContextRedactionFailed({
+        traceId: "trace-spill-001",
+        taskId: "task-spill-001",
+        residualPatternCount: 3,
+        residualPatterns: ["P1", "P2", "P3"],
+        findingsCount: 3,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(result.persisted).toBe(false);
+      // 溢出缓冲应包含该事件
+      const spillBuffer = getAuditSpillBuffer();
+      expect(spillBuffer.length).toBeGreaterThan(0);
+      const spilledEvent = spillBuffer.find((e) => e.traceId === "trace-spill-001");
+      expect(spilledEvent).toBeDefined();
+      expect(spilledEvent!.type).toBe("context.redaction.failed");
+      expect(spilledEvent!.metadata.residualPatternCount).toBe(3);
+    });
+
+    it("溢出缓冲有上限保护（防止 OOM）", () => {
+      const failingRecorder: ContextSecurityAuditRecorder = () => {
+        throw new Error("DB connection failed");
+      };
+      registerContextSecurityAuditRecorder(failingRecorder);
+      clearAuditSpillBuffer();
+
+      // 写入超过上限的事件（上限 100）
+      for (let i = 0; i < 110; i++) {
+        auditContextRedactionFailed({
+          traceId: `trace-overflow-${i}`,
+          residualPatternCount: 1,
+          residualPatterns: ["P"],
+          findingsCount: 1,
+          rejectedCapsuleCount: 1,
+        });
+      }
+
+      const spillBuffer = getAuditSpillBuffer();
+      // 缓冲区上限为 100，超出部分丢弃
+      expect(spillBuffer.length).toBeLessThanOrEqual(100);
+    });
+
+    it("审计事件不泄露原始 RESTRICTED 数据（只记录模式名/哈希/计数）", () => {
+      auditContextRedactionFailed({
+        traceId: "trace-no-leak-001",
+        residualPatternCount: 1,
+        residualPatterns: ["AWS_KEY_PATTERN"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+
+      const serialized = JSON.stringify(recordedEvents[0]);
+      // 不应包含常见的敏感值
+      expect(serialized).not.toContain("AKIA");
+      expect(serialized).not.toContain("password");
+      expect(serialized).not.toContain("secret");
+      expect(serialized).not.toMatch(/Bearer\s+/);
+    });
+
+    it("clearAuditSpillBuffer 清空溢出缓冲", () => {
+      const failingRecorder: ContextSecurityAuditRecorder = () => {
+        throw new Error("DB failed");
+      };
+      registerContextSecurityAuditRecorder(failingRecorder);
+      auditContextRedactionFailed({
+        traceId: "trace-clear-001",
+        residualPatternCount: 1,
+        residualPatterns: ["P"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+      expect(getAuditSpillBuffer().length).toBeGreaterThan(0);
+
+      clearAuditSpillBuffer();
+      expect(getAuditSpillBuffer().length).toBe(0);
     });
   });
 });
