@@ -133,7 +133,7 @@ export function tripCircuitBreaker(
   auditContextInjectionBlocked({
     feature: "circuit-breaker.trip",
     reason,
-    trippedAt: state.trippedAt,
+    trippedAt: state.trippedAt ?? new Date().toISOString(),
     previousTrippedAt,
   });
 }

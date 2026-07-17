@@ -770,7 +770,7 @@ describe("GovernanceKpiCollector 阈值校验与 violations", () => {
     );
   });
 
-  it("thresholds 字段包含 5 个 KPI 的目标值", async () => {
+  it("thresholds 字段包含 6 个 KPI 的目标值", async () => {
     registerKpiAuditEventReader(vi.fn().mockResolvedValue([]));
 
     const snapshot = await computeGovernanceKpi(WINDOW_START, WINDOW_END);
@@ -781,6 +781,7 @@ describe("GovernanceKpiCollector 阈值校验与 violations", () => {
       receipt_completeness_target: 1.0,
       unattributed_model_calls_target: 0,
       mttr_ms_target: 15 * 60 * 1000,
+      redaction_failures_target: 0,
     });
   });
 });

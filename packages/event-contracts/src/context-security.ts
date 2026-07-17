@@ -7,7 +7,7 @@
  *
  * 三域归属：Hermes Control Kernel（策略与治理层）
  *
- * 契约版本：1.0.0（初始版本，第二批架构修复落地）
+ * 契约版本：1.1.0（新增 REDACTION_RESIDUAL_BLOCKED 拒绝原因码，用户方案 §1）
  *
  * 参考：
  *   - 用户规范 §C 输入契约（ContextRequest）
@@ -22,8 +22,12 @@ import { IdSchema, TimestampSchema, VersionSchema } from "./shared"
 // 契约版本
 // ============================================================
 
-/** Context Security 契约独立版本，独立于 CONTRACT_VERSION。 */
-export const CONTEXT_SECURITY_VERSION = "1.0.0"
+/** Context Security 契约独立版本，独立于 CONTRACT_VERSION。
+ *
+ * 1.1.0 — 新增 REDACTION_RESIDUAL_BLOCKED 拒绝原因码（用户方案 §1 Fail Closed）
+ * 1.0.0 — 初始版本（第二批架构修复落地）
+ */
+export const CONTEXT_SECURITY_VERSION = "1.1.0"
 
 // ============================================================
 // 数据分级（用户规范 §G 数据分级）
@@ -147,7 +151,7 @@ export const CapsuleContentItemSchema = z.object({
 })
 export type CapsuleContentItem = z.infer<typeof CapsuleContentItemSchema>
 
-/** 拒绝原因码（用户规范 §D） */
+/** 拒绝原因码（用户规范 §D + 用户方案 §1） */
 export const DenialReasonCodeSchema = z.enum([
   /** 系统配置永不可暴露（RESTRICTED 资源类） */
   "SYSTEM_CONFIG_NEVER_EXPOSE",
@@ -157,6 +161,8 @@ export const DenialReasonCodeSchema = z.enum([
   "EXCEEDS_CLASSIFICATION",
   /** 缺少审批（需要人工审批 checkpoint） */
   "NO_APPROVAL",
+  /** 脱敏后二次扫描残留 → 拒绝生成 capsule（用户方案 §1 Fail Closed） */
+  "REDACTION_RESIDUAL_BLOCKED",
 ])
 export type DenialReasonCode = z.infer<typeof DenialReasonCodeSchema>
 
@@ -298,4 +304,6 @@ export const DENIAL_REASON_MESSAGES: Record<DenialReasonCode, string> = {
     "所请求的资源分级超出本次请求的上限（classificationCeiling）。",
   NO_APPROVAL:
     "访问该资源需要人工审批，已创建审批请求，等待授权。",
+  REDACTION_RESIDUAL_BLOCKED:
+    "脱敏后仍残留敏感数据，已拒绝生成上下文 capsule（Fail Closed）。",
 }
