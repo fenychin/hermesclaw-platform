@@ -230,7 +230,48 @@
 
 ### 7·补.5 已知遗留
 
-- `context-broker.test.ts > redactRetrievedItems > password=xxx 字段赋值替换为 [REDACTED]`：第二批 p0-2-8 扩展 restricted-blocklist 后，`scanRestrictedValues` 在 `redactFieldAssignments` 之前先匹配了 `api_key: xxx` 中的值，导致 `api_key: ` 前缀丢失。此失败属第二批遗留，不在第三批 scope 内，需独立修复。
+- ~~`context-broker.test.ts > redactRetrievedItems > password=xxx 字段赋值替换为 [REDACTED]`~~：**已于 2026-07-17 修复（commit `4264481`）**。用户方案 §1/§2/§3 全部落地 — 固定脱敏顺序（normalizeText → redactFieldAssignments → scanRestrictedValues → assertNoRestrictedResidual）、结构化 RedactionResult（findings + residualRisk）、Fail Closed（residualRisk=blocked → 拒绝生成 capsule + 记录 `context.redaction.failed` 审计事件）。新增约 50 个测试覆盖 password 变体 / 多字段名 / 多格式 / 组合攻击 / 编码规范化 / 残留拒绝 / fuzz。全量 context-security 613/613 通过。
+
+### 7·补.6 第四批：redactRetrievedItems 固定脱敏顺序修复（已完成 · commit `4264481`）
+
+**触发**：用户方案 §1/§2/§3 立即修复指令（第二批 p0-2-8 遗留的 `password=xxx` 测试失败）。
+
+**核心变更**（3 文件，+726/-31）：
+
+1. **固定脱敏顺序（不可交换阶段）** — [context-broker.ts](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/lib/server/context-security/broker/context-broker.ts)
+   - 阶段 1：`normalizeText` — 规范化 Unicode / 解码安全转义（全角冒号/等号转半角、零宽字符移除、HTML 实体解码、URL 编码解码）
+   - 阶段 2：`redactFieldAssignments` — 识别并替换字段赋值中的值（保留字段键和分隔符，仅替换值）
+   - 阶段 3：`scanRestrictedValues` — 仅处理前一步未覆盖的裸值、令牌、私钥片段或编码变体
+   - 阶段 4：`assertNoRestrictedResidual` — 二次扫描验证无 RESTRICTED 残留；若仍命中，`residualRisk="blocked"`
+
+2. **结构化 RedactionResult（用户方案 §2）**
+   - `findings: RedactionFinding[]` — 含 `category`（credential/secret/internal_config）、`fieldNameHash`（SHA-256 前 8 字符，仅用于审计关联，不可逆推真实字段名）、`strategy`（field_value/standalone_value/block）
+   - `residualRisk: "none" | "blocked"`
+
+3. **Fail Closed（用户方案 §1）** — [context-broker.ts](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/lib/server/context-security/broker/context-broker.ts) + [audit-recorder.ts](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/lib/server/context-security/audit-recorder.ts)
+   - `buildContextCapsule` 在 `residualRisk === "blocked"` 时拒绝生成 capsule（返回空 capsule + `REDACTION_RESIDUAL_BLOCKED` 原因）
+   - 记录第 10 类审计事件 `context.redaction.failed`，与 taskId/workflowRunId/traceId 绑定
+
+4. **redactFieldAssignments 增强**
+   - JSON 格式支持：`"field": "value"`（字段名后可选引号 + 冒号 + 值引号）
+   - 引号内值允许含空格（如 `"Bearer xyz1234567890"`）— 引号值分支 + 无引号值分支
+   - 字段名变体：password/passwd/api_key/api-key/apiKey/authorization/token/secret/connection_string/conn_str/access_token/auth_token/refresh_token/bearer/jwt/session_token/csrf_token/webhook_secret/encryption_key/client_secret/db_password/secret_key/private_key/access_key
+   - 分隔符：`=` / `:`（全角已规范化）
+
+5. **新增测试约 50 个** — [context-broker.test.ts](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/lib/server/context-security/broker/__tests__/context-broker.test.ts)
+   - 8.1 password 变体（5 个）：`=`/`:`/`":"`/`PASSWORD=`/` = "`
+   - 8.2 多字段名变体（12 个）：覆盖 JSON/YAML/TOML/.env/自然语言形式
+   - 8.3 组合攻击（2 个）：字段赋值 + 裸 token 同时存在不互相破坏
+   - 8.4 编码规范化（4 个）：全角冒号/零宽字符/HTML 实体/URL 编码
+   - 8.5 结构化结果（3 个）：field_value/standalone_value finding + residualRisk
+   - 9. 残留拒绝 + 审计事件（3 个）：residualRisk=blocked → 拒绝 capsule + 审计
+   - 10. normalizeText 单元测试（9 个）
+   - 11. fuzz 测试（12 个）：9 个混淆变体 + AWS Key 位置 + JWT
+
+**验证**：
+- `context-broker.test.ts`：94/94 通过
+- 全量 context-security：613/613 通过（13 文件）
+- TypeScript 编译：本次修改文件无新增错误（预存 `agents-md/route.ts:45` 字符串未闭合错误属 v3.44.x-dev 范围，不在本次 scope 内）
 
 ---
 
