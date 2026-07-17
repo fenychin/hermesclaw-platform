@@ -565,4 +565,176 @@ describe("Context Security 审计记录器", () => {
       expect(getAuditSpillBuffer().length).toBe(0);
     });
   });
+
+  // ============================================================
+  // 用户方案 §1 上线前动作 3：溢出缓冲极端故障场景
+  // 缓冲区满/磁盘不可写/加密失败/进程重启时系统仍须保持拒绝
+  // ============================================================
+
+  describe("溢出缓冲极端故障场景（上线前动作 3）", () => {
+    beforeEach(() => {
+      clearAuditSpillBuffer();
+    });
+
+    it("缓冲区已满时新事件被丢弃，但 persisted 仍为 false（系统保持拒绝）", () => {
+      const failingRecorder: ContextSecurityAuditRecorder = () => {
+        throw new Error("DB connection failed");
+      };
+      registerContextSecurityAuditRecorder(failingRecorder);
+
+      // 填满缓冲区（上限 100）
+      for (let i = 0; i < 100; i++) {
+        auditContextRedactionFailed({
+          traceId: `trace-fill-${i}`,
+          residualPatternCount: 1,
+          residualPatterns: ["P"],
+          findingsCount: 1,
+          rejectedCapsuleCount: 1,
+        });
+      }
+      expect(getAuditSpillBuffer().length).toBe(100);
+
+      // 第 101 个事件应被丢弃，但 persisted 仍为 false
+      const result = auditContextRedactionFailed({
+        traceId: "trace-overflow-dropped",
+        residualPatternCount: 1,
+        residualPatterns: ["P"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(result.persisted).toBe(false);
+      expect(getAuditSpillBuffer().length).toBe(100); // 缓冲区未增长
+      // 被丢弃的事件不在缓冲区中
+      const droppedEvent = getAuditSpillBuffer().find(
+        (e) => e.traceId === "trace-overflow-dropped",
+      );
+      expect(droppedEvent).toBeUndefined();
+    });
+
+    it("recorder 抛非 Error 类型异常时仍返回 persisted=false（不崩溃）", () => {
+      // 模拟磁盘不可写等底层异常可能抛非 Error 类型
+      const throwingNonErrorRecorder: ContextSecurityAuditRecorder = () => {
+        throw "string error - disk full"; // 非 Error 类型
+      };
+      registerContextSecurityAuditRecorder(throwingNonErrorRecorder);
+
+      const result = auditContextRedactionFailed({
+        traceId: "trace-non-error-001",
+        residualPatternCount: 1,
+        residualPatterns: ["P"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(result.persisted).toBe(false);
+      expect(getAuditSpillBuffer().length).toBeGreaterThan(0);
+    });
+
+    it("recorder 抛 null 时仍返回 persisted=false（不崩溃）", () => {
+      const throwingNullRecorder: ContextSecurityAuditRecorder = () => {
+        throw null; // 极端情况
+      };
+      registerContextSecurityAuditRecorder(throwingNullRecorder);
+
+      const result = auditContextRedactionFailed({
+        traceId: "trace-null-throw-001",
+        residualPatternCount: 1,
+        residualPatterns: ["P"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(result.persisted).toBe(false);
+      expect(getAuditSpillBuffer().length).toBeGreaterThan(0);
+    });
+
+    it("recorder 连续故障 200 次后仍保持拒绝（不累积内存泄漏）", () => {
+      const failingRecorder: ContextSecurityAuditRecorder = () => {
+        throw new Error("Persistent DB failure");
+      };
+      registerContextSecurityAuditRecorder(failingRecorder);
+      clearAuditSpillBuffer();
+
+      // 连续 200 次故障（超过缓冲区上限 100）
+      for (let i = 0; i < 200; i++) {
+        const result = auditContextRedactionFailed({
+          traceId: `trace-persistent-${i}`,
+          residualPatternCount: 1,
+          residualPatterns: ["P"],
+          findingsCount: 1,
+          rejectedCapsuleCount: 1,
+        });
+        // 每次都必须 persisted=false，系统保持拒绝
+        expect(result.persisted).toBe(false);
+      }
+
+      // 缓冲区不超过上限（防止 OOM）
+      expect(getAuditSpillBuffer().length).toBeLessThanOrEqual(100);
+    });
+
+    it("进程重启场景：缓冲区丢失后 recorder 仍故障时系统保持拒绝", () => {
+      // 模拟进程重启：clearAuditSpillBuffer 模拟内存丢失
+      const failingRecorder: ContextSecurityAuditRecorder = () => {
+        throw new Error("DB still down after restart");
+      };
+      registerContextSecurityAuditRecorder(failingRecorder);
+
+      // 重启前写入一些事件
+      auditContextRedactionFailed({
+        traceId: "trace-before-restart",
+        residualPatternCount: 1,
+        residualPatterns: ["P"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+      expect(getAuditSpillBuffer().length).toBe(1);
+
+      // 模拟进程重启：内存缓冲丢失
+      clearAuditSpillBuffer();
+      expect(getAuditSpillBuffer().length).toBe(0);
+
+      // 重启后 recorder 仍故障，新事件仍应 persisted=false
+      const result = auditContextRedactionFailed({
+        traceId: "trace-after-restart",
+        residualPatternCount: 1,
+        residualPatterns: ["P"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(result.persisted).toBe(false);
+      expect(getAuditSpillBuffer().length).toBe(1); // 新事件写入缓冲
+      const newEvent = getAuditSpillBuffer().find(
+        (e) => e.traceId === "trace-after-restart",
+      );
+      expect(newEvent).toBeDefined();
+    });
+
+    it("所有审计事件在极端故障下仍携带 HMAC 证据（防篡改不降级）", () => {
+      const failingRecorder: ContextSecurityAuditRecorder = () => {
+        throw new Error("Disk full");
+      };
+      registerContextSecurityAuditRecorder(failingRecorder);
+
+      const result = auditContextRedactionFailed({
+        traceId: "trace-hmac-extreme-001",
+        residualPatternCount: 1,
+        residualPatterns: ["P"],
+        findingsCount: 1,
+        rejectedCapsuleCount: 1,
+      });
+
+      expect(result.persisted).toBe(false);
+      // 即使 recorder 故障，溢出缓冲中的事件仍携带 HMAC
+      const spilledEvent = getAuditSpillBuffer().find(
+        (e) => e.traceId === "trace-hmac-extreme-001",
+      );
+      expect(spilledEvent).toBeDefined();
+      expect(spilledEvent!.hmac).toBeDefined();
+      expect(spilledEvent!.hmac).toHaveLength(16);
+      expect(spilledEvent!.eventHash).toBeDefined();
+      expect(spilledEvent!.eventHash).toHaveLength(16);
+    });
+  });
 });
