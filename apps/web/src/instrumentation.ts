@@ -103,7 +103,7 @@ export async function register() {
   // 生产环境通过 DB 共享熔断状态，多实例一致
   // 开发环境也注入，以便开发时验证多实例行为
   try {
-    const { PrismaClient } = await import("@prisma/client");
+    const { PrismaClient } = await import("@/generated/prisma-v3/client");
     const { createPrismaCircuitBreakerBackend } = await import(
       "@/lib/server/context-security/circuit-breaker-backend"
     );

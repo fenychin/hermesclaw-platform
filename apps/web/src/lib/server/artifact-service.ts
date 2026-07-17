@@ -611,6 +611,10 @@ export async function validateAccessGrant(params: {
 
 /**
  * 消费访问授权（标记为已使用，一次性）。
+ *
+ * @deprecated 改用 {@link consumeAccessGrantAtomically}。
+ * 旧版本仅在 DB 层标记 consumed，不与审计写入原子化；
+ * 调用方容易通过 `.catch(() => {})` 静默吞错导致 grant 可被重放。
  */
 export async function consumeAccessGrant(grantId: string): Promise<void> {
   await prisma.artifactAccessGrant.update({
@@ -620,6 +624,86 @@ export async function consumeAccessGrant(grantId: string): Promise<void> {
       consumedAt: new Date(),
     },
   })
+}
+
+/**
+ * 消费访问授权 + 审计写入的原子化版本（C2 修复）。
+ *
+ * 安全设计：
+ * - 使用 Prisma `$transaction` 把 "标记 grant 为 consumed" 与 "写入访问审计"
+ *   放入同一事务。事务回滚时 grant 仍为 active，不会出现"已发字节但未消费"状态。
+ * - `updateMany` + `where: { status: "active" }` 保证只有 active grant 能被消费，
+ *   避免并发请求把已消费的 grant 再次标记。
+ * - 返回结构化结果，调用方必须检查 `ok` 后再返回 bytes，否则返回 503 + critical 审计。
+ *
+ * @param grantId      要消费的 grant ID
+ * @param auditContext 审计字段（actor/workspaceId/traceId/workflowRunId/artifactId）
+ * @param auditDetail  审计 detail 文本
+ * @returns `{ ok: true }` 或 `{ ok: false, reason }`
+ */
+export interface ConsumeGrantAuditContext {
+  actor: string
+  workspaceId: string
+  artifactId: string
+  traceId?: string
+  workflowRunId?: string
+}
+
+export type ConsumeAccessGrantResult =
+  | { ok: true; consumedAt: Date }
+  | { ok: false; reason: "ALREADY_CONSUMED" | "NOT_FOUND" | "TX_FAILED" }
+
+export async function consumeAccessGrantAtomically(
+  grantId: string,
+  auditCtx: ConsumeGrantAuditContext,
+  auditDetail: string,
+): Promise<ConsumeAccessGrantResult> {
+  try {
+    const consumedAt = new Date()
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. 原子消费：仅当 status="active" 时更新
+      const update = await tx.artifactAccessGrant.updateMany({
+        where: { grantId, status: "active" },
+        data: { status: "consumed", consumedAt },
+      })
+      if (update.count === 0) {
+        // 可能已被并发消费或不存在 —— 查一下当前状态用于返回
+        const current = await tx.artifactAccessGrant.findUnique({
+          where: { grantId },
+          select: { status: true },
+        })
+        if (!current) return { ok: false as const, reason: "NOT_FOUND" as const }
+        return { ok: false as const, reason: "ALREADY_CONSUMED" as const }
+      }
+
+      // 2. 在同一事务内写入访问审计（与 writeAuditLog 字段一致）
+      await tx.auditLog.create({
+        data: {
+          actor: auditCtx.actor,
+          action: AuditAction.ARTIFACT_ACCESS_CONSUMED,
+          targetType: "artifact",
+          targetId: auditCtx.artifactId,
+          detail: auditDetail,
+          riskLevel: "high",
+          workspaceId: auditCtx.workspaceId,
+          status: "success",
+          workflowRunId: auditCtx.workflowRunId ?? null,
+          traceId: auditCtx.traceId ?? null,
+          triggeredBy: "user",
+        },
+      })
+
+      return { ok: true as const, consumedAt }
+    })
+    return result
+  } catch (err) {
+    logger.error("[ArtifactService] consumeAccessGrantAtomically 事务失败", {
+      grantId,
+      artifactId: auditCtx.artifactId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return { ok: false, reason: "TX_FAILED" }
+  }
 }
 
 // ─── 5. 请求预览 / 下载（策略决策 + 审计 + 签发 grant）──────────────

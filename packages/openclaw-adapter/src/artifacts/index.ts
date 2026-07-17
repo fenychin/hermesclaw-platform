@@ -40,3 +40,31 @@ export {
 export type {
   MagicByteValidationResult,
 } from "./integrity"
+
+// PR-4C: 安全预览 renderer
+export {
+  renderPreview,
+  renderImagePreview,
+  renderCsvPreview,
+  renderHtmlSandboxPreview,
+  renderPdfPreview,
+  renderMetadataOnlyPreview,
+  PreviewRenderError,
+} from "./preview-renderer"
+export type {
+  PreviewRendererInput,
+  PreviewRenderResult,
+  PreviewRenderKind,
+  PreviewContentType,
+  CsvTablePayload,
+} from "./preview-contract"
+export {
+  PREVIEW_SECURITY_POLICY,
+  HTML_SANDBOX_CSP,
+  HTML_SANDBOX_IFRAME_ATTRS,
+  HTML_SANDBOX_SRCDOC_CSP_META,
+  isPreviewable,
+  inferPreviewRenderKind,
+  isOfficeDocument,
+  isDangerousMime,
+} from "./preview-contract"

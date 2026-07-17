@@ -92,6 +92,21 @@ export interface CircuitBreakerBackend {
 /** 内存缓存 TTL（毫秒）— 过期后从 DB 重新读取 */
 const CACHE_TTL_MS = 5000;
 
+/**
+ * C4 修复：DB 不可用 grace period（毫秒）。
+ *
+ * 多实例一致性场景下，若 DB 读取失败：
+ *  - 在 grace period 内（默认 30s）：保持当前内存状态，给 DB 恢复时间
+ *  - 超过 grace period：强制 Fail Closed（tripped=true），停止所有上下文注入
+ *
+ * 这避免了"实例 A 在 DB 中熔断 → 实例 B DB 读取超时 → 实例 B 内存仍为
+ * tripped=false → 继续向 LLM 注入上下文 → 绕过熔断"的安全漏洞。
+ *
+ * grace period 取值：太短会导致 DB 抖动误熔断，太长会延长安全降级延迟；
+ * 30s 平衡了 DB 短暂抖动恢复窗口与安全风险敞口。
+ */
+const DB_FAILURE_GRACE_PERIOD_MS = 30_000;
+
 let state: CircuitBreakerState = {
   tripped: false,
 };
@@ -101,6 +116,16 @@ let backend: CircuitBreakerBackend | null = null;
 
 /** 内存缓存上次从 DB 同步的时间戳 */
 let lastSyncAt = 0;
+
+/**
+ * C4 修复：DB 读取失败的累计计时。
+ *
+ * - `dbFailureStartedAt === null`：当前未发生 DB 读取失败
+ * - `dbFailureStartedAt === <timestamp>`：DB 读取失败中，从该时刻开始计时
+ *
+ * 当 DB 读取成功时重置为 null；超过 grace period 时强制 Fail Closed。
+ */
+let dbFailureStartedAt: number | null = null;
 
 /**
  * 读取环境变量 HERMES_CONTEXT_BREAKER_DEFAULT_TRIPPED 的初始值。
@@ -145,6 +170,7 @@ export function resetCircuitBreakerBackend(): void {
   backend = null;
   state = { tripped: false };
   lastSyncAt = 0;
+  dbFailureStartedAt = null;
 }
 
 /**
@@ -164,6 +190,12 @@ export function isContextInjectionBlocked(): boolean {
  * 上线前动作 1：若有 backend 且缓存过期，从 DB 读取最新状态。
  * 调用方应在非热路径（如请求开始时）调用此函数。
  * 热路径（如 prompt 拼接）调用同步版 isContextInjectionBlocked()。
+ *
+ * C4 修复：DB 读取失败时实现真正的 Fail Closed：
+ *  - DB 读取成功：重置失败计时器，返回最新状态
+ *  - DB 读取失败且 grace period 内：保持当前内存状态（容忍短暂抖动）
+ *  - DB 读取失败且超过 grace period：强制 tripped=true，停止所有上下文注入
+ *    （避免实例 A 在 DB 中熔断后，实例 B 因 DB 不可用而 Fail Open）
  */
 export async function isContextInjectionBlockedAsync(): Promise<boolean> {
   if (!backend) {
@@ -178,14 +210,56 @@ export async function isContextInjectionBlockedAsync(): Promise<boolean> {
     const dbState = await backend.readState();
     state = dbState;
     lastSyncAt = now;
+    // DB 读取成功，重置失败计时器
+    dbFailureStartedAt = null;
   } catch (err) {
-    // DB 读取失败时，保持当前内存状态（Fail Closed：如果当前已熔断，保持熔断）
-    logger.error("[ContextCircuitBreaker] DB 状态同步失败，保持当前内存状态", {
-      error: err instanceof Error ? err.message : String(err),
-      currentTripped: state.tripped,
-    });
-    // 如果 DB 读取失败且当前未熔断，保守起见不熔断（避免 DB 抖动导致误熔断）
-    // 但如果当前已熔断，保持熔断（Fail Closed）
+    // C4 修复：DB 读取失败时的 Fail Closed 决策
+    if (dbFailureStartedAt === null) {
+      dbFailureStartedAt = now;
+      logger.warn(
+        "[ContextCircuitBreaker] DB 状态同步失败，进入 grace period（保持当前内存状态）",
+        {
+          error: err instanceof Error ? err.message : String(err),
+          currentTripped: state.tripped,
+          gracePeriodMs: DB_FAILURE_GRACE_PERIOD_MS,
+        },
+      );
+    }
+
+    const failureElapsed = now - (dbFailureStartedAt ?? now);
+    if (failureElapsed >= DB_FAILURE_GRACE_PERIOD_MS) {
+      // 超过 grace period —— 强制 Fail Closed（保守视为已熔断）
+      // 这避免了"实例 A 在 DB 中熔断 → 实例 B DB 不可用 → 实例 B 继续注入上下文"的安全漏洞
+      logger.error(
+        "[ContextCircuitBreaker] DB 故障超过 grace period，强制 Fail Closed",
+        {
+          error: err instanceof Error ? err.message : String(err),
+          failureElapsedMs: failureElapsed,
+          gracePeriodMs: DB_FAILURE_GRACE_PERIOD_MS,
+          previousTripped: state.tripped,
+        },
+      );
+      if (!state.tripped) {
+        const previousTrippedAt = state.trippedAt;
+        state = {
+          tripped: true,
+          reason: "AUDIT_WRITE_FAILED", // 复用审计失败原因码（DB 不可用属同类安全失败）
+          trippedAt: new Date().toISOString(),
+          trippedBy: "system:db-unavailable-grace-expired",
+        };
+        // 写审计（同步 fire-and-forget；审计失败也无所谓，因为已强制 tripped）
+        auditContextInjectionBlocked({
+          traceId: undefined,
+          feature: "circuit-breaker",
+          reason: "DB_UNAVAILABLE_GRACE_EXPIRED",
+          trippedAt: state.trippedAt as string,
+          previousTrippedAt,
+        });
+      }
+      return true;
+    }
+    // grace period 内：保持当前内存状态（容忍 DB 短暂抖动）
+    // 若当前已熔断则继续熔断；若当前未熔断则保持未熔断（避免误熔断）
   }
   return state.tripped;
 }
@@ -245,12 +319,13 @@ export function tripCircuitBreaker(
 
   // 上线前动作 1：同步到 DB（异步，不阻塞主链路）
   if (backend) {
-    void backend
+    const activeBackend = backend; // 捕获到局部 const 以便闭包内安全引用
+    void activeBackend
       .trip(reason, actor, incidentId)
       .then((result) => {
         if (result.alreadyTripped) {
           // DB 中已被其他实例熔断，同步其状态
-          void backend.readState().then((dbState) => {
+          void activeBackend.readState().then((dbState) => {
             state = dbState;
             lastSyncAt = Date.now();
           });

@@ -74,8 +74,37 @@ export type ContextSecurityAuditRecorder = (event: ContextSecurityAuditEvent) =>
 /** 默认 recorder — 仅记日志，不持久化 */
 let activeRecorder: ContextSecurityAuditRecorder = defaultConsoleRecorder;
 
-/** HMAC 密钥（从环境变量读取，开发环境使用默认值） */
-const AUDIT_HMAC_SECRET = process.env.AUDIT_HMAC_SECRET ?? "hermesclaw-audit-hmac-dev-only";
+/**
+ * HMAC 密钥（从环境变量读取，开发环境使用默认值）。
+ *
+ * C3 修复：生产环境若漏配 AUDIT_HMAC_SECRET，必须 fail-fast。
+ * 原版本静默回退到 dev-only 字符串，攻击者只要读到代码即可伪造合法
+ * `eventHash + hmac`，破坏审计链路完整性证据。
+ *
+ * - production: 缺失 → 抛错（模块加载即失败，CI 立即暴露）
+ * - dev/test:   缺失 → 使用 dev-only 值并打 warning
+ */
+const RAW_AUDIT_HMAC_SECRET = process.env.AUDIT_HMAC_SECRET;
+const DEV_FALLBACK_HMAC_SECRET = "hermesclaw-audit-hmac-dev-only";
+
+function resolveAuditHmacSecret(): string {
+  if (RAW_AUDIT_HMAC_SECRET && RAW_AUDIT_HMAC_SECRET.length > 0) {
+    return RAW_AUDIT_HMAC_SECRET;
+  }
+  // 仅在非生产环境回退；生产环境必须显式配置
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "AUDIT_HMAC_SECRET must be set in production. Refusing to fall back to dev-only secret (C3).",
+    );
+  }
+  // dev/test：允许使用默认值以便本地开发，但打 warning 提醒
+  console.warn(
+    "[ContextSecurityAudit] AUDIT_HMAC_SECRET not set; using dev-only fallback. DO NOT use in production.",
+  );
+  return DEV_FALLBACK_HMAC_SECRET;
+}
+
+const AUDIT_HMAC_SECRET = resolveAuditHmacSecret();
 
 /** 默认控制台 recorder（开发环境使用） */
 function defaultConsoleRecorder(event: ContextSecurityAuditEvent): void {
@@ -108,6 +137,7 @@ export function registerContextSecurityAuditRecorder(
 export function resetContextSecurityAuditRecorder(): void {
   activeRecorder = defaultConsoleRecorder;
   auditSpillBuffer.length = 0;
+  consecutiveAuditFailures = 0;
 }
 
 // ============================================================
@@ -145,6 +175,43 @@ function writeToSpillBuffer(event: ContextSecurityAuditEvent): boolean {
   }
   auditSpillBuffer.push(event);
   return true;
+}
+
+// ============================================================
+// C5 修复：连续审计失败计数器
+// ============================================================
+
+/**
+ * C5 修复：连续审计失败计数器。
+ *
+ * 项目硬约束："审计失败也拒绝 — 若持久化失败，触发熔断器，后续所有上下文注入被阻断"。
+ *
+ * 原实现仅 `auditContextRedactionFailed` 返回 `{ persisted }`，
+ * 其余 9 类审计事件均返回 `void`，调用方完全不知道审计是否成功持久化，
+ * 导致 DB 长时间不可用时 broker 仍继续生成 capsule。
+ *
+ * 修复策略：
+ * 1. 所有 `auditContextXxx` 函数返回 `{ persisted: boolean }`
+ * 2. 在 `recordContextSecurityEvent` 内维护连续失败计数：
+ *    - 成功持久化 → 计数清零
+ *    - 失败 → 计数 +1
+ * 3. 提供 `getConsecutiveAuditFailures()` 让治理层/熔断器层读取
+ * 4. Context Broker 在审计点检查计数，达到阈值触发熔断
+ */
+const AUDIT_FAILURE_THRESHOLD = 3;
+let consecutiveAuditFailures = 0;
+
+/** 获取连续审计失败次数（达到阈值即应触发熔断） */
+export function getConsecutiveAuditFailures(): number {
+  return consecutiveAuditFailures;
+}
+
+/** 连续审计失败阈值（达到此值即应触发熔断） */
+export const AUDIT_FAILURE_TRIP_THRESHOLD = AUDIT_FAILURE_THRESHOLD;
+
+/** 重置连续审计失败计数器（仅用于测试或熔断解除后） */
+export function resetConsecutiveAuditFailures(): void {
+  consecutiveAuditFailures = 0;
 }
 
 // ============================================================
@@ -215,15 +282,20 @@ export function recordContextSecurityEvent(
 
   try {
     activeRecorder(event);
+    // C5 修复：持久化成功，重置连续失败计数
+    consecutiveAuditFailures = 0;
     return { persisted: true };
   } catch (err) {
     // 兜底：activeRecorder 故障 → 写入溢出缓冲 + logger.error
     // 注意：写入溢出缓冲不算持久化成功，persisted 必须返回 false，
     // 让调用方（Context Broker）知道审计未持久化，触发熔断器继续阻断 capsule（用户方案 §1：审计失败也拒绝）。
+    consecutiveAuditFailures += 1;
     logger.error("[ContextSecurityAudit] 事件记录失败，已写入溢出缓冲", {
       eventType: type,
       traceId: payload.traceId,
       error: err instanceof Error ? err.message : String(err),
+      consecutiveFailures: consecutiveAuditFailures,
+      tripThreshold: AUDIT_FAILURE_THRESHOLD,
     });
     const spilled = writeToSpillBuffer(event);
     if (!spilled) {
@@ -240,7 +312,11 @@ export function recordContextSecurityEvent(
 // 9 类事件的便捷构造函数（封装元数据字段约定）
 // ============================================================
 
-/** 1. context.request.received */
+/** 1. context.request.received
+ *
+ * C5 修复：返回 `{ persisted: boolean }` —— 调用方必须检查审计是否持久化，
+ * 连续失败时触发熔断器。
+ */
 export function auditContextRequestReceived(params: {
   traceId: string;
   requestId: string;
@@ -255,8 +331,8 @@ export function auditContextRequestReceived(params: {
   classificationCeiling: string;
   selectorCount: number;
   forbiddenFieldHit?: string;
-}): void {
-  recordContextSecurityEvent("context.request.received", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.request.received", {
     traceId: params.traceId,
     taskId: params.taskId,
     workflowRunId: params.workflowRunId,
@@ -277,7 +353,10 @@ export function auditContextRequestReceived(params: {
   });
 }
 
-/** 2. context.policy.evaluated */
+/** 2. context.policy.evaluated
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextPolicyEvaluated(params: {
   traceId: string;
   taskId?: string;
@@ -293,8 +372,8 @@ export function auditContextPolicyEvaluated(params: {
     decision: "allow" | "deny";
     reasonCode?: string;
   }>;
-}): void {
-  recordContextSecurityEvent("context.policy.evaluated", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.policy.evaluated", {
     traceId: params.traceId,
     taskId: params.taskId,
     workflowRunId: params.workflowRunId,
@@ -314,7 +393,10 @@ export function auditContextPolicyEvaluated(params: {
   });
 }
 
-/** 3. context.retrieved */
+/** 3. context.retrieved
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextRetrieved(params: {
   traceId: string;
   taskId?: string;
@@ -323,8 +405,8 @@ export function auditContextRetrieved(params: {
   deniedCount: number;
   deniedReasonCodes: string[];
   restrictedHitsInRetrieved: number;
-}): void {
-  recordContextSecurityEvent("context.retrieved", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.retrieved", {
     traceId: params.traceId,
     taskId: params.taskId,
     workflowRunId: params.workflowRunId,
@@ -337,7 +419,10 @@ export function auditContextRetrieved(params: {
   });
 }
 
-/** 4. context.redacted */
+/** 4. context.redacted
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextRedacted(params: {
   traceId: string;
   taskId?: string;
@@ -345,8 +430,8 @@ export function auditContextRedacted(params: {
   contentCount: number;
   redactionCount: number;
   redactedPatterns: string[];
-}): void {
-  recordContextSecurityEvent("context.redacted", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.redacted", {
     traceId: params.traceId,
     taskId: params.taskId,
     workflowRunId: params.workflowRunId,
@@ -358,7 +443,10 @@ export function auditContextRedacted(params: {
   });
 }
 
-/** 5. context.capsule.built */
+/** 5. context.capsule.built
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextCapsuleBuilt(params: {
   traceId: string;
   taskId: string;
@@ -370,8 +458,8 @@ export function auditContextCapsuleBuilt(params: {
   policyVersion: string;
   expiresAt: string;
   failClosedReason?: string;
-}): void {
-  recordContextSecurityEvent("context.capsule.built", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.capsule.built", {
     traceId: params.traceId,
     taskId: params.taskId,
     workflowRunId: params.workflowRunId,
@@ -387,7 +475,10 @@ export function auditContextCapsuleBuilt(params: {
   });
 }
 
-/** 6. context.capsule.consumed */
+/** 6. context.capsule.consumed
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextCapsuleConsumed(params: {
   traceId?: string;
   capsuleId: string;
@@ -397,8 +488,8 @@ export function auditContextCapsuleConsumed(params: {
   consumedAt: string;
   contentCount: number;
   deniedCount: number;
-}): void {
-  recordContextSecurityEvent("context.capsule.consumed", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.capsule.consumed", {
     traceId: params.traceId ?? "unknown",
     tenantId: params.tenantId,
     projectId: params.projectId,
@@ -412,7 +503,10 @@ export function auditContextCapsuleConsumed(params: {
   });
 }
 
-/** 7. context.capsule.expired */
+/** 7. context.capsule.expired
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextCapsuleExpired(params: {
   capsuleId: string;
   tenantId?: string;
@@ -420,8 +514,8 @@ export function auditContextCapsuleExpired(params: {
   storedAt: number;
   expiresAt: number;
   purgedAt: string;
-}): void {
-  recordContextSecurityEvent("context.capsule.expired", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.capsule.expired", {
     traceId: "unknown", // 过期清理时无活跃请求
     tenantId: params.tenantId,
     projectId: params.projectId,
@@ -435,7 +529,10 @@ export function auditContextCapsuleExpired(params: {
   });
 }
 
-/** 8. context.injection.blocked */
+/** 8. context.injection.blocked
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextInjectionBlocked(params: {
   traceId?: string;
   feature: string;
@@ -443,8 +540,8 @@ export function auditContextInjectionBlocked(params: {
   trippedAt: string;
   previousTrippedAt?: string;
   workspaceId?: string;
-}): void {
-  recordContextSecurityEvent("context.injection.blocked", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.injection.blocked", {
     traceId: params.traceId ?? "unknown",
     metadata: {
       feature: params.feature,
@@ -456,7 +553,10 @@ export function auditContextInjectionBlocked(params: {
   });
 }
 
-/** 8b. context.injection.restored（上线前动作 2：熔断器审批恢复） */
+/** 8b. context.injection.restored（上线前动作 2：熔断器审批恢复）
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditContextInjectionRestored(params: {
   traceId?: string;
   feature: string;
@@ -465,8 +565,8 @@ export function auditContextInjectionRestored(params: {
   restoredBy: string;
   restoredAt: string;
   workspaceId?: string;
-}): void {
-  recordContextSecurityEvent("context.injection.restored", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.injection.restored", {
     traceId: params.traceId ?? "unknown",
     metadata: {
       feature: params.feature,
@@ -479,7 +579,10 @@ export function auditContextInjectionRestored(params: {
   });
 }
 
-/** 9. output.dlp.violation */
+/** 9. output.dlp.violation
+ *
+ * C5 修复：返回 `{ persisted: boolean }`。
+ */
 export function auditOutputDlpViolation(params: {
   traceId: string;
   taskId?: string;
@@ -495,8 +598,8 @@ export function auditOutputDlpViolation(params: {
   leakIncidentId?: string;
   leakIncidentReason?: string;
   circuitBreakerTripped: boolean;
-}): void {
-  recordContextSecurityEvent("output.dlp.violation", {
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("output.dlp.violation", {
     traceId: params.traceId,
     taskId: params.taskId,
     workflowRunId: params.workflowRunId,

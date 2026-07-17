@@ -11,7 +11,7 @@
  *
  * 三域归属：Hermes Control Kernel（策略与治理层）
  */
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@/generated/prisma-v3/client";
 import { logger } from "@/lib/logger";
 import type {
   CircuitBreakerBackend,
