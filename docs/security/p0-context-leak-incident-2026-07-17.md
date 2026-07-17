@@ -370,6 +370,87 @@
 3. 确认指标稳定后再逐步扩大范围
 4. Canary、审批和回滚均应受 Hermes 管理，并保留上一策略快照
 
+### 7·补.8 第六批：上线前最后四项 — 多实例一致性 + 审批恢复 + 极端故障测试 + 生产构建（已完成）
+
+**触发**：用户验收结论 — 只有在多实例熔断一致性、审批恢复、溢出缓冲极端故障测试和全仓生产构建四项完成后，才能标注为完整生产发布。
+
+**Commit 链**：
+- `eeee7b3` — test: 上线前动作 3 — 溢出缓冲极端故障场景测试（1 file, +172）
+- `8531fa2` — feat: 上线前动作 1+2 — 多实例熔断一致性 + 审批恢复（18 files, +2455/-34）
+
+#### 上线前动作 1：多实例熔断一致性（DB 后端 + 内存缓存）
+
+**问题**：原熔断器状态为纯内存（`let state`），多副本部署时只在当前进程熔断，其他实例继续运行。
+
+**解决方案**：
+1. **新增 Prisma model `CircuitBreakerState`**（schema.prisma）：singleton 行（breakerKey="global"），存储 tripped/reason/trippedAt/trippedBy/incidentId/resetApprovalCheckpointId/resetBy/resetAt
+2. **`CircuitBreakerBackend` 接口**（emergency-circuit-breaker.ts）：`readState()` / `trip()` / `reset()` 三个方法，由 apps/web 启动时注入 Prisma 实现
+3. **`PrismaCircuitBreakerBackend`**（circuit-breaker-backend.ts）：条件 UPDATE 保证原子性（trip 仅在 tripped=false 时写入，reset 仅在 tripped=true 时写入）
+4. **内存缓存 TTL 5s**（`isContextInjectionBlockedAsync`）：热路径用同步 `isContextInjectionBlocked()`，非热路径用异步版本从 DB 同步
+5. **instrumentation.ts 启动注入**：生产环境通过 `registerCircuitBreakerBackend` 注入 Prisma 后端，失败时退化为纯内存模式
+6. **Fail Closed 保证**：DB 写入失败时内存仍立即熔断（当前实例安全）；DB 读取失败时保持当前内存状态（已熔断则保持熔断）
+
+**8 个多实例一致性测试**：
+- 无 backend 时退化为纯内存模式（向后兼容）
+- 实例 A 触发熔断 → 实例 B 通过 async 读取到熔断状态
+- TTL 缓存期内不重复读 DB
+- 实例 A 解除熔断 → 实例 B 读取到解除状态
+- DB 读取失败时保持当前内存状态（Fail Closed）
+- DB 写入失败时内存仍熔断
+- 重复触发熔断时 DB 不重复写入
+- 解除熔断时缺少审批 ID 被拒绝
+
+#### 上线前动作 2：审批恢复（API 路由 + ApprovalCheckpoint 联动）
+
+**问题**：`resetCircuitBreaker` 仅测试调用，无生产路由；无 `SECURITY_ADMIN` 角色；无恢复审计事件。
+
+**解决方案**：
+1. **新建 `/api/circuit-breaker/reset` 路由**（OWNER/ADMIN + requiredSigners）：
+   - `action=request`：创建 `ApprovalCheckpoint`（triggerReason: manual.escalation, riskLevel: critical, automationLevel: l3_l4），requiredSigners 指定安全负责人用户 ID 列表
+   - `action=execute`：验证 checkpoint 已 approved + 审批人为 OWNER/ADMIN，调用 `resetCircuitBreaker`
+2. **新增审计事件 `context.injection.restored`**（audit-recorder.ts）：`auditContextInjectionRestored` 函数记录 feature/previousReason/approvalCheckpointId/restoredBy/restoredAt
+3. **`resetCircuitBreaker` 改为异步**：成功解除后调用 `auditContextInjectionRestored`，形成完整审计链：`tripped → approval.requested → approval.granted → restored`
+4. **审批人权限校验**：API 路由验证 `checkpoint.decidedBy` 对应的 WorkspaceMember 角色为 OWNER/ADMIN
+
+**3 个审计链测试**：
+- 解除熔断后记录 `context.injection.restored` 审计事件
+- 完整审计链：tripped → restored（通过 DB 多实例）
+- 未审批的解除请求不会触发 restored 审计事件
+
+#### 上线前动作 3：溢出缓冲极端故障测试
+
+**6 个极端故障测试**（commit `eeee7b3`）：
+1. 缓冲区已满时新事件被丢弃，但 `persisted` 仍为 false（系统保持拒绝）
+2. recorder 抛非 Error 类型异常时仍返回 persisted=false（不崩溃）
+3. recorder 抛 null 时仍返回 persisted=false（不崩溃）
+4. recorder 连续故障 200 次后仍保持拒绝（不累积内存泄漏）
+5. 进程重启场景：缓冲区丢失后 recorder 仍故障时系统保持拒绝
+6. 所有审计事件在极端故障下仍携带 HMAC 证据（防篡改不降级）
+
+#### 上线前动作 4：生产构建结论
+
+| 验证项 | 结果 |
+|---|---|
+| 全仓 typecheck | **16 个预存错误**（全部在 context-security 之外：playwright.config.ts / artifacts/access/route.ts / chat/route.ts / conversation-projection.ts 等） |
+| 生产 build | **因 TypeScript 类型检查失败**（`ignoreBuildErrors: false`） |
+| 结论 | **Context Security 需以受控 release branch 或独立 deployment artifact 发布**，不能标注为"全仓可生产发布" |
+
+#### 验证结果
+
+| 验证项 | 结果 |
+|---|---|
+| context-security 测试 | **640/640 通过**（14 文件，含 11 个多实例一致性 + 审计链测试） |
+| context-security lint | **0 errors** |
+| TypeScript typecheck | context-security 目录 **0 错误** |
+
+#### 部署建议更新
+
+1. **Prisma migration**：部署前需执行 `prisma migrate dev` 或 `prisma db push` 创建 `CircuitBreakerState` 表
+2. **环境变量**：`AUDIT_HMAC_SECRET` 必须配置专属安全域密钥，可轮换，不可写入普通应用日志
+3. **Canary 部署**：先在隔离测试 tenant 启用，观察 `AUDIT_WRITE_FAILED` / `REDACTION_RESIDUAL_BLOCKED` / 熔断次数 / 阻断率 / 模型调用量 / `unattributed_model_calls` / receipt 完整度
+4. **回滚机制**：出现一次审计失效、HMAC 校验异常、跨实例熔断不同步或未归属模型调用，即自动回滚到"无项目上下文、无外部 egress"的安全降级模式
+5. **审批恢复**：Canary 稳定后，由具备权限的审批人将策略从 canary 推进至 active
+
 ---
 
 ## 八、治理 KPI（持续监控）
