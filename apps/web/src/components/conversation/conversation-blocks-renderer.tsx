@@ -37,6 +37,7 @@ import {
   Undo2,
   FileText,
 } from "lucide-react";
+import { useArtifactPreviewGrant } from "@/hooks/use-artifact-preview-grant";
 import type {
   ConversationBlock,
   ConversationProjection,
@@ -51,6 +52,7 @@ import type {
 } from "@hermesclaw/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";
+import { ArtifactPreview } from "./artifact-preview";
 
 // ============================================================
 // 审计日志点（客户端采样记录，不记录正文内容）
@@ -822,16 +824,26 @@ function FallbackNotice({ messageId }: { messageId: string }) {
 // PR-4B: ArtifactCard —— 可追溯交付物卡片（纯渲染，无 fetch）
 // ============================================================
 
-/** Artifact status → UI 映射 */
-const ARTIFACT_STATUS_META: Record<
-  ArtifactBlockType["status"],
-  { label: string; color: string; icon: string }
-> = {
-  pending: { label: "生成中", color: "sky", icon: "⏳" },
-  ready: { label: "可用", color: "emerald", icon: "✅" },
-  failed: { label: "失败", color: "red", icon: "❌" },
-  expired: { label: "已过期", color: "zinc", icon: "⌛" },
-  quarantined: { label: "已隔离", color: "orange", icon: "🔒" },
+/** Artifact status → UI 映射。
+ *  Tailwind 类名必须静态书写（JIT 不识别字符串拼接），故把 color 改为预编译好的完整类字符串。
+ */
+interface ArtifactStatusMeta {
+  label: string;
+  icon: string;
+  /** 边框类（border-<color>-500/20） */
+  borderClass: string;
+  /** 背景类（bg-<color>-500/5） */
+  bgClass: string;
+  /** 文本类（text-<color>-400） */
+  textClass: string;
+}
+
+const ARTIFACT_STATUS_META: Record<ArtifactBlockType["status"], ArtifactStatusMeta> = {
+  pending: { label: "生成中", icon: "⏳", borderClass: "border-sky-500/20", bgClass: "bg-sky-500/5", textClass: "text-sky-400" },
+  ready: { label: "可用", icon: "✅", borderClass: "border-emerald-500/20", bgClass: "bg-emerald-500/5", textClass: "text-emerald-400" },
+  failed: { label: "失败", icon: "❌", borderClass: "border-red-500/20", bgClass: "bg-red-500/5", textClass: "text-red-400" },
+  expired: { label: "已过期", icon: "⌛", borderClass: "border-zinc-500/20", bgClass: "bg-zinc-500/5", textClass: "text-zinc-400" },
+  quarantined: { label: "已隔离", icon: "🔒", borderClass: "border-orange-500/20", bgClass: "bg-orange-500/5", textClass: "text-orange-400" },
 };
 
 /** Approval status → 中文标签 */
@@ -870,7 +882,8 @@ function formatByteSize(bytes: number): string {
  * PR-4B: ArtifactCard —— 可追溯交付物卡片。
  *
  * 红线（用户规范 §D + §L）：
- * - 纯渲染组件，不发起任何 fetch（预览/下载由用户点击后调用 Hermes API）
+ * - 纯渲染组件：不直接发起 fetch。预览 grant 请求通过 useArtifactPreviewGrant hook 注入，
+ *   该 hook 在组件外独立维护请求状态；本组件只负责渲染。
  * - 不展示 storageRef / 公开 URL / connector token
  * - 不展示完整 sha256，只展示 sha256Prefix（前 12 位）
  * - 不渲染 raw HTML / file bytes / base64
@@ -878,19 +891,26 @@ function formatByteSize(bytes: number): string {
  */
 function ArtifactCard({ block }: { block: ArtifactBlockType }) {
   const statusMeta = ARTIFACT_STATUS_META[block.status];
-  const borderClass = `border-${statusMeta.color}-500/20`;
-  const bgClass = `bg-${statusMeta.color}-500/5`;
+
+  // PR-4C: 预览状态管理由 hook 负责，ArtifactCard 仅消费状态/回调
+  const {
+    grantId: previewGrant,
+    loading: previewLoading,
+    error: previewError,
+    requestPreview: handleRequestPreview,
+    resetPreview: handleClosePreview,
+  } = useArtifactPreviewGrant(block.artifactId);
 
   return (
     <div
       data-testid="artifact-card"
-      className={`my-2 rounded-lg border ${borderClass} ${bgClass} p-3`}
+      className={`my-2 rounded-lg border ${statusMeta.borderClass} ${statusMeta.bgClass} p-3`}
     >
       {/* 顶部：图标 + 文件名 + 状态徽章 */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <FileText
-            className={`size-4 shrink-0 text-${statusMeta.color}-400`}
+            className={`size-4 shrink-0 ${statusMeta.textClass}`}
             aria-hidden="true"
           />
           <span className="truncate text-sm font-medium text-foreground">
@@ -898,7 +918,7 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
           </span>
         </div>
         <span
-          className={`shrink-0 rounded px-1.5 py-0.5 text-xs text-${statusMeta.color}-400`}
+          className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${statusMeta.textClass}`}
         >
           {statusMeta.icon} {statusMeta.label}
         </span>
@@ -997,6 +1017,36 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
           )}
         </div>
 
+        {/* PR-4C: 预览按钮（可预览且无审批要求时显示） */}
+        {block.actions.canPreview && !previewGrant && (
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={handleRequestPreview}
+              disabled={previewLoading}
+              className="rounded border border-border bg-background px-3 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50"
+              data-testid="artifact-preview-button"
+            >
+              {previewLoading ? "请求预览中…" : "🔍 请求预览"}
+            </button>
+            {previewError && (
+              <div className="mt-1 text-[11px] text-red-400">
+                <Info className="inline size-3 mr-1" aria-hidden="true" />
+                {previewError}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PR-4C: 预览内容（grant 签发后展示） */}
+        {previewGrant && (
+          <ArtifactPreview
+            block={block}
+            grantId={previewGrant}
+            onClose={handleClosePreview}
+          />
+        )}
+
         {/* 审批提示 */}
         {block.actions.requiresApproval && (
           <div className="mt-1 text-[11px] text-amber-400/80">
@@ -1081,7 +1131,7 @@ function renderBlock(
     case "rollback_activity":
       return <RollbackActivityCard key={index} block={block} />;
     case "artifact":
-      return <ArtifactCard key={index} block={block} />;
+      return <ArtifactCard key={block.artifactId} block={block} />;
     default:
       // 未知 block kind：UnsupportedBlockNotice（不渲染原始 payload）
       return (

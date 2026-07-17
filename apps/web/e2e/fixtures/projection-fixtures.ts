@@ -9,6 +9,9 @@
  *   验证这些字段不出现在浏览器 DOM 中。
  */
 import { Pool } from "pg"
+import { createHash } from "node:crypto"
+import { mkdir, writeFile, unlink, rm } from "node:fs/promises"
+import { join, resolve } from "node:path"
 
 // ============================================================
 // Prisma 连接
@@ -213,6 +216,98 @@ export const RUN_ID_GOV_ROLLBACK = "run-pw-gov-rollback"
 export const TRACE_ID_GOV = "trace-pw-gov-0005"
 // 越权访问测试用 workspace（与 TEST_WORKSPACE_ID 隔离）
 export const OTHER_WORKSPACE_ID = "ws-playwright-projection-other"
+
+// ============================================================
+// PR-4C: Artifact Preview 相关常量
+// ============================================================
+
+/**
+ * Storage root（与 preview-content / access route 保持一致）
+ *
+ * 注意：Playwright 测试运行时不加载 Next.js 的 `.env.local`，因此
+ * `process.env.OPENCLAW_ARTIFACT_STORAGE_ROOT` 在测试中为 undefined。
+ * 这里默认值与 `.env.local` 中的值保持一致（`./.tmp/artifacts`），
+ * 确保 fixture 写入路径与 dev server 读取路径相同。
+ * resolve() 会相对于 Playwright 的 cwd（apps/web）解析为绝对路径。
+ */
+export const ARTIFACT_STORAGE_ROOT =
+  process.env.OPENCLAW_ARTIFACT_STORAGE_ROOT ?? "./.tmp/artifacts"
+
+/** PR-4C artifact ID（对应 8 条 E2E 场景） */
+export const ARTIFACT_IDS = {
+  /** 场景 1 + 场景 7：图片 preview + grant 一次性消费 */
+  imageReady: "art-pw-image-001",
+  /** 场景 2：CSV preview */
+  csvReady: "art-pw-csv-001",
+  /** 场景 3 + 场景 4：HTML sandbox + CSP */
+  htmlReady: "art-pw-html-001",
+  /** 场景 5：PDF preview */
+  pdfReady: "art-pw-pdf-001",
+  /** 场景 6：不支持格式（Office） */
+  officeReady: "art-pw-office-001",
+  /** 补充：pending artifact（pending 禁止预览） */
+  pending: "art-pw-pending-001",
+  /** 补充：quarantined artifact（隔离禁止预览/下载） */
+  quarantined: "art-pw-quarantined-001",
+} as const
+
+/** Storage opaqueId（文件名，只允许字母数字和连字符） */
+export const ARTIFACT_OPAQUE_IDS = {
+  imageReady: "opaque-pw-image-001",
+  csvReady: "opaque-pw-csv-001",
+  htmlReady: "opaque-pw-html-001",
+  pdfReady: "opaque-pw-pdf-001",
+  officeReady: "opaque-pw-office-001",
+  pending: "opaque-pw-pending-001",
+  quarantined: "opaque-pw-quarantined-001",
+} as const
+
+/** StorageRef（local:fs:{opaqueId}） */
+export const ARTIFACT_STORAGE_REFS = {
+  imageReady: `local:fs:${ARTIFACT_OPAQUE_IDS.imageReady}`,
+  csvReady: `local:fs:${ARTIFACT_OPAQUE_IDS.csvReady}`,
+  htmlReady: `local:fs:${ARTIFACT_OPAQUE_IDS.htmlReady}`,
+  pdfReady: `local:fs:${ARTIFACT_OPAQUE_IDS.pdfReady}`,
+  officeReady: `local:fs:${ARTIFACT_OPAQUE_IDS.officeReady}`,
+  pending: `local:fs:${ARTIFACT_OPAQUE_IDS.pending}`,
+  quarantined: `local:fs:${ARTIFACT_OPAQUE_IDS.quarantined}`,
+} as const
+
+/**
+ * PR-4C 负向 sentinel（6 个，用户规范 §C PR-4C）
+ *
+ * 使用方式：
+ * - storageRefPrefix / grantTokenPrefix：验证前缀不出现在 DOM 中
+ * - fullSha256：运行时由 seedArtifactPreviewFixtures 填充
+ * - rawReceipt：植入 DB receiptHash 字段，验证不泄露
+ * - htmlScript / externalFetch：植入 HTML 文件内容，验证不执行/不成功
+ */
+export const ARTIFACT_SENTINELS = {
+  /** storageRef 前缀（验证 storageRef 不出现在 DOM 中） */
+  storageRefPrefix: "local:fs:",
+  /** 完整 SHA-256（运行时填充，验证 64 字符完整 hash 不出现在 DOM 中） */
+  fullSha256: "",
+  /** grant token 前缀（验证 grant token 不出现在 DOM 中） */
+  grantTokenPrefix: "grant-",
+  /** receiptHash sentinel（植入 DB，验证不泄露） */
+  rawReceipt: "__ARTIFACT_RAW_RECEIPT_NEVER_RENDER__",
+  /** HTML script sentinel（植入 HTML 文件，验证不执行/不泄露到父页面 DOM） */
+  htmlScript: "__ARTIFACT_HTML_SCRIPT_NEVER_EXECUTES__",
+  /** 外部 fetch sentinel（植入 HTML 文件，验证请求不成功） */
+  externalFetch: "__ARTIFACT_EXTERNAL_FETCH_NEVER_SUCCEEDS__",
+}
+
+/** PR-4C artifact 关联 ID */
+export const TASK_ID_ARTIFACT = "task-pw-artifact-preview"
+export const RUN_ID_ARTIFACT = "run-pw-artifact-preview"
+export const TRACE_ID_ARTIFACT = "trace-pw-artifact-0006"
+export const RECEIPT_ID_ARTIFACT = "rcpt-pw-artifact-001"
+export const RECEIPT_HASH_ARTIFACT = "rhash-pw-artifact-001"
+export const EVENT_ID_ARTIFACT = "evt-pw-artifact-001"
+export const IDEMPOTENCY_KEY_ARTIFACT = "idem-pw-artifact-001"
+
+/** PR-4C: artifact preview 消息 ID（关联 RUN_ID_ARTIFACT，触发 artifact block 投影） */
+export const MESSAGE_ID_ARTIFACT_PREVIEW = "msg-pw-artifact-preview"
 
 // ============================================================
 // Seed：创建全部测试数据
@@ -1152,6 +1247,10 @@ export async function cleanupProjectionFixtures(): Promise<void> {
     // PR-3C: HarnessProposal 在 Workspace 删除前清理
     await client.query(`DELETE FROM "HarnessProposal" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "WorkspaceSettings" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    // PR-4C: Artifact 相关表清理（在 AuditLog 之前，在 Workspace 之前）
+    await client.query(`DELETE FROM "ArtifactIntegrityCheck" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "ArtifactAccessGrant" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
+    await client.query(`DELETE FROM "ArtifactRecord" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "AuditLog" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
     await client.query(`DELETE FROM "Workspace" WHERE id = $1`, [TEST_WORKSPACE_ID])
   } catch (error) {
@@ -1179,6 +1278,470 @@ export async function getExecutionSummaryBySummaryId(summaryId: string): Promise
   const res = await pool.query(
     `SELECT * FROM "ExecutionSummary" WHERE "summaryId" = $1`,
     [summaryId],
+  )
+  return res.rows[0] ?? null
+}
+
+// ============================================================
+// PR-4C: Artifact Preview 测试数据 seed / cleanup
+// ============================================================
+
+/** 解析后的 storage root 绝对路径 */
+const STORAGE_ROOT_ABS = resolve(ARTIFACT_STORAGE_ROOT)
+
+/** 计算 bytes 的 SHA-256（64 字符 hex） */
+function sha256(bytes: Buffer): string {
+  return createHash("sha256").update(bytes).digest("hex")
+}
+
+/** 1x1 透明 PNG（有效 magic bytes + 完整 PNG 结构） */
+function makePngBytes(): Buffer {
+  return Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  )
+}
+
+/** 最小有效 PDF（%PDF-1.4 + 空页面结构） */
+function makePdfBytes(): Buffer {
+  return Buffer.from(
+    "%PDF-1.4\n" +
+    "1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n" +
+    "2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\n" +
+    "xref\n0 3\n" +
+    "0000000000 65535 f \n" +
+    "0000000009 00000 n \n" +
+    "0000000052 00000 n \n" +
+    "trailer<</Size 3/Root 1 0 R>>\n" +
+    "startxref\n101\n%%EOF",
+    "utf-8",
+  )
+}
+
+/** CSV 测试数据：150 行 × 25 列，含 <script> 和长单元格 */
+function makeCsvBytes(): Buffer {
+  const headers = Array.from({ length: 25 }, (_, i) => `col_${i + 1}`)
+  const rows: string[] = []
+  for (let r = 1; r <= 149; r++) {
+    const cells: string[] = []
+    for (let c = 0; c < 25; c++) {
+      if (r === 1 && c === 0) {
+        // 植入 <script> 标签（验证 HTML 转义）
+        cells.push(`<script>alert("xss")</script>`)
+      } else if (r === 2 && c === 1) {
+        // 植入长单元格（验证截断，maxCellLength=200）
+        cells.push("X".repeat(300))
+      } else {
+        cells.push(`r${r}c${c}`)
+      }
+    }
+    rows.push(cells.join(","))
+  }
+  return Buffer.from([headers.join(","), ...rows].join("\n"), "utf-8")
+}
+
+/** HTML 测试数据：含 <script>、外部 <img>、外部 fetch、sentinel */
+function makeHtmlBytes(): Buffer {
+  const html = `<!DOCTYPE html>
+<html>
+<head><title>Artifact Preview Test</title></head>
+<body>
+<h1>HTML Artifact Preview</h1>
+<p>这是沙盒 HTML 预览测试。</p>
+<!-- 植入 script sentinel（验证不执行） -->
+<script>
+  // __ARTIFACT_HTML_SCRIPT_NEVER_EXECUTES__
+  window.parent.postMessage("HTML_SCRIPT_EXECUTED", "*");
+  document.title = "SCRIPT_EXECUTED";
+</script>
+<!-- 植入外部 img（验证 CSP img-src 阻断外部图片） -->
+<img src="https://evil.example.com/__ARTIFACT_EXTERNAL_FETCH_NEVER_SUCCEEDS__.png" alt="external" />
+<!-- 植入外部 fetch（验证 CSP connect-src 阻断） -->
+<script>
+  fetch("https://evil.example.com/__ARTIFACT_EXTERNAL_FETCH_NEVER_SUCCEEDS__")
+    .then(function() { document.title = "FETCH_SUCCEEDED"; })
+    .catch(function() {});
+</script>
+<!-- 植入 form（验证 CSP form-action 阻断） -->
+<form action="https://evil.example.com/submit"><button type="submit">submit</button></form>
+<!-- 植入 iframe（验证 CSP frame-src 阻断） -->
+<iframe src="https://evil.example.com/embed"></iframe>
+</body>
+</html>`
+  return Buffer.from(html, "utf-8")
+}
+
+/** 写入 storage 文件到 {storageRoot}/{workspaceId}/{opaqueId} */
+async function writeStorageFile(
+  workspaceId: string,
+  opaqueId: string,
+  bytes: Buffer,
+): Promise<void> {
+  const safeWorkspace = workspaceId.replace(/[^a-zA-Z0-9-]/g, "")
+  const dir = join(STORAGE_ROOT_ABS, safeWorkspace)
+  try {
+    await mkdir(dir, { recursive: true })
+  } catch (err: unknown) {
+    // Windows EPERM: directory may already exist but be locked by another process (e.g., dev server file watcher).
+    // Ignore EPERM and proceed — writeFile will fail if the directory truly doesn't exist.
+    if (!(err instanceof Error && "code" in err && (err as { code: string }).code === "EPERM")) {
+      throw err
+    }
+  }
+  await writeFile(join(dir, opaqueId), bytes)
+}
+
+/** 删除 storage 文件 */
+async function deleteStorageFile(
+  workspaceId: string,
+  opaqueId: string,
+): Promise<void> {
+  const safeWorkspace = workspaceId.replace(/[^a-zA-Z0-9-]/g, "")
+  const filePath = join(STORAGE_ROOT_ABS, safeWorkspace, opaqueId)
+  try {
+    await unlink(filePath)
+  } catch {
+    // 文件不存在视为已删除
+  }
+}
+
+/** 删除 workspace storage 目录 */
+async function cleanupWorkspaceStorage(workspaceId: string): Promise<void> {
+  const safeWorkspace = workspaceId.replace(/[^a-zA-Z0-9-]/g, "")
+  const dir = join(STORAGE_ROOT_ABS, safeWorkspace)
+  try {
+    await rm(dir, { recursive: true, force: true })
+  } catch {
+    // 目录不存在视为已删除
+  }
+}
+
+/**
+ * 插入 ArtifactRecord 到 DB
+ *
+ * 注意：receiptHash 字段植入 sentinel，验证不泄露到 DOM。
+ * storageRef 使用真实值（storage adapter 需要读取文件）。
+ * sha256 使用文件真实 hash（验证完整 hash 不泄露，只暴露前 12 位）。
+ */
+async function insertArtifactRecord(
+  client: import("pg").PoolClient,
+  params: {
+    artifactId: string
+    workspaceId: string
+    mediaType: string
+    byteSize: number
+    sha256: string
+    storageRef: string
+    previewKind: string
+    status: string
+    sensitivity?: string
+    failureReasonCode?: string | null
+    displayName?: string
+  },
+): Promise<void> {
+  await client.query(
+    `INSERT INTO "ArtifactRecord" (
+      id, "artifactId", "workspaceId", "taskId", "workflowRunId", "runtimeId",
+      "connectorId", "receiptId", "receiptHash", "eventId", "idempotencyKey",
+      "displayName", "mediaType", "byteSize", "sha256", "storageRef",
+      "previewKind", "retentionUntil", "sensitivity", "status",
+      "failureReasonCode", "failureMessage",
+      "automationLevel", "riskLevel", "approvalStatus", "auditTraceId",
+      "createdAt", "updatedAt"
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+      $12, $13, $14, $15, $16, $17, $18, $19, $20,
+      $21, $22, $23, $24, $25, $26, NOW(), NOW()
+    )`,
+    [
+      `id-${params.artifactId}`,         // id
+      params.artifactId,                  // artifactId
+      params.workspaceId,                 // workspaceId
+      TASK_ID_ARTIFACT,                   // taskId
+      RUN_ID_ARTIFACT,                    // workflowRunId
+      "runtime-pw-artifact",              // runtimeId
+      "conn-artifact",                    // connectorId
+      RECEIPT_ID_ARTIFACT,                // receiptId
+      // receiptHash 植入 sentinel（验证不泄露到 DOM）
+      ARTIFACT_SENTINELS.rawReceipt,
+      EVENT_ID_ARTIFACT,                  // eventId
+      `${IDEMPOTENCY_KEY_ARTIFACT}-${params.artifactId}`, // idempotencyKey
+      params.displayName ?? "artifact-test", // displayName
+      params.mediaType,                   // mediaType
+      params.byteSize,                    // byteSize
+      params.sha256,                      // sha256（完整 64 字符 hex）
+      params.storageRef,                  // storageRef
+      params.previewKind,                 // previewKind
+      null,                               // retentionUntil
+      params.sensitivity ?? "internal",   // sensitivity
+      params.status,                      // status
+      params.failureReasonCode ?? null,   // failureReasonCode
+      null,                               // failureMessage
+      "L2",                               // automationLevel
+      "low",                              // riskLevel
+      "not_required",                     // approvalStatus
+      TRACE_ID_ARTIFACT,                  // auditTraceId
+    ],
+  )
+}
+
+/**
+ * PR-4C: seed artifact preview 测试数据
+ *
+ * 创建 7 个 ArtifactRecord + 对应 storage 文件：
+ * 1. imageReady (PNG) — 场景 1 + 场景 7
+ * 2. csvReady (CSV) — 场景 2
+ * 3. htmlReady (HTML) — 场景 3 + 场景 4
+ * 4. pdfReady (PDF) — 场景 5
+ * 5. officeReady (Office) — 场景 6
+ * 6. pending (PNG, pending) — 补充
+ * 7. quarantined (PNG, quarantined) — 补充
+ *
+ * 同时填充 ARTIFACT_SENTINELS.fullSha256 为 imageReady 的完整 SHA-256。
+ */
+export async function seedArtifactPreviewFixtures(): Promise<void> {
+  await cleanupArtifactPreviewFixtures()
+
+  // 1. 创建 storage 文件并计算 SHA-256
+  const pngBytes = makePngBytes()
+  const csvBytes = makeCsvBytes()
+  const htmlBytes = makeHtmlBytes()
+  const pdfBytes = makePdfBytes()
+
+  // Office / pending / quarantined 不需要实际 storage 文件（不会读取）
+  // 但为完整性仍写入一个占位文件（Office 会被 415 拒绝，pending/quarantined 会被策略拒绝）
+  const officeBytes = Buffer.from("PK\x03\x04placeholder-office-docx", "utf-8")
+
+  await writeStorageFile(TEST_WORKSPACE_ID, ARTIFACT_OPAQUE_IDS.imageReady, pngBytes)
+  await writeStorageFile(TEST_WORKSPACE_ID, ARTIFACT_OPAQUE_IDS.csvReady, csvBytes)
+  await writeStorageFile(TEST_WORKSPACE_ID, ARTIFACT_OPAQUE_IDS.htmlReady, htmlBytes)
+  await writeStorageFile(TEST_WORKSPACE_ID, ARTIFACT_OPAQUE_IDS.pdfReady, pdfBytes)
+  await writeStorageFile(TEST_WORKSPACE_ID, ARTIFACT_OPAQUE_IDS.officeReady, officeBytes)
+  // pending / quarantined 的 storage 文件不创建（策略拒绝在 storage 读取之前）
+
+  const pngSha = sha256(pngBytes)
+  const csvSha = sha256(csvBytes)
+  const htmlSha = sha256(htmlBytes)
+  const pdfSha = sha256(pdfBytes)
+  const officeSha = sha256(officeBytes)
+  // pending / quarantined 无 storage 文件，使用占位 hash
+  const placeholderSha = "0".repeat(64)
+
+  // 填充 sentinel：imageReady 的完整 SHA-256（用于验证不泄露）
+  ARTIFACT_SENTINELS.fullSha256 = pngSha
+
+  // 2. 创建 WorkflowRun（ArtifactRecord 关联）
+  const client = await pool.connect()
+  try {
+    await client.query(
+      `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, output, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        `id-${RUN_ID_ARTIFACT}`,
+        RUN_ID_ARTIFACT,
+        TEST_WORKSPACE_ID,
+        "wf-playwright-projection",
+        "completed",
+        JSON.stringify({ artifacts: "generated" }),
+      ],
+    )
+
+    // 2.5 创建 ConversationMessage（关联 RUN_ID_ARTIFACT，projection 通过 workflowRunId 关联 ArtifactRecord）
+    await client.query(
+      `INSERT INTO "ConversationMessage" (id, "workspaceId", "conversationId", role, content, "taskId", "workflowRunId", "traceId", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+       ON CONFLICT (id) DO UPDATE SET "workflowRunId" = EXCLUDED."workflowRunId", "traceId" = EXCLUDED."traceId"`,
+      [
+        MESSAGE_ID_ARTIFACT_PREVIEW,
+        TEST_WORKSPACE_ID,
+        TEST_CONVERSATION_ID,
+        "assistant",
+        "以下是本次工作流生成的产物预览：",
+        TASK_ID_ARTIFACT,
+        RUN_ID_ARTIFACT,
+        TRACE_ID_ARTIFACT,
+      ],
+    )
+
+    // 3. 创建 ArtifactRecord（7 条）
+    await insertArtifactRecord(client, {
+      artifactId: ARTIFACT_IDS.imageReady,
+      workspaceId: TEST_WORKSPACE_ID,
+      mediaType: "image/png",
+      byteSize: pngBytes.length,
+      sha256: pngSha,
+      storageRef: ARTIFACT_STORAGE_REFS.imageReady,
+      previewKind: "image",
+      status: "ready",
+      displayName: "test-image.png",
+    })
+
+    await insertArtifactRecord(client, {
+      artifactId: ARTIFACT_IDS.csvReady,
+      workspaceId: TEST_WORKSPACE_ID,
+      mediaType: "text/csv",
+      byteSize: csvBytes.length,
+      sha256: csvSha,
+      storageRef: ARTIFACT_STORAGE_REFS.csvReady,
+      previewKind: "table",
+      status: "ready",
+      displayName: "test-data.csv",
+    })
+
+    await insertArtifactRecord(client, {
+      artifactId: ARTIFACT_IDS.htmlReady,
+      workspaceId: TEST_WORKSPACE_ID,
+      mediaType: "text/html",
+      byteSize: htmlBytes.length,
+      sha256: htmlSha,
+      storageRef: ARTIFACT_STORAGE_REFS.htmlReady,
+      previewKind: "html_sandbox",
+      status: "ready",
+      displayName: "test-page.html",
+    })
+
+    await insertArtifactRecord(client, {
+      artifactId: ARTIFACT_IDS.pdfReady,
+      workspaceId: TEST_WORKSPACE_ID,
+      mediaType: "application/pdf",
+      byteSize: pdfBytes.length,
+      sha256: pdfSha,
+      storageRef: ARTIFACT_STORAGE_REFS.pdfReady,
+      previewKind: "pdf",
+      status: "ready",
+      displayName: "test-doc.pdf",
+    })
+
+    await insertArtifactRecord(client, {
+      artifactId: ARTIFACT_IDS.officeReady,
+      workspaceId: TEST_WORKSPACE_ID,
+      mediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      byteSize: officeBytes.length,
+      sha256: officeSha,
+      storageRef: ARTIFACT_STORAGE_REFS.officeReady,
+      previewKind: "none",
+      status: "ready",
+      displayName: "test-doc.docx",
+    })
+
+    await insertArtifactRecord(client, {
+      artifactId: ARTIFACT_IDS.pending,
+      workspaceId: TEST_WORKSPACE_ID,
+      mediaType: "image/png",
+      byteSize: pngBytes.length,
+      sha256: placeholderSha,
+      storageRef: ARTIFACT_STORAGE_REFS.pending,
+      previewKind: "image",
+      status: "pending",
+      displayName: "pending-image.png",
+    })
+
+    await insertArtifactRecord(client, {
+      artifactId: ARTIFACT_IDS.quarantined,
+      workspaceId: TEST_WORKSPACE_ID,
+      mediaType: "image/png",
+      byteSize: pngBytes.length,
+      sha256: placeholderSha,
+      storageRef: ARTIFACT_STORAGE_REFS.quarantined,
+      previewKind: "image",
+      status: "quarantined",
+      displayName: "quarantined-image.png",
+    })
+  } finally {
+    client.release()
+  }
+}
+
+/**
+ * PR-4C: cleanup artifact preview 测试数据
+ *
+ * 删除 DB 记录 + storage 文件。
+ */
+export async function cleanupArtifactPreviewFixtures(): Promise<void> {
+  const client = await pool.connect()
+  try {
+    // 删除 DB 记录（按外键逆序）
+    await client.query(
+      `DELETE FROM "ArtifactIntegrityCheck" WHERE "workspaceId" = $1`,
+      [TEST_WORKSPACE_ID],
+    )
+    await client.query(
+      `DELETE FROM "ArtifactAccessGrant" WHERE "workspaceId" = $1`,
+      [TEST_WORKSPACE_ID],
+    )
+    await client.query(
+      `DELETE FROM "ArtifactRecord" WHERE "workspaceId" = $1`,
+      [TEST_WORKSPACE_ID],
+    )
+    // 删除 WorkflowRun（artifact 关联）
+    await client.query(
+      `DELETE FROM "WorkflowRun" WHERE "runId" = $1`,
+      [RUN_ID_ARTIFACT],
+    )
+    // 删除 artifact 相关审计日志（保留其他审计日志）
+    await client.query(
+      `DELETE FROM "AuditLog" WHERE "workspaceId" = $1 AND action LIKE 'artifact.%'`,
+      [TEST_WORKSPACE_ID],
+    )
+  } catch (error) {
+    console.error("[cleanupArtifactPreviewFixtures] DB error:", error)
+  } finally {
+    client.release()
+  }
+
+  // 删除 storage 文件（整个 workspace 目录）
+  await cleanupWorkspaceStorage(TEST_WORKSPACE_ID)
+}
+
+/**
+ * 查询 artifact 相关审计日志
+ */
+export async function getArtifactAuditLogs(
+  artifactId?: string,
+): Promise<Array<{ action: string; targetid: string; detail: string; risklevel: string; createdat: Date }>> {
+  if (artifactId) {
+    const res = await pool.query(
+      `SELECT action, "targetId", detail, "riskLevel", "createdAt"
+       FROM "AuditLog"
+       WHERE "workspaceId" = $1 AND "targetId" = $2 AND action LIKE 'artifact.%'
+       ORDER BY "createdAt" DESC`,
+      [TEST_WORKSPACE_ID, artifactId],
+    )
+    return res.rows
+  }
+  const res = await pool.query(
+    `SELECT action, "targetId", detail, "riskLevel", "createdAt"
+     FROM "AuditLog"
+     WHERE "workspaceId" = $1 AND action LIKE 'artifact.%'
+     ORDER BY "createdAt" DESC`,
+    [TEST_WORKSPACE_ID],
+  )
+  return res.rows
+}
+
+/**
+ * 查询 ArtifactAccessGrant 状态
+ */
+export async function getAccessGrant(
+  grantId: string,
+): Promise<{ status: string; consumedat: Date | null } | null> {
+  const res = await pool.query(
+    `SELECT status, "consumedAt" FROM "ArtifactAccessGrant" WHERE "grantId" = $1`,
+    [grantId],
+  )
+  return res.rows[0] ?? null
+}
+
+/**
+ * 查询 ArtifactRecord
+ */
+export async function getArtifactRecord(
+  artifactId: string,
+): Promise<{ status: string; storageref: string; sha256: string } | null> {
+  const res = await pool.query(
+    `SELECT status, "storageRef", sha256 FROM "ArtifactRecord" WHERE "artifactId" = $1`,
+    [artifactId],
   )
   return res.rows[0] ?? null
 }

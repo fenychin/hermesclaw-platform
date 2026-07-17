@@ -13,7 +13,7 @@
  *   3. OpenClaw 执行证据（steps + actionReceipts + auditLogs + executionSummaries + deliveryRecord）
  *   4. 人工控制点（approvalStatus + 审批/取消/回滚按钮）
  */
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   CheckCircle2,
   XCircle,
@@ -32,6 +32,14 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { WorkflowRunStatusResponse } from "@/lib/api-client";
+import { POLLING_INTERVAL_MS, TERMINAL_STATUSES } from "@/lib/streaming-constants";
+
+// 阶段 1：终态自停扩展集合（继承 streaming-constants 并补 rollout/awaiting 状态）
+const DELIVERY_TERMINAL_STATUSES = new Set<string>([
+  ...TERMINAL_STATUSES,
+  "rolled_back",
+  "awaiting_approval",
+]);
 
 interface DeliveryCardProps {
   workflowRunId: string;
@@ -60,6 +68,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [evidenceExpanded, setEvidenceExpanded] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -67,17 +76,37 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
     try {
       const res = await apiClient.getWorkflowRunStatus(workflowRunId);
       setData(res);
+      return res;
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载交付状态失败");
+      return null;
     } finally {
       setLoading(false);
     }
   }, [workflowRunId]);
 
+  // 阶段 1：5s 轮询 + 终态自停（消除"派发后静默"）
   useEffect(() => {
-    // 数据获取是 effect 的合法用途（mount 时拉取交付状态）
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void fetchData();
+    let cancelled = false;
+    const stopPolling = () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+    const tick = async () => {
+      if (cancelled) return;
+      const res = await fetchData();
+      if (res && DELIVERY_TERMINAL_STATUSES.has(res.status)) {
+        stopPolling();
+      }
+    };
+    void tick();
+    pollRef.current = setInterval(tick, POLLING_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      stopPolling();
+    };
   }, [fetchData]);
 
   const handleApprove = async () => {

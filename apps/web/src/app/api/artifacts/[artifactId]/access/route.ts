@@ -28,7 +28,7 @@ import { writeAuditLog } from "@/lib/server/audit"
 import { AuditAction } from "@hermesclaw/event-contracts"
 import {
   validateAccessGrant,
-  consumeAccessGrant,
+  consumeAccessGrantAtomically,
   recordIntegrityCheck,
   quarantineArtifact,
 } from "@/lib/server/artifact-service"
@@ -224,30 +224,49 @@ export async function POST(
     return errorResponse("Artifact integrity check failed", 422)
   }
 
-  // 7. 消费 grant（一次性）—— 仅在 bytes 读取成功且 hash 验证通过后
-  await consumeAccessGrant(grantId).catch(() => {})
-
-  // 8. 审计：access consumed（不再记为 download.granted）
-  await writeAuditLog({
-    actor: ctx.userId ?? "unknown",
-    action: AuditAction.ARTIFACT_ACCESS_CONSUMED,
-    targetType: "artifact",
-    targetId: artifactId,
-    workspaceId: ctx.workspaceId,
-    detail: `grant consumed, action=${requestedAction}, bytes=${bytes.length}`,
-    riskLevel: "high",
-    workflowRunId: record.workflowRunId ?? undefined,
-    traceId: record.auditTraceId ?? undefined,
-    triggeredBy: "user",
-    contextSnapshot: {
-      grantId,
-      action: requestedAction,
-      byteSize: bytes.length,
-      sha256Prefix: expectedSha256.slice(0, 12),
+  // 7. 原子消费 grant + 写审计（C2 修复）。
+  //    必须在返回 bytes 之前完成。事务失败时返回 503 + critical 审计，
+  //    防止"已发字节但 grant 仍为 active"导致同一 grant 可被重放。
+  const consumeResult = await consumeAccessGrantAtomically(
+    grantId,
+    {
+      actor: ctx.userId ?? "unknown",
+      workspaceId: ctx.workspaceId,
+      artifactId,
+      traceId: record.auditTraceId ?? undefined,
+      workflowRunId: record.workflowRunId ?? undefined,
     },
-  }).catch(() => {})
+    `grant consumed, action=${requestedAction}, bytes=${bytes.length}`,
+  )
 
-  // 9. 返回字节流（Content-Disposition: attachment 触发下载）
+  if (!consumeResult.ok) {
+    // 消费失败 —— 不能返回 bytes，记录 critical 审计并返回 503
+    await writeAuditLog({
+      actor: ctx.userId ?? "unknown",
+      action: AuditAction.ARTIFACT_ACCESS_INTEGRITY_FAILED,
+      targetType: "artifact",
+      targetId: artifactId,
+      workspaceId: ctx.workspaceId,
+      detail: `grant consume failed: reason=${consumeResult.reason}, grantId=${grantId.slice(0, 8)}`,
+      riskLevel: "high",
+      workflowRunId: record.workflowRunId ?? undefined,
+      traceId: record.auditTraceId ?? undefined,
+      triggeredBy: "system",
+      contextSnapshot: {
+        grantId,
+        consumeFailReason: consumeResult.reason,
+        action: requestedAction,
+        byteSize: bytes.length,
+        sha256Prefix: expectedSha256.slice(0, 12),
+      },
+    }).catch(() => {})
+    return errorResponse(
+      "Grant consumption failed; access denied to prevent grant replay",
+      503,
+    )
+  }
+
+  // 8. 返回字节流（Content-Disposition: attachment 触发下载）
   const headers = new Headers()
   headers.set("Content-Type", record.mediaType || "application/octet-stream")
   headers.set(

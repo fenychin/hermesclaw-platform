@@ -56,6 +56,8 @@ import {
   auditContextRedacted,
   auditContextCapsuleBuilt,
   auditContextRedactionFailed,
+  getConsecutiveAuditFailures,
+  AUDIT_FAILURE_TRIP_THRESHOLD,
 } from "../audit-recorder";
 
 // ============================================================
@@ -805,6 +807,52 @@ function generateCapsuleId(request: ContextRequest): string {
 // ============================================================
 
 /**
+ * C5 修复：检查审计事件是否成功持久化。
+ *
+ * 项目硬约束："审计失败也拒绝 — 若持久化失败，触发熔断器，后续所有上下文注入被阻断"。
+ *
+ * 策略：
+ * 1. 单次审计失败：仅记录日志（容忍短暂 DB 抖动）
+ * 2. 连续失败次数达到 {@link AUDIT_FAILURE_TRIP_THRESHOLD}：触发熔断器
+ *    （AUDIT_WRITE_FAILED），后续所有 capsule 生成被阻断
+ *
+ * @param result   审计函数返回的 `{ persisted }`
+ * @param eventType 审计事件类型（用于日志）
+ * @param traceId   关联 traceId（用于日志）
+ */
+function assertAuditPersisted(
+  result: { persisted: boolean },
+  eventType: string,
+  traceId: string,
+): void {
+  if (result.persisted) {
+    return;
+  }
+  const consecutive = getConsecutiveAuditFailures();
+  logger.error("[ContextBroker] 审计事件持久化失败", {
+    eventType,
+    traceId,
+    consecutiveFailures: consecutive,
+    tripThreshold: AUDIT_FAILURE_TRIP_THRESHOLD,
+  });
+  if (consecutive >= AUDIT_FAILURE_TRIP_THRESHOLD) {
+    logger.error(
+      "[ContextBroker] 连续审计失败达到阈值，触发熔断器（AUDIT_WRITE_FAILED）",
+      {
+        consecutiveFailures: consecutive,
+        threshold: AUDIT_FAILURE_TRIP_THRESHOLD,
+        lastEventType: eventType,
+        traceId,
+      },
+    );
+    tripCircuitBreaker(
+      "AUDIT_WRITE_FAILED",
+      `context-broker.audit-persist-failed:${eventType}`,
+    );
+  }
+}
+
+/**
  * 构建上下文 capsule — Broker 的唯一入口。
  *
  * 完整 pipeline：
@@ -848,60 +896,75 @@ export async function buildContextCapsule(
     const forbiddenFieldHit = err instanceof ContextRequestValidationError
       ? (err.details.forbiddenField as string | undefined)
       : undefined;
-    auditContextRequestReceived({
-      traceId: (r.traceId as string) ?? "unknown",
-      requestId: (r.requestId as string) ?? "unknown",
-      taskId: (r.taskId as string) ?? "unknown",
-      workflowRunId: (r.workflowRunId as string) ?? "unknown",
-      tenantId: (r.tenantId as string) ?? "unknown",
-      projectId: (r.projectId as string) ?? "unknown",
-      actorId: ((r.actor as { id?: string })?.id as string) ?? "unknown",
-      actorType: ((r.actor as { type?: string })?.type as string) ?? "unknown",
-      actorRoles: ((r.actor as { roles?: string[] })?.roles as string[]) ?? [],
-      purpose: (r.purpose as string) ?? "unknown",
-      classificationCeiling: (r.classificationCeiling as string) ?? "unknown",
-      selectorCount: Array.isArray(r.dataSelectors) ? r.dataSelectors.length : 0,
-      forbiddenFieldHit,
-    });
+    // C5 修复：检查审计持久化，连续失败达到阈值时触发熔断器
+    assertAuditPersisted(
+      auditContextRequestReceived({
+        traceId: (r.traceId as string) ?? "unknown",
+        requestId: (r.requestId as string) ?? "unknown",
+        taskId: (r.taskId as string) ?? "unknown",
+        workflowRunId: (r.workflowRunId as string) ?? "unknown",
+        tenantId: (r.tenantId as string) ?? "unknown",
+        projectId: (r.projectId as string) ?? "unknown",
+        actorId: ((r.actor as { id?: string })?.id as string) ?? "unknown",
+        actorType: ((r.actor as { type?: string })?.type as string) ?? "unknown",
+        actorRoles: ((r.actor as { roles?: string[] })?.roles as string[]) ?? [],
+        purpose: (r.purpose as string) ?? "unknown",
+        classificationCeiling: (r.classificationCeiling as string) ?? "unknown",
+        selectorCount: Array.isArray(r.dataSelectors) ? r.dataSelectors.length : 0,
+        forbiddenFieldHit,
+      }),
+      "context.request.received",
+      (r.traceId as string) ?? "unknown",
+    );
     return buildEmptyCapsule(rawRequest, options, "REQUEST_INVALID");
   }
 
   // p0-2-7 审计：context.request.received（校验通过）
-  auditContextRequestReceived({
-    traceId: request.traceId,
-    requestId: request.requestId,
-    taskId: request.taskId,
-    workflowRunId: request.workflowRunId,
-    tenantId: request.tenantId,
-    projectId: request.projectId,
-    actorId: request.actor.id,
-    actorType: request.actor.type,
-    actorRoles: request.actor.roles,
-    purpose: request.purpose,
-    classificationCeiling: request.classificationCeiling,
-    selectorCount: request.dataSelectors.length,
-  });
+  // C5 修复：检查审计持久化，连续失败达到阈值时触发熔断器
+  assertAuditPersisted(
+    auditContextRequestReceived({
+      traceId: request.traceId,
+      requestId: request.requestId,
+      taskId: request.taskId,
+      workflowRunId: request.workflowRunId,
+      tenantId: request.tenantId,
+      projectId: request.projectId,
+      actorId: request.actor.id,
+      actorType: request.actor.type,
+      actorRoles: request.actor.roles,
+      purpose: request.purpose,
+      classificationCeiling: request.classificationCeiling,
+      selectorCount: request.dataSelectors.length,
+    }),
+    "context.request.received",
+    request.traceId,
+  );
   audit.onContextRequestReceived?.(request);
 
   // 2. 策略评估
   const evaluation = evaluatePolicy(request);
   // p0-2-7 审计：context.policy.evaluated
-  auditContextPolicyEvaluated({
-    traceId: request.traceId,
-    taskId: request.taskId,
-    workflowRunId: request.workflowRunId,
-    tenantId: request.tenantId,
-    projectId: request.projectId,
-    allowedSelectorCount: evaluation.allowedSelectors.length,
-    deniedCount: evaluation.deniedItems.length,
-    deniedReasonCodes: evaluation.deniedItems.map((d) => d.reasonCode),
-    decisions: evaluation.decisions.map((d) => ({
-      resourceClass: d.resourceClass,
-      classification: d.classification,
-      decision: d.decision,
-      reasonCode: d.reasonCode,
-    })),
-  });
+  // C5 修复：检查审计持久化
+  assertAuditPersisted(
+    auditContextPolicyEvaluated({
+      traceId: request.traceId,
+      taskId: request.taskId,
+      workflowRunId: request.workflowRunId,
+      tenantId: request.tenantId,
+      projectId: request.projectId,
+      allowedSelectorCount: evaluation.allowedSelectors.length,
+      deniedCount: evaluation.deniedItems.length,
+      deniedReasonCodes: evaluation.deniedItems.map((d) => d.reasonCode),
+      decisions: evaluation.decisions.map((d) => ({
+        resourceClass: d.resourceClass,
+        classification: d.classification,
+        decision: d.decision,
+        reasonCode: d.reasonCode,
+      })),
+    }),
+    "context.policy.evaluated",
+    request.traceId,
+  );
   audit.onContextPolicyEvaluated?.(evaluation, request.traceId);
 
   if (evaluation.allowedSelectors.length === 0) {
@@ -911,17 +974,22 @@ export async function buildContextCapsule(
     });
     const emptyCapsule = buildCapsule(request, { content: [], redactionCount: 0, redactedPatterns: [], findings: [], residualRisk: "none" }, evaluation.deniedItems, options);
     // p0-2-7 审计：context.capsule.built（全部拒绝，contentCount=0）
-    auditContextCapsuleBuilt({
-      traceId: request.traceId,
-      taskId: request.taskId,
-      workflowRunId: request.workflowRunId,
-      tenantId: request.tenantId,
-      capsuleId: emptyCapsule.capsuleId,
-      contentCount: 0,
-      deniedCount: evaluation.deniedItems.length,
-      policyVersion: emptyCapsule.policyVersion,
-      expiresAt: emptyCapsule.expiresAt,
-    });
+    // C5 修复：检查审计持久化
+    assertAuditPersisted(
+      auditContextCapsuleBuilt({
+        traceId: request.traceId,
+        taskId: request.taskId,
+        workflowRunId: request.workflowRunId,
+        tenantId: request.tenantId,
+        capsuleId: emptyCapsule.capsuleId,
+        contentCount: 0,
+        deniedCount: evaluation.deniedItems.length,
+        policyVersion: emptyCapsule.policyVersion,
+        expiresAt: emptyCapsule.expiresAt,
+      }),
+      "context.capsule.built",
+      request.traceId,
+    );
     return emptyCapsule;
   }
 
@@ -932,28 +1000,38 @@ export async function buildContextCapsule(
     retriever,
   );
   // p0-2-7 审计：context.retrieved
-  auditContextRetrieved({
-    traceId: request.traceId,
-    taskId: request.taskId,
-    workflowRunId: request.workflowRunId,
-    retrievedCount: retrievalResult.items.length,
-    deniedCount: retrievalResult.denied.length,
-    deniedReasonCodes: retrievalResult.denied.map((d) => d.reasonCode),
-    restrictedHitsInRetrieved: 0, // 命中 RESTRICTED 的 selector 已被记为 denied，此处为 0
-  });
+  // C5 修复：检查审计持久化
+  assertAuditPersisted(
+    auditContextRetrieved({
+      traceId: request.traceId,
+      taskId: request.taskId,
+      workflowRunId: request.workflowRunId,
+      retrievedCount: retrievalResult.items.length,
+      deniedCount: retrievalResult.denied.length,
+      deniedReasonCodes: retrievalResult.denied.map((d) => d.reasonCode),
+      restrictedHitsInRetrieved: 0, // 命中 RESTRICTED 的 selector 已被记为 denied，此处为 0
+    }),
+    "context.retrieved",
+    request.traceId,
+  );
   audit.onContextRetrieved?.(retrievalResult, request.traceId);
 
   // 4. 脱敏
   const redactionResult = redactRetrievedItems(retrievalResult.items, request.traceId);
   // p0-2-7 审计：context.redacted
-  auditContextRedacted({
-    traceId: request.traceId,
-    taskId: request.taskId,
-    workflowRunId: request.workflowRunId,
-    contentCount: redactionResult.content.length,
-    redactionCount: redactionResult.redactionCount,
-    redactedPatterns: redactionResult.redactedPatterns,
-  });
+  // C5 修复：检查审计持久化
+  assertAuditPersisted(
+    auditContextRedacted({
+      traceId: request.traceId,
+      taskId: request.taskId,
+      workflowRunId: request.workflowRunId,
+      contentCount: redactionResult.content.length,
+      redactionCount: redactionResult.redactionCount,
+      redactedPatterns: redactionResult.redactedPatterns,
+    }),
+    "context.redacted",
+    request.traceId,
+  );
   audit.onContextRedacted?.(redactionResult, request.traceId);
 
   // 用户方案 §1：脱敏后二次扫描残留 → 拒绝生成 capsule（Fail Closed）
@@ -964,6 +1042,7 @@ export async function buildContextCapsule(
     });
     // 记录 context.redaction.failed 审计事件（与 taskId/workflowRunId/traceId 绑定）
     // 用户方案 §1：审计失败也拒绝 — 若持久化失败，触发熔断器，后续所有请求被阻断
+    // C5 修复：脱敏失败为关键安全事件 —— 单次失败即触发熔断（保守策略）
     const auditResult = auditContextRedactionFailed({
       traceId: request.traceId,
       taskId: request.taskId,
@@ -992,17 +1071,22 @@ export async function buildContextCapsule(
   const capsule = buildCapsule(request, redactionResult, allDenied, options);
 
   // p0-2-7 审计：context.capsule.built
-  auditContextCapsuleBuilt({
-    traceId: request.traceId,
-    taskId: request.taskId,
-    workflowRunId: request.workflowRunId,
-    tenantId: request.tenantId,
-    capsuleId: capsule.capsuleId,
-    contentCount: capsule.content.length,
-    deniedCount: capsule.denied.length,
-    policyVersion: capsule.policyVersion,
-    expiresAt: capsule.expiresAt,
-  });
+  // C5 修复：检查审计持久化
+  assertAuditPersisted(
+    auditContextCapsuleBuilt({
+      traceId: request.traceId,
+      taskId: request.taskId,
+      workflowRunId: request.workflowRunId,
+      tenantId: request.tenantId,
+      capsuleId: capsule.capsuleId,
+      contentCount: capsule.content.length,
+      deniedCount: capsule.denied.length,
+      policyVersion: capsule.policyVersion,
+      expiresAt: capsule.expiresAt,
+    }),
+    "context.capsule.built",
+    request.traceId,
+  );
 
   logger.info("[ContextBroker] capsule 构建完成", {
     traceId: request.traceId,

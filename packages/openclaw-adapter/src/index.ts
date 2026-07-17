@@ -185,6 +185,22 @@ export {
   computeSha256,
   validateMagicBytes,
   inferPreviewKind,
+  // PR-4C: 安全预览 renderer
+  renderPreview,
+  renderImagePreview,
+  renderCsvPreview,
+  renderHtmlSandboxPreview,
+  renderPdfPreview,
+  renderMetadataOnlyPreview,
+  PreviewRenderError,
+  PREVIEW_SECURITY_POLICY,
+  HTML_SANDBOX_CSP,
+  HTML_SANDBOX_IFRAME_ATTRS,
+  HTML_SANDBOX_SRCDOC_CSP_META,
+  isPreviewable,
+  inferPreviewRenderKind,
+  isOfficeDocument,
+  isDangerousMime,
 } from './artifacts'
 export type {
   WriteArtifactParams,
@@ -195,6 +211,12 @@ export type {
   ArtifactStorageAdapter,
   LocalFilesystemAdapterOptions,
   MagicByteValidationResult,
+  // PR-4C: 安全预览 renderer 类型
+  PreviewRendererInput,
+  PreviewRenderResult,
+  PreviewRenderKind,
+  PreviewContentType,
+  CsvTablePayload,
 } from './artifacts'
 
 // 类型
