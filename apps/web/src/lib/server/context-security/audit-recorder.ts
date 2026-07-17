@@ -25,7 +25,7 @@
  */
 import { logger } from "@/lib/logger";
 
-/** 9 类审计事件类型 */
+/** 9 类审计事件类型（+1 类脱敏失败事件，用户方案 §1） */
 export type ContextSecurityEventType =
   | "context.request.received"
   | "context.policy.evaluated"
@@ -35,7 +35,9 @@ export type ContextSecurityEventType =
   | "context.capsule.consumed"
   | "context.capsule.expired"
   | "context.injection.blocked"
-  | "output.dlp.violation";
+  | "output.dlp.violation"
+  // 用户方案 §1：脱敏后二次扫描残留 → 拒绝生成 capsule
+  | "context.redaction.failed";
 
 /** 审计事件基础字段 */
 export interface ContextSecurityAuditEvent {
@@ -397,6 +399,40 @@ export function auditOutputDlpViolation(params: {
       ...(params.leakIncidentId ? { leakIncidentId: params.leakIncidentId } : {}),
       ...(params.leakIncidentReason ? { leakIncidentReason: params.leakIncidentReason } : {}),
       circuitBreakerTripped: params.circuitBreakerTripped,
+    },
+  });
+}
+
+/** 10. context.redaction.failed（用户方案 §1：脱敏后二次扫描残留 → 拒绝生成 capsule）
+ *
+ * 与 taskId / workflowRunId / traceId 绑定，用于安全负责人追溯脱敏规则未覆盖的变体。
+ */
+export function auditContextRedactionFailed(params: {
+  traceId: string;
+  taskId?: string;
+  workflowRunId?: string;
+  tenantId?: string;
+  projectId?: string;
+  /** 残留命中的模式数量 */
+  residualPatternCount: number;
+  /** 残留命中的模式 source 列表（不记录原文） */
+  residualPatterns: string[];
+  /** 已脱敏的 finding 数量（结构化证据） */
+  findingsCount: number;
+  /** 拒绝生成的 capsule 数量（本次为 1） */
+  rejectedCapsuleCount: number;
+}): void {
+  recordContextSecurityEvent("context.redaction.failed", {
+    traceId: params.traceId,
+    taskId: params.taskId,
+    workflowRunId: params.workflowRunId,
+    tenantId: params.tenantId,
+    projectId: params.projectId,
+    metadata: {
+      residualPatternCount: params.residualPatternCount,
+      residualPatterns: params.residualPatterns,
+      findingsCount: params.findingsCount,
+      rejectedCapsuleCount: params.rejectedCapsuleCount,
     },
   });
 }
