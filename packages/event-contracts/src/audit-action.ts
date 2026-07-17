@@ -471,6 +471,10 @@ export const AuditAction = {
   ARTIFACT_ACCESS_INTEGRITY_FAILED: "artifact.access.integrity_failed",
   /** PR-4B: grant 已消费（bytes 成功读取且 hash 验证通过后，一次性消费） */
   ARTIFACT_ACCESS_CONSUMED: "artifact.access.consumed",
+  /** PR-4B: 投影读取（conversation projection GET 调用审计 — 与 preview/download 语义区分） */
+  ARTIFACT_PROJECTION_READ: "artifact.projection.read",
+  /** PR-4B: 投影读取被拒绝（跨 workspace / not found，非枚举性拒绝留痕） */
+  ARTIFACT_PROJECTION_DENIED: "artifact.projection.denied",
   /** Hermes 检测到 hash 不匹配 / quarantine 决策（expected/actual hash 摘要） */
   ARTIFACT_INTEGRITY_FAILED: "artifact.integrity.failed",
   /** Artifact 过期（retention 到期，storage bytes 删除/封存） */

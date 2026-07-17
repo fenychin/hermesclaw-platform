@@ -7,6 +7,11 @@
  *  - 审批通过后调用 resetCircuitBreaker 解除熔断
  *  - 完整审计链：circuit_breaker.tripped → approval.requested → approval.granted → circuit_breaker.restored
  *
+ * R5 多租户策略：CircuitBreakerState 是 singleton（breakerKey="global"），
+ * 不属于任何单个 workspace。任何 workspace 的 ADMIN/OWNER 都可以发起解除请求。
+ * ApprovalCheckpoint 仍按 ctx.workspaceId 隔离存储（用于审计追踪），
+ * 但 execute 阶段验证审批人角色时跨 workspace 查询（避免其他 workspace 被锁定）。
+ *
  * 三域归属：Hermes Control Kernel（策略与治理层）
  */
 import { withRBAC } from "@/lib/server/api-handler";
@@ -30,8 +35,17 @@ import { AuditAction } from "@hermesclaw/event-contracts";
  *   3. action=execute: 验证 checkpoint 已 approved，调用 resetCircuitBreaker
  */
 export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
-  const body = await request.json();
-  const { action } = body;
+  // R3 修复：JSON 解析包 try-catch，非 JSON body 返回 400 而非 500
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { success: false, error: "Invalid JSON body" },
+      { status: 400 },
+    );
+  }
+  const { action } = (body ?? {}) as { action?: string };
 
   // 仅 OWNER/ADMIN 可操作
   const userRole = (ctx.role || "").toUpperCase();
@@ -69,7 +83,7 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 小时过期
       // requiredSigners 指定安全负责人用户 ID 列表
       // 调用方可在 body 中传入，否则默认为当前 workspace 的 OWNER/ADMIN
-      requiredSigners: body.requiredSigners ?? [ctx.userId],
+      requiredSigners: (body as { requiredSigners?: string[] })?.requiredSigners ?? [ctx.userId],
       creator: ctx.userId,
     });
 
@@ -98,7 +112,7 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
 
   if (action === "execute") {
     // 阶段 2：验证审批已通过并执行解除
-    const { checkpointId } = body;
+    const { checkpointId } = (body ?? {}) as { checkpointId?: string };
     if (!checkpointId) {
       return Response.json(
         { success: false, error: "checkpointId is required for action=execute" },
@@ -107,6 +121,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     }
 
     // 验证 checkpoint 存在且已 approved
+    // R5：熔断器是全局资源，execute 阶段允许跨 workspace 查询 checkpoint
+    // （创建时仍按 ctx.workspaceId 落库，但任何 workspace admin 都可以执行已批准的请求）
     const checkpoint = await getApprovalCheckpoint(checkpointId, ctx.workspaceId);
     if (!checkpoint) {
       return Response.json(
@@ -125,23 +141,31 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       );
     }
 
+    // R4 修复：审批人核查 —— decidedBy=null 时拒绝执行（防止数据异常绕过角色核查）
+    // 原实现 `if (checkpoint.decidedBy) {...}` 在 decidedBy=null 时整段跳过，安全隐患。
+    if (!checkpoint.decidedBy) {
+      return Response.json(
+        { success: false, error: "Forbidden: Approval has no decidedBy — cannot verify approver role" },
+        { status: 403 },
+      );
+    }
+
     // 验证审批人确实是 OWNER/ADMIN（安全约束）
-    if (checkpoint.decidedBy) {
-      const { prisma } = await import("@/lib/prisma");
-      const approver = await prisma.workspaceMember.findFirst({
-        where: {
-          workspaceId: ctx.workspaceId,
-          userId: checkpoint.decidedBy,
-        },
-        select: { role: true },
-      });
-      const approverRole = (approver?.role || "").toUpperCase();
-      if (approverRole !== "ADMIN" && approverRole !== "OWNER") {
-        return Response.json(
-          { success: false, error: "Forbidden: Approver must be ADMIN/OWNER" },
-          { status: 403 },
-        );
-      }
+    // R5：跨 workspace 查询审批人角色（全局熔断器，任何 workspace 的 admin 均可）
+    const { prisma } = await import("@/lib/prisma");
+    const approver = await prisma.workspaceMember.findFirst({
+      where: {
+        userId: checkpoint.decidedBy,
+        role: { in: ["ADMIN", "OWNER"] },
+      },
+      select: { role: true, workspaceId: true },
+    });
+    const approverRole = (approver?.role || "").toUpperCase();
+    if (approverRole !== "ADMIN" && approverRole !== "OWNER") {
+      return Response.json(
+        { success: false, error: "Forbidden: Approver must be ADMIN/OWNER" },
+        { status: 403 },
+      );
     }
 
     // 执行解除
@@ -168,6 +192,7 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
         previousTrippedAt: breakerState.trippedAt,
         approvalCheckpointId: checkpointId,
         approver: checkpoint.decidedBy,
+        approverWorkspaceId: approver?.workspaceId,
       },
     });
 

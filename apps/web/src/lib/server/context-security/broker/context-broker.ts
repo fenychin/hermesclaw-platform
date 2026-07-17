@@ -535,10 +535,11 @@ export function redactRetrievedItems(
     }
 
     // 4. 独立敏感值脱敏（仅处理前一步未覆盖的裸值、令牌、私钥片段或编码变体）
+    // R8 修复：scanRestrictedValues 现在返回完整 match，不再需要 .replace("…", "") hack
     const hits = scanRestrictedValues(excerpt);
     for (const hit of hits) {
-      // 使用正则替换所有匹配项
-      const re = new RegExp(escapeRegExp(hit.match.replace("…", "")), "g");
+      // 使用正则替换所有匹配项（hit.match 已是完整字符串，escapeRegExp 后安全替换）
+      const re = new RegExp(escapeRegExp(hit.match), "g");
       excerpt = excerpt.replace(re, "[REDACTED]");
       redactionCount++;
       redactedPatterns.add(hit.pattern);
