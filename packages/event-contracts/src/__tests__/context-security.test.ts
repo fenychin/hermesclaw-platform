@@ -117,8 +117,8 @@ function makeValidOutputDecision() {
 // ============================================================
 
 describe("CONTEXT_SECURITY_VERSION", () => {
-  it("版本为 1.0.0", () => {
-    expect(CONTEXT_SECURITY_VERSION).toBe("1.0.0")
+  it("版本为 1.1.0（第五批新增 REDACTION_RESIDUAL_BLOCKED 拒绝原因码）", () => {
+    expect(CONTEXT_SECURITY_VERSION).toBe("1.1.0")
   })
 })
 
@@ -412,6 +412,9 @@ describe("DenialReasonCodeSchema", () => {
   it("NO_APPROVAL 通过", () => {
     expect(DenialReasonCodeSchema.parse("NO_APPROVAL")).toBe("NO_APPROVAL")
   })
+  it("REDACTION_RESIDUAL_BLOCKED 通过（第五批新增）", () => {
+    expect(DenialReasonCodeSchema.parse("REDACTION_RESIDUAL_BLOCKED")).toBe("REDACTION_RESIDUAL_BLOCKED")
+  })
   it("空字符串被拒", () => {
     expect(DenialReasonCodeSchema.safeParse("").success).toBe(false)
   })
@@ -683,5 +686,9 @@ describe("DENIAL_REASON_MESSAGES", () => {
   it("NO_APPROVAL 有对应消息", () => {
     expect(DENIAL_REASON_MESSAGES.NO_APPROVAL).toBeTruthy()
     expect(typeof DENIAL_REASON_MESSAGES.NO_APPROVAL).toBe("string")
+  })
+  it("REDACTION_RESIDUAL_BLOCKED 有对应消息（第五批新增）", () => {
+    expect(DENIAL_REASON_MESSAGES.REDACTION_RESIDUAL_BLOCKED).toBeTruthy()
+    expect(typeof DENIAL_REASON_MESSAGES.REDACTION_RESIDUAL_BLOCKED).toBe("string")
   })
 })
