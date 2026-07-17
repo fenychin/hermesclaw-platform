@@ -16,16 +16,15 @@
  */
 import { NextRequest } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api-utils";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { auth } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   // P0 上下文安全边界：AGENTS.md 属 RESTRICTED 资源，不再公开访问
 
   // 1. 认证校验
-  const session = await getServerSession(authOptions).catch(() => null);
+  const session = await auth().catch(() => null);
   if (!session?.user) {
     return errorResponse("Unauthorized", 401);
   }
@@ -42,4 +41,6 @@ export async function GET(req: NextRequest) {
     deprecated: true,
     message:
       "此端点已下线。AGENTS.md 属 RESTRICTED 资源，不可通过 API 直接读取。请使用治理控制台（/brain、/settings）查看配置。",
-    guidance: "如需查看治理规则，请前往 /brain
+    guidance: "如需查看治理规则，请前往 /brain 治理控制台。",
+  });
+}
