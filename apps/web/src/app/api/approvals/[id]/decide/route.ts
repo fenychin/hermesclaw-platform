@@ -423,5 +423,14 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   }
   // ─── END Stage 3 P0 追加 ────────────────────────────────────────────────────
 
-  return Response.json({ success: true, data: checkpoint });
+  // v3.44.10-dev 上线闭环：响应中携带 redirect 字段，告知前端下一步去哪
+  // —— connector 激活类审批（inputSnapshot.connectorId 存在）→ 回 brain/connectors 触发自动激活
+  // —— 其他类型（harness proposal / invite campaign / workflow run）→ 留 null，前端刷新列表即可
+  const connectorIdFromSnapshot =
+    (checkpoint as { inputSnapshot?: { connectorId?: string } | null }).inputSnapshot?.connectorId ?? null;
+  const redirect = connectorIdFromSnapshot
+    ? `/brain/connectors?approved=${encodeURIComponent(checkpoint.checkpointId)}&connector=${encodeURIComponent(connectorIdFromSnapshot)}`
+    : null;
+
+  return Response.json({ success: true, data: checkpoint, redirect });
 }, "MEMBER");

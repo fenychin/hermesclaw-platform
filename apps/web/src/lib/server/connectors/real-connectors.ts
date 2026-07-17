@@ -1,0 +1,461 @@
+/**
+ * Real Connectors — 真实可接入 / 真实可申请的连接器目录（v3.44.10-dev）
+ *
+ * 三域归属：OpenClaw Execution Runtime（连接器元数据真相源）
+ *
+ * 设计目标：
+ * - 零 mock：所有条目均有真实凭据来源 / 官方申请入口 / 文档链接
+ * - 单一真相源：与 apps/web/src/lib/server/connectors/connector-schema.ts 的
+ *   ConnectorType 注册表保持一致，避免并行实现
+ * - 上线可交付：12-14 条条目覆盖「开箱即用 6 条」 + 「需先申请凭据 6-8 条」
+ *
+ * 上线前事实声明（v3.44.10-dev）：
+ * - 旧的 mock-data.ts 中 20 条 fake connector 全部下线（conn-001~conn-010、
+ *   conn-ft-001~conn-ft-010、conn-builtin-search 等均为展示标签，无真实执行路径）
+ * - 真实注册到 CapabilityRegistry 的 connectorType 仍为 6 个（email/http/
+ *   openclaw-gateway/github/openclaw-chat/code-executor）
+ * - 其余 6-8 条 OAuth/API Key 类 connector 提供「申请凭据入口」，但当前
+ *   工作流调用仍走 OpenClaw Gateway 6 通道统一路由（email/whatsapp/wechat/
+ *   dingtalk/sms/webhook）
+ *
+ * UIRR 决策（CLAUDE.md §16）：
+ *   L1 Industry Pack 扩展 ❌ 行业包机制不能改写连接器元数据
+ *   L2 Harness 治理对象 ❌ WorkflowTemplate 不能驱动连接器目录
+ *   L3 OpenClaw 上游 ✅ connectorType 注册表已对齐
+ *   L4 Hermes Agent 上游 ❌ 无内置连接器目录能力
+ *   L5 既有 adapter ✅ connector-schema.ts 已存在
+ *   结论：仅新增真相源文件，不重写既有 registry / schema
+ *
+ * @module apps/web
+ */
+
+import type { ConnectorCategory, ConnectorSource } from "@/types/connector"
+
+/** 凭据来源类型 */
+export type CredentialKind = "env-vars" | "oauth2" | "public-api" | "none"
+
+/** 凭据环境变量定义 */
+export interface CredentialEnvVar {
+  /** 环境变量 key（如 EMAIL_SMTP_HOST） */
+  key: string
+  /** 人类可读标签 */
+  label: string
+  /** 是否必填（true = 缺则 connector 无法使用） */
+  required: boolean
+  /** 占位提示（如 Gmail OAuth client secret） */
+  placeholder?: string
+}
+
+/** 凭据来源描述 */
+export interface CredentialSource {
+  kind: CredentialKind
+  envVars: CredentialEnvVar[]
+  /** 官方申请入口 URL（OAuth 应用 / API Key 控制台） */
+  applyUrl?: string
+  /** 官方文档 URL */
+  docsUrl: string
+  /** 申请流程简述（中文，1-2 句） */
+  applyHint: string
+}
+
+/** 真实可接入 / 可申请的连接器定义 */
+export interface RealConnectorDef {
+  /** 内部 DB 主键（snake_case，避免与历史 mock ID 冲突） */
+  id: string
+  /** 展示名 */
+  name: string
+  /** 图标 emoji */
+  iconEmoji: string
+  /** 描述（中文，1-2 句） */
+  description: string
+  /** 分类 */
+  category: ConnectorCategory
+  /** 来源：builtin = 系统内置；custom = 用户自建 */
+  source: ConnectorSource
+  /** 认证类型 */
+  authType: "none" | "apikey" | "oauth2" | "basic" | "webhook-secret" | "smtp"
+  /** 权限范围 */
+  authScope: "readonly" | "readwrite"
+  /** 所需自动化等级 */
+  requiredAutomationLevel: "L1" | "L2" | "L3" | "L4"
+  /** 权限列表 */
+  permissions: string[]
+  /** 凭据来源（关键：真实可申请的入口） */
+  credentialSource: CredentialSource
+  /**
+   * 对应 connector-schema.ts 的 ConnectorType（如果已注册到 CapabilityRegistry）
+   * undefined = 尚未实现执行器，但凭据来源已就绪
+   */
+  registryType?:
+    | "email"
+    | "http"
+    | "openclaw-gateway"
+    | "github"
+    | "openclaw-chat"
+    | "code-executor"
+  /** 关联行业包 ID（用于 industry-pack 过滤） */
+  packId?: string
+  /** 默认状态：available = 待配置 / connected = 已接入 */
+  defaultStatus: "available" | "connected"
+}
+
+// =====================================================================
+// 真实可立即接入的 6 条 connector（与 connector-schema.ts 的 6 个 ConnectorType 对应）
+// =====================================================================
+
+const EMAIL_SMTP: RealConnectorDef = {
+  id: "conn-real-email-smtp",
+  name: "Email (SMTP)",
+  iconEmoji: "📧",
+  description: "SMTP 邮件发送连接器，支持模板、附件、退订链接，凭证从环境变量注入。",
+  category: "email",
+  source: "builtin",
+  authType: "smtp",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L2",
+  permissions: ["send", "templates", "attachments"],
+  credentialSource: {
+    kind: "env-vars",
+    envVars: [
+      { key: "EMAIL_SMTP_HOST", label: "SMTP 主机地址", required: true, placeholder: "smtp.gmail.com" },
+      { key: "EMAIL_SMTP_PORT", label: "SMTP 端口", required: false, placeholder: "587" },
+      { key: "EMAIL_USER", label: "发件邮箱", required: true, placeholder: "noreply@yourcompany.com" },
+      { key: "EMAIL_PASS", label: "SMTP 密码 / App Password", required: true, placeholder: "xxxx xxxx xxxx xxxx" },
+      { key: "EMAIL_SMTP_TLS", label: "启用 TLS（true/false）", required: false, placeholder: "true" },
+    ],
+    docsUrl: "https://nodemailer.com/smtp/",
+    applyHint: "Gmail 需开启两步验证后生成 App Password；Outlook 使用账户密码或 OAuth；自建 SMTP 直接配置即可。",
+  },
+  registryType: "email",
+  defaultStatus: "available",
+}
+
+const HTTP_WEBHOOK: RealConnectorDef = {
+  id: "conn-real-http-webhook",
+  name: "HTTP Webhook",
+  iconEmoji: "🌐",
+  description: "通用 HTTP/HTTPS POST 连接器（带 SSRF 内网防护），可用于回调、Webhook、自建 API。",
+  category: "api",
+  source: "builtin",
+  authType: "none",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L2",
+  permissions: ["post", "webhook"],
+  credentialSource: {
+    kind: "env-vars",
+    envVars: [],
+    docsUrl: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Methods/POST",
+    applyHint: "调用方在每次请求中传入目标 URL，无需预置凭据；目标地址禁止内网 IP（SSRF 防护）。",
+  },
+  registryType: "http",
+  defaultStatus: "available",
+}
+
+const OPENCLAW_GATEWAY: RealConnectorDef = {
+  id: "conn-real-openclaw-gateway",
+  name: "OpenClaw Gateway",
+  iconEmoji: "🦾",
+  description: "OpenClaw Gateway 6 通道统一路由（email/whatsapp/wechat/dingtalk/sms/webhook）。",
+  category: "api",
+  source: "builtin",
+  authType: "apikey",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["send", "channel:email", "channel:whatsapp", "channel:wechat", "channel:dingtalk", "channel:sms", "channel:webhook"],
+  credentialSource: {
+    kind: "env-vars",
+    envVars: [
+      { key: "OPENCLAW_GATEWAY_BASE_URL", label: "Gateway Base URL", required: true, placeholder: "https://gateway.openclaw.dev" },
+      { key: "OPENCLAW_GATEWAY_API_KEY", label: "Gateway API Key", required: true, placeholder: "gwk_xxxxxxxxxxxxx" },
+      { key: "OPENCLAW_GATEWAY_TIMEOUT_MS", label: "请求超时（毫秒）", required: false, placeholder: "10000" },
+    ],
+    applyUrl: "https://openclaw.dev/dashboard/gateway",
+    docsUrl: "https://docs.openclaw.dev/gateway",
+    applyHint: "在 OpenClaw 控制台创建 Workspace 后签发 Gateway API Key；6 个通道共享同一 Gateway。",
+  },
+  registryType: "openclaw-gateway",
+  defaultStatus: "available",
+}
+
+const GITHUB: RealConnectorDef = {
+  id: "conn-real-github",
+  name: "GitHub",
+  iconEmoji: "🐙",
+  description: "GitHub 公开仓库 URL 抓取、Raw 文件下载、Issue/PR 读取（公开 API 无需密钥）。",
+  category: "api",
+  source: "builtin",
+  authType: "none",
+  authScope: "readonly",
+  requiredAutomationLevel: "L1",
+  permissions: ["read:repo", "read:raw", "read:issues", "read:search"],
+  credentialSource: {
+    kind: "public-api",
+    envVars: [
+      { key: "GITHUB_TOKEN", label: "GitHub Personal Access Token（可选，提升速率）", required: false, placeholder: "ghp_xxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://github.com/settings/tokens",
+    docsUrl: "https://docs.github.com/en/rest",
+    applyHint: "公开仓库无需 Token；私有仓库或需提升速率限制时创建 Fine-grained PAT。",
+  },
+  registryType: "github",
+  defaultStatus: "available",
+}
+
+const OPENCLAW_CHAT: RealConnectorDef = {
+  id: "conn-real-openclaw-chat",
+  name: "OpenClaw Chat Executor",
+  iconEmoji: "💬",
+  description: "Chat 外部 I/O 边界：URL 抓取 / DuckDuckGo 搜索 / 深度研究 / Cron 调度的统一执行入口。",
+  category: "api",
+  source: "builtin",
+  authType: "none",
+  authScope: "readonly",
+  requiredAutomationLevel: "L2",
+  permissions: ["web:fetch", "web:search", "research:deep", "cron:schedule"],
+  credentialSource: {
+    kind: "env-vars",
+    envVars: [],
+    docsUrl: "https://docs.openclaw.dev/chat-executor",
+    applyHint: "通过 OpenClaw Gateway 调用；无需单独凭据，但需要先配置 OPENCLAW_GATEWAY_*。",
+  },
+  registryType: "openclaw-chat",
+  defaultStatus: "available",
+}
+
+const CODE_EXECUTOR: RealConnectorDef = {
+  id: "conn-real-code-executor",
+  name: "Code Executor",
+  iconEmoji: "⚡",
+  description: "Python / Node / Bash 代码片段沙箱执行器（spawnSync，60s 硬超时）。",
+  category: "api",
+  source: "builtin",
+  authType: "none",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["exec:python", "exec:node", "exec:bash"],
+  credentialSource: {
+    kind: "env-vars",
+    envVars: [
+      { key: "CODE_EXECUTOR_MAX_TIMEOUT_MS", label: "单次执行最长时长（默认 30s，硬上限 60s）", required: false, placeholder: "30000" },
+    ],
+    docsUrl: "https://nodejs.org/api/child_process.html#child_processspawnsynccommand-args-options",
+    applyHint: "当前实现无 OS 级沙箱隔离（spawnSync 在主机进程内执行），生产环境建议迁移到 Docker / firecracker。",
+  },
+  registryType: "code-executor",
+  defaultStatus: "available",
+}
+
+// =====================================================================
+// 真实可申请的 7 条 connector（OAuth / API Key，凭据就绪后即可调用）
+// 这些 connector 当前通过 OpenClaw Gateway 6 通道路由，或由 http-connector
+// 直接转发；本页只提供「申请官方凭据入口」
+// =====================================================================
+
+const GMAIL: RealConnectorDef = {
+  id: "conn-real-gmail",
+  name: "Gmail",
+  iconEmoji: "📧",
+  description: "Google Workspace 邮件连接器（Gmail API），支持收发、标签、附件。OAuth2 授权后通过 OpenClaw Gateway 通道发送。",
+  category: "email",
+  source: "custom",
+  authType: "oauth2",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["read", "send", "labels", "attachments"],
+  credentialSource: {
+    kind: "oauth2",
+    envVars: [
+      { key: "GMAIL_OAUTH_CLIENT_ID", label: "OAuth Client ID", required: true, placeholder: "xxxxx.apps.googleusercontent.com" },
+      { key: "GMAIL_OAUTH_CLIENT_SECRET", label: "OAuth Client Secret", required: true, placeholder: "GOCSPX-xxxxxxxxxxxxx" },
+      { key: "GMAIL_OAUTH_REFRESH_TOKEN", label: "Refresh Token（首次授权后获得）", required: true, placeholder: "1//xxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://console.cloud.google.com/apis/credentials",
+    docsUrl: "https://developers.google.com/gmail/api/auth/about-auth",
+    applyHint: "在 Google Cloud Console 创建 OAuth 2.0 Client，开启 Gmail API，授权范围包含 gmail.send + gmail.readonly。",
+  },
+  defaultStatus: "available",
+}
+
+const OUTLOOK: RealConnectorDef = {
+  id: "conn-real-outlook",
+  name: "Microsoft Graph (Outlook)",
+  iconEmoji: "📨",
+  description: "Microsoft 365 邮件连接器（Graph API），支持 Outlook 收发、日历、联系人。OAuth2 授权。",
+  category: "email",
+  source: "custom",
+  authType: "oauth2",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["read", "send", "calendar", "contacts"],
+  credentialSource: {
+    kind: "oauth2",
+    envVars: [
+      { key: "MS_GRAPH_CLIENT_ID", label: "Azure AD Client ID", required: true, placeholder: "xxxxx-xxxx-xxxx" },
+      { key: "MS_GRAPH_CLIENT_SECRET", label: "Azure AD Client Secret", required: true, placeholder: "xxxxxxxxxxxxx" },
+      { key: "MS_GRAPH_TENANT_ID", label: "Azure AD Tenant ID", required: true, placeholder: "common 或具体租户 ID" },
+    ],
+    applyUrl: "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+    docsUrl: "https://learn.microsoft.com/en-us/graph/auth-v2-user",
+    applyHint: "在 Entra ID 注册应用，授予 Mail.Read/Mail.Send/Calendars.Read 委托权限，使用 client credentials 或 authorization code 流程。",
+  },
+  defaultStatus: "available",
+}
+
+const SLACK: RealConnectorDef = {
+  id: "conn-real-slack",
+  name: "Slack",
+  iconEmoji: "💬",
+  description: "Slack 团队协作连接器（Web API），支持频道消息、文件、回调。通过 OpenClaw Gateway 发送。",
+  category: "im",
+  source: "custom",
+  authType: "oauth2",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["read", "write", "files", "channels"],
+  credentialSource: {
+    kind: "oauth2",
+    envVars: [
+      { key: "SLACK_BOT_TOKEN", label: "Slack Bot OAuth Token", required: true, placeholder: "xoxb-xxxxxxxxxxxxx" },
+      { key: "SLACK_SIGNING_SECRET", label: "Signing Secret（用于回调校验）", required: true, placeholder: "xxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://api.slack.com/apps",
+    docsUrl: "https://api.slack.com/authentication/oauth-v2",
+    applyHint: "在 Slack App 创建应用，添加 Bot Token Scopes（chat:write / channels:read / files:write 等），安装到 Workspace 获取 Bot Token。",
+  },
+  defaultStatus: "available",
+}
+
+const NOTION: RealConnectorDef = {
+  id: "conn-real-notion",
+  name: "Notion",
+  iconEmoji: "📝",
+  description: "Notion 工作空间连接器（Notion API），支持页面、数据库、块操作。OAuth2 授权。",
+  category: "document",
+  source: "custom",
+  authType: "oauth2",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L2",
+  permissions: ["read", "write", "databases", "pages"],
+  credentialSource: {
+    kind: "oauth2",
+    envVars: [
+      { key: "NOTION_CLIENT_ID", label: "OAuth Client ID", required: true, placeholder: "xxxxxxxxxxxxx" },
+      { key: "NOTION_CLIENT_SECRET", label: "OAuth Client Secret", required: true, placeholder: "secret_xxxxxxxxxxxxx" },
+      { key: "NOTION_INTEGRATION_TOKEN", label: "Internal Integration Token（简化方案）", required: false, placeholder: "secret_xxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://www.notion.so/my-integrations",
+    docsUrl: "https://developers.notion.com/docs/authorization",
+    applyHint: "在 Notion Integrations 创建集成，选择 OAuth 或 Internal Integration；OAuth 需要用户授权后获取 access_token。",
+  },
+  defaultStatus: "available",
+}
+
+const STRIPE: RealConnectorDef = {
+  id: "conn-real-stripe",
+  name: "Stripe",
+  iconEmoji: "💳",
+  description: "Stripe 支付与结算 API 连接器，支持账单支付、订阅、发票生成。L4 极高风险，必须审批。",
+  category: "api",
+  source: "custom",
+  authType: "apikey",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L4",
+  permissions: ["payments", "invoices", "subscriptions", "reports"],
+  credentialSource: {
+    kind: "env-vars",
+    envVars: [
+      { key: "STRIPE_SECRET_KEY", label: "Stripe Secret Key（生产用 sk_live_，测试用 sk_test_）", required: true, placeholder: "sk_live_xxxxxxxxxxxxx" },
+      { key: "STRIPE_PUBLISHABLE_KEY", label: "Stripe Publishable Key", required: false, placeholder: "pk_live_xxxxxxxxxxxxx" },
+      { key: "STRIPE_WEBHOOK_SECRET", label: "Webhook Signing Secret", required: false, placeholder: "whsec_xxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://dashboard.stripe.com/apikeys",
+    docsUrl: "https://docs.stripe.com/api",
+    applyHint: "在 Stripe Dashboard → Developers → API keys 创建 Secret Key；启用 Webhook 时获取 Signing Secret。L4 操作（真实扣款）必须经审批。",
+  },
+  defaultStatus: "available",
+}
+
+const SENDGRID: RealConnectorDef = {
+  id: "conn-real-sendgrid",
+  name: "SendGrid",
+  iconEmoji: "✉️",
+  description: "SendGrid 事务邮件 API 连接器（v3），支持模板、附件、营销活动。API Key 认证。",
+  category: "email",
+  source: "custom",
+  authType: "apikey",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L2",
+  permissions: ["send", "templates", "marketing"],
+  credentialSource: {
+    kind: "env-vars",
+    envVars: [
+      { key: "SENDGRID_API_KEY", label: "SendGrid API Key", required: true, placeholder: "SG.xxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://app.sendgrid.com/settings/api_keys",
+    docsUrl: "https://docs.sendgrid.com/api-reference/how-to-use-the-sendgrid-v3-api/authentication",
+    applyHint: "在 SendGrid 控制台 → Settings → API Keys 创建 Full Access 或 Restricted Access Key。",
+  },
+  defaultStatus: "available",
+}
+
+const HUBSPOT: RealConnectorDef = {
+  id: "conn-real-hubspot",
+  name: "HubSpot",
+  iconEmoji: "🟠",
+  description: "HubSpot CRM 连接器，支持联系人、交易、活动、邮件营销。OAuth2 或 Private App Token。",
+  category: "crm",
+  source: "custom",
+  authType: "oauth2",
+  authScope: "readwrite",
+  requiredAutomationLevel: "L3",
+  permissions: ["contacts", "deals", "tasks", "emails"],
+  credentialSource: {
+    kind: "oauth2",
+    envVars: [
+      { key: "HUBSPOT_CLIENT_ID", label: "OAuth Client ID", required: false, placeholder: "xxxxxxxxxxxxx" },
+      { key: "HUBSPOT_CLIENT_SECRET", label: "OAuth Client Secret", required: false, placeholder: "xxxxxxxxxxxxx" },
+      { key: "HUBSPOT_ACCESS_TOKEN", label: "Private App Access Token（简化方案）", required: true, placeholder: "pat-na1-xxxxxxxxxxxxx" },
+    ],
+    applyUrl: "https://developers.hubspot.com/get-started/api-key",
+    docsUrl: "https://developers.hubspot.com/docs/api/overview",
+    applyHint: "推荐 Private App 方案：在 HubSpot → Settings → Integrations → Private Apps 创建，授予所需 scopes（crm.objects.contacts 等）。",
+  },
+  defaultStatus: "available",
+}
+
+// =====================================================================
+// 总目录（13 条 = 6 真实 + 7 真实可申请）
+// =====================================================================
+
+export const REAL_CONNECTORS: readonly RealConnectorDef[] = Object.freeze([
+  // 6 真实可立即接入
+  EMAIL_SMTP,
+  HTTP_WEBHOOK,
+  OPENCLAW_GATEWAY,
+  GITHUB,
+  OPENCLAW_CHAT,
+  CODE_EXECUTOR,
+  // 7 真实可申请（凭据到位后通过 OpenClaw Gateway 或 http-connector 调用）
+  GMAIL,
+  OUTLOOK,
+  SLACK,
+  NOTION,
+  STRIPE,
+  SENDGRID,
+  HUBSPOT,
+])
+
+/** 按 ID 索引查找 */
+export const REAL_CONNECTORS_BY_ID: Readonly<Record<string, RealConnectorDef>> = Object.freeze(
+  Object.fromEntries(REAL_CONNECTORS.map((c) => [c.id, c])),
+)
+
+/** 按 category 分组（用于 page.tsx 的 grouped 字段） */
+export function groupByCategory(): Record<ConnectorCategory, RealConnectorDef[]> {
+  const out: Record<string, RealConnectorDef[]> = {}
+  for (const c of REAL_CONNECTORS) {
+    if (!out[c.category]) out[c.category] = []
+    out[c.category]!.push(c)
+  }
+  return out as Record<ConnectorCategory, RealConnectorDef[]>
+}

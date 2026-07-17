@@ -8,7 +8,6 @@ import 'dotenv/config'
 import bcrypt from 'bcryptjs'
 import {
   mockAgents,
-  mockConnectors,
   mockSkills,
   mockProjects,
   mockMemories,
@@ -179,23 +178,36 @@ async function main() {
     })
   }
 
-  // ---- 连接器 ----
-  console.log('→ 写入连接器（20 条）...')
-  for (const c of mockConnectors) {
-    await prisma.connector.create({
-      data: {
+  // ---- 连接器（v3.44.10-dev：改为 real-connectors 真元数据 upsert） ----
+  console.log('→ 写入连接器（13 条：6 真实可立即接入 + 7 真实可申请 OAuth/API Key）...')
+  const { REAL_CONNECTORS } = await import('../apps/web/src/lib/server/connectors/real-connectors')
+  for (const c of REAL_CONNECTORS) {
+    await prisma.connector.upsert({
+      where: { id: c.id },
+      update: {
+        name: c.name,
+        iconEmoji: c.iconEmoji,
+        description: c.description,
+        // 不在 seed 覆盖 status：保留用户手动切换的状态
+        category: c.category,
+        source: c.source,
+        packId: c.packId ?? null,
+        requiredAutomationLevel: c.requiredAutomationLevel,
+        permissions: JSON.stringify(c.permissions),
+        usedByAgents: JSON.stringify([]),
+      },
+      create: {
         id: c.id,
         name: c.name,
         iconEmoji: c.iconEmoji,
         description: c.description,
-        status: c.status,
+        status: c.defaultStatus,
         category: c.category,
-        source: c.source || 'custom',
-        packId: c.packId || null,
-        requiredAutomationLevel: c.requiredAutomationLevel || 'L1',
-        lastSync: c.lastSync ?? null,
+        source: c.source,
+        packId: c.packId ?? null,
+        requiredAutomationLevel: c.requiredAutomationLevel,
         permissions: JSON.stringify(c.permissions),
-        usedByAgents: JSON.stringify(c.usedByAgents),
+        usedByAgents: JSON.stringify([]),
       },
     })
   }
@@ -351,7 +363,7 @@ async function main() {
   console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)
   console.log(`   - 智能体：${mockAgents.length} 条`)
   console.log(`   - 技能：${mockSkills.length} 条通用 + ${foreignTradeSkillTemplates.length} 条外贸模板`)
-  console.log(`   - 连接器：${mockConnectors.length} 条`)
+  console.log(`   - 连接器：${(await import('../apps/web/src/lib/server/connectors/real-connectors')).REAL_CONNECTORS.length} 条（real-connectors.ts）`)
   console.log(`   - 项目：${mockProjects.length} 条`)
   console.log(`   - 记忆：${mockMemories.length} 条`)
   console.log(`   - Harness 提案：${seedProposals.length} 条`)

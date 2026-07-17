@@ -497,6 +497,22 @@ export function ConnectorCard({
               <span className="text-xs text-warning">待管理员审批</span>
             </div>
           )}
+          {/* v3.44.10-dev 上线标识：区分「已接入（绿）」与「申请中（灰）」 */}
+          {connector.status === "connected" && healthStatus !== "healthy" && healthStatus !== "pending_approval" && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-success/10 text-success border border-success/30">
+              已接入
+            </span>
+          )}
+          {connector.status !== "connected" && (connector as { registryType?: string | null }).registryType && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-accent text-foreground/70 border border-border/60">
+              待配置
+            </span>
+          )}
+          {!(connector as { registryType?: string | null }).registryType && (connector as { applyUrl?: string | null }).applyUrl && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-warning/10 text-warning border border-warning/30">
+              申请中
+            </span>
+          )}
         </div>
 
         {/* 操作按钮 */}
