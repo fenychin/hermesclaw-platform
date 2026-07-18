@@ -1,0 +1,206 @@
+{
+  "timestamp": "2026-07-17T11:59:22.748Z",
+  "reason": "批量清理：测试/停滞数据 soft close 前的 ID 快照",
+  "proposals": [
+    {
+      "id": "cmrnn571s00737sv0eygqk9un",
+      "proposalId": "hep-131e1f68-22df-4458-bb87-8ed9c0f6022a",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:05:28.816Z"
+    },
+    {
+      "id": "cmrnn7dmz007v7sv0cj9440cg",
+      "proposalId": "hep-c944c510-561c-4d20-888b-bdafe4407123",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:07:10.667Z"
+    },
+    {
+      "id": "cmrnncn1m008n7sv04heoo5cs",
+      "proposalId": "hep-7007cfd5-2a44-4afb-a32c-87d27b0d99db",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:11:16.138Z"
+    },
+    {
+      "id": "cmrnnotsk009f7sv0j9arbaio",
+      "proposalId": "hep-3f8db473-461d-444c-b02a-31e9f94f5d21",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:20:44.756Z"
+    },
+    {
+      "id": "cmrnnowkr00a77sv0h965zopq",
+      "proposalId": "hep-5ca80bf0-6d37-416e-bd9c-3ab17d272140",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:20:48.363Z"
+    },
+    {
+      "id": "cmrnntk4m00b17sv0dpquptbl",
+      "proposalId": "hep-b695597e-556b-462b-9914-e7c634e69cbb",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:24:25.510Z"
+    },
+    {
+      "id": "cmrnnvc7000bu7sv0a8ei7l24",
+      "proposalId": "hep-cc7749db-1a88-46cf-a13a-a70e7febf54a",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:25:48.540Z"
+    },
+    {
+      "id": "cmrno7ksm00co7sv0bxl76phr",
+      "proposalId": "hep-90a7ba7d-e3ff-4d01-ad6c-d2dad83de6ea",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:35:19.558Z"
+    },
+    {
+      "id": "cmrno7nuq00dh7sv0m9mgef6p",
+      "proposalId": "hep-39d30609-3abc-4e48-a9dc-365035394762",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:35:23.522Z"
+    },
+    {
+      "id": "cmrnob36z00ed7sv0su1d9rl4",
+      "proposalId": "hep-f5f00d9a-03e6-4bea-a920-68df08057916",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:38:03.371Z"
+    },
+    {
+      "id": "cmrnoc20s00f87sv0bt5gmra5",
+      "proposalId": "hep-3afbbd93-f6ca-4196-b0a1-d9496cf971c0",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:38:48.508Z"
+    },
+    {
+      "id": "cmrnoewor00g37sv03az8xvs0",
+      "proposalId": "hep-02ca6673-3715-4e68-aa97-271d7dc1a1f6",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:41:01.563Z"
+    },
+    {
+      "id": "cmrnohe9r00h37sv02glq1mg5",
+      "proposalId": "hep-93df4e1c-f176-4e1b-b17f-ed19439a418a",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:42:57.663Z"
+    },
+    {
+      "id": "cmrnohhja00i27sv0z4iktynn",
+      "proposalId": "hep-13a0d09e-d154-4db7-b8fd-52bd64e361c9",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:43:01.894Z"
+    },
+    {
+      "id": "cmrnoor1000j27sv06wt8vm3t",
+      "proposalId": "hep-6d121cb7-af04-4ff4-b79e-84874e7809b1",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:48:40.788Z"
+    },
+    {
+      "id": "cmrnou7xj00k37sv0nkyra4n2",
+      "proposalId": "hep-a92266fb-dd9f-4c16-9243-5dc5756b33dc",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:52:55.975Z"
+    },
+    {
+      "id": "cmrnouavi00lj7sv015bs6mwu",
+      "proposalId": "hep-8648a178-099b-4d1f-9ddd-285cd80155d0",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:52:59.790Z"
+    },
+    {
+      "id": "cmrnoubgt00m27sv023nzsqpe",
+      "proposalId": "hep-bda48d67-60d2-4ac9-a4b3-fed829b09e70",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:53:00.557Z"
+    },
+    {
+      "id": "cmrnovt7k00n47sv0dt98xbvz",
+      "proposalId": "hep-2f0763e6-f727-4c02-9224-50cb49eeb5bd",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:54:10.208Z"
+    },
+    {
+      "id": "cmrnovw6s00o47sv073udcoj6",
+      "proposalId": "hep-05ce9d1c-87f4-4ba4-98ac-0accdbd3f137",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:54:14.068Z"
+    },
+    {
+      "id": "cmrnp2opt00p57sv0d2f0998j",
+      "proposalId": "hep-7bfd203a-2cdf-4e18-81f1-5731d5d64aad",
+      "status": "pending",
+      "createdAt": "2026-07-16T15:59:30.977Z"
+    },
+    {
+      "id": "cmrnp51pd000rm0v0e798b5km",
+      "proposalId": "hep-8152c7f6-f8ff-4746-bac8-82e8d3bc208e",
+      "status": "pending",
+      "createdAt": "2026-07-16T16:01:21.121Z"
+    },
+    {
+      "id": "cmrnp6dpa001pm0v0a9c2ghpn",
+      "proposalId": "hep-23cd9f8f-0613-4bc9-ab40-b21a420f25f3",
+      "status": "pending",
+      "createdAt": "2026-07-16T16:02:23.326Z"
+    },
+    {
+      "id": "cmrnp6jr3002km0v0kwxfn1q7",
+      "proposalId": "hep-b360e0dc-283b-42e3-8270-0da153cba022",
+      "status": "pending",
+      "createdAt": "2026-07-16T16:02:31.167Z"
+    },
+    {
+      "id": "cmrnp7kp1003gm0v0b9f0slz7",
+      "proposalId": "hep-1ea9e47c-b61d-41d1-abda-c187bd17deaa",
+      "status": "pending",
+      "createdAt": "2026-07-16T16:03:19.045Z"
+    },
+    {
+      "id": "cmrnp9tbt004bm0v05wt9x3zl",
+      "proposalId": "hep-69a0bc1a-604a-4c7b-ad8b-9d7d8eb9b7d0",
+      "status": "pending",
+      "createdAt": "2026-07-16T16:05:03.545Z"
+    },
+    {
+      "id": "cmrnpb4k20056m0v0jc3tmca1",
+      "proposalId": "hep-7d73f8d2-6daf-4ac6-83df-c9de8078894a",
+      "status": "pending",
+      "createdAt": "2026-07-16T16:06:04.754Z"
+    },
+    {
+      "id": "id-hp-pw-pending",
+      "proposalId": "HEP-pw-pending-001",
+      "status": "pending",
+      "createdAt": "2026-07-17T19:58:09.441Z"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "id-acp-pw-approval",
+      "checkpointId": "acp-playwright-approval",
+      "decision": "pending",
+      "createdAt": "2026-07-17T19:58:09.142Z"
+    },
+    {
+      "id": "id-acp-pw-skill-hr",
+      "checkpointId": "acp-pw-skill-high-risk",
+      "decision": "pending",
+      "createdAt": "2026-07-17T19:58:09.258Z"
+    },
+    {
+      "id": "id-acp-pw-agent-bl",
+      "checkpointId": "acp-pw-agent-blocked",
+      "decision": "pending",
+      "createdAt": "2026-07-17T19:58:09.356Z"
+    },
+    {
+      "id": "id-acp-pw-gov-pending",
+      "checkpointId": "acp-pw-gov-pending",
+      "decision": "pending",
+      "createdAt": "2026-07-17T19:58:09.475Z"
+    },
+    {
+      "id": "id-acp-pw-gov-rollback",
+      "checkpointId": "acp-pw-gov-rollback",
+      "decision": "pending",
+      "createdAt": "2026-07-17T19:58:09.492Z"
+    }
+  ]
+}

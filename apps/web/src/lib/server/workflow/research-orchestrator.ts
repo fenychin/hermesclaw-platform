@@ -81,6 +81,23 @@ export interface ResearchOrchestratorInput {
   snapshotSource?: SnapshotSource
   /** PR-4：系统 Hermes 版本(用于 profile compatibility) */
   systemHermesVersion?: string
+  /**
+   * P1.1 修复：外部传入的 taskId（chat 层生成，orchestrator 复用）。
+   * 避免 orchestrator 内部重新生成 taskId 导致审计链路断裂。
+   * chat 层（/api/chat research.deliverable 短路）传入；
+   * /api/research/start 等非 chat 路径不传，orchestrator 仍自己生成。
+   */
+  taskId?: string
+  /**
+   * P1.1 修复：外部传入的 workflowRunId（chat 层生成，orchestrator 复用）。
+   * chat 层已创建占位 WorkflowRun，orchestrator 用 upsert 避免重复创建。
+   */
+  workflowRunId?: string
+  /**
+   * P1.1 修复：外部传入的 traceId（chat 层生成，orchestrator 复用）。
+   * 确保前端订阅的 traceId、chat 层审计的 traceId、orchestrator 审计的 traceId 全链路一致。
+   */
+  traceId?: string
 }
 
 export interface ResearchOrchestratorDeps {
@@ -133,10 +150,14 @@ export async function runResearchOrchestrator(
   const saveSearchReportV2Fn = deps.saveSearchReportV2Fn ?? saveSearchReportV2
   const auditedWriteFn = deps.auditedWriteFn ?? auditedWrite
 
-  const traceId = `trace-${crypto.randomUUID()}`
+  // P1.1 修复：复用 chat 层传入的 ID，避免双重生成导致审计链路断裂。
+  // chat 层（/api/chat research.deliverable 短路）已生成 taskId/workflowRunId/traceId
+  // 并创建占位 WorkflowRun，orchestrator 必须复用这些 ID。
+  // /api/research/start 等非 chat 路径不传这些字段，orchestrator 仍然自己生成。
+  const traceId = input.traceId ?? `trace-${crypto.randomUUID()}`
   const idempotencyKey =
     input.idempotencyKey ?? `idem-${crypto.randomUUID()}`
-  const workflowRunId = `wfr-${crypto.randomUUID()}` // Fix-2 提前声明,供 profile warning audit 引用
+  const workflowRunId = input.workflowRunId ?? `wfr-${crypto.randomUUID()}`
 
   // 1) 获取 actor
   const session = await auth()
@@ -210,6 +231,13 @@ export async function runResearchOrchestrator(
     callbackTarget: "research.orchestrator",
   } as unknown as Parameters<typeof createTaskEnvelope>[0])
 
+  // P1.1 修复：复用 chat 层传入的 taskId，覆盖 createTaskEnvelope 内部生成的 ID。
+  // 这样 orchestrator 内部的所有审计/事件/WorkflowRun 都用同一个 taskId，
+  // 与 chat 层返回前端的 taskId 一致，确保全链路可追溯。
+  if (input.taskId) {
+    env.taskId = input.taskId
+  }
+
   // 3) WorkflowRun 创建(经 auditedWrite)
   const taskId = env.taskId
   const startedAt = new Date()
@@ -243,8 +271,12 @@ export async function runResearchOrchestrator(
       },
     },
     async () => {
-      const created = await prisma.workflowRun.create({
-        data: {
+      // P1.1 修复：chat 层可能已创建占位 WorkflowRun，用 upsert 避免重复创建。
+      // 若已存在（chat 层 research.deliverable 短路路径），update 空操作（保留占位记录）；
+      // 若不存在（/api/research/start 等非 chat 路径），create 新记录。
+      const created = await prisma.workflowRun.upsert({
+        where: { runId: workflowRunId },
+        create: {
           runId: workflowRunId,
           workspaceId,
           workflowId: "research.workflow.v1",
@@ -261,6 +293,7 @@ export async function runResearchOrchestrator(
           packVersion: profileResolution.packVersion ?? null,
           startedAt,
         },
+        update: {}, // 已存在则不更新（chat 层占位记录保留原样）
       })
       return created.runId
     },

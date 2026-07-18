@@ -561,12 +561,14 @@ export function useChat() {
           // 优先使用业务语义文案，回退到 error 字段
           let serverMsg = `服务器错误 (${response.status})`;
           let nextStepHint = "";
+          let responseTraceId = "";
           try {
             const errBody = (await response.json()) as {
               error?: string;
               message?: string;
               reason?: string;
               nextStep?: string;
+              traceId?: string;
             };
             if (errBody.message) {
               serverMsg = errBody.message;
@@ -577,12 +579,17 @@ export function useChat() {
             if (errBody.nextStep) {
               nextStepHint = ` · 建议：${errBody.nextStep}`;
             }
+            // CHAT-P0-OBSERVABILITY：透传 traceId 到 error 字符串，
+            // 让用户在失败时能看到追踪标识（原逻辑仅显示 status code + message）。
+            if (errBody.traceId) {
+              responseTraceId = ` · traceId: ${errBody.traceId}`;
+            }
           } catch {
             // 响应非 JSON
           }
           // 4xx 客户端错误：不可通过重连恢复，标记为不可重试
           // 5xx 服务端错误：可能瞬时故障，允许重连
-          const err = new Error(serverMsg + nextStepHint);
+          const err = new Error(serverMsg + nextStepHint + responseTraceId);
           (err as { httpStatus?: number }).httpStatus = response.status;
           throw err;
         }
@@ -612,8 +619,26 @@ export function useChat() {
             const data = (json as { data: DeliverableResponseData }).data;
             return { kind: "deliverable", data };
           }
-          // JSON 但非 deliverable：通常为错误响应包（已经被 response.ok 过滤）。
-          // 这里不应该到达，但兜底走流读取以保留原行为。
+          // CHAT-P0-OBSERVABILITY：JSON 但非 deliverable → 抛错而非静默按 SSE 解析。
+          // HTTP 200 + application/json 但非 deliverable 形状，通常为后端错误响应包或
+          // 代理拦截。原逻辑"兜底走流读取"会让 parseSSEStream 找不到 `data: ` 前缀，
+          // fullContent 为空，最终创建空 assistant message（静默失败）。
+          // 新逻辑：抛 nonRetryable 错误，让重连循环立即退出并落为明确失败状态。
+          const jsonBody = (json && typeof json === "object" ? json : {}) as {
+            error?: string;
+            message?: string;
+            traceId?: string;
+          };
+          const jsonMsg =
+            jsonBody.message || jsonBody.error || "UNEXPECTED_JSON_RESPONSE";
+          const jsonTraceIdSuffix = jsonBody.traceId
+            ? ` · traceId: ${jsonBody.traceId}`
+            : "";
+          const err = new Error(`${jsonMsg}${jsonTraceIdSuffix}`);
+          (err as { httpStatus?: number }).httpStatus = 200;
+          (err as { nonRetryable?: boolean }).nonRetryable = true;
+          (err as { contentType?: string }).contentType = "application/json";
+          throw err;
         }
 
         if (!response.body) throw new Error("响应流为空");
@@ -627,7 +652,19 @@ export function useChat() {
         // 复用共享 SSE 解析器（替换手写 ReadableStream 读取）
         await parseSSEStream(reader, {
           onData: (json) => {
-            const parsed = json as { text?: string; type?: string; trace?: unknown; reasoning?: string; error?: unknown; contentType?: string };
+            // CHAT-P0-OBSERVABILITY：扩展 parsed 类型以包含 warning 帧的 code/message/traceId
+            // 和 error 帧的结构化字段（type=error + error={code,message,traceId}）
+            const parsed = json as {
+              text?: string;
+              type?: string;
+              trace?: unknown;
+              reasoning?: string;
+              error?: unknown;
+              contentType?: string;
+              code?: string;
+              message?: string;
+              traceId?: string;
+            };
             if (parsed.text) {
               fullContent += parsed.text;
               setStreamingContent(fullContent);
@@ -674,9 +711,41 @@ export function useChat() {
             } else if (parsed.type === "contentType" && parsed.contentType) {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
               contentTypeRef.current = parsed.contentType as MessageContentType;
+            } else if (parsed.type === "warning" && parsed.code) {
+              // CHAT-P0-OBSERVABILITY：熔断器降级提示（不阻断 LLM 流）
+              // 后端注入 warning 帧时 toast 提示用户，附 traceId 便于溯源。
+              // 不设置 error 状态（LLM 流仍在继续，仅上下文被降级）。
+              const warningMsg = parsed.message ?? "上下文安全降级";
+              const warningTraceId = parsed.traceId
+                ? ` · traceId: ${parsed.traceId}`
+                : "";
+              toast.warning(`${warningMsg}${warningTraceId}`);
             } else if (parsed.error) {
               // 服务端通过 SSE error 事件主动下发错误：标记后 abort，区别于用户主动中断，不触发重连
-              const errMsg = typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);
+              // CHAT-P0-OBSERVABILITY 阻断项修复：支持结构化 error 对象 { code, message, traceId }，
+              // 由 /api/chat 熔断器 tripped 时下发（CONTEXT_BLOCKED）。
+              // 拼接为可读字符串后 setError，traceId 供用户溯源，不创建空 assistant message。
+              let errMsg: string;
+              if (typeof parsed.error === "string") {
+                errMsg = parsed.error;
+              } else if (
+                parsed.error &&
+                typeof parsed.error === "object" &&
+                "message" in parsed.error &&
+                typeof (parsed.error as { message?: unknown }).message === "string"
+              ) {
+                const errObj = parsed.error as {
+                  code?: string;
+                  message: string;
+                  traceId?: string;
+                };
+                const traceIdSuffix = errObj.traceId
+                  ? ` · traceId: ${errObj.traceId}`
+                  : "";
+                errMsg = `${errObj.message}${traceIdSuffix}`;
+              } else {
+                errMsg = JSON.stringify(parsed.error);
+              }
               serverErrorRef.current = errMsg;
               setError(errMsg);
               abortControllerRef.current?.abort();
@@ -854,9 +923,16 @@ export function useChat() {
             break;
           }
 
-          // 4xx 客户端错误：不可通过重连恢复，直接退出
+          // 4xx 客户端错误或标记为不可重试：直接退出
+          // CHAT-P0-OBSERVABILITY：新增 nonRetryable 判断，
+          // 让 JSON 非 deliverable（HTTP 200 但 content-type 异常）也能立即退出重连循环，
+          // 而非耗尽 6 次重连后才失败。
           const httpStatus = (err as { httpStatus?: number })?.httpStatus;
-          if (typeof httpStatus === "number" && httpStatus >= 400 && httpStatus < 500) {
+          const nonRetryable = (err as { nonRetryable?: boolean })?.nonRetryable;
+          if (
+            nonRetryable ||
+            (typeof httpStatus === "number" && httpStatus >= 400 && httpStatus < 500)
+          ) {
             lastError = err;
             break;
           }
@@ -904,7 +980,14 @@ export function useChat() {
           ? `（${deliverableData.status}）`
           : "";
         const actionLabel = actionType ? `（${actionType}）` : "";
-        const summaryText = `任务执行中${actionLabel}${statusLabel}。`;
+        // MVP 急救：深度研究 deliverable 用自然人话占位文案，
+        // 普通 deliverable 保持原文案「任务执行中（actionType）（status）。」
+        // B2 阶段的 SSE 桥接（subscribeDeliveryEvents）仍按 run.completed/run.failed
+        // 在同一 message.id 上回写最终报告正文或清晰失败原因，行为不变。
+        const summaryText =
+          actionType === "research.deliverable"
+            ? "正在研究…"
+            : `任务执行中${actionLabel}${statusLabel}。`;
 
         const assistantMessage: Message = {
           id: (Date.now() + 1).toString(),
@@ -953,6 +1036,21 @@ export function useChat() {
           subscribeDeliveryEvents(derivedWorkflowRunId, assistantMessage.id);
         }
       } else if (streamCompleted) {
+        // CHAT-P0-OBSERVABILITY：空输出保护
+        // SSE 流正常结束但未收到任何 delta（fullContent 为空）且无显式 contentType 时，
+        // 不创建空 assistant message，落为明确失败状态。
+        // 原逻辑直接创建 content="" 的 assistant message，用户看到"什么都没发生"。
+        if (!fullContent && !contentTypeRef.current) {
+          const traceIdSuffix = traceId ? ` · traceId: ${traceId}` : "";
+          setError(`响应流为空（未收到任何 delta）${traceIdSuffix}`);
+          setStreamingContent("");
+          setCurrentTrace(null);
+          setReconnectStatus("idle");
+          setIsStreaming(false);
+          abortControllerRef.current = null;
+          serverErrorRef.current = null;
+          return;
+        }
         // 正常完成：设置 assistant 消息并持久化（与原逻辑一致）
         const assistantMessage: Message = {
           id: (Date.now() + 1).toString(),
@@ -1004,8 +1102,10 @@ export function useChat() {
         setReconnectStatus("idle");
 
         // 若用户中断但服务端已下发 error，错误已在 onData 中 setError，此处不覆盖
+        // CHAT-P0-OBSERVABILITY：附加 traceId 到 error 字符串
         if (!serverErrorRef.current && lastError && lastError instanceof Error && lastError.name !== "AbortError") {
-          setError(lastError.message || "对话失败，请重试");
+          const traceIdSuffix = traceId ? ` · traceId: ${traceId}` : "";
+          setError((lastError.message || "对话失败，请重试") + traceIdSuffix);
         }
 
         setIsStreaming(false);
@@ -1020,11 +1120,13 @@ export function useChat() {
           return;
         } else {
           // 无 workflowRunId：无法轮询，直接失败
+          // CHAT-P0-OBSERVABILITY：附加 traceId 到 error 字符串
           setReconnectStatus("idle");
+          const traceIdSuffix = traceId ? ` · traceId: ${traceId}` : "";
           setError(
-            lastError instanceof Error
+            (lastError instanceof Error
               ? lastError.message
-              : "对话失败，网络连接中断",
+              : "对话失败，网络连接中断") + traceIdSuffix,
           );
           setStreamingContent("");
           setCurrentTrace(null);
@@ -1309,6 +1411,48 @@ export function useChat() {
     [persistConversation],
   );
 
+  /**
+   * MVP 急救：立即在消息流追加一条占位 assistant 消息（不持久化，供搜索/研究进度展示）。
+   * 后续使用 updateAssistantMessage(messageId, { content }) 把同一气泡就地更新。
+   * 不触发 SSE，不创建 abort controller。
+   */
+  const appendPendingAssistant = useCallback((content: string): string => {
+    const messageId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const msg: Message = {
+      id: messageId,
+      role: "assistant",
+      content,
+      timestamp: new Date(),
+      taskId: null,
+      workflowRunId: null,
+      traceId: null,
+    };
+    setMessages((prev) => [...prev, msg]);
+    return messageId;
+  }, []);
+
+  /**
+   * MVP 急救：就地更新已存在 assistant 消息的 content（仅修改 content，其他字段保留）。
+   * 用于「正在搜索…」→ 最终回答/失败原因的同气泡切换。
+   */
+  const updateAssistantMessage = useCallback(
+    (messageId: string, patch: { content?: string; errorMessage?: string | null; deliveryStatus?: Message["deliveryStatus"] }) => {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                ...(patch.content !== undefined ? { content: patch.content } : {}),
+                ...(patch.errorMessage !== undefined ? { errorMessage: patch.errorMessage } : {}),
+                ...(patch.deliveryStatus !== undefined ? { deliveryStatus: patch.deliveryStatus } : {}),
+              }
+            : m,
+        ),
+      );
+    },
+    [],
+  );
+
   return {
     messages,
     setMessages,
@@ -1321,6 +1465,10 @@ export function useChat() {
     clearMessages,
     loadConversation,
     addAssistantMessage,
+    /** MVP 急救：立即插入一条 assistant 占位消息，返回其 id */
+    appendPendingAssistant,
+    /** MVP 急救：就地更新已存在 assistant 消息 */
+    updateAssistantMessage,
     /** 当前持久化对话 ID（用于跨页面关联，如创建项目时链接对话） */
     conversationId,
     /** 本地待回放对话积压数（>0 表示有未同步的历史记录） */

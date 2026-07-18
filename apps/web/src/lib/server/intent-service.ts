@@ -61,6 +61,9 @@ const DELIVERABLE_PATTERNS: Array<{ pattern: RegExp; actionType: string; label: 
   { pattern: /(write|update|delete|insert|modify|clear)\s+(database|data|record|order|customer|quotation)/i, actionType: "data.write", label: "数据写入" },
   // ─── 研究型交付（深度研究/调研/竞品分析 → 需产出交付物） ───
   { pattern: /(深度研究|deep\s*research|帮我研究|调研一下|竞品分析|市场分析|市场调研)/i, actionType: "research.deliverable", label: "研究型交付" },
+  // ─── 联网搜索交付（P1.2：由 Hermes dispatch 产生真实任务身份） ───
+  // 注意：必须放在 research.deliverable 之后，避免被通用研究关键词吞掉
+  { pattern: /(联网搜索|联网搜一下|web\s*search|search\s+the\s+web|帮我搜|搜索一下|查一下|搜一下|search\s+for|google\s+it)/i, actionType: "search.deliverable", label: "联网搜索交付" },
   // ─── 连接器 / API 调用 ───
   { pattern: /调用(连接器|API|接口)|connector\s+call|call\s+api|触发(工作流|任务)/i, actionType: "connector.call", label: "连接器调用" },
   // ─── 安排 / 预定（自动化任务） ───

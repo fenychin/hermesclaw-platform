@@ -27,6 +27,12 @@ import { respondToConversation } from "@/lib/server/conversation-orchestrator"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { AuditAction } from "@hermesclaw/event-contracts"
 import { logger } from "@/lib/logger"
+// CHAT-P0-OBSERVABILITY：复用现有熔断器与审计，不新增安全决策或事件类型
+import {
+  isContextInjectionBlocked,
+  getCircuitBreakerState,
+} from "@/lib/server/context-security/emergency-circuit-breaker"
+import { auditContextInjectionBlocked } from "@/lib/server/context-security/audit-recorder"
 
 // ============================================================
 // 请求体 Schema（Zod 校验）
@@ -168,7 +174,76 @@ export const POST = withRBAC<unknown>(
       })
     }
 
-    // ─── 5. 调用 Orchestrator 生成 SSE 流 ───
+    // ─── 5. 熔断器检查（EmergencyCircuitBreaker） ───
+    // CHAT-P0-OBSERVABILITY：熔断器 tripped 时返回 SSE answer.started + answer.failed，
+    // 让前端显示明确的失败状态（AnswerErrorCard）而非静默挂起或空 planning 卡片。
+    // 安全决策不变：仅复用 isContextInjectionBlocked() 的现有判定，不修改熔断器逻辑。
+    if (isContextInjectionBlocked()) {
+      const cbState = getCircuitBreakerState()
+      const traceId = input.requestId
+
+      // 复用现有审计事件（不新增事件类型），记录拦截证据
+      try {
+        auditContextInjectionBlocked({
+          traceId,
+          feature: "conversations.respond",
+          reason: cbState.reason ?? "CIRCUIT_BREAKER_TRIPPED",
+          trippedAt: cbState.trippedAt ?? new Date().toISOString(),
+          workspaceId: ctx.workspaceId,
+        })
+      } catch (auditError) {
+        // 审计失败不阻断安全拦截（Fail Closed）：拦截仍生效，仅记录日志
+        logger.error(
+          "[/api/conversations/respond] 熔断拦截审计写入失败",
+          {
+            requestId: input.requestId,
+            error:
+              auditError instanceof Error
+                ? auditError.message
+                : "未知错误",
+          },
+        )
+      }
+
+      // 构造 SSE 失败流：answer.started → answer.failed → [DONE]
+      // answer.started 让前端建立 answerId/traceId 上下文，
+      // answer.failed 触发 FAILED action 显示 AnswerErrorCard。
+      const blockedAnswerId = `blocked-${input.requestId}`
+      const failureStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const encoder = new TextEncoder()
+          const send = (event: unknown) => {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+            )
+          }
+          send({
+            type: "answer.started",
+            answerId: blockedAnswerId,
+            traceId,
+            governance: { blocked: true, reason: "CONTEXT_BLOCKED" },
+          })
+          send({
+            type: "answer.failed",
+            error: {
+              code: "CONTEXT_BLOCKED",
+              message:
+                "上下文安全熔断已触发，暂时无法生成回答，请联系管理员或等待审批恢复",
+              retryable: true,
+            },
+          })
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+          controller.close()
+        },
+      })
+
+      return new Response(failureStream, {
+        status: 200,
+        headers: SSE_HEADERS,
+      })
+    }
+
+    // ─── 6. 调用 Orchestrator 生成 SSE 流 ───
     try {
       const stream = await respondToConversation(
         {

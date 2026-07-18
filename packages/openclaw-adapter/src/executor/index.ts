@@ -175,10 +175,53 @@ export function createOpenClawAdapter(
       existing.push(startedEvent)
       taskEvents.set(envelope.taskId, existing)
 
+      // CHAT-P1.2b-v3: tool.call.started 事件（4 事件链第 2 个）
+      // connectorId 从 actionType 提取（如 search.web → search）
+      const connectorId = envelope.actionType.split('.')[0] ?? 'openclaw'
+      const toolStartedEvent: ExecutionEvent = {
+        eventId: `evt-${crypto.randomUUID()}`,
+        taskId: envelope.taskId,
+        workflowRunId: envelope.workflowRunId,
+        runtimeId: 'openclaw-runtime',
+        eventType: 'tool.call.started',
+        status: 'started',
+        timestamp: new Date().toISOString(),
+        payload: {
+          connectorId,
+          toolName: envelope.actionType,
+          actionType: envelope.actionType,
+          message: `Tool call started: ${connectorId}`,
+        },
+        version: '1.0.0',
+      }
+      emitEvent(toolStartedEvent)
+      existing.push(toolStartedEvent)
+      taskEvents.set(envelope.taskId, existing)
+
       let rawResult: OpenClawTaskResult
       try {
         rawResult = await httpClient.executeTask(req)
       } catch (error) {
+        // CHAT-P1.2b-v3: tool.call.failed 事件（4 事件链第 3 个，失败路径）
+        const toolFailedEvent: ExecutionEvent = {
+          eventId: `evt-${crypto.randomUUID()}`,
+          taskId: envelope.taskId,
+          workflowRunId: envelope.workflowRunId,
+          runtimeId: 'openclaw-runtime',
+          eventType: 'tool.call.failed',
+          status: 'failed',
+          timestamp: new Date().toISOString(),
+          payload: {
+            connectorId,
+            error: error instanceof Error ? error.message : String(error),
+            errorCode: 'openclaw_gateway_unreachable',
+          },
+          version: '1.0.0',
+        }
+        emitEvent(toolFailedEvent)
+        existing.push(toolFailedEvent)
+        taskEvents.set(envelope.taskId, existing)
+
         // 外部服务不可达，降级至 localExecutor
         if (localExecutor) {
           const errMsg = error instanceof Error ? error.message : String(error)
@@ -210,6 +253,51 @@ export function createOpenClawAdapter(
       const outcome = rawResult.status === 'succeeded' ? 'success' : 'failure'
       const durationMs = Date.now() - startTime
 
+      // CHAT-P1.2b-v3: tool.call.completed/failed 事件（4 事件链第 3 个，正常路径）
+      if (outcome === 'success') {
+        const toolCompletedEvent: ExecutionEvent = {
+          eventId: `evt-${crypto.randomUUID()}`,
+          taskId: envelope.taskId,
+          workflowRunId: envelope.workflowRunId,
+          runtimeId: 'openclaw-runtime',
+          eventType: 'tool.call.completed',
+          status: 'completed',
+          timestamp: new Date().toISOString(),
+          payload: {
+            connectorId,
+            outcome: 'success',
+            durationMs,
+            ...(rawResult.outputs && (rawResult.outputs as Record<string, unknown>).resultCount
+              ? { resultCount: (rawResult.outputs as Record<string, unknown>).resultCount }
+              : {}),
+          },
+          version: '1.0.0',
+        }
+        emitEvent(toolCompletedEvent)
+        existing.push(toolCompletedEvent)
+        taskEvents.set(envelope.taskId, existing)
+      } else {
+        // tool.call.failed（执行返回但状态为 failed）
+        const toolFailedEvent: ExecutionEvent = {
+          eventId: `evt-${crypto.randomUUID()}`,
+          taskId: envelope.taskId,
+          workflowRunId: envelope.workflowRunId,
+          runtimeId: 'openclaw-runtime',
+          eventType: 'tool.call.failed',
+          status: 'failed',
+          timestamp: new Date().toISOString(),
+          payload: {
+            connectorId,
+            error: rawResult.error ?? 'unknown_error',
+            errorCode: rawResult.error ?? undefined,
+          },
+          version: '1.0.0',
+        }
+        emitEvent(toolFailedEvent)
+        existing.push(toolFailedEvent)
+        taskEvents.set(envelope.taskId, existing)
+      }
+
       // 构造 ActionReceipt
       const receipt: ActionReceipt = {
         receiptId: `rcpt-${crypto.randomUUID()}`,
@@ -227,7 +315,7 @@ export function createOpenClawAdapter(
       // 校验 receipt
       ActionReceiptSchema.parse(receipt)
 
-      // 发射 completed/failed 事件
+      // 发射 completed/failed 事件（4 事件链第 4 个）
       const finalEvent: ExecutionEvent = {
         eventId: `evt-${crypto.randomUUID()}`,
         taskId: envelope.taskId,

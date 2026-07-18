@@ -33,6 +33,10 @@ RUN cd apps/web && npx prisma generate --schema=../../prisma/schema.prisma
 # 构建所有 monorepo 包
 RUN pnpm build
 
+# v5: 编译 scripts/src → scripts/dist（TS 唯一源码，Docker 只运行 dist JS）
+# 复用现有 builder 的 node_modules（含 pg）；不创建独立 scripts-builder stage
+RUN pnpm -w build:scripts
+
 # ── 生产依赖裁剪 ──
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts \
   && cp -R node_modules/.pnpm node_modules_prod/.pnpm 2>/dev/null || true
@@ -76,6 +80,15 @@ COPY scripts/m10-verify-tables.js scripts/m10-verify-tables.js
 # COPY 自动化调度 Workflow seed 脚本（migrate deploy 后、app 启动前执行）
 COPY scripts/seed-auto-workflow.js scripts/seed-auto-workflow.js
 
+# v5: COPY deliverable workflows bootstrap 编译产物 + config（只 COPY dist，不 COPY src）
+# scripts/dist 由 builder 阶段 pnpm -w build:scripts 生成
+COPY --from=builder /build/scripts/dist scripts/dist
+COPY --from=builder /build/scripts/config scripts/config
+
+# v5: Gateway health check 环境变量
+# OPENCLAW_GATEWAY_URL 与 OPENCLAW_GATEWAY_PROTOCOL_HEALTH_URL 由 docker-compose env_file 注入
+# GATEWAY_PID 由 CMD 在启动 gateway 后动态捕获
+
 # ── Hermes Agent Adapters 完成度（L2 级）──
 # ProcessProvisioner / mcp-client / session-adapter / memory-adapter /
 # skill-invoke 当前为 L2 级完成度（沙盒/单元测试验证），未接入生产 chat
@@ -105,22 +118,35 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/hermesclaw
 ENV OPENCLAW_GATEWAY_URL=ws://127.0.0.1:18789
+# v5: Gateway health check 三层 readiness 配置
+# OPENCLAW_GATEWAY_PROTOCOL_HEALTH_URL 必须由 docker-compose env_file 显式注入
+# 不设默认值；缺失时 health-check 报 gateway_protocol_health_unconfigured 并非零退出
+# 部署前必须确认 openclaw@2026.6.11 实际暴露的正式 health endpoint path
+ENV GATEWAY_HEALTH_TIMEOUT_MS=15000
+ENV GATEWAY_HEALTH_RETRY_MS=1000
+ENV GATEWAY_TERM_GRACE_MS=5000
 
 EXPOSE 3000
 
-# 启动流程：
+# 启动流程（v5）：
 #   1. prisma migrate deploy（使用 Task 0 修复后的完整 16 migration chain）
-#   2. m10-verify-tables.js — 核对表数量 = 80（set -e，失败时终止）
-#   3. seed-auto-workflow.js — 初始化自动化调度默认 Workflow（|| true，失败不阻断）
-#   4. OpenClaw Gateway 以 token 模式启动（--auth token）
-#      OPENCLAW_GATEWAY_TOKEN 仅通过 env 注入，不执行 openclaw config set
-#   5. Next.js 生产启动
+#   2. m10-verify-tables.js — 核对表数量 = 80（set -eu，失败时终止）
+#   3. seed-auto-workflow.js — 初始化自动化调度默认 Workflow（|| true，既有行为保留）
+#   4. seed-deliverable-workflows.js — Hermes 系统级 Workflow bootstrap（v5 新增）
+#      失败显式退出，禁止 || true 吞错
+#   5. OpenClaw Gateway 后台启动，捕获 GATEWAY_PID
+#   6. openclaw-gateway-health-check.js — 三层 readiness（process/tcp/protocol），替代 sleep 5
+#      接收 GATEWAY_PID，只管理该 PID；失败时 TERM → wait → KILL → 非零退出
+#   7. Next.js 生产启动（exec 替换 shell 进程，成为 PID 1）
 CMD ["sh", "-c", "\
-  set -e && \
+  set -eu && \
   cd apps/web && npx prisma migrate deploy --schema=../../prisma/schema.prisma && \
   cd /app && node scripts/m10-verify-tables.js && \
   (node scripts/seed-auto-workflow.js || true) && \
+  node scripts/dist/seed-deliverable-workflows.js && \
   openclaw gateway run --port 18789 --force --allow-unconfigured --auth token & \
-  sleep 5 && \
-  cd apps/web && node node_modules/.bin/next start -p 3000 \
+  GATEWAY_PID=$! && export GATEWAY_PID && \
+  node scripts/dist/openclaw-gateway-health-check.js && \
+  cd apps/web && \
+  exec node node_modules/.bin/next start -p 3000 \
 "]

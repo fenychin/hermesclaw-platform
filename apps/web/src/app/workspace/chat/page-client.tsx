@@ -149,51 +149,36 @@ function NewTopicPageInner() {
     clearMessages,
     loadConversation,
     currentTrace,
+    appendPendingAssistant,
+    updateAssistantMessage,
   } = useChat();
 
-  // ─── 第 3 批：新 Answer Runtime Hook（feature flag 受控） ───
-  // 当 isEnabled=true 且 conversationId 存在时，发送走 /api/conversations/respond
-  // 否则回退到 legacy useChat（/api/chat），两者永不同时调用
+  // ─── MVP 急救：强制只走旧 useChat + /api/chat 主路径 ───
+  // 临时关闭 Answer Runtime 接管（不删除代码）：所有发送都走 sendMessage →
+  // /api/chat，等价于历史上稳定的对话流。
+  const useAnswerRuntimePath = false;
+  // 调用 hook 仅为了保留代码占位（feature flag 重新启用时即可恢复）；
+  // 任何派生量都被 useAnswerRuntimePath = false 短路掉。
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const answerRuntime = useConversationAnswerRuntime(conversationId);
-  const useAnswerRuntimePath = answerRuntime.isEnabled && !!conversationId;
+  const combinedIsStreaming = isStreaming;
 
-  // 合并 isStreaming：任一路径活跃时为 true
-  const combinedIsStreaming = isStreaming || (useAnswerRuntimePath && answerRuntime.isStreaming);
+  // 旧路径：hasMessages 等价于 messages.length > 0
+  const hasMessages = messages.length > 0;
 
-  // 合并 hasMessages：新路径使用 renderableMessages
-  const hasMessages = useAnswerRuntimePath
-    ? answerRuntime.renderableMessages.length > 0
-    : messages.length > 0;
+  // 旧路径：error 不合并
+  const combinedError = error;
 
-  // 合并 error：优先新路径错误
-  const combinedError = useAnswerRuntimePath && answerRuntime.error
-    ? answerRuntime.error.message
-    : error;
-
-  // ─── 第 3 批：历史消息同步 ───
-  // 当新路径启用但 renderableMessages 为空、legacy messages 不为空时，
-  // 将 legacy messages 转换为 LegacyChatMessage[] 加载到新路径
-  // 场景：用户打开历史对话时 feature flag 已开启
-  const legacySyncedRef = useRef(false);
-  useEffect(() => {
-    if (!useAnswerRuntimePath || legacySyncedRef.current) return;
-    if (answerRuntime.renderableMessages.length > 0) return;
-    if (messages.length === 0) return;
-
-    const legacyMessages = messages.map((m) => ({
-      kind: "legacy-chat" as const,
-      id: m.id,
-      role: m.role as "user" | "assistant",
-      content: m.content,
-      contentType: (m.contentType === "delivery-report" ? "delivery-report" : null) as "delivery-report" | null,
-      trace: m.trace,
-      timestamp: m.timestamp,
-    }));
-    answerRuntime.loadLegacyMessages(legacyMessages);
-    legacySyncedRef.current = true;
-  }, [useAnswerRuntimePath, answerRuntime, messages]);
-
+  // ─── 第 3 批：历史消息同步（已停用，旧路径不需要同步到 answerRuntime） ───
+  // MVP 急救阶段保留注释占位，后续恢复 answerRuntime 接管时启用：
+  // useEffect(() => {
+  //   if (!useAnswerRuntimePath || legacySyncedRef.current) return;
+  //   if (answerRuntime.renderableMessages.length > 0) return;
+  //   if (messages.length === 0) return;
+  //   ...legacyMessages / answerRuntime.loadLegacyMessages...
+  // }, ...)
   // 切换对话时重置同步标记
+  const legacySyncedRef = useRef(false);
   useEffect(() => {
     legacySyncedRef.current = false;
   }, [conversationId]);
@@ -370,24 +355,12 @@ function NewTopicPageInner() {
   // 修正 v3.44.x-dev：原实现直接 sendMessage 跳过 dispatch，导致 prompt 中的
   //   "触发工作流" 匹配 deliverable 模式后 useChat 创建空消息（taskId=null）。
   //   现在先 dispatch 拿到真实 ID，再交给 useChat 持久化与下游 projection 渲染。
+  // MVP 急救：强制走旧路径，不进入 answerRuntime 分支。
   const handleWorkflowSubmit = useCallback(
     async (prompt: string, systemPrompt?: string) => {
       if (!prompt.trim() || combinedIsStreaming) return;
       const trimmedInput = prompt.trim();
       const apiModelId = getApiModelId();
-
-      // 第 3 批：新 Answer Runtime 路径（feature flag 受控）——
-      // 新路径由 /api/conversations/respond 内部完成 intent 判定，
-      //   不需要在客户端提前 dispatch。这里直接交给 answerRuntime.sendMessage。
-      if (useAnswerRuntimePath && conversationId) {
-        setActiveWorkflowKey(null);
-        await answerRuntime.sendMessage({
-          conversationId,
-          userQuery: trimmedInput,
-          selectedModelId: apiModelId || undefined,
-        });
-        return;
-      }
 
       // 旧路径：先 dispatch 获取 taskId/workflowRunId/traceId
       const clientTaskId = `task-${crypto.randomUUID()}`
@@ -439,7 +412,7 @@ function NewTopicPageInner() {
       setActiveWorkflowKey(null)
       sendMessage(trimmedInput, systemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, undefined, traceId)
     },
-    [sendMessage, getApiModelId, combinedIsStreaming, useAnswerRuntimePath, conversationId, answerRuntime],
+    [sendMessage, getApiModelId, combinedIsStreaming],
   );
 
   // 返回卡片列表
@@ -453,21 +426,8 @@ function NewTopicPageInner() {
 
     const trimmedInput = promptToSend.trim();
 
-    // ═══ 第 3 批：新 Answer Runtime 路径（feature flag 受控） ═══
-    // 直接调用 /api/conversations/respond，不经过 /api/tasks/dispatch
-    // conversation-orchestrator 内部完成 intent 判定和阻断
-    if (useAnswerRuntimePath) {
-      answerRuntime.sendMessage({
-        conversationId: conversationId!,
-        userQuery: trimmedInput,
-        selectedModelId: getApiModelId() || undefined,
-      });
-      clearNewTopicInput();
-      setWorkflowContextCard(null);
-      return;
-    }
+    // MVP 急救：仅走 /api/tasks/dispatch → /api/chat 旧路径（不进入 answerRuntime 分支）
 
-    // ═══ 旧路径：/api/tasks/dispatch → /api/chat ═══
     const apiModelId = getApiModelId();
 
     // 解析输入中的 @智能体、#项目、/命令
@@ -576,25 +536,31 @@ function NewTopicPageInner() {
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
+  }, [input, combinedIsStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
 
   /**
-   * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
+   * 联网搜索模式发送 —— MVP 急救：进度直接写入 assistant 消息（不再依赖 toast 黑洞）。
    * 设计原则（CLAUDE.md §11.7 + §2.2）：
-   * - search evidence 拼到 content（不进 systemPrompt，避免污染服务端 governance prompt）
+   * - 立即插入「正在搜索…」assistant 占位（同气泡后续替换为最终回答/失败原因）
+   * - search evidence 在 sendMessage 内部拼到 content（不进 systemPrompt）
    * - 截断到 9000 字符（与 chat/route.ts:144 的 9500 留余量）
-   * - 高风险（requiresApproval=true）→ toast 引导审批，不直接走对话
    * - traceId 前端生成，保证审计双向追溯
+   * - 禁用高危路径的 toast 引导审批（高危由 dispatch 内部识别，403/409 仍按现有路径返回）
    */
   const handleSearchSend = useCallback(
     async (finalPrompt: string, searchMode: SearchModeValue) => {
       if (!finalPrompt.trim() || combinedIsStreaming) return;
       const apiModelId = getApiModelId();
       const traceId = crypto.randomUUID();
-      const dispatchToastId = toast.loading("正在派发联网搜索任务…");
+
+      // 1. 立即插入「正在搜索…」assistant 占位消息（消息内进度，不再 toast）
+      //    进度文案根据前端 mode 微调：deep_research → "正在研究…"
+      const isDeepResearch = searchMode.primary === "deep_research";
+      const phaseLabel = isDeepResearch ? "正在研究…" : "正在搜索…";
+      const pendingId = appendPendingAssistant(`${phaseLabel}（${finalPrompt.slice(0, 60)}${finalPrompt.length > 60 ? "…" : ""}）`);
 
       try {
-        // 1. 派发搜索任务
+        // 2. 派发搜索任务
         const dispatchRes = await fetch("/api/search/dispatch", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -602,33 +568,31 @@ function NewTopicPageInner() {
             query: finalPrompt,
             mode: searchMode.fine || undefined,
             depth: searchMode.depth,
-            // SEARCH-P2-#100：把 SearchModeValue.primary 透传到 dispatch
-            //   4 个 enum 之一（"search" / "deep_research" / "model_committee" / "step_by_step"）
             frontendPrimary: toFrontendPrimary(searchMode.primary),
             traceId,
-            // workflowRunId 由 chat/route.ts:91 接收为可空（独立搜索任务无需父工作流）
           }),
         });
 
         const json = await dispatchRes.json();
         if (!dispatchRes.ok || !json.success || !json.data) {
-          toast.dismiss(dispatchToastId);
           const errMsg = json.error || `派发失败 (HTTP ${dispatchRes.status})`;
-          toast.error("搜索任务派发失败", { description: errMsg });
+          // 同样的 assistant 气泡替换为失败原因
+          updateAssistantMessage(pendingId, {
+            content: `搜索派发失败：${errMsg}`,
+            errorMessage: errMsg,
+            deliveryStatus: "failed",
+          });
           return;
         }
 
-        const { taskId, policy, approvalCheckpointId, workflowRunId: dispatchWorkflowRunId } = json.data as {
+        const { taskId, policy, workflowRunId: dispatchWorkflowRunId } = json.data as {
           taskId: string;
           workflowRunId?: string | null;
           policy: { riskLevel: string; requiresApproval: boolean };
           approvalCheckpointId?: string;
         };
 
-        // P2-2.3 修复(2026-07-17):补全 setCurrentTaskContext, 与 handleConfirmedSend 对齐。
-        //   此前 handleSearchSend 派发成功后未设置 currentTaskContext, 导致 TaskDispatchBanner
-        //   不显示搜索任务的执行 ID 按钮, 用户无法通过 banner 查看任务状态/追溯。
-        //   actionType 根据 searchMode.primary 窄化; workflowRunId 可空(独立搜索任务)。
+        // 记录上下文（同 dispatch banner，但保留不渲染以满足"不删除后端能力"）
         setCurrentTaskContext({
           taskId,
           workflowRunId: dispatchWorkflowRunId ?? null,
@@ -639,29 +603,23 @@ function NewTopicPageInner() {
         });
         setBannerDismissed(false);
 
-        // 2. 高风险：显示审批入口，不直接对话
+        // 3. 高风险：同气泡替换为业务语言说明，附审批入口提示
         if (policy.requiresApproval) {
-          toast.dismiss(dispatchToastId);
-          toast.warning("该搜索任务需要您审批", {
-            description: `风险等级 ${policy.riskLevel}，请前往审批中心授权。`,
-            action: approvalCheckpointId
-              ? {
-                  label: "前往审批",
-                  onClick: () => router.push(`/approvals/${approvalCheckpointId}`),
-                }
-              : undefined,
+          updateAssistantMessage(pendingId, {
+            content: `该搜索任务（风险等级 ${policy.riskLevel}）需要您审批授权，请前往审批中心授权后再试。${
+              approvalCheckpointId ? `审批编号: ${approvalCheckpointId}` : ""
+            }`,
+            errorMessage: null,
+            deliveryStatus: "pending",
           });
           return;
         }
 
-        // 3. 轮询 status（useSearchStatus hook 行为在生产等价）
-        //    这里直接手写轻量轮询以避免在 callback 内引入 hook
-        const maxAttempts = 20; // 60s 上限
+        // 4. 轮询 status（保持原行为）
+        const maxAttempts = 20;
         const pollIntervalMs = 3_000;
         let finalStatus: string | null = null;
         let finalSourceUrls: string[] = [];
-        // P1-1.3 修复(2026-07-17):消费 resultSnippets 页面正文摘要(非仅 URL)
-        // 后端 /api/search/status/:id 现已补全 resultSnippets 字段
         let finalResultSnippets: Array<{ url?: string; title?: string; snippet?: string }> = [];
         let finalRiskLevel: string | null = policy.riskLevel;
         let lastError: string | null = null;
@@ -678,7 +636,6 @@ function NewTopicPageInner() {
             const d = statusJson.data;
             finalStatus = d.executionStatus;
             finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
-            // 读取页面正文摘要(含 url/title/snippet)
             finalResultSnippets = d.evidencePackLinks?.resultSnippets ?? [];
             finalRiskLevel = d.riskLevel ?? finalRiskLevel;
             if (finalStatus === "completed" || finalStatus === "succeeded") break;
@@ -691,21 +648,17 @@ function NewTopicPageInner() {
           }
         }
 
-        // 4. 拼装注入 content
+        // 5. 失败：同气泡替换为人话失败原因
         if (finalStatus !== "completed" && finalStatus !== "succeeded") {
-          toast.dismiss(dispatchToastId);
-          toast.error("联网搜索未完成", {
-            description: lastError || "等待搜索结果超时，请稍后重试。",
+          updateAssistantMessage(pendingId, {
+            content: `搜索未完成：${lastError || "等待搜索结果超时，请稍后重试。"}`,
+            errorMessage: lastError || "搜索超时",
+            deliveryStatus: "failed",
           });
           return;
         }
 
-        toast.dismiss(dispatchToastId);
-        toast.success("联网搜索完成，正在生成回答");
-
-        // P1-1.3 修复(2026-07-17):evidenceBlock 同时注入 sourceUrls 与 resultSnippets 正文摘要
-        // 原实现仅注入 URL 字符串列表,LLM 看不到页面正文,回答实质是无外部信息的自由回答
-        // 现注入页面正文摘要(title + snippet),让 LLM 能基于真实抓取内容回答
+        // 6. 成功：拼装 evidence → 走对话流注入 sendMessage
         const evidenceLines: string[] = [
           "\n\n[系统提示：联网搜索结果]",
           `【用户查询】: ${finalPrompt}`,
@@ -716,7 +669,6 @@ function NewTopicPageInner() {
 
         if (finalResultSnippets.length > 0) {
           evidenceLines.push("【页面正文摘要】:");
-          // 每条摘要限制 800 字符,最多 5 条,避免 token 爆炸
           const MAX_SNIPPETS = 5;
           const MAX_SNIPPET_CHARS = 800;
           const snippetsToInject = finalResultSnippets.slice(0, MAX_SNIPPETS);
@@ -746,15 +698,12 @@ function NewTopicPageInner() {
           : evidenceBlock;
         const injected = `${finalPrompt}${truncated}`;
 
-        // 5. 走对话流
         const enhancedSystemPrompt = pendingSystemPrompt
           ? `${pendingSystemPrompt}\n\n用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。`
           : "用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。";
 
-        // 用任务 ID 关联审计
         const searchTaskId = `search-task-${crypto.randomUUID()}`;
         const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
-        // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat，chat/route.ts → chat-handler.ts → deep-research.md
         const chatFrontendPrimary: "search" | "deep_research" =
           searchMode.primary === "deep_research" ? "deep_research" : "search";
         sendMessage(
@@ -763,15 +712,29 @@ function NewTopicPageInner() {
           apiModelId,
           searchTaskId,
           searchWorkflowRunId,
-          undefined, // projectId
+          undefined,
           chatFrontendPrimary,
         );
         clearNewTopicInput();
         setWorkflowContextCard(null);
+
+        // 注意：成功路径不更新 pendingId 气泡——sendMessage 内部会再插入一条新的
+        // assistant 占位（"思考中…"），最终正常产生回答。pendingId 气泡在此保留为
+        // 「正在搜索…」的进度标记，不会被 useChat 的 append 重复插入造成视觉重复，
+        // 因为我们的插入也走的是同一个 setMessages（同一 React State）。
+        // 为避免两条 assistant 进度气泡叠加，这里手动把"正在搜索…"气泡改为简短收尾，
+        // 让 sendMessage 的回答成为唯一继续讨论的入口。
+        updateAssistantMessage(pendingId, {
+          content: `搜索完成（${finalSourceUrls.length} 条来源，${finalResultSnippets.length} 条正文摘要），正在基于检索结果生成回答…`,
+          errorMessage: null,
+          deliveryStatus: "running",
+        });
       } catch (err) {
-        toast.dismiss(dispatchToastId);
-        toast.error("联网搜索失败", {
-          description: err instanceof Error ? err.message : String(err),
+        // 异常分支：同气泡替换为人话失败原因（永不依赖 toast 黑洞）
+        updateAssistantMessage(pendingId, {
+          content: `搜索失败：${err instanceof Error ? err.message : String(err)}`,
+          errorMessage: err instanceof Error ? err.message : String(err),
+          deliveryStatus: "failed",
         });
       }
     },
@@ -781,7 +744,8 @@ function NewTopicPageInner() {
       sendMessage,
       pendingSystemPrompt,
       clearNewTopicInput,
-      router,
+      appendPendingAssistant,
+      updateAssistantMessage,
     ],
   );
 
@@ -921,7 +885,7 @@ function NewTopicPageInner() {
             {hasMessages && (
               <Button onClick={() => {
                 clearMessages();
-                if (useAnswerRuntimePath) answerRuntime.clearMessages();
+                // MVP 急救：暂未启用 answerRuntime，clear 时不联动
               }} variant="outline" size="sm" className="gap-1.5 rounded-full">
                 <Plus className="size-3.5" />
                 新对话
@@ -929,11 +893,18 @@ function NewTopicPageInner() {
             )}
           </div>
 
-          {/* 行业包未安装提醒 — 仅在未安装任何行业包时展示 */}
-          <IndustryPackReminder />
+          {/* MVP 急救：隐藏所有流程面板，仅显示消息流
+              保留以下 import/state 以便后续恢复；不删除后端能力。
+              - IndustryPackReminder → 隐藏
+              - WorkflowContextConfirmCard → 隐藏
+              - DeliveryCard (任务派发交付卡) → 隐藏
+              - SearchEntryBoard (联网搜索插件面板) → 隐藏
+              - QuickCards + QuickWorkflowForm (空状态快捷入口/工作流表单) → 隐藏
+              - RiskConfirmDialog (L3 审批弹窗) → 隐藏
+              - isAutomationMode 浮动栏 / showScheduleDialog → 隐藏 */}
+          {false && <IndustryPackReminder />}
 
-          {/* 工作流上下文确认卡片 — 预填模式下展示 */}
-          {workflowContextCard && (
+          {false && workflowContextCard && (
             <WorkflowContextConfirmCard
               intent={workflowContextCard.intent}
               workflowRunId={workflowContextCard.workflowRunId}
@@ -944,11 +915,9 @@ function NewTopicPageInner() {
           {hasMessages && (
             <div className="flex-1 px-4 md:px-8 pt-6 pb-2">
               <div className="max-w-2xl mx-auto">
-                {/* C1 修复：合并 TaskDispatchBanner + DeliveryCard 为单一可折叠交付卡片。
-                    TaskDispatchBanner 的信息（taskId/automationLevel/riskLevel）已由 DeliveryCard
-                    通过 workflowRunId 自行拉取，无需重复渲染。
-                    用户要求"把过程全部折叠起来"——DeliveryCard 是唯一的过程信息入口。 */}
-                {currentTaskContext?.workflowRunId && !bannerDismissed && (
+                {/* MVP 急救：隐藏 DeliveryCard（任务派发交付卡）；保留 import
+                    与 setCurrentTaskContext/setBannerDismissed state。 */}
+                {false && currentTaskContext?.workflowRunId && !bannerDismissed && (
                   <div className="mb-4">
                     <DeliveryCard
                       workflowRunId={currentTaskContext.workflowRunId}
@@ -961,22 +930,20 @@ function NewTopicPageInner() {
                 )}
                 <ConversationArea
                   messages={messages}
-                  renderableMessages={useAnswerRuntimePath ? answerRuntime.renderableMessages : undefined}
                   isStreaming={combinedIsStreaming}
                   streamingContent={streamingContent}
                   currentTrace={currentTrace}
                   conversationId={conversationId}
                   onClearMessages={() => {
                     clearMessages();
-                    if (useAnswerRuntimePath) answerRuntime.clearMessages();
+                    // MVP 急救：未启用 answerRuntime，clear 时不联动
                   }}
                   onEditMessage={setInput}
                   onActivateAgent={handleDirectActivateAgent}
                   onRetryAnswer={() => {
-                    // 重试：重新发送上一条用户消息（answerRuntime 内部会处理）
-                    // 本批最简实现：由用户手动重新发送
+                    // 重试：重新发送上一条用户消息（由用户手动重新发送）
                   }}
-                  onCancelAnswer={useAnswerRuntimePath ? answerRuntime.cancel : undefined}
+                  onCancelAnswer={undefined}
                   onOpenTrace={(traceId) => {
                     router.push(`/workspace/traces/${encodeURIComponent(traceId)}`);
                   }}
@@ -988,8 +955,7 @@ function NewTopicPageInner() {
                   }}
                 />
 
-                {/* 定时任务创建模式浮动栏 */}
-                {isAutomationMode && hasMessages && (
+                {false && isAutomationMode && hasMessages && (
                   <div className="mt-3 p-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.04] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-xs text-amber-600 min-w-0">
                       <span className="shrink-0 bg-amber-500/15 rounded-full size-5 flex items-center justify-center text-[10px]">⏱</span>
@@ -1008,8 +974,8 @@ function NewTopicPageInner() {
             </div>
           )}
 
-          {/* 定时任务快速创建弹窗 */}
-          {showScheduleDialog && (
+          {/* MVP 急救：隐藏 showScheduleDialog（定时任务快速创建弹窗） */}
+          {false && showScheduleDialog && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
               <div className="bg-card rounded-2xl border border-border shadow-xl w-full max-w-md mx-4 p-5 space-y-4">
                 <h3 className="text-sm font-semibold text-foreground">创建定时任务</h3>
@@ -1124,20 +1090,17 @@ function NewTopicPageInner() {
                     {username}, 有什么可以帮你的？
                   </h1>
                 )}
-                {/* P2-2.2: 联网搜索入口板 — 折叠态常驻, 展开后提供 dispatch + handoff resolve 调用链。
-                    与 CommandBox 内部 search 通路并存, 用户可按需选择。 */}
-                <SearchEntryBoard enabled={hasMessages} />
+                {/* MVP 急救：隐藏 SearchEntryBoard（联网搜索插件面板），搜索仍可通过
+                    CommandBox 内置「联网搜索」按钮 + handleSearchSend 走主路径。 */}
+                {false && <SearchEntryBoard enabled={hasMessages} />}
                 <CommandBox
                   value={input}
                   onChange={setInput}
                   onSubmit={handleSend}
                   onSearchSubmit={handleSearchSend}
                   onStop={() => {
-                    if (useAnswerRuntimePath) {
-                      answerRuntime.cancel();
-                    } else {
-                      stopStreaming();
-                    }
+                    // MVP 急救：未启用 answerRuntime，停止时仅 stopStreaming
+                    stopStreaming();
                   }}
                   isStreaming={combinedIsStreaming}
                   error={combinedError}
@@ -1146,8 +1109,9 @@ function NewTopicPageInner() {
                 />
               </div>
 
-              {/* 快捷入口：仅空状态展示，置于输入框下方 */}
-              {!hasMessages && (
+              {/* MVP 急救：空状态快捷入口（QuickCards + QuickWorkflowForm）全部隐藏
+                  —— 用户要求聊天区只保留输入框、消息流、可展开的来源/执行详情。 */}
+              {false && !hasMessages && (
                 <div className="w-full max-w-2xl mx-auto mt-5 space-y-4">
                   <AnimatePresence mode="wait">
                     {activeWorkflowKey ? (
@@ -1187,8 +1151,9 @@ function NewTopicPageInner() {
 
       </div>
 
-      {/* L3 风险确认弹窗 */}
-      {confirmationDialog && (
+      {/* MVP 急救：隐藏 L3 风险确认弹窗（dispatch 403/409 时不再弹窗），
+          保留 confirmationDialog state 与 handleConfirmedSend 等供后续恢复。 */}
+      {false && confirmationDialog && (
         <RiskConfirmDialog
           open={confirmationDialog.open}
           riskLevel={confirmationDialog.riskLevel}
@@ -1199,12 +1164,14 @@ function NewTopicPageInner() {
         />
       )}
 
-      {/* 智能体自进化向导弹窗 */}
-      <NewAgentDialog
-        open={isWizardOpen}
-        onOpenChange={setIsWizardOpen}
-        defaultDescription={wizardDescription}
-      />
+      {/* MVP 急救：隐藏智能体自进化向导弹窗 */}
+      {false && (
+        <NewAgentDialog
+          open={isWizardOpen}
+          onOpenChange={setIsWizardOpen}
+          defaultDescription={wizardDescription}
+        />
+      )}
     </PageTransition>
   );
 }

@@ -207,7 +207,17 @@ export function useConversationAnswerRuntime(
   // 实时更新流式中的 AnswerCardMessage
   // 当 stream.state 变化时，更新对应的 optimistic card
   const renderableMessages = useMemo(() => {
-    if (!stream.isStreaming && !stream.state.answerId) {
+    // CHAT-P0-OBSERVABILITY：原逻辑仅在 `isStreaming || answerId` 时更新 card，
+    // 导致失败发生在 STARTED 之前（如 503、非 SSE content-type）时，
+    // answerCard.stream 停在 planning 阶段，UI 不显示 AnswerErrorCard。
+    // 新逻辑：失败/取消阶段也需用 stream.state 更新 card，让 AnswerErrorCard 可见。
+    const shouldUpdate =
+      stream.isStreaming ||
+      stream.state.phase === "failed" ||
+      stream.state.phase === "cancelled" ||
+      !!stream.state.answerId
+
+    if (!shouldUpdate) {
       return messages
     }
 
@@ -219,7 +229,7 @@ export function useConversationAnswerRuntime(
       if (msg.kind !== "answer-runtime") return msg
       if (msg.answer) return msg // 已有最终 answer，不更新
 
-      // 更新流式中的 card
+      // 更新流式中的 card（含失败/取消状态）
       if (
         (optimisticId && msg.answerId === optimisticId) ||
         (stream.state.answerId && msg.answerId === stream.state.answerId)

@@ -19,7 +19,25 @@
 
 // 主执行适配器
 export { createOpenClawAdapter } from './executor'
-export type { ExecutionAdapter } from './executor'
+export type { ExecutionAdapter, LocalExecutor } from './executor'
+
+// P1.2b-v3: web-search LocalExecutor —— OpenClaw 内置 connector 执行器
+// 默认走真实 HTTP gateway；仅 OPENCLAW_WEB_SEARCH_MODE=mock 时走 localExecutor
+export {
+  webSearchLocalExecutor,
+  createWebSearchAdapter,
+  getWebSearchExecutionMode,
+  WEB_SEARCH_EXECUTION_MODES,
+} from './executors/web-search-local-executor'
+export type { WebSearchExecutionMode } from './executors/web-search-local-executor'
+
+// MVP: text-analysis LocalExecutor —— 本地纯算法要点总结执行器（demo 用）
+// 执行模式固定为 "local"，禁止冒充真实外部执行
+export {
+  textAnalysisLocalExecutor,
+  TEXT_ANALYSIS_EXECUTION_MODE,
+} from './executors/text-analysis-local-executor'
+export type { TextAnalysisExecutionMode } from './executors/text-analysis-local-executor'
 
 // Skill Config Validator — 技能配置校验（P1-2 重命名：原 executeSkillTest → validateSkillConfig）
 export { validateSkillConfig, executeSkillTest } from './executor/skill-executor'

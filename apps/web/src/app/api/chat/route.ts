@@ -23,17 +23,17 @@ import { logger } from "@/lib/logger";
 // P0-1 修复：接入 Hermes 意图分类 + 任务调度闭环
 import { dispatchTaskFromChat } from "@/lib/server/task-dispatch-service";
 import { TaskDispatchError } from "@/lib/server/task-dispatch-service";
-import { classifyChatIntent } from "@/lib/server/intent-service";
-import { callLlmText } from "@/lib/server/llm-provider";
-import { emitEvent } from "@hermesclaw/openclaw-adapter";
-
 import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
 import { bindCognitiveSession, completeCognitiveSession } from "@/lib/server/chat-cognitive-service";
 import { retrieveMemoryContext, writeChatMemory, backfillMemoryRefs } from "@/lib/server/chat-memory-service";
 // P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 B）：接入 ContextCapsule 生产 + 消费链路
 import { buildContextCapsule, type ContextRetriever } from "@/lib/server/context-security/broker/context-broker";
 import { getCapsuleStore } from "@/lib/server/context-security/capsule-store";
-import { isContextInjectionBlocked } from "@/lib/server/context-security/emergency-circuit-breaker";
+import {
+  isContextInjectionBlocked,
+  getCircuitBreakerState,
+} from "@/lib/server/context-security/emergency-circuit-breaker";
+import { auditContextInjectionBlocked } from "@/lib/server/context-security/audit-recorder";
 // p0-2-6 阶段 D：接入 Output DLP Gate（模型输出 DLP 裁决）
 import { evaluateOutput } from "@/lib/server/context-security/output-dlp-gate";
 import type { ContextRequest } from "@hermesclaw/event-contracts";
@@ -135,158 +135,23 @@ export async function POST(req: NextRequest) {
 
   const ctx = await buildWorkspaceContext(req);
 
-  // P0-1 修复：始终生成 taskId/workflowRunId/traceId，确保审计链路完整
-  const resolvedTaskId = p.taskId || `chat-${randomUUID()}`;
-  const resolvedWorkflowRunId = p.workflowRunId || `chat-wf-${randomUUID()}`;
-  const traceId = `trace-${randomUUID()}`;
+  // P1.2 修复：消除 chat-${UUID} 伪 taskId。
+  // - answer 路径：不创建 Task，taskId=null；下游服务（cognitive/memory）需 string 参数，
+  //   传 traceId 作为 fallback（语义：trace 关联，非伪 taskId）。审计 targetId=traceId。
+  // - deliverable 路径：真实 taskId/workflowRunId 由 dispatchTaskFromChat 内部生成，
+  //   chat/route 不再自行生成 chat-/task- 前缀的伪 ID。
+  // - traceId 始终由 chat/route 生成一处（前端传入或后端生成），全链路复用。
+  const traceId = p.traceId || `trace-${randomUUID()}`;
+  // answer 路径专用：用作下游服务的 string 参数（非业务 taskId）
+  const answerSessionTaskId = traceId;
 
   const lastMessage = p.messages[p.messages.length - 1];
 
-  // 阶段 6 修复：research.deliverable 异步派发短路
-  // 1) 立即 fire-and-forget 调 runResearchOrchestrator（不等 8 节点 deepseek 调用完成）
-  // 2) chat route 立刻返回 deliverable JSON，前端 DeliveryCard 5s 轮询 status 路由
-  // 3) orchestrator 内部通过 emitEvent 推 SSE 到 /api/openclaw/events
-  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
-    try {
-      // 查 workspace 拿默认 automationLevel（intent 分类需要）
-      const ws = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId } })
-      const workspaceAutomationLevel = (ws?.automationLevel as "L1" | "L2" | "L3" | "L4") || "L2"
-      const intent = classifyChatIntent(lastMessage.content, {
-        workspaceAutomationLevel,
-      })
-      if (intent.decision === "deliverable" && intent.actionType === "research.deliverable") {
-        const taskId = p.taskId ?? `task-${randomUUID()}`
-        const workflowRunId = p.workflowRunId ?? `wfr-${randomUUID()}`
-
-        // 占位 WorkflowRun 行（避免 status 路由 404，参考阶段 4 修复 1）
-        prisma.workflowRun.create({
-          data: {
-            runId: workflowRunId,
-            workspaceId: ctx.workspaceId,
-            workflowId: "research.workflow.v1",
-            workflowVersion: 1,
-            status: "running",
-            inputContext: { taskId, intent: intent.actionType, request: lastMessage.content.slice(0, 500) },
-            stepLogs: [],
-            trigger: "research.deliverable.dispatch",
-            input: JSON.stringify({ traceId, query: lastMessage.content.slice(0, 200) }),
-            startedAt: new Date(),
-          },
-        }).catch((wfErr) => {
-          const msg = wfErr instanceof Error ? wfErr.message : String(wfErr)
-          if (!/Unique constraint/i.test(msg) && !/duplicate key/i.test(msg)) {
-            logger.error("[chat/route] research 占位 WorkflowRun create 失败", { error: msg })
-          }
-        })
-
-        // 写 task.intent.classified + task.dispatch audit（与其他 deliverable 路径对齐）
-        writeAuditLog({
-          actor: await actorFromSession(),
-          action: "task.dispatch",
-          targetType: "task",
-          targetId: taskId,
-          workspaceId: ctx.workspaceId,
-          workflowRunId,
-          traceId,
-          riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
-          detail: `研究型交付已派发(fire-and-forget): "${lastMessage.content.slice(0, 80)}"`,
-          contextSnapshot: { path: "research.deliverable.async", actionType: intent.actionType, automationLevel: workspaceAutomationLevel },
-        }).catch(() => {})
-
-        // 立即 fire-and-forget（不 await — 治本解决 HTTP 客户端超时）
-        ;(async () => {
-          try {
-            const { runResearchOrchestrator } = await import("@/lib/server/workflow/research-orchestrator")
-            const result = await runResearchOrchestrator({
-              request: {
-                query: lastMessage.content.slice(0, 500),
-                audience: "executive",
-                purpose: "decision",
-                depth: "deep",
-                locale: "zh-CN",
-                industryId: ctx.industryId && ctx.industryId !== "general" ? ctx.industryId : undefined,
-                chartPolicy: "minimal",
-                automationLevel: workspaceAutomationLevel,
-                riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
-              },
-              workspaceId: ctx.workspaceId,
-              idempotencyKey: workflowRunId,
-              llmComplete: async (prompt: string) => {
-                const provider = process.env.HERMES_LLM_PROVIDER === "anthropic" ? "anthropic" : "deepseek"
-                return await callLlmText({
-                  provider,
-                  systemPrompt: "你是 Hermes 研究助手，按用户 prompt 输出结构化文本。",
-                  userPrompt: prompt,
-                  maxTokens: 4096,
-                })
-              },
-            })
-            await prisma.workflowRun.update({
-              where: { runId: workflowRunId },
-              data: { status: "completed", completedAt: new Date() },
-            }).catch(() => {})
-            emitEvent({
-              eventId: `evt-${randomUUID()}`,
-              taskId,
-              workflowRunId,
-              runtimeId: "research-orchestrator",
-              eventType: "run.completed",
-              status: "completed",
-              timestamp: new Date().toISOString(),
-              payload: {
-                workflowRunId,
-                reportId: result.reportId,
-                reportRevision: result.reportRevision,
-                qualityStatus: result.qualityStatus,
-              },
-              version: "1.0.0",
-            })
-          } catch (err) {
-            await prisma.workflowRun.update({
-              where: { runId: workflowRunId },
-              data: {
-                status: "failed",
-                errorMessage: err instanceof Error ? err.message.slice(0, 1000) : String(err),
-                completedAt: new Date(),
-              },
-            }).catch(() => {})
-            emitEvent({
-              eventId: `evt-${randomUUID()}`,
-              taskId,
-              workflowRunId,
-              runtimeId: "research-orchestrator",
-              eventType: "run.failed",
-              status: "failed",
-              timestamp: new Date().toISOString(),
-              payload: { workflowRunId, error: err instanceof Error ? err.message : String(err) },
-              version: "1.0.0",
-            })
-            logger.error("[chat/route] runResearchOrchestrator (fire-and-forget) 失败", { error: err instanceof Error ? err.message : String(err) })
-          }
-        })()
-
-        // 立即返回 deliverable JSON（不等 orchestrator 跑完）
-        return Response.json({
-          ok: true,
-          kind: "deliverable",
-          data: {
-            intent,
-            dispatched: true,
-            taskId,
-            workflowRunId,
-            status: "running",
-            automationLevel: workspaceAutomationLevel,
-            riskLevel: intent.riskLevel,
-            actionType: intent.actionType,
-            traceId,
-          },
-        }, { status: 202 })
-      }
-    } catch (researchRouteErr) {
-      logger.error("[chat/route] research.deliverable fire-and-forget 启动失败,降级到通用派发", { error: researchRouteErr instanceof Error ? researchRouteErr.message : String(researchRouteErr) })
-      // 不阻断,继续走 dispatchTaskFromChat
-    }
-  }
+  // P1.2 修复：删除原 research.deliverable 短路分支（L156-303）。
+  // 原分支在 chat/route 自行生成 task-${UUID} 占位 WorkflowRun + fire-and-forget orchestrator，
+  // 绕过 Hermes dispatch 的 createDeliveryPlan 门禁，且 chat-${UUID} 进入审计 targetId。
+  // 现统一由 dispatchTaskFromChat 识别 research.deliverable / search.deliverable 并短路，
+  // 真实 taskId/workflowRunId 由 dispatch 一处生成。
 
   // P0-1 修复：deliverable 请求必须经 Hermes 任务调度闭环，不直接走 LLM 流
   // 仅对用户最后一条消息进行意图分类；answer → 继续 SSE 流；deliverable → 派发任务并返回 JSON
@@ -338,11 +203,10 @@ export async function POST(req: NextRequest) {
         actor: await actorFromSession(),
         action: "chat.dispatch.failed",
         targetType: "task",
-        targetId: resolvedTaskId,
+        targetId: traceId, // P1.2: answer 路径无真实 taskId，用 traceId 作审计 targetId
         detail: `Hermes 任务派发失败: ${errMsg}`,
         riskLevel: "high",
         workspaceId: ctx.workspaceId,
-        workflowRunId: resolvedWorkflowRunId,
         traceId,
         contextSnapshot: {
           error: errMsg,
@@ -381,8 +245,8 @@ export async function POST(req: NextRequest) {
       content: lastMessage.content,
       workspaceId: ctx.workspaceId,
       industryId: ctx.industryId,
-      taskId: resolvedTaskId,
-      workflowRunId: resolvedWorkflowRunId,
+      taskId: answerSessionTaskId, // P1.2: answer 路径用 traceId（无真实 taskId）
+      workflowRunId: traceId, // P1.2: answer 路径无真实 workflowRunId，用 traceId 占位
       actor: (await actorFromSession()) ?? undefined,
       ctx,
       frontendPrimary: p.frontendPrimary, // 透传 deep_research 标识
@@ -395,20 +259,21 @@ export async function POST(req: NextRequest) {
 
 
   // P0-1 修复：写入 chat.started 审计（含 traceId，符合 §3.5 traceId 强制约定）
+  // P1.2 修复：answer 路径不创建 Task，taskId=null；审计 targetId=traceId（非 chat-${UUID} 伪 ID）。
   writeAuditLog({
     actor: await actorFromSession(),
     action: "chat.started",
     targetType: "task",
-    targetId: resolvedTaskId,
-    detail: `Chat 会话已启动${p.taskId ? `，关联任务: ${p.taskId}` : "（自动生成 taskId）"}`,
+    targetId: answerSessionTaskId,
+    detail: `Chat 会话已启动${p.taskId ? `，关联任务: ${p.taskId}` : "（answer 路径，无 Task）"}`,
     riskLevel: "low",
     workspaceId: ctx.workspaceId,
-    workflowRunId: resolvedWorkflowRunId,
     traceId,
     contextSnapshot: {
-      taskId: resolvedTaskId,
-      workflowRunId: resolvedWorkflowRunId,
+      taskId: null, // P1.2: answer 路径无真实 taskId
+      workflowRunId: null, // P1.2: answer 路径无真实 workflowRunId
       originalTaskId: p.taskId ?? null,
+      sessionTaskId: answerSessionTaskId, // 用于关联下游服务（cognitive/memory），非业务 taskId
     },
   }).catch((err) => {
     console.error("[chat/route] chat.started 审计写入失败:", err);
@@ -429,8 +294,8 @@ export async function POST(req: NextRequest) {
   try {
     const cogResult = await bindCognitiveSession({
       workspaceId: ctx.workspaceId,
-      taskId: resolvedTaskId,
-      workflowRunId: resolvedWorkflowRunId,
+      taskId: answerSessionTaskId, // P1.2: answer 路径用 traceId（无真实 taskId）
+      workflowRunId: traceId, // P1.2: answer 路径无真实 workflowRunId，用 traceId 占位
       industryId: ctx.industryId,
       actor: actor ?? "system",
       userMessageExcerpt,
@@ -439,7 +304,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     logger.warn("[chat/route] bindCognitiveSession 失败（不阻断 chat 主链路）", {
       workspaceId: ctx.workspaceId,
-      taskId: resolvedTaskId,
+      taskId: answerSessionTaskId,
       error: err instanceof Error ? err.message : String(err),
     })
   }
@@ -456,7 +321,7 @@ export async function POST(req: NextRequest) {
     const memResult = await retrieveMemoryContext({
       workspaceId: ctx.workspaceId,
       userMessage: userMessageExcerpt,
-      taskId: resolvedTaskId,
+      taskId: answerSessionTaskId,
       cognitiveSessionId,
     })
     // P0 安全边界：memoryContextBlock 不再赋值给 LLM，仅保留 memoryRefs 用于审计
@@ -470,12 +335,68 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     logger.warn("[chat/route] retrieveMemoryContext 失败（不阻断 chat 主链路）", {
       workspaceId: ctx.workspaceId,
-      taskId: resolvedTaskId,
+      taskId: answerSessionTaskId,
       error: err instanceof Error ? err.message : String(err),
     })
   }
 
-  return createSseResponse(
+  // CHAT-P0-OBSERVABILITY 阻断项修复：熔断器 tripped 时 Fail Closed。
+  // 必须在 createSseResponse 调用前检查，否则 openChatStream 仍会调用 LLM provider，
+  // 造成"审计 blocked、实际仍输出"的状态不一致，违反 Fail Closed 安全语义。
+  // 与 /api/conversations/respond 行为对齐：tripped 后不得调用 LLM。
+  if (isContextInjectionBlocked()) {
+    const cbState = getCircuitBreakerState();
+    try {
+      auditContextInjectionBlocked({
+        traceId,
+        feature: "chat.route",
+        reason: cbState.reason ?? "CIRCUIT_BREAKER_TRIPPED",
+        trippedAt: cbState.trippedAt ?? new Date().toISOString(),
+        workspaceId: ctx.workspaceId,
+      });
+    } catch (auditError) {
+      // 审计失败不阻断安全拦截（Fail Closed：拦截仍生效，仅记录日志）
+      logger.error("[chat/route] 熔断拦截审计写入失败", {
+        traceId,
+        error: auditError instanceof Error ? auditError.message : "未知错误",
+      });
+    }
+
+    // 构造受控 SSE 失败流：type=error + error.code=CONTEXT_BLOCKED + traceId + [DONE]。
+    // 格式与 useChat parsed.error 分支兼容（route.ts 第 715 行附近），
+    // 前端解析后 setError + abort，不创建空 assistant message。
+    // 不泄露安全策略细节（reason/trippedAt 不出现在响应体）。
+    const failureStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        const errorPayload = {
+          type: "error",
+          error: {
+            code: "CONTEXT_BLOCKED",
+            message:
+              "上下文安全熔断已触发，暂时无法生成回答，请联系管理员或等待审批恢复",
+            traceId,
+          },
+        };
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify(errorPayload)}\n\n`),
+        );
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+      },
+    });
+
+    return new Response(failureStream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
+    });
+  }
+
+  const sseResponse = createSseResponse(
     {
       ...p,
       workspaceId: ctx.workspaceId,
@@ -550,14 +471,14 @@ export async function POST(req: NextRequest) {
             actor: await actorFromSession(),
             action: "dialog.confidential.leak.blocked",
             targetType: "conversation",
-            targetId: resolvedTaskId,
+            targetId: answerSessionTaskId,
             detail: `对话输出疑似机密泄露已审计。原因: ${confidentialCheck.reason}，匹配模式: ${confidentialCheck.matchedPattern}`,
             riskLevel: "high",
             workspaceId: ctx.workspaceId,
-            workflowRunId: resolvedWorkflowRunId,
+            workflowRunId: traceId,
             contextSnapshot: {
-              taskId: resolvedTaskId,
-              workflowRunId: resolvedWorkflowRunId,
+              taskId: answerSessionTaskId,
+              workflowRunId: traceId,
               reason: confidentialCheck.reason,
               matchedPattern: confidentialCheck.matchedPattern,
               // P0 安全边界：不再记录输出明文片段，仅记录长度与哈希
@@ -586,15 +507,15 @@ export async function POST(req: NextRequest) {
               actor: await actorFromSession(),
               action: "llm.output.dlp.violation",
               targetType: "task",
-              targetId: resolvedTaskId,
+              targetId: answerSessionTaskId,
               detail: `LLM 输出被 OutputDlpGate 裁决为 ${dlpDecision.status}（风险等级: ${dlpDecision.riskLevel}），findingIds: ${dlpDecision.findingIds.join(",") || "(none)"}`,
               riskLevel: dlpDecision.riskLevel === "L4" ? "critical" : (dlpDecision.riskLevel === "L3" ? "high" : "medium"),
               workspaceId: ctx.workspaceId,
-              workflowRunId: resolvedWorkflowRunId,
+              workflowRunId: traceId,
               traceId,
               contextSnapshot: {
-                taskId: resolvedTaskId,
-                workflowRunId: resolvedWorkflowRunId,
+                taskId: answerSessionTaskId,
+                workflowRunId: traceId,
                 dlpStatus: dlpDecision.status,
                 riskLevel: dlpDecision.riskLevel,
                 findingIds: dlpDecision.findingIds,
@@ -610,8 +531,8 @@ export async function POST(req: NextRequest) {
             // L4 严重泄露：额外记录 LeakIncident 级别审计（便于安全运营监控）
             if (dlpDecision.riskLevel === "L4") {
               logger.error("[chat/route] OutputDlpGate L4 严重泄露，熔断器已联动触发", {
-                taskId: resolvedTaskId,
-                workflowRunId: resolvedWorkflowRunId,
+                taskId: answerSessionTaskId,
+                workflowRunId: traceId,
                 traceId,
                 findingCount: dlpDecision.findingIds.length,
               });
@@ -620,7 +541,7 @@ export async function POST(req: NextRequest) {
         } catch (dlpErr) {
           // DLP 裁决本身故障 → Fail-Closed 记录但不阻断主链路（流已完成）
           logger.error("[chat/route] OutputDlpGate 裁决异常", {
-            taskId: resolvedTaskId,
+            taskId: answerSessionTaskId,
             traceId,
             error: dlpErr instanceof Error ? dlpErr.message : String(dlpErr),
           });
@@ -634,15 +555,15 @@ export async function POST(req: NextRequest) {
             actor: await actorFromSession(),
             action: "llm.output.guard.blocked",
             targetType: "task",
-            targetId: resolvedTaskId,
+            targetId: answerSessionTaskId,
             detail: `LLM 输出未通过 guardOutput 安全校验: ${guardResult.reason}`,
             riskLevel: "high",
             workspaceId: ctx.workspaceId,
-            workflowRunId: resolvedWorkflowRunId,
+            workflowRunId: traceId,
             traceId,
             contextSnapshot: {
-              taskId: resolvedTaskId,
-              workflowRunId: resolvedWorkflowRunId,
+              taskId: answerSessionTaskId,
+              workflowRunId: traceId,
               reason: guardResult.reason,
               // P0 安全边界：不再记录输出明文片段，仅记录长度与哈希
               contentLength: content.length,
@@ -654,20 +575,20 @@ export async function POST(req: NextRequest) {
         }
 
         const validation = validateLlmMarkdownOutput(content);
-        // P0-2 修复：始终使用 resolvedTaskId/resolvedWorkflowRunId（不再依赖 p.taskId）
+        // P0-2 修复：始终使用 answerSessionTaskId/traceId（不再依赖 p.taskId）
         if (!validation.ok) {
           await writeAuditLog({
             actor: await actorFromSession(),
             action: "llm.output.format.violation",
             targetType: "task",
-            targetId: resolvedTaskId,
+            targetId: answerSessionTaskId,
             detail: `LLM 输出违反 Markdown 格式协议：${validation.issues.map((i) => i.type).join(", ")}`,
             riskLevel: "low",
             workspaceId: ctx.workspaceId,
-            workflowRunId: resolvedWorkflowRunId,
+            workflowRunId: traceId,
             contextSnapshot: {
-              taskId: resolvedTaskId,
-              workflowRunId: resolvedWorkflowRunId,
+              taskId: answerSessionTaskId,
+              workflowRunId: traceId,
               issues: validation.issues.map((i) => ({ type: i.type, message: i.message, snippet: i.snippet })),
             },
           }).catch((err) => {
@@ -718,7 +639,7 @@ export async function POST(req: NextRequest) {
                 name: result.name,
                 cronExpression: result.cronExpression,
                 source: "chat-ai-generated",
-                taskId: resolvedTaskId,
+                taskId: answerSessionTaskId,
               },
             });
 
@@ -737,12 +658,14 @@ export async function POST(req: NextRequest) {
         }
 
         // P0-1 修复：始终写入 ExecutionEvent（AGENTS.md §3.2），含 traceId
+        // P1.2 修复：answer 路径不创建 Task，taskId/workflowRunId 字段（schema 非空）
+        // 用 traceId 作为关联值（非 chat-${UUID} 伪 taskId）；payload.originalTaskId 标记 null。
         try {
           await prisma.executionEvent.create({
             data: {
               eventId: `evt-${randomUUID()}`,
-              taskId: resolvedTaskId,
-              workflowRunId: resolvedWorkflowRunId,
+              taskId: answerSessionTaskId, // P1.2: traceId（schema 非空，非伪 taskId）
+              workflowRunId: traceId, // P1.2: traceId（schema 非空，非伪 workflowRunId）
               runtimeId: "hermes-chat",
               eventType: "chat.completed",
               status: "completed",
@@ -751,9 +674,10 @@ export async function POST(req: NextRequest) {
                 contentLength: content.length,
                 formatValid: validation.ok,
                 workspaceId: ctx.workspaceId,
-                originalTaskId: p.taskId ?? null,
-                originalWorkflowRunId: p.workflowRunId ?? null,
+                originalTaskId: p.taskId ?? null, // P1.2: 显式标记无真实 Task
+                originalWorkflowRunId: p.workflowRunId ?? null, // P1.2: 显式标记无真实 WorkflowRun
                 traceId,
+                isAnswerPath: true, // P1.2: 标识 answer 路径，下游查询可识别
               },
               version: "1.0",
               workspaceId: ctx.workspaceId,
@@ -770,14 +694,14 @@ export async function POST(req: NextRequest) {
             workspaceId: ctx.workspaceId,
             userMessage: userMessageExcerpt,
             assistantResponse: content,
-            taskId: resolvedTaskId,
+            taskId: answerSessionTaskId,
             cognitiveSessionId,
             actor: (await actorFromSession()) ?? "system",
           });
         } catch (err) {
           logger.warn("[chat/route] writeChatMemory 失败（不阻断响应）", {
             workspaceId: ctx.workspaceId,
-            taskId: resolvedTaskId,
+            taskId: answerSessionTaskId,
             error: err instanceof Error ? err.message : String(err),
           });
         }
@@ -786,7 +710,7 @@ export async function POST(req: NextRequest) {
         if (cognitiveSessionId) {
           await completeCognitiveSession(
             cognitiveSessionId,
-            resolvedWorkflowRunId,
+            traceId,
             ctx.workspaceId,
             content,
           ).catch(() => {});
@@ -795,4 +719,6 @@ export async function POST(req: NextRequest) {
       SSE_DONE: "data: [DONE]\n\n",
     },
   );
+
+  return sseResponse;
 }

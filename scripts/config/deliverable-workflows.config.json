@@ -1,0 +1,28 @@
+{
+  "version": "v5",
+  "source": "seed-deliverable-workflows",
+  "workspaceId": "default",
+  "auditActions": {
+    "started": "workflow.seed.started",
+    "created": "workflow.seed.created",
+    "verified": "workflow.seed.verified",
+    "completed": "workflow.seed.completed",
+    "failed": "workflow.seed.failed"
+  },
+  "workflows": [
+    {
+      "id": "search.workflow.v1",
+      "name": "Search Deliverable Workflow",
+      "description": "Hermes system Workflow for search.deliverable FK ownership; empty DAG; execution delegates to OpenClaw adapter.dispatch.",
+      "expectedIntentActionType": "search.deliverable",
+      "expectedTaskEnvelopeActionType": "search.web"
+    },
+    {
+      "id": "research.workflow.v1",
+      "name": "Research Deliverable Workflow",
+      "description": "Hermes system Workflow for research.deliverable FK ownership; empty DAG; execution delegates to runResearchOrchestrator.",
+      "expectedIntentActionType": "research.deliverable",
+      "expectedTaskEnvelopeActionType": "research.report.compose"
+    }
+  ]
+}

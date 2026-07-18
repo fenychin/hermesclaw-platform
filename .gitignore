@@ -100,3 +100,6 @@ apps/web/tsc_output.txt
 
 # 验证产物 JSON（本地按需生成，不入仓）
 artifacts/verification/lint-full-output.json
+
+# v5: scripts 编译产物（由 pnpm build:scripts 生成，Docker 只 COPY dist）
+scripts/dist/

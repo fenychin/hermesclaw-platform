@@ -6,6 +6,8 @@
  */
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   mockAgents,
   mockSkills,
@@ -15,6 +17,22 @@ import {
 const sharedProposals: any[] = []
 import { createSeedPrisma } from './seed-utils'
 import { foreignTradeSkillTemplates, toSkillDbRecord } from './seed-skills'
+// v5: 复用 scripts/src 共享 bootstrap 状态机（开发环境 tsx 直接 import TS 源码）
+// v5 失败审计单职责：runBootstrap 内部 catch 块负责写 failed audit，
+//   调用方（含 prisma/seed.ts）不得重复 writeFailedAudit。
+//   writeFailedAudit / isWorkspaceMissingError 已从共享状态机移除。
+import {
+  runBootstrap,
+  validateConfig,
+  type BootstrapDbAdapter,
+  type BootstrapTxAdapter,
+  type BootstrapConfig,
+  type WorkflowRecord,
+  type WorkflowSpec,
+  type ExpectedWorkflowFields,
+  type AuditInput,
+  type StructuredLogger,
+} from '../scripts/src/lib/deliverable-workflow-bootstrap'
 
 const L4_DEMO_PROPOSAL = {
   id: "hep-l4-demo",
@@ -77,6 +95,10 @@ async function main() {
       plan: 'free',
     },
   })
+
+  // ---- v5: Hermes 系统级 deliverable workflows bootstrap ----
+  // 必须在 workspace 创建之后调用；复用 scripts/src 共享状态机
+  await bootstrapDeliverableWorkflows()
 
   // ---- 基础工作流（Chat Direct — 新对话入口 TaskEnvelope 外键依赖）----
   console.log('→ 创建基础工作流...')
@@ -471,3 +493,144 @@ main()
     await prisma.$disconnect()
     process.exit(1)
   })
+
+// ──────────────────────────────────────────────────────────────
+// v5: Hermes 系统级 deliverable workflows bootstrap
+// ──────────────────────────────────────────────────────────────
+// 复用 scripts/src/lib/deliverable-workflow-bootstrap.ts 的共享状态机。
+// 用 Prisma client 实现 BootstrapDbAdapter + BootstrapTxAdapter。
+//
+// 硬约束：
+//   - 只调用共享状态机 runBootstrap，不复制编排逻辑
+//   - 用 $queryRaw 参数化执行 pg_advisory_xact_lock(hashtextextended(...))
+//   - SELECT ... FOR UPDATE 读取 Workflow 行
+//   - AuditLog.contextSnapshot 显式写入 NULL
+//   - 失败显式抛出，禁止 || true
+//   - workspace missing 时不写 DB audit
+
+const structuredLog: StructuredLogger = {
+  info(event, fields) {
+    console.log(JSON.stringify({ level: 'info', event, ...fields }))
+  },
+  warn(event, fields) {
+    console.warn(JSON.stringify({ level: 'warn', event, ...fields }))
+  },
+  error(event, fields) {
+    console.error(JSON.stringify({ level: 'error', event, ...fields }))
+  },
+}
+
+/** Prisma 事务内 adapter —— 在 prisma.$transaction 内执行所有事务内操作 */
+class PrismaBootstrapTxAdapter implements BootstrapTxAdapter {
+  constructor(private readonly tx: any) {}
+
+  async acquireAdvisoryLocks(lockKeys: readonly string[]): Promise<void> {
+    // pg_advisory_xact_lock(hashtextextended(key, 0)) —— int8 版本，固定 seed=0
+    // lockKeys 已按排序顺序传入（由 runBootstrap 保证）
+    for (const key of lockKeys) {
+      await this.tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+    }
+  }
+
+  async findWorkflowForUpdate(workflowId: string): Promise<WorkflowRecord | null> {
+    const rows = await this.tx.$queryRaw<WorkflowRecord[]>`
+      SELECT id, "workspaceId", name, description, status, nodes, edges, "industryId", "templateId"
+      FROM "Workflow"
+      WHERE id = ${workflowId}
+      FOR UPDATE
+    `
+    return Array.isArray(rows) && rows.length > 0 ? rows[0] : null
+  }
+
+  async insertWorkflow(
+    spec: WorkflowSpec,
+    expected: ExpectedWorkflowFields,
+  ): Promise<void> {
+    await this.tx.$executeRaw`
+      INSERT INTO "Workflow" (id, "workspaceId", name, description, status, nodes, edges, "industryId", "templateId", "createdAt", "updatedAt")
+      VALUES (${spec.id}, ${expected.workspaceId}, ${expected.name}, ${expected.description}, ${expected.status}, ${expected.nodes}, ${expected.edges}, ${expected.industryId}, ${expected.templateId}, NOW(), NOW())
+    `
+  }
+
+  async insertAuditLog(input: AuditInput): Promise<void> {
+    // v5 P0-4：治理字段显式写入，不依赖 schema default
+    //   - contextSnapshot = NULL
+    //   - automationLevel = NULL
+    //   - triggeredBy = 'system'
+    await this.tx.$executeRaw`
+      INSERT INTO "AuditLog" ("workspaceId", actor, action, "targetType", "targetId", detail, "riskLevel", status, "contextSnapshot", "automationLevel", "triggeredBy", "traceId", "createdAt")
+      VALUES (${input.workspaceId}, ${input.actor}, ${input.action}, ${input.targetType}, ${input.targetId}, ${input.detail}, ${input.riskLevel}, ${input.status}, ${null}, ${null}, 'system', ${input.traceId}, NOW())
+    `
+  }
+}
+
+/** Prisma 外层 adapter —— 负责 workspace 校验、开启事务、事务外 failed audit */
+class PrismaBootstrapAdapter implements BootstrapDbAdapter {
+  constructor(private readonly prismaClient: any) {}
+
+  async workspaceExists(workspaceId: string): Promise<boolean> {
+    const rows = await this.prismaClient.$queryRaw<unknown[]>`
+      SELECT 1 FROM "Workspace" WHERE id = ${workspaceId} LIMIT 1
+    `
+    return Array.isArray(rows) && rows.length > 0
+  }
+
+  async beginTransaction<T>(
+    fn: (tx: BootstrapTxAdapter) => Promise<T>,
+  ): Promise<T> {
+    return await this.prismaClient.$transaction(async (tx: any) => {
+      return await fn(new PrismaBootstrapTxAdapter(tx))
+    })
+  }
+
+  async insertAuditLog(input: AuditInput): Promise<void> {
+    // v5 P0-4：治理字段显式写入，不依赖 schema default
+    await this.prismaClient.$executeRaw`
+      INSERT INTO "AuditLog" ("workspaceId", actor, action, "targetType", "targetId", detail, "riskLevel", status, "contextSnapshot", "automationLevel", "triggeredBy", "traceId", "createdAt")
+      VALUES (${input.workspaceId}, ${input.actor}, ${input.action}, ${input.targetType}, ${input.targetId}, ${input.detail}, ${input.riskLevel}, ${input.status}, ${null}, ${null}, 'system', ${input.traceId}, NOW())
+    `
+  }
+}
+
+async function bootstrapDeliverableWorkflows(): Promise<void> {
+  console.log('→ [deliverable-workflows] 开始 bootstrap...')
+  const configPath = path.resolve(
+    __dirname,
+    '..',
+    'scripts',
+    'config',
+    'deliverable-workflows.config.json',
+  )
+  const raw = fs.readFileSync(configPath, 'utf-8')
+  const config = JSON.parse(raw)
+  validateConfig(config)
+
+  const traceId = `seed-bootstrap-${Date.now()}`
+  const adapter = new PrismaBootstrapAdapter(prisma)
+
+  try {
+    const result = await runBootstrap(adapter, config, traceId, structuredLog)
+    console.log(
+      `   ✅ deliverable-workflows bootstrap: ` +
+        `upserted=[${result.outcomes
+          .filter((o) => o.result === 'created')
+          .map((o) => o.id)
+          .join(',')}] ` +
+        `verified=[${result.outcomes
+          .filter((o) => o.result === 'verified')
+          .map((o) => o.id)
+          .join(',')}] traceId=${traceId}`,
+    )
+  } catch (error) {
+    // v5: runBootstrap 内部已负责写 failed audit（事务外单职责）
+    //   - workspace missing：不写 DB audit，只输出 bootstrap_workspace_missing 结构化日志
+    //   - 其他失败：事务外写 failed audit，失败时记 audit_failure_write_failed
+    // 调用方（含 prisma/seed.ts）不得重复 writeFailedAudit
+    console.error(
+      '   ❌ deliverable-workflows bootstrap 失败:',
+      error instanceof Error ? error.message : String(error),
+    )
+    // seed 失败必须显式退出（禁止 || true）
+    throw error
+  }
+}

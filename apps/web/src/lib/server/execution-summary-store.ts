@@ -21,6 +21,15 @@ export interface StoreExecutionSummaryInput {
   receiptHashes?: string[]
   error?: string
   version?: string
+  /**
+   * CHAT-P1.2b-v3: 执行模式标记。
+   *  - "mock"：通过 localExecutor 调用内置 connector
+   *  - "real"：通过 HTTP gateway 调用真实 OpenClaw REST API
+   *  - undefined：非 web-search 路径或未追踪执行模式
+   *
+   * 写入 error 字段前缀（mock 模式时 [mock-mode] 前缀），不修改 Prisma schema。
+   */
+  executionMode?: "mock" | "real"
 }
 
 /**
@@ -70,6 +79,12 @@ export async function computeExecutionSummaryAggregates(
 }
 
 export async function storeExecutionSummary(input: StoreExecutionSummaryInput): Promise<void> {
+  // CHAT-P1.2b-v3: mock 模式下，error 字段加 [mock-mode] 前缀便于审计区分
+  // real 模式或未设置时保持原样
+  const errorWithMode = input.executionMode === "mock" && input.error
+    ? `[mock-mode] ${input.error}`
+    : input.error
+
   const summary = ExecutionSummarySchema.parse({
     summaryId: input.summaryId,
     taskId: input.taskId,
@@ -79,7 +94,7 @@ export async function storeExecutionSummary(input: StoreExecutionSummaryInput): 
     completedAt: input.completedAt.toISOString(),
     eventCount: input.eventCount,
     receiptHashes: input.receiptHashes ?? [],
-    error: input.error,
+    error: errorWithMode,
     version: input.version ?? "1.0.0",
   })
 

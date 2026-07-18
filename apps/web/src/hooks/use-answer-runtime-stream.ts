@@ -229,10 +229,18 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
         })
 
         if (!response.ok) {
+          // CHAT-P0-OBSERVABILITY：从错误体提取 traceId 并拼接到 message，
+          // 让用户在失败时能看到追踪标识（原逻辑仅显示 status code，无法溯源）。
           const errBody = await response.json().catch(() => ({}))
+          const traceId =
+            typeof errBody.traceId === "string" ? errBody.traceId : null
+          const baseMessage =
+            errBody.message ?? `请求失败（${response.status}）`
           const err = {
             code: errBody.error ?? "REQUEST_FAILED",
-            message: errBody.message ?? `请求失败（${response.status}）`,
+            message: traceId
+              ? `${baseMessage} · traceId: ${traceId}`
+              : baseMessage,
             retryable: response.status >= 500,
           }
           setError(err)
@@ -240,11 +248,27 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
           return null
         }
 
-        // 503 feature flag 关闭
-        if (response.status === 503) {
+        // CHAT-P0-OBSERVABILITY：原 503 dead code 已删除。
+        // `!response.ok` 已覆盖 503（FEATURE_DISABLED），原分支永远不会到达，
+        // 保留只会制造"503 有特殊处理"的错觉。
+
+        let finalAnswer: AnswerViewModel | null = null
+        // CHAT-P0-OBSERVABILITY：局部变量跟踪 traceId/answerId，
+        // 因为 useReducer 的 state 在 dispatch 后不立即更新，
+        // 流结束时读 state.traceId 会得到 null（初始值）。
+        let localTraceId: string | null = null
+        let localAnswerId: string | null = null
+
+        // CHAT-P0-OBSERVABILITY：非 SSE content-type 显式失败。
+        // 原逻辑直接调用 consumeAnswerStream，若响应是 JSON 错误体（非 SSE），
+        // parseSSEStream 找不到 `data: ` 前缀会静默结束，finalAnswer=null，
+        // 流结束分支又仅标记 recoverable，导致用户看到永久 planning 卡片。
+        const responseContentType =
+          response.headers.get("content-type") || ""
+        if (!responseContentType.includes("text/event-stream")) {
           const err = {
-            code: "FEATURE_DISABLED",
-            message: "回答运行时未启用，请使用旧通道",
+            code: "UNEXPECTED_CONTENT_TYPE",
+            message: `响应非 SSE 流（content-type: ${responseContentType || "unknown"}）`,
             retryable: false,
           }
           setError(err)
@@ -252,12 +276,12 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
           return null
         }
 
-        let finalAnswer: AnswerViewModel | null = null
-
         await consumeAnswerStream(
           response,
           {
             onStarted: (e) => {
+              localTraceId = e.traceId
+              localAnswerId = e.answerId
               dispatch({
                 type: "STARTED",
                 answerId: e.answerId,
@@ -313,9 +337,23 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
           controller.signal,
         )
 
-        // 如果流结束但没有终事件，标记为可恢复
+        // CHAT-P0-OBSERVABILITY：流结束但未收到终事件 → 显式失败。
+        // 旧逻辑仅在 answerId 存在时标记 recoverable，answerId 不存在时静默通过，
+        // 导致 optimistic AnswerCardMessage 停在 planning 阶段，用户看不到任何失败提示。
+        // 新逻辑：无条件 dispatch FAILED 让 UI 显示 AnswerErrorCard；
+        //         若 answerId 已建立，额外标记 recoverable 保留恢复能力。
         if (!finalAnswer && !controller.signal.aborted) {
-          if (state.answerId) {
+          const traceIdSuffix = localTraceId
+            ? ` · traceId: ${localTraceId}`
+            : ""
+          const err = {
+            code: "STREAM_TERMINATED_WITHOUT_RESULT",
+            message: `流提前结束，未收到完成事件${traceIdSuffix}`,
+            retryable: true,
+          }
+          setError(err)
+          dispatch({ type: "FAILED", error: err })
+          if (localAnswerId) {
             dispatch({ type: "SET_RECOVERABLE", recoverable: true })
           }
         }
