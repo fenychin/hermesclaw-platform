@@ -390,81 +390,21 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(cardKey);
   }, []);
 
-  // 工作流表单提交：与 handleSend 一致，先调用 /api/tasks/dispatch 派发，
-  // 再把 taskId/workflowRunId/traceId 透传给 sendMessage。
-  // 修正 v3.44.x-dev：原实现直接 sendMessage 跳过 dispatch，导致 prompt 中的
-  //   "触发工作流" 匹配 deliverable 模式后 useChat 创建空消息（taskId=null）。
-  //   现在先 dispatch 拿到真实 ID，再交给 useChat 持久化与下游 projection 渲染。
+  // 工作流表单提交：修复 v2+v3 ——
+  // 4 个工作流卡片（分析询盘/生成开发信/生成报价单/客户画像）本质是带表单字段的增强 prompt，
+  // 不需要通过 Hermes Task 派发链路。直接 sendMessage 走普通 chat。
+  // 已通过 prompt[触发工作流] 标记自动命中 LLM 的 skill 认知，不需要 dispatch。
   const handleWorkflowSubmit = useCallback(
     async (prompt: string, systemPrompt?: string) => {
       if (!prompt.trim() || combinedIsStreaming) return;
       const trimmedInput = prompt.trim();
       const apiModelId = getApiModelId();
 
-      // 第 3 批：新 Answer Runtime 路径（feature flag 受控）——
-      // 新路径由 /api/conversations/respond 内部完成 intent 判定，
-      //   不需要在客户端提前 dispatch。这里直接交给 answerRuntime.sendMessage。
-      if (useAnswerRuntimePath && conversationId) {
-        setActiveWorkflowKey(null);
-        await answerRuntime.sendMessage({
-          conversationId,
-          userQuery: trimmedInput,
-          selectedModelId: apiModelId || undefined,
-        });
-        return;
-      }
-
-      // 旧路径：先 dispatch 获取 taskId/workflowRunId/traceId
-      const clientTaskId = `task-${crypto.randomUUID()}`
-      const clientWorkflowRunId = `run-${crypto.randomUUID()}`
-      const traceId = crypto.randomUUID()
-
-      let taskId: string | undefined
-      let workflowRunId: string | undefined
-
-      try {
-        const dispatchRes = await fetch("/api/tasks/dispatch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            inputText: trimmedInput,
-            taskId: clientTaskId,
-            workflowRunId: clientWorkflowRunId,
-            traceId,
-          }),
-        })
-        if (dispatchRes.ok) {
-          const json = await dispatchRes.json()
-          const data = json.data
-          if (json.success && data) {
-            if (data.intent?.decision === "answer" || data.dispatched === false) {
-              taskId = undefined
-              workflowRunId = undefined
-            } else {
-              taskId = data.taskId
-              workflowRunId = data.workflowRunId
-              setCurrentTaskContext({
-                taskId: data.taskId,
-                workflowRunId: data.workflowRunId,
-                actionType: data.intent?.actionType || data.actionType || "chat.fallback",
-                riskLevel: data.intent?.riskLevel || data.riskLevel || "low",
-                automationLevel: data.intent?.automationLevel || data.automationLevel || "L2",
-                fallback: data.fallback,
-                durationMs: data.durationMs,
-              })
-              setBannerDismissed(false)
-            }
-          }
-        }
-        // 409/403 等状态由后端处理，dispatch 失败时降级为无 task context 的对话
-      } catch (err) {
-        console.warn("[handleWorkflowSubmit] /api/tasks/dispatch 网络失败，降级为直接对话:", err)
-      }
-
-      setActiveWorkflowKey(null)
-      sendMessage(trimmedInput, systemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, undefined, traceId)
+      setActiveWorkflowKey(null);
+      // 不传 taskId/workflowRunId，/api/chat 视作普通对话
+      sendMessage(trimmedInput, systemPrompt, apiModelId);
     },
-    [sendMessage, getApiModelId, combinedIsStreaming, useAnswerRuntimePath, conversationId, answerRuntime],
+    [sendMessage, getApiModelId, combinedIsStreaming],
   );
 
   // 返回卡片列表
