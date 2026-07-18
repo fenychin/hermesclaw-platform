@@ -289,6 +289,37 @@ interface ConversationAreaProps {
 }
 
 /**
+ * 修复 v2：answer-runtime 三态徽标。
+ * 仅显示业务语言，不暴露 taskId / workflowRunId / phase 内部值。
+ */
+function PhaseHint({ phase }: { phase: string }) {
+  const hint = (() => {
+    switch (phase) {
+      case "partial":
+        return "已输出部分内容，部分能力可前往自动化/工作流页面继续完成"
+      case "failed":
+        return "生成未完成，请重试或联系管理员"
+      case "cancelled":
+        return "已取消"
+      case "approval_required":
+        return "该请求需要审批授权，请前往审批中心处理"
+      case "recovering":
+        return "正在恢复之前的结果…"
+      default:
+        return null
+    }
+  })()
+
+  if (!hint) return null
+  return (
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
+      <Info className="size-3" />
+      <span>{hint}</span>
+    </div>
+  )
+}
+
+/**
  * 对话区域组件
  * —— 展示用户与 AI 的对话气泡，支持流式输出光标动画，
  *    对话结束后提供沉淀/创建项目/清空操作栏。
@@ -769,17 +800,21 @@ export function ConversationArea({
                     >
                       <div className="w-full min-w-0">
                         {rMsg.answer ? (
-                          <AnswerMessageCard
-                            answer={rMsg.answer}
-                            userQuerySummary={rMsg.userQuerySummary}
-                            isStreaming={false}
-                            streamState={rMsg.stream}
-                            onRetry={onRetryAnswer}
-                            onOpenApproval={onOpenApproval}
-                            onOpenTrace={onOpenTrace}
-                            onOpenWorkflow={onOpenWorkflow}
-                            onOpenTask={onOpenTask}
-                          />
+                          <div className="w-full min-w-0">
+                            <AnswerMessageCard
+                              answer={rMsg.answer}
+                              userQuerySummary={rMsg.userQuerySummary}
+                              isStreaming={false}
+                              streamState={rMsg.stream}
+                              onRetry={onRetryAnswer}
+                              onOpenApproval={onOpenApproval}
+                              onOpenTrace={onOpenTrace}
+                              onOpenWorkflow={onOpenWorkflow}
+                              onOpenTask={onOpenTask}
+                            />
+                            {/* 修复 v2：answer-runtime 三态徽标，仅业务语言，不暴露内部状态 */}
+                            {<PhaseHint phase={rMsg.stream.phase} />}
+                          </div>
                         ) : rMsg.stream.error ? (
                           <AnswerErrorCard
                             error={rMsg.stream.error}

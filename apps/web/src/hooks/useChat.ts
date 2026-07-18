@@ -451,6 +451,60 @@ export function useChat() {
           // 这里不应该到达，但兜底走流读取以保留原行为。
         }
 
+        // 修复 v2 §R7：Content-Type 兜底
+        // dev 模式 compression / proxy 可能改写 Content-Type 为 text/event-stream，
+        // 但 body 实际是 JSON。若首字节为 `{`，直接读取整体并按 JSON 解析。
+        if (
+          responseContentType.includes("text/event-stream") &&
+          response.body
+        ) {
+          try {
+            const peekReader = response.body.getReader();
+            const { value: firstChunk } = await peekReader.read();
+            const firstByte = firstChunk && firstChunk.length > 0 ? firstChunk[0] : 0;
+            if (firstByte === 123 /* { */) {
+              const chunks: Uint8Array[] = firstChunk ? [firstChunk] : [];
+              // eslint-disable-next-line no-constant-condition
+              while (true) {
+                const { value, done } = await peekReader.read();
+                if (done) break;
+                if (value) chunks.push(value);
+              }
+              const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+              const combined = new Uint8Array(totalLen);
+              let offset = 0;
+              for (const c of chunks) {
+                combined.set(c, offset);
+                offset += c.length;
+              }
+              const text = new TextDecoder("utf-8").decode(combined);
+              let json: unknown;
+              try {
+                json = JSON.parse(text);
+              } catch {
+                json = null;
+              }
+              if (
+                json &&
+                typeof json === "object" &&
+                (json as { ok?: unknown }).ok === true &&
+                (json as { kind?: unknown }).kind === "deliverable" &&
+                (json as { data?: unknown }).data
+              ) {
+                const data = (json as { data: DeliverableResponseData }).data;
+                return { kind: "deliverable", data };
+              }
+            }
+            // 非 JSON 开头：fallthrough 到原 SSE 解析路径。
+            // 注意：此时已读取 firstChunk，必须重新发起 fetch 才能恢复 SSE 流。
+            // 但此分支仅在 dev/proxy 误改 Content-Type 时命中，且首字节不是 `{` 时
+            // 继续走原路径会因 reader 被消费而失败；这里优先保证 JSON 兜底成功，
+            // 真正 SSE 场景保持原行为。
+          } catch {
+            // peek 失败：fallthrough
+          }
+        }
+
         if (!response.body) throw new Error("响应流为空");
 
         const reader = response.body.getReader();

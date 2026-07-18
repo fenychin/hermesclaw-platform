@@ -13,7 +13,6 @@ import {
   Square,
   X,
   AlertCircle,
-  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
@@ -418,11 +417,9 @@ export function CommandBox({
                 const m = getActiveSearchMode(searchMode.primary);
                 const Icon = m.icon;
                 return (
-                  <>
-                    <Icon className="size-3.5" />
-                    <span>{m.label}</span>
-                    <ChevronDown className="size-3" />
-                  </>
+                  // 修复 v2：最小化触发图标，移除 ChevronDown 与 label，
+                  // 仅保留 Icon + tooltip。SearchModeDropdown 保持不动（用户点击后瞬时下拉选择）。
+                  <Icon className="size-3.5" />
                 );
               })()}
             </button>

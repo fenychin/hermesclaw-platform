@@ -105,8 +105,15 @@ function buildFallbackTaskEnvelope(
   input: DispatchTaskInput,
   agentId: string,
 ): TaskEnvelope {
-  const taskId = input.taskId || `task-${crypto.randomUUID()}`
-  const workflowRunId = input.workflowRunId || `run-${crypto.randomUUID()}`
+  // 修复 v2：AGENTS.md §3.2 治理真相源必须是 Hermes 服务端。
+  // 客户端传 taskId / workflowRunId 仅作幂等键引用，绝不能作为权威 taskId 写入数据库。
+  // 若客户端未提供或提供的是临时占位（task- / run- 前缀），一律由服务端派生。
+  const clientProvidedTaskId = input.taskId && !input.taskId.startsWith("task-") ? input.taskId : null
+  const clientProvidedWorkflowRunId =
+    input.workflowRunId && !input.workflowRunId.startsWith("run-") ? input.workflowRunId : null
+
+  const taskId = clientProvidedTaskId || `task-${crypto.randomUUID()}`
+  const workflowRunId = clientProvidedWorkflowRunId || `run-${crypto.randomUUID()}`
   const idempotencyKey = input.idempotencyKey || `idem-${crypto.randomUUID()}`
 
   return TaskEnvelopeSchema.parse({

@@ -157,6 +157,12 @@ function NewTopicPageInner() {
   const answerRuntime = useConversationAnswerRuntime(conversationId);
   const useAnswerRuntimePath = answerRuntime.isEnabled && !!conversationId;
 
+  // 修复 v2：当 gate 关闭导致走 legacy 路径时，开发环境显示一行小字提示。
+  // 生产环境永远不显示（避免污染用户视觉）。
+  const isLegacyFallback = !answerRuntime.isEnabled && !!conversationId;
+  const showLegacyBanner =
+    isLegacyFallback && process.env.NODE_ENV !== "production";
+
   // 合并 isStreaming：任一路径活跃时为 true
   const combinedIsStreaming = isStreaming || (useAnswerRuntimePath && answerRuntime.isStreaming);
 
@@ -201,10 +207,29 @@ function NewTopicPageInner() {
   const workflowAutoTriggeredRef = useRef(false);
 
   // 上下文确认卡片状态（URL 参数已清除，从 ref 读取持久化值）
+  // 修复 v2：卡片展示 3 秒后自动消失，不再常驻。
   const [workflowContextCard, setWorkflowContextCard] = useState<{
     intent: string;
     workflowRunId: string;
   } | null>(null);
+  const workflowContextFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!workflowContextCard) return;
+    // 3 秒后自动 fade-out；不再常驻。
+    if (workflowContextFadeTimerRef.current) {
+      clearTimeout(workflowContextFadeTimerRef.current);
+    }
+    workflowContextFadeTimerRef.current = setTimeout(() => {
+      setWorkflowContextCard(null);
+      workflowContextFadeTimerRef.current = null;
+    }, 3000);
+    return () => {
+      if (workflowContextFadeTimerRef.current) {
+        clearTimeout(workflowContextFadeTimerRef.current);
+        workflowContextFadeTimerRef.current = null;
+      }
+    };
+  }, [workflowContextCard]);
 
   // 从 Zustand ui-store 读取/写入输入态（PRD §10.2 要求）
   const input = useUiStore((s) => s.newTopicInput);
@@ -543,19 +568,26 @@ function NewTopicPageInner() {
           }
         }
       } else if (dispatchRes.status === 409) {
-        // L3 — 需用户确认
+        // 修复 v2：L3 高风险不再触发 chat 内弹窗。
+        // 服务端已创建 ApprovalCheckpoint（AGENTS.md §6.5），前端 toast 引导到 /approvals。
         const json = await dispatchRes.json();
-        setConfirmationDialog({
-          open: true,
-          riskLevel: json.riskLevel || "L3",
-          automationLevel: json.automationLevel || "L3",
-          message: json.error || "该操作存在高风险，确认后将立即生效且无法撤销",
-          pendingInput: trimmedInput,
-          pendingSystemPrompt: enhancedSystemPrompt,
-          pendingModelId: apiModelId,
-          pendingFilesContext: filesContext,
+        const checkpointId =
+          (typeof json?.data?.checkpointId === "string" && json.data.checkpointId) ||
+          (typeof json?.checkpointId === "string" && json.checkpointId) ||
+          null;
+        toast.warning("已收到高风险任务审批请求", {
+          description: json.error || "请前往审批中心完成授权",
+          action: checkpointId
+            ? {
+                label: "前往审批",
+                onClick: () => router.push(`/approvals/${checkpointId}`),
+              }
+            : {
+                label: "审批中心",
+                onClick: () => router.push("/approvals"),
+              },
         });
-        return; // 保留输入，等用户确认/取消
+        return; // 保留输入，等用户处理审批
       } else if (dispatchRes.status === 403) {
         // L4 — 硬拒绝
         const json = await dispatchRes.json();
@@ -796,14 +828,20 @@ function NewTopicPageInner() {
     const workflowRunId = searchParams.get("workflowRunId");
     const intent = searchParams.get("intent");
 
-    // 特殊处理：create_automation 意图 — 进入「定时任务创建模式」
+    // 特殊处理：create_automation 意图 — 修复 v2：
+    // 不再进入 chat 内浮动栏 + 弹窗模式，改为 toast 引导到 /workspace/automations 独立页面。
+    // 预填文本仍保留到输入框，但 chat 视图内不再出现"定时任务创建浮动栏"。
     if (intent === "create_automation" && !workflowAutoTriggeredRef.current) {
       workflowAutoTriggeredRef.current = true;
       setIsAutomationMode(true);
 
-      const automationPrompt = `我要创建定时任务。请给3个方案（含cron和优势），我选定后说「确认执行」即可，系统自动创建。`;
+      const automationPrompt = `我要创建定时任务。请给3个方案（含cron和优势），我选定后说「确认执行」即可。`;
 
       setInput(automationPrompt);
+      toast.message("已为你打开定时任务助手", {
+        description: "讨论完成后，请前往自动化页面完成创建",
+        action: { label: "前往自动化", onClick: () => router.push("/workspace/automations") },
+      });
 
       // 清除 URL 参数
       const nextParams = new URLSearchParams(searchParams.toString());
@@ -868,7 +906,21 @@ function NewTopicPageInner() {
               半透明背景。 */}
           <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
             {/* 左侧：轻量状态提示（默认推断，不再暴露选择器） */}
-            <StatusHint automationLevel={automationLevel} />
+            <div className="flex items-center gap-2">
+              <StatusHint automationLevel={automationLevel} />
+              {/* 修复 v2：dev 环境兼容模式一行小字提示。
+                  仅 process.env.NODE_ENV !== "production" 时出现。
+                  提示用户当前走 legacy /api/chat，便于排查 gate flag 配置。 */}
+              {showLegacyBanner && (
+                <span
+                  data-testid="legacy-fallback-hint"
+                  className="text-[10px] text-muted-foreground/70 hidden md:inline"
+                  title="回答运行时未启用，当前走 /api/chat 兼容通道"
+                >
+                  兼容模式
+                </span>
+              )}
+            </div>
 
             {/* 右侧：有对话消息时显示新对话按钮 */}
             {hasMessages && (
@@ -885,45 +937,33 @@ function NewTopicPageInner() {
           {/* 行业包未安装提醒 — 仅在未安装任何行业包时展示 */}
           <IndustryPackReminder />
 
-          {/* 工作流上下文确认卡片 — 预填模式下展示 */}
-          {workflowContextCard && (
-            <WorkflowContextConfirmCard
-              intent={workflowContextCard.intent}
-              workflowRunId={workflowContextCard.workflowRunId}
-            />
-          )}
+          {/* 工作流上下文确认卡片 — 预填模式下展示，3 秒后自动 fade-out（v2） */}
+          <AnimatePresence>
+            {workflowContextCard && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.25 }}
+              >
+                <WorkflowContextConfirmCard
+                  intent={workflowContextCard.intent}
+                  workflowRunId={workflowContextCard.workflowRunId}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* 对话历史 — 移除内部滚动，改为由外层容器滚动 */}
           {hasMessages && (
             <div className="flex-1 px-4 md:px-8 pt-6 pb-2">
               <div className="max-w-2xl mx-auto">
-                {/* 任务分发 Banner — 回显 taskId / automationLevel / riskLevel */}
-                {currentTaskContext && !bannerDismissed && (
-                  <div className="mb-4">
-                    <TaskDispatchBanner
-                      taskId={currentTaskContext.taskId}
-                      workflowRunId={currentTaskContext.workflowRunId}
-                      actionType={currentTaskContext.actionType}
-                      riskLevel={currentTaskContext.riskLevel}
-                      automationLevel={currentTaskContext.automationLevel}
-                      fallback={currentTaskContext.fallback}
-                      durationMs={currentTaskContext.durationMs}
-                      onDismiss={() => {
-                        setBannerDismissed(true);
-                        setTimeout(() => setCurrentTaskContext(null), 300);
-                      }}
-                    />
-                  </div>
-                )}
-                {/* Phase 4: 交付卡片 — 展示真实交付状态/证据/审批/回滚，禁止假数据 */}
-                {currentTaskContext?.workflowRunId && !bannerDismissed && (
-                  <div className="mb-4">
-                    <DeliveryCard
-                      workflowRunId={currentTaskContext.workflowRunId}
-                      onDismiss={() => setBannerDismissed(true)}
-                    />
-                  </div>
-                )}
+                {/* 修复 v2：移除 TaskDispatchBanner 与 DeliveryCard 在 chat 内的渲染调用。
+                    所有派发动作的 taskId / workflowRunId / ExecutionEvent / ActionReceipt
+                    仍写入 AuditLog（AGENTS.md §6.2 必备），
+                    用户查看时去 /approvals 或 /workspace/workflows/[id] 独立路由。
+                    后端真相链（dispatchTaskFromChat + WorkflowRun + ApprovalCheckpoint）
+                    完全保留，仅 UI 投影层隐藏。 */}
                 <ConversationArea
                   messages={messages}
                   renderableMessages={useAnswerRuntimePath ? answerRuntime.renderableMessages : undefined}
@@ -953,28 +993,16 @@ function NewTopicPageInner() {
                   }}
                 />
 
-                {/* 定时任务创建模式浮动栏 */}
-                {isAutomationMode && hasMessages && (
-                  <div className="mt-3 p-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.04] flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-xs text-amber-600 min-w-0">
-                      <span className="shrink-0 bg-amber-500/15 rounded-full size-5 flex items-center justify-center text-[10px]">⏱</span>
-                      <span className="truncate">与 AI 讨论完毕后，点击右侧按钮创建定时任务</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowScheduleDialog(true)}
-                      className="shrink-0 inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors font-medium"
-                    >
-                      创建任务
-                    </button>
-                  </div>
-                )}
+                {/* 修复 v2：定时任务创建浮动栏在 chat 视图不再出现。
+                    用户讨论完成后，前往上 toast 提示的 /workspace/automations 独立页面完成创建。
+                    /api/schedules 真实创建能力保留。 */}
               </div>
             </div>
           )}
 
-          {/* 定时任务快速创建弹窗 */}
-          {showScheduleDialog && (
+          {/* 修复 v2：定时任务快速创建弹窗从 chat 视图隐藏（条件改为 false，state 保留）。
+                    真实创建走 /workspace/automations 独立页面（POST /api/schedules）。 */}
+          {false && showScheduleDialog && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
               <div className="bg-card rounded-2xl border border-border shadow-xl w-full max-w-md mx-4 p-5 space-y-4">
                 <h3 className="text-sm font-semibold text-foreground">创建定时任务</h3>
@@ -1149,17 +1177,10 @@ function NewTopicPageInner() {
 
       </div>
 
-      {/* L3 风险确认弹窗 */}
-      {confirmationDialog && (
-        <RiskConfirmDialog
-          open={confirmationDialog.open}
-          riskLevel={confirmationDialog.riskLevel}
-          automationLevel={confirmationDialog.automationLevel}
-          message={confirmationDialog.message}
-          onConfirm={handleConfirmedSend}
-          onCancel={handleCancelConfirmation}
-        />
-      )}
+      {/* 修复 v2：RiskConfirmDialog 在 chat 内不再渲染。
+          L3 高风险统一走 toast → /approvals 流程（AGENTS.md §6.5）。
+          state / handler 保留以防御未来扩展。 */}
+{/* <RiskConfirmDialog ... /> 保留注释备查 */}
 
       {/* 智能体自进化向导弹窗 */}
       <NewAgentDialog
