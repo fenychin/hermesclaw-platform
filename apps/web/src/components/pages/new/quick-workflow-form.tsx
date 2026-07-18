@@ -75,8 +75,7 @@ const WORKFLOW_CONFIGS: ReadonlyArray<WorkflowConfig> = [
         placeholder: "如：SunTech GmbH",
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 分析询盘 · inquiry-grade]
-[Skill: #inquiry-grade] [Agent: 询盘分拣员]
+    buildPrompt: (values) => `[Skill: #inquiry-grade] [Agent: 询盘分拣员]
 
 请对以下询盘进行深度分析，输出：
 1. 客户意向强度评分（0-10分）及评分依据
@@ -130,8 +129,7 @@ ${values.inquiryText}
         options: ["专业商务", "极简直接", "热情友好", "高端定制"],
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 生成开发信 · dev-letter]
-[Skill: #dev-letter] [Agent: 开发信写作专家]
+    buildPrompt: (values) => `[Skill: #dev-letter] [Agent: 开发信写作专家]
 
 请生成一封专业外贸开发信，必须按以下格式输出：
 
@@ -191,8 +189,7 @@ ${values.inquiryText}
         options: ["T/T 30% 预付", "L/C at sight", "D/P", "OA 30天", "OA 60天"],
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 创建报价单 · quote-gen]
-[Skill: #quote-gen] [Agent: 报价策略顾问]
+    buildPrompt: (values) => `[Skill: #quote-gen] [Agent: 报价策略顾问]
 
 请为以下产品设计专业报价策略，输出：
 1. 报价区间建议（含底价/目标价/报出价三档）及依据
@@ -236,8 +233,7 @@ ${values.inquiryText}
         placeholder: "如：德国、中东、东南亚...",
       },
     ],
-    buildPrompt: (values) => `[触发工作流: 客户画像 · customer-profile]
-[Skill: #customer-profile] [Agent: 客户画像分析师]
+    buildPrompt: (values) => `[Skill: #customer-profile] [Agent: 客户画像分析师]
 
 请对以下企业进行穿透式客户画像分析，输出：
 1. 企业基本画像（规模/类型/主营/市场定位）

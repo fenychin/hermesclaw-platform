@@ -135,6 +135,10 @@ export async function POST(req: NextRequest) {
 
   const ctx = await buildWorkspaceContext(req);
 
+  // dispatch 护盾：仅客户端显式传了 taskId/workflowRunId（即走了派发路径）时才做意图分类。
+  // 工作流卡片、普通输入框的 prompt 不经过 dispatchTaskFromChat。
+  const isExplicitDispatch = !!(p.taskId || p.workflowRunId);
+
   // P0-1 修复：始终生成 taskId/workflowRunId/traceId，确保审计链路完整
   const resolvedTaskId = p.taskId || `chat-${randomUUID()}`;
   const resolvedWorkflowRunId = p.workflowRunId || `chat-wf-${randomUUID()}`;
@@ -143,10 +147,8 @@ export async function POST(req: NextRequest) {
   const lastMessage = p.messages[p.messages.length - 1];
 
   // 阶段 6 修复：research.deliverable 异步派发短路
-  // 1) 立即 fire-and-forget 调 runResearchOrchestrator（不等 8 节点 deepseek 调用完成）
-  // 2) chat route 立刻返回 deliverable JSON，前端 DeliveryCard 5s 轮询 status 路由
-  // 3) orchestrator 内部通过 emitEvent 推 SSE 到 /api/openclaw/events
-  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
+  // 仅显式派发请求才命中（避免工作流卡片/普通输入框的 prompt 被误分类为 research.deliverable）
+  if (isExplicitDispatch && lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
     try {
       // 查 workspace 拿默认 automationLevel（intent 分类需要）
       const ws = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId } })
@@ -289,8 +291,9 @@ export async function POST(req: NextRequest) {
   }
 
   // P0-1 修复：deliverable 请求必须经 Hermes 任务调度闭环，不直接走 LLM 流
-  // 仅对用户最后一条消息进行意图分类；answer → 继续 SSE 流；deliverable → 派发任务并返回 JSON
-  if (lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
+  // 仅当客户端显式传了 taskId/workflowRunId（即走了派发路径）时才意图分类。
+  // 工作流卡片、普通输入框的 prompt 不经过 dispatchTaskFromChat。
+  if (isExplicitDispatch && lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
     try {
       const dispatchResult = await dispatchTaskFromChat({
         inputText: lastMessage.content,
