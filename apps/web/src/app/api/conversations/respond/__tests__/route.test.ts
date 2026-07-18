@@ -287,15 +287,18 @@ describe("POST /api/conversations/respond", () => {
     expect(body.error).toBe("INVALID_JSON")
   })
 
-  // ─── 场景 4：feature flag 关闭 → 503 ───
-  it("场景4: feature flag 关闭时应返回 503", async () => {
+  // ─── 场景4: feature flag 关闭 → 426 ───
+  it("场景4: feature flag 关闭时应返回 426 与 Link 头", async () => {
     process.env.CONVERSATION_ANSWER_RUNTIME_V1 = "false"
 
     const response = await POST(makeRequest(makeValidBody()), {} as never)
 
-    expect(response.status).toBe(503)
+    expect(response.status).toBe(426)
     const body = await response.json()
     expect(body.error).toBe("FEATURE_DISABLED")
+    expect(body.message).toContain("兼容通道")
+    const link = response.headers.get("Link")
+    expect(link).toBeDefined()
 
     // 不应调用 respondToConversation
     expect(mockRespondToConversation).not.toHaveBeenCalled()

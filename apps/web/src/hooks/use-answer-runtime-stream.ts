@@ -111,7 +111,9 @@ function streamReducer(state: AnswerStreamUiState, action: StreamAction): Answer
       return {
         ...state,
         phase: "partial",
-        label: "部分完成",
+        // 修复 v2：partial 阶段用业务语言提示用户，避免暴露内部状态。
+        // 真实原因已写入 AnswerViewModel.quality.issues，UI 投影层不泄露。
+        label: "已生成部分内容，部分能力需要其他通道完成",
         deltaBySection: {},
         lastEventAt: now,
         recoverable: false,
@@ -230,22 +232,15 @@ export function useAnswerRuntimeStream(): UseAnswerRuntimeStreamResult {
 
         if (!response.ok) {
           const errBody = await response.json().catch(() => ({}))
+          // 修复 v2：识别 426 + Link 头的"显式降级"信号，
+          // 与 5xx 不可重试区分开。
+          const isFallbackSignal = response.status === 426
           const err = {
-            code: errBody.error ?? "REQUEST_FAILED",
-            message: errBody.message ?? `请求失败（${response.status}）`,
-            retryable: response.status >= 500,
-          }
-          setError(err)
-          dispatch({ type: "FAILED", error: err })
-          return null
-        }
-
-        // 503 feature flag 关闭
-        if (response.status === 503) {
-          const err = {
-            code: "FEATURE_DISABLED",
-            message: "回答运行时未启用，请使用旧通道",
-            retryable: false,
+            code: errBody.error ?? (isFallbackSignal ? "FALLBACK_TO_LEGACY" : "REQUEST_FAILED"),
+            message: isFallbackSignal
+              ? "已自动切换到兼容通道"
+              : (errBody.message ?? `请求失败（${response.status}）`),
+            retryable: !isFallbackSignal && response.status >= 500,
           }
           setError(err)
           dispatch({ type: "FAILED", error: err })

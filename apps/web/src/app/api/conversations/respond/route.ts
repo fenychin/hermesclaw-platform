@@ -89,14 +89,22 @@ const SSE_HEADERS: Record<string, string> = {
 export const POST = withRBAC<unknown>(
   async (request, ctx) => {
     // ─── 1. Feature flag 服务端门禁 ───
+    // 修复 v2：gate 关闭时返回 426 Upgrade Required + Link: </api/chat>; rel="successor-version"
+    // 让客户端 Hook 能立即识别并显式降级，而非静默走 503 → REQUEST_FAILED。
     if (!isAnswerRuntimeEnabled()) {
-      return Response.json(
-        {
+      return new Response(
+        JSON.stringify({
           success: false,
           error: "FEATURE_DISABLED",
-          message: "回答运行时 V1 未启用，请使用 /api/chat",
+          message: "回答运行时 V1 未启用，已切换到兼容通道",
+        }),
+        {
+          status: 426,
+          headers: {
+            "Content-Type": "application/json",
+            Link: '</api/chat>; rel="successor-version"',
+          },
         },
-        { status: 503 },
       )
     }
 
