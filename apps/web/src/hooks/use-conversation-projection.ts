@@ -21,6 +21,20 @@ export const conversationProjectionKeys = {
     ["conversation-projection", conversationId, messageId] as const,
 }
 
+/**
+ * 投影查询 404 专用错误。
+ *
+ * 区分"消息/投影在服务端不存在"（静默降级，不提示用户）
+ * 与"服务端真正异常"（显示降级提示）。
+ */
+export class ProjectionNotFoundError extends Error {
+  status = 404
+  constructor() {
+    super("projection not found")
+    this.name = "ProjectionNotFoundError"
+  }
+}
+
 async function fetchProjection(
   conversationId: string,
   messageId: string,
@@ -29,6 +43,10 @@ async function fetchProjection(
     `/api/conversations/${conversationId}/messages/${messageId}/projection`,
   )
   if (!res.ok) {
+    // UX-3 修复：404 不抛通用错误，让调用方静默降级
+    if (res.status === 404) {
+      throw new ProjectionNotFoundError()
+    }
     throw new Error(`projection fetch failed: ${res.status}`)
   }
   const json = await res.json()
@@ -43,7 +61,7 @@ export function useConversationProjection(
   messageId: string | null,
   options?: { enabled?: boolean },
 ) {
-  return useQuery({
+  const query = useQuery({
     queryKey:
       conversationId && messageId
         ? conversationProjectionKeys.byMessage(conversationId, messageId)
@@ -55,4 +73,9 @@ export function useConversationProjection(
     placeholderData: keepPreviousData,
     retry: 1, // 投影查询失败不重试太多次
   })
+
+  return {
+    ...query,
+    isNotFound: query.error instanceof ProjectionNotFoundError,
+  }
 }

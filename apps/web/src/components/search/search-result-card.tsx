@@ -5,7 +5,9 @@
  * 用于搜索结果列表和深度研究报告的引用展示。
  */
 
+import { useState } from "react"
 import { ExternalLink } from "lucide-react"
+import { ExternalLinkGuardModal } from "@/components/common/external-link-guard"
 
 export interface SearchResultItem {
   url: string
@@ -28,11 +30,13 @@ export function SearchResultCard({
   showScore = true,
   onUrlClick,
 }: SearchResultCardProps) {
+  const [guardOpen, setGuardOpen] = useState(false)
+
   const handleUrlClick = () => {
     if (onUrlClick) {
       onUrlClick(item.url)
     } else {
-      window.open(item.url, "_blank", "noopener,noreferrer")
+      setGuardOpen(true)
     }
   }
 
@@ -77,6 +81,16 @@ export function SearchResultCard({
           </>
         )}
       </div>
+
+      <ExternalLinkGuardModal
+        isOpen={guardOpen}
+        onClose={() => setGuardOpen(false)}
+        onConfirm={() => {
+          setGuardOpen(false)
+          window.open(item.url, "_blank", "noopener,noreferrer")
+        }}
+        url={item.url}
+      />
     </div>
   )
 }

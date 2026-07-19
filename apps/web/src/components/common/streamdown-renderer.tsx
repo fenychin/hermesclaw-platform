@@ -5,6 +5,7 @@ import { Streamdown } from "streamdown";
 import { code as codePlugin } from "@streamdown/code";
 import { cjk as cjkPlugin } from "@streamdown/cjk";
 import { stripInternalReasoningHeaders } from "@/lib/normalize-markdown";
+import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
 
 // 加载 Streamdown 样式
 import "streamdown/styles.css";
@@ -69,6 +70,13 @@ function StreamdownRendererImpl({ content, isStreaming = false }: { content: str
           mermaid: { copy: true, download: true, fullscreen: true, panZoom: true },
         }}
         lineNumbers={false}
+        // UX-4：启用 Streamdown 内置外链安全弹窗（方案 A：前端轻量验证）
+        // onLinkCheck 恒 true，由 renderModal 内部统一判断是否拦截并提示，避免误伤。
+        linkSafety={{
+          enabled: true,
+          onLinkCheck: () => true,
+          renderModal: (props) => <ExternalLinkGuardModal {...props} />,
+        }}
       >
         {safeContent}
       </Streamdown>

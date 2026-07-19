@@ -439,9 +439,21 @@ export function useReasoningChain(params: {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
     fetch(`/api/reasoning-traces/${encodeURIComponent(traceId)}`)
-      .then((r) => r.json())
-      .then((json) => {
+      .then(async (r) => {
         if (!alive) return
+        // UX-3 修复：404 时若前端已有 liveTrace 数据，不视为错误（避免 "Trace not found" 误报）
+        if (r.status === 404) {
+          const hasLiveTrace = (liveTrace?.steps?.length ?? 0) > 0
+          if (hasLiveTrace) {
+            setStoredTrace(null)
+            setError(null)
+          } else {
+            setStoredTrace(null)
+            setError("推理记录尚未归档")
+          }
+          return
+        }
+        const json = await r.json()
         if (json?.success && json.data) {
           setStoredTrace(json.data as RawTrace)
           setError(null)
@@ -460,7 +472,7 @@ export function useReasoningChain(params: {
     return () => {
       alive = false
     }
-  }, [traceId, streaming, tick])
+  }, [traceId, streaming, tick, liveTrace])
 
   // 2) 拉取 workflow 状态（用于补全 ActionReceipt / Memory 引用）
   useEffect(() => {

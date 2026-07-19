@@ -30,6 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { SafeExternalLink } from "@/components/common/external-link-guard";
 import type { ResearchReportBodyV2 } from "@hermesclaw/event-contracts";
 import { safeTraceField } from "@/types/research-report-v2-ui";
 
@@ -197,10 +198,8 @@ export function SourcesDrawer({
                       </>
                     ) : null}
                   </dl>
-                  <a
-                    href={source.url}
-                    target="_blank"
-                    rel="noreferrer noopener"
+                  <SafeExternalLink
+                    url={source.url}
                     className={cn(
                       "mt-2 inline-flex items-center gap-1 break-all text-[12px] text-primary underline-offset-4 hover:underline",
                     )}
@@ -209,7 +208,7 @@ export function SourcesDrawer({
                     <Link2 className="size-3" aria-hidden="true" />
                     {source.url}
                     <ExternalLink className="size-3" aria-hidden="true" />
-                  </a>
+                  </SafeExternalLink>
                   {refCount > 0 ? (
                     <footer
                       className="mt-2 text-[11px] text-muted-foreground"

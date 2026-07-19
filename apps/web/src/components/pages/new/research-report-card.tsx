@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { apiClient } from "@/lib/api-client"
 import { MarkdownRenderer } from "@/components/common/markdown-renderer"
+import { SafeExternalLink } from "@/components/common/external-link-guard"
 import { Button } from "@/components/ui/button"
 import type { SearchReportBody } from "@hermesclaw/event-contracts"
 
@@ -164,14 +165,12 @@ export function ResearchReportCard({ body }: { body: SearchReportBody }) {
         <ul className="space-y-1">
           {body.sources.map((s, i) => (
             <li key={i} className="text-[11px]">
-              <a
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
+              <SafeExternalLink
+                url={s.url}
                 className="text-primary hover:underline truncate block"
               >
                 {s.title}
-              </a>
+              </SafeExternalLink>
               {s.snippet && (
                 <p className="text-muted-foreground text-[10px] mt-0.5 truncate">
                   {s.snippet}

@@ -1,10 +1,10 @@
 # 对话框 UX 改进 Plan
 
 > 协议：`docs/ai-task-protocol.md`
-> 版本：v0.2
+> 版本：v0.5
 > 日期：2026-07-19
 > 来源：用户在 Phase 4 验收后提出的 4 个新增对话框 UX 问题
-> 状态：**Phase UX-1/2 已完成，待验收；UX-3/4 待执行**
+> 状态：**全部 Phase 已完成，等待用户最终验收**
 
 ## 1. 背景与目标
 
@@ -147,13 +147,50 @@
 - **测试**：更新 4 个测试文件，新增 4 个用例（流式空数据不渲染面板 ×2、流式极简入口、旧路径思考提示已在 UI 测试覆盖），共 43 个用例全部通过
 - **质量**：修改文件 ESLint 0 问题；TypeScript 增量错误 0（全量错误为 pre-existing，未触碰）
 
-## 9. Phase UX-1/2 验收结果
+### v0.2 → v0.3（2026-07-19）Phase UX-3 完成
+
+- **UX-3 修复「执行详情暂不可用」与「Trace not found」**
+  - `apps/web/src/hooks/use-conversation-projection.ts`：新增 `ProjectionNotFoundError`，404 时 `isNotFound=true`，调用方可静默降级
+  - `apps/web/src/lib/server/reasoning-trace.ts`：新增 `saveReasoningTrace`（upsert 幂等持久化）、`getReasoningTrace`（workspace 隔离）；`createTrace` 支持外部传入 `traceId`
+  - `apps/web/src/app/api/chat/route.ts`：提前创建 `reasoningTrace` 并注入 Hermes kernel；流式结束后 `finalizeTrace` + `saveReasoningTrace` 持久化；失败仅 warn 不阻断响应
+  - `apps/web/src/hooks/use-task-execution.ts`：`useReasoningChain` 404 时若 `liveTrace.steps` 存在则不设置错误，避免误报
+- **测试**：新增/更新 4 个测试文件，32 个用例全部通过
+  - `reasoning-trace.test.ts`（12 个）
+  - `use-conversation-projection.test.ts`（4 个）
+  - `use-task-execution.test.ts`（4 个）
+  - `ux3-trace-persist-contracts.test.ts`（12 个）
+- **质量**：TypeScript 0 增量错误（全量 23 个，较 Phase 4 基线 25 个减少 2 个，均为 pre-existing）；ESLint 修改文件无新增问题
+
+### v0.3 → v0.4（2026-07-19）Phase UX-4 完成
+
+- **UX-4 外部链接前端验证弹窗（方案 A）**
+  - `apps/web/src/hooks/use-link-verification.ts`：新增 `verifyLink(url)`，仅放行显式 `http://` / `https://` 外部链接
+  - `apps/web/src/components/common/external-link-guard.tsx`：新增 `ExternalLinkGuardModal`（兼容 Streamdown `linkSafety.renderModal`）+ `SafeExternalLink`（非 Streamdown 场景包装）
+  - `apps/web/src/components/common/streamdown-renderer.tsx`：启用 Streamdown 内置 `linkSafety`，所有 Markdown 链接点击先弹窗
+  - `apps/web/src/components/pages/new/research-report-card.tsx` / `research-report-card-v2/sources-drawer.tsx` / `search/search-result-card.tsx` / `conversation/answer/answer-evidence-item.tsx`：外部链接统一替换为 `SafeExternalLink` / `ExternalLinkGuardModal`
+- **测试**：新增 3 个测试文件，21 个用例全部通过
+  - `use-link-verification.test.ts`（10 个）
+  - `external-link-guard.test.tsx`（6 个）
+  - `ux4-link-guard-contracts.test.ts`（5 个）
+- **质量**：TypeScript 0 增量错误（全量 23 个，与 UX-3 基线一致）；ESLint 修改文件 0 errors / 0 warnings
+
+### v0.4 → v0.5（2026-07-19）Phase UX-5 最终验收完成
+
+- **全量验收命令执行**
+  - `pnpm exec tsc --noEmit -p tsconfig.json`：23 个错误，全部为历史遗留；UX-1~UX-4 修改文件 0 增量错误
+  - `pnpm lint`：2291 个问题（1671 errors + 620 warnings），全部为历史遗留；UX-1~UX-4 修改文件 0 增量问题
+  - `pnpm exec vitest run`：3277 passed / 102 failed / 15 skipped；102 个失败 + 1 个 worker 异常退出均为历史遗留，与 UX 改动无关
+- **UX 专项回归**：10 个文件 92 个用例全部通过（含 Phase 1/2/3 数据链与渲染修复的关联回归）
+- **文档**：追加 Phase UX-5 最终验收报告到 `docs/chat-data-chain-fix-phase1-verification-report.md`
+- **状态**：全部 4 个 UX Phase 完成，等待用户最终验收
+
+## 9. Phase UX-1/2/3/4/5 验收结果
 
 - [x] 输入问题后 500ms 内出现动态「思考中」提示
 - [x] 主答案区域只显示用户关心的最终答案/流式正文
 - [x] 任务执行与推理过程默认显示为一行折叠入口，无 border/背景/进度条
 - [x] 普通 LLM 问答（无 workflowRun/trace）不显示任务执行/推理过程空条框
-- [ ] 「执行详情暂不可用」只在 projection API 真正报错时出现（非 404 / 非未启用）→ Phase UX-3
-- [ ] 深度研究/快捷工作流完成后，「查看 AI 推理过程」能正常展开，无「Trace not found」→ Phase UX-3
-- [ ] 外部链接点击出现验证弹窗，无效/危险协议被拦截并提示 → Phase UX-4
+- [x] 「执行详情暂不可用」只在 projection API 真正报错时出现（非 404 / 非未启用）
+- [x] 深度研究/快捷工作流完成后，「查看 AI 推理过程」能正常展开，无「Trace not found」
+- [x] 外部链接点击出现验证弹窗，无效/危险协议被拦截并提示
 - [x] TypeScript 0 增量错误；相关测试通过
