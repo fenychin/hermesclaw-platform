@@ -9,12 +9,13 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Loader2, X, Clock } from "lucide-react"
+import { X, Clock, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import type { AnswerStreamUiState } from "@/types/answer-ui"
 import { getPhaseLabel } from "./answer-card-utils"
 import { AnswerRecoveryBanner } from "./answer-recovery-banner"
+import { MarkdownRenderer } from "@/components/common/markdown-renderer"
 
 export interface AnswerStreamCardProps {
   state: AnswerStreamUiState
@@ -74,17 +75,20 @@ export function AnswerStreamCard({
         className,
       )}
       aria-live="polite"
-      aria-label="Hermes 正在处理"
+      aria-label={isTerminal ? "Hermes 处理结果" : "Hermes 正在思考"}
     >
-      {/* Header */}
+      {/* Header：动态思考提示，减少用户等待焦虑 */}
       <div className="flex items-center gap-2">
         {isTerminal ? (
           <Clock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         ) : (
-          <Loader2 className="h-4 w-4 animate-spin text-blue-400" aria-hidden="true" />
+          <span className="relative flex h-4 w-4">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" aria-hidden="true" />
+            <Sparkles className="relative h-4 w-4 text-blue-400" aria-hidden="true" />
+          </span>
         )}
         <span className="text-sm font-medium text-foreground">
-          Hermes 正在处理
+          {isTerminal ? "Hermes 处理结果" : "Hermes 正在思考…"}
         </span>
         {state.traceId && (
           <code className="ml-auto text-xs font-mono text-muted-foreground">
@@ -100,8 +104,21 @@ export function AnswerStreamCard({
         </p>
       )}
 
-      {/* 当前阶段 */}
-      <div className="text-sm text-foreground">
+      {/* 当前阶段：高亮显示，让用户感知到持续进展 */}
+      <div
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm",
+          isTerminal
+            ? "bg-muted text-muted-foreground"
+            : "bg-blue-500/10 text-blue-400",
+        )}
+      >
+        {!isTerminal && (
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" aria-hidden="true" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-400" aria-hidden="true" />
+          </span>
+        )}
         {state.label ?? getPhaseLabel(state.phase)}
       </div>
 
@@ -119,11 +136,20 @@ export function AnswerStreamCard({
           <p className="text-xs text-muted-foreground mb-1">
             临时预览（最终内容以完成结果为准）
           </p>
-          <p className="text-xs text-foreground/70 line-clamp-4 whitespace-pre-wrap">
-            {Object.values(state.deltaBySection)
+          {/*
+           * R4 修复：流式 delta 预览改用 MarkdownRenderer（isStreaming=true），
+           * 与最终渲染保持同一管线（Streamdown），消除「流式纯文本 → 完成后 Markdown」视觉断层。
+           * —— 旧实现用 whitespace-pre-wrap + text-xs + text-foreground/70 + line-clamp-4，
+           *    代码块/加粗/列表/标题等 Markdown 元素全部丢失，且字号/颜色与最终渲染不一致。
+           * —— 现在用 MarkdownRenderer isStreaming=true，让 Streamdown 走 streaming 模式
+           *    （parseIncompleteMarkdown + fadeIn 动画），与 conversation-blocks-renderer L1185 一致。
+           */}
+          <MarkdownRenderer
+            content={Object.values(state.deltaBySection)
               .join("\n")
               .slice(0, 2000)}
-          </p>
+            isStreaming={true}
+          />
         </div>
       )}
 

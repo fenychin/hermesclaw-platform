@@ -16,8 +16,8 @@
  * - answerId 不匹配事件不污染其他卡片
  * - SSE 断开且 answerId 存在时显示恢复入口
  */
-import { describe, it, expect, vi } from "vitest"
-import { render, screen, fireEvent } from "@testing-library/react"
+import { describe, it, expect, vi, beforeAll } from "vitest"
+import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { AnswerStreamCard } from "../answer-stream-card"
 import { AnswerErrorCard } from "../answer-error-card"
 import {
@@ -25,6 +25,12 @@ import {
   createPlanningStreamState,
   type AnswerStreamUiState,
 } from "@/types/answer-ui"
+
+// 预加载 streamdown-renderer 模块，避免首个测试因首次 import 延迟超时
+// （R4 修复后 delta 预览走 MarkdownRenderer → next/dynamic → streamdown-renderer）
+beforeAll(async () => {
+  await import("@/components/common/streamdown-renderer")
+})
 
 // ─── 辅助函数 ─────────────────────────────────────────────────────
 
@@ -41,26 +47,26 @@ function makeStreamState(
 }
 
 describe("AnswerStreamCard — N2 流式 UI 测试", () => {
-  it("planning 阶段创建 stream card 并显示阶段文案", () => {
+  it("planning 阶段创建 stream card 并显示动态思考提示", () => {
     const state = makeStreamState({ phase: "planning" })
     render(<AnswerStreamCard state={state} />)
 
-    expect(screen.getByText("Hermes 正在处理")).toBeInTheDocument()
-    expect(screen.getByText(/正在进行策略与范围检查/)).toBeInTheDocument()
+    expect(screen.getByText("Hermes 正在思考…")).toBeInTheDocument()
+    expect(screen.getByText(/正在分析你的需求/)).toBeInTheDocument()
   })
 
   it("composing 阶段更新状态文案", () => {
     const state = makeStreamState({ phase: "composing" })
     render(<AnswerStreamCard state={state} />)
 
-    expect(screen.getByText(/正在生成结构化回答/)).toBeInTheDocument()
+    expect(screen.getByText(/正在组织回答/)).toBeInTheDocument()
   })
 
   it("validating 阶段更新状态文案", () => {
     const state = makeStreamState({ phase: "validating" })
     render(<AnswerStreamCard state={state} />)
 
-    expect(screen.getByText(/正在校验输出格式/)).toBeInTheDocument()
+    expect(screen.getByText(/正在校验内容/)).toBeInTheDocument()
   })
 
   it("evaluating 阶段更新状态文案", () => {
@@ -70,7 +76,7 @@ describe("AnswerStreamCard — N2 流式 UI 测试", () => {
     expect(screen.getByText(/正在评估回答质量/)).toBeInTheDocument()
   })
 
-  it("delta 只显示临时预览", () => {
+  it("delta 只显示临时预览", async () => {
     const state = makeStreamState({
       phase: "composing",
       deltaBySection: {
@@ -79,8 +85,12 @@ describe("AnswerStreamCard — N2 流式 UI 测试", () => {
     })
     render(<AnswerStreamCard state={state} />)
 
+    // "临时预览" 提示文案同步可见
     expect(screen.getByText("临时预览（最终内容以完成结果为准）")).toBeInTheDocument()
-    expect(screen.getByText(/这是临时增量内容/)).toBeInTheDocument()
+    // R4 修复后 delta 走 MarkdownRenderer（next/dynamic 异步加载），需 waitFor
+    await waitFor(() => {
+      expect(screen.getByText(/这是临时增量内容/)).toBeInTheDocument()
+    }, { timeout: 15000 })
   })
 
   it("completed 终状态不显示取消按钮", () => {
@@ -95,7 +105,7 @@ describe("AnswerStreamCard — N2 流式 UI 测试", () => {
     const state = makeStreamState({ phase: "cancelled" })
     render(<AnswerStreamCard state={state} />)
 
-    expect(screen.getByText(/已取消生成/)).toBeInTheDocument()
+    expect(screen.getByText(/已取消/)).toBeInTheDocument()
   })
 
   it("failed 终状态由 AnswerErrorCard 显示错误", () => {
@@ -150,7 +160,7 @@ describe("AnswerStreamCard — N2 流式 UI 测试", () => {
     )
 
     // card A 应显示 planning
-    expect(screen.getByText(/正在进行策略与范围检查/)).toBeInTheDocument()
+    expect(screen.getByText(/正在分析你的需求/)).toBeInTheDocument()
 
     // 渲染 card B（不同 answerId）
     rerender(
@@ -158,7 +168,7 @@ describe("AnswerStreamCard — N2 流式 UI 测试", () => {
     )
 
     // card B 应显示 composing，不显示 card A 的 planning
-    expect(screen.getByText(/正在生成结构化回答/)).toBeInTheDocument()
+    expect(screen.getByText(/正在组织回答/)).toBeInTheDocument()
   })
 
   it("可恢复状态时显示恢复入口", () => {

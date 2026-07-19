@@ -26,6 +26,7 @@ import { useModelPreference } from "@/hooks/use-model-preference";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
 import type { AutomationLevel } from "@hermesclaw/event-contracts";
+import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 
 // 翻译用的能力常量映射
 const AVAILABLE_SKILLS = [
@@ -44,25 +45,6 @@ const AVAILABLE_SKILLS = [
 const AVAILABLE_CONNECTORS = [
   { id: "email-connector", label: "邮件收发连接器" }
 ];
-
-/**
- * SEARCH-P2-#100：前端一级 mode 字面量（与 event-contracts SearchFrontendPrimarySchema 对齐）。
- * 4 个合法值；page-client 收到 SearchModeValue.primary 时窄化为这 4 个之一，
- * 避免 freeform string 进入 dispatch 端点。
- */
-const SEARCH_FRONTEND_PRIMARY_VALUES = [
-  "search",
-  "deep_research",
-  "model_committee",
-  "step_by_step",
-] as const;
-type SearchFrontendPrimaryLiteral = typeof SEARCH_FRONTEND_PRIMARY_VALUES[number];
-
-function toFrontendPrimary(p: string): SearchFrontendPrimaryLiteral {
-  return (SEARCH_FRONTEND_PRIMARY_VALUES as readonly string[]).includes(p)
-    ? (p as SearchFrontendPrimaryLiteral)
-    : "search";
-}
 
 /**
  * 当前运行状态提示（默认推断 + 轻量展示）
@@ -180,10 +162,17 @@ function NewTopicPageInner() {
   // 当新路径启用但 renderableMessages 为空、legacy messages 不为空时，
   // 将 legacy messages 转换为 LegacyChatMessage[] 加载到新路径
   // 场景：用户打开历史对话时 feature flag 已开启
+  // 修复：answerRuntime 是 hook 返回的新对象（每次渲染引用都不同），
+  //   把它放进 useEffect 依赖数组会导致 "Maximum update depth exceeded"。
+  //   用 ref 持有稳定方法引用（loadLegacyMessages 内部已 useCallback），
+  //   renderableMessages.length 也只读不写，单独提取。
   const legacySyncedRef = useRef(false);
+  const loadLegacyMessagesRef = useRef(answerRuntime.loadLegacyMessages);
+  loadLegacyMessagesRef.current = answerRuntime.loadLegacyMessages;
+  const renderableMessagesLength = answerRuntime.renderableMessages.length;
   useEffect(() => {
     if (!useAnswerRuntimePath || legacySyncedRef.current) return;
-    if (answerRuntime.renderableMessages.length > 0) return;
+    if (renderableMessagesLength > 0) return;
     if (messages.length === 0) return;
 
     const legacyMessages = messages.map((m) => ({
@@ -195,9 +184,9 @@ function NewTopicPageInner() {
       trace: m.trace,
       timestamp: m.timestamp,
     }));
-    answerRuntime.loadLegacyMessages(legacyMessages);
+    loadLegacyMessagesRef.current(legacyMessages);
     legacySyncedRef.current = true;
-  }, [useAnswerRuntimePath, answerRuntime, messages]);
+  }, [useAnswerRuntimePath, renderableMessagesLength, messages]);
 
   // 切换对话时重置同步标记
   useEffect(() => {
@@ -562,142 +551,29 @@ function NewTopicPageInner() {
     async (finalPrompt: string, searchMode: SearchModeValue) => {
       if (!finalPrompt.trim() || combinedIsStreaming) return;
       const apiModelId = getApiModelId();
-      const traceId = crypto.randomUUID();
-      const dispatchToastId = toast.loading("正在派发联网搜索任务…");
 
-      try {
-        // 1. 派发搜索任务
-        const dispatchRes = await fetch("/api/search/dispatch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query: finalPrompt,
-            mode: searchMode.fine || undefined,
-            depth: searchMode.depth,
-            // SEARCH-P2-#100：把 SearchModeValue.primary 透传到 dispatch
-            //   4 个 enum 之一（"search" / "deep_research" / "model_committee" / "step_by_step"）
-            frontendPrimary: toFrontendPrimary(searchMode.primary),
-            traceId,
-            // workflowRunId 由 chat/route.ts:91 接收为可空（独立搜索任务无需父工作流）
-          }),
-        });
+      const result = await runSearchChatHandoff({
+        query: finalPrompt,
+        searchMode,
+        baseSystemPrompt: pendingSystemPrompt,
+        navigateToApproval: (checkpointId) => router.push(`/approvals/${checkpointId}`),
+        sendChat: ({ content, systemPrompt, taskId, workflowRunId, frontendPrimary }) => {
+          // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
+          sendMessage(
+            content,
+            systemPrompt,
+            apiModelId,
+            taskId,
+            workflowRunId,
+            undefined, // projectId
+            frontendPrimary,
+          );
+        },
+      });
 
-        const json = await dispatchRes.json();
-        if (!dispatchRes.ok || !json.success || !json.data) {
-          toast.dismiss(dispatchToastId);
-          const errMsg = json.error || `派发失败 (HTTP ${dispatchRes.status})`;
-          toast.error("搜索任务派发失败", { description: errMsg });
-          return;
-        }
-
-        const { taskId, policy, approvalCheckpointId } = json.data as {
-          taskId: string;
-          policy: { riskLevel: string; requiresApproval: boolean };
-          approvalCheckpointId?: string;
-        };
-
-        // 2. 高风险：显示审批入口，不直接对话
-        if (policy.requiresApproval) {
-          toast.dismiss(dispatchToastId);
-          toast.warning("该搜索任务需要您审批", {
-            description: `风险等级 ${policy.riskLevel}，请前往审批中心授权。`,
-            action: approvalCheckpointId
-              ? {
-                  label: "前往审批",
-                  onClick: () => router.push(`/approvals/${approvalCheckpointId}`),
-                }
-              : undefined,
-          });
-          return;
-        }
-
-        // 3. 轮询 status（useSearchStatus hook 行为在生产等价）
-        //    这里直接手写轻量轮询以避免在 callback 内引入 hook
-        const maxAttempts = 20; // 60s 上限
-        const pollIntervalMs = 3_000;
-        let finalStatus: string | null = null;
-        let finalSourceUrls: string[] = [];
-        let finalRiskLevel: string | null = policy.riskLevel;
-        let lastError: string | null = null;
-
-        for (let i = 0; i < maxAttempts; i += 1) {
-          await new Promise((r) => setTimeout(r, pollIntervalMs));
-          try {
-            const statusRes = await fetch(
-              `/api/search/status/${encodeURIComponent(taskId)}`,
-            );
-            if (!statusRes.ok) continue;
-            const statusJson = await statusRes.json();
-            if (!statusJson.success || !statusJson.data) continue;
-            const d = statusJson.data;
-            finalStatus = d.executionStatus;
-            finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
-            finalRiskLevel = d.riskLevel ?? finalRiskLevel;
-            if (finalStatus === "completed" || finalStatus === "succeeded") break;
-            if (finalStatus === "failed" || finalStatus === "cancelled") {
-              lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
-              break;
-            }
-          } catch {
-            // 单次轮询失败忽略，继续下一轮
-          }
-        }
-
-        // 4. 拼装注入 content
-        if (finalStatus !== "completed" && finalStatus !== "succeeded") {
-          toast.dismiss(dispatchToastId);
-          toast.error("联网搜索未完成", {
-            description: lastError || "等待搜索结果超时，请稍后重试。",
-          });
-          return;
-        }
-
-        toast.dismiss(dispatchToastId);
-        toast.success("联网搜索完成，正在生成回答");
-
-        // evidence pack 文本（status 端点不返回 evidence 全文，只返回 sourceUrls + 摘要）
-        // 这里注入 sourceUrls 列表 + 任务摘要，让 AI 知道真实来源并可继续抓取详情
-        const evidenceBlock = [
-          "\n\n[系统提示：联网搜索结果]",
-          `【用户查询】: ${finalPrompt}`,
-          `【任务 ID】: ${taskId}`,
-          `【风险等级】: ${finalRiskLevel ?? "L2"}`,
-          `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
-        ].join("\n");
-
-        const INJECT_BUDGET = 9_000;
-        const truncated = evidenceBlock.length > INJECT_BUDGET
-          ? evidenceBlock.substring(0, INJECT_BUDGET) + "\n…（已截断）"
-          : evidenceBlock;
-        const injected = `${finalPrompt}${truncated}`;
-
-        // 5. 走对话流
-        const enhancedSystemPrompt = pendingSystemPrompt
-          ? `${pendingSystemPrompt}\n\n用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。`
-          : "用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。";
-
-        // 用任务 ID 关联审计
-        const searchTaskId = `search-task-${crypto.randomUUID()}`;
-        const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
-        // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat，chat/route.ts → chat-handler.ts → deep-research.md
-        const chatFrontendPrimary: "search" | "deep_research" =
-          searchMode.primary === "deep_research" ? "deep_research" : "search";
-        sendMessage(
-          injected,
-          enhancedSystemPrompt,
-          apiModelId,
-          searchTaskId,
-          searchWorkflowRunId,
-          undefined, // projectId
-          chatFrontendPrimary,
-        );
+      if (result.ok) {
         clearNewTopicInput();
         setWorkflowContextCard(null);
-      } catch (err) {
-        toast.dismiss(dispatchToastId);
-        toast.error("联网搜索失败", {
-          description: err instanceof Error ? err.message : String(err),
-        });
       }
     },
     [

@@ -870,7 +870,13 @@ export function ConversationArea({
                     <span className="inline-block w-0.5 h-4 bg-primary animate-pulse ml-0.5 align-text-bottom" />
                   </div>
                 ) : (
-                  <div className="text-slate-400 animate-pulse">思考中…</div>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="streaming-thinking-hint">
+                    <span className="relative flex h-4 w-4">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" aria-hidden="true" />
+                      <Sparkles className="relative h-4 w-4 text-blue-400" aria-hidden="true" />
+                    </span>
+                    <span>Hermes 正在思考…</span>
+                  </div>
                 )}
 
                 {/* 第二/三层：trace 骨架态 —— 流式过程中不渲染分组徽章，避免半截数据闪烁 */}

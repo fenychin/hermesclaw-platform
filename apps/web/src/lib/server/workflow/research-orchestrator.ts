@@ -290,6 +290,36 @@ export async function runResearchOrchestrator(
     evidenceFailureReason = acquireResult.failureReason
   } catch (err) {
     logger.error("research.evidence.acquire failed")
+    // L6/A4 修复:在走 fallback 之前,先标记 Run 为 failed 并补 ExecutionEvent.failed
+    const acquireErrMsg = err instanceof Error ? err.message : String(err)
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${crypto.randomUUID()}`,
+        taskId,
+        workflowRunId,
+        runtimeId: "research-orchestrator",
+        eventType: "run.failed",
+        status: "failed",
+        timestamp: new Date(),
+        payload: { workflowRunId, error: acquireErrMsg, phase: "evidence.acquire" },
+        version: "1.0",
+        workspaceId,
+      },
+    }).catch((evtErr) => {
+      logger.error("[research-orchestrator] evidence.acquire failed ExecutionEvent 写入失败", {
+        error: evtErr instanceof Error ? evtErr.message : String(evtErr),
+        taskId, workflowRunId, traceId,
+      })
+    })
+    await prisma.workflowRun.update({
+      where: { runId: workflowRunId },
+      data: { status: "failed", completedAt: new Date() },
+    }).catch((updateErr) => {
+      logger.error("[research-orchestrator] evidence.acquire failed WorkflowRun.update 失败", {
+        error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+        taskId, workflowRunId, traceId,
+      })
+    })
     // 走降级:evidence-insufficient
     const degradedResult = await runWorkflowOnFailureFallback({
       input,
@@ -509,6 +539,35 @@ export async function runResearchOrchestrator(
       receiptHashes: [],
       error: errorMessage,
     })
+    // L6/A4 修复:补 ExecutionEvent.failed + WorkflowRun.update failed,确保失败留痕完整
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${crypto.randomUUID()}`,
+        taskId,
+        workflowRunId: workflowRunIdFinal,
+        runtimeId: "research-orchestrator",
+        eventType: "run.failed",
+        status: "failed",
+        timestamp: new Date(),
+        payload: { workflowRunId: workflowRunIdFinal, error: errorMessage, phase: "startResearchWorkflow" },
+        version: "1.0",
+        workspaceId,
+      },
+    }).catch((evtErr) => {
+      logger.error("[research-orchestrator] run.failed ExecutionEvent 写入失败", {
+        error: evtErr instanceof Error ? evtErr.message : String(evtErr),
+        taskId, workflowRunId: workflowRunIdFinal, traceId,
+      })
+    })
+    await prisma.workflowRun.update({
+      where: { runId: workflowRunIdFinal },
+      data: { status: "failed", completedAt: new Date() },
+    }).catch((updateErr) => {
+      logger.error("[research-orchestrator] run.failed WorkflowRun.update 失败", {
+        error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+        taskId, workflowRunId: workflowRunIdFinal, traceId,
+      })
+    })
     throw err
   }
 
@@ -583,7 +642,9 @@ async function acquireEvidenceViaOpenClaw(args: AcquireEvidenceArgs): Promise<Ac
   } = args
 
   const writeAuditFn = writeAuditLog
-  const searchTaskId = `st-${crypto.randomUUID()}`
+  // I4 修复：searchTaskId 前缀统一为 `task-search-`，与 ID 契约对齐
+  // （原 `st-` 前缀不在统一契约内，审计/查询时无法通过前缀识别为搜索类任务）
+  const searchTaskId = `task-search-${crypto.randomUUID()}`
 
   // Step 1: 创建 SearchTask
   const searchTask = await prisma.searchTask.create({
@@ -827,6 +888,36 @@ async function runWorkflowOnFailureFallback(args: {
     detail: `evidence-insufficient: ${args.failureReason}`,
     workflowRunId: args.workflowRunId,
     traceId: args.traceId,
+  })
+
+  // L6/A4 修复:补 ExecutionEvent.failed + WorkflowRun.update failed,确保 fallback 路径失败留痕完整
+  await prisma.executionEvent.create({
+    data: {
+      eventId: `evt-${crypto.randomUUID()}`,
+      taskId: args.taskId,
+      workflowRunId: args.workflowRunId,
+      runtimeId: "research-orchestrator",
+      eventType: "run.failed",
+      status: "failed",
+      timestamp: new Date(),
+      payload: { workflowRunId: args.workflowRunId, error: args.failureReason, phase: "failure-fallback" },
+      version: "1.0",
+      workspaceId: args.workspaceId,
+    },
+  }).catch((evtErr) => {
+    logger.error("[research-orchestrator] fallback run.failed ExecutionEvent 写入失败", {
+      error: evtErr instanceof Error ? evtErr.message : String(evtErr),
+      taskId: args.taskId, workflowRunId: args.workflowRunId, traceId: args.traceId,
+    })
+  })
+  await prisma.workflowRun.update({
+    where: { runId: args.workflowRunId },
+    data: { status: "failed", completedAt: new Date() },
+  }).catch((updateErr) => {
+    logger.error("[research-orchestrator] fallback WorkflowRun.update 失败", {
+      error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+      taskId: args.taskId, workflowRunId: args.workflowRunId, traceId: args.traceId,
+    })
   })
 
   // 写 EvaluationReport(failed/degraded) + ExecutionSummary

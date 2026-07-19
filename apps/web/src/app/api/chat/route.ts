@@ -140,8 +140,11 @@ export async function POST(req: NextRequest) {
   const isExplicitDispatch = !!(p.taskId || p.workflowRunId);
 
   // P0-1 修复：始终生成 taskId/workflowRunId/traceId，确保审计链路完整
-  const resolvedTaskId = p.taskId || `chat-${randomUUID()}`;
-  const resolvedWorkflowRunId = p.workflowRunId || `chat-wf-${randomUUID()}`;
+  // I3/I7 修复：ID 前缀对齐统一契约（task- / wf-run- / trace-）
+  //   - 原 `chat-` / `chat-wf-` 前缀不在统一契约内，审计/查询时无法通过前缀识别任务类型
+  //   - 新前缀与 chat-search-bridge.ts / dispatch-core.ts / agent-wizard-service.ts 完全一致
+  const resolvedTaskId = p.taskId || `task-${randomUUID()}`;
+  const resolvedWorkflowRunId = p.workflowRunId || `wf-run-${randomUUID()}`;
   const traceId = `trace-${randomUUID()}`;
 
   const lastMessage = p.messages[p.messages.length - 1];
@@ -161,6 +164,7 @@ export async function POST(req: NextRequest) {
         const workflowRunId = p.workflowRunId ?? `wfr-${randomUUID()}`
 
         // 占位 WorkflowRun 行（避免 status 路由 404，参考阶段 4 修复 1）
+        // L1/A1 修复：fire-and-forget 失败必须写 AuditLog，不能仅 logger
         prisma.workflowRun.create({
           data: {
             runId: workflowRunId,
@@ -174,14 +178,44 @@ export async function POST(req: NextRequest) {
             input: JSON.stringify({ traceId, query: lastMessage.content.slice(0, 200) }),
             startedAt: new Date(),
           },
-        }).catch((wfErr) => {
+        }).catch(async (wfErr) => {
           const msg = wfErr instanceof Error ? wfErr.message : String(wfErr)
-          if (!/Unique constraint/i.test(msg) && !/duplicate key/i.test(msg)) {
-            logger.error("[chat/route] research 占位 WorkflowRun create 失败", { error: msg })
+          const isIdempotent = /Unique constraint/i.test(msg) || /duplicate key/i.test(msg)
+          if (!isIdempotent) {
+            logger.error("[chat/route] research 占位 WorkflowRun create 失败", { error: msg, taskId, workflowRunId, traceId })
           }
+          // A1 修复：即使幂等命中也写 AuditLog 留痕（区分 idempotent vs error）
+          writeAuditLog({
+            actor: await actorFromSession(),
+            action: "research.placeholder_run.create_failed",
+            targetType: "workflow_run",
+            targetId: workflowRunId,
+            workspaceId: ctx.workspaceId,
+            workflowRunId,
+            traceId,
+            riskLevel: isIdempotent ? "low" : "high",
+            detail: isIdempotent
+              ? `占位 WorkflowRun 幂等命中（已有同 runId 行）: ${workflowRunId}`
+              : `占位 WorkflowRun 创建失败: ${msg.slice(0, 200)}`,
+            contextSnapshot: {
+              taskId,
+              workflowRunId,
+              traceId,
+              errorKind: isIdempotent ? "idempotent" : "create_failed",
+              errorMessage: msg.slice(0, 500),
+            },
+          }).catch((auditErr) => {
+            logger.error("[chat/route] research.placeholder_run.create_failed 审计写入失败", {
+              error: auditErr instanceof Error ? auditErr.message : String(auditErr),
+              taskId,
+              workflowRunId,
+              traceId,
+            })
+          })
         })
 
         // 写 task.intent.classified + task.dispatch audit（与其他 deliverable 路径对齐）
+        // A1 修复：禁止 .catch(() => {}) 静默吞错，必须 logger 留痕
         writeAuditLog({
           actor: await actorFromSession(),
           action: "task.dispatch",
@@ -193,7 +227,14 @@ export async function POST(req: NextRequest) {
           riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
           detail: `研究型交付已派发(fire-and-forget): "${lastMessage.content.slice(0, 80)}"`,
           contextSnapshot: { path: "research.deliverable.async", actionType: intent.actionType, automationLevel: workspaceAutomationLevel },
-        }).catch(() => {})
+        }).catch((auditErr) => {
+          logger.error("[chat/route] research.deliverable task.dispatch 审计写入失败", {
+            error: auditErr instanceof Error ? auditErr.message : String(auditErr),
+            taskId,
+            workflowRunId,
+            traceId,
+          })
+        })
 
         // 立即 fire-and-forget（不 await — 治本解决 HTTP 客户端超时）
         ;(async () => {
@@ -226,7 +267,12 @@ export async function POST(req: NextRequest) {
             await prisma.workflowRun.update({
               where: { runId: workflowRunId },
               data: { status: "completed", completedAt: new Date() },
-            }).catch(() => {})
+            }).catch((updateErr) => {
+              logger.error("[chat/route] research 完成 WorkflowRun.update 失败", {
+                error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+                taskId, workflowRunId, traceId,
+              })
+            })
             emitEvent({
               eventId: `evt-${randomUUID()}`,
               taskId,
@@ -244,14 +290,20 @@ export async function POST(req: NextRequest) {
               version: "1.0.0",
             })
           } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err)
             await prisma.workflowRun.update({
               where: { runId: workflowRunId },
               data: {
                 status: "failed",
-                errorMessage: err instanceof Error ? err.message.slice(0, 1000) : String(err),
+                errorMessage: errMsg.slice(0, 1000),
                 completedAt: new Date(),
               },
-            }).catch(() => {})
+            }).catch((updateErr) => {
+              logger.error("[chat/route] research 失败 WorkflowRun.update failed", {
+                error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+                taskId, workflowRunId, traceId,
+              })
+            })
             emitEvent({
               eventId: `evt-${randomUUID()}`,
               taskId,
@@ -260,10 +312,34 @@ export async function POST(req: NextRequest) {
               eventType: "run.failed",
               status: "failed",
               timestamp: new Date().toISOString(),
-              payload: { workflowRunId, error: err instanceof Error ? err.message : String(err) },
+              payload: { workflowRunId, error: errMsg },
               version: "1.0.0",
             })
-            logger.error("[chat/route] runResearchOrchestrator (fire-and-forget) 失败", { error: err instanceof Error ? err.message : String(err) })
+            // L6/A4 修复：fire-and-forget 失败必须写 AuditLog，确保审计链路完整
+            writeAuditLog({
+              actor: await actorFromSession(),
+              action: "research.run.failed",
+              targetType: "workflow_run",
+              targetId: workflowRunId,
+              workspaceId: ctx.workspaceId,
+              workflowRunId,
+              traceId,
+              riskLevel: "high",
+              detail: `fire-and-forget research orchestrator 失败: ${errMsg.slice(0, 200)}`,
+              contextSnapshot: {
+                taskId,
+                workflowRunId,
+                traceId,
+                errorKind: "orchestrator_failed",
+                errorMessage: errMsg.slice(0, 1000),
+              },
+            }).catch((auditErr) => {
+              logger.error("[chat/route] research.run.failed 审计写入失败", {
+                error: auditErr instanceof Error ? auditErr.message : String(auditErr),
+                taskId, workflowRunId, traceId,
+              })
+            })
+            logger.error("[chat/route] runResearchOrchestrator (fire-and-forget) 失败", { error: errMsg, taskId, workflowRunId, traceId })
           }
         })()
 

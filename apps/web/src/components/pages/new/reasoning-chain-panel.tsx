@@ -278,23 +278,6 @@ function ReferenceCard({ reference: r }: { reference: ReasoningReferenceView }) 
   );
 }
 
-function StreamingSkeleton() {
-  return (
-    <div
-      data-testid="trace-streaming-skeleton"
-      className="rounded-md border border-border/60 bg-background/50 p-3 space-y-2"
-      aria-label="推理进行中"
-    >
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Loader2 className="size-3 animate-spin" />
-        <span>AI 推理中…</span>
-      </div>
-      <Skeleton className="h-3 w-3/4" />
-      <Skeleton className="h-3 w-1/2" />
-    </div>
-  );
-}
-
 export function ReasoningChainPanel({
   traceId,
   trace,
@@ -327,18 +310,16 @@ export function ReasoningChainPanel({
       .filter((g) => g.steps.length > 0);
   }, [steps]);
 
-  if (streaming) return <StreamingSkeleton />;
-
   const totalSteps = steps.length;
   const totalRefs = references.length;
+
+  // 流式过程中尚无推理步骤/参考时不渲染面板，避免空条框
+  if (streaming && totalSteps === 0 && totalRefs === 0) return null;
 
   return (
     <div
       data-testid="reasoning-chain-panel"
-      className={cn(
-        "rounded-xl border border-border bg-muted/30 overflow-hidden",
-        className,
-      )}
+      className={cn("overflow-hidden", className)}
     >
       <button
         type="button"
@@ -346,15 +327,15 @@ export function ReasoningChainPanel({
         aria-expanded={open}
         aria-label="切换 AI 推理过程"
         className={cn(
-          "flex w-full items-center justify-between gap-3 px-3 py-2 text-left",
-          "hover:bg-muted/50 transition-colors",
+          "flex w-full items-center justify-between gap-3 py-1 text-left",
+          "text-muted-foreground hover:text-foreground transition-colors",
         )}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <Brain className="size-3.5 text-muted-foreground shrink-0" />
-          <span className="text-xs font-medium text-foreground truncate">查看 AI 推理过程</span>
+          <Brain className="size-3.5 shrink-0" />
+          <span className="text-xs truncate">查看 AI 推理过程</span>
           {(totalSteps > 0 || totalRefs > 0) && (
-            <span className="text-[10px] text-muted-foreground truncate">
+            <span className="text-xs truncate opacity-70">
               {totalSteps > 0 && `· ${groups.length} 组 · ${totalSteps} 步`}
               {totalRefs > 0 && ` · ${totalRefs} 条参考`}
             </span>
@@ -364,7 +345,7 @@ export function ReasoningChainPanel({
         </div>
         <ChevronDown
           className={cn(
-            "size-3.5 text-muted-foreground shrink-0 transition-transform duration-200",
+            "size-3.5 shrink-0 transition-transform duration-200",
             open && "rotate-180",
           )}
         />

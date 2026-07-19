@@ -12,7 +12,7 @@ import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline"
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { useProjectContext } from "@/hooks/use-project-context";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
+import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import {
   PanelLeftOpen,
   PanelLeftClose,
@@ -211,154 +211,53 @@ function ProjectChatInner({
     async (finalPrompt: string, searchMode: SearchModeValue) => {
       if (!finalPrompt.trim() || isStreaming) return;
       const apiModelId = getApiModelId();
-      const traceId = crypto.randomUUID();
-      const dispatchToastId = toast.loading("正在派发联网搜索任务…");
 
-      try {
-        const dispatchRes = await fetch("/api/search/dispatch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query: finalPrompt,
-            mode: searchMode.fine || undefined,
-            depth: searchMode.depth,
-            frontendPrimary:
-              (["search", "deep_research", "model_committee", "step_by_step"] as const).includes(
-                searchMode.primary as "search" | "deep_research" | "model_committee" | "step_by_step",
-              )
-                ? searchMode.primary
-                : "search",
-            traceId,
-          }),
-        });
-        const json = await dispatchRes.json();
-        if (!dispatchRes.ok || !json.success || !json.data) {
-          toast.dismiss(dispatchToastId);
-          toast.error("搜索任务派发失败", {
-            description: json.error || `派发失败 (HTTP ${dispatchRes.status})`,
-          });
-          return;
-        }
-        const { taskId, policy, approvalCheckpointId } = json.data as {
-          taskId: string;
-          policy: { riskLevel: string; requiresApproval: boolean };
-          approvalCheckpointId?: string;
-        };
-
-        if (policy.requiresApproval) {
-          toast.dismiss(dispatchToastId);
-          toast.warning("该搜索任务需要您审批", {
-            description: `风险等级 ${policy.riskLevel}，请前往审批中心授权。`,
-            action: approvalCheckpointId
-              ? { label: "前往审批", onClick: () => window.location.assign(`/approvals/${approvalCheckpointId}`) }
-              : undefined,
-          });
-          return;
-        }
-
-        // 轮询 status
-        const maxAttempts = 20;
-        const pollIntervalMs = 3_000;
-        let finalStatus: string | null = null;
-        let finalSourceUrls: string[] = [];
-        let finalRiskLevel: string | null = policy.riskLevel;
-        let lastError: string | null = null;
-
-        for (let i = 0; i < maxAttempts; i += 1) {
-          await new Promise((r) => setTimeout(r, pollIntervalMs));
-          try {
-            const statusRes = await fetch(`/api/search/status/${encodeURIComponent(taskId)}`);
-            if (!statusRes.ok) continue;
-            const statusJson = await statusRes.json();
-            if (!statusJson.success || !statusJson.data) continue;
-            const d = statusJson.data;
-            finalStatus = d.executionStatus;
-            finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
-            finalRiskLevel = d.riskLevel ?? finalRiskLevel;
-            if (finalStatus === "completed" || finalStatus === "succeeded") break;
-            if (finalStatus === "failed" || finalStatus === "cancelled") {
-              lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
-              break;
-            }
-          } catch {
-            // ignore single poll failure
-          }
-        }
-
-        if (finalStatus !== "completed" && finalStatus !== "succeeded") {
-          toast.dismiss(dispatchToastId);
-          toast.error("联网搜索未完成", {
-            description: lastError || "等待搜索结果超时，请稍后重试。",
-          });
-          return;
-        }
-
-        toast.dismiss(dispatchToastId);
-        toast.success("联网搜索完成，正在生成回答");
-
-        const evidenceBlock = [
-          "\n\n[系统提示：联网搜索结果]",
-          `【用户查询】: ${finalPrompt}`,
-          `【任务 ID】: ${taskId}`,
-          `【风险等级】: ${finalRiskLevel ?? "L2"}`,
-          `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
-        ].join("\n");
-
-        const INJECT_BUDGET = 9_000;
-        const truncated = evidenceBlock.length > INJECT_BUDGET
-          ? evidenceBlock.substring(0, INJECT_BUDGET) + "\n…（已截断）"
-          : evidenceBlock;
-        const injected = `${finalPrompt}${truncated}`;
-
-        let searchSystemPrompt =
-          (pendingSystemPrompt ? `${pendingSystemPrompt}\n\n` : "") +
-          "用户已在前置环节通过联网搜索拉取到上述真实数据，请基于真实数据回答。";
-
+      const result = await runSearchChatHandoff({
+        query: finalPrompt,
+        searchMode,
+        baseSystemPrompt: pendingSystemPrompt,
+        navigateToApproval: (checkpointId) => window.location.assign(`/approvals/${checkpointId}`),
         // Fix 4: 技能注入 — 搜索路径同样告知模型可用技能
-        if (skills && skills.length > 0) {
-          searchSystemPrompt += `\n\n【项目绑定技能 — 可调用指令】\n${skills.map((sk) => `- /${sk.name}：${sk.description}`).join("\n")}`;
-        }
-
-        const searchTaskId = `search-task-${crypto.randomUUID()}`;
-        const searchWorkflowRunId = `run-${crypto.randomUUID()}`;
-        const chatFrontendPrimary: "search" | "deep_research" =
-          searchMode.primary === "deep_research" ? "deep_research" : "search";
-
-        // Fix 2: 搜索路径同样对 projectContext 做智能截断
-        const SEARCH_CONTEXT_MAX = 40_000;
-        let searchProjectContext = projectContextPrompt;
-        if (searchProjectContext.length > SEARCH_CONTEXT_MAX) {
-          const trimmed2 = searchProjectContext.substring(0, SEARCH_CONTEXT_MAX);
-          const lastBoundary2 = Math.max(trimmed2.lastIndexOf("\n\n"), trimmed2.lastIndexOf("\n"));
-          searchProjectContext = trimmed2.substring(0, lastBoundary2 > 0 ? lastBoundary2 : SEARCH_CONTEXT_MAX);
-          searchProjectContext += `\n\n…（项目上下文已截断，原长超出限制。建议精简项目文件或指令后重试）`;
-        }
-
+        extendSystemPrompt: (base) =>
+          skills && skills.length > 0
+            ? `${base}\n\n【项目绑定技能 — 可调用指令】\n${skills.map((sk) => `- /${sk.name}：${sk.description}`).join("\n")}`
+            : base,
         // Fix 4: 优先连接注入 — 搜索路径追加连接 URL 到注入消息
-        let searchInjected = injected;
-        if (connections && connections.length > 0) {
-          const validConns2 = connections.filter(c => c.url && c.url !== "https://" && c.url !== "https://example.com");
-          if (validConns2.length > 0) {
-            searchInjected = `${injected}\n\n[项目优先连接]\n${validConns2.map(c => c.url).join("\n")}`;
+        extendContent: (injected) => {
+          if (!connections || connections.length === 0) return injected;
+          const validConns = connections.filter(
+            (c) => c.url && c.url !== "https://" && c.url !== "https://example.com",
+          );
+          return validConns.length > 0
+            ? `${injected}\n\n[项目优先连接]\n${validConns.map((c) => c.url).join("\n")}`
+            : injected;
+        },
+        sendChat: ({ content, systemPrompt, taskId, workflowRunId, frontendPrimary }) => {
+          // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
+          // Fix 2: 搜索路径同样对 projectContext 做智能截断
+          const SEARCH_CONTEXT_MAX = 40_000;
+          let searchProjectContext = projectContextPrompt;
+          if (searchProjectContext.length > SEARCH_CONTEXT_MAX) {
+            const trimmed = searchProjectContext.substring(0, SEARCH_CONTEXT_MAX);
+            const lastBoundary = Math.max(trimmed.lastIndexOf("\n\n"), trimmed.lastIndexOf("\n"));
+            searchProjectContext = trimmed.substring(0, lastBoundary > 0 ? lastBoundary : SEARCH_CONTEXT_MAX);
+            searchProjectContext += `\n\n…（项目上下文已截断，原长超出限制。建议精简项目文件或指令后重试）`;
           }
-        }
+          sendMessage(
+            content,
+            systemPrompt,
+            apiModelId,
+            taskId,
+            workflowRunId,
+            projectId,
+            frontendPrimary,
+            searchProjectContext,
+          );
+        },
+      });
 
-        sendMessage(
-          searchInjected,
-          searchSystemPrompt,
-          apiModelId,
-          searchTaskId,
-          searchWorkflowRunId,
-          projectId,
-          chatFrontendPrimary,
-          searchProjectContext,
-        );
+      if (result.ok) {
         clearNewTopicInput();
-      } catch (err) {
-        toast.dismiss(dispatchToastId);
-        toast.error("联网搜索失败", {
-          description: err instanceof Error ? err.message : String(err),
-        });
       }
     },
     [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, projectContextPrompt, skills, connections],

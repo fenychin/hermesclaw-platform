@@ -530,6 +530,19 @@ export async function executeChatStream(
   // 推送初始 trace
   enqueue(`data: ${JSON.stringify({ type: "trace", trace })}\n\n`);
 
+  // 发射 metadata 事件（G3 修复：将自动生成的真实 ID 广播回前端以建立闭环数据链）
+  const rTaskId = (input as any).taskId;
+  const rWorkflowRunId = (input as any).workflowRunId;
+  const rTraceId = (input as any).traceId;
+  if (rTaskId || rWorkflowRunId) {
+    enqueue(`data: ${JSON.stringify({
+      type: "metadata",
+      taskId: rTaskId || null,
+      workflowRunId: rWorkflowRunId || null,
+      traceId: rTraceId || null,
+    })}\n\n`);
+  }
+
   // 累积完整内容用于流结束后的内容类型检测（交付报告判定）
   let fullContent = "";
   // 流式守卫拦截标记：一旦命中，后续所有 delta 不再转发

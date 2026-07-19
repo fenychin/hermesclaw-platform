@@ -48,9 +48,25 @@ function StreamdownRendererImpl({ content, isStreaming = false }: { content: str
           code: codePlugin,
           cjk: cjkPlugin,
         }}
+        // 启用 mermaid 架构图/流程图/时序图渲染（依赖 mermaid@^11.12.2，Streamdown 2.5.0 内置支持）
+        mermaid={{
+          config: {
+            theme: "dark",
+            themeVariables: {
+              background: "#18181b",
+              primaryColor: "#7c5cff",
+              primaryTextColor: "#c4c4c6",
+              primaryBorderColor: "#2a2a31",
+              lineColor: "#52525b",
+              secondaryColor: "#202024",
+              tertiaryColor: "#18181b",
+            },
+          },
+        }}
         controls={{
           table: { copy: true, download: true, fullscreen: true },
           code: { copy: true, download: true },
+          mermaid: { copy: true, download: true, fullscreen: true, panZoom: true },
         }}
         lineNumbers={false}
       >
