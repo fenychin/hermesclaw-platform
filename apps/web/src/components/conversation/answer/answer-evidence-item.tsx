@@ -8,6 +8,7 @@
 import { useState } from "react"
 import { ExternalLink, ShieldAlert } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { SafeExternalLink } from "@/components/common/external-link-guard"
 import type { EvidenceRef } from "@hermesclaw/event-contracts"
 import {
   getEvidenceKindLabel,
@@ -67,10 +68,8 @@ export function AnswerEvidenceItem({
       )}
 
       {safeUri && (
-        <a
-          href={evidence.uri}
-          target="_blank"
-          rel="noopener noreferrer"
+        <SafeExternalLink
+          url={evidence.uri!}
           className="inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -83,7 +82,7 @@ export function AnswerEvidenceItem({
               <span className="sr-only">非加密连接</span>
             </span>
           )}
-        </a>
+        </SafeExternalLink>
       )}
 
       {/* 真实关联 IDs */}

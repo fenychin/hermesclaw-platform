@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import type { ReasoningTrace, TraceStep, TraceStepType, TraceStepStatus } from '@hermesclaw/event-contracts'
+import type { ReasoningTrace, TraceStep } from '@hermesclaw/event-contracts'
 
 // 敏感字段黑名单（在 inputs/outputs 中自动脱敏）
 const SENSITIVE_KEYS = [
@@ -28,9 +28,11 @@ export function createTrace(params: {
   workspaceId: string
   messageId?: string
   agentId?: string
+  /** 外部指定 traceId（用于前后端 ID 对齐），未指定则随机生成 */
+  traceId?: string
 }): ReasoningTrace {
   return {
-    traceId: crypto.randomUUID(),
+    traceId: params.traceId || crypto.randomUUID(),
     conversationId: params.conversationId,
     messageId: params.messageId,
     workspaceId: params.workspaceId,
@@ -214,6 +216,32 @@ export async function getReasoningTrace(traceId: string, workspaceId: string): P
     totalDurationMs: record.totalDurationMs ?? undefined,
     createdAt: record.createdAt.toISOString(),
   } as ReasoningTrace
+}
+
+/**
+ * 持久化 ReasoningTrace 到数据库。
+ *
+ * UX-3 修复：流式推理完成后将 trace 写入库，避免前端回放时出现 "Trace not found"。
+ * 使用 upsert：同一 traceId 重复保存时更新 steps / totalDurationMs（幂等）。
+ */
+export async function saveReasoningTrace(trace: ReasoningTrace): Promise<void> {
+  const { prisma } = await import('@/lib/prisma')
+  await prisma.reasoningTrace.upsert({
+    where: { traceId: trace.traceId },
+    create: {
+      traceId: trace.traceId,
+      conversationId: trace.conversationId,
+      messageId: trace.messageId ?? null,
+      workspaceId: trace.workspaceId,
+      agentId: trace.agentId ?? null,
+      steps: trace.steps as any,
+      totalDurationMs: trace.totalDurationMs ?? null,
+    },
+    update: {
+      steps: trace.steps as any,
+      totalDurationMs: trace.totalDurationMs ?? null,
+    },
+  })
 }
 
 /**

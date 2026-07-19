@@ -71,7 +71,9 @@ describe("Phase 2 — ID 前缀统一契约 I2/I3/I4/I7", () => {
     })
 
     it("traceId 必须使用 `trace-` 前缀", () => {
-      expect(src).toMatch(/const traceId = `trace-\$\{randomUUID\(\)\}`/)
+      // UX-3 后 traceId 在 createTrace({ traceId: `trace-${randomUUID()}` }) 中声明，
+      // 再读取为 const traceId = reasoningTrace.traceId
+      expect(src).toMatch(/traceId:\s*`trace-\$\{randomUUID\(\)\}`/)
     })
   })
 

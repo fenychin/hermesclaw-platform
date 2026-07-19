@@ -8,7 +8,7 @@ import { selectModel } from "@/lib/server/model-router";
 import { openChatStream } from "@/lib/server/llm-provider";
 import { loadIndustryPrompt } from "@hermesclaw/industry-pack-sdk";
 import { getGovernanceClause } from "@/lib/server/agents-md";
-import { createTrace, addTraceStep, completeTraceStep } from "@/lib/server/reasoning-trace";
+import { createTrace, addTraceStep, completeTraceStep, finalizeTrace, saveReasoningTrace } from "@/lib/server/reasoning-trace";
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createSseResponse } from "@hermesclaw/hermes-kernel";
@@ -145,9 +145,16 @@ export async function POST(req: NextRequest) {
   //   - 新前缀与 chat-search-bridge.ts / dispatch-core.ts / agent-wizard-service.ts 完全一致
   const resolvedTaskId = p.taskId || `task-${randomUUID()}`;
   const resolvedWorkflowRunId = p.workflowRunId || `wf-run-${randomUUID()}`;
-  const traceId = `trace-${randomUUID()}`;
-
   const lastMessage = p.messages[p.messages.length - 1];
+
+  // UX-3 修复：提前创建 trace 对象，让 Hermes kernel 复用同一实例。
+  // 流式结束后 finalize + saveReasoningTrace，避免前端回放出现 "Trace not found"。
+  const reasoningTrace = createTrace({
+    workspaceId: ctx.workspaceId,
+    conversationId: resolvedTaskId,
+    traceId: `trace-${randomUUID()}`,
+  });
+  const traceId = reasoningTrace.traceId;
 
   // 阶段 6 修复：research.deliverable 异步派发短路
   // 仅显式派发请求才命中（避免工作流卡片/普通输入框的 prompt 被误分类为 research.deliverable）
@@ -583,7 +590,7 @@ export async function POST(req: NextRequest) {
           },
           t as any,
         ),
-      createTrace: (tp: any) => createTrace({ workspaceId: tp.workspaceId, conversationId: tp.conversationId }),
+      createTrace: () => reasoningTrace,
       addTraceStep: (tr: any, s: any) => addTraceStep(tr as any, s as any),
       completeTraceStep: (st: any, u: any) => completeTraceStep(st as any, u),
       writeLog: (i: any) => writeAgentLog(i),
@@ -858,6 +865,21 @@ export async function POST(req: NextRequest) {
             workspaceId: ctx.workspaceId,
             taskId: resolvedTaskId,
             error: err instanceof Error ? err.message : String(err),
+          });
+        }
+
+        // ─── UX-3 修复: 持久化推理轨迹 ───
+        // Hermes kernel 流式中只将 trace 存在内存并推给前端；
+        // 请求结束后写入库，回放/刷新时才不会出现 "Trace not found"。
+        try {
+          finalizeTrace(reasoningTrace);
+          await saveReasoningTrace(reasoningTrace);
+        } catch (tracePersistErr) {
+          logger.warn("[chat/route] reasoning trace 持久化失败（不阻断响应）", {
+            workspaceId: ctx.workspaceId,
+            taskId: resolvedTaskId,
+            traceId,
+            error: tracePersistErr instanceof Error ? tracePersistErr.message : String(tracePersistErr),
           });
         }
 
