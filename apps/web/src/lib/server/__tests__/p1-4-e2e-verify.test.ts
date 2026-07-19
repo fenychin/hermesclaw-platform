@@ -245,7 +245,7 @@ describe("P1-4.4: 行业包安装 Agent 时应同步创建 SkillBinding 记录�
     // 外键约束失败）。这里以 foreign-trade 行业包为例验证。
     const fs = await import("fs");
     const path = await import("path");
-    const yaml = (await import("js-yaml")).default;
+    const yaml = await import("yaml");
 
     const manifestPath = path.join(
       process.cwd(),
@@ -263,7 +263,7 @@ describe("P1-4.4: 行业包安装 Agent 时应同步创建 SkillBinding 记录�
     }
 
     const content = fs.readFileSync(manifestPath, "utf-8");
-    const manifest = yaml.load(content) as any;
+    const manifest = yaml.parse(content) as any;
 
     if (!manifest.agents || !Array.isArray(manifest.agents)) {
       console.warn("[P1-4.4] manifest 无 agents 字段，跳过");

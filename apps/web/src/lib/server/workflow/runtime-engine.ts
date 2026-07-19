@@ -397,6 +397,9 @@ export async function startWorkflowRun(
   // 3. 创建 WorkflowRun 记录
   // 使用 workflow.id（DB 实际 ID，可能为 scoped）而非 input.workflowId（可能为非 scoped）
   // 修复外键约束 WorkflowRun_workflowId_fkey 违反的问题
+  // R-02: 同步写入显式 projectId（从 inputContext.projectId 提取，消除弱关联）
+  const projectIdFromContext =
+    (input.inputContext?.projectId as string | undefined) ?? null
   const run = await prisma.workflowRun.create({
     data: {
       runId,
@@ -409,6 +412,8 @@ export async function startWorkflowRun(
       inputContext: (input.inputContext || {}) as any,
       agentId: input.agentId || null,
       sessionId: input.sessionId || null,
+      // R-02: 显式 projectId 外键（可空：非项目触发的 run 不关联项目）
+      projectId: projectIdFromContext,
       // 旧字段兼容
       trigger: input.triggerType || 'manual',
       input: JSON.stringify(input.inputContext || {}),

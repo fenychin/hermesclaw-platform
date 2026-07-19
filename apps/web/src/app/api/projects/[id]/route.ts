@@ -30,7 +30,8 @@ function extractRiskMeta(run: any): { automationLevel: string | null; riskLevel:
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await buildWorkspaceContext(request); const { id } = await params
-    const project = await prisma.project.findUnique({ where: { id, workspaceId: ctx.workspaceId } })
+    // R-03: 排除软删除项目
+    const project = await prisma.project.findFirst({ where: { id, workspaceId: ctx.workspaceId, deletedAt: null } })
     if (!project) return errorResponse("项目不存在", 404)
 
     // 并行获取：中期记忆 + 关联工作流运行
@@ -45,7 +46,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         where: {
           workspaceId: ctx.workspaceId,
           OR: [
-            // 通过 inputContext JSON 字段中的 projectId 匹配
+            // R-02: 优先用显式 projectId 外键查询
+            { projectId: id },
+            // 兜底：通过 inputContext JSON 字段中的 projectId 匹配（向后兼容）
             { inputContext: { path: "$.projectId", equals: id } } as any,
             // 兜底：通过 input 文本包含 projectId
             { input: { contains: id } },

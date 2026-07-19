@@ -35,6 +35,7 @@ export type AgentLogMinAggregateOutputType = {
   detail: string | null
   riskLevel: string | null
   workflowRunId: string | null
+  traceId: string | null
   createdAt: Date | null
   archivedAt: Date | null
 }
@@ -50,6 +51,7 @@ export type AgentLogMaxAggregateOutputType = {
   detail: string | null
   riskLevel: string | null
   workflowRunId: string | null
+  traceId: string | null
   createdAt: Date | null
   archivedAt: Date | null
 }
@@ -65,6 +67,7 @@ export type AgentLogCountAggregateOutputType = {
   detail: number
   riskLevel: number
   workflowRunId: number
+  traceId: number
   createdAt: number
   archivedAt: number
   _all: number
@@ -82,6 +85,7 @@ export type AgentLogMinAggregateInputType = {
   detail?: true
   riskLevel?: true
   workflowRunId?: true
+  traceId?: true
   createdAt?: true
   archivedAt?: true
 }
@@ -97,6 +101,7 @@ export type AgentLogMaxAggregateInputType = {
   detail?: true
   riskLevel?: true
   workflowRunId?: true
+  traceId?: true
   createdAt?: true
   archivedAt?: true
 }
@@ -112,6 +117,7 @@ export type AgentLogCountAggregateInputType = {
   detail?: true
   riskLevel?: true
   workflowRunId?: true
+  traceId?: true
   createdAt?: true
   archivedAt?: true
   _all?: true
@@ -200,6 +206,7 @@ export type AgentLogGroupByOutputType = {
   detail: string | null
   riskLevel: string | null
   workflowRunId: string | null
+  traceId: string | null
   createdAt: Date
   archivedAt: Date | null
   _count: AgentLogCountAggregateOutputType | null
@@ -236,6 +243,7 @@ export type AgentLogWhereInput = {
   detail?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   riskLevel?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   workflowRunId?: Prisma.StringNullableFilter<"AgentLog"> | string | null
+  traceId?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   createdAt?: Prisma.DateTimeFilter<"AgentLog"> | Date | string
   archivedAt?: Prisma.DateTimeNullableFilter<"AgentLog"> | Date | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -253,6 +261,7 @@ export type AgentLogOrderByWithRelationInput = {
   detail?: Prisma.SortOrderInput | Prisma.SortOrder
   riskLevel?: Prisma.SortOrderInput | Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   archivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
@@ -273,6 +282,7 @@ export type AgentLogWhereUniqueInput = Prisma.AtLeast<{
   detail?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   riskLevel?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   workflowRunId?: Prisma.StringNullableFilter<"AgentLog"> | string | null
+  traceId?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   createdAt?: Prisma.DateTimeFilter<"AgentLog"> | Date | string
   archivedAt?: Prisma.DateTimeNullableFilter<"AgentLog"> | Date | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -290,6 +300,7 @@ export type AgentLogOrderByWithAggregationInput = {
   detail?: Prisma.SortOrderInput | Prisma.SortOrder
   riskLevel?: Prisma.SortOrderInput | Prisma.SortOrder
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   archivedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.AgentLogCountOrderByAggregateInput
@@ -311,6 +322,7 @@ export type AgentLogScalarWhereWithAggregatesInput = {
   detail?: Prisma.StringNullableWithAggregatesFilter<"AgentLog"> | string | null
   riskLevel?: Prisma.StringNullableWithAggregatesFilter<"AgentLog"> | string | null
   workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"AgentLog"> | string | null
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"AgentLog"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"AgentLog"> | Date | string
   archivedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"AgentLog"> | Date | string | null
 }
@@ -324,6 +336,7 @@ export type AgentLogCreateInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutAgentLogsInput
@@ -341,6 +354,7 @@ export type AgentLogUncheckedCreateInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
 }
@@ -354,6 +368,7 @@ export type AgentLogUpdateInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentLogsNestedInput
@@ -371,6 +386,7 @@ export type AgentLogUncheckedUpdateInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -386,6 +402,7 @@ export type AgentLogCreateManyInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
 }
@@ -399,6 +416,7 @@ export type AgentLogUpdateManyMutationInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -414,6 +432,7 @@ export type AgentLogUncheckedUpdateManyInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -439,6 +458,7 @@ export type AgentLogCountOrderByAggregateInput = {
   detail?: Prisma.SortOrder
   riskLevel?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   archivedAt?: Prisma.SortOrder
 }
@@ -454,6 +474,7 @@ export type AgentLogMaxOrderByAggregateInput = {
   detail?: Prisma.SortOrder
   riskLevel?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   archivedAt?: Prisma.SortOrder
 }
@@ -469,6 +490,7 @@ export type AgentLogMinOrderByAggregateInput = {
   detail?: Prisma.SortOrder
   riskLevel?: Prisma.SortOrder
   workflowRunId?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   archivedAt?: Prisma.SortOrder
 }
@@ -566,6 +588,7 @@ export type AgentLogCreateWithoutWorkspaceInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
   agent?: Prisma.AgentCreateNestedOneWithoutRunLogsInput
@@ -581,6 +604,7 @@ export type AgentLogUncheckedCreateWithoutWorkspaceInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
 }
@@ -625,6 +649,7 @@ export type AgentLogScalarWhereInput = {
   detail?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   riskLevel?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   workflowRunId?: Prisma.StringNullableFilter<"AgentLog"> | string | null
+  traceId?: Prisma.StringNullableFilter<"AgentLog"> | string | null
   createdAt?: Prisma.DateTimeFilter<"AgentLog"> | Date | string
   archivedAt?: Prisma.DateTimeNullableFilter<"AgentLog"> | Date | string | null
 }
@@ -638,6 +663,7 @@ export type AgentLogCreateWithoutAgentInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutAgentLogsInput
@@ -653,6 +679,7 @@ export type AgentLogUncheckedCreateWithoutAgentInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
 }
@@ -693,6 +720,7 @@ export type AgentLogCreateManyWorkspaceInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
 }
@@ -706,6 +734,7 @@ export type AgentLogUpdateWithoutWorkspaceInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   agent?: Prisma.AgentUpdateOneWithoutRunLogsNestedInput
@@ -721,6 +750,7 @@ export type AgentLogUncheckedUpdateWithoutWorkspaceInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -735,6 +765,7 @@ export type AgentLogUncheckedUpdateManyWithoutWorkspaceInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -749,6 +780,7 @@ export type AgentLogCreateManyAgentInput = {
   detail?: string | null
   riskLevel?: string | null
   workflowRunId?: string | null
+  traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
 }
@@ -762,6 +794,7 @@ export type AgentLogUpdateWithoutAgentInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutAgentLogsNestedInput
@@ -777,6 +810,7 @@ export type AgentLogUncheckedUpdateWithoutAgentInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -791,6 +825,7 @@ export type AgentLogUncheckedUpdateManyWithoutAgentInput = {
   detail?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   riskLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   archivedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
@@ -808,6 +843,7 @@ export type AgentLogSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   detail?: boolean
   riskLevel?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
   archivedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -825,6 +861,7 @@ export type AgentLogSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   detail?: boolean
   riskLevel?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
   archivedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -842,6 +879,7 @@ export type AgentLogSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   detail?: boolean
   riskLevel?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
   archivedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -859,11 +897,12 @@ export type AgentLogSelectScalar = {
   detail?: boolean
   riskLevel?: boolean
   workflowRunId?: boolean
+  traceId?: boolean
   createdAt?: boolean
   archivedAt?: boolean
 }
 
-export type AgentLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "agentId" | "source" | "taskName" | "status" | "duration" | "detail" | "riskLevel" | "workflowRunId" | "createdAt" | "archivedAt", ExtArgs["result"]["agentLog"]>
+export type AgentLogOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "agentId" | "source" | "taskName" | "status" | "duration" | "detail" | "riskLevel" | "workflowRunId" | "traceId" | "createdAt" | "archivedAt", ExtArgs["result"]["agentLog"]>
 export type AgentLogInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   agent?: boolean | Prisma.AgentLog$agentArgs<ExtArgs>
@@ -894,6 +933,7 @@ export type $AgentLogPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     detail: string | null
     riskLevel: string | null
     workflowRunId: string | null
+    traceId: string | null
     createdAt: Date
     archivedAt: Date | null
   }, ExtArgs["result"]["agentLog"]>
@@ -1331,6 +1371,7 @@ export interface AgentLogFieldRefs {
   readonly detail: Prisma.FieldRef<"AgentLog", 'String'>
   readonly riskLevel: Prisma.FieldRef<"AgentLog", 'String'>
   readonly workflowRunId: Prisma.FieldRef<"AgentLog", 'String'>
+  readonly traceId: Prisma.FieldRef<"AgentLog", 'String'>
   readonly createdAt: Prisma.FieldRef<"AgentLog", 'DateTime'>
   readonly archivedAt: Prisma.FieldRef<"AgentLog", 'DateTime'>
 }

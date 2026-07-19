@@ -1,5 +1,5 @@
 ---
-name: 外贸报价生成与优化
+name: quote-generator
 description: 综合产品成本、汇率、运费、关税、利润空间，自动生成多贸易术语报价方案，支持版本管理与审批流程。当用户需要为外贸客户生成正式报价单或报价方案时使用。
 industry: foreign-trade
 role: 报价代理

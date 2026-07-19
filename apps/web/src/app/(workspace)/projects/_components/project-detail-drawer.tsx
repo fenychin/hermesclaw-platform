@@ -31,7 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ProjectSettingsDialog } from "./project-settings-dialog";
-import type { MockProject } from "../_data/mock-projects";
+import type { ProjectListItem } from "../_data/types";
 
 /** 后端 ActionReceipt 字段子集（对齐 GET /api/connectors/[id]/receipts） */
 interface Receipt {
@@ -59,7 +59,7 @@ interface ProjectEvent {
 }
 
 interface ProjectDetailDrawerProps {
-  project: MockProject | null;
+  project: ProjectListItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpdate: (id: string, fields: any) => void;

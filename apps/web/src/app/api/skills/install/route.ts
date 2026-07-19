@@ -98,14 +98,26 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     const zipPath = path.join(tmpDir, zipFile.name)
     fs.writeFileSync(zipPath, buffer)
 
-    // 尝试用系统 unzip，读取 SKILL.md
+    // P0-2 修复（2026-07-19）：zip 解压跨平台化
+    //   旧实现仅用 powershell Expand-Archive，macOS/Linux 必然抛错导致 SKILL.md 内容为空。
+    //   新实现按 process.platform 分派：
+    //     - win32: 保留 powershell Expand-Archive
+    //     - darwin/linux: 使用系统 unzip 命令（macOS 与大多数 Linux 发行版默认自带）
+    //   两者都失败时 fallback 到 formData 元数据（保持原有 warn 行为）
     const { execSync } = await import("child_process")
     try {
-      execSync(`powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${tmpDir}' -Force"`, {
-        stdio: "pipe", timeout: 30000
-      })
-    } catch {
-      logger.warn("zip 解压失败，使用 formData 中的元数据")
+      if (process.platform === "win32") {
+        execSync(`powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${tmpDir}' -Force"`, {
+          stdio: "pipe", timeout: 30000
+        })
+      } else {
+        // macOS 自带 unzip；Linux 多数发行版自带 unzip；缺命令时 execSync 会抛 ENOENT
+        execSync(`unzip -o -q '${zipPath}' -d '${tmpDir}'`, {
+          stdio: "pipe", timeout: 30000
+        })
+      }
+    } catch (unzipErr: any) {
+      logger.warn(`zip 解压失败（platform=${process.platform}）：${unzipErr?.message ?? "unknown"}，使用 formData 中的元数据`)
     }
 
     // 在解压目录中查找 SKILL.md
@@ -182,18 +194,23 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     let skill
     if (existing) {
       // 重装：更新元数据 + 物理信息
+      // P1-1 修复（2026-07-19）：不再写 zipPath 字段
+      //   旧实现把 tmpDir/zipFile.name 写入 DB，但 tmpDir 在 finally 块中 5s 后被删除，
+      //   导致 DB 中的 zipPath 永远指向已删除的文件，且前端无任何地方使用该字段。
+      //   新实现：保留 skillMdContent 持久化，物理文件已通过 copyFolderSync 拷贝到
+      //   .agents/skills/<skillName>/，无需在 DB 中冗余存储临时 zip 路径。
       skill = await updateSkillRecord(existing.id, {
         id: existing.id,
         description: skillDescription,
         version: "v1.0.0",
         source: "EXTERNAL",
         skillMdContent,
-        zipPath,
         status: "active",
       })
       logger.info(`[skills/install] 重装技能：${skillName} (id=${skill.id})`)
     } else {
       // 首次安装：直接 create
+      // P1-1 修复：同上，不写 zipPath
       skill = await createSkillRecord({
         workspaceId: ctx.workspaceId,
         name: skillName,
@@ -201,7 +218,6 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
         version: "v1.0.0",
         source: "EXTERNAL",
         skillMdContent,
-        zipPath,
         automationLevel: "L2",
       })
       logger.info(`[skills/install] 新装技能：${skillName} (id=${skill.id})`)

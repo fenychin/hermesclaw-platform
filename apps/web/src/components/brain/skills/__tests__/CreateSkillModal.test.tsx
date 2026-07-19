@@ -37,9 +37,14 @@ describe("CreateSkillModal 模板生成", () => {
     expect(screen.getByText("SKILL.md 预览")).toBeInTheDocument();
     expect(screen.getByText(/name: inquiry-sorter/)).toBeInTheDocument();
     expect(screen.getByText(/description: 自动分拣外贸询盘/)).toBeInTheDocument();
+    expect(screen.getByText(/industry: custom/)).toBeInTheDocument();
+    expect(screen.getByText(/role: 技能执行者/)).toBeInTheDocument();
+    expect(screen.getByText(/allowed-tools: Read, Grep/)).toBeInTheDocument();
     expect(screen.getByText(/# inquiry-sorter/)).toBeInTheDocument();
-    expect(screen.getByText(/## Input/)).toBeInTheDocument();
-    expect(screen.getByText(/## Output/)).toBeInTheDocument();
+    // P1-5 修复：正文标题改为官方中文
+    expect(screen.getByText(/## 能力清单 \(can_do\)/)).toBeInTheDocument();
+    expect(screen.getByText(/## 约束条件 \(cannot_do\)/)).toBeInTheDocument();
+    expect(screen.getByText(/## 所需工具 \/ 连接器/)).toBeInTheDocument();
   });
 
   it("未填写 name/description 时生成按钮禁用", () => {

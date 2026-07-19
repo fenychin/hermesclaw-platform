@@ -16,6 +16,11 @@ export interface Skill {
   status: SkillStatus
   inputSchema: string
   outputSchema: string
+  /**
+   * @deprecated P1-3（2026-07-19）：此字段为冗余 JSON 镜像，真相源为 SkillBinding 表。
+   * 写入路径仅因 schema 非空约束保留 "[]"；读取绑定 agent 请走
+   * /api/skills/batch-bindings 接口。详见 docs/code-wiki-brain-skills.md §7。
+   */
   usedByAgents: string[]
   scenarios: string[]
   /** SKILL.md 原始内容 */

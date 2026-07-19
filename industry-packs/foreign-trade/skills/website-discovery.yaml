@@ -42,6 +42,8 @@ evolution:
   upgradeThreshold: 5
   memoryLayer: mid
 harnessTags: [搜索引擎, 启发式评分, 证据溯源]
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段
+dependencies: []
 reusableBy:
   - foreign-trade
   - manufacturing

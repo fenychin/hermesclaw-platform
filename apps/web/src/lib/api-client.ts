@@ -119,6 +119,18 @@ export const apiClient = {
     return apiFetch<{ agents: unknown[]; pendingProposalCount?: number; unapprovedAgentCount?: number }>(`/api/agents${query}`)
   },
 
+  // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 agent 列表
+  //   替代 SkillsCatalog 中的 N+1 查询（按 agent 调 /api/agents/${id}/skill-bindings）
+  //   数据源：SkillBinding 表 JOIN Agent 表，单一真源
+  batchSkillBindings: (skillIds: string[]) =>
+    apiFetch<{ bindingsBySkill: Record<string, Array<{ agentId: string; agentName: string; approvalStatus: string }>> }>(
+      "/api/skills/batch-bindings",
+      {
+        method: "POST",
+        body: JSON.stringify({ skillIds }),
+      },
+    ),
+
   getAgent: (id: string) =>
     apiFetch<{ agent: unknown }>(`/api/agents/${id}`),
 
@@ -352,6 +364,14 @@ export const apiClient = {
       body: formData,
     }),
 
+  // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 Agent 列表
+  // 替代 SkillsCatalog 中按 skill.usedByAgents JSON 字段读取的旧路径
+  getBatchSkillBindings: (skillIds: string[]) =>
+    apiFetch<{ bindingsBySkill: Record<string, Array<{ agentId: string; agentName: string; approvalStatus: string }>> }>("/api/skills/batch-bindings", {
+      method: "POST",
+      body: JSON.stringify({ skillIds }),
+    }),
+
   testSkill: (id: string, confirm = false) =>
     apiFetch<{ success?: boolean; message?: string }>(`/api/skills/${id}/test${confirm ? '?confirm=true' : ''}`, {
       method: "POST",
@@ -391,8 +411,13 @@ export const apiClient = {
     source?: string
     permissions?: string[]
     usedByAgents?: string[]
+    /**
+     * R-02 修复（2026-07-19）：新建连接器时显式声明自动化等级
+     *   - L1/L2 直接创建；L3/L4 返回 approvalCheckpointId，前端跳转审批中心
+     */
+    requiredAutomationLevel?: "L1" | "L2" | "L3" | "L4"
   }) =>
-    apiFetch<{ connector: unknown }>("/api/connectors", {
+    apiFetch<{ connector: unknown; approvalCheckpointId?: string }>("/api/connectors", {
       method: "POST",
       body: JSON.stringify(data),
     }),

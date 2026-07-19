@@ -19,4 +19,7 @@ evolution:
   upgradeThreshold: 3  # 20次调用中3次评分<7时提交HEP
   memoryLayer: mid     # 结果沉淀到中期记忆
   citationRequired: true
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段，避免 manifest 解析路径返回"无 dependencies 字段"
+# 当前为空数组占位，具体连接器依赖由后续业务按需补充
+dependencies: []
 harnessTags: [上下文供给, 反馈闭环]

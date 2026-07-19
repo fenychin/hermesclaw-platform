@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import type { ProjectListItem } from "../_data/types";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -24,17 +25,10 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
-interface MockProject {
-  id: string;
-  name: string;
-  description: string;
-  status: "processing" | "completed" | "on-hold" | "failed";
-}
-
 interface ProjectSettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  project: MockProject;
+  project: ProjectListItem;
   onUpdate: (project: { name: string; description: string; status?: "processing" | "completed" | "on-hold" | "failed" }) => void;
   onDelete: (id: string) => void;
 }
@@ -247,7 +241,7 @@ export function ProjectSettingsDialog({
                 <label className="text-[10px] text-hint font-medium uppercase tracking-wider">空间状态</label>
                 <select
                   value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as MockProject["status"])}
+                  onChange={(e) => setEditStatus(e.target.value as ProjectListItem["status"])}
                   className="bg-card border border-border rounded-lg px-3 py-1.5 text-xs text-foreground outline-none focus:border-primary cursor-pointer w-full h-[36px]"
                 >
                   <option value="processing">🟢 进行中 (激活跟进)</option>

@@ -15,7 +15,8 @@ import { EmptyState } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
 import { AutomationLevelBadge } from "./AutomationLevelBadge";
 import { HarnessStatusBadge } from "./HarnessStatusBadge";
-import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
+// B12 修复（2026-07-19）：NewAgentDialog 已迁移到 brain 域，避免跨域引用
+import { NewAgentDialog } from "@/components/brain/agents/NewAgentDialog";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentRiskLevel } from "@/types";
 
@@ -156,8 +157,10 @@ export function AgentListClient() {
     isRefetching,
   } = useQuery({
     queryKey: ["agents"],
+    // B11 修复（2026-07-19）：/brain/agents 子页面通过 /api/brain/agents 管道获取数据
+    // 设计依据：§8.2 三域 Store 隔离原则 —— /brain 子页面禁止直接 fetch /api/agents
     queryFn: async (): Promise<Agent[]> => {
-      const res = await fetch("/api/agents");
+      const res = await fetch("/api/brain/agents");
       if (!res.ok) throw new Error("获取智能体列表失败");
       const json = await res.json();
       if (!json.success) throw new Error(json.error ?? "未知错误");

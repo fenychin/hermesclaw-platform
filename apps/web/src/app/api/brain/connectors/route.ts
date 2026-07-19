@@ -24,6 +24,9 @@ import {
   checkConnectorActivationGate,
 } from "@/lib/server/connector-automation";
 import { REAL_CONNECTORS } from "@/lib/server/connectors/real-connectors";
+// R-04 修复（2026-07-19）：首次 seeding 后调用 registerAllConnectors
+//   将 13 个 connector（6 builtin + 7 OAuth/API Key）注册到 CapabilityRegistry
+import { registerAllConnectors } from "@/lib/server/connectors/connector-registry";
 
 // 辅助函数，用于分组
 function groupBy<T>(array: T[], keyFn: (item: T) => string): Record<string, T[]> {
@@ -110,6 +113,22 @@ async function ensureRealConnectorsSeeded(workspaceId: string) {
       },
     });
   }
+
+  // R-04 修复（2026-07-19）：首次 seeding 后注册 13 个 connector 到 CapabilityRegistry
+  //   - 幂等：已注册的会跳过
+  //   - 注册失败不影响主流程（仅日志告警），用户可手动触发 registerAllConnectors
+  try {
+    const results = await registerAllConnectors(workspaceId, "system");
+    const registered = results.filter((r) => r.registered).length;
+    const skipped = results.length - registered;
+    // eslint-disable-next-line no-console
+    console.info(
+      `[brain/connectors] 首启注册 CapabilityRegistry 完成：${registered} 新增 / ${skipped} 跳过（共 ${results.length}）`,
+    );
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error("[brain/connectors] 首启注册 CapabilityRegistry 失败（不影响主流程）", err);
+  }
 }
 
 export const GET = withRBAC(async (req: Request, ctx: any) => {
@@ -134,15 +153,39 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     );
 
     // 兼容旧数据：packId 为空时标记为系统级而非特定行业
+    // R-01 修复（2026-07-19）：§8.2 边界 — 富化时一并返回 linkedAgents，
+    //   避免前端 Drawer.Bindings 跨域调用 /api/agents
+    //   批量查询 Agent 表（N=1 次 findMany），按 usedByAgents JSON 反查
+    const allUsedAgentIds = new Set<string>();
+    for (const c of enriched) {
+      const list = Array.isArray(c.usedByAgents)
+        ? c.usedByAgents
+        : parseJsonField<string[]>(c.usedByAgents, []);
+      for (const id of list) allUsedAgentIds.add(id);
+    }
+    const linkedAgentsMap: Record<string, { id: string; name: string; role: string }> = {};
+    if (allUsedAgentIds.size > 0) {
+      const agents = await prisma.agent.findMany({
+        where: { id: { in: Array.from(allUsedAgentIds) } },
+        select: { id: true, name: true, role: true },
+      });
+      for (const a of agents) {
+        linkedAgentsMap[a.id] = { id: a.id, name: a.name, role: a.role };
+      }
+    }
+
     const formatted = enriched.map((c) => {
       const ev = evidenceBatch[c.id];
       // 从 config JSON 透传官方申请 URL / 文档 / env vars / registryType
       const cfg = (c as { config?: Record<string, unknown> | null }).config ?? null;
+      const usedList = Array.isArray(c.usedByAgents)
+        ? c.usedByAgents
+        : parseJsonField<string[]>(c.usedByAgents, []);
       return {
         ...c,
         packId: c.packId || "system",
         permissions: Array.isArray(c.permissions) ? c.permissions : parseJsonField<string[]>(c.permissions, []),
-        usedByAgents: Array.isArray(c.usedByAgents) ? c.usedByAgents : parseJsonField<string[]>(c.usedByAgents, []),
+        usedByAgents: usedList,
         auditTraceId: ev?.auditTraceId ?? null,
         policySnapshotVersion: ev?.policySnapshotVersion ?? null,
         applyUrl: (cfg?.applyUrl as string) ?? null,
@@ -151,6 +194,10 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
         envVars: (cfg?.envVars as Array<{ key: string; label: string; required: boolean; placeholder?: string }>) ?? [],
         registryType: (cfg?.registryType as string) ?? null,
         credentialKind: (cfg?.credentialKind as string) ?? null,
+        // R-01：注入 linkedAgents（只包含实际存在的 agent，过滤掉孤儿 ID）
+        linkedAgents: usedList
+          .map((id) => linkedAgentsMap[id])
+          .filter((a): a is { id: string; name: string; role: string } => Boolean(a)),
       };
     });
 

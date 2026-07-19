@@ -1,8 +1,8 @@
 /**
  * Project Context Service — 项目空间治理对象 CRUD
  *
- * 涵盖：ContextPolicy（项目指令）、FileRecord（项目文件）、
- *       ProjectSkillBinding（绑定技能）、ProjectConnectorPolicy（优先连接）
+ * 涵盖：ProjectInstruction（项目指令，R-05a 前为 ProjectContextPolicy）、FileRecord（项目文件）、
+ *       ProjectSkillBinding（绑定技能）、ProjectPriorityLink（优先连接，R-05a 前为 ProjectConnectorPolicy）
  *
  * 三域归属：Hermes Control Kernel（治理层 — 项目级策略）
  */
@@ -17,29 +17,31 @@ export const L4_AUTOMATION_LEVEL = "L4"
 /** 项目级 L4 绑定审批有效期：24 小时（与 Agent 域 SkillBindingService 对齐） */
 export const PROJECT_SKILL_BINDING_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000
 
-// ─── ContextPolicy（项目指令）─────────────────────────────────
+// ─── ProjectInstruction（项目指令，R-05a 前为 ContextPolicy）─────────────────────────────────
 
 export async function getProjectContext(projectId: string, workspaceId: string) {
-  const [contextPolicy, files, skillBindings, connectors] = await Promise.all([
-    prisma.projectContextPolicy.findUnique({ where: { projectId } }),
+  const [instruction, files, skillBindings, priorityLinks] = await Promise.all([
+    prisma.projectInstruction.findUnique({ where: { projectId } }),
     prisma.fileRecord.findMany({
       where: { relatedProjectId: projectId, deletedAt: null },
       orderBy: { createdAt: "desc" },
     }),
+    // P2.3: 过滤软删除的绑定（deletedAt: null）+ 仅返回 approved 状态
     prisma.projectSkillBinding.findMany({
-      where: { projectId },
+      where: { projectId, deletedAt: null, approvalStatus: "approved" },
       include: { skill: { select: { id: true, name: true, description: true } } },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.projectConnectorPolicy.findMany({
-      where: { projectId },
+    // P2.3: 过滤软删除的优先链接（deletedAt: null）
+    prisma.projectPriorityLink.findMany({
+      where: { projectId, deletedAt: null },
       orderBy: { createdAt: "desc" },
     }),
   ])
 
   return {
-    instruction: contextPolicy
-      ? { content: contextPolicy.content, updatedAt: contextPolicy.updatedAt.toISOString() }
+    instruction: instruction
+      ? { content: instruction.content, updatedAt: instruction.updatedAt.toISOString() }
       : null,
     files: files.map((f) => ({
       id: f.id,
@@ -59,7 +61,7 @@ export async function getProjectContext(projectId: string, workspaceId: string) 
       name: b.skill.name,
       description: b.skill.description ?? "",
     })),
-    connections: connectors.map((c) => ({
+    connections: priorityLinks.map((c) => ({
       id: c.id,
       title: c.title,
       url: c.url,
@@ -68,20 +70,23 @@ export async function getProjectContext(projectId: string, workspaceId: string) 
   }
 }
 
+// 注：getProjectContext 内部已通过 prisma.fileRecord.findMany 的 deletedAt: null 过滤软删除文件
+// P2.3: 同时需过滤软删除的 skillBinding 与 priorityLink（以下查询已更新）
+
 export async function updateProjectInstruction(
   projectId: string,
   workspaceId: string,
   content: string,
 ) {
   const actor = await actorFromSession()
-  const existing = await prisma.projectContextPolicy.findUnique({ where: { projectId } })
+  const existing = await prisma.projectInstruction.findUnique({ where: { projectId } })
 
   const policy = existing
-    ? await prisma.projectContextPolicy.update({
+    ? await prisma.projectInstruction.update({
         where: { projectId },
         data: { content },
       })
-    : await prisma.projectContextPolicy.create({
+    : await prisma.projectInstruction.create({
         data: { projectId, workspaceId, content },
       })
 
@@ -237,9 +242,10 @@ export async function addProjectSkillBinding(
     throw new Error("Skill 不属于当前 workspace（跨租户访问被拒绝）")
   }
 
-  // 2. 幂等：已存在绑定则直接返回
-  const existing = await prisma.projectSkillBinding.findUnique({
-    where: { projectId_skillId: { projectId, skillId } },
+  // 2. 幂等：已存在活跃绑定则直接返回
+  // P2.3: 改用 findFirst + deletedAt: null（原 @@unique 已移除，partial unique index 在 DB 层保障）
+  const existing = await prisma.projectSkillBinding.findFirst({
+    where: { projectId, skillId, deletedAt: null },
   })
   if (existing) {
     return {
@@ -252,6 +258,14 @@ export async function addProjectSkillBinding(
       auditTraceId,
     }
   }
+
+  // P2.3: 检查是否存在已软删除的同 (projectId, skillId) 绑定 — 如有则"复活"而非新建
+  // 这样保留历史审计轨迹的同时，允许用户重新绑定同一技能
+  const softDeletedBinding = await prisma.projectSkillBinding.findFirst({
+    where: { projectId, skillId, deletedAt: { not: null } },
+    orderBy: { deletedAt: "desc" },
+    take: 1,
+  })
 
   // 3. L4 自动化等级 → 创建 ApprovalCheckpoint（fail-closed）
   let approvalCheckpointId: string | null = null
@@ -299,18 +313,33 @@ export async function addProjectSkillBinding(
   }
 
   // 4. 创建 ProjectSkillBinding 记录（带失败回滚）
-  const bindingId = crypto.randomUUID()
+  // P2.3: 若存在已软删除的同 (projectId, skillId) 绑定，则"复活"而非新建（保留审计轨迹）
+  const bindingId = softDeletedBinding?.id ?? crypto.randomUUID()
   try {
-    await prisma.projectSkillBinding.create({
-      data: {
-        id: bindingId,
-        projectId,
-        skillId,
-        workspaceId,
-        approvalStatus,
-        approvalCheckpointId,
-      },
-    })
+    if (softDeletedBinding) {
+      // 复活：清除 deletedAt，重置审批状态（重新走 L4 审批流程）
+      await prisma.projectSkillBinding.update({
+        where: { id: softDeletedBinding.id },
+        data: {
+          deletedAt: null,
+          approvalStatus,
+          approvalCheckpointId,
+          approvedAt: null,
+          approvedBy: null,
+        },
+      })
+    } else {
+      await prisma.projectSkillBinding.create({
+        data: {
+          id: bindingId,
+          projectId,
+          skillId,
+          workspaceId,
+          approvalStatus,
+          approvalCheckpointId,
+        },
+      })
+    }
   } catch (err) {
     // 失败回滚 + 审计
     await writeAuditLog({
@@ -391,13 +420,13 @@ export async function removeProjectSkillBinding(
   const actor = await actorFromSession()
   const auditTraceId = crypto.randomUUID()
 
-  // 1. 校验绑定存在且同 workspace
-  const binding = await prisma.projectSkillBinding.findUnique({
-    where: { id: bindingId },
+  // 1. 校验绑定存在且同 workspace（P2.3: 排除已软删除的绑定）
+  const binding = await prisma.projectSkillBinding.findFirst({
+    where: { id: bindingId, deletedAt: null },
     select: { id: true, projectId: true, skillId: true, workspaceId: true },
   })
   if (!binding) {
-    throw new Error(`ProjectSkillBinding 不存在: ${bindingId}`)
+    throw new Error(`ProjectSkillBinding 不存在或已软删除: ${bindingId}`)
   }
   if (binding.workspaceId !== workspaceId) {
     throw new Error("ProjectSkillBinding 不属于当前 workspace（跨租户访问被拒绝）")
@@ -406,7 +435,13 @@ export async function removeProjectSkillBinding(
     throw new Error("ProjectSkillBinding 不属于指定 Project")
   }
 
-  await prisma.projectSkillBinding.delete({ where: { id: bindingId } })
+  // P2.3: 改软删除（原为 prisma.projectSkillBinding.delete）
+  // 依据 AGENTS.md §3.5 禁止物理删除审计轨迹，保留绑定记录用于审计追溯
+  // 重新绑定同一 skill 时，addProjectSkillBinding 会"复活"该记录而非新建
+  await prisma.projectSkillBinding.update({
+    where: { id: bindingId },
+    data: { deletedAt: new Date() },
+  })
 
   await writeAuditLog({
     actor,
@@ -420,10 +455,11 @@ export async function removeProjectSkillBinding(
     contextSnapshot: {
       projectId,
       skillId: binding.skillId,
+      softDeleted: true,
     },
   }).catch(() => {})
 
-  return { ok: true, auditTraceId }
+  return { ok: true, auditTraceId, softDeleted: true }
 }
 
 /**
@@ -540,7 +576,7 @@ export async function rejectProjectSkillBinding(
   }
 }
 
-// ─── ProjectConnectorPolicy（优先连接）────────────────────────
+// ─── ProjectPriorityLink（优先连接，R-05a 前为 ProjectConnectorPolicy）────────────────────────
 
 export async function addProjectConnector(
   projectId: string,
@@ -548,7 +584,7 @@ export async function addProjectConnector(
   data: { title: string; url: string; connectorId?: string },
 ) {
   const actor = await actorFromSession()
-  const connector = await prisma.projectConnectorPolicy.create({
+  const connector = await prisma.projectPriorityLink.create({
     data: { projectId, workspaceId, title: data.title, url: data.url, connectorId: data.connectorId ?? null },
   })
 
@@ -576,16 +612,43 @@ export async function removeProjectConnector(
   workspaceId: string,
 ) {
   const actor = await actorFromSession()
-  await prisma.projectConnectorPolicy.delete({ where: { id: connectorId } })
+
+  // P2.3: 校验连接存在且未软删除
+  const link = await prisma.projectPriorityLink.findFirst({
+    where: { id: connectorId, deletedAt: null },
+    select: { id: true, projectId: true, workspaceId: true, title: true },
+  })
+  if (!link) {
+    throw new Error(`ProjectPriorityLink 不存在或已软删除: ${connectorId}`)
+  }
+  if (link.workspaceId !== workspaceId) {
+    throw new Error("ProjectPriorityLink 不属于当前 workspace（跨租户访问被拒绝）")
+  }
+  if (link.projectId !== projectId) {
+    throw new Error("ProjectPriorityLink 不属于指定 Project")
+  }
+
+  // P2.3: 改软删除（原为 prisma.projectPriorityLink.delete）
+  // 依据 AGENTS.md §3.5 禁止物理删除审计轨迹
+  await prisma.projectPriorityLink.update({
+    where: { id: connectorId },
+    data: { deletedAt: new Date() },
+  })
 
   void writeAuditLog({
     actor,
     action: "project.connector.removed",
     targetType: "connector",
     targetId: connectorId,
-    detail: `移除优先连接`,
+    detail: `移除优先连接: ${link.title}`,
     riskLevel: "low",
     workspaceId,
+    contextSnapshot: {
+      projectId,
+      connectorId,
+      title: link.title,
+      softDeleted: true,
+    },
   })
 
   return { ok: true }

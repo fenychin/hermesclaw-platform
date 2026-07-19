@@ -5,6 +5,7 @@ import { AgentCreateSchema, validateBody } from "@/lib/server/validators"
 import { ForbiddenError, requireWritable } from "@/lib/workspace"
 import { serializeAgent } from "@/lib/server/agent-serializer"; import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { checkAutomationGate } from "@/lib/server/guardrail"
+import { createAgentFromWizard, AgentWizardServiceError } from "@/lib/server/agent-wizard-service"
 import { randomUUID } from "crypto"
 
 export const GET = withRBAC(async (req: Request, ctx: any) => {
@@ -114,60 +115,105 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       }).catch(() => {})
       return gate.response
     }
-    const agentId = crypto.randomUUID()
-
-    // 配置与边界变更二阶段审计：预记录 pending
-    const auditEntry = await createAuditEntry({
-      actor,
-      action: "agent.create",
-      targetType: "agent",
-      targetId: agentId,
-      detail: `创建智能体: ${body.name}`,
-      riskLevel: "medium",
-      workspaceId: ctx.workspaceId,
-      automationLevel: body.automationLevel as any,
-      triggeredBy: "user",
-      traceId,
-      contextSnapshot: {
-        name: body.name,
-        role: body.role,
-        automationLevel: body.automationLevel,
-        bindSkills: body.bindSkills,
-        bindConnectors: body.bindConnectors
-      }
-    })
+    // traceId 已在 L98 预生成（P0-13 + B1 共用），此处不再重复声明
+    let pendingAuditEntry: { auditId: string; ok: boolean } | null = null
 
     try {
-      const [agent] = await prisma.$transaction([prisma.agent.create({ data: { id: agentId, workspaceId: ctx.workspaceId, name: body.name, role: body.role, description: body.description, status: body.status, source: body.source, category: stringifyJsonField(body.category), bindSkills: stringifyJsonField(body.bindSkills), bindConnectors: stringifyJsonField(body.bindConnectors), memoryPermission: body.memoryPermission, harnessVersion: body.harnessVersion, automationLevel: body.automationLevel, canDo: stringifyJsonField(body.canDo), cannotDo: stringifyJsonField(body.cannotDo), statsJson: stringifyJsonField(body.statsJson), lastActive: body.lastActive } })])
-      
+      // B1 修复（2026-07-19）：复用孤岛版 agent-wizard-service 的完整治理链路
+      // —— 通过 createAgentFromWizard 建立 HarnessSnapshot + ApprovalCheckpoint + Canary + WorkflowRun + ExecutionEvent + ActionReceipt + ExecutionSummary
+      // —— 然后用落地版 Wizard 的精细字段（name/role/description/category/bindConnectors/memoryPermission/canDo/cannotDo）覆盖 update
+      // —— 治理链路与字段完整性两全
+      const wizardResult = await createAgentFromWizard({
+        goal: body.description || body.name,
+        selectedSkillIds: Array.isArray(body.bindSkills) ? body.bindSkills : [],
+        humanGates: Array.isArray(body.cannotDo) ? body.cannotDo : [],
+        workspaceId: ctx.workspaceId,
+        industryId: (body as { industryId?: string }).industryId ?? "default",
+        requestedBy: actor,
+      })
+
+      // 用落地版精细字段覆盖 wizard 创建的 agent
+      const [agent] = await prisma.$transaction([
+        prisma.agent.update({
+          where: { id: wizardResult.agentId },
+          data: {
+            name: body.name,
+            role: body.role,
+            description: body.description,
+            status: body.status,
+            source: body.source,
+            category: stringifyJsonField(body.category),
+            bindConnectors: stringifyJsonField(body.bindConnectors),
+            memoryPermission: body.memoryPermission,
+            automationLevel: body.automationLevel,
+            canDo: stringifyJsonField(body.canDo),
+            cannotDo: stringifyJsonField(body.cannotDo),
+            statsJson: stringifyJsonField(body.statsJson),
+            lastActive: body.lastActive,
+          },
+        }),
+      ])
+
+      // B13 修复：合并审计 — agent.create 单次二阶段审计（wizard 内部已写 AGENT_CREATED，无需重复 agent.created）
+      const auditEntry = await createAuditEntry({
+        actor,
+        action: "agent.create",
+        targetType: "agent",
+        targetId: wizardResult.agentId,
+        detail: `创建智能体: ${body.name}（治理链路：snapshot=${wizardResult.harnessId}, canary=${wizardResult.canaryStatus}）`,
+        riskLevel: "medium",
+        workspaceId: ctx.workspaceId,
+        automationLevel: body.automationLevel as any,
+        triggeredBy: "user",
+        traceId: wizardResult.auditTraceId,
+        contextSnapshot: {
+          name: body.name,
+          role: body.role,
+          automationLevel: body.automationLevel,
+          bindSkills: body.bindSkills,
+          bindConnectors: body.bindConnectors,
+          harnessId: wizardResult.harnessId,
+          workflowRunId: wizardResult.workflowRunId,
+          canaryStatus: wizardResult.canaryStatus,
+        },
+      })
+      pendingAuditEntry = auditEntry
+
       if (auditEntry.ok) {
         await updateAuditEntry({
           auditId: auditEntry.auditId,
           status: "success",
-          detail: `成功创建智能体: ${body.name}`
+          detail: `成功创建智能体: ${body.name}`,
         })
       }
 
-      await writeAuditLog({
-        actor,
-        action: "agent.created",
-        targetType: "agent",
-        targetId: agent.id,
-        detail: `创建智能体: ${agent.name}`,
-        riskLevel: "low",
-        workspaceId: ctx.workspaceId,
-      }).catch((err) => {
-        logger.error("[agents/route] agent.created 审计写入失败", { error: err instanceof Error ? err.message : String(err) });
-      });
-
-      return ApiResponse.ok({ agent: serializeAgent(agent as unknown as Record<string, unknown>) })
+      return ApiResponse.ok({
+        agent: serializeAgent(agent as unknown as Record<string, unknown>),
+        governance: {
+          harnessId: wizardResult.harnessId,
+          workflowRunId: wizardResult.workflowRunId,
+          canaryStatus: wizardResult.canaryStatus,
+          approvalRequired: wizardResult.approvalRequired,
+          approvalCheckpointId: wizardResult.approvalCheckpointId,
+          auditTraceId: wizardResult.auditTraceId,
+        },
+      })
     } catch (err: any) {
-      if (auditEntry.ok) {
-        await updateAuditEntry({
-          auditId: auditEntry.auditId,
-          status: "failed",
-          detail: `创建智能体失败: ${err instanceof Error ? err.message : "未知错误"}`
-        })
+      // wizard 失败时补写 failed 审计（targetId 用 pending 占位）
+      if (!pendingAuditEntry) {
+        await writeAuditLog({
+          actor,
+          action: "agent.create.failed",
+          targetType: "agent",
+          targetId: "pending",
+          detail: `Wizard 治理链路创建失败: ${err instanceof Error ? err.message : "未知错误"}`,
+          riskLevel: "high",
+          workspaceId: ctx.workspaceId,
+          traceId,
+        }).catch(() => {})
+      }
+      if (err instanceof AgentWizardServiceError) {
+        return err.response ?? ApiResponse.apiError(err.message, err.httpStatus)
       }
       throw err
     }

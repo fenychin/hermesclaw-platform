@@ -38,6 +38,7 @@ export type ProjectMinAggregateOutputType = {
   riskPoints: string | null
   nextActions: string | null
   tags: string | null
+  deletedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -56,6 +57,7 @@ export type ProjectMaxAggregateOutputType = {
   riskPoints: string | null
   nextActions: string | null
   tags: string | null
+  deletedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -74,6 +76,7 @@ export type ProjectCountAggregateOutputType = {
   riskPoints: number
   nextActions: number
   tags: number
+  deletedAt: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -94,6 +97,7 @@ export type ProjectMinAggregateInputType = {
   riskPoints?: true
   nextActions?: true
   tags?: true
+  deletedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -112,6 +116,7 @@ export type ProjectMaxAggregateInputType = {
   riskPoints?: true
   nextActions?: true
   tags?: true
+  deletedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -130,6 +135,7 @@ export type ProjectCountAggregateInputType = {
   riskPoints?: true
   nextActions?: true
   tags?: true
+  deletedAt?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -221,6 +227,7 @@ export type ProjectGroupByOutputType = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt: Date | null
   createdAt: Date
   updatedAt: Date
   _count: ProjectCountAggregateOutputType | null
@@ -260,15 +267,17 @@ export type ProjectWhereInput = {
   riskPoints?: Prisma.StringFilter<"Project"> | string
   nextActions?: Prisma.StringFilter<"Project"> | string
   tags?: Prisma.StringFilter<"Project"> | string
+  deletedAt?: Prisma.DateTimeNullableFilter<"Project"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Project"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Project"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   memories?: Prisma.MemoryListRelationFilter
   tasks?: Prisma.TaskListRelationFilter
-  contextPolicy?: Prisma.XOR<Prisma.ProjectContextPolicyNullableScalarRelationFilter, Prisma.ProjectContextPolicyWhereInput> | null
+  instruction?: Prisma.XOR<Prisma.ProjectInstructionNullableScalarRelationFilter, Prisma.ProjectInstructionWhereInput> | null
   projectFiles?: Prisma.FileRecordListRelationFilter
   skillBindings?: Prisma.ProjectSkillBindingListRelationFilter
-  connectors?: Prisma.ProjectConnectorPolicyListRelationFilter
+  priorityLinks?: Prisma.ProjectPriorityLinkListRelationFilter
+  workflowRuns?: Prisma.WorkflowRunListRelationFilter
 }
 
 export type ProjectOrderByWithRelationInput = {
@@ -285,15 +294,17 @@ export type ProjectOrderByWithRelationInput = {
   riskPoints?: Prisma.SortOrder
   nextActions?: Prisma.SortOrder
   tags?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
   memories?: Prisma.MemoryOrderByRelationAggregateInput
   tasks?: Prisma.TaskOrderByRelationAggregateInput
-  contextPolicy?: Prisma.ProjectContextPolicyOrderByWithRelationInput
+  instruction?: Prisma.ProjectInstructionOrderByWithRelationInput
   projectFiles?: Prisma.FileRecordOrderByRelationAggregateInput
   skillBindings?: Prisma.ProjectSkillBindingOrderByRelationAggregateInput
-  connectors?: Prisma.ProjectConnectorPolicyOrderByRelationAggregateInput
+  priorityLinks?: Prisma.ProjectPriorityLinkOrderByRelationAggregateInput
+  workflowRuns?: Prisma.WorkflowRunOrderByRelationAggregateInput
 }
 
 export type ProjectWhereUniqueInput = Prisma.AtLeast<{
@@ -313,15 +324,17 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   riskPoints?: Prisma.StringFilter<"Project"> | string
   nextActions?: Prisma.StringFilter<"Project"> | string
   tags?: Prisma.StringFilter<"Project"> | string
+  deletedAt?: Prisma.DateTimeNullableFilter<"Project"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Project"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Project"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   memories?: Prisma.MemoryListRelationFilter
   tasks?: Prisma.TaskListRelationFilter
-  contextPolicy?: Prisma.XOR<Prisma.ProjectContextPolicyNullableScalarRelationFilter, Prisma.ProjectContextPolicyWhereInput> | null
+  instruction?: Prisma.XOR<Prisma.ProjectInstructionNullableScalarRelationFilter, Prisma.ProjectInstructionWhereInput> | null
   projectFiles?: Prisma.FileRecordListRelationFilter
   skillBindings?: Prisma.ProjectSkillBindingListRelationFilter
-  connectors?: Prisma.ProjectConnectorPolicyListRelationFilter
+  priorityLinks?: Prisma.ProjectPriorityLinkListRelationFilter
+  workflowRuns?: Prisma.WorkflowRunListRelationFilter
 }, "id">
 
 export type ProjectOrderByWithAggregationInput = {
@@ -338,6 +351,7 @@ export type ProjectOrderByWithAggregationInput = {
   riskPoints?: Prisma.SortOrder
   nextActions?: Prisma.SortOrder
   tags?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.ProjectCountOrderByAggregateInput
@@ -362,6 +376,7 @@ export type ProjectScalarWhereWithAggregatesInput = {
   riskPoints?: Prisma.StringWithAggregatesFilter<"Project"> | string
   nextActions?: Prisma.StringWithAggregatesFilter<"Project"> | string
   tags?: Prisma.StringWithAggregatesFilter<"Project"> | string
+  deletedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Project"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Project"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Project"> | Date | string
 }
@@ -379,15 +394,17 @@ export type ProjectCreateInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateInput = {
@@ -404,14 +421,16 @@ export type ProjectUncheckedCreateInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUpdateInput = {
@@ -427,15 +446,17 @@ export type ProjectUpdateInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateInput = {
@@ -452,14 +473,16 @@ export type ProjectUncheckedUpdateInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyInput = {
@@ -476,6 +499,7 @@ export type ProjectCreateManyInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -493,6 +517,7 @@ export type ProjectUpdateManyMutationInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -511,6 +536,7 @@ export type ProjectUncheckedUpdateManyInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -539,6 +565,7 @@ export type ProjectCountOrderByAggregateInput = {
   riskPoints?: Prisma.SortOrder
   nextActions?: Prisma.SortOrder
   tags?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -557,6 +584,7 @@ export type ProjectMaxOrderByAggregateInput = {
   riskPoints?: Prisma.SortOrder
   nextActions?: Prisma.SortOrder
   tags?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -575,6 +603,7 @@ export type ProjectMinOrderByAggregateInput = {
   riskPoints?: Prisma.SortOrder
   nextActions?: Prisma.SortOrder
   tags?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -647,18 +676,18 @@ export type ProjectUpdateOneWithoutProjectFilesNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutProjectFilesInput, Prisma.ProjectUpdateWithoutProjectFilesInput>, Prisma.ProjectUncheckedUpdateWithoutProjectFilesInput>
 }
 
-export type ProjectCreateNestedOneWithoutContextPolicyInput = {
-  create?: Prisma.XOR<Prisma.ProjectCreateWithoutContextPolicyInput, Prisma.ProjectUncheckedCreateWithoutContextPolicyInput>
-  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutContextPolicyInput
+export type ProjectCreateNestedOneWithoutInstructionInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutInstructionInput, Prisma.ProjectUncheckedCreateWithoutInstructionInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutInstructionInput
   connect?: Prisma.ProjectWhereUniqueInput
 }
 
-export type ProjectUpdateOneRequiredWithoutContextPolicyNestedInput = {
-  create?: Prisma.XOR<Prisma.ProjectCreateWithoutContextPolicyInput, Prisma.ProjectUncheckedCreateWithoutContextPolicyInput>
-  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutContextPolicyInput
-  upsert?: Prisma.ProjectUpsertWithoutContextPolicyInput
+export type ProjectUpdateOneRequiredWithoutInstructionNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutInstructionInput, Prisma.ProjectUncheckedCreateWithoutInstructionInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutInstructionInput
+  upsert?: Prisma.ProjectUpsertWithoutInstructionInput
   connect?: Prisma.ProjectWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutContextPolicyInput, Prisma.ProjectUpdateWithoutContextPolicyInput>, Prisma.ProjectUncheckedUpdateWithoutContextPolicyInput>
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutInstructionInput, Prisma.ProjectUpdateWithoutInstructionInput>, Prisma.ProjectUncheckedUpdateWithoutInstructionInput>
 }
 
 export type ProjectCreateNestedOneWithoutSkillBindingsInput = {
@@ -675,18 +704,18 @@ export type ProjectUpdateOneRequiredWithoutSkillBindingsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutSkillBindingsInput, Prisma.ProjectUpdateWithoutSkillBindingsInput>, Prisma.ProjectUncheckedUpdateWithoutSkillBindingsInput>
 }
 
-export type ProjectCreateNestedOneWithoutConnectorsInput = {
-  create?: Prisma.XOR<Prisma.ProjectCreateWithoutConnectorsInput, Prisma.ProjectUncheckedCreateWithoutConnectorsInput>
-  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutConnectorsInput
+export type ProjectCreateNestedOneWithoutPriorityLinksInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutPriorityLinksInput, Prisma.ProjectUncheckedCreateWithoutPriorityLinksInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutPriorityLinksInput
   connect?: Prisma.ProjectWhereUniqueInput
 }
 
-export type ProjectUpdateOneRequiredWithoutConnectorsNestedInput = {
-  create?: Prisma.XOR<Prisma.ProjectCreateWithoutConnectorsInput, Prisma.ProjectUncheckedCreateWithoutConnectorsInput>
-  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutConnectorsInput
-  upsert?: Prisma.ProjectUpsertWithoutConnectorsInput
+export type ProjectUpdateOneRequiredWithoutPriorityLinksNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutPriorityLinksInput, Prisma.ProjectUncheckedCreateWithoutPriorityLinksInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutPriorityLinksInput
+  upsert?: Prisma.ProjectUpsertWithoutPriorityLinksInput
   connect?: Prisma.ProjectWhereUniqueInput
-  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutConnectorsInput, Prisma.ProjectUpdateWithoutConnectorsInput>, Prisma.ProjectUncheckedUpdateWithoutConnectorsInput>
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutPriorityLinksInput, Prisma.ProjectUpdateWithoutPriorityLinksInput>, Prisma.ProjectUncheckedUpdateWithoutPriorityLinksInput>
 }
 
 export type ProjectCreateNestedOneWithoutMemoriesInput = {
@@ -703,6 +732,22 @@ export type ProjectUpdateOneWithoutMemoriesNestedInput = {
   delete?: Prisma.ProjectWhereInput | boolean
   connect?: Prisma.ProjectWhereUniqueInput
   update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutMemoriesInput, Prisma.ProjectUpdateWithoutMemoriesInput>, Prisma.ProjectUncheckedUpdateWithoutMemoriesInput>
+}
+
+export type ProjectCreateNestedOneWithoutWorkflowRunsInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutWorkflowRunsInput, Prisma.ProjectUncheckedCreateWithoutWorkflowRunsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutWorkflowRunsInput
+  connect?: Prisma.ProjectWhereUniqueInput
+}
+
+export type ProjectUpdateOneWithoutWorkflowRunsNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutWorkflowRunsInput, Prisma.ProjectUncheckedCreateWithoutWorkflowRunsInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutWorkflowRunsInput
+  upsert?: Prisma.ProjectUpsertWithoutWorkflowRunsInput
+  disconnect?: Prisma.ProjectWhereInput | boolean
+  delete?: Prisma.ProjectWhereInput | boolean
+  connect?: Prisma.ProjectWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutWorkflowRunsInput, Prisma.ProjectUpdateWithoutWorkflowRunsInput>, Prisma.ProjectUncheckedUpdateWithoutWorkflowRunsInput>
 }
 
 export type ProjectCreateNestedOneWithoutTasksInput = {
@@ -734,14 +779,16 @@ export type ProjectCreateWithoutWorkspaceInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutWorkspaceInput = {
@@ -757,14 +804,16 @@ export type ProjectUncheckedCreateWithoutWorkspaceInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutWorkspaceInput = {
@@ -810,6 +859,7 @@ export type ProjectScalarWhereInput = {
   riskPoints?: Prisma.StringFilter<"Project"> | string
   nextActions?: Prisma.StringFilter<"Project"> | string
   tags?: Prisma.StringFilter<"Project"> | string
+  deletedAt?: Prisma.DateTimeNullableFilter<"Project"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Project"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Project"> | Date | string
 }
@@ -827,14 +877,16 @@ export type ProjectCreateWithoutProjectFilesInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutProjectFilesInput = {
@@ -851,13 +903,15 @@ export type ProjectUncheckedCreateWithoutProjectFilesInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutProjectFilesInput = {
@@ -889,14 +943,16 @@ export type ProjectUpdateWithoutProjectFilesInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutProjectFilesInput = {
@@ -913,16 +969,18 @@ export type ProjectUncheckedUpdateWithoutProjectFilesInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
 }
 
-export type ProjectCreateWithoutContextPolicyInput = {
+export type ProjectCreateWithoutInstructionInput = {
   id: string
   name: string
   type: string
@@ -935,6 +993,7 @@ export type ProjectCreateWithoutContextPolicyInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
@@ -942,10 +1001,11 @@ export type ProjectCreateWithoutContextPolicyInput = {
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
-export type ProjectUncheckedCreateWithoutContextPolicyInput = {
+export type ProjectUncheckedCreateWithoutInstructionInput = {
   id: string
   workspaceId?: string
   name: string
@@ -959,32 +1019,34 @@ export type ProjectUncheckedCreateWithoutContextPolicyInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
-export type ProjectCreateOrConnectWithoutContextPolicyInput = {
+export type ProjectCreateOrConnectWithoutInstructionInput = {
   where: Prisma.ProjectWhereUniqueInput
-  create: Prisma.XOR<Prisma.ProjectCreateWithoutContextPolicyInput, Prisma.ProjectUncheckedCreateWithoutContextPolicyInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutInstructionInput, Prisma.ProjectUncheckedCreateWithoutInstructionInput>
 }
 
-export type ProjectUpsertWithoutContextPolicyInput = {
-  update: Prisma.XOR<Prisma.ProjectUpdateWithoutContextPolicyInput, Prisma.ProjectUncheckedUpdateWithoutContextPolicyInput>
-  create: Prisma.XOR<Prisma.ProjectCreateWithoutContextPolicyInput, Prisma.ProjectUncheckedCreateWithoutContextPolicyInput>
+export type ProjectUpsertWithoutInstructionInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutInstructionInput, Prisma.ProjectUncheckedUpdateWithoutInstructionInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutInstructionInput, Prisma.ProjectUncheckedCreateWithoutInstructionInput>
   where?: Prisma.ProjectWhereInput
 }
 
-export type ProjectUpdateToOneWithWhereWithoutContextPolicyInput = {
+export type ProjectUpdateToOneWithWhereWithoutInstructionInput = {
   where?: Prisma.ProjectWhereInput
-  data: Prisma.XOR<Prisma.ProjectUpdateWithoutContextPolicyInput, Prisma.ProjectUncheckedUpdateWithoutContextPolicyInput>
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutInstructionInput, Prisma.ProjectUncheckedUpdateWithoutInstructionInput>
 }
 
-export type ProjectUpdateWithoutContextPolicyInput = {
+export type ProjectUpdateWithoutInstructionInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
@@ -997,6 +1059,7 @@ export type ProjectUpdateWithoutContextPolicyInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
@@ -1004,10 +1067,11 @@ export type ProjectUpdateWithoutContextPolicyInput = {
   tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
-export type ProjectUncheckedUpdateWithoutContextPolicyInput = {
+export type ProjectUncheckedUpdateWithoutInstructionInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1021,13 +1085,15 @@ export type ProjectUncheckedUpdateWithoutContextPolicyInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutSkillBindingsInput = {
@@ -1043,14 +1109,16 @@ export type ProjectCreateWithoutSkillBindingsInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutSkillBindingsInput = {
@@ -1067,13 +1135,15 @@ export type ProjectUncheckedCreateWithoutSkillBindingsInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutSkillBindingsInput = {
@@ -1105,14 +1175,16 @@ export type ProjectUpdateWithoutSkillBindingsInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutSkillBindingsInput = {
@@ -1129,16 +1201,18 @@ export type ProjectUncheckedUpdateWithoutSkillBindingsInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
 }
 
-export type ProjectCreateWithoutConnectorsInput = {
+export type ProjectCreateWithoutPriorityLinksInput = {
   id: string
   name: string
   type: string
@@ -1151,17 +1225,19 @@ export type ProjectCreateWithoutConnectorsInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
-export type ProjectUncheckedCreateWithoutConnectorsInput = {
+export type ProjectUncheckedCreateWithoutPriorityLinksInput = {
   id: string
   workspaceId?: string
   name: string
@@ -1175,32 +1251,34 @@ export type ProjectUncheckedCreateWithoutConnectorsInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
-export type ProjectCreateOrConnectWithoutConnectorsInput = {
+export type ProjectCreateOrConnectWithoutPriorityLinksInput = {
   where: Prisma.ProjectWhereUniqueInput
-  create: Prisma.XOR<Prisma.ProjectCreateWithoutConnectorsInput, Prisma.ProjectUncheckedCreateWithoutConnectorsInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutPriorityLinksInput, Prisma.ProjectUncheckedCreateWithoutPriorityLinksInput>
 }
 
-export type ProjectUpsertWithoutConnectorsInput = {
-  update: Prisma.XOR<Prisma.ProjectUpdateWithoutConnectorsInput, Prisma.ProjectUncheckedUpdateWithoutConnectorsInput>
-  create: Prisma.XOR<Prisma.ProjectCreateWithoutConnectorsInput, Prisma.ProjectUncheckedCreateWithoutConnectorsInput>
+export type ProjectUpsertWithoutPriorityLinksInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutPriorityLinksInput, Prisma.ProjectUncheckedUpdateWithoutPriorityLinksInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutPriorityLinksInput, Prisma.ProjectUncheckedCreateWithoutPriorityLinksInput>
   where?: Prisma.ProjectWhereInput
 }
 
-export type ProjectUpdateToOneWithWhereWithoutConnectorsInput = {
+export type ProjectUpdateToOneWithWhereWithoutPriorityLinksInput = {
   where?: Prisma.ProjectWhereInput
-  data: Prisma.XOR<Prisma.ProjectUpdateWithoutConnectorsInput, Prisma.ProjectUncheckedUpdateWithoutConnectorsInput>
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutPriorityLinksInput, Prisma.ProjectUncheckedUpdateWithoutPriorityLinksInput>
 }
 
-export type ProjectUpdateWithoutConnectorsInput = {
+export type ProjectUpdateWithoutPriorityLinksInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1213,17 +1291,19 @@ export type ProjectUpdateWithoutConnectorsInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
-export type ProjectUncheckedUpdateWithoutConnectorsInput = {
+export type ProjectUncheckedUpdateWithoutPriorityLinksInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1237,13 +1317,15 @@ export type ProjectUncheckedUpdateWithoutConnectorsInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutMemoriesInput = {
@@ -1259,14 +1341,16 @@ export type ProjectCreateWithoutMemoriesInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutMemoriesInput = {
@@ -1283,13 +1367,15 @@ export type ProjectUncheckedCreateWithoutMemoriesInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutMemoriesInput = {
@@ -1321,14 +1407,16 @@ export type ProjectUpdateWithoutMemoriesInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutMemoriesInput = {
@@ -1345,13 +1433,131 @@ export type ProjectUncheckedUpdateWithoutMemoriesInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectCreateWithoutWorkflowRunsInput = {
+  id: string
+  name: string
+  type: string
+  status?: string
+  owner: string
+  relatedClient?: string | null
+  country?: string | null
+  productLine?: string | null
+  activeAgents: string
+  riskPoints: string
+  nextActions: string
+  tags: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
+  tasks?: Prisma.TaskCreateNestedManyWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
+  projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
+  skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectUncheckedCreateWithoutWorkflowRunsInput = {
+  id: string
+  workspaceId?: string
+  name: string
+  type: string
+  status?: string
+  owner: string
+  relatedClient?: string | null
+  country?: string | null
+  productLine?: string | null
+  activeAgents: string
+  riskPoints: string
+  nextActions: string
+  tags: string
+  deletedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
+  tasks?: Prisma.TaskUncheckedCreateNestedManyWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
+  projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
+  skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectCreateOrConnectWithoutWorkflowRunsInput = {
+  where: Prisma.ProjectWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutWorkflowRunsInput, Prisma.ProjectUncheckedCreateWithoutWorkflowRunsInput>
+}
+
+export type ProjectUpsertWithoutWorkflowRunsInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutWorkflowRunsInput, Prisma.ProjectUncheckedUpdateWithoutWorkflowRunsInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutWorkflowRunsInput, Prisma.ProjectUncheckedCreateWithoutWorkflowRunsInput>
+  where?: Prisma.ProjectWhereInput
+}
+
+export type ProjectUpdateToOneWithWhereWithoutWorkflowRunsInput = {
+  where?: Prisma.ProjectWhereInput
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutWorkflowRunsInput, Prisma.ProjectUncheckedUpdateWithoutWorkflowRunsInput>
+}
+
+export type ProjectUpdateWithoutWorkflowRunsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  owner?: Prisma.StringFieldUpdateOperationsInput | string
+  relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
+  nextActions?: Prisma.StringFieldUpdateOperationsInput | string
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
+  tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
+  projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
+  skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectUncheckedUpdateWithoutWorkflowRunsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  owner?: Prisma.StringFieldUpdateOperationsInput | string
+  relatedClient?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  country?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  productLine?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  activeAgents?: Prisma.StringFieldUpdateOperationsInput | string
+  riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
+  nextActions?: Prisma.StringFieldUpdateOperationsInput | string
+  tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
+  tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
+  projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
+  skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutTasksInput = {
@@ -1367,14 +1573,16 @@ export type ProjectCreateWithoutTasksInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace?: Prisma.WorkspaceCreateNestedOneWithoutProjectsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutTasksInput = {
@@ -1391,13 +1599,15 @@ export type ProjectUncheckedCreateWithoutTasksInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutProjectInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedCreateNestedOneWithoutProjectInput
+  instruction?: Prisma.ProjectInstructionUncheckedCreateNestedOneWithoutProjectInput
   projectFiles?: Prisma.FileRecordUncheckedCreateNestedManyWithoutProjectInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedCreateNestedManyWithoutProjectInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedCreateNestedManyWithoutProjectInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedCreateNestedManyWithoutProjectInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutTasksInput = {
@@ -1429,14 +1639,16 @@ export type ProjectUpdateWithoutTasksInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutProjectsNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutTasksInput = {
@@ -1453,13 +1665,15 @@ export type ProjectUncheckedUpdateWithoutTasksInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyWorkspaceInput = {
@@ -1475,6 +1689,7 @@ export type ProjectCreateManyWorkspaceInput = {
   riskPoints: string
   nextActions: string
   tags: string
+  deletedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1492,14 +1707,16 @@ export type ProjectUpdateWithoutWorkspaceInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutWorkspaceInput = {
@@ -1515,14 +1732,16 @@ export type ProjectUncheckedUpdateWithoutWorkspaceInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   memories?: Prisma.MemoryUncheckedUpdateManyWithoutProjectNestedInput
   tasks?: Prisma.TaskUncheckedUpdateManyWithoutProjectNestedInput
-  contextPolicy?: Prisma.ProjectContextPolicyUncheckedUpdateOneWithoutProjectNestedInput
+  instruction?: Prisma.ProjectInstructionUncheckedUpdateOneWithoutProjectNestedInput
   projectFiles?: Prisma.FileRecordUncheckedUpdateManyWithoutProjectNestedInput
   skillBindings?: Prisma.ProjectSkillBindingUncheckedUpdateManyWithoutProjectNestedInput
-  connectors?: Prisma.ProjectConnectorPolicyUncheckedUpdateManyWithoutProjectNestedInput
+  priorityLinks?: Prisma.ProjectPriorityLinkUncheckedUpdateManyWithoutProjectNestedInput
+  workflowRuns?: Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateManyWithoutWorkspaceInput = {
@@ -1538,6 +1757,7 @@ export type ProjectUncheckedUpdateManyWithoutWorkspaceInput = {
   riskPoints?: Prisma.StringFieldUpdateOperationsInput | string
   nextActions?: Prisma.StringFieldUpdateOperationsInput | string
   tags?: Prisma.StringFieldUpdateOperationsInput | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1552,7 +1772,8 @@ export type ProjectCountOutputType = {
   tasks: number
   projectFiles: number
   skillBindings: number
-  connectors: number
+  priorityLinks: number
+  workflowRuns: number
 }
 
 export type ProjectCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1560,7 +1781,8 @@ export type ProjectCountOutputTypeSelect<ExtArgs extends runtime.Types.Extension
   tasks?: boolean | ProjectCountOutputTypeCountTasksArgs
   projectFiles?: boolean | ProjectCountOutputTypeCountProjectFilesArgs
   skillBindings?: boolean | ProjectCountOutputTypeCountSkillBindingsArgs
-  connectors?: boolean | ProjectCountOutputTypeCountConnectorsArgs
+  priorityLinks?: boolean | ProjectCountOutputTypeCountPriorityLinksArgs
+  workflowRuns?: boolean | ProjectCountOutputTypeCountWorkflowRunsArgs
 }
 
 /**
@@ -1604,8 +1826,15 @@ export type ProjectCountOutputTypeCountSkillBindingsArgs<ExtArgs extends runtime
 /**
  * ProjectCountOutputType without action
  */
-export type ProjectCountOutputTypeCountConnectorsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  where?: Prisma.ProjectConnectorPolicyWhereInput
+export type ProjectCountOutputTypeCountPriorityLinksArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProjectPriorityLinkWhereInput
+}
+
+/**
+ * ProjectCountOutputType without action
+ */
+export type ProjectCountOutputTypeCountWorkflowRunsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.WorkflowRunWhereInput
 }
 
 
@@ -1623,15 +1852,17 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   riskPoints?: boolean
   nextActions?: boolean
   tags?: boolean
+  deletedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   memories?: boolean | Prisma.Project$memoriesArgs<ExtArgs>
   tasks?: boolean | Prisma.Project$tasksArgs<ExtArgs>
-  contextPolicy?: boolean | Prisma.Project$contextPolicyArgs<ExtArgs>
+  instruction?: boolean | Prisma.Project$instructionArgs<ExtArgs>
   projectFiles?: boolean | Prisma.Project$projectFilesArgs<ExtArgs>
   skillBindings?: boolean | Prisma.Project$skillBindingsArgs<ExtArgs>
-  connectors?: boolean | Prisma.Project$connectorsArgs<ExtArgs>
+  priorityLinks?: boolean | Prisma.Project$priorityLinksArgs<ExtArgs>
+  workflowRuns?: boolean | Prisma.Project$workflowRunsArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["project"]>
 
@@ -1649,6 +1880,7 @@ export type ProjectSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   riskPoints?: boolean
   nextActions?: boolean
   tags?: boolean
+  deletedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -1668,6 +1900,7 @@ export type ProjectSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   riskPoints?: boolean
   nextActions?: boolean
   tags?: boolean
+  deletedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -1687,19 +1920,21 @@ export type ProjectSelectScalar = {
   riskPoints?: boolean
   nextActions?: boolean
   tags?: boolean
+  deletedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "status" | "owner" | "relatedClient" | "country" | "productLine" | "activeAgents" | "riskPoints" | "nextActions" | "tags" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
+export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "type" | "status" | "owner" | "relatedClient" | "country" | "productLine" | "activeAgents" | "riskPoints" | "nextActions" | "tags" | "deletedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
 export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   memories?: boolean | Prisma.Project$memoriesArgs<ExtArgs>
   tasks?: boolean | Prisma.Project$tasksArgs<ExtArgs>
-  contextPolicy?: boolean | Prisma.Project$contextPolicyArgs<ExtArgs>
+  instruction?: boolean | Prisma.Project$instructionArgs<ExtArgs>
   projectFiles?: boolean | Prisma.Project$projectFilesArgs<ExtArgs>
   skillBindings?: boolean | Prisma.Project$skillBindingsArgs<ExtArgs>
-  connectors?: boolean | Prisma.Project$connectorsArgs<ExtArgs>
+  priorityLinks?: boolean | Prisma.Project$priorityLinksArgs<ExtArgs>
+  workflowRuns?: boolean | Prisma.Project$workflowRunsArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ProjectIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1715,10 +1950,20 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     workspace: Prisma.$WorkspacePayload<ExtArgs>
     memories: Prisma.$MemoryPayload<ExtArgs>[]
     tasks: Prisma.$TaskPayload<ExtArgs>[]
-    contextPolicy: Prisma.$ProjectContextPolicyPayload<ExtArgs> | null
+    /**
+     * 项目指令（R-05a：原 contextPolicy，重命名为 instruction 消除 Policy 后缀混淆）
+     */
+    instruction: Prisma.$ProjectInstructionPayload<ExtArgs> | null
     projectFiles: Prisma.$FileRecordPayload<ExtArgs>[]
     skillBindings: Prisma.$ProjectSkillBindingPayload<ExtArgs>[]
-    connectors: Prisma.$ProjectConnectorPolicyPayload<ExtArgs>[]
+    /**
+     * 优先连接（R-05a：原 connectors，重命名为 priorityLinks 消除与系统级 Connector 混淆）
+     */
+    priorityLinks: Prisma.$ProjectPriorityLinkPayload<ExtArgs>[]
+    /**
+     * 项目关联工作流运行（R-02：显式外键，消除 inputContext JSON 路径弱关联）
+     */
+    workflowRuns: Prisma.$WorkflowRunPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1734,6 +1979,10 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     riskPoints: string
     nextActions: string
     tags: string
+    /**
+     * 软删除标记（R-03：统一软删除策略，遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
+     */
+    deletedAt: Date | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["project"]>
@@ -2133,10 +2382,11 @@ export interface Prisma__ProjectClient<T, Null = never, ExtArgs extends runtime.
   workspace<T extends Prisma.WorkspaceDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkspaceDefaultArgs<ExtArgs>>): Prisma.Prisma__WorkspaceClient<runtime.Types.Result.GetResult<Prisma.$WorkspacePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   memories<T extends Prisma.Project$memoriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$memoriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   tasks<T extends Prisma.Project$tasksArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$tasksArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$TaskPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
-  contextPolicy<T extends Prisma.Project$contextPolicyArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$contextPolicyArgs<ExtArgs>>): Prisma.Prisma__ProjectContextPolicyClient<runtime.Types.Result.GetResult<Prisma.$ProjectContextPolicyPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  instruction<T extends Prisma.Project$instructionArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$instructionArgs<ExtArgs>>): Prisma.Prisma__ProjectInstructionClient<runtime.Types.Result.GetResult<Prisma.$ProjectInstructionPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   projectFiles<T extends Prisma.Project$projectFilesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$projectFilesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FileRecordPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   skillBindings<T extends Prisma.Project$skillBindingsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$skillBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectSkillBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
-  connectors<T extends Prisma.Project$connectorsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$connectorsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectConnectorPolicyPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  priorityLinks<T extends Prisma.Project$priorityLinksArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$priorityLinksArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProjectPriorityLinkPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  workflowRuns<T extends Prisma.Project$workflowRunsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$workflowRunsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$WorkflowRunPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2179,6 +2429,7 @@ export interface ProjectFieldRefs {
   readonly riskPoints: Prisma.FieldRef<"Project", 'String'>
   readonly nextActions: Prisma.FieldRef<"Project", 'String'>
   readonly tags: Prisma.FieldRef<"Project", 'String'>
+  readonly deletedAt: Prisma.FieldRef<"Project", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"Project", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Project", 'DateTime'>
 }
@@ -2630,22 +2881,22 @@ export type Project$tasksArgs<ExtArgs extends runtime.Types.Extensions.InternalA
 }
 
 /**
- * Project.contextPolicy
+ * Project.instruction
  */
-export type Project$contextPolicyArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+export type Project$instructionArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   /**
-   * Select specific fields to fetch from the ProjectContextPolicy
+   * Select specific fields to fetch from the ProjectInstruction
    */
-  select?: Prisma.ProjectContextPolicySelect<ExtArgs> | null
+  select?: Prisma.ProjectInstructionSelect<ExtArgs> | null
   /**
-   * Omit specific fields from the ProjectContextPolicy
+   * Omit specific fields from the ProjectInstruction
    */
-  omit?: Prisma.ProjectContextPolicyOmit<ExtArgs> | null
+  omit?: Prisma.ProjectInstructionOmit<ExtArgs> | null
   /**
    * Choose, which related nodes to fetch as well
    */
-  include?: Prisma.ProjectContextPolicyInclude<ExtArgs> | null
-  where?: Prisma.ProjectContextPolicyWhereInput
+  include?: Prisma.ProjectInstructionInclude<ExtArgs> | null
+  where?: Prisma.ProjectInstructionWhereInput
 }
 
 /**
@@ -2697,27 +2948,51 @@ export type Project$skillBindingsArgs<ExtArgs extends runtime.Types.Extensions.I
 }
 
 /**
- * Project.connectors
+ * Project.priorityLinks
  */
-export type Project$connectorsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+export type Project$priorityLinksArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   /**
-   * Select specific fields to fetch from the ProjectConnectorPolicy
+   * Select specific fields to fetch from the ProjectPriorityLink
    */
-  select?: Prisma.ProjectConnectorPolicySelect<ExtArgs> | null
+  select?: Prisma.ProjectPriorityLinkSelect<ExtArgs> | null
   /**
-   * Omit specific fields from the ProjectConnectorPolicy
+   * Omit specific fields from the ProjectPriorityLink
    */
-  omit?: Prisma.ProjectConnectorPolicyOmit<ExtArgs> | null
+  omit?: Prisma.ProjectPriorityLinkOmit<ExtArgs> | null
   /**
    * Choose, which related nodes to fetch as well
    */
-  include?: Prisma.ProjectConnectorPolicyInclude<ExtArgs> | null
-  where?: Prisma.ProjectConnectorPolicyWhereInput
-  orderBy?: Prisma.ProjectConnectorPolicyOrderByWithRelationInput | Prisma.ProjectConnectorPolicyOrderByWithRelationInput[]
-  cursor?: Prisma.ProjectConnectorPolicyWhereUniqueInput
+  include?: Prisma.ProjectPriorityLinkInclude<ExtArgs> | null
+  where?: Prisma.ProjectPriorityLinkWhereInput
+  orderBy?: Prisma.ProjectPriorityLinkOrderByWithRelationInput | Prisma.ProjectPriorityLinkOrderByWithRelationInput[]
+  cursor?: Prisma.ProjectPriorityLinkWhereUniqueInput
   take?: number
   skip?: number
-  distinct?: Prisma.ProjectConnectorPolicyScalarFieldEnum | Prisma.ProjectConnectorPolicyScalarFieldEnum[]
+  distinct?: Prisma.ProjectPriorityLinkScalarFieldEnum | Prisma.ProjectPriorityLinkScalarFieldEnum[]
+}
+
+/**
+ * Project.workflowRuns
+ */
+export type Project$workflowRunsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the WorkflowRun
+   */
+  select?: Prisma.WorkflowRunSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the WorkflowRun
+   */
+  omit?: Prisma.WorkflowRunOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.WorkflowRunInclude<ExtArgs> | null
+  where?: Prisma.WorkflowRunWhereInput
+  orderBy?: Prisma.WorkflowRunOrderByWithRelationInput | Prisma.WorkflowRunOrderByWithRelationInput[]
+  cursor?: Prisma.WorkflowRunWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.WorkflowRunScalarFieldEnum | Prisma.WorkflowRunScalarFieldEnum[]
 }
 
 /**

@@ -17,4 +17,6 @@ outputContract:
 evolution:
   autoUpgrade: false  # 项目空间类不自动升级，需人工审批
   memoryLayer: short
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段
+dependencies: []
 harnessTags: [任务边界, 工具接入]

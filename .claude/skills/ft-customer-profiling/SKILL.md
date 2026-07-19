@@ -1,5 +1,5 @@
 ---
-name: 客户画像提取与开发信多语言生成
+name: customer-profiling
 description: 从 LinkedIn、海关数据、展会名录、B2B 平台等多渠道提取目标客户画像，基于画像自动生成高度个性化的多语种开发信。当用户需要开发新客户、撰写开发信或构建客户画像时使用。
 industry: foreign-trade
 role: 开发信撰写员

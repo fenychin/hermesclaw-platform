@@ -17,8 +17,7 @@ import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 import * as fs from "fs"
 import * as path from "path"
-// @ts-expect-error - js-yaml 模块类型由运行时提供
-import * as yaml from "js-yaml"
+import { parse as parseYaml } from "yaml"
 
 type RouteParams = { params: Promise<{ id: string }> }
 
@@ -52,8 +51,15 @@ const depsCacheMtime = new Map<string, number>()
  * PERF(v3.44.00-dev)：首次扫描后缓存，命中时无 I/O。
  */
 function readSkillDependencies(skillId: string): SkillDependency[] {
-  // 去除 workspace 前缀（如 ws-1:quote-gen → quote-gen）
-  const cleanId = skillId.includes(":") ? skillId.split(":").pop()! : skillId
+  // P1-4 修复（2026-07-19）：cleanId 推断逻辑修正
+  //   旧实现：仅剥离 workspace 前缀（":"），未剥离 "skill-" 前缀
+  //   导致 skillId="skill-ft-inquiry-sorter" 时 cleanId 仍为 "skill-ft-inquiry-sorter"，
+  //   找不到 industry-packs/.../skills/skill-ft-inquiry-sorter.yaml 文件
+  //   新实现：先剥离 workspace 前缀，再剥离 "skill-" 前缀
+  let cleanId = skillId.includes(":") ? skillId.split(":").pop()! : skillId
+  if (cleanId.startsWith("skill-")) {
+    cleanId = cleanId.substring(6)
+  }
 
   // 查找 industry-packs/*/skills/{cleanId}.yaml
   const skillsRoot = path.join(process.cwd(), "industry-packs")
@@ -88,7 +94,7 @@ function readSkillDependencies(skillId: string): SkillDependency[] {
     if (fs.existsSync(manifestPath)) {
       try {
         const content = fs.readFileSync(manifestPath, "utf-8")
-        const manifest = yaml.load(content) as Record<string, unknown>
+        const manifest = parseYaml(content) as Record<string, unknown>
         const deps = manifest.dependencies
         const result: SkillDependency[] = Array.isArray(deps) ? (deps as SkillDependency[]) : []
         // 写缓存

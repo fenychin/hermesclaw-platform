@@ -6,8 +6,12 @@
  * 用法：
  *   import { createSeedPrisma } from './seed-utils'
  *   const prisma = createSeedPrisma()
+ *
+ * P2-1 修复（2026-07-19）：切换到 prisma-v3 client
+ *   原因：prisma-v2/client 已损坏（PrismaClient is not a constructor），
+ *         项目运行时已全面使用 prisma-v3，seed 脚本应同步切换。
  */
-import { PrismaClient } from '../apps/web/src/generated/prisma-v2/client'
+import { PrismaClient } from '../apps/web/src/generated/prisma-v3/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
 
@@ -40,3 +44,4 @@ export function createSeedPrisma(opts?: {
     log: opts?.log ?? ['error', 'warn'],
   })
 }
+

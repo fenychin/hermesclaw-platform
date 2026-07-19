@@ -52,6 +52,7 @@ export type WorkflowRunMinAggregateOutputType = {
   durationMs: number | null
   agentId: string | null
   sessionId: string | null
+  projectId: string | null
   createdAt: Date | null
   updatedAt: Date | null
   trigger: string | null
@@ -82,6 +83,7 @@ export type WorkflowRunMaxAggregateOutputType = {
   durationMs: number | null
   agentId: string | null
   sessionId: string | null
+  projectId: string | null
   createdAt: Date | null
   updatedAt: Date | null
   trigger: string | null
@@ -116,6 +118,7 @@ export type WorkflowRunCountAggregateOutputType = {
   durationMs: number
   agentId: number
   sessionId: number
+  projectId: number
   createdAt: number
   updatedAt: number
   trigger: number
@@ -158,6 +161,7 @@ export type WorkflowRunMinAggregateInputType = {
   durationMs?: true
   agentId?: true
   sessionId?: true
+  projectId?: true
   createdAt?: true
   updatedAt?: true
   trigger?: true
@@ -188,6 +192,7 @@ export type WorkflowRunMaxAggregateInputType = {
   durationMs?: true
   agentId?: true
   sessionId?: true
+  projectId?: true
   createdAt?: true
   updatedAt?: true
   trigger?: true
@@ -222,6 +227,7 @@ export type WorkflowRunCountAggregateInputType = {
   durationMs?: true
   agentId?: true
   sessionId?: true
+  projectId?: true
   createdAt?: true
   updatedAt?: true
   trigger?: true
@@ -343,6 +349,7 @@ export type WorkflowRunGroupByOutputType = {
   durationMs: number | null
   agentId: string | null
   sessionId: string | null
+  projectId: string | null
   createdAt: Date
   updatedAt: Date
   trigger: string
@@ -400,6 +407,7 @@ export type WorkflowRunWhereInput = {
   durationMs?: Prisma.IntNullableFilter<"WorkflowRun"> | number | null
   agentId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   sessionId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  projectId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   trigger?: Prisma.StringFilter<"WorkflowRun"> | string
@@ -414,6 +422,7 @@ export type WorkflowRunWhereInput = {
   packVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   workflow?: Prisma.XOR<Prisma.WorkflowScalarRelationFilter, Prisma.WorkflowWhereInput>
+  project?: Prisma.XOR<Prisma.ProjectNullableScalarRelationFilter, Prisma.ProjectWhereInput> | null
   steps?: Prisma.StepRunListRelationFilter
   memories?: Prisma.MemoryListRelationFilter
   searchTasks?: Prisma.SearchTaskListRelationFilter
@@ -441,6 +450,7 @@ export type WorkflowRunOrderByWithRelationInput = {
   durationMs?: Prisma.SortOrderInput | Prisma.SortOrder
   agentId?: Prisma.SortOrderInput | Prisma.SortOrder
   sessionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  projectId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
@@ -455,6 +465,7 @@ export type WorkflowRunOrderByWithRelationInput = {
   packVersion?: Prisma.SortOrderInput | Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
   workflow?: Prisma.WorkflowOrderByWithRelationInput
+  project?: Prisma.ProjectOrderByWithRelationInput
   steps?: Prisma.StepRunOrderByRelationAggregateInput
   memories?: Prisma.MemoryOrderByRelationAggregateInput
   searchTasks?: Prisma.SearchTaskOrderByRelationAggregateInput
@@ -485,6 +496,7 @@ export type WorkflowRunWhereUniqueInput = Prisma.AtLeast<{
   durationMs?: Prisma.IntNullableFilter<"WorkflowRun"> | number | null
   agentId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   sessionId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  projectId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   trigger?: Prisma.StringFilter<"WorkflowRun"> | string
@@ -499,6 +511,7 @@ export type WorkflowRunWhereUniqueInput = Prisma.AtLeast<{
   packVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
   workflow?: Prisma.XOR<Prisma.WorkflowScalarRelationFilter, Prisma.WorkflowWhereInput>
+  project?: Prisma.XOR<Prisma.ProjectNullableScalarRelationFilter, Prisma.ProjectWhereInput> | null
   steps?: Prisma.StepRunListRelationFilter
   memories?: Prisma.MemoryListRelationFilter
   searchTasks?: Prisma.SearchTaskListRelationFilter
@@ -526,6 +539,7 @@ export type WorkflowRunOrderByWithAggregationInput = {
   durationMs?: Prisma.SortOrderInput | Prisma.SortOrder
   agentId?: Prisma.SortOrderInput | Prisma.SortOrder
   sessionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  projectId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
@@ -568,6 +582,7 @@ export type WorkflowRunScalarWhereWithAggregatesInput = {
   durationMs?: Prisma.IntNullableWithAggregatesFilter<"WorkflowRun"> | number | null
   agentId?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
   sessionId?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
+  projectId?: Prisma.StringNullableWithAggregatesFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"WorkflowRun"> | Date | string
   trigger?: Prisma.StringWithAggregatesFilter<"WorkflowRun"> | string
@@ -614,6 +629,7 @@ export type WorkflowRunCreateInput = {
   packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
@@ -641,6 +657,7 @@ export type WorkflowRunUncheckedCreateInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -692,6 +709,7 @@ export type WorkflowRunUpdateInput = {
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
@@ -719,6 +737,7 @@ export type WorkflowRunUncheckedUpdateInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -758,6 +777,7 @@ export type WorkflowRunCreateManyInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -824,6 +844,7 @@ export type WorkflowRunUncheckedUpdateManyInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -873,6 +894,7 @@ export type WorkflowRunCountOrderByAggregateInput = {
   durationMs?: Prisma.SortOrder
   agentId?: Prisma.SortOrder
   sessionId?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
@@ -908,6 +930,7 @@ export type WorkflowRunMaxOrderByAggregateInput = {
   durationMs?: Prisma.SortOrder
   agentId?: Prisma.SortOrder
   sessionId?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
@@ -938,6 +961,7 @@ export type WorkflowRunMinOrderByAggregateInput = {
   durationMs?: Prisma.SortOrder
   agentId?: Prisma.SortOrder
   sessionId?: Prisma.SortOrder
+  projectId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   trigger?: Prisma.SortOrder
@@ -1001,6 +1025,48 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkspaceNestedInput = {
   connect?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
   update?: Prisma.WorkflowRunUpdateWithWhereUniqueWithoutWorkspaceInput | Prisma.WorkflowRunUpdateWithWhereUniqueWithoutWorkspaceInput[]
   updateMany?: Prisma.WorkflowRunUpdateManyWithWhereWithoutWorkspaceInput | Prisma.WorkflowRunUpdateManyWithWhereWithoutWorkspaceInput[]
+  deleteMany?: Prisma.WorkflowRunScalarWhereInput | Prisma.WorkflowRunScalarWhereInput[]
+}
+
+export type WorkflowRunCreateNestedManyWithoutProjectInput = {
+  create?: Prisma.XOR<Prisma.WorkflowRunCreateWithoutProjectInput, Prisma.WorkflowRunUncheckedCreateWithoutProjectInput> | Prisma.WorkflowRunCreateWithoutProjectInput[] | Prisma.WorkflowRunUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.WorkflowRunCreateOrConnectWithoutProjectInput | Prisma.WorkflowRunCreateOrConnectWithoutProjectInput[]
+  createMany?: Prisma.WorkflowRunCreateManyProjectInputEnvelope
+  connect?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+}
+
+export type WorkflowRunUncheckedCreateNestedManyWithoutProjectInput = {
+  create?: Prisma.XOR<Prisma.WorkflowRunCreateWithoutProjectInput, Prisma.WorkflowRunUncheckedCreateWithoutProjectInput> | Prisma.WorkflowRunCreateWithoutProjectInput[] | Prisma.WorkflowRunUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.WorkflowRunCreateOrConnectWithoutProjectInput | Prisma.WorkflowRunCreateOrConnectWithoutProjectInput[]
+  createMany?: Prisma.WorkflowRunCreateManyProjectInputEnvelope
+  connect?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+}
+
+export type WorkflowRunUpdateManyWithoutProjectNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkflowRunCreateWithoutProjectInput, Prisma.WorkflowRunUncheckedCreateWithoutProjectInput> | Prisma.WorkflowRunCreateWithoutProjectInput[] | Prisma.WorkflowRunUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.WorkflowRunCreateOrConnectWithoutProjectInput | Prisma.WorkflowRunCreateOrConnectWithoutProjectInput[]
+  upsert?: Prisma.WorkflowRunUpsertWithWhereUniqueWithoutProjectInput | Prisma.WorkflowRunUpsertWithWhereUniqueWithoutProjectInput[]
+  createMany?: Prisma.WorkflowRunCreateManyProjectInputEnvelope
+  set?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  disconnect?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  delete?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  connect?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  update?: Prisma.WorkflowRunUpdateWithWhereUniqueWithoutProjectInput | Prisma.WorkflowRunUpdateWithWhereUniqueWithoutProjectInput[]
+  updateMany?: Prisma.WorkflowRunUpdateManyWithWhereWithoutProjectInput | Prisma.WorkflowRunUpdateManyWithWhereWithoutProjectInput[]
+  deleteMany?: Prisma.WorkflowRunScalarWhereInput | Prisma.WorkflowRunScalarWhereInput[]
+}
+
+export type WorkflowRunUncheckedUpdateManyWithoutProjectNestedInput = {
+  create?: Prisma.XOR<Prisma.WorkflowRunCreateWithoutProjectInput, Prisma.WorkflowRunUncheckedCreateWithoutProjectInput> | Prisma.WorkflowRunCreateWithoutProjectInput[] | Prisma.WorkflowRunUncheckedCreateWithoutProjectInput[]
+  connectOrCreate?: Prisma.WorkflowRunCreateOrConnectWithoutProjectInput | Prisma.WorkflowRunCreateOrConnectWithoutProjectInput[]
+  upsert?: Prisma.WorkflowRunUpsertWithWhereUniqueWithoutProjectInput | Prisma.WorkflowRunUpsertWithWhereUniqueWithoutProjectInput[]
+  createMany?: Prisma.WorkflowRunCreateManyProjectInputEnvelope
+  set?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  disconnect?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  delete?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  connect?: Prisma.WorkflowRunWhereUniqueInput | Prisma.WorkflowRunWhereUniqueInput[]
+  update?: Prisma.WorkflowRunUpdateWithWhereUniqueWithoutProjectInput | Prisma.WorkflowRunUpdateWithWhereUniqueWithoutProjectInput[]
+  updateMany?: Prisma.WorkflowRunUpdateManyWithWhereWithoutProjectInput | Prisma.WorkflowRunUpdateManyWithWhereWithoutProjectInput[]
   deleteMany?: Prisma.WorkflowRunScalarWhereInput | Prisma.WorkflowRunScalarWhereInput[]
 }
 
@@ -1153,6 +1219,7 @@ export type WorkflowRunCreateWithoutWorkspaceInput = {
   packId?: string | null
   packVersion?: string | null
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
@@ -1179,6 +1246,7 @@ export type WorkflowRunUncheckedCreateWithoutWorkspaceInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -1247,6 +1315,7 @@ export type WorkflowRunScalarWhereInput = {
   durationMs?: Prisma.IntNullableFilter<"WorkflowRun"> | number | null
   agentId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   sessionId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+  projectId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"WorkflowRun"> | Date | string
   trigger?: Prisma.StringFilter<"WorkflowRun"> | string
@@ -1259,6 +1328,110 @@ export type WorkflowRunScalarWhereInput = {
   profileVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   packId?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
   packVersion?: Prisma.StringNullableFilter<"WorkflowRun"> | string | null
+}
+
+export type WorkflowRunCreateWithoutProjectInput = {
+  id?: string
+  runId: string
+  workflowVersion?: number
+  status?: string
+  mode?: string
+  triggeredBy?: string
+  triggerType?: string
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  errorMessage?: string | null
+  startedAt?: Date | string | null
+  completedAt?: Date | string | null
+  durationMs?: number | null
+  agentId?: string | null
+  sessionId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  trigger?: string
+  input?: string
+  output?: string | null
+  error?: string | null
+  parentRunId?: string | null
+  finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
+  workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
+  memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
+  searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
+  liveBrowserSessions?: Prisma.LiveBrowserSessionCreateNestedManyWithoutWorkflowRunInput
+  nodeRuns?: Prisma.WorkflowNodeRunCreateNestedManyWithoutRunInput
+}
+
+export type WorkflowRunUncheckedCreateWithoutProjectInput = {
+  id?: string
+  runId: string
+  workspaceId: string
+  workflowId: string
+  workflowVersion?: number
+  status?: string
+  mode?: string
+  triggeredBy?: string
+  triggerType?: string
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  errorMessage?: string | null
+  startedAt?: Date | string | null
+  completedAt?: Date | string | null
+  durationMs?: number | null
+  agentId?: string | null
+  sessionId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  trigger?: string
+  input?: string
+  output?: string | null
+  error?: string | null
+  parentRunId?: string | null
+  finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
+  steps?: Prisma.StepRunUncheckedCreateNestedManyWithoutWorkflowRunInput
+  memories?: Prisma.MemoryUncheckedCreateNestedManyWithoutWorkflowRunInput
+  searchTasks?: Prisma.SearchTaskUncheckedCreateNestedManyWithoutWorkflowRunInput
+  liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedCreateNestedManyWithoutWorkflowRunInput
+  nodeRuns?: Prisma.WorkflowNodeRunUncheckedCreateNestedManyWithoutRunInput
+}
+
+export type WorkflowRunCreateOrConnectWithoutProjectInput = {
+  where: Prisma.WorkflowRunWhereUniqueInput
+  create: Prisma.XOR<Prisma.WorkflowRunCreateWithoutProjectInput, Prisma.WorkflowRunUncheckedCreateWithoutProjectInput>
+}
+
+export type WorkflowRunCreateManyProjectInputEnvelope = {
+  data: Prisma.WorkflowRunCreateManyProjectInput | Prisma.WorkflowRunCreateManyProjectInput[]
+  skipDuplicates?: boolean
+}
+
+export type WorkflowRunUpsertWithWhereUniqueWithoutProjectInput = {
+  where: Prisma.WorkflowRunWhereUniqueInput
+  update: Prisma.XOR<Prisma.WorkflowRunUpdateWithoutProjectInput, Prisma.WorkflowRunUncheckedUpdateWithoutProjectInput>
+  create: Prisma.XOR<Prisma.WorkflowRunCreateWithoutProjectInput, Prisma.WorkflowRunUncheckedCreateWithoutProjectInput>
+}
+
+export type WorkflowRunUpdateWithWhereUniqueWithoutProjectInput = {
+  where: Prisma.WorkflowRunWhereUniqueInput
+  data: Prisma.XOR<Prisma.WorkflowRunUpdateWithoutProjectInput, Prisma.WorkflowRunUncheckedUpdateWithoutProjectInput>
+}
+
+export type WorkflowRunUpdateManyWithWhereWithoutProjectInput = {
+  where: Prisma.WorkflowRunScalarWhereInput
+  data: Prisma.XOR<Prisma.WorkflowRunUpdateManyMutationInput, Prisma.WorkflowRunUncheckedUpdateManyWithoutProjectInput>
 }
 
 export type WorkflowRunCreateWithoutMemoriesInput = {
@@ -1293,6 +1466,7 @@ export type WorkflowRunCreateWithoutMemoriesInput = {
   packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionCreateNestedManyWithoutWorkflowRunInput
@@ -1319,6 +1493,7 @@ export type WorkflowRunUncheckedCreateWithoutMemoriesInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -1385,6 +1560,7 @@ export type WorkflowRunUpdateWithoutMemoriesInput = {
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUpdateManyWithoutWorkflowRunNestedInput
@@ -1411,6 +1587,7 @@ export type WorkflowRunUncheckedUpdateWithoutMemoriesInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1460,6 +1637,7 @@ export type WorkflowRunCreateWithoutWorkflowInput = {
   packId?: string | null
   packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
@@ -1486,6 +1664,7 @@ export type WorkflowRunUncheckedCreateWithoutWorkflowInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -1563,6 +1742,7 @@ export type WorkflowRunCreateWithoutNodeRunsInput = {
   packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
@@ -1589,6 +1769,7 @@ export type WorkflowRunUncheckedCreateWithoutNodeRunsInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -1655,6 +1836,7 @@ export type WorkflowRunUpdateWithoutNodeRunsInput = {
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
@@ -1681,6 +1863,7 @@ export type WorkflowRunUncheckedUpdateWithoutNodeRunsInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1731,6 +1914,7 @@ export type WorkflowRunCreateWithoutStepsInput = {
   packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionCreateNestedManyWithoutWorkflowRunInput
@@ -1757,6 +1941,7 @@ export type WorkflowRunUncheckedCreateWithoutStepsInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -1823,6 +2008,7 @@ export type WorkflowRunUpdateWithoutStepsInput = {
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUpdateManyWithoutWorkflowRunNestedInput
@@ -1849,6 +2035,7 @@ export type WorkflowRunUncheckedUpdateWithoutStepsInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1899,6 +2086,7 @@ export type WorkflowRunCreateWithoutSearchTasksInput = {
   packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionCreateNestedManyWithoutWorkflowRunInput
@@ -1925,6 +2113,7 @@ export type WorkflowRunUncheckedCreateWithoutSearchTasksInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -1991,6 +2180,7 @@ export type WorkflowRunUpdateWithoutSearchTasksInput = {
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
   liveBrowserSessions?: Prisma.LiveBrowserSessionUpdateManyWithoutWorkflowRunNestedInput
@@ -2017,6 +2207,7 @@ export type WorkflowRunUncheckedUpdateWithoutSearchTasksInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2067,6 +2258,7 @@ export type WorkflowRunCreateWithoutLiveBrowserSessionsInput = {
   packVersion?: string | null
   workspace: Prisma.WorkspaceCreateNestedOneWithoutWorkflowRunsInput
   workflow: Prisma.WorkflowCreateNestedOneWithoutRunsInput
+  project?: Prisma.ProjectCreateNestedOneWithoutWorkflowRunsInput
   steps?: Prisma.StepRunCreateNestedManyWithoutWorkflowRunInput
   memories?: Prisma.MemoryCreateNestedManyWithoutWorkflowRunInput
   searchTasks?: Prisma.SearchTaskCreateNestedManyWithoutWorkflowRunInput
@@ -2093,6 +2285,7 @@ export type WorkflowRunUncheckedCreateWithoutLiveBrowserSessionsInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -2159,6 +2352,7 @@ export type WorkflowRunUpdateWithoutLiveBrowserSessionsInput = {
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
@@ -2185,6 +2379,7 @@ export type WorkflowRunUncheckedUpdateWithoutLiveBrowserSessionsInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2222,6 +2417,7 @@ export type WorkflowRunCreateManyWorkspaceInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -2267,6 +2463,7 @@ export type WorkflowRunUpdateWithoutWorkspaceInput = {
   packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
@@ -2277,6 +2474,153 @@ export type WorkflowRunUpdateWithoutWorkspaceInput = {
 export type WorkflowRunUncheckedUpdateWithoutWorkspaceInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   runId?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowId?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  mode?: Prisma.StringFieldUpdateOperationsInput | string
+  triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
+  triggerType?: Prisma.StringFieldUpdateOperationsInput | string
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  trigger?: Prisma.StringFieldUpdateOperationsInput | string
+  input?: Prisma.StringFieldUpdateOperationsInput | string
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  steps?: Prisma.StepRunUncheckedUpdateManyWithoutWorkflowRunNestedInput
+  memories?: Prisma.MemoryUncheckedUpdateManyWithoutWorkflowRunNestedInput
+  searchTasks?: Prisma.SearchTaskUncheckedUpdateManyWithoutWorkflowRunNestedInput
+  liveBrowserSessions?: Prisma.LiveBrowserSessionUncheckedUpdateManyWithoutWorkflowRunNestedInput
+  nodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutRunNestedInput
+}
+
+export type WorkflowRunUncheckedUpdateManyWithoutWorkspaceInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  runId?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowId?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  mode?: Prisma.StringFieldUpdateOperationsInput | string
+  triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
+  triggerType?: Prisma.StringFieldUpdateOperationsInput | string
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  trigger?: Prisma.StringFieldUpdateOperationsInput | string
+  input?: Prisma.StringFieldUpdateOperationsInput | string
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+}
+
+export type WorkflowRunCreateManyProjectInput = {
+  id?: string
+  runId: string
+  workspaceId: string
+  workflowId: string
+  workflowVersion?: number
+  status?: string
+  mode?: string
+  triggeredBy?: string
+  triggerType?: string
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  errorMessage?: string | null
+  startedAt?: Date | string | null
+  completedAt?: Date | string | null
+  durationMs?: number | null
+  agentId?: string | null
+  sessionId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  trigger?: string
+  input?: string
+  output?: string | null
+  error?: string | null
+  parentRunId?: string | null
+  finishedAt?: Date | string | null
+  profileId?: string | null
+  profileVersion?: string | null
+  packId?: string | null
+  packVersion?: string | null
+}
+
+export type WorkflowRunUpdateWithoutProjectInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  runId?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  mode?: Prisma.StringFieldUpdateOperationsInput | string
+  triggeredBy?: Prisma.StringFieldUpdateOperationsInput | string
+  triggerType?: Prisma.StringFieldUpdateOperationsInput | string
+  inputContext?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  outputContext?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  envelopeSnapshot?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  stepLogs?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  trigger?: Prisma.StringFieldUpdateOperationsInput | string
+  input?: Prisma.StringFieldUpdateOperationsInput | string
+  output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  parentRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  finishedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  profileId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  profileVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
+  workflow?: Prisma.WorkflowUpdateOneRequiredWithoutRunsNestedInput
+  steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
+  memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
+  searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
+  liveBrowserSessions?: Prisma.LiveBrowserSessionUpdateManyWithoutWorkflowRunNestedInput
+  nodeRuns?: Prisma.WorkflowNodeRunUpdateManyWithoutRunNestedInput
+}
+
+export type WorkflowRunUncheckedUpdateWithoutProjectInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  runId?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowVersion?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2312,9 +2656,10 @@ export type WorkflowRunUncheckedUpdateWithoutWorkspaceInput = {
   nodeRuns?: Prisma.WorkflowNodeRunUncheckedUpdateManyWithoutRunNestedInput
 }
 
-export type WorkflowRunUncheckedUpdateManyWithoutWorkspaceInput = {
+export type WorkflowRunUncheckedUpdateManyWithoutProjectInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   runId?: Prisma.StringFieldUpdateOperationsInput | string
+  workspaceId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowId?: Prisma.StringFieldUpdateOperationsInput | string
   workflowVersion?: Prisma.IntFieldUpdateOperationsInput | number
   status?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2364,6 +2709,7 @@ export type WorkflowRunCreateManyWorkflowInput = {
   durationMs?: number | null
   agentId?: string | null
   sessionId?: string | null
+  projectId?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   trigger?: string
@@ -2409,6 +2755,7 @@ export type WorkflowRunUpdateWithoutWorkflowInput = {
   packId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   packVersion?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutWorkflowRunsNestedInput
+  project?: Prisma.ProjectUpdateOneWithoutWorkflowRunsNestedInput
   steps?: Prisma.StepRunUpdateManyWithoutWorkflowRunNestedInput
   memories?: Prisma.MemoryUpdateManyWithoutWorkflowRunNestedInput
   searchTasks?: Prisma.SearchTaskUpdateManyWithoutWorkflowRunNestedInput
@@ -2435,6 +2782,7 @@ export type WorkflowRunUncheckedUpdateWithoutWorkflowInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2473,6 +2821,7 @@ export type WorkflowRunUncheckedUpdateManyWithoutWorkflowInput = {
   durationMs?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   agentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sessionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  projectId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   trigger?: Prisma.StringFieldUpdateOperationsInput | string
@@ -2574,6 +2923,7 @@ export type WorkflowRunSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   durationMs?: boolean
   agentId?: boolean
   sessionId?: boolean
+  projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   trigger?: boolean
@@ -2588,6 +2938,7 @@ export type WorkflowRunSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   packVersion?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.WorkflowRun$projectArgs<ExtArgs>
   steps?: boolean | Prisma.WorkflowRun$stepsArgs<ExtArgs>
   memories?: boolean | Prisma.WorkflowRun$memoriesArgs<ExtArgs>
   searchTasks?: boolean | Prisma.WorkflowRun$searchTasksArgs<ExtArgs>
@@ -2616,6 +2967,7 @@ export type WorkflowRunSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   durationMs?: boolean
   agentId?: boolean
   sessionId?: boolean
+  projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   trigger?: boolean
@@ -2630,6 +2982,7 @@ export type WorkflowRunSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   packVersion?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.WorkflowRun$projectArgs<ExtArgs>
 }, ExtArgs["result"]["workflowRun"]>
 
 export type WorkflowRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -2652,6 +3005,7 @@ export type WorkflowRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   durationMs?: boolean
   agentId?: boolean
   sessionId?: boolean
+  projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   trigger?: boolean
@@ -2666,6 +3020,7 @@ export type WorkflowRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   packVersion?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.WorkflowRun$projectArgs<ExtArgs>
 }, ExtArgs["result"]["workflowRun"]>
 
 export type WorkflowRunSelectScalar = {
@@ -2688,6 +3043,7 @@ export type WorkflowRunSelectScalar = {
   durationMs?: boolean
   agentId?: boolean
   sessionId?: boolean
+  projectId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   trigger?: boolean
@@ -2702,10 +3058,11 @@ export type WorkflowRunSelectScalar = {
   packVersion?: boolean
 }
 
-export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "stepLogs" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "createdAt" | "updatedAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt" | "profileId" | "profileVersion" | "packId" | "packVersion", ExtArgs["result"]["workflowRun"]>
+export type WorkflowRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "workspaceId" | "workflowId" | "workflowVersion" | "status" | "mode" | "triggeredBy" | "triggerType" | "inputContext" | "outputContext" | "envelopeSnapshot" | "stepLogs" | "errorMessage" | "startedAt" | "completedAt" | "durationMs" | "agentId" | "sessionId" | "projectId" | "createdAt" | "updatedAt" | "trigger" | "input" | "output" | "error" | "parentRunId" | "finishedAt" | "profileId" | "profileVersion" | "packId" | "packVersion", ExtArgs["result"]["workflowRun"]>
 export type WorkflowRunInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.WorkflowRun$projectArgs<ExtArgs>
   steps?: boolean | Prisma.WorkflowRun$stepsArgs<ExtArgs>
   memories?: boolean | Prisma.WorkflowRun$memoriesArgs<ExtArgs>
   searchTasks?: boolean | Prisma.WorkflowRun$searchTasksArgs<ExtArgs>
@@ -2716,10 +3073,12 @@ export type WorkflowRunInclude<ExtArgs extends runtime.Types.Extensions.Internal
 export type WorkflowRunIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.WorkflowRun$projectArgs<ExtArgs>
 }
 export type WorkflowRunIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   workflow?: boolean | Prisma.WorkflowDefaultArgs<ExtArgs>
+  project?: boolean | Prisma.WorkflowRun$projectArgs<ExtArgs>
 }
 
 export type $WorkflowRunPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -2727,6 +3086,7 @@ export type $WorkflowRunPayload<ExtArgs extends runtime.Types.Extensions.Interna
   objects: {
     workspace: Prisma.$WorkspacePayload<ExtArgs>
     workflow: Prisma.$WorkflowPayload<ExtArgs>
+    project: Prisma.$ProjectPayload<ExtArgs> | null
     steps: Prisma.$StepRunPayload<ExtArgs>[]
     memories: Prisma.$MemoryPayload<ExtArgs>[]
     searchTasks: Prisma.$SearchTaskPayload<ExtArgs>[]
@@ -2753,6 +3113,11 @@ export type $WorkflowRunPayload<ExtArgs extends runtime.Types.Extensions.Interna
     durationMs: number | null
     agentId: string | null
     sessionId: string | null
+    /**
+     * 项目空间显式外键（R-02：消除 inputContext.projectId JSON 路径弱关联）
+     * 可空：非项目触发的 WorkflowRun（如 /new 全局对话）不关联项目
+     */
+    projectId: string | null
     createdAt: Date
     updatedAt: Date
     trigger: string
@@ -3161,6 +3526,7 @@ export interface Prisma__WorkflowRunClient<T, Null = never, ExtArgs extends runt
   readonly [Symbol.toStringTag]: "PrismaPromise"
   workspace<T extends Prisma.WorkspaceDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkspaceDefaultArgs<ExtArgs>>): Prisma.Prisma__WorkspaceClient<runtime.Types.Result.GetResult<Prisma.$WorkspacePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
   workflow<T extends Prisma.WorkflowDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkflowDefaultArgs<ExtArgs>>): Prisma.Prisma__WorkflowClient<runtime.Types.Result.GetResult<Prisma.$WorkflowPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  project<T extends Prisma.WorkflowRun$projectArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkflowRun$projectArgs<ExtArgs>>): Prisma.Prisma__ProjectClient<runtime.Types.Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   steps<T extends Prisma.WorkflowRun$stepsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkflowRun$stepsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$StepRunPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   memories<T extends Prisma.WorkflowRun$memoriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkflowRun$memoriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MemoryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   searchTasks<T extends Prisma.WorkflowRun$searchTasksArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.WorkflowRun$searchTasksArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SearchTaskPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -3214,6 +3580,7 @@ export interface WorkflowRunFieldRefs {
   readonly durationMs: Prisma.FieldRef<"WorkflowRun", 'Int'>
   readonly agentId: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly sessionId: Prisma.FieldRef<"WorkflowRun", 'String'>
+  readonly projectId: Prisma.FieldRef<"WorkflowRun", 'String'>
   readonly createdAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"WorkflowRun", 'DateTime'>
   readonly trigger: Prisma.FieldRef<"WorkflowRun", 'String'>
@@ -3624,6 +3991,25 @@ export type WorkflowRunDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.I
    * Limit how many WorkflowRuns to delete.
    */
   limit?: number
+}
+
+/**
+ * WorkflowRun.project
+ */
+export type WorkflowRun$projectArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Project
+   */
+  select?: Prisma.ProjectSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Project
+   */
+  omit?: Prisma.ProjectOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProjectInclude<ExtArgs> | null
+  where?: Prisma.ProjectWhereInput
 }
 
 /**

@@ -1,5 +1,5 @@
 ---
-name: 单证解析与合规检查
+name: document-parsing
 description: 自动解析提单、商业发票、装箱单、原产地证等外贸单证，校验字段一致性、识别常见单证错误，输出差异报告与修改建议。当用户需要审核外贸单证、检查信用证不符点或验证单据一致性时使用。
 industry: foreign-trade
 role: 单证员

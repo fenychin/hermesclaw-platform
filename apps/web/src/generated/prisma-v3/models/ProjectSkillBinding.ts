@@ -38,6 +38,7 @@ export type ProjectSkillBindingMinAggregateOutputType = {
   approvalCheckpointId: string | null
   approvedAt: Date | null
   approvedBy: string | null
+  deletedAt: Date | null
 }
 
 export type ProjectSkillBindingMaxAggregateOutputType = {
@@ -50,6 +51,7 @@ export type ProjectSkillBindingMaxAggregateOutputType = {
   approvalCheckpointId: string | null
   approvedAt: Date | null
   approvedBy: string | null
+  deletedAt: Date | null
 }
 
 export type ProjectSkillBindingCountAggregateOutputType = {
@@ -62,6 +64,7 @@ export type ProjectSkillBindingCountAggregateOutputType = {
   approvalCheckpointId: number
   approvedAt: number
   approvedBy: number
+  deletedAt: number
   _all: number
 }
 
@@ -76,6 +79,7 @@ export type ProjectSkillBindingMinAggregateInputType = {
   approvalCheckpointId?: true
   approvedAt?: true
   approvedBy?: true
+  deletedAt?: true
 }
 
 export type ProjectSkillBindingMaxAggregateInputType = {
@@ -88,6 +92,7 @@ export type ProjectSkillBindingMaxAggregateInputType = {
   approvalCheckpointId?: true
   approvedAt?: true
   approvedBy?: true
+  deletedAt?: true
 }
 
 export type ProjectSkillBindingCountAggregateInputType = {
@@ -100,6 +105,7 @@ export type ProjectSkillBindingCountAggregateInputType = {
   approvalCheckpointId?: true
   approvedAt?: true
   approvedBy?: true
+  deletedAt?: true
   _all?: true
 }
 
@@ -185,6 +191,7 @@ export type ProjectSkillBindingGroupByOutputType = {
   approvalCheckpointId: string | null
   approvedAt: Date | null
   approvedBy: string | null
+  deletedAt: Date | null
   _count: ProjectSkillBindingCountAggregateOutputType | null
   _min: ProjectSkillBindingMinAggregateOutputType | null
   _max: ProjectSkillBindingMaxAggregateOutputType | null
@@ -218,6 +225,7 @@ export type ProjectSkillBindingWhereInput = {
   approvalCheckpointId?: Prisma.StringNullableFilter<"ProjectSkillBinding"> | string | null
   approvedAt?: Prisma.DateTimeNullableFilter<"ProjectSkillBinding"> | Date | string | null
   approvedBy?: Prisma.StringNullableFilter<"ProjectSkillBinding"> | string | null
+  deletedAt?: Prisma.DateTimeNullableFilter<"ProjectSkillBinding"> | Date | string | null
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
   skill?: Prisma.XOR<Prisma.SkillScalarRelationFilter, Prisma.SkillWhereInput>
 }
@@ -232,13 +240,13 @@ export type ProjectSkillBindingOrderByWithRelationInput = {
   approvalCheckpointId?: Prisma.SortOrderInput | Prisma.SortOrder
   approvedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   approvedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  deletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   project?: Prisma.ProjectOrderByWithRelationInput
   skill?: Prisma.SkillOrderByWithRelationInput
 }
 
 export type ProjectSkillBindingWhereUniqueInput = Prisma.AtLeast<{
   id?: string
-  projectId_skillId?: Prisma.ProjectSkillBindingProjectIdSkillIdCompoundUniqueInput
   AND?: Prisma.ProjectSkillBindingWhereInput | Prisma.ProjectSkillBindingWhereInput[]
   OR?: Prisma.ProjectSkillBindingWhereInput[]
   NOT?: Prisma.ProjectSkillBindingWhereInput | Prisma.ProjectSkillBindingWhereInput[]
@@ -250,9 +258,10 @@ export type ProjectSkillBindingWhereUniqueInput = Prisma.AtLeast<{
   approvalCheckpointId?: Prisma.StringNullableFilter<"ProjectSkillBinding"> | string | null
   approvedAt?: Prisma.DateTimeNullableFilter<"ProjectSkillBinding"> | Date | string | null
   approvedBy?: Prisma.StringNullableFilter<"ProjectSkillBinding"> | string | null
+  deletedAt?: Prisma.DateTimeNullableFilter<"ProjectSkillBinding"> | Date | string | null
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
   skill?: Prisma.XOR<Prisma.SkillScalarRelationFilter, Prisma.SkillWhereInput>
-}, "id" | "projectId_skillId">
+}, "id">
 
 export type ProjectSkillBindingOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -264,6 +273,7 @@ export type ProjectSkillBindingOrderByWithAggregationInput = {
   approvalCheckpointId?: Prisma.SortOrderInput | Prisma.SortOrder
   approvedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   approvedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  deletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.ProjectSkillBindingCountOrderByAggregateInput
   _max?: Prisma.ProjectSkillBindingMaxOrderByAggregateInput
   _min?: Prisma.ProjectSkillBindingMinOrderByAggregateInput
@@ -282,6 +292,7 @@ export type ProjectSkillBindingScalarWhereWithAggregatesInput = {
   approvalCheckpointId?: Prisma.StringNullableWithAggregatesFilter<"ProjectSkillBinding"> | string | null
   approvedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ProjectSkillBinding"> | Date | string | null
   approvedBy?: Prisma.StringNullableWithAggregatesFilter<"ProjectSkillBinding"> | string | null
+  deletedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ProjectSkillBinding"> | Date | string | null
 }
 
 export type ProjectSkillBindingCreateInput = {
@@ -292,6 +303,7 @@ export type ProjectSkillBindingCreateInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
   project: Prisma.ProjectCreateNestedOneWithoutSkillBindingsInput
   skill: Prisma.SkillCreateNestedOneWithoutProjectBindingsInput
 }
@@ -306,6 +318,7 @@ export type ProjectSkillBindingUncheckedCreateInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
 }
 
 export type ProjectSkillBindingUpdateInput = {
@@ -316,6 +329,7 @@ export type ProjectSkillBindingUpdateInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   project?: Prisma.ProjectUpdateOneRequiredWithoutSkillBindingsNestedInput
   skill?: Prisma.SkillUpdateOneRequiredWithoutProjectBindingsNestedInput
 }
@@ -330,6 +344,7 @@ export type ProjectSkillBindingUncheckedUpdateInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type ProjectSkillBindingCreateManyInput = {
@@ -342,6 +357,7 @@ export type ProjectSkillBindingCreateManyInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
 }
 
 export type ProjectSkillBindingUpdateManyMutationInput = {
@@ -352,6 +368,7 @@ export type ProjectSkillBindingUpdateManyMutationInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type ProjectSkillBindingUncheckedUpdateManyInput = {
@@ -364,6 +381,7 @@ export type ProjectSkillBindingUncheckedUpdateManyInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type ProjectSkillBindingListRelationFilter = {
@@ -376,11 +394,6 @@ export type ProjectSkillBindingOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
 }
 
-export type ProjectSkillBindingProjectIdSkillIdCompoundUniqueInput = {
-  projectId: string
-  skillId: string
-}
-
 export type ProjectSkillBindingCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   projectId?: Prisma.SortOrder
@@ -391,6 +404,7 @@ export type ProjectSkillBindingCountOrderByAggregateInput = {
   approvalCheckpointId?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrder
   approvedBy?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
 }
 
 export type ProjectSkillBindingMaxOrderByAggregateInput = {
@@ -403,6 +417,7 @@ export type ProjectSkillBindingMaxOrderByAggregateInput = {
   approvalCheckpointId?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrder
   approvedBy?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
 }
 
 export type ProjectSkillBindingMinOrderByAggregateInput = {
@@ -415,6 +430,7 @@ export type ProjectSkillBindingMinOrderByAggregateInput = {
   approvalCheckpointId?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrder
   approvedBy?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
 }
 
 export type ProjectSkillBindingCreateNestedManyWithoutProjectInput = {
@@ -509,6 +525,7 @@ export type ProjectSkillBindingCreateWithoutProjectInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
   skill: Prisma.SkillCreateNestedOneWithoutProjectBindingsInput
 }
 
@@ -521,6 +538,7 @@ export type ProjectSkillBindingUncheckedCreateWithoutProjectInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
 }
 
 export type ProjectSkillBindingCreateOrConnectWithoutProjectInput = {
@@ -562,6 +580,7 @@ export type ProjectSkillBindingScalarWhereInput = {
   approvalCheckpointId?: Prisma.StringNullableFilter<"ProjectSkillBinding"> | string | null
   approvedAt?: Prisma.DateTimeNullableFilter<"ProjectSkillBinding"> | Date | string | null
   approvedBy?: Prisma.StringNullableFilter<"ProjectSkillBinding"> | string | null
+  deletedAt?: Prisma.DateTimeNullableFilter<"ProjectSkillBinding"> | Date | string | null
 }
 
 export type ProjectSkillBindingCreateWithoutSkillInput = {
@@ -572,6 +591,7 @@ export type ProjectSkillBindingCreateWithoutSkillInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
   project: Prisma.ProjectCreateNestedOneWithoutSkillBindingsInput
 }
 
@@ -584,6 +604,7 @@ export type ProjectSkillBindingUncheckedCreateWithoutSkillInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
 }
 
 export type ProjectSkillBindingCreateOrConnectWithoutSkillInput = {
@@ -621,6 +642,7 @@ export type ProjectSkillBindingCreateManyProjectInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
 }
 
 export type ProjectSkillBindingUpdateWithoutProjectInput = {
@@ -631,6 +653,7 @@ export type ProjectSkillBindingUpdateWithoutProjectInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   skill?: Prisma.SkillUpdateOneRequiredWithoutProjectBindingsNestedInput
 }
 
@@ -643,6 +666,7 @@ export type ProjectSkillBindingUncheckedUpdateWithoutProjectInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type ProjectSkillBindingUncheckedUpdateManyWithoutProjectInput = {
@@ -654,6 +678,7 @@ export type ProjectSkillBindingUncheckedUpdateManyWithoutProjectInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type ProjectSkillBindingCreateManySkillInput = {
@@ -665,6 +690,7 @@ export type ProjectSkillBindingCreateManySkillInput = {
   approvalCheckpointId?: string | null
   approvedAt?: Date | string | null
   approvedBy?: string | null
+  deletedAt?: Date | string | null
 }
 
 export type ProjectSkillBindingUpdateWithoutSkillInput = {
@@ -675,6 +701,7 @@ export type ProjectSkillBindingUpdateWithoutSkillInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   project?: Prisma.ProjectUpdateOneRequiredWithoutSkillBindingsNestedInput
 }
 
@@ -687,6 +714,7 @@ export type ProjectSkillBindingUncheckedUpdateWithoutSkillInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type ProjectSkillBindingUncheckedUpdateManyWithoutSkillInput = {
@@ -698,6 +726,7 @@ export type ProjectSkillBindingUncheckedUpdateManyWithoutSkillInput = {
   approvalCheckpointId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   approvedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 
@@ -712,6 +741,7 @@ export type ProjectSkillBindingSelect<ExtArgs extends runtime.Types.Extensions.I
   approvalCheckpointId?: boolean
   approvedAt?: boolean
   approvedBy?: boolean
+  deletedAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   skill?: boolean | Prisma.SkillDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectSkillBinding"]>
@@ -726,6 +756,7 @@ export type ProjectSkillBindingSelectCreateManyAndReturn<ExtArgs extends runtime
   approvalCheckpointId?: boolean
   approvedAt?: boolean
   approvedBy?: boolean
+  deletedAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   skill?: boolean | Prisma.SkillDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectSkillBinding"]>
@@ -740,6 +771,7 @@ export type ProjectSkillBindingSelectUpdateManyAndReturn<ExtArgs extends runtime
   approvalCheckpointId?: boolean
   approvedAt?: boolean
   approvedBy?: boolean
+  deletedAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   skill?: boolean | Prisma.SkillDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["projectSkillBinding"]>
@@ -754,9 +786,10 @@ export type ProjectSkillBindingSelectScalar = {
   approvalCheckpointId?: boolean
   approvedAt?: boolean
   approvedBy?: boolean
+  deletedAt?: boolean
 }
 
-export type ProjectSkillBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "skillId" | "workspaceId" | "createdAt" | "approvalStatus" | "approvalCheckpointId" | "approvedAt" | "approvedBy", ExtArgs["result"]["projectSkillBinding"]>
+export type ProjectSkillBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "skillId" | "workspaceId" | "createdAt" | "approvalStatus" | "approvalCheckpointId" | "approvedAt" | "approvedBy" | "deletedAt", ExtArgs["result"]["projectSkillBinding"]>
 export type ProjectSkillBindingInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   skill?: boolean | Prisma.SkillDefaultArgs<ExtArgs>
@@ -786,6 +819,12 @@ export type $ProjectSkillBindingPayload<ExtArgs extends runtime.Types.Extensions
     approvalCheckpointId: string | null
     approvedAt: Date | null
     approvedBy: string | null
+    /**
+     * P2.3 软删除标记（遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
+     * 移除原 @@unique([projectId, skillId])，改用 partial unique index（migration 中创建）
+     * 仅 deletedAt IS NULL 的记录参与唯一性约束，允许"复活"已软删除的同 skillId 绑定
+     */
+    deletedAt: Date | null
   }, ExtArgs["result"]["projectSkillBinding"]>
   composites: {}
 }
@@ -1220,6 +1259,7 @@ export interface ProjectSkillBindingFieldRefs {
   readonly approvalCheckpointId: Prisma.FieldRef<"ProjectSkillBinding", 'String'>
   readonly approvedAt: Prisma.FieldRef<"ProjectSkillBinding", 'DateTime'>
   readonly approvedBy: Prisma.FieldRef<"ProjectSkillBinding", 'String'>
+  readonly deletedAt: Prisma.FieldRef<"ProjectSkillBinding", 'DateTime'>
 }
     
 

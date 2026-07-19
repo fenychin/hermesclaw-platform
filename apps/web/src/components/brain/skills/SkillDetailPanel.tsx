@@ -706,16 +706,18 @@ export function SkillDetailPanel({
         <div className="flex shrink-0 items-center gap-2">
           {(skill.source === "CUSTOM" || skill.source === "EXTERNAL") && mode === "view" && (
             <>
-              {skill.source === "CUSTOM" && (
-                <button
-                  type="button"
-                  onClick={() => setMode("edit")}
-                  className="inline-flex items-center gap-1.5 border border-border hover:bg-accent rounded-lg px-2.5 py-1.5 text-xs transition-colors font-medium text-muted-foreground hover:text-foreground"
-                >
-                  <Edit3 className="size-3" />
-                  编辑
-                </button>
-              )}
+              {/* P3-1 修复（2026-07-19）：编辑按钮显示条件与删除按钮对称化
+                  旧实现：编辑仅 CUSTOM 显示，删除 CUSTOM+EXTERNAL 显示（不对称）
+                  新实现：编辑与删除均对 CUSTOM+EXTERNAL 显示，与 API PUT 路由（拒绝 BUILTIN）对齐
+                  API 层 PUT 已对 EXTERNAL 放行，仅 BUILTIN 返回 403 */}
+              <button
+                type="button"
+                onClick={() => setMode("edit")}
+                className="inline-flex items-center gap-1.5 border border-border hover:bg-accent rounded-lg px-2.5 py-1.5 text-xs transition-colors font-medium text-muted-foreground hover:text-foreground"
+              >
+                <Edit3 className="size-3" />
+                编辑
+              </button>
               <button
                 type="button"
                 onClick={handleDelete}

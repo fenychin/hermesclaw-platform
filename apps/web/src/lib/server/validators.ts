@@ -196,6 +196,13 @@ export const ConnectorCreateSchema = z.object({
   source: z.string().max(50).optional(),
   version: z.string().max(50).nullable().optional(),
   health: z.string().max(50).nullable().optional(),
+  /**
+   * R-02 修复（2026-07-19）：新建连接器时显式声明自动化等级。
+   *   - L1/L2：直接创建，无需审批
+   *   - L3/L4：写入 Connector 后立即创建 ApprovalCheckpoint，返回 approvalCheckpointId 给前端
+   * 设计依据：AGENTS.md §5.2 高危必须审批 + §6.6 物理写连接器租约回校验
+   */
+  requiredAutomationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional().default("L1"),
 });
 
 export const ConnectorUpdateSchema = z.object({
@@ -258,8 +265,20 @@ export const ChatMessageSchema = z.object({
   projectId: z.string().max(100).nullish(),
   // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
   frontendPrimary: z.enum(["search", "deep_research"]).optional(),
-  /** 项目空间上下文（项目指令/文件/技能/连接，由前端构建，后端注入 system prompt） */
+  /**
+   * @deprecated P0 上下文安全边界：项目空间上下文不再注入 system prompt。
+   * 此字段保留仅为向后兼容，后端会忽略它。
+   * 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）。
+   */
   projectContext: z.string().max(50000).optional(),
+  /**
+   * R-01 方案 A：ContextCapsule ID（由后端 route.ts 生产端通过 buildCapsuleForChat 获得）。
+   * 前端不传此字段，由后端在 createSseResponse 前注入。
+   * handler 端通过 deps.consumeCapsule(capsuleId, tenantId, projectId) 取出受控上下文。
+   */
+  capsuleId: z.string().max(200).optional(),
+  /** 租户 ID（capsule 消费时用于隔离校验；由后端注入，前端不传） */
+  tenantId: z.string().max(100).optional(),
   /** Phase 1: 端到端 traceId（与 AuditLog/ConversationMessage.traceId 对齐） */
   traceId: z.string().max(120).nullish(),
 });
@@ -274,7 +293,11 @@ export const TaskExecuteSchema = z.object({
 // ==============================
 
 export const SkillCreateSchema = z.object({
-  name: z.string().min(1).max(100),
+  // P0-3 修复（2026-07-19）：与 industry-pack-sdk validateSkillMd 的 NAME_REGEX 对齐
+  //   旧实现 z.string().min(1).max(100) 允许中文，与 SDK 强校验 ^[a-z0-9-]+$ 冲突，
+  //   导致 skillMdContent 缺失路径能写中文、skillMdContent 存在路径被 SDK 拒，
+  //   两条校验路径产出不一致的 DB 记录。
+  name: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/, "name 必须为英文小写字母/数字/中横线 (kebab-case)"),
   description: z.string().min(1).max(1000),
   version: z.string().max(20).optional(),
   category: z.string().max(100).optional(),
