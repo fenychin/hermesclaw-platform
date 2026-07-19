@@ -1,5 +1,5 @@
 ---
-name: 客户跟进管理与 CRM 同步
+name: follow-up-crm
 description: 根据客户阶段、上次沟通时间、交易历史，自动生成跟进提醒与建议话术，判断客户所处销售阶段，同步更新 CRM 状态并写入中期记忆。当用户需要管理客户跟进、评估客户阶段或同步 CRM 时使用。
 industry: foreign-trade
 role: 客户跟进员

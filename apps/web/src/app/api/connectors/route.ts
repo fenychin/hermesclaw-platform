@@ -5,6 +5,9 @@ import { ConnectorCreateSchema, validateBody } from "@/lib/server/validators"
 import { requireWritable } from "@/lib/workspace"
 import { getEnrichedConnectors } from "@/lib/server/connectors"
 import { withRBAC } from "@/lib/server/api-handler"
+// R-02 修复（2026-07-19）：L3/L4 新建连接器创建 ApprovalCheckpoint + 审计
+import { requestConnectorActivationApproval } from "@/lib/server/connector-automation"
+import type { AutomationLevel } from "@hermesclaw/event-contracts"
 
 /**
  * GET/POST /api/connectors — 连接器基础 CRUD API（非脑页面）
@@ -61,7 +64,7 @@ export const POST = withRBAC(async (request, ctx) => {
       triggeredBy: "user",
     })
 
-    const connector = await prisma.connector.create({ data: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, name: body.name, iconEmoji: body.iconEmoji, description: body.description, status: body.status, category: body.category, source: body.source, version: body.version, health: body.health, lastSync: body.lastSync, permissions: stringifyJsonField(body.permissions), usedByAgents: stringifyJsonField(body.usedByAgents) } })
+    const connector = await prisma.connector.create({ data: { id: crypto.randomUUID(), workspaceId: ctx.workspaceId, name: body.name, iconEmoji: body.iconEmoji, description: body.description, status: body.status, category: body.category, source: body.source, version: body.version, health: body.health, permissions: stringifyJsonField(body.permissions), usedByAgents: stringifyJsonField(body.usedByAgents), requiredAutomationLevel: body.requiredAutomationLevel } })
 
     // 阶段二：标记成功
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `创建连接器 ${body.name} (id=${connector.id})` })
@@ -78,7 +81,53 @@ export const POST = withRBAC(async (request, ctx) => {
       logger.error("[connectors/route] connector.created 审计写入失败", { error: err instanceof Error ? err.message : String(err) });
     });
 
-    return successResponse({ connector: serializeConnector(connector as any) }, 201)
+    // R-02 修复（2026-07-19）：L3/L4 新建连接器创建 ApprovalCheckpoint
+    //   设计依据：AGENTS.md §5.2 高危必须审批 + §6.6 物理写连接器租约回校验
+    //   - L1/L2：直接返回 connector，前端无需跳转审批
+    //   - L3/L4：调用 requestConnectorActivationApproval 创建 pending checkpoint，
+    //     并写审计 connector.create.approval_requested（riskLevel=high），
+    //     返回 approvalCheckpointId 给前端，前端跳转 /approvals?checkpoint=...
+    let approvalCheckpointId: string | undefined;
+    const automationLevel = body.requiredAutomationLevel as AutomationLevel;
+    if (automationLevel === "L3" || automationLevel === "L4") {
+      const checkpoint = await requestConnectorActivationApproval({
+        workspaceId: ctx.workspaceId,
+        connectorId: connector.id,
+        connectorName: connector.name,
+        category: connector.category,
+        automationLevel,
+        creator: actor,
+      }).catch((err) => {
+        logger.error("[connectors/route] L3/L4 新建连接器审批 checkpoint 创建失败", {
+          connectorId: connector.id,
+          automationLevel,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      });
+      approvalCheckpointId = checkpoint.checkpointId;
+
+      await writeAuditLog({
+        actor,
+        action: "connector.create.approval_requested",
+        targetType: "connector",
+        targetId: connector.id,
+        detail: `${automationLevel} 连接器「${connector.name}」新建后需审批激活`,
+        riskLevel: "high",
+        workspaceId: ctx.workspaceId,
+        contextSnapshot: {
+          approvalCheckpointId,
+          automationLevel,
+          connectorId: connector.id,
+        },
+      }).catch((err) => {
+        logger.error("[connectors/route] connector.create.approval_requested 审计写入失败", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+    }
+
+    return successResponse({ connector: serializeConnector(connector as any), approvalCheckpointId }, 201)
   } catch (error) {
     logger.error('POST /api/connectors: 失败')
     // 阶段二：标记失败

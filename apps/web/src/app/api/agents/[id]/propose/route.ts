@@ -15,9 +15,11 @@ import crypto from "crypto"
 import { ApiResponse } from "@/lib/server/api-response"
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
-import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { createAuditEntry, updateAuditEntry, writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
+import { captureSnapshot } from "@/lib/server/harness-snapshot"
+import { startCanary } from "@/lib/server/canary"
 import { mapAutomationToAuditRisk } from "@/types"
 import { logger } from "@/lib/logger"
 
@@ -251,6 +253,106 @@ export const POST = withRBAC(
         }
       }
 
+      // B9 修复（2026-07-19）：补齐 Canary 创建逻辑，建立完整治理闭环
+      // 设计依据：审查报告 §六 P1-B9 ——
+      //   propose 路由仅创建 HarnessProposal，缺 Snapshot + Canary，导致升级提案
+      //   无法进入灰度观察期，违反 Harness 治理闭环「提案→快照→Canary→审批→生效」。
+      //
+      // 修复：L3/L4 升级提案创建后，捕获 pre-canary 快照（基于当前 Agent 状态，
+      //   不立即修改 Agent.automationLevel），并启动小流量 Canary（5% 流量观察 24h）。
+      //   - L1→L2 等低风险升级无需 Canary（targetOrder < 2）
+      //   - Canary 失败不阻断主流程（提案已落地），仅写审计告警
+      let canarySnapshotId: string | null = null
+      let canaryId: string | null = null
+      if (targetOrder >= 2) {
+        // 9.1 捕获 pre-canary 快照
+        try {
+          const snapshot = await captureSnapshot({
+            workspaceId: ctx.workspaceId,
+            agentId,
+            proposalId,
+            snapshotType: "pre-canary",
+            createdBy: gate.actor,
+            policySnapshotVersion: agent.harnessVersion ?? "v1.0.0",
+          })
+          canarySnapshotId = snapshot.snapshotId
+          await writeAuditLog({
+            actor: gate.actor,
+            action: "harness.snapshot.created",
+            targetType: "harness",
+            targetId: snapshot.snapshotId,
+            detail: `升级提案 ${proposalId} 创建 pre-canary 快照`,
+            riskLevel,
+            workspaceId: ctx.workspaceId,
+            contextSnapshot: {
+              proposalId,
+              agentId,
+              snapshotType: "pre-canary",
+              previousLevel: agent.automationLevel,
+              targetLevel: targetAutomationLevel,
+            },
+          })
+        } catch (snapErr) {
+          logger.error("POST /api/agents/[id]/propose: 捕获 pre-canary 快照失败", {
+            error: snapErr instanceof Error ? snapErr.message : "未知错误",
+          })
+          await writeAuditLog({
+            actor: gate.actor,
+            action: "harness.snapshot.create.failed",
+            targetType: "harness",
+            targetId: proposalId,
+            detail: `升级提案 ${proposalId} 捕获 pre-canary 快照失败: ${snapErr instanceof Error ? snapErr.message : "未知错误"}`,
+            riskLevel: "high",
+            workspaceId: ctx.workspaceId,
+          }).catch(() => {})
+        }
+
+        // 9.2 启动 Canary（仅在快照成功后）
+        if (canarySnapshotId) {
+          try {
+            const canary = await startCanary({
+              proposalId,
+              workspaceId: ctx.workspaceId,
+              agentId,
+              snapshotId: canarySnapshotId,
+              trafficPercent: 5, // 升级灰度默认 5% 流量
+              observationWindowMs: 24 * 60 * 60 * 1000, // 24h 观察期
+              startedBy: gate.actor,
+            })
+            canaryId = canary.canaryId
+            await writeAuditLog({
+              actor: gate.actor,
+              action: "canary.started",
+              targetType: "canary",
+              targetId: canary.canaryId,
+              detail: `升级提案 ${proposalId} 启动 Canary 灰度（5% 流量，24h 观察期）`,
+              riskLevel,
+              workspaceId: ctx.workspaceId,
+              contextSnapshot: {
+                proposalId,
+                agentId,
+                snapshotId: canarySnapshotId,
+                trafficPercent: 5,
+                observationWindowMs: 24 * 60 * 60 * 1000,
+              },
+            })
+          } catch (canaryErr) {
+            logger.error("POST /api/agents/[id]/propose: 启动 Canary 失败", {
+              error: canaryErr instanceof Error ? canaryErr.message : "未知错误",
+            })
+            await writeAuditLog({
+              actor: gate.actor,
+              action: "canary.start.failed",
+              targetType: "canary",
+              targetId: canarySnapshotId,
+              detail: `升级提案 ${proposalId} 启动 Canary 失败: ${canaryErr instanceof Error ? canaryErr.message : "未知错误"}`,
+              riskLevel: "high",
+              workspaceId: ctx.workspaceId,
+            }).catch(() => {})
+          }
+        }
+      }
+
       // 9. 审计：成功
       await updateAuditEntry({
         auditId: auditEntry.auditId,
@@ -265,6 +367,16 @@ export const POST = withRBAC(
           targetOrder >= 2
             ? `升级提案已提交，待审批（ID: ${proposalId}）`
             : `升级提案已自动批准（ID: ${proposalId}）`,
+        // B9 修复：返回 Canary 治理信息
+        governance: targetOrder >= 2
+          ? {
+              canarySnapshotId,
+              canaryId,
+              canaryStatus: canaryId ? "started" : canarySnapshotId ? "snapshot_only" : "skipped",
+              trafficPercent: 5,
+              observationWindowMs: 24 * 60 * 60 * 1000,
+            }
+          : null,
       })
     } catch (error) {
       logger.error("POST /api/agents/[id]/propose: 失败", {

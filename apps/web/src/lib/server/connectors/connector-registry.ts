@@ -1,16 +1,21 @@
 /**
  * Connector 统一注册器（U3 — v3.44.10-dev）
  *
- * 职责：将 6 个 connector 按 §3.1.1 CapabilityRegistration 统一注册到 CapabilityRegistry
+ * 职责：将 13 个 connector（6 builtin + 7 OAuth/API Key）按 §3.1.1
+ *       CapabilityRegistration 统一注册到 CapabilityRegistry
  *
  * 设计原则：
- *   - 不重写 6 个 connector 的实现
+ *   - 不重写既有 connector 的实现
  *   - 仅注册元数据 + schema 到 CapabilityRegistry
  *   - 各 connector 的具体执行仍由原生函数处理
  *
+ * R-04 修复（2026-07-19）：扩展 registerAllConnectors 从 6 到 13
+ *   - 7 个 OAuth/API Key connector 注册后可在审批 / 租约 / Harness 链路中统一引用
+ *   - 凭据就绪前不会真正执行；CapabilityRegistry 仅声明能力存在
+ *
  * UIRR 决策表（§12.7 强制）：
  *   L2 Harness 治理 ✅ CapabilityRegistry 已是治理对象
- *   L5 既有 adapter ✅ 6 个 connector + CapabilityRegistry 均已存在
+ *   L5 既有 adapter ✅ 13 个 connector + CapabilityRegistry 均已存在
  *   结论：仅注册，不自研
  *
  * @module apps/web
@@ -134,21 +139,34 @@ export async function registerConnectorToCapability(
 }
 
 /**
- * 批量注册所有 6 个 connector 到 CapabilityRegistry
+ * 批量注册所有 13 个 connector 到 CapabilityRegistry
  *
  * 幂等：已注册的跳过
+ *
+ * R-04 修复（2026-07-19）：从 6 扩展到 13
+ *   - 6 builtin：直接注册
+ *   - 7 OAuth/API Key：注册后仅在凭据就绪时才能被实际调用
  */
 export async function registerAllConnectors(
   workspaceId: string,
   publishedBy = "system",
 ): Promise<RegisterConnectorResult[]> {
   const connectorTypes: ConnectorType[] = [
+    // 6 builtin
     "email",
     "http",
     "openclaw-gateway",
     "github",
     "openclaw-chat",
     "code-executor",
+    // 7 OAuth/API Key（R-04 修复 2026-07-19）
+    "gmail",
+    "outlook",
+    "slack",
+    "notion",
+    "stripe",
+    "sendgrid",
+    "hubspot",
   ]
 
   const results = await Promise.all(

@@ -151,11 +151,12 @@ export async function createAgentFromWizard(
     automationLevel: "L2",
     riskLevel: parsedEnvelope.riskLevel,
     idempotencyKey: `wizard-${workspaceId}-${Date.now()}`,
-    // I6 保守修复：callbackTarget 指向的 /api/agents/wizard-create/callback 路由尚未实现
-    //   - 已知 gap：TaskEnvelope 契约要求 callbackTarget 必填，但 wizard callback 路由未创建
-    //   - 保守策略：保留原值（指向规划中的 callback 路由），避免破坏 TaskEnvelope 契约
-    //   - 后续 Phase 需实现 /api/agents/wizard-create/callback 路由处理 wizard 执行回调
-    //   - 当前若 OpenClaw 尝试 callback 会返回 404，但不影响 wizard 创建主流程（callback 是异步的）
+    // B20 修复（2026-07-19，审查报告 §六 P2-B20）：
+    //   callbackTarget 指向的 /api/agents/wizard-create/callback 路由已建立
+    //   —— 由 apps/web/src/app/api/agents/wizard-create/callback/route.ts 处理
+    //   —— 使用 INTERNAL_API_TOKEN 鉴权（OpenClaw → Hermes 服务间通信）
+    //   —— 接收 status/output/error/durationMs/traceId，写 ExecutionEvent + AgentLog + AuditLog
+    //   —— 更新 WorkflowRun 状态为 completed/failed/cancelled
     callbackTarget: "/api/agents/wizard-create/callback",
     policySnapshotVersion: activePolicyVersion,
     version: TASK_ENVELOPE_CONTRACT_VERSION,

@@ -231,6 +231,10 @@ function ConnectorDrawer({
   onDelete,
   isDeleting,
   canDelete,
+  // R-03 修复（2026-07-19）：新建连接器后自动打开 Drawer.Config 引导
+  //   - 父组件传入 "config" 时直接跳到「配置」Tab
+  //   - 默认 "overview"（点击卡片、审批回跳等场景）
+  initialTab = "overview",
 }: {
   connector: Connector;
   onClose: () => void;
@@ -238,11 +242,12 @@ function ConnectorDrawer({
   onDelete: (id: string) => void;
   isDeleting: boolean;
   canDelete: boolean;
+  initialTab?: "overview" | "config" | "bindings" | "logs" | "harness" | "receipts";
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<
     "overview" | "config" | "bindings" | "logs" | "harness" | "receipts"
-  >("overview");
+  >(initialTab);
   const [checkStatus, setCheckStatus] = useState<ConnectorSelfCheck[]>([]);
   const [checking, setChecking] = useState(false);
   const [checkLatencyMs, setCheckLatencyMs] = useState<number | null>(null);
@@ -311,33 +316,13 @@ function ConnectorDrawer({
     },
   });
 
-  // §8.2 合规：brain 页面通过 API 管道获取 agent 信息，不使用 workspace Store
-  const { data: agentsData } = useQuery({
-    queryKey: ["brain-connectors-agents"],
-    queryFn: () => apiClient.getAgents(),
-    staleTime: 60_000,
-  });
-  const apiAgents: Array<{ id: string; name: string; role: string }> = useMemo(() => {
-    if (!agentsData?.agents) return [];
-    return (agentsData.agents as Array<{ id: string; name: string; role: string }>).map((a) => ({
-      id: a.id,
-      name: a.name,
-      role: a.role,
-    }));
-  }, [agentsData]);
-  const linkedAgents = useMemo(() => {
-    if (!connector || !connector.usedByAgents) return [];
-    let list: string[] = [];
-    if (Array.isArray(connector.usedByAgents)) list = connector.usedByAgents;
-    else if (typeof connector.usedByAgents === "string") {
-      try {
-        list = JSON.parse(connector.usedByAgents);
-      } catch {
-        list = [];
-      }
-    }
-    return apiAgents.filter((a) => list.includes(a.id));
-  }, [connector, apiAgents]);
+  // R-01 修复（2026-07-19）：§8.2 边界 — Drawer.Bindings 数据源切换为富化字段
+  //   旧实现：useQuery(["brain-connectors-agents"]) + apiClient.getAgents() → GET /api/agents
+  //           违反 §8.2「/brain 子页面必须通过 api/brain/* 管道获取」
+  //   新实现：富化时由 /api/brain/connectors 一并返回 linkedAgents，前端直接读
+  const linkedAgents: Array<{ id: string; name: string; role: string }> = useMemo(() => {
+    return connector.linkedAgents ?? [];
+  }, [connector]);
 
   const healthLabel: Record<ConnectorHealth | "unknown", string> = {
     active: "健康",
@@ -1516,7 +1501,14 @@ function CreateConnectorModal({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: () => void;
+  // R-02/R-03 修复（2026-07-19）：onCreated 回调携带完整结果，由父组件决定后续动作
+  //   - L1/L2：自动打开 Drawer.Config 引导（R-03）
+  //   - L3/L4：跳转审批中心（R-02）
+  onCreated: (result: {
+    connector: Connector;
+    approvalCheckpointId?: string;
+    automationLevel: "L1" | "L2" | "L3" | "L4";
+  }) => void;
 }) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ConnectorCategory>("email");
@@ -1524,6 +1516,14 @@ function CreateConnectorModal({
   const [iconEmoji, setIconEmoji] = useState("🔌");
   const [source] = useState<"custom" | "industry-pack">("custom");
   const [submitting, setSubmitting] = useState(false);
+  // R-02 修复（2026-07-19）：新建连接器时显式声明自动化等级
+  //   - L1/L2：直接创建，无需审批
+  //   - L3/L4：后端自动创建 ApprovalCheckpoint，前端跳转审批中心
+  const [automationLevel, setAutomationLevel] = useState<
+    "L1" | "L2" | "L3" | "L4"
+  >("L1");
+
+  const isHighRisk = automationLevel === "L3" || automationLevel === "L4";
 
   const handleSubmit = async () => {
     if (!name.trim() || !category) {
@@ -1532,15 +1532,28 @@ function CreateConnectorModal({
     }
     setSubmitting(true);
     try {
-      await apiClient.createConnector({
+      const result = await apiClient.createConnector({
         name: name.trim(),
         category,
         description: description.trim(),
         iconEmoji: iconEmoji || "🔌",
         source,
+        requiredAutomationLevel: automationLevel,
       });
-      toast.success("连接器创建成功");
-      onCreated();
+      const connector = result.connector as Connector;
+      if (result.approvalCheckpointId) {
+        toast.success(
+          `${automationLevel} 连接器已创建，已发起审批（请在审批中心放行后激活）`,
+        );
+        onCreated({
+          connector,
+          approvalCheckpointId: result.approvalCheckpointId,
+          automationLevel,
+        });
+      } else {
+        toast.success("连接器创建成功");
+        onCreated({ connector, automationLevel });
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");
     } finally {
@@ -1621,6 +1634,49 @@ function CreateConnectorModal({
                 className="bg-sidebar border-border text-foreground w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-brand/50"
               />
             </div>
+            {/* R-02 修复（2026-07-19）：风险等级选择 + L3/L4 自动创建 ApprovalCheckpoint */}
+            <div>
+              <label className="text-foreground mb-1 block text-xs font-semibold uppercase tracking-wide">
+                自动化等级
+                <span className="text-hint ml-1 font-normal">
+                  （决定是否需审批激活）
+                </span>
+              </label>
+              <select
+                value={automationLevel}
+                onChange={(e) =>
+                  setAutomationLevel(
+                    e.target.value as "L1" | "L2" | "L3" | "L4",
+                  )
+                }
+                className={cn(
+                  "bg-sidebar border text-foreground w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-brand/50",
+                  isHighRisk
+                    ? "border-danger/50"
+                    : "border-border",
+                )}
+              >
+                {(Object.entries(AUTOMATION_LABEL) as [string, string][]).map(
+                  ([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ),
+                )}
+              </select>
+              {isHighRisk && (
+                <div className="bg-danger/5 border-danger/30 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2">
+                  <ShieldAlert className="text-danger mt-0.5 size-3.5 shrink-0" />
+                  <p className="text-danger text-[11px] leading-relaxed">
+                    <span className="font-semibold">
+                      {automationLevel} 高风险连接器
+                    </span>
+                    ：创建后将自动发起审批工单，审批通过前连接器无法激活。
+                    请在审批中心放行后，系统将自动跳转回此页并激活。
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
           <div className="border-border flex items-center justify-end gap-2 border-t px-5 py-4">
             <button
@@ -1636,7 +1692,11 @@ function CreateConnectorModal({
               disabled={submitting || !name.trim()}
               className="bg-brand text-white hover:bg-brand/80 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50"
             >
-              {submitting ? "创建中…" : "创建"}
+              {submitting
+                ? "创建中…"
+                : isHighRisk
+                  ? "创建并发起审批"
+                  : "创建"}
             </button>
           </div>
         </div>
@@ -1647,6 +1707,7 @@ function CreateConnectorModal({
 
 /** 智慧大脑 → 连接器 MCP 页 */
 export default function ConnectorsPage() {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<
     ConnectorCategory | "all"
@@ -1656,6 +1717,12 @@ export default function ConnectorsPage() {
   const [drawerConnector, setDrawerConnector] = useState<Connector | null>(
     null,
   );
+  // R-03 修复（2026-07-19）：新建连接器后自动打开 Drawer.Config 引导
+  //   - 默认 "overview"；创建成功时父组件置为 "config"，Drawer 读取后渲染对应 Tab
+  //   - 关闭 Drawer 时重置回 "overview"，避免污染下次打开行为
+  const [drawerInitialTab, setDrawerInitialTab] = useState<
+    "overview" | "config" | "bindings" | "logs" | "harness" | "receipts"
+  >("overview");
 
   const queryClient = useQueryClient();
 
@@ -1891,7 +1958,11 @@ export default function ConnectorsPage() {
         {drawerConnector && (
           <ConnectorDrawer
             connector={drawerConnector}
-            onClose={() => setDrawerConnector(null)}
+            initialTab={drawerInitialTab}
+            onClose={() => {
+              setDrawerConnector(null);
+              setDrawerInitialTab("overview");
+            }}
             onToggle={handleToggle}
             onDelete={(id) => deleteMutation.mutate(id)}
             isDeleting={deleteMutation.isPending}
@@ -1906,11 +1977,25 @@ export default function ConnectorsPage() {
         {showCreateModal && (
           <CreateConnectorModal
             onClose={() => setShowCreateModal(false)}
-            onCreated={() => {
+            onCreated={({ connector, approvalCheckpointId }) => {
               setShowCreateModal(false);
               queryClient.invalidateQueries({
                 queryKey: ["brain-connectors"],
               });
+
+              if (approvalCheckpointId) {
+                // R-02 修复（2026-07-19）：L3/L4 跳转审批中心
+                //   审批通过后审批中心回跳 ?approved=...&connector=...，
+                //   本页 useEffect 自动 PATCH 激活（已有逻辑，无需新增）
+                const url = `/approvals?checkpoint=${encodeURIComponent(
+                  approvalCheckpointId,
+                )}&connector=${encodeURIComponent(connector.id)}`;
+                router.push(url);
+              } else {
+                // R-03 修复（2026-07-19）：L1/L2 新建后自动打开 Drawer.Config 引导
+                setDrawerConnector(connector);
+                setDrawerInitialTab("config");
+              }
             }}
           />
         )}

@@ -93,8 +93,30 @@ export async function registerCapability(
       const dbSkill = await activePrisma.skill.findUnique({ where: { id: input.capabilityId } })
       if (dbSkill) exists = true
     } else if (input.capabilityType === 'connector') {
-      const dbConn = await activePrisma.connector.findUnique({ where: { id: input.capabilityId } })
-      if (dbConn) exists = true
+      // R-04 修复（2026-07-19）：扩展 connector 查找方式以支持 REAL_CONNECTORS 注册
+      //   capabilityId 形如 "connector:${connectorType}"（如 "connector:email"）
+      //   1. 旧路径：按 id == capabilityId 查（兼容测试创建的 stub 记录）
+      //   2. 新路径：按 config JSON 中的 registryType 字段查（REAL_CONNECTORS 实际存储方式）
+      //      registryType 存储在 Connector.config JSON 中（见 real-connectors.ts）
+      const dbConnById = await activePrisma.connector.findUnique({ where: { id: input.capabilityId } })
+      if (dbConnById) {
+        exists = true
+      } else {
+        // 新路径：从 capabilityId 提取 connectorType，按 config.registryType 反查
+        const connectorType = input.capabilityId.startsWith('connector:')
+          ? input.capabilityId.slice('connector:'.length)
+          : null
+        if (connectorType) {
+          // PostgreSQL JSON path 查询：config->>'registryType' == connectorType
+          const dbConnByRegistry = await activePrisma.connector.findFirst({
+            where: {
+              workspaceId: input.workspaceId,
+              config: { path: ['registryType'], equals: connectorType },
+            },
+          })
+          if (dbConnByRegistry) exists = true
+        }
+      }
     } else if (input.capabilityType === 'workflow') {
       const dbWorkflow = await activePrisma.workflow.findUnique({ where: { id: input.capabilityId } })
       if (dbWorkflow) exists = true

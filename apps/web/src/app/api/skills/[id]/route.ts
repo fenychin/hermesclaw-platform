@@ -11,8 +11,31 @@ import * as path from "path"
 
 type RouteParams = { params: Promise<{ id: string }> }
 
-function getSkillDirectory(skillName: string): string {
-  return path.join(process.cwd(), ".agents", "skills", skillName)
+// P1-2 修复（2026-07-19）：与 file-content/route.ts 的 getSkillDirectory 策略统一
+//   旧实现：单一路径 `path.join(process.cwd(), ".agents", "skills", skillName)`
+//   新实现：多候选路径 + skillId → commandName 剥离 skill- 前缀 + SKILLS_ROOT 环境变量
+//   原因：file-content 用 8 候选路径，本路由只用 1 条，导致 fileTree 与文件内容读取行为不一致
+function getSkillDirectory(skillId: string, skillName: string): string | null {
+  const commandName = skillId.startsWith("skill-") ? skillId.substring(6) : skillId
+  const candidates = [
+    path.join(process.cwd(), ".agents", "skills", skillName),
+    path.join(process.cwd(), "..", ".agents", "skills", skillName),
+    path.join(process.cwd(), ".agents", "skills", commandName),
+    path.join(process.cwd(), "..", ".agents", "skills", commandName),
+    path.join(process.cwd(), ".claude", "skills", commandName),
+    path.join(process.cwd(), "..", ".claude", "skills", commandName),
+  ]
+  const skillsRoot = process.env.SKILLS_ROOT
+  if (skillsRoot) {
+    candidates.push(path.join(skillsRoot, skillName))
+    candidates.push(path.join(skillsRoot, commandName))
+  }
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      return candidate
+    }
+  }
+  return null
 }
 
 function buildFileTree(dir: string, baseDir: string): any[] {
@@ -41,8 +64,9 @@ export const GET = withRBAC<RouteParams>(async (_request: Request, ctx: Workspac
   if (skill.workspaceId !== ctx.workspaceId) return errorResponse("无权访问该技能", 403)
 
   let fileTree: any[] = []
-  const skillDir = getSkillDirectory(skill.name)
-  if (fs.existsSync(skillDir) && fs.statSync(skillDir).isDirectory()) {
+  // P1-2 修复：getSkillDirectory 现在返回 string | null（多候选路径）
+  const skillDir = getSkillDirectory(skill.id, skill.name)
+  if (skillDir && fs.existsSync(skillDir) && fs.statSync(skillDir).isDirectory()) {
     try {
       fileTree = buildFileTree(skillDir, skillDir)
     } catch (err) {

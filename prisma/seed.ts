@@ -358,6 +358,24 @@ async function main() {
     }
   })
 
+  // ---- 连接器 CapabilityRegistry 注册（v3.44.10-dev R-04：13 个 connector 注册） ----
+  // R-04 修复（2026-07-19）：seed 完成后调用 registerAllConnectors
+  //   - 将 6 builtin + 7 OAuth/API Key connector 注册到 CapabilityRegistry
+  //   - capabilityId 命名空间：connector:${connectorType}（如 connector:email、connector:gmail）
+  //   - 幂等：已注册的会跳过；失败不阻断 seed 主流程
+  console.log('→ 注册 13 个 connector 到 CapabilityRegistry...')
+  try {
+    const { registerAllConnectors } = await import('../apps/web/src/lib/server/connectors/connector-registry')
+    // 与 seed.ts L72 一致：默认 workspace id = 'default'
+    const targetWsId = 'default'
+    const results = await registerAllConnectors(targetWsId, 'seed-script')
+    const registered = results.filter((r) => r.registered).length
+    const skipped = results.length - registered
+    console.log(`   ✓ CapabilityRegistry 注册完成：${registered} 新增 / ${skipped} 跳过（共 ${results.length}）`)
+  } catch (err: any) {
+    console.warn(`   ⚠ CapabilityRegistry 注册失败（不阻断 seed）: ${err?.message || err}`)
+  }
+
   console.log('\n✅ 种子数据填充完成！')
   // P0-004: 不打印密码或任何凭据信息
   console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)

@@ -113,9 +113,14 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
   }, [canSubmit, zipFile, name, description, onCreated, onClose]);
 
   // 生成 SKILL.md 模板
+  // P1-5 修复（2026-07-19）：模板字段对齐官方 .agents/skills/ft-*/SKILL.md 规范
+  //   旧模板仅 name/description/version + ## Input/## Output，缺 industry/role/allowed-tools 等治理字段
+  //   新模板：补齐 frontmatter 治理字段，正文标题改为官方中文（能力清单/约束条件/所需工具）
+  //   原因：seed-skills.ts 的 frontmatter 解析逻辑只识别中文标题，模板不匹配会导致
+  //         capabilities/constraints/toolRequirements 全部为空数组
   const generatedSkillMd = useMemo(() => {
     if (!name || !description) return "";
-    return `---\nname: ${name}\ndescription: ${description}\nversion: 1.0.0\n---\n\n# ${name}\n\n## Input\n\n## Output\n`;
+    return `---\nname: ${name}\ndescription: ${description}\nversion: 1.0.0\nindustry: custom\nrole: 技能执行者\nallowed-tools: Read, Grep\ndisable-model-invocation: false\n---\n\n# ${name}\n\n## 能力清单 (can_do)\n\n## 约束条件 (cannot_do)\n\n## 所需工具 / 连接器\n`;
   }, [name, description]);
 
   const handleCopyTemplate = useCallback(async () => {

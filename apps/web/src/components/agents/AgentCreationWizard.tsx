@@ -1,5 +1,29 @@
 "use client";
 
+/**
+ * AgentCreationWizard —— 孤岛版 Wizard（行业包驱动）
+ *
+ * ⚠️ B19 技术债标记（2026-07-19，审查报告 §六 P3-B19）：
+ *   本组件是 v3.5 早期实现的「行业包 + 技能选择」Wizard，调用
+ *   POST /api/agents/wizard-create 路由（agent-wizard-service.ts），
+ *   在 B1 修复前是孤岛版服务层的唯一调用方。
+ *
+ *   B1 修复后状态：
+ *     - 落地版 NewAgentDialog（/components/brain/agents/NewAgentDialog.tsx）
+ *       通过 POST /api/agents 复用了 createAgentFromWizard 服务层
+ *     - 本组件保留为「行业包驱动」UX 路线，但目前无任何业务页面引用
+ *     - 仅 AgentCreationWizard.test.tsx 测试用例依赖此组件
+ *
+ *   后续重构方向（二选一）：
+ *     A. 在 /brain/agents 列表页增加「行业包驱动创建」次级入口，
+ *        引用本组件作为 NewAgentDialog 的补充（适合多行业包场景）
+ *     B. 待行业包 UX 路线确认废弃后，删除本组件 + 测试 + wizard-create 路由
+ *        （落地版 NewAgentDialog 已覆盖单行业包创建需求）
+ *
+ *   当前选择保留本组件 + 测试，等业务决策后再选 A 或 B。
+ *   详见 docs/code-wiki-brain-agents.md §六 P3-B19。
+ */
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAgentConfigStore, type AgentTemplateSummary } from "@/stores/agent-config-store";

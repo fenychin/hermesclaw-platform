@@ -9,7 +9,10 @@ import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } f
 import { resolveWorkflowRunId } from "@/lib/server/workflow-run-resolver";
 
 export interface ManualRollbackInput {
-  canaryId: string;
+  /** Canary ID（与 snapshotId 二选一） */
+  canaryId?: string;
+  /** Snapshot ID（与 canaryId 二选一；后端自动查询关联 canary） */
+  snapshotId?: string;
   workspaceId: string;
   reason: string;
   triggeredBy?: string;
@@ -48,9 +51,27 @@ export class RollbackValidationError extends Error {
 export async function triggerManualRollback(
   input: ManualRollbackInput,
 ): Promise<ManualRollbackResult> {
-  const { canaryId, workspaceId, reason, triggeredBy } = input;
+  const { canaryId: rawCanaryId, snapshotId, workspaceId, reason, triggeredBy } = input;
 
-  if (!canaryId || !reason) {
+  // B10 修复：支持 snapshotId 入参，自动查询关联 canaryId
+  let canaryId = rawCanaryId;
+  if (!canaryId) {
+    if (!snapshotId) {
+      throw new RollbackValidationError("缺少 canaryId 或 snapshotId");
+    }
+    const canaryBySnapshot = await prisma.harnessCanary.findFirst({
+      where: { snapshotId, workspaceId },
+      orderBy: { startedAt: "desc" },
+    });
+    if (!canaryBySnapshot) {
+      throw new RollbackValidationError(
+        `Snapshot ${snapshotId} 无关联的 Canary，无法回滚（仅 Canary 灰度中的快照可回滚）`,
+      );
+    }
+    canaryId = canaryBySnapshot.canaryId;
+  }
+
+  if (!reason) {
     throw new RollbackValidationError("缺少必要字段");
   }
 

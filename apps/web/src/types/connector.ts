@@ -100,6 +100,13 @@ export interface Connector {
   auditTraceId?: string | null
   /** 策略快照版本（AGENTS.md §3.3 / §6.2 审计可追溯） */
   policySnapshotVersion?: string | null
+
+  // ======================== R-01 修复（2026-07-19）：§8.2 边界 ========================
+  // Drawer.Bindings Tab 数据源：富化时由 /api/brain/connectors 一并返回
+  //   旧实现调用 /api/agents 绕过脑页面专用 API 管道（违反 §8.2）
+  //   新实现：富化端批量查询 Agent 表，按 usedByAgents JSON 反查，注入到 linkedAgents
+  /** 关联智能体列表（富化时由脑页面 API 一并返回，避免前端跨域调用 /api/agents） */
+  linkedAgents?: Array<{ id: string; name: string; role: string }>
 }
 
 /** 连接器测试结果 */

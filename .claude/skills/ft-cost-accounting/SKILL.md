@@ -1,5 +1,5 @@
 ---
-name: 产品参数提取与成本核算
+name: cost-accounting
 description: 从询盘、产品目录、ERP 系统中提取产品参数，结合实时汇率、原材料价格、运费、关税进行成本核算，输出多贸易术语下的成本明细表。当用户需要核算外贸产品成本或准备报价依据时使用。
 industry: foreign-trade
 role: 报价代理

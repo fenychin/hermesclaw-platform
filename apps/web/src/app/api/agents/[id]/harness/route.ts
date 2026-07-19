@@ -10,6 +10,17 @@ import type { WorkspaceContext } from "@/lib/workspace";
 import { ApiResponse } from "@/lib/server/api-response";
 import { logger } from "@/lib/logger";
 
+interface SnapshotCanary {
+  canaryId: string;
+  status: string; // running | promoting | promoted | rolling-back | rolled-back | failed
+  trafficPercent: number;
+  startedAt: string;
+  endsAt: string;
+  promotedAt: string | null;
+  rolledBackAt: string | null;
+  rollbackReason: string | null;
+}
+
 interface SnapshotItem {
   snapshotId: string;
   status: string;          // active | superseded | rolled-back-to
@@ -27,6 +38,8 @@ interface SnapshotItem {
     cannotDoCount: number;
     automationLevel: string;
   };
+  /** B8 修复：关联的 Canary 信息（仅 pre-canary 快照通常会有） */
+  canary?: SnapshotCanary | null;
 }
 
 export const GET = withRBAC(
@@ -53,6 +66,18 @@ export const GET = withRBAC(
         take: 20,
       });
 
+      // B8 修复：批量查询关联的 HarnessCanary（通过 proposalId 关联），
+      // 供前端 Canary 进度条从真实流量百分比派生（而非硬编码 100%）
+      const proposalIds = snapshots
+        .map((s) => s.proposalId)
+        .filter((id): id is string => Boolean(id));
+      const canaries = proposalIds.length
+        ? await prisma.harnessCanary.findMany({
+            where: { proposalId: { in: proposalIds } },
+          })
+        : [];
+      const canaryByProposal = new Map(canaries.map((c) => [c.proposalId, c]));
+
       const items: SnapshotItem[] = snapshots.map((s) => {
         const config = (s.agentConfig ?? {}) as Record<string, unknown>;
         const skillBindings = (s.skillBindings ?? []) as unknown[];
@@ -61,6 +86,22 @@ export const GET = withRBAC(
         const cannotDo = (config as { cannotDo?: unknown[] }).cannotDo ?? [];
         const level = ((config as { automationLevel?: string }).automationLevel
           ?? "L2") as string;
+
+        const canaryRecord = s.proposalId
+          ? canaryByProposal.get(s.proposalId)
+          : undefined;
+        const canary: SnapshotCanary | null = canaryRecord
+          ? {
+              canaryId: canaryRecord.canaryId,
+              status: canaryRecord.status,
+              trafficPercent: canaryRecord.trafficPercent,
+              startedAt: canaryRecord.startedAt.toISOString(),
+              endsAt: canaryRecord.endsAt.toISOString(),
+              promotedAt: canaryRecord.promotedAt?.toISOString() ?? null,
+              rolledBackAt: canaryRecord.rolledBackAt?.toISOString() ?? null,
+              rollbackReason: canaryRecord.rollbackReason ?? null,
+            }
+          : null;
 
         return {
           snapshotId: s.snapshotId,
@@ -80,6 +121,7 @@ export const GET = withRBAC(
             cannotDoCount: Array.isArray(cannotDo) ? cannotDo.length : 0,
             automationLevel: level,
           },
+          canary,
         };
       });
 

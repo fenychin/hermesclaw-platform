@@ -62,9 +62,9 @@ export const ModelName = {
   ReasoningTrace: 'ReasoningTrace',
   Project: 'Project',
   FileRecord: 'FileRecord',
-  ProjectContextPolicy: 'ProjectContextPolicy',
+  ProjectInstruction: 'ProjectInstruction',
   ProjectSkillBinding: 'ProjectSkillBinding',
-  ProjectConnectorPolicy: 'ProjectConnectorPolicy',
+  ProjectPriorityLink: 'ProjectPriorityLink',
   Memory: 'Memory',
   MemoryRevision: 'MemoryRevision',
   MemoryAccessLog: 'MemoryAccessLog',
@@ -283,7 +283,16 @@ export const AgentScalarFieldEnum = {
   industryId: 'industryId',
   templateId: 'templateId',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  harnessStatus: 'harnessStatus',
+  riskLevel: 'riskLevel',
+  activeCanaryId: 'activeCanaryId',
+  latestProposalId: 'latestProposalId',
+  latestProposalStatus: 'latestProposalStatus',
+  policySnapshotVersion: 'policySnapshotVersion',
+  auditTraceId: 'auditTraceId',
+  leaseStatus: 'leaseStatus',
+  runtimeHealth: 'runtimeHealth'
 } as const
 
 export type AgentScalarFieldEnum = (typeof AgentScalarFieldEnum)[keyof typeof AgentScalarFieldEnum]
@@ -300,6 +309,7 @@ export const AgentLogScalarFieldEnum = {
   detail: 'detail',
   riskLevel: 'riskLevel',
   workflowRunId: 'workflowRunId',
+  traceId: 'traceId',
   createdAt: 'createdAt',
   archivedAt: 'archivedAt'
 } as const
@@ -336,6 +346,7 @@ export const ProjectScalarFieldEnum = {
   riskPoints: 'riskPoints',
   nextActions: 'nextActions',
   tags: 'tags',
+  deletedAt: 'deletedAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -368,7 +379,7 @@ export const FileRecordScalarFieldEnum = {
 export type FileRecordScalarFieldEnum = (typeof FileRecordScalarFieldEnum)[keyof typeof FileRecordScalarFieldEnum]
 
 
-export const ProjectContextPolicyScalarFieldEnum = {
+export const ProjectInstructionScalarFieldEnum = {
   id: 'id',
   projectId: 'projectId',
   workspaceId: 'workspaceId',
@@ -378,7 +389,7 @@ export const ProjectContextPolicyScalarFieldEnum = {
   createdAt: 'createdAt'
 } as const
 
-export type ProjectContextPolicyScalarFieldEnum = (typeof ProjectContextPolicyScalarFieldEnum)[keyof typeof ProjectContextPolicyScalarFieldEnum]
+export type ProjectInstructionScalarFieldEnum = (typeof ProjectInstructionScalarFieldEnum)[keyof typeof ProjectInstructionScalarFieldEnum]
 
 
 export const ProjectSkillBindingScalarFieldEnum = {
@@ -390,13 +401,14 @@ export const ProjectSkillBindingScalarFieldEnum = {
   approvalStatus: 'approvalStatus',
   approvalCheckpointId: 'approvalCheckpointId',
   approvedAt: 'approvedAt',
-  approvedBy: 'approvedBy'
+  approvedBy: 'approvedBy',
+  deletedAt: 'deletedAt'
 } as const
 
 export type ProjectSkillBindingScalarFieldEnum = (typeof ProjectSkillBindingScalarFieldEnum)[keyof typeof ProjectSkillBindingScalarFieldEnum]
 
 
-export const ProjectConnectorPolicyScalarFieldEnum = {
+export const ProjectPriorityLinkScalarFieldEnum = {
   id: 'id',
   projectId: 'projectId',
   workspaceId: 'workspaceId',
@@ -404,10 +416,11 @@ export const ProjectConnectorPolicyScalarFieldEnum = {
   url: 'url',
   connectorId: 'connectorId',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt'
 } as const
 
-export type ProjectConnectorPolicyScalarFieldEnum = (typeof ProjectConnectorPolicyScalarFieldEnum)[keyof typeof ProjectConnectorPolicyScalarFieldEnum]
+export type ProjectPriorityLinkScalarFieldEnum = (typeof ProjectPriorityLinkScalarFieldEnum)[keyof typeof ProjectPriorityLinkScalarFieldEnum]
 
 
 export const MemoryScalarFieldEnum = {
@@ -547,7 +560,10 @@ export const SkillBindingScalarFieldEnum = {
   approvalStatus: 'approvalStatus',
   approvalCheckpointId: 'approvalCheckpointId',
   approvedAt: 'approvedAt',
-  approvedBy: 'approvedBy'
+  approvedBy: 'approvedBy',
+  version: 'version',
+  orderId: 'orderId',
+  automationLevel: 'automationLevel'
 } as const
 
 export type SkillBindingScalarFieldEnum = (typeof SkillBindingScalarFieldEnum)[keyof typeof SkillBindingScalarFieldEnum]
@@ -890,6 +906,7 @@ export const WorkflowRunScalarFieldEnum = {
   durationMs: 'durationMs',
   agentId: 'agentId',
   sessionId: 'sessionId',
+  projectId: 'projectId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
   trigger: 'trigger',

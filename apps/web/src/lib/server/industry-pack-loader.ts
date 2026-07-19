@@ -423,6 +423,8 @@ export async function installPack(
               status: 'active',
               inputSchema: JSON.stringify(entry.inputSchema),
               outputSchema: JSON.stringify(entry.outputSchema),
+              // P1-3 修复（2026-07-19）：usedByAgents JSON 字段已弃用，真相源为 SkillBinding 表。
+              // 保留 "[]" 仅因 schema 非空约束；读取路径见 /api/skills/batch-bindings/route.ts
               usedByAgents: '[]',
               scenarios: JSON.stringify(entry.tags || []),
               automationLevel: 'L2',

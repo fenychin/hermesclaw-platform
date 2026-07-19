@@ -4,3 +4,5 @@ description: 结合客户画像和主营产品，智能起草高转化率的开�
 version: 1.0.0
 category: foreign-trade
 status: active
+# P1-4 修复（2026-07-19）：显式声明 dependencies 字段
+dependencies: []

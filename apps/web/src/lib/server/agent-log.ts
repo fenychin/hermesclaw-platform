@@ -26,6 +26,12 @@ export interface WriteAgentLogInput {
   riskLevel?: string
   /** 关联的工作流运行 ID */
   workflowRunId?: string | null
+  /**
+   * 顶层 traceId（B5 修复，审查报告 §六 P2-B5）。
+   * §3.5 四层日志链 AuditLog → ActionReceipt → ExecutionSummary → AgentLog
+   * 通过 workflowRunId + traceId 双顶层字段关联。
+   */
+  traceId?: string | null
 }
 
 /**
@@ -44,6 +50,8 @@ export async function writeAgentLog(input: WriteAgentLogInput): Promise<void> {
         detail: input.detail ?? null,
         riskLevel: input.riskLevel ?? null,
         workflowRunId: input.workflowRunId ?? null,
+        // B5 修复：traceId 顶层字段写入，缺失时为 null
+        traceId: input.traceId ?? null,
       },
     })
   } catch (error) {

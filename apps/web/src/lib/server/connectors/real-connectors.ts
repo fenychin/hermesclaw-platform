@@ -7,16 +7,19 @@
  * - 零 mock：所有条目均有真实凭据来源 / 官方申请入口 / 文档链接
  * - 单一真相源：与 apps/web/src/lib/server/connectors/connector-schema.ts 的
  *   ConnectorType 注册表保持一致，避免并行实现
- * - 上线可交付：12-14 条条目覆盖「开箱即用 6 条」 + 「需先申请凭据 6-8 条」
+ * - 上线可交付：13 条条目覆盖「开箱即用 6 条」 + 「需先申请凭据 7 条」
  *
  * 上线前事实声明（v3.44.10-dev）：
  * - 旧的 mock-data.ts 中 20 条 fake connector 全部下线（conn-001~conn-010、
  *   conn-ft-001~conn-ft-010、conn-builtin-search 等均为展示标签，无真实执行路径）
- * - 真实注册到 CapabilityRegistry 的 connectorType 仍为 6 个（email/http/
- *   openclaw-gateway/github/openclaw-chat/code-executor）
- * - 其余 6-8 条 OAuth/API Key 类 connector 提供「申请凭据入口」，但当前
- *   工作流调用仍走 OpenClaw Gateway 6 通道统一路由（email/whatsapp/wechat/
- *   dingtalk/sms/webhook）
+ * - 真实注册到 CapabilityRegistry 的 connectorType 为 13 个（R-04 修复后）：
+ *   6 builtin（email/http/openclaw-gateway/github/openclaw-chat/code-executor）
+ *   + 7 OAuth/API Key（gmail/outlook/slack/notion/stripe/sendgrid/hubspot）
+ * - 7 个 OAuth/API Key 类 connector 当前通过 OpenClaw Gateway 6 通道路由，
+ *   或由 http-connector 直接转发；本页提供「申请凭据入口」
+ *
+ * R-04 修复（2026-07-19）：为 7 条 OAuth/API Key 连接器分配 registryType
+ *   并注册到 CapabilityRegistry，使其可在审批 / 租约 / Harness 链路中统一引用
  *
  * UIRR 决策（CLAUDE.md §16）：
  *   L1 Industry Pack 扩展 ❌ 行业包机制不能改写连接器元数据
@@ -85,14 +88,26 @@ export interface RealConnectorDef {
   /**
    * 对应 connector-schema.ts 的 ConnectorType（如果已注册到 CapabilityRegistry）
    * undefined = 尚未实现执行器，但凭据来源已就绪
+   *
+   * R-04 修复（2026-07-19）：扩展 union 至 13 个类型
+   *   原 6 builtin 类型 + 7 OAuth/API Key 类型
    */
   registryType?:
+    // 6 builtin
     | "email"
     | "http"
     | "openclaw-gateway"
     | "github"
     | "openclaw-chat"
     | "code-executor"
+    // 7 OAuth/API Key（R-04）
+    | "gmail"
+    | "outlook"
+    | "slack"
+    | "notion"
+    | "stripe"
+    | "sendgrid"
+    | "hubspot"
   /** 关联行业包 ID（用于 industry-pack 过滤） */
   packId?: string
   /** 默认状态：available = 待配置 / connected = 已接入 */
@@ -273,6 +288,8 @@ const GMAIL: RealConnectorDef = {
     docsUrl: "https://developers.google.com/gmail/api/auth/about-auth",
     applyHint: "在 Google Cloud Console 创建 OAuth 2.0 Client，开启 Gmail API，授权范围包含 gmail.send + gmail.readonly。",
   },
+  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:gmail
+  registryType: "gmail",
   defaultStatus: "available",
 }
 
@@ -298,6 +315,8 @@ const OUTLOOK: RealConnectorDef = {
     docsUrl: "https://learn.microsoft.com/en-us/graph/auth-v2-user",
     applyHint: "在 Entra ID 注册应用，授予 Mail.Read/Mail.Send/Calendars.Read 委托权限，使用 client credentials 或 authorization code 流程。",
   },
+  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:outlook
+  registryType: "outlook",
   defaultStatus: "available",
 }
 
@@ -322,6 +341,8 @@ const SLACK: RealConnectorDef = {
     docsUrl: "https://api.slack.com/authentication/oauth-v2",
     applyHint: "在 Slack App 创建应用，添加 Bot Token Scopes（chat:write / channels:read / files:write 等），安装到 Workspace 获取 Bot Token。",
   },
+  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:slack
+  registryType: "slack",
   defaultStatus: "available",
 }
 
@@ -347,6 +368,8 @@ const NOTION: RealConnectorDef = {
     docsUrl: "https://developers.notion.com/docs/authorization",
     applyHint: "在 Notion Integrations 创建集成，选择 OAuth 或 Internal Integration；OAuth 需要用户授权后获取 access_token。",
   },
+  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:notion
+  registryType: "notion",
   defaultStatus: "available",
 }
 
@@ -372,6 +395,8 @@ const STRIPE: RealConnectorDef = {
     docsUrl: "https://docs.stripe.com/api",
     applyHint: "在 Stripe Dashboard → Developers → API keys 创建 Secret Key；启用 Webhook 时获取 Signing Secret。L4 操作（真实扣款）必须经审批。",
   },
+  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:stripe
+  registryType: "stripe",
   defaultStatus: "available",
 }
 
@@ -395,6 +420,8 @@ const SENDGRID: RealConnectorDef = {
     docsUrl: "https://docs.sendgrid.com/api-reference/how-to-use-the-sendgrid-v3-api/authentication",
     applyHint: "在 SendGrid 控制台 → Settings → API Keys 创建 Full Access 或 Restricted Access Key。",
   },
+  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:sendgrid
+  registryType: "sendgrid",
   defaultStatus: "available",
 }
 
@@ -420,6 +447,8 @@ const HUBSPOT: RealConnectorDef = {
     docsUrl: "https://developers.hubspot.com/docs/api/overview",
     applyHint: "推荐 Private App 方案：在 HubSpot → Settings → Integrations → Private Apps 创建，授予所需 scopes（crm.objects.contacts 等）。",
   },
+  // R-04 修复（2026-07-19）：注册到 CapabilityRegistry，capabilityId=connector:hubspot
+  registryType: "hubspot",
   defaultStatus: "available",
 }
 

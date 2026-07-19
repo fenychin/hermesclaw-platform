@@ -230,6 +230,10 @@ export async function createSkillRecord(
       status: "active",
       inputSchema: input.inputSchema ?? JSON.stringify({ role: input.name }),
       outputSchema: input.outputSchema ?? JSON.stringify({}),
+      // P1-3 修复（2026-07-19）：usedByAgents JSON 字段已弃用，保留仅因 schema 非空约束
+      //   真源改为 SkillBinding 表，由 SkillBindingService.createBinding/deleteBinding 管理
+      //   前端 SkillsCatalog 改走 POST /api/skills/batch-bindings 批量接口
+      //   syncSkillUsedByAgents 后台同步逻辑可保留作为缓存，但不再被前端依赖
       usedByAgents: "[]",
       scenarios: input.scenarios ?? "[]",
       automationLevel: input.automationLevel ?? "L2",

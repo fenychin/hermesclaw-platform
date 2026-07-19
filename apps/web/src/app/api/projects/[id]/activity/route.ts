@@ -33,18 +33,20 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext, rout
     const url = new URL(request.url)
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "20", 10) || 20, 1), 100)
 
-    // 验证项目归属
+    // 验证项目归属（R-03: 排除软删除项目）
     const project = await prisma.project.findFirst({
-      where: { id: projectId, workspaceId: ctx.workspaceId },
+      where: { id: projectId, workspaceId: ctx.workspaceId, deletedAt: null },
       select: { id: true },
     })
     if (!project) return errorResponse("项目不存在", 404)
 
     // 1. 查找属于本项目的 workflowRun IDs（作为 AgentLog 过滤依据）
+    // R-02: 优先用显式 projectId 外键查询，兜底匹配旧 inputContext JSON 路径（向后兼容）
     const projectRuns = await prisma.workflowRun.findMany({
       where: {
         workspaceId: ctx.workspaceId,
         OR: [
+          { projectId },
           { inputContext: { path: "$.projectId", equals: projectId } } as any,
           { input: { contains: projectId } },
         ],

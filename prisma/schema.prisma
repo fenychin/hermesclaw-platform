@@ -208,6 +208,21 @@ model Agent {
   runLogs          AgentLog[]
   skillBindings    SkillBinding[]
 
+  // B16 修复（2026-07-19，审查报告 §六 P2-B16）：v3.5 治理派生字段落库
+  // 此前由前端 types/agent.ts 声明但无 Prisma 列，导致 agent-serializer
+  // 序列化时被静默剥离。现落库为可选字段，供 agent-serializer 直接读取。
+  // 值由 HarnessProposal / HarnessCanary / ApprovalCheckpoint 等治理事件
+  // 触发更新，由 agent-mutations / agent-wizard-service 等服务层维护。
+  harnessStatus         String? // draft | pending | approved | canary | active | deprecated | rolled_back | none
+  riskLevel             String? // low | medium | high
+  activeCanaryId        String?
+  latestProposalId      String?
+  latestProposalStatus  String?
+  policySnapshotVersion String?
+  auditTraceId          String?
+  leaseStatus           String? // active | expired | revoked | none
+  runtimeHealth         String? // healthy | degraded | down | unknown
+
   @@index([workspaceId])
   @@index([industryId])
 }
@@ -230,6 +245,11 @@ model AgentLog {
   // Skill 节点执行时由 automationLevel 映射填充
   riskLevel     String?
   workflowRunId String?
+  // B5 修复（2026-07-19，审查报告 §六 P2-B5）：AgentLog 顶层加 traceId
+  // 设计依据：§3.5 四层日志链 AuditLog → ActionReceipt → ExecutionSummary → AgentLog
+  //   通过 workflowRunId + traceId 双顶层字段关联（AuditLog 已有同名双字段）。
+  //   修复前 AgentLog 仅有 workflowRunId，跨实体 trace 链路在 AgentLog 层中断。
+  traceId       String?
   createdAt     DateTime  @default(now())
   archivedAt    DateTime?
 
@@ -240,6 +260,7 @@ model AgentLog {
   // v3.0 性能优化（CLAUDE.md §11.3 L2）：最常用复合查询 workspaceId+agentId+createdAt
   @@index([workspaceId, agentId, createdAt])
   @@index([workflowRunId])
+  @@index([traceId])
 }
 
 // ============================================================
@@ -264,12 +285,12 @@ model ReasoningTrace {
 // 项目空间
 // ============================================================
 model Project {
-  id            String                   @id
-  workspaceId   String                   @default("default")
-  workspace     Workspace                @relation(fields: [workspaceId], references: [id])
+  id            String                @id
+  workspaceId   String                @default("default")
+  workspace     Workspace             @relation(fields: [workspaceId], references: [id])
   name          String
   type          String
-  status        String                   @default("active")
+  status        String                @default("active")
   owner         String
   relatedClient String?
   country       String?
@@ -278,20 +299,27 @@ model Project {
   riskPoints    String // JSON 数组
   nextActions   String // JSON 数组
   tags          String // JSON 数组
-  createdAt     DateTime                 @default(now())
-  updatedAt     DateTime                 @updatedAt
+  /// 软删除标记（R-03：统一软删除策略，遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
+  deletedAt     DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
   memories      Memory[]
   tasks         Task[]
-  contextPolicy ProjectContextPolicy?
+  /// 项目指令（R-05a：原 contextPolicy，重命名为 instruction 消除 Policy 后缀混淆）
+  instruction   ProjectInstruction?
   projectFiles  FileRecord[]
   skillBindings ProjectSkillBinding[]
-  connectors    ProjectConnectorPolicy[]
+  /// 优先连接（R-05a：原 connectors，重命名为 priorityLinks 消除与系统级 Connector 混淆）
+  priorityLinks ProjectPriorityLink[]
+  /// 项目关联工作流运行（R-02：显式外键，消除 inputContext JSON 路径弱关联）
+  workflowRuns  WorkflowRun[]
 
   @@index([workspaceId])
   @@index([status])
   @@index([type])
   @@index([workspaceId, createdAt])
   @@index([workspaceId, status])
+  @@index([workspaceId, deletedAt])
 }
 
 // ============================================================
@@ -351,8 +379,8 @@ model FileRecord {
 // —— 将右侧面板的 localStorage 假数据迁移为数据库持久化
 // ============================================================
 
-/// 项目指令（ContextPolicy）—— 项目级最高规则提示词
-model ProjectContextPolicy {
+/// 项目指令（R-05a：原 ProjectContextPolicy，重命名消除 Policy 后缀混淆）
+model ProjectInstruction {
   id          String   @id @default(cuid())
   projectId   String   @unique
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -388,15 +416,21 @@ model ProjectSkillBinding {
   approvedAt           DateTime?
   approvedBy           String?
 
-  @@unique([projectId, skillId])
+  /// P2.3 软删除标记（遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
+  /// 移除原 @@unique([projectId, skillId])，改用 partial unique index（migration 中创建）
+  /// 仅 deletedAt IS NULL 的记录参与唯一性约束，允许"复活"已软删除的同 skillId 绑定
+  deletedAt            DateTime?
+
   @@index([projectId])
   @@index([skillId])
   @@index([workspaceId])
   @@index([approvalStatus])
+  @@index([deletedAt])
 }
 
 /// 项目级连接器策略（优先连接）
-model ProjectConnectorPolicy {
+/// 优先连接（R-05a：原 ProjectConnectorPolicy，重命名消除与系统级 Connector 混淆）
+model ProjectPriorityLink {
   id          String   @id @default(cuid())
   projectId   String
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -407,8 +441,12 @@ model ProjectConnectorPolicy {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  /// P2.3 软删除标记（遵循 AGENTS.md §3.5 禁止物理删除审计轨迹约定）
+  deletedAt  DateTime?
+
   @@index([projectId])
   @@index([workspaceId])
+  @@index([deletedAt])
 }
 
 // ============================================================
@@ -604,10 +642,21 @@ model SkillBinding {
   // - approved: 已批准（默认值，向后兼容历史数据）
   // - pending: L4 技能绑定待审批，不可被调度执行
   // - rejected: 审批被拒绝，绑定不可用（可清理）
-  approvalStatus        String   @default("approved")
-  approvalCheckpointId  String?
-  approvedAt            DateTime?
-  approvedBy            String?
+  approvalStatus       String    @default("approved")
+  approvalCheckpointId String?
+  approvedAt           DateTime?
+  approvedBy           String?
+
+  // B17 修复（2026-07-19，审查报告 §六 P2-B17）：SkillBinding 加治理元数据字段
+  // 设计依据：AGENTS.md §4.2 SkillBinding 是可进化对象（可经提案审批生效）；
+  //   §4.4 版本治理要求绑定级别记录版本与自动化等级，供 Canary 评估与回滚使用。
+  //   修复前 SkillBinding 表无 version/orderId/automationLevel，导致：
+  //   - 多版本 Skill 绑定无法区分（同 skillId 不同 version 共存场景缺失）
+  //   - 调度器无法按 orderId 排序执行（DAG 编排断裂）
+  //   - automationLevel 仅依赖 Skill 表的 requiredAutomationLevel，绑定级覆盖能力缺失
+  version         String    @default("1.0.0") // 绑定的 Skill 版本快照
+  orderId         Int       @default(0) // DAG 编排顺序（0=无序，>0 表示按数字升序调度）
+  automationLevel String    @default("L2") // 绑定级自动化等级覆盖（L1/L2/L3/L4）
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   agent     Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
@@ -618,6 +667,7 @@ model SkillBinding {
   @@index([agentId])
   @@index([skillId])
   @@index([approvalStatus])
+  @@index([orderId])
 }
 
 // ============================================================
@@ -785,7 +835,7 @@ model AuditLog {
 // —— workspaceId 用于多租户数据隔离
 // ============================================================
 model AnswerSnapshot {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   workspaceId     String
   workspace       Workspace @relation(fields: [workspaceId], references: [id])
   answerId        String // Hermes 生成的回答唯一标识
@@ -797,7 +847,7 @@ model AnswerSnapshot {
   status          String
   // 完整 AnswerViewModel JSON（通过 Zod 校验后的结构化回答）
   answerViewModel Json
-  createdAt       DateTime @default(now())
+  createdAt       DateTime  @default(now())
   completedAt     DateTime?
 
   @@unique([requestId])
@@ -813,8 +863,8 @@ model AnswerSnapshot {
 // 禁止把 proposal JSON 写入 ConversationMessage.content 或 Answer Markdown。
 // ============================================================
 model ExecutionProposal {
-  id                    String   @id @default(cuid())
-  proposalId            String   @unique
+  id                    String    @id @default(cuid())
+  proposalId            String    @unique
   workspaceId           String
   answerId              String
   conversationId        String
@@ -822,13 +872,13 @@ model ExecutionProposal {
   title                 String
   userIntentSummary     String
   rationale             String
-  status                String   @default("draft")
-  automationLevel       String   // L1 / L2 / L3 / L4
-  riskLevel             String   // low / medium / high / critical
-  requiresHumanApproval Boolean  @default(false)
-  approvalStatus        String   @default("not_required")
+  status                String    @default("draft")
+  automationLevel       String // L1 / L2 / L3 / L4
+  riskLevel             String // low / medium / high / critical
+  requiresHumanApproval Boolean   @default(false)
+  approvalStatus        String    @default("not_required")
   approvalCheckpointId  String?
-  steps                 Json     // ExecutionProposalStep[]
+  steps                 Json // ExecutionProposalStep[]
   taskId                String?
   workflowRunId         String?
   workflowId            String?
@@ -841,12 +891,12 @@ model ExecutionProposal {
   rollbackReason        String?
   dispatchedAt          DateTime?
   completedAt           DateTime?
-  version               String   @default("1.0.0")
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  version               String    @default("1.0.0")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  events                ExecutionProposalEvent[]
-  evidenceLinks         ExecutionProposalEvidenceLink[]
+  events        ExecutionProposalEvent[]
+  evidenceLinks ExecutionProposalEvidenceLink[]
 
   @@unique([workspaceId, idempotencyKey])
   @@index([workspaceId, answerId])
@@ -862,16 +912,16 @@ model ExecutionProposal {
 // 记录 proposal 生命周期中的每个事件（created/blocked/approval_requested/dispatched 等）
 // ============================================================
 model ExecutionProposalEvent {
-  id            String   @id @default(cuid())
-  proposalId    String
-  workspaceId   String
-  eventType     String   // created | blocked | approval_requested | dispatch_requested | dispatched | failed | cancelled
-  eventPayload  Json
-  traceId       String?
-  actor         String
-  createdAt     DateTime @default(now())
+  id           String   @id @default(cuid())
+  proposalId   String
+  workspaceId  String
+  eventType    String // created | blocked | approval_requested | dispatch_requested | dispatched | failed | cancelled
+  eventPayload Json
+  traceId      String?
+  actor        String
+  createdAt    DateTime @default(now())
 
-  proposal      ExecutionProposal @relation(fields: [proposalId], references: [proposalId])
+  proposal ExecutionProposal @relation(fields: [proposalId], references: [proposalId])
 
   @@index([workspaceId, proposalId, createdAt])
   @@index([traceId])
@@ -882,17 +932,17 @@ model ExecutionProposalEvent {
 // 用于后续 ExecutionSummary 裁决时关联 evidence
 // ============================================================
 model ExecutionProposalEvidenceLink {
-  id            String   @id @default(cuid())
-  proposalId    String
-  workspaceId   String
-  evidenceId    String
-  evidenceKind  String   // execution_event | action_receipt | workflow_summary 等
-  stepId        String?
-  receiptId     String?
-  eventId       String?
-  createdAt     DateTime @default(now())
+  id           String   @id @default(cuid())
+  proposalId   String
+  workspaceId  String
+  evidenceId   String
+  evidenceKind String // execution_event | action_receipt | workflow_summary 等
+  stepId       String?
+  receiptId    String?
+  eventId      String?
+  createdAt    DateTime @default(now())
 
-  proposal      ExecutionProposal @relation(fields: [proposalId], references: [proposalId])
+  proposal ExecutionProposal @relation(fields: [proposalId], references: [proposalId])
 
   @@unique([proposalId, evidenceId])
   @@index([workspaceId, proposalId])
@@ -1103,6 +1153,10 @@ model WorkflowRun {
 
   agentId   String? // 关联触发的 Agent（可选）
   sessionId String? // 关联 OrchestrationSession（可选）
+  /// 项目空间显式外键（R-02：消除 inputContext.projectId JSON 路径弱关联）
+  /// 可空：非项目触发的 WorkflowRun（如 /new 全局对话）不关联项目
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1137,6 +1191,7 @@ model WorkflowRun {
   @@index([workspaceId, startedAt])
   @@index([workspaceId, profileId])
   @@index([workspaceId, packId])
+  @@index([projectId])
 }
 
 // 单节点运行记录（与 AuditLog/AgentLog 互补，承载结构化 IO）
@@ -1405,28 +1460,28 @@ model DeliveryPlan {
 // summary 为结构化 DeliverySummary JSON，由 UI 渲染 Markdown。
 // ============================================================
 model DeliveryRecord {
-  id              String   @id @default(cuid())
-  recordId        String   @unique // 业务唯一 ID（drec- 前缀）
-  workspaceId     String
-  workflowRunId   String
-  taskId          String?
-  planId          String? // 关联 DeliveryPlan.planId
-  version         Int      @default(1) // 重新评估时递增
-  parentRecordId  String? // 重新评估链
-  status          String   @default("partial")
+  id               String   @id @default(cuid())
+  recordId         String   @unique // 业务唯一 ID（drec- 前缀）
+  workspaceId      String
+  workflowRunId    String
+  taskId           String?
+  planId           String? // 关联 DeliveryPlan.planId
+  version          Int      @default(1) // 重新评估时递增
+  parentRecordId   String? // 重新评估链
+  status           String   @default("partial")
   // 'completed' | 'partial' | 'failed' | 'waiting_approval'
-  summary         Json // 结构化 DeliverySummary（含 criteriaResults/receiptIntegrity/approvalStatus/rollbackPlan/traceId）
+  summary          Json // 结构化 DeliverySummary（含 criteriaResults/receiptIntegrity/approvalStatus/rollbackPlan/traceId）
   receiptIntegrity Boolean  @default(false) // 必要 receipt 是否完整
-  approvalStatus  String? // 'approved' | 'rejected' | 'pending' | 'expired' | 'auto-approved' | null（无审批需求）
-  traceId         String? // 端到端 traceId（可追溯）
+  approvalStatus   String? // 'approved' | 'rejected' | 'pending' | 'expired' | 'auto-approved' | null（无审批需求）
+  traceId          String? // 端到端 traceId（可追溯）
   /// Phase 4: 回滚状态（最新 RollbackRecord.status 快照），null 表示尚未评估回滚
-  rollbackStatus  String? // 'unavailable' | 'available' | 'requested' | 'pending_approval' | 'in-progress' | 'completed' | 'failed'
-  evaluatedAt     DateTime @default(now())
-  evaluatedBy     String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  rollbackStatus   String? // 'unavailable' | 'available' | 'requested' | 'pending_approval' | 'in-progress' | 'completed' | 'failed'
+  evaluatedAt      DateTime @default(now())
+  evaluatedBy      String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  acceptances     AcceptanceCriterion[]
+  acceptances AcceptanceCriterion[]
 
   @@index([workspaceId, status])
   @@index([workflowRunId])
@@ -1444,22 +1499,22 @@ model DeliveryRecord {
 // evidenceRefs 为 JSON 数组：[{ type: "receipt", id: "rcpt-xxx" }, { type: "artifact", id: "art-xxx" }, { type: "step", id: "step-xxx" }]
 // ============================================================
 model AcceptanceCriterion {
-  id                String   @id @default(cuid())
-  criterionId       String   @unique // 业务唯一 ID（acrit- 前缀）
-  recordId          String // 关联 DeliveryRecord.recordId
-  workspaceId       String
-  description       String
+  id                 String    @id @default(cuid())
+  criterionId        String    @unique // 业务唯一 ID（acrit- 前缀）
+  recordId           String // 关联 DeliveryRecord.recordId
+  workspaceId        String
+  description        String
   verificationMethod String // auto-script | e2e | assertion | smoke | manual
-  required          Boolean  @default(true) // 是否必需（非必需 failed 不阻断 completed）
-  evidenceRefs      Json    @default("[]") // JSON 数组：证据引用
-  status            String   @default("pending")
+  required           Boolean   @default(true) // 是否必需（非必需 failed 不阻断 completed）
+  evidenceRefs       Json      @default("[]") // JSON 数组：证据引用
+  status             String    @default("pending")
   // 'passed' | 'failed' | 'pending' | 'skipped'
-  failureReason     String?
-  verifiedAt        DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  failureReason      String?
+  verifiedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  record            DeliveryRecord @relation(fields: [recordId], references: [recordId], onDelete: Cascade)
+  record DeliveryRecord @relation(fields: [recordId], references: [recordId], onDelete: Cascade)
 
   @@index([recordId])
   @@index([workspaceId, status])
@@ -1477,29 +1532,29 @@ model AcceptanceCriterion {
 // 回滚闭环产生 task/workflow/audit 关联：workflowRunId + taskId + traceId + auditTraceId（契约 §4）。
 // ============================================================
 model RollbackRecord {
-  id               String   @id @default(cuid())
-  rollbackId       String   @unique // 业务唯一 ID（droll- 前缀）
-  workspaceId      String
-  workflowRunId    String
-  taskId           String?
-  planId           String?
-  deliveryRecordId String? // 关联 DeliveryRecord.recordId
-  rollbackType     String // "harness-snapshot" | "delivery-manual"
-  status           String @default("requested")
+  id                String    @id @default(cuid())
+  rollbackId        String    @unique // 业务唯一 ID（droll- 前缀）
+  workspaceId       String
+  workflowRunId     String
+  taskId            String?
+  planId            String?
+  deliveryRecordId  String? // 关联 DeliveryRecord.recordId
+  rollbackType      String // "harness-snapshot" | "delivery-manual"
+  status            String    @default("requested")
   // 'unavailable' | 'available' | 'requested' | 'pending_approval' | 'in-progress' | 'completed' | 'failed'
-  rollbackPlan     String? // 快照文本（来自 DeliveryPlanPayload.rollbackPlan）
-  reason           String? // 回滚原因
-  requestedBy      String
-  requestedAt      DateTime @default(now())
-  checkpointId     String? // 若需审批，关联 ApprovalCheckpoint.checkpointId
-  executedAt       DateTime?
-  completedAt      DateTime?
-  errorMessage     String?
+  rollbackPlan      String? // 快照文本（来自 DeliveryPlanPayload.rollbackPlan）
+  reason            String? // 回滚原因
+  requestedBy       String
+  requestedAt       DateTime  @default(now())
+  checkpointId      String? // 若需审批，关联 ApprovalCheckpoint.checkpointId
+  executedAt        DateTime?
+  completedAt       DateTime?
+  errorMessage      String?
   restoredArtifacts Json? // 回滚证据 JSON 数组：[{ type, id, description }]
-  traceId          String? // 端到端 traceId（贯穿 DeliveryRecord + AuditLog）
-  auditTraceId     String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  traceId           String? // 端到端 traceId（贯穿 DeliveryRecord + AuditLog）
+  auditTraceId      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@index([workspaceId, status])
   @@index([workflowRunId])
@@ -1761,26 +1816,26 @@ model ExecutionSummary {
 // 而是先 update 已有 evaluationReport.issues 与 score
 // ============================================================
 model EvaluationReport {
-  id            String   @id @default(cuid())
-  reportId      String   @unique
-  taskId        String
-  workflowRunId String
-  workspaceId   String
-  score         Float    // 0-100,数值越高越好
-  status        String   // 'passed' | 'needs-review' | 'needs-rewrite' | 'blocked'
-  issues        Json     @default("[]") // {code, severity, detail, targetId?}[]
-  summaryMd     String?  // LLM 生成的 markdown 总结(可读)
-  analysis      Json     @default("{}") // {provider, model, durationSeconds, ...}
+  id             String   @id @default(cuid())
+  reportId       String   @unique
+  taskId         String
+  workflowRunId  String
+  workspaceId    String
+  score          Float // 0-100,数值越高越好
+  status         String // 'passed' | 'needs-review' | 'needs-rewrite' | 'blocked'
+  issues         Json     @default("[]") // {code, severity, detail, targetId?}[]
+  summaryMd      String? // LLM 生成的 markdown 总结(可读)
+  analysis       Json     @default("{}") // {provider, model, durationSeconds, ...}
   // H2 修复：EvaluationReport 反查 EvidencePack，确保 evidenceRefs 可由 SQL JOIN 回溯
   evidencePackId String?
   // H3 修复：profile metadata 结构化可查询，与 WorkflowRun / SearchReport / SearchEvidenceRecord 对齐
-  profileId       String?
-  profileVersion  String?
-  packId          String?
-  packVersion     String?
-  version       String   @default("1.0.0")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  profileId      String?
+  profileVersion String?
+  packId         String?
+  packVersion    String?
+  version        String   @default("1.0.0")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([workspaceId, taskId])
   @@index([workspaceId, workflowRunId])
@@ -1892,45 +1947,45 @@ model Artifact {
 // 不能存在 ready 状态（由 canArtifactBeReady() 在应用层强制）。
 // ============================================================
 model ArtifactRecord {
-  id              String   @id @default(cuid())
-  artifactId      String   @unique
-  workspaceId     String
-  taskId          String
-  workflowRunId   String
-  runtimeId       String
-  connectorId     String?
+  id                String    @id @default(cuid())
+  artifactId        String    @unique
+  workspaceId       String
+  taskId            String
+  workflowRunId     String
+  runtimeId         String
+  connectorId       String?
   // 关联执行证据
-  receiptId       String
-  receiptHash     String
-  eventId         String
-  idempotencyKey  String
+  receiptId         String
+  receiptHash       String
+  eventId           String
+  idempotencyKey    String
   // 产物 metadata（对齐 ArtifactMetadataSchema）
-  displayName     String
-  mediaType       String
-  byteSize        Int
-  sha256          String
-  storageRef      String
-  previewKind     String   @default("none")
-  retentionUntil  DateTime?
-  sensitivity     String   @default("internal")
+  displayName       String
+  mediaType         String
+  byteSize          Int
+  sha256            String
+  storageRef        String
+  previewKind       String    @default("none")
+  retentionUntil    DateTime?
+  sensitivity       String    @default("internal")
   // 生命周期状态
-  status          String   @default("pending")
+  status            String    @default("pending")
   failureReasonCode String?
-  failureMessage  String?
+  failureMessage    String?
   // 治理信息
-  automationLevel String   @default("L2")
-  riskLevel       String   @default("low")
-  approvalStatus  String   @default("not_required")
-  auditTraceId    String   @default("")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  automationLevel   String    @default("L2")
+  riskLevel         String    @default("low")
+  approvalStatus    String    @default("not_required")
+  auditTraceId      String    @default("")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
+  @@unique([taskId, workflowRunId, idempotencyKey])
   @@index([workspaceId, createdAt(sort: Desc)])
   @@index([taskId])
   @@index([workflowRunId])
   @@index([status])
   @@index([receiptHash])
-  @@unique([taskId, workflowRunId, idempotencyKey])
 }
 
 // ============================================================
@@ -1939,19 +1994,19 @@ model ArtifactRecord {
 // 绑定 actor + artifact + workspace + action，短期有效。
 // ============================================================
 model ArtifactAccessGrant {
-  id              String   @id @default(cuid())
-  grantId         String   @unique
-  artifactId      String
-  workspaceId     String
-  actor           String
-  action          String
-  issuedAt        DateTime @default(now())
-  expiresAt       DateTime
-  revokedAt       DateTime?
-  consumedAt      DateTime?
-  status          String   @default("active")
-  auditTraceId    String   @default("")
-  createdAt       DateTime @default(now())
+  id           String    @id @default(cuid())
+  grantId      String    @unique
+  artifactId   String
+  workspaceId  String
+  actor        String
+  action       String
+  issuedAt     DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  consumedAt   DateTime?
+  status       String    @default("active")
+  auditTraceId String    @default("")
+  createdAt    DateTime  @default(now())
 
   @@index([workspaceId, artifactId])
   @@index([actor, status])
@@ -1963,16 +2018,16 @@ model ArtifactAccessGrant {
 // 记录每次 SHA-256 校验结果，用于 quarantine 决策和审计追溯。
 // ============================================================
 model ArtifactIntegrityCheck {
-  id              String   @id @default(cuid())
-  artifactId      String
-  workspaceId     String
-  expectedSha256  String
-  actualSha256    String
-  verified        Boolean
-  checkedAt       DateTime @default(now())
-  checkReason     String   @default("initial")
-  auditTraceId    String   @default("")
-  createdAt       DateTime @default(now())
+  id             String   @id @default(cuid())
+  artifactId     String
+  workspaceId    String
+  expectedSha256 String
+  actualSha256   String
+  verified       Boolean
+  checkedAt      DateTime @default(now())
+  checkReason    String   @default("initial")
+  auditTraceId   String   @default("")
+  createdAt      DateTime @default(now())
 
   @@index([workspaceId, artifactId])
   @@index([verified])
@@ -2459,29 +2514,29 @@ model RuntimeIncident {
 // 各实例读时走 DB（带短 TTL 内存缓存），写时走条件 UPDATE 实现原子性。
 // ============================================================
 model CircuitBreakerState {
-  id           String   @id @default(cuid())
+  id                        String    @id @default(cuid())
   // 全局唯一：整个系统只有一条熔断器状态记录（singleton）
   // key 固定为 "global"，保证多实例读取同一行
-  breakerKey   String   @unique @default("global")
+  breakerKey                String    @unique @default("global")
   // 是否已熔断
-  tripped      Boolean  @default(false)
+  tripped                   Boolean   @default(false)
   // 熔断原因码（CircuitBreakerReason 枚举值）
-  reason       String?
+  reason                    String?
   // 熔断时间戳
-  trippedAt    DateTime?
+  trippedAt                 DateTime?
   // 熔断操作者（system / admin:<userId> / env）
-  trippedBy    String?
+  trippedBy                 String?
   // 关联的事件 ID
-  incidentId   String?
+  incidentId                String?
   // 解除熔断的审批 checkpoint ID
   resetApprovalCheckpointId String?
   // 解除熔断的操作者
-  resetBy     String?
+  resetBy                   String?
   // 解除时间戳
-  resetAt     DateTime?
+  resetAt                   DateTime?
   // 记录创建/更新时间
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 }
 
 // ============================================================
@@ -2689,17 +2744,17 @@ model SearchEvidenceRecord {
 
   // H2 (research-report-v2 闭环修复)：receipt completeness 用于 fail-fast 与降级判定
   /// complete | partial | failed
-  status                String   @default("complete")
+  status              String @default("complete")
   /// OpenClaw 失败计数；>0 时 EvidencePack 走 partial/failed 路径
-  failureCount          Int      @default(0)
+  failureCount        Int    @default(0)
   /// complete | partial | missing（依据 receipt 覆盖率自动计算）
-  receiptCompleteness   String   @default("complete")
+  receiptCompleteness String @default("complete")
 
   // H3 (profile metadata 可查询)：与 WorkflowRun / EvaluationReport 对齐
-  profileId             String?
-  profileVersion        String?
-  packId                String?
-  packVersion           String?
+  profileId      String?
+  profileVersion String?
+  packId         String?
+  packVersion    String?
 
   createdAt DateTime @default(now())
 
@@ -2716,52 +2771,52 @@ model SearchEvidenceRecord {
 // —— 不缓存认证私密内容到共享 workspace 范围
 // ============================================================
 model SearchCacheEntry {
-  id           String   @id @default(cuid())
-  workspaceId  String
-  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   /// 缓存键：canonical URL + 内容协商关键字段 + access mode 的 hash
-  cacheKey     String   @unique
+  cacheKey String @unique
 
   /// 缓存类型：url_fetch | search_query
-  cacheType    String
+  cacheType String
 
   /// 原始 URL 或规范化查询（用于审计与调试，不作为 cache key）
-  sourceUrl    String
+  sourceUrl String
 
   /// 访问模式：public-page | indexed-snippet | official-api | human-handoff
-  accessMode   String
+  accessMode String
 
   /// 缓存的正文摘要（已脱敏，不含 Cookie/Auth）
-  excerpt      String
+  excerpt String
 
   /// 内容指纹（SHA-256 前 16 字符，用于去重）
-  contentHash  String
+  contentHash String
 
   /// 页面标题
-  title        String?
+  title String?
 
   /// 内容质量 JSON（ContentQuality）
-  qualityJson  Json     @default(dbgenerated("'{}'"))
+  qualityJson Json @default(dbgenerated("'{}'"))
 
   /// 原始证据引用（evidencePackId / receiptId，用于关联回溯）
-  evidenceRef  String?
+  evidenceRef String?
 
   /// ETag / Last-Modified（如有，用于条件请求）
   etag         String?
   lastModified String?
 
   /// 抓取时间
-  fetchedAt    DateTime @default(now())
+  fetchedAt DateTime @default(now())
 
   /// 过期时间（按内容类型配置 TTL）
-  expiresAt    DateTime
+  expiresAt DateTime
 
   /// 是否强制刷新跳过缓存（审计用）
-  forceRefresh Boolean  @default(false)
+  forceRefresh Boolean @default(false)
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([workspaceId, cacheType])
   @@index([workspaceId, sourceUrl])
@@ -2845,38 +2900,38 @@ model LiveBrowserSession {
 // 关联：bodyJson.sources 可对应 SearchEvidenceRecord.resultSnippets 的子集，
 //      但两者是独立的快照 —— 用户可修改或删除报告而不影响原因搜索证据。
 model SearchReport {
-  id          String    @id @default(cuid())
-  workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  ownerUserId String
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ownerUserId        String
   /// 报告标题（从 SearchReportBody.title 复制，方便列表查询）
-  title       String
+  title              String
   /// 完整的 SearchReportBody JSON（含 chapters/insights/sources）
-  bodyJson    String
+  bodyJson           String
   /// 来源 URL 列表（JSON array，从 body.sources 提取冗余存）
-  sourceUrls  String    @default("[]")
+  sourceUrls         String    @default("[]")
   /// 关联 SearchTask（可空：LLM 直接输出的报告可无 taskId）
-  taskId      String?
+  taskId             String?
   /// 关联 ConversationMessage（可空：从收藏创建的来源消息）
-  messageId   String?
+  messageId          String?
   /// PR-1：报告 schema 版本（V1 历史行可空 → API 响应中缺省 "1.0"；V2 显式 "2.0"）
-  schemaVersion       String?
+  schemaVersion      String?
   /// PR-1：V2 报告所属 workflowRunId（与 WorkflowRun.traceId 串联；非强约束，V1 无此概念）
-  workflowRunId       String?
+  workflowRunId      String?
   /// PR-1：V2 报告 traceId（端到端追踪；缺省由后端生成 UUID，但允许调用方显式传入）
-  traceId             String?
+  traceId            String?
   /// PR-1：V2 报告写作轮次/版本号（例如由 prompt iteration 决定）
-  reportRevision      String?
+  reportRevision     String?
   /// PR-1：V2 报告所用 prompt 版本号（治理审计）
-  promptVersion       String?
+  promptVersion      String?
   /// PR-1：V2 报告 quality 结构化结果（JSON 字符串），解出后对应 ResearchReportV2Quality
-  qualityJson         Json?
+  qualityJson        Json?
   /// PR-1：V2 报告渲染态（draft / published / degraded / withdrawn）
-  presentationStatus  String?
+  presentationStatus String?
   /// PR-1：V2 上一轮 report id（同 series 报告的滚动覆盖关系，便于 diff / rollback）
-  previousRevisionId  String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  previousRevisionId String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([workspaceId, ownerUserId, createdAt])
   @@index([workspaceId])
@@ -3364,24 +3419,24 @@ model InviteToken {
   campaign   InviteCampaign @relation(fields: [campaignId], references: [campaignId], onDelete: Cascade)
 
   /// 规范化 email（trim + toLowerCase），用于 session.email 比对
-  email            String
+  email             String
   /// sha256(email) hex；AuditLog / 跨实体追溯专用，禁止明文 email 入 audit
-  emailFingerprint String
+  emailFingerprint  String
   /// sha256(rawToken) hex；redeem 路径比对用
-  tokenHash        String    @unique
+  tokenHash         String    @unique
   /// AES-GCM(rawToken) base64(IV||authTag||ciphertext)；仅用于重新取回 redeemUrl
   /// 复用 INVITE_RECIPIENT_KEY。null 表示创建时尚未启用加密存储（旧记录 / 未配置 key）
   rawTokenEncrypted String?
-  expiresAt        DateTime
-  singleUse        Boolean   @default(true)
+  expiresAt         DateTime
+  singleUse         Boolean   @default(true)
   /// ISSUED | REDEEMED | EXPIRED | REVOKED
-  status           String    @default("ISSUED")
-  redeemedAt       DateTime?
-  redeemedByUserId String?
-  revokedAt        DateTime?
-  revokedReason    String?
-  expiredAt        DateTime?
-  createdAt        DateTime  @default(now())
+  status            String    @default("ISSUED")
+  redeemedAt        DateTime?
+  redeemedByUserId  String?
+  revokedAt         DateTime?
+  revokedReason     String?
+  expiredAt         DateTime?
+  createdAt         DateTime  @default(now())
 
   bindings      TesterWorkspaceBinding[]
   outboxes      InviteOnboardingOutbox[]

@@ -15,7 +15,7 @@ import { ProjectCard } from "./_components/project-card";
 import { ProjectKanbanCard } from "./_components/project-kanban-card";
 import { ProjectDetailDrawer } from "./_components/project-detail-drawer";
 import { NewProjectDialog } from "./_components/new-project-dialog";
-import type { MockProject } from "./_data/mock-projects";
+import type { ProjectListItem } from "./_data/types";
 
 /** 分类筛选维度 */
 const FILTER_CATEGORIES = [
@@ -42,10 +42,10 @@ export default function ProjectsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"card" | "kanban">("card");
-  const [detailProject, setDetailProject] = useState<MockProject | null>(null);
+  const [detailProject, setDetailProject] = useState<ProjectListItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const handleOpenDetail = useCallback((project: MockProject) => {
+  const handleOpenDetail = useCallback((project: ProjectListItem) => {
     setDetailProject(project);
     setDrawerOpen(true);
   }, []);
@@ -241,7 +241,7 @@ export default function ProjectsPage() {
               {KANBAN_COLUMNS.map((col) => {
                 const colProjects = filteredProjects
                   .map((p: any) => adaptProject(p))
-                  .filter((p: MockProject) => p.status === col.status);
+                  .filter((p: ProjectListItem) => p.status === col.status);
 
                 return (
                   <div
@@ -297,10 +297,10 @@ export default function ProjectsPage() {
 }
 
 /**
- * 将后端 project 对象适配为 MockProject 形态（卡片/看板视图共用）。
+ * 将后端 project 对象适配为 ProjectListItem 形态（卡片/看板视图共用）。
  * 同一数据源 → 视图切换时数据保持一致。
  */
-function adaptProject(project: any): MockProject {
+function adaptProject(project: any): ProjectListItem {
   return {
     id: project.id,
     name: project.name,
@@ -314,7 +314,7 @@ function adaptProject(project: any): MockProject {
             ? "on-hold"
             : project.status === "failed"
               ? "failed"
-              : "on-hold") as MockProject["status"],
+              : "on-hold") as ProjectListItem["status"],
     agents: (() => {
       const activeAgents = project.activeAgents
         ? (typeof project.activeAgents === "string" ? JSON.parse(project.activeAgents) : project.activeAgents)
@@ -344,5 +344,5 @@ function adaptProject(project: any): MockProject {
       workflowRunCount: project.workflowRunCount,
       workflowRunIds: project.workflowRunIds,
     } as any),
-  } as MockProject;
+  } as ProjectListItem;
 }

@@ -6,12 +6,12 @@
  * 4问检查：
  * - 当前输入：搜索框 + category filter + source filter
  * - AI 决策：每个 skill 的 automationLevel badge
- * - 执行证据：usedByAgents 列表，点击跳转 Agent 详情
+ * - 执行证据：已绑定 Agent 列表（P1-3 修复：从 SkillBinding 表批量读取），点击跳转 Agent 详情
  * - 人工控制点：绑定按钮，L4 skill 显示"需审批"警告
  *
  * 三域归属：Hermes 控制域（§8.2 /brain 独立管道）
  */
-import { useState, useMemo, useEffect, useCallback } from "react"
+import { useState, useMemo, useEffect, useCallback, useRef } from "react"
 import Link from "next/link"
 import {
   Search,
@@ -103,7 +103,9 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind }: SkillCard
 
   const levelMeta = AUTOMATION_LEVEL_META[skill.automationLevel] ?? AUTOMATION_LEVEL_META.L2
   const isL4 = skill.automationLevel === "L4"
-  const boundCount = skill.usedByAgents?.length ?? 0
+  // P1-3 修复（2026-07-19）：boundCount 改用 SkillBinding 真源，弃用 skill.usedByAgents JSON 字段
+  const boundAgentIdList = Array.from(boundAgentIds)
+  const boundCount = boundAgentIdList.length
 
   async function handleBind() {
     if (!selectedAgentId) {
@@ -235,12 +237,12 @@ function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind }: SkillCard
             </div>
           </div>
 
-          {/* usedByAgents 列表 */}
+          {/* 已绑定 Agent 列表（P1-3 修复：从 SkillBinding 表读取，弃用 skill.usedByAgents JSON） */}
           {boundCount > 0 && (
             <div>
               <p className="text-[10px] text-hint mb-1.5 uppercase tracking-wider">已绑定 Agent</p>
               <div className="space-y-1">
-                {skill.usedByAgents.map((agentId) => {
+                {boundAgentIdList.map((agentId) => {
                   const agent = agents.find((a) => a.id === agentId)
                   const isBound = boundAgentIds.has(agentId)
                   return (
@@ -355,51 +357,66 @@ export function SkillsCatalog() {
   const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL")
   const [bindingsMap, setBindingsMap] = useState<Record<string, Set<string>>>({})
 
+  // P1-3 修复：用 ref 跟踪 skills，让 loadAgentsAndBindings 在 skills 加载完后重新触发
+  const skillsRef = useRef(skills)
+  useEffect(() => {
+    skillsRef.current = skills
+  }, [skills])
+
   useEffect(() => {
     loadSkills()
   }, [loadSkills])
 
-  // 加载 Agent 列表 + 各 Agent 已绑定 Skill
+  // 加载 Agent 列表 + 各 skill 的绑定（P1-3 修复：用批量接口消除 N+1）
   const loadAgentsAndBindings = useCallback(async () => {
     try {
       const agentsRes = await fetch("/api/agents?pageSize=100")
-      if (agentsRes.ok) {
-        const json = await agentsRes.json()
-        const list: AgentOption[] = (json.data?.agents ?? json.agents ?? []).map(
-          (a: { id: string; name: string }) => ({ id: a.id, name: a.name }),
-        )
-        setAgents(list)
+      if (!agentsRes.ok) return
+      const agentsJson = await agentsRes.json()
+      const list: AgentOption[] = (agentsJson.data?.agents ?? agentsJson.agents ?? []).map(
+        (a: { id: string; name: string }) => ({ id: a.id, name: a.name }),
+      )
+      setAgents(list)
 
-        // 并发查询每个 Agent 的绑定列表
-        const bindingsPerAgent = await Promise.all(
-          list.map(async (agent) => {
-            try {
-              const res = await fetch(`/api/agents/${agent.id}/skill-bindings`)
-              if (!res.ok) return [agent.id, new Set<string>()] as const
-              const json = await res.json()
-              const skillIds: string[] = (json.data ?? []).map(
-                (b: { skillId: string }) => b.skillId,
-              )
-              return [agent.id, new Set(skillIds)] as const
-            } catch {
-              return [agent.id, new Set<string>()] as const
-            }
-          }),
-        )
-        const map: Record<string, Set<string>> = {}
-        for (const [agentId, set] of bindingsPerAgent) {
-          map[agentId] = set
-        }
-        setBindingsMap(map)
+      // 用 skills store 中的当前 skills 调批量接口（一次拉所有 skill 的绑定）
+      const skillIds = skillsRef.current.map((s) => s.id)
+      if (skillIds.length === 0) {
+        // skills 未就绪，等下次 skills 变化时 effect 会重新触发
+        return
       }
+      const batchRes = await fetch("/api/skills/batch-bindings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skillIds }),
+      })
+      if (!batchRes.ok) return
+      const batchJson = await batchRes.json()
+      const bindingsBySkill: Record<string, Array<{ agentId: string; agentName: string; approvalStatus: string }>> =
+        batchJson.data?.bindingsBySkill ?? batchJson.bindingsBySkill ?? {}
+
+      // 反推为按 agent 聚合的 Set<skillId>（保持 bindingsMap 数据结构兼容）
+      const map: Record<string, Set<string>> = {}
+      for (const agent of list) {
+        map[agent.id] = new Set()
+      }
+      for (const [skillId, agentList] of Object.entries(bindingsBySkill)) {
+        for (const { agentId } of agentList) {
+          if (!map[agentId]) map[agentId] = new Set()
+          map[agentId].add(skillId)
+        }
+      }
+      setBindingsMap(map)
     } catch (err) {
       console.error("加载 Agent 列表失败:", err)
     }
   }, [])
 
+  // 初次加载 + skills 变化时重新拉绑定（避免 skills 未就绪时跑空批量请求）
   useEffect(() => {
-    loadAgentsAndBindings()
-  }, [loadAgentsAndBindings])
+    if (skills.length > 0) {
+      loadAgentsAndBindings()
+    }
+  }, [loadAgentsAndBindings, skills.length])
 
   // 所有已绑定 agentId 的集合（按 skill 聚合）
   const boundAgentIdsBySkill = useMemo(() => {
@@ -469,8 +486,8 @@ export function SkillsCatalog() {
       return next
     })
 
-    // 重新加载 skills 以更新 usedByAgents
-    loadSkills()
+    // P1-3 修复：不再依赖 loadSkills() 同步 usedByAgents JSON 字段
+    //   绑定状态已通过 bindingsMap 本地状态更新，UI 会即时反映
     return result
   }
 
@@ -504,7 +521,7 @@ export function SkillsCatalog() {
       return next
     })
 
-    loadSkills()
+    // P1-3 修复：不再依赖 loadSkills() 同步 usedByAgents JSON 字段
     return true
   }
 

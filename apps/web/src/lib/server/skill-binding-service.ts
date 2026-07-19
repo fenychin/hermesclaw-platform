@@ -198,9 +198,23 @@ export class SkillBindingService {
     }
 
     // 4. 创建 SkillBinding 记录（L4 → pending，非 L4 → approved；带失败回滚）
+    // P2-2 修复（2026-07-19）：从 Skill 表同步 B17 治理元数据字段
+    //   旧实现仅传 id/workspaceId/agentId/skillId/approvalStatus/approvalCheckpointId，
+    //   导致 B17 字段 version/orderId/automationLevel 全部走默认值（version="1.0.0"/orderId=0/automationLevel="L2"）
+    //   新实现：从 Skill 表读取 version 与 automationLevel，orderId 取该 agent 已有 binding 的 max+1
     const bindingId = crypto.randomUUID()
     try {
       await prisma.$transaction(async (tx) => {
+        // 计算下一个 orderId（DAG 编排顺序号）
+        // 该 agent 已有的 approved/pending 绑定中最大的 orderId + 1
+        const existingBindings = await tx.skillBinding.findMany({
+          where: { agentId, workspaceId },
+          select: { orderId: true },
+          orderBy: { orderId: "desc" },
+          take: 1,
+        })
+        const nextOrderId = (existingBindings[0]?.orderId ?? 0) + 1
+
         // 创建绑定记录（L4 绑定以 pending 状态创建，不可被调度执行）
         await tx.skillBinding.create({
           data: {
@@ -210,6 +224,10 @@ export class SkillBindingService {
             skillId,
             approvalStatus: bindingApprovalStatus,
             approvalCheckpointId,
+            // P2-2 修复：从 Skill 表同步 version 与 automationLevel
+            version: skill.version ?? "v1.0.0",
+            automationLevel: skill.automationLevel ?? "L2",
+            orderId: nextOrderId,
           },
         })
 
@@ -268,16 +286,12 @@ export class SkillBindingService {
       )
     }
 
-    // P1-2 修复：同步 Skill.usedByAgents（事务外异步执行，不阻断主流程）
-    //   用 setImmediate 是为了不阻塞 createBinding 返回；失败仅 warn 不抛错。
-    setImmediate(() => {
-      syncSkillUsedByAgents(skillId).catch((err) => {
-        logger.warn("[SkillBindingService] syncSkillUsedByAgents 失败（不阻断）", {
-          skillId,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      })
-    })
+    // P1-3 修复（2026-07-19）：移除 syncSkillUsedByAgents 调用
+    //   旧实现：createBinding 后异步重建 Skill.usedByAgents JSON 字段
+    //   问题：usedByAgents JSON 与 SkillBinding 表形成双源，存在同步窗口
+    //   新实现：前端 SkillsCatalog 改用 POST /api/skills/batch-bindings 直接查 SkillBinding 表
+    //         usedByAgents JSON 字段弃用，仅 rollback.ts 等历史路径保留写入作为缓存
+    //   syncSkillUsedByAgents 函数定义保留（不删除），供 rollback.ts P0-4 修复路径继续使用
 
     // 5. 写审计日志 skill.binding.created
     await writeAuditLog({
@@ -387,15 +401,8 @@ export class SkillBindingService {
       )
     }
 
-    // P1-2 修复：同步 Skill.usedByAgents
-    setImmediate(() => {
-      syncSkillUsedByAgents(skillId).catch((err) => {
-        logger.warn("[SkillBindingService] syncSkillUsedByAgents 失败（不阻断）", {
-          skillId,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      })
-    })
+    // P1-3 修复（2026-07-19）：移除 syncSkillUsedByAgents 调用（同 createBinding 路径）
+    //   前端改用 /api/skills/batch-bindings 直查 SkillBinding 表，usedByAgents JSON 弃用
 
     // 3. 写审计日志 skill.binding.deleted
     await writeAuditLog({

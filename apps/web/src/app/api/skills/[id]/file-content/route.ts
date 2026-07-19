@@ -10,6 +10,12 @@ import * as path from "path"
 type RouteParams = { params: Promise<{ id: string }> }
 
 function getSkillDirectory(skillId: string, skillName: string): string | null {
+  // P1-2 + P3-2 修复（2026-07-19）：
+  //   1. 去除写死的 Windows 路径 `C:\\Users\\frankfeny\\.gemini\\...`（P3-2）
+  //      该路径仅在原开发者本机有效，macOS/Linux 上恒为 false，属于死代码
+  //   2. 与 [id]/route.ts 的 getSkillDirectory 策略对齐（P1-2）
+  //      优先用 skillName（中文/英文皆可），再用 commandName（剥离 skill- 前缀）
+  //   3. 未来如需支持自定义 skills 目录，应通过环境变量 SKILLS_ROOT 注入
   const commandName = skillId.startsWith("skill-") ? skillId.substring(6) : skillId
   const candidates = [
     path.join(process.cwd(), ".agents", "skills", skillName),
@@ -18,9 +24,13 @@ function getSkillDirectory(skillId: string, skillName: string): string | null {
     path.join(process.cwd(), "..", ".agents", "skills", commandName),
     path.join(process.cwd(), ".claude", "skills", commandName),
     path.join(process.cwd(), "..", ".claude", "skills", commandName),
-    path.join("C:\\Users\\frankfeny\\.gemini\\config\\plugins\\science\\skills", skillName),
-    path.join("C:\\Users\\frankfeny\\.gemini\\config\\plugins\\science\\skills", commandName)
   ]
+  // 可选环境变量注入（向后兼容：未设置则跳过）
+  const skillsRoot = process.env.SKILLS_ROOT
+  if (skillsRoot) {
+    candidates.push(path.join(skillsRoot, skillName))
+    candidates.push(path.join(skillsRoot, commandName))
+  }
   for (const candidate of candidates) {
     if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
       return candidate

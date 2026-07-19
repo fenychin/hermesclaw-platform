@@ -211,18 +211,28 @@ describe("U1 — channel-bridge 多渠道桥接", () => {
 })
 
 // ============================================================
-// U3: 6 个 Connector 统一 Schema
+// U3: 13 个 Connector 统一 Schema
+// （R-04 修复 2026-07-19：从 6 扩展到 13）
 // ============================================================
 describe("U3 — connector-schema 统一 schema", () => {
-  it("CONNECTOR_METADATA: 应包含全部 6 个 connector", () => {
+  it("CONNECTOR_METADATA: 应包含全部 13 个 connector", () => {
     const types = Object.keys(CONNECTOR_METADATA) as ConnectorType[]
-    expect(types).toHaveLength(6)
+    expect(types).toHaveLength(13)
+    // 6 builtin
     expect(types).toContain("email")
     expect(types).toContain("http")
     expect(types).toContain("openclaw-gateway")
     expect(types).toContain("github")
     expect(types).toContain("openclaw-chat")
     expect(types).toContain("code-executor")
+    // 7 OAuth/API Key（R-04 修复）
+    expect(types).toContain("gmail")
+    expect(types).toContain("outlook")
+    expect(types).toContain("slack")
+    expect(types).toContain("notion")
+    expect(types).toContain("stripe")
+    expect(types).toContain("sendgrid")
+    expect(types).toContain("hubspot")
   })
 
   it("buildConnectorInputSchema: 应为每个 connector 生成正确的 inputSchema", () => {
@@ -233,6 +243,14 @@ describe("U3 — connector-schema 统一 schema", () => {
 
     const httpSchema = buildConnectorInputSchema("http")
     expect((httpSchema.properties as any).connectorType.const).toBe("http")
+
+    // R-04 修复：验证 7 个新 connector 的 schema 生成
+    const gmailSchema = buildConnectorInputSchema("gmail")
+    expect((gmailSchema.properties as any).connectorType.const).toBe("gmail")
+    expect((gmailSchema.properties as any).params).toBeDefined()
+
+    const stripeSchema = buildConnectorInputSchema("stripe")
+    expect((stripeSchema.properties as any).connectorType.const).toBe("stripe")
   })
 
   it("buildConnectorOutputSchema: 应生成统一输出 schema", () => {
@@ -285,20 +303,36 @@ describe("U3 — connector-registry 统一注册", () => {
     expect(second.reason).toContain("已注册")
   })
 
-  it("registerAllConnectors: 应批量注册全部 6 个 connector", async () => {
+  it("registerAllConnectors: 应批量注册全部 13 个 connector", async () => {
     if (!process.env.DATABASE_URL_TEST) return
 
-    // 先确保 Connector 表有记录
-    for (const ct of ["github", "openclaw-chat", "code-executor"] as ConnectorType[]) {
+    // 先确保 Connector 表有记录（仅注册未在前置测试中创建的类型）
+    // email/http 已在前置测试创建；这里补齐其他 11 个
+    const needStub = [
+      "openclaw-gateway",
+      "github",
+      "openclaw-chat",
+      "code-executor",
+      // R-04 修复：7 个新 connector stub
+      "gmail",
+      "outlook",
+      "slack",
+      "notion",
+      "stripe",
+      "sendgrid",
+      "hubspot",
+    ] as ConnectorType[]
+    for (const ct of needStub) {
       await ensureConnectorRecord(`connector:${ct}`, TEST_WORKSPACE, `${ct} Connector`)
     }
 
     const results = await registerAllConnectors(TEST_WORKSPACE, TEST_USER_ID)
-    expect(results).toHaveLength(6)
+    // R-04 修复：从 6 扩展到 13
+    expect(results).toHaveLength(13)
 
-    // 至少有 3 个新注册（email/http 已在前面测试注册过，应幂等跳过）
+    // 至少有 11 个新注册（email/http 已在前面测试注册过，应幂等跳过）
     const registered = results.filter((r) => r.registered)
     const skipped = results.filter((r) => !r.registered)
-    expect(registered.length + skipped.length).toBe(6)
+    expect(registered.length + skipped.length).toBe(13)
   })
 })

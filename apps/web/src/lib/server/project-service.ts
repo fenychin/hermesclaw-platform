@@ -6,23 +6,26 @@ import { stringifyJsonField } from "@/lib/api-utils"
 import { auditedWrite } from "@/lib/server/audited-write"
 
 export async function listProjects(workspaceId: string, status: string, page: number, limit: number) {
-  const where: Record<string, unknown> = { workspaceId }
+  const where: Record<string, unknown> = { workspaceId, deletedAt: null }
   if (status) where.status = status
   const [projects, total] = await Promise.all([
     prisma.project.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit }),
     prisma.project.count({ where }),
   ])
-  // 查询 workspace 下所有 workflowRun（含 id 字段，用于回执聚合）
-  const runs = await prisma.workflowRun.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 2000, select: { id: true, inputContext: true, input: true, createdAt: true } })
+  // R-02: 改用显式 projectId 外键查询（保留对旧 inputContext.projectId 的兜底兼容）
+  const runs = await prisma.workflowRun.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 2000, select: { id: true, projectId: true, inputContext: true, input: true, createdAt: true } })
   // 同时查询 Task 表：Agent 下发任务的 projectId 关联
   const tasks = await prisma.task.findMany({ where: { workspaceId, projectId: { not: null } }, select: { projectId: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 2000 })
   const processed = projects.map((project: any) => {
     let runCount = 0, lastRunTime = project.updatedAt.getTime()
     const workflowRunIds: string[] = []
     for (const run of runs) {
-      let isMatch = false
-      try { const c = (typeof run.inputContext === 'string' ? JSON.parse(run.inputContext) : run.inputContext) as any; if (c?.projectId === project.id) isMatch = true } catch {}
-      if (!isMatch && run.input?.includes(project.id)) isMatch = true
+      // 优先匹配显式 projectId（R-02），兜底匹配旧 inputContext JSON 路径（向后兼容）
+      let isMatch = run.projectId === project.id
+      if (!isMatch) {
+        try { const c = (typeof run.inputContext === 'string' ? JSON.parse(run.inputContext) : run.inputContext) as any; if (c?.projectId === project.id) isMatch = true } catch {}
+        if (!isMatch && run.input?.includes(project.id)) isMatch = true
+      }
       if (isMatch) {
         runCount++; workflowRunIds.push(run.id)
         const t = run.createdAt.getTime(); if (t > lastRunTime) lastRunTime = t
@@ -46,14 +49,86 @@ export async function listProjects(workspaceId: string, status: string, page: nu
 }
 
 /**
+ * P2.2 R-03 软删除治理视图 — 列出已归档（软删除）项目，供管理后台审计追溯
+ *
+ * 仅返回 deletedAt 非 null 的项目，按 deletedAt desc 排序。
+ * 与 listProjects 的区别：
+ *   - 不应用 deletedAt: null 过滤（反而要求 deletedAt 非 null）
+ *   - 不查询关联 WorkflowRun/Task（仅基础元数据 + 软删除时间）
+ *   - 仅 ADMIN/OWNER 角色可访问（由路由层 withRBAC 强制）
+ */
+export async function listArchivedProjects(workspaceId: string, page: number, limit: number) {
+  const where: Record<string, unknown> = { workspaceId, deletedAt: { not: null } }
+  const [projects, total] = await Promise.all([
+    prisma.project.findMany({
+      where,
+      orderBy: { deletedAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        status: true,
+        owner: true,
+        relatedClient: true,
+        country: true,
+        productLine: true,
+        tags: true,
+        createdAt: true,
+        updatedAt: true,
+        deletedAt: true,
+      },
+    }),
+    prisma.project.count({ where }),
+  ])
+
+  const processed = projects.map((project: any) => {
+    let tags: any[] = []
+    try { tags = JSON.parse(project.tags || "[]") } catch {}
+    return {
+      id: project.id,
+      name: project.name,
+      type: project.type,
+      status: project.status,
+      owner: project.owner,
+      relatedClient: project.relatedClient,
+      country: project.country,
+      productLine: project.productLine,
+      tags,
+      createdAt: project.createdAt.toISOString(),
+      updatedAt: project.updatedAt.toISOString(),
+      deletedAt: project.deletedAt?.toISOString() ?? null,
+    }
+  })
+
+  return { projects: processed, total, page, limit }
+}
+
+/**
  * 校验 project 属于指定 workspace（防越权）
  * 返回该 project 关联的 workflowRunIds（按 createdAt desc，上限 50）
+ *
+ * R-02: 优先使用显式 projectId 外键查询，兜底匹配 inputContext JSON 路径（向后兼容）
  */
 export async function getProjectWorkflowRunIds(workspaceId: string, projectId: string): Promise<{ ok: true; workflowRunIds: string[] } | { ok: false; reason: "not_found" | "forbidden" }> {
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { workspaceId: true } })
+  // R-03: 排除软删除项目（findFirst 而非 findUnique，以应用 deletedAt 过滤）
+  const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, select: { workspaceId: true } })
   if (!project) return { ok: false, reason: "not_found" }
   if (project.workspaceId !== workspaceId) return { ok: false, reason: "forbidden" }
 
+  // R-02: 优先用显式 projectId 查询，命中后无需扫全表
+  const explicitRuns = await prisma.workflowRun.findMany({
+    where: { projectId },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: { id: true },
+  })
+  if (explicitRuns.length > 0) {
+    return { ok: true, workflowRunIds: explicitRuns.map(r => r.id) }
+  }
+
+  // 兜底：扫 workspace 下 runs，匹配旧 inputContext JSON 路径（向后兼容未回填的历史数据）
   const runs = await prisma.workflowRun.findMany({
     where: { workspaceId },
     orderBy: { createdAt: "desc" },

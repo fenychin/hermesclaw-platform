@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { MapPin, User, Package, Settings, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { MockProject } from "../_data/mock-projects";
+import type { ProjectListItem } from "../_data/types";
 
 interface ProjectKanbanCardProps {
-  project: MockProject;
-  onOpenDetail?: (project: MockProject) => void;
+  project: ProjectListItem;
+  onOpenDetail?: (project: ProjectListItem) => void;
   className?: string;
 }
 
