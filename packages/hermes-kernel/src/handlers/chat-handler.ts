@@ -214,6 +214,25 @@ export interface ChatHandlerDeps {
    * 未注入（undefined）时视为"未启用熔断器"，按正常流程处理（向后兼容）。
    */
   isContextInjectionBlocked?: () => boolean;
+
+  /**
+   * 第三波 D2（2026-07-20）：Capsule consume 失败审计回调（可选）。
+   *
+   * 触发场景：consumeCapsuleSafely 3 类失败路径
+   *   - reason="circuit_breaker"        — 熔断器 tripped
+   *   - reason="store_exception"        — consumeCapsule 抛异常（store 故障）
+   *   - reason="consume_returned_null"  — consumeCapsule 返回 null（具体原因由 CapsuleStore 层记录）
+   *
+   * 由 apps/web route.ts 注入 auditContextCapsuleConsumeRejected 实现，
+   * 保持 hermes-kernel 包对 audit-recorder 的独立性。
+   *
+   * 未注入（undefined）时仅静默降级，不写审计日志（向后兼容）。
+   */
+  auditCapsuleConsumeFailure?: (params: {
+    capsuleId: string;
+    reason: string;
+    detail?: string;
+  }) => void;
 }
 
 // ==============================
@@ -227,12 +246,9 @@ export interface ChatInput {
   workspaceId: string;
   /** 行业包 ID（从 WorkspaceContext 传入，禁止在 kernel 内硬编码） */
   industryId?: string;
-  /**
-   * @deprecated P0 上下文安全边界：项目空间上下文不再注入 system prompt。
-   * 此字段保留仅为向后兼容，executeChatStream 会忽略它。
-   * 需要项目资料的任务必须走 Context Broker → OpenClaw 受控检索路径（第二批落地）。
-   */
-  projectContext?: string;
+  // C1 死字段清理（第三波 2026-07-20）：删除 projectContext 字段
+  //   原 @deprecated 字段，executeChatStream 显式忽略，现已彻底移除
+  //   需要项目资料的任务必须走 Context Broker → OpenClaw 受控检索路径（第二批落地）
 
   // ─── P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 A） ───
 
@@ -330,7 +346,7 @@ function consumeCapsuleSafely(
   deps: ChatHandlerDeps,
   enqueue: SseEnqueue,
 ): string {
-  // 1. 缺少 capsuleId 或 consumeCapsule 注入 → 无受控上下文模式
+  // 1. 缺少 capsuleId 或 consumeCapsule 注入 → 无受控上下文模式（正常降级，不审计）
   if (!input.capsuleId || !deps.consumeCapsule) {
     return "";
   }
@@ -340,6 +356,12 @@ function consumeCapsuleSafely(
     // 熔断器已 tripped — 不消费 capsule，不拼接任何内容
     // 注意：不向客户端推送错误帧（避免泄露熔断器状态），仅静默降级
     // 写日志由调用方在 writeLog 中处理（status: success，但 detail 标注 blocked）
+    // 第三波 D2（2026-07-20）：补审计 — 熔断器拦截 consume
+    deps.auditCapsuleConsumeFailure?.({
+      capsuleId: input.capsuleId,
+      reason: "circuit_breaker",
+      detail: "chat-handler consumeCapsuleSafely blocked by circuit breaker",
+    });
     return "";
   }
 
@@ -350,13 +372,25 @@ function consumeCapsuleSafely(
   let capsule: ReturnType<NonNullable<ChatHandlerDeps["consumeCapsule"]>>;
   try {
     capsule = deps.consumeCapsule(input.capsuleId, tenantId, projectId);
-  } catch {
+  } catch (err) {
     // CapsuleStore 故障 → Fail Closed（不泄露故障细节给 LLM）
+    // 第三波 D2（2026-07-20）：补审计 — consumeCapsule 抛异常
+    deps.auditCapsuleConsumeFailure?.({
+      capsuleId: input.capsuleId,
+      reason: "store_exception",
+      detail: err instanceof Error ? err.message : String(err),
+    });
     return "";
   }
 
   if (!capsule) {
     // capsule 不存在 / 已消费 / 已过期 / 跨租户 → 无受控上下文
+    // 第三波 D2（2026-07-20）：补审计 — consume 返回 null（具体原因由 CapsuleStore 层记录）
+    deps.auditCapsuleConsumeFailure?.({
+      capsuleId: input.capsuleId,
+      reason: "consume_returned_null",
+      detail: "consumeCapsule returned null (reason recorded by CapsuleStore)",
+    });
     return "";
   }
 
@@ -456,7 +490,7 @@ export async function executeChatStream(
   //
   // 注意：loadGovernance 仍被调用以保持依赖兼容，但返回值被丢弃（Context Broker 已接管）。
   // 注意：loadLogsSummary 不再调用，避免日志摘要进入 LLM 上下文。
-  // 注意：projectContext 字段虽保留在 ChatInput 中，但被显式忽略。
+  // C1 死字段清理（第三波 2026-07-20）：projectContext 字段已从 ChatInput 删除（原 @deprecated）。
 
   // 1. 加载行业 prompt（仅当调用方传入了 industryId 时才从行业包加载）
   const promptKey =

@@ -164,6 +164,36 @@ export const POST = withRBAC(
         detail: `Canary ${canaryId} 已${decision === "approve" ? "批准（晋级）" : "拒绝（回滚）"}`,
       })
 
+      // B1' 修复：同步 Agent 表的 v3.5 治理派生字段
+      try {
+        if (decision === "approve") {
+          // 批准：Canary 已晋级，Agent 进入 active 状态
+          await prisma.agent.update({
+            where: { id: agentId },
+            data: {
+              harnessStatus: "active",
+              latestProposalStatus: "approved",
+              activeCanaryId: null,
+            },
+          })
+        } else {
+          // 拒绝：Canary 回滚中，Agent 回到 pending_approval
+          await prisma.agent.update({
+            where: { id: agentId },
+            data: {
+              harnessStatus: "pending_approval",
+              latestProposalStatus: "rejected",
+            },
+          })
+        }
+      } catch (updErr) {
+        logger.warn("POST /api/agents/[id]/canary/decide: Agent 治理字段同步失败", {
+          agentId,
+          error: updErr instanceof Error ? updErr.message : "未知错误",
+        })
+        // 不阻断主流程，Canary 决策已落地
+      }
+
       return ApiResponse.ok({
         decision,
         canaryStatus: decision === "approve" ? "promoted" : "rolling-back",

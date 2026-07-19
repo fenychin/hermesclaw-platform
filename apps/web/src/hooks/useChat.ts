@@ -122,6 +122,14 @@ export function useChat() {
   const [streamingContent, setStreamingContent] = useState("");
   const [currentTrace, setCurrentTrace] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * P1-7：Context Broker 资源拒绝通知（不作为 error，仅作为元数据展示）
+   *
+   * 当 chat-handler 推送 `type: "contextDenied"` SSE 帧时填充此状态，
+   * UI 可据此渲染 banner 提示"部分项目资源因安全策略未进入模型上下文"。
+   * 每次 sendMessage 开始时重置为 null。
+   */
+  const [deniedResources, setDeniedResources] = useState<Array<{ resourceClass: string; reasonCode: string }> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   /** 当前持久化对话 ID（ref 供回调闭包，state 供组件消费） */
   const conversationIdRef = useRef<string | null>(null);
@@ -329,7 +337,22 @@ export function useChat() {
   );
 
   const sendMessage = useCallback(
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", projectContext?: string, traceId?: string) => {
+    /**
+     * P1-9：移除 projectContext 参数（后端已显式丢弃该字段）
+     *
+     * 原签名（9 参数）：
+     *   sendMessage(content, systemPrompt, modelId, taskId, workflowRunId, projectId, frontendPrimary, projectContext, traceId)
+     *
+     * 新签名（8 参数，projectContext 已删除）：
+     *   sendMessage(content, systemPrompt, modelId, taskId, workflowRunId, projectId, frontendPrimary, traceId)
+     *
+     * 原因：
+     *   - /api/chat/route.ts:894 显式设置 `projectContext: undefined`（P0 上下文安全边界）
+     *   - 前端构造的 projectContext（最多 45KB）在 HTTP body 中传输后被全部丢弃
+     *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
+     *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
+     */
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", traceId?: string) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -345,6 +368,8 @@ export function useChat() {
       setIsStreaming(true);
       setStreamingContent("");
       setError(null);
+      // P1-7：每次新对话开始时重置 deniedResources
+      setDeniedResources(null);
 
       // P1-16: 重置重连状态（每次新对话开始时清零）
       reconnectCountRef.current = 0;
@@ -391,8 +416,8 @@ export function useChat() {
             projectId,
             // SEARCH-P2-#102：透传 frontendPrimary 到 /api/chat
             frontendPrimary,
-            // 项目空间上下文（项目指令/文件/技能/连接）
-            projectContext,
+            // P1-9：移除 projectContext 字段（后端 /api/chat/route.ts:894 已显式丢弃）
+            // 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
             // Phase 1: 端到端 traceId
             traceId,
           }),
@@ -570,6 +595,16 @@ export function useChat() {
             } else if (parsed.type === "contentType" && parsed.contentType) {
               // 后端显式打标：流结束后判定为交付报告等特殊内容类型
               contentTypeRef.current = parsed.contentType as MessageContentType;
+            } else if (parsed.type === "contextDenied" && (parsed as { denied?: unknown }).denied) {
+              // P1-7 修复：处理 Context Broker 资源拒绝事件
+              // chat-handler.ts 在 capsule.denied.length > 0 时推送此帧
+              // 不作为 error（不中断流），仅作为元数据展示给用户
+              const denied = (parsed as { denied: Array<{ resourceClass: string; reasonCode: string }> }).denied;
+              setDeniedResources(denied);
+              // 同时写入控制台便于调试（生产环境日志已由后端 audit log 覆盖）
+              if (typeof console !== "undefined") {
+                console.warn("[useChat] 部分项目资源因安全策略未进入模型上下文", denied);
+              }
             } else if (parsed.error) {
               // 服务端通过 SSE error 事件主动下发错误：标记后 abort，区别于用户主动中断，不触发重连
               const errMsg = typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);
@@ -1082,5 +1117,13 @@ export function useChat() {
      * - "fallback-polling": 重连耗尽，已降级到 HTTP 轮询工作流状态
      */
     reconnectStatus,
+    /**
+     * P1-7: Context Broker 资源拒绝通知
+     * - null: 无拒绝（或尚未开始流）
+     * - Array<{resourceClass, reasonCode}>: 部分项目资源因安全策略未进入模型上下文
+     *
+     * UI 应在非 null 时渲染 banner 提示，引导用户联系 Workspace OWNER
+     */
+    deniedResources,
   };
 }

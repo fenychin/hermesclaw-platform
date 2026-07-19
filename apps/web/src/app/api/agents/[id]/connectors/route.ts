@@ -1,56 +1,44 @@
 /**
- * /api/agents/[id]/connectors — 智能体连接器绑定治理路由（B3 修复）
+ * /api/agents/[id]/connectors — 智能体连接器绑定治理路由（B3 修复 + D3 重构）
  *
  * 三域归属：Hermes 控制核 — HarnessProposal 生命周期
  *
  * 治理流程（仿 /skill-bindings）：
  *   PUT  → 创建 HarnessProposal(proposalType=connector_policy) + ApprovalCheckpoint(acp- 前缀)
- *   GET  → 返回当前 Agent.bindConnectors 列表
+ *   GET  → 返回当前 Agent.bindConnectors 列表 + pending 提案
  *   POST → 单个 connector 绑定（同样走 Proposal）
+ *
+ * D3 修复（2026-07-20）：
+ *   将内联业务逻辑提取到 /lib/server/connector-binding-proposal-service.ts 共享服务，
+ *   供 /api/agents/[id]/connectors 和 /api/brain/agents/[id]/connectors 复用，
+ *   避免代码重复，符合 §8.2 三域 Store 隔离的薄门卫设计。
  *
  * 设计依据：AGENTS.md §4 Harness 治理闭环 + CLAUDE.md §2.3 Runtime-First Evolution
  *           连接器变更必须经审批生效，禁止 PATCH /api/agents/[id] 直写 bindConnectors
  */
-import { prisma } from "@/lib/prisma"
-import { withRBAC } from "@/lib/server/api-handler"
-import type { RouteContext } from "@/lib/server/api-handler"
+import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { ApiResponse } from "@/lib/server/api-response"
+import { actorFromSession } from "@/lib/server/audit"
 import {
-  createAuditEntry,
-  updateAuditEntry,
-  actorFromSession,
-} from "@/lib/server/audit"
-import {
-  createApprovalCheckpoint,
-  PROPOSAL_APPROVAL_EXPIRY_MS,
-} from "@/lib/server/approval"
-import crypto from "crypto"
+  createConnectorBindingProposal,
+  getAgentConnectorBindings,
+  type ConnectorBindingPatch,
+} from "@/lib/server/connector-binding-proposal-service"
 import { logger } from "@/lib/logger"
+
+type RouteCtx = RouteContext<{ id: string }>
 
 // ==============================
 // PUT /api/agents/[id]/connectors — 批量更新连接器绑定（走 Proposal）
 // ==============================
 
-export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(
-  async (
-    request: Request,
-    ctx: WorkspaceContext,
-    routeCtx: RouteContext<{ id: string }>,
-  ) => {
-    const { id: agentId } = await routeCtx.params
+export const PUT = withRBAC(
+  async (request: Request, ctx: WorkspaceContext, routeContext: RouteCtx) => {
+    const { id: agentId } = await routeContext.params
     const actor = await actorFromSession()
 
-    // 1. 验证 Agent 存在
-    const agent = await prisma.agent.findUnique({
-      where: { id: agentId, workspaceId: ctx.workspaceId },
-    })
-    if (!agent) {
-      return ApiResponse.error("智能体不存在", 404)
-    }
-
-    // 2. 解析 body
-    let body: { connectorBindings?: Array<{ connectorId: string; enabled: boolean }> }
+    let body: { connectorBindings?: ConnectorBindingPatch[] } = {}
     try {
       body = await request.json()
     } catch {
@@ -62,137 +50,22 @@ export const PUT = withRBAC<{ params: Promise<{ id: string }> }>(
       return ApiResponse.error("参数 'connectorBindings' 必须是数组", 400)
     }
 
-    // 3. 计算最终绑定列表
-    let currentBoundIds: string[] = []
-    try {
-      currentBoundIds = JSON.parse(agent.bindConnectors || "[]")
-    } catch {
-      currentBoundIds = []
-    }
-
-    const boundSet = new Set<string>(currentBoundIds)
-    for (const patch of patches) {
-      if (typeof patch !== "object" || !patch.connectorId) {
-        return ApiResponse.error("绑定配置格式错误", 400)
-      }
-      if (patch.enabled) {
-        boundSet.add(patch.connectorId)
-      } else {
-        boundSet.delete(patch.connectorId)
-      }
-    }
-    const finalConnectorIds = Array.from(boundSet)
-
-    const addedCount = finalConnectorIds.filter(
-      (id) => !currentBoundIds.includes(id),
-    ).length
-    const removedCount = currentBoundIds.filter(
-      (id) => !finalConnectorIds.includes(id),
-    ).length
-
-    // 4. 二阶段审计：预记录 pending
-    const auditEntry = await createAuditEntry({
+    const result = await createConnectorBindingProposal(
+      ctx.workspaceId,
+      agentId,
       actor,
-      action: "connector.bind.proposal",
-      targetType: "proposal",
-      targetId: "pending",
-      detail: `提交智能体「${agent.name}」的连接器绑定变更提案`,
-      riskLevel: "medium",
-      workspaceId: ctx.workspaceId,
-      automationLevel: "L3",
-      triggeredBy: "user",
+      patches,
+    )
+    if (!result.ok) return result.response
+
+    return ApiResponse.ok({
+      proposalId: result.data.proposalId,
+      checkpointId: result.data.checkpointId,
+      addedCount: result.data.addedCount,
+      removedCount: result.data.removedCount,
+      finalConnectorIds: result.data.finalConnectorIds,
+      message: `连接器绑定变更提案已提交，等待审批（提案 ID: ${result.data.proposalId}）`,
     })
-
-    try {
-      // 5. 创建 HarnessProposal（proposalType=connector_policy）
-      const proposalId = `HEP-${Date.now()}`
-      const proposalDbId = crypto.randomUUID()
-
-      const proposal = await prisma.harnessProposal.create({
-        data: {
-          id: proposalDbId,
-          proposalId,
-          workspaceId: ctx.workspaceId,
-          title: `修改智能体「${agent.name}」的连接器绑定`,
-          severity: "medium",
-          proposalType: "connector_policy",
-          triggeredBy: "manual",
-          triggerReason: "用户手动调整连接器绑定",
-          problemStatement: `智能体 ${agent.name} 需要重新绑定连接器`,
-          evidence: JSON.stringify([
-            "用户在智能体编辑器中手动提交连接器变更",
-          ]),
-          proposedChange: {
-            targetComponent: "连接器策略",
-            description: `将智能体「${agent.name}」的连接器绑定修改为 ${
-              finalConnectorIds.length
-            } 个`,
-            riskLevel: "medium",
-            automationLevel: "L3",
-            agentId: agent.id,
-            connectorBindings: finalConnectorIds,
-            addedCount,
-            removedCount,
-          },
-          requiresHumanApproval: true,
-          estimatedImpact: "更新智能体可用连接器范围，影响外部动作能力",
-          affectedAgents: JSON.stringify([agent.id]),
-          rollbackPlan: "审批拒绝后自动恢复原 bindConnectors 字段",
-          status: "draft",
-          previousSnapshot: {
-            agentId: agent.id,
-            bindConnectors: currentBoundIds,
-            harnessVersion: agent.harnessVersion,
-          },
-        },
-      })
-
-      // 6. 创建 ApprovalCheckpoint（acp- 前缀租约）
-      const checkpointId = `acp-${crypto.randomUUID()}`
-      await createApprovalCheckpoint({
-        checkpointId,
-        proposalId: proposal.id,
-        workspaceId: proposal.workspaceId,
-        triggerReason: "manual.escalation",
-        riskLevel: "medium",
-        automationLevel: "L3",
-        actionSummary: `修改智能体连接器绑定待审批：${proposal.title}`,
-        inputSnapshot: {
-          proposalId: proposal.id,
-          agentId: agent.id,
-          proposedConnectors: finalConnectorIds,
-          checkpointId,
-        },
-        policySnapshotVersion: agent.harnessVersion || "1.0.0",
-        expiresAt: new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS),
-        creator: actor,
-      } as any)
-
-      await updateAuditEntry({
-        auditId: auditEntry.auditId,
-        status: "success",
-        detail: `连接器绑定提案已创建：${proposal.proposalId}（+${addedCount} / -${removedCount}）`,
-      })
-
-      return ApiResponse.ok({
-        proposalId: proposal.proposalId,
-        checkpointId,
-        addedCount,
-        removedCount,
-        finalConnectorIds,
-        message: `连接器绑定变更提案已提交，等待审批（提案 ID: ${proposal.proposalId}）`,
-      })
-    } catch (err: any) {
-      await updateAuditEntry({
-        auditId: auditEntry.auditId,
-        status: "failed",
-        detail: err instanceof Error ? err.message : "未知错误",
-      })
-      return ApiResponse.error(
-        `提交连接器绑定变更提案失败: ${err instanceof Error ? err.message : "未知错误"}`,
-        500,
-      )
-    }
   },
   "MEMBER",
 )
@@ -203,51 +76,15 @@ export const PATCH = PUT
 // GET /api/agents/[id]/connectors — 查询当前连接器绑定
 // ==============================
 
-export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
-  async (
-    _request: Request,
-    ctx: WorkspaceContext,
-    routeCtx: RouteContext<{ id: string }>,
-  ) => {
+export const GET = withRBAC(
+  async (_request: Request, ctx: WorkspaceContext, routeContext: RouteCtx) => {
     try {
-      const { id: agentId } = await routeCtx.params
-      const agent = await prisma.agent.findUnique({
-        where: { id: agentId, workspaceId: ctx.workspaceId },
-        select: { bindConnectors: true, name: true },
-      })
-      if (!agent) {
+      const { id: agentId } = await routeContext.params
+      const result = await getAgentConnectorBindings(ctx.workspaceId, agentId)
+      if (!result) {
         return ApiResponse.error("智能体不存在", 404)
       }
-
-      let connectorIds: string[] = []
-      try {
-        const parsed = JSON.parse(agent.bindConnectors || "[]")
-        if (Array.isArray(parsed)) connectorIds = parsed
-      } catch {
-        connectorIds = []
-      }
-
-      // 同时查询 pending 提案，便于前端提示
-      const pendingProposals = await prisma.harnessProposal.findMany({
-        where: {
-          workspaceId: ctx.workspaceId,
-          proposalType: "connector_policy",
-          status: { in: ["draft", "pending"] },
-        },
-        select: {
-          proposalId: true,
-          status: true,
-          proposedChange: true,
-          createdAt: true,
-        },
-        take: 10,
-        orderBy: { createdAt: "desc" },
-      })
-
-      return ApiResponse.ok({
-        connectors: connectorIds,
-        pendingProposals,
-      })
+      return ApiResponse.ok(result)
     } catch (error) {
       logger.error("GET /api/agents/[id]/connectors: 失败", {
         error: error instanceof Error ? error.message : "未知错误",
@@ -262,17 +99,13 @@ export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
 // POST /api/agents/[id]/connectors — 单个连接器绑定（走 Proposal）
 // ==============================
 
-export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
-  async (
-    request: Request,
-    ctx: WorkspaceContext,
-    routeCtx: RouteContext<{ id: string }>,
-  ) => {
+export const POST = withRBAC(
+  async (request: Request, ctx: WorkspaceContext, routeContext: RouteCtx) => {
     try {
-      const { id: agentId } = await routeCtx.params
+      const { id: agentId } = await routeContext.params
       const actor = await actorFromSession()
 
-      let body: { connectorId?: string; enabled?: boolean }
+      let body: { connectorId?: string; enabled?: boolean } = {}
       try {
         body = await request.json()
       } catch {
@@ -284,19 +117,26 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
       }
 
       const enabled = body.enabled !== false
+      const patches: ConnectorBindingPatch[] = [
+        { connectorId: body.connectorId, enabled },
+      ]
 
-      // 复用 PUT 逻辑
-      const patchBody = {
-        connectorBindings: [
-          { connectorId: body.connectorId, enabled },
-        ],
-      }
-      const fakeRequest = new Request(request.url, {
-        method: "PUT",
-        headers: request.headers,
-        body: JSON.stringify(patchBody),
+      const result = await createConnectorBindingProposal(
+        ctx.workspaceId,
+        agentId,
+        actor,
+        patches,
+      )
+      if (!result.ok) return result.response
+
+      return ApiResponse.ok({
+        proposalId: result.data.proposalId,
+        checkpointId: result.data.checkpointId,
+        addedCount: result.data.addedCount,
+        removedCount: result.data.removedCount,
+        finalConnectorIds: result.data.finalConnectorIds,
+        message: `连接器绑定变更提案已提交，等待审批（提案 ID: ${result.data.proposalId}）`,
       })
-      return await PUT(fakeRequest, ctx, routeCtx)
     } catch (error) {
       logger.error("POST /api/agents/[id]/connectors: 失败", {
         error: error instanceof Error ? error.message : "未知错误",

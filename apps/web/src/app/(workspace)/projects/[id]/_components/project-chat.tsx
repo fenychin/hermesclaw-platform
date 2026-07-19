@@ -64,7 +64,9 @@ function ProjectChatInner({
   const params = useParams();
   const projectId = params?.id as string;
   const { context } = useProjectContext(projectId);
-  const { instruction, files, skills, connections } = context;
+  // P1-8：instruction/files 不再在前端构造 projectContext，由后端 Context Broker 注入
+  // 仅解构 skills/connections 用于 enhancedSystemPrompt 的技能清单与 user message 末尾 URL 追加
+  const { skills, connections } = context;
 
   const {
     messages,
@@ -105,27 +107,15 @@ function ProjectChatInner({
     prevLoadIdRef.current = loadId;
   }, [loadId, loadConversation, projectId, clearMessages]);
 
-  // 1. 构建该项目的系统级上下文 (Project Context) —— 打通右侧配置面板
-  // 抽到 useMemo 让 handleSend 和 handleSearchSend 都能读取（避免重复字符串拼接）
-  const projectContextPrompt = useMemo(() => {
-    let s = `你目前正在协助用户处理该项目。以下是当前项目的配置和上下文信息，它是指导你本次会话的最高规则与规范：\n`;
-    if (instruction?.content) s += `【项目指令】\n${instruction.content}\n\n`;
-    if (files && files.length > 0) {
-      s += `【项目文件】\n`;
-      for (const f of files) {
-        s += `--- ${f.name} (大小: ${f.size}B, 类型: ${f.type}) ---\n`;
-        if (f.content) {
-          s += `${f.content}\n`;
-        } else {
-          s += `（文件内容尚未提取或无法提取）\n`;
-        }
-        s += `\n`;
-      }
-    }
-    if (skills && skills.length > 0) s += `【绑定技能】\n${skills.map((sk) => `- ${sk.name}: ${sk.description}`).join("\n")}\n\n`;
-    if (connections && connections.length > 0) s += `【优先连接】\n${connections.map((c) => `- ${c.title} (${c.url})`).join("\n")}\n\n`;
-    return s;
-  }, [instruction, files, skills, connections]);
+  // 1. 项目上下文构建已移除（P1-8 清理死参数）
+  // 原因：后端 /api/chat/route.ts 已显式设置 `projectContext: undefined`（P0 上下文安全边界），
+  // 前端构造的 projectContext 在后端被全部丢弃，造成带宽浪费（每次最多 45KB）与认知负担。
+  // 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展），无需前端传递。
+  // 4 类资源（指令/文件/技能/优先链接）由后端 projectContextDispatcher 统一检索。
+  //
+  // 保留 enhancedSystemPrompt 构造（pendingSystemPrompt / 命令 / @提及 / #项目引用 / 技能清单）
+  // 这些不依赖 projectContext 字段，仍通过 systemPrompt 参数传递。
+  // 注意：systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback 兜底。
 
   const handleSend = useCallback((finalPrompt?: string, filesContextForSystem?: string) => {
     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
@@ -138,8 +128,7 @@ function ProjectChatInner({
     const slashCommands = activePrompt.match(/\/ft-\S+/g) ?? [];
 
     // 2. 构建增强的 system prompt（合并命令、智能体上下文、项目引用）
-    // 注：项目上下文（projectContextPrompt）通过 projectContext 参数传递，不再走 systemPrompt
-    // （systemPrompt 在后端会被 chatPromptKey 覆盖，见 /api/chat/route.ts）
+    // P1-8：项目上下文不再通过 projectContext 参数传递，由后端 Context Broker 受控注入
     let enhancedSystemPrompt = "";
     if (pendingSystemPrompt) {
       enhancedSystemPrompt += `${pendingSystemPrompt}\n\n`;
@@ -155,30 +144,20 @@ function ProjectChatInner({
     }
 
     // Fix 4: 技能真正生效 — 绑定技能注入为可调用指令，明确告知模型使用方式
+    // 注：此 systemPrompt 在后端会被 chatPromptKey 覆盖，仅作为 fallback
+    // 真实项目上下文（含技能清单）经 Context Broker projectSkillRetriever 受控注入
     if (skills && skills.length > 0) {
       enhancedSystemPrompt += `\n【项目绑定技能 — 以下技能可直接调用】\n${skills.map((sk) => `- /${sk.name}：${sk.description}`).join("\n")}\n`;
       enhancedSystemPrompt += `当用户需求与上述技能匹配时，请主动建议用户使用 /技能名 触发，或在回答中按技能职责进行处理。\n\n`;
     }
 
-    // Fix 2: 智能截断 — projectContext 后端限制 50,000 字符，前端预留安全余量
-    const PROJECT_CONTEXT_MAX = 45_000;
-    // Fix 3: 合并输入框上传文件内容（之前被静默丢弃）到项目上下文首部
-    let finalProjectContext = projectContextPrompt;
-    if (filesContextForSystem) {
-      finalProjectContext = `【本次会话上传的临时文件】\n${filesContextForSystem}\n\n` + finalProjectContext;
-    }
-    if (finalProjectContext.length > PROJECT_CONTEXT_MAX) {
-      // 截断策略：从末尾开始截断（优先保留：指令 > 本次上传 > 项目文件 > 技能 > 连接）
-      const trimmed = finalProjectContext.substring(0, PROJECT_CONTEXT_MAX);
-      const lastBoundary = Math.max(
-        trimmed.lastIndexOf("\n\n"),
-        trimmed.lastIndexOf("\n"),
-      );
-      finalProjectContext = trimmed.substring(0, lastBoundary > 0 ? lastBoundary : PROJECT_CONTEXT_MAX);
-      finalProjectContext += `\n\n…（项目上下文已截断，原长 ${finalProjectContext.length + (finalProjectContext.length - trimmed.length)} 字符。建议精简项目文件或指令后重试）`;
-    }
+    // P1-8：移除 finalProjectContext 构造与截断逻辑（45KB 死参数，后端已显式丢弃）
+    // filesContextForSystem 参数保留但不再用于构造 projectContext
+    // （临时上传文件内容由后端 projectFileRetriever 经 Context Broker 注入）
 
     // Fix 4: 优先连接真正生效 — 追加到用户消息，让服务端 injectExternalContext 自动抓取
+    // 注：优先链接同时也由后端 projectPriorityLinkRetriever 经 Context Broker 注入 system prompt
+    // 这里保留 user message 末尾追加作为补充路径（双轨制，向后兼容）
     let finalUserPrompt = activePrompt;
     if (connections && connections.length > 0) {
       const validConns = connections.filter(c => c.url && c.url !== "https://" && c.url !== "https://example.com");
@@ -187,8 +166,8 @@ function ProjectChatInner({
       }
     }
 
-    // 调用 useChat sendMessage 并透传 projectId + projectContext
-    sendMessage(finalUserPrompt, enhancedSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, finalProjectContext);
+    // P1-8：调用 useChat sendMessage 时不再传 projectContext（后端已显式丢弃该字段）
+    sendMessage(finalUserPrompt, enhancedSystemPrompt || undefined, apiModelId, undefined, undefined, projectId);
     clearNewTopicInput();
   }, [
     input,
@@ -197,7 +176,6 @@ function ProjectChatInner({
     pendingSystemPrompt,
     getApiModelId,
     clearNewTopicInput,
-    projectContextPrompt,
     projectId,
     skills,
     connections,
@@ -234,15 +212,8 @@ function ProjectChatInner({
         },
         sendChat: ({ content, systemPrompt, taskId, workflowRunId, frontendPrimary }) => {
           // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
-          // Fix 2: 搜索路径同样对 projectContext 做智能截断
-          const SEARCH_CONTEXT_MAX = 40_000;
-          let searchProjectContext = projectContextPrompt;
-          if (searchProjectContext.length > SEARCH_CONTEXT_MAX) {
-            const trimmed = searchProjectContext.substring(0, SEARCH_CONTEXT_MAX);
-            const lastBoundary = Math.max(trimmed.lastIndexOf("\n\n"), trimmed.lastIndexOf("\n"));
-            searchProjectContext = trimmed.substring(0, lastBoundary > 0 ? lastBoundary : SEARCH_CONTEXT_MAX);
-            searchProjectContext += `\n\n…（项目上下文已截断，原长超出限制。建议精简项目文件或指令后重试）`;
-          }
+          // P1-8：移除 searchProjectContext 构造与截断逻辑（后端已显式丢弃 projectContext 字段）
+          // 项目上下文经 Context Broker 受控路径注入，搜索路径同样适用
           sendMessage(
             content,
             systemPrompt,
@@ -251,7 +222,6 @@ function ProjectChatInner({
             workflowRunId,
             projectId,
             frontendPrimary,
-            searchProjectContext,
           );
         },
       });
@@ -260,7 +230,7 @@ function ProjectChatInner({
         clearNewTopicInput();
       }
     },
-    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, projectContextPrompt, skills, connections],
+    [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, skills, connections],
   );
 
   const hasMessages = messages.length > 0;

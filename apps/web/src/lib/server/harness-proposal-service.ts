@@ -210,6 +210,10 @@ export async function applyProposalChangesIfAny(proposalId: string, tx: any) {
       // 这种方式天然对称：不关心增删差异，直接反查 SkillBinding 表重建 JSON 数组。
       // 与 rollback.ts:447-491 的增量追加/移除模式不同（rollback 基于快照对比），
       // 这里基于"重建后的 SkillBinding 表为真相源"，更适合提案应用场景。
+      //
+      // P1-3 弃用说明（2026-07-19）：前端已改用 /api/skills/batch-bindings 直查
+      // SkillBinding 表，usedByAgents JSON 字段不再被读取。此写入保留仅为向后兼容
+      // 缓存 + 维持与 rollback.ts 的正反向对称性，未来可统一移除。
       for (const skillId of affectedSkillIds) {
         const allBindings = await tx.skillBinding.findMany({
           where: { skillId },

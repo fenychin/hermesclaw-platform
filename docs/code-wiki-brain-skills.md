@@ -624,6 +624,8 @@ version: 1.0.0
   4. `skill-binding-service.ts` 的 `createBinding` / `deleteBinding` 路径移除 `syncSkillUsedByAgents` 调用（替换为弃用注释）。
   5. `lib/server/skills.ts:237`、`lib/server/industry-pack-loader.ts:426`、`types/skill.ts:19` 在 `usedByAgents` 写入/定义处加 `@deprecated P1-3` 弃用注释，真相源改为 SkillBinding 表。
   6. 新增 `apps/web/src/app/api/skills/batch-bindings/__tests__/route.test.ts`，覆盖 6 个测试用例（聚合、空数组、非 JSON、超 200 上限、空结果、agent 缺失 fallback）。
+  7. 第二轮复盘（2026-07-19）：移除 `project-context-service.ts:394-402` 的 `syncSkillUsedByAgents` 调用（查错表：内部查 agent 级 SkillBinding 表，但触发点是 ProjectSkillBinding 项目级绑定创建），同时移除不再使用的 `logger` import。
+  8. 第二轮复盘（2026-07-19）：`harness-proposal-service.ts:208-225` 的 P0-4 写入保留（维持与 rollback.ts 对称性 + 不破坏红测试），加 P1-3 弃用注释说明"前端已不读取，此写入仅为向后兼容缓存"。
 - **位置**：
   - [skills-catalog.tsx:243](file:///Users/Feng/Desktop/hermesclaw-v3/apps/web/src/components/pages/brain/skills-catalog.tsx#L243)（读 `skill.usedByAgents`）
   - [SkillDetailPanel.tsx:336](file:///Users/Feng/Desktop/hermesclaw-v3/apps/web/src/components/brain/skills/SkillDetailPanel.tsx#L336)（读 `/api/agents?skillId=`）

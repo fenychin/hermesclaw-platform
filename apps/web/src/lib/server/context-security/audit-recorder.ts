@@ -1,20 +1,21 @@
 /**
  * Context Security 审计记录器（P0 上下文安全边界 · 第二批架构修复 · p0-2-7）
  *
- * 作用：统一记录 10 类上下文安全事件的审计日志，形成完整审计链路。
+ * 作用：统一记录 11 类上下文安全事件的审计日志，形成完整审计链路。
  *       所有事件携带 traceId，可与 chat.started / chat.completed 等业务审计事件关联。
  *
- * 10 类审计事件（用户规范 §E + 用户方案 §1）：
- *   1. context.request.received     — ContextRequest 接收（含 forbiddenField 拒绝）
- *   2. context.policy.evaluated     — 策略评估完成（含 allow/deny 决策）
- *   3. context.retrieved            — 受控检索完成（含命中/拒绝）
- *   4. context.redacted             — 脱敏完成（含脱敏次数与模式）
- *   5. context.capsule.built        — Capsule 构建完成（含 contentCount/deniedCount）
- *   6. context.capsule.consumed     — Capsule 被消费（一次性，含 consumerId）
- *   7. context.capsule.expired      — Capsule 过期清理（含存储时长）
- *   8. context.injection.blocked    — 上下文注入被熔断器阻止（含 reason）
- *   9. output.dlp.violation         — 输出 DLP 违规（含 status/riskLevel/findingIds）
- *  10. context.redaction.failed     — 脱敏后二次扫描残留 → 拒绝生成 capsule（用户方案 §1）
+ * 11 类审计事件（用户规范 §E + 用户方案 §1 + 第三波 D1 扩展）：
+ *   1. context.request.received          — ContextRequest 接收（含 forbiddenField 拒绝）
+ *   2. context.policy.evaluated          — 策略评估完成（含 allow/deny 决策）
+ *   3. context.retrieved                 — 受控检索完成（含命中/拒绝）
+ *   4. context.redacted                  — 脱敏完成（含脱敏次数与模式）
+ *   5. context.capsule.built             — Capsule 构建完成（含 contentCount/deniedCount）
+ *   6. context.capsule.consumed          — Capsule 被消费（一次性，含 consumerId）
+ *   7. context.capsule.expired           — Capsule 过期清理（含存储时长）
+ *   8. context.injection.blocked         — 上下文注入被熔断器阻止（含 reason）
+ *   9. output.dlp.violation              — 输出 DLP 违规（含 status/riskLevel/findingIds）
+ *  10. context.redaction.failed          — 脱敏后二次扫描残留 → 拒绝生成 capsule（用户方案 §1）
+ *  11. context.capsule.consume_rejected  — Capsule consume 被拒绝（5 类失败路径，第三波 D1 扩展）
  *
  * 设计原则：
  *   - 不直接依赖 Prisma / Next.js — 通过注入的 recorder 回调持久化
@@ -28,7 +29,7 @@
 import { createHmac, createHash } from "node:crypto";
 import { logger } from "@/lib/logger";
 
-/** 9 类审计事件类型（+1 类脱敏失败事件 +1 类熔断恢复事件） */
+/** 9 类审计事件类型（+1 类脱敏失败事件 +1 类熔断恢复事件 +1 类 capsule 消费拒绝事件） */
 export type ContextSecurityEventType =
   | "context.request.received"
   | "context.policy.evaluated"
@@ -42,11 +43,13 @@ export type ContextSecurityEventType =
   // 用户方案 §1：脱敏后二次扫描残留 → 拒绝生成 capsule
   | "context.redaction.failed"
   // 上线前动作 2：熔断器审批恢复
-  | "context.injection.restored";
+  | "context.injection.restored"
+  // 第三波 D1（2026-07-20）：CapsuleStore.consume 失败路径审计
+  | "context.capsule.consume_rejected";
 
 /** 审计事件基础字段 */
 export interface ContextSecurityAuditEvent {
-  /** 事件类型（10 类之一） */
+  /** 事件类型（11 类之一） */
   type: ContextSecurityEventType;
   /** 事件触发时间（ISO-8601） */
   timestamp: string;
@@ -499,6 +502,56 @@ export function auditContextCapsuleConsumed(params: {
       consumedAt: params.consumedAt,
       contentCount: params.contentCount,
       deniedCount: params.deniedCount,
+    },
+  });
+}
+
+/**
+ * 11. context.capsule.consume_rejected（第三波 D1 扩展 · 2026-07-20）
+ *
+ * 触发场景：CapsuleStore.consume 5 类失败路径 + chat-handler.consumeCapsuleSafely 3 类失败路径。
+ *
+ * 失败原因 reasonCode 枚举（CapsuleStore 层）：
+ *   - "circuit_breaker"     — 熔断器 tripped，拒绝消费
+ *   - "not_found"           — capsuleId 不存在
+ *   - "already_consumed"    — capsule 已被消费（不可复用契约被违反）
+ *   - "expired"             — capsule 已过期
+ *   - "tenant_mismatch"     — tenantId 不匹配（跨租户访问尝试）
+ *   - "project_mismatch"    — projectId 不匹配（跨项目访问尝试）
+ *
+ * 失败原因 reasonCode 枚举（chat-handler 层）：
+ *   - "circuit_breaker"        — 熔断器 tripped
+ *   - "store_exception"        — consumeCapsule 抛异常（store 故障）
+ *   - "consume_returned_null"  — consumeCapsule 返回 null（具体原因由 CapsuleStore 层记录）
+ *
+ * 安全意义：
+ *   - 跨租户/跨项目尝试 → 安全负责人回溯潜在越权访问
+ *   - already_consumed → 检测重放攻击（同一 capsuleId 二次消费）
+ *   - 多次 not_found → 检测枚举攻击（capsuleId 暴力枚举）
+ *
+ * 返回 `{ persisted: boolean }` — 与其他审计事件一致。
+ */
+export function auditContextCapsuleConsumeRejected(params: {
+  traceId?: string;
+  capsuleId: string;
+  tenantId?: string;
+  projectId?: string;
+  /** 失败原因代码（见上方枚举） */
+  reasonCode: string;
+  /** 人类可读的失败详情（不含敏感数据） */
+  detail?: string;
+  /** 调用方标识（CapsuleStore / chat-handler / 其他） */
+  caller?: string;
+}): { persisted: boolean } {
+  return recordContextSecurityEvent("context.capsule.consume_rejected", {
+    traceId: params.traceId ?? "unknown",
+    tenantId: params.tenantId,
+    projectId: params.projectId,
+    metadata: {
+      capsuleId: params.capsuleId,
+      reasonCode: params.reasonCode,
+      detail: params.detail,
+      caller: params.caller,
     },
   });
 }

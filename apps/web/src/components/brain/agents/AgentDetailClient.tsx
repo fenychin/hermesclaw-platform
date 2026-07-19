@@ -100,6 +100,18 @@ const LOG_STATUS_META: Record<string, { label: string; className: string }> = {
 /* Snapshots 类型                                                       */
 /* ------------------------------------------------------------------ */
 
+interface AgentLogItem {
+  id: string;
+  taskName: string;
+  status: string;
+  duration: string;
+  detail?: string;
+  riskLevel?: string;
+  workflowRunId?: string;
+  traceId?: string;
+  createdAt: string;
+}
+
 interface SnapshotItem {
   snapshotId: string;
   status: string;
@@ -170,7 +182,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   const { data: agent } = useQuery({
     queryKey: ["agent", initialAgent.id],
     queryFn: async () => {
-      const res = await fetch(`/api/agents/${initialAgent.id}`);
+      // D2 修复：/brain 子页面 fetch 改走 /api/brain/* 管道（§8.2 三域 Store 隔离）
+      const res = await fetch(`/api/brain/agents/${initialAgent.id}`);
       if (!res.ok) throw new Error("加载失败");
       const json = await res.json();
       return (json.data?.agent ?? json.agent ?? initialAgent) as Agent;
@@ -213,14 +226,10 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   const { data: logs, isLoading: logsLoading, isError: logsError } = useQuery({
     queryKey: ["agent-logs", currentAgent.id],
     queryFn: async () => {
-      const res = await fetch(`/api/agents/${currentAgent.id}/logs`);
+      const res = await fetch(`/api/brain/agents/${currentAgent.id}/logs`);
       if (!res.ok) throw new Error("加载日志失败");
       const json = await res.json();
-      return (json.data?.logs ?? []) as Array<{
-        id: string; taskName: string; status: string; duration: string;
-        detail?: string; riskLevel?: string; workflowRunId?: string;
-        createdAt: string;
-      }>;
+      return (json.data?.logs ?? []) as AgentLogItem[];
     },
   });
 
@@ -245,7 +254,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
       if (next === memoryPerm) return;
       setMemPermSubmitting(true);
       try {
-        const res = await fetch(`/api/agents/${currentAgent.id}`, {
+        const res = await fetch(`/api/brain/agents/${currentAgent.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ memoryPermission: next }),
@@ -281,7 +290,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
           skillId: id,
           enabled: true,
         }));
-        const res = await fetch(`/api/agents/${currentAgent.id}/skill-bindings`, {
+        const res = await fetch(`/api/brain/agents/${currentAgent.id}/skill-bindings`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ skillBindings: patches }),
@@ -312,7 +321,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         const patches = Array.from(boundSkillIds)
           .filter((id) => id !== skillId)
           .map((id) => ({ skillId: id, enabled: true }));
-        const res = await fetch(`/api/agents/${currentAgent.id}/skill-bindings`, {
+        const res = await fetch(`/api/brain/agents/${currentAgent.id}/skill-bindings`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ skillBindings: patches }),
@@ -340,18 +349,29 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   const [connectorSubmitting, setConnectorSubmitting] = useState(false);
   const currentConnectors = currentAgent.bindConnectors ?? [];
 
+  // D3 修复（2026-07-20）：连接器绑定变更必须经 Proposal 审批生效，
+  // 禁止 PATCH /api/brain/agents/[id] 直写 bindConnectors（违反 AGENTS.md §4 治理闭环）
   const handleRemoveConnector = useCallback(
     async (connectorId: string) => {
       setConnectorSubmitting(true);
       try {
-        const next = currentConnectors.filter((c) => c !== connectorId);
-        const res = await fetch(`/api/agents/${currentAgent.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bindConnectors: next }),
+        const res = await fetch(
+          `/api/brain/agents/${currentAgent.id}/connectors`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              connectorBindings: [
+                { connectorId, enabled: false },
+              ],
+            }),
+          },
+        );
+        if (!res.ok) throw new Error("提交移除提案失败");
+        const json = await res.json();
+        toast.success("连接器解绑提案已提交", {
+          description: `提案 ID: ${json.data?.proposalId ?? "—"}，待审批生效`,
         });
-        if (!res.ok) throw new Error("移除连接器失败");
-        toast.success("连接器已移除");
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "操作失败");
@@ -359,7 +379,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         setConnectorSubmitting(false);
       }
     },
-    [currentConnectors, currentAgent.id, queryClient],
+    [currentAgent.id, queryClient],
   );
 
   const handleAddConnector = useCallback(
@@ -367,14 +387,23 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
       if (currentConnectors.includes(connectorId)) return;
       setConnectorSubmitting(true);
       try {
-        const next = [...currentConnectors, connectorId];
-        const res = await fetch(`/api/agents/${currentAgent.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bindConnectors: next }),
+        const res = await fetch(
+          `/api/brain/agents/${currentAgent.id}/connectors`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              connectorBindings: [
+                { connectorId, enabled: true },
+              ],
+            }),
+          },
+        );
+        if (!res.ok) throw new Error("提交绑定提案失败");
+        const json = await res.json();
+        toast.success("连接器绑定提案已提交", {
+          description: `提案 ID: ${json.data?.proposalId ?? "—"}，待审批生效`,
         });
-        if (!res.ok) throw new Error("添加连接器失败");
-        toast.success("连接器已绑定");
         queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "操作失败");
@@ -389,7 +418,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   const { data: snapshots, isLoading: snapshotsLoading } = useQuery({
     queryKey: ["harness-snapshots", currentAgent.id],
     queryFn: async (): Promise<SnapshotItem[]> => {
-      const res = await fetch(`/api/agents/${currentAgent.id}/harness`);
+      const res = await fetch(`/api/brain/agents/${currentAgent.id}/harness`);
       if (!res.ok) throw new Error("加载快照失败");
       const json = await res.json();
       return (json.data?.snapshots ?? []) as SnapshotItem[];
@@ -1186,6 +1215,15 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                           {log.workflowRunId.slice(0, 8)}…
                         </Link>
                       )}
+                      {/* A3 修复：显示 traceId（§3.5 四层日志链顶层关联） */}
+                      {log.traceId && (
+                        <span
+                          className="text-slate-500/70 shrink-0 text-[10px] font-mono"
+                          title={`traceId: ${log.traceId}`}
+                        >
+                          #{log.traceId.slice(0, 8)}
+                        </span>
+                      )}
                       <span className="text-hint w-16 shrink-0 text-right tabular-nums">
                         {log.duration}
                       </span>
@@ -1388,7 +1426,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                                 {typeLabel}
                               </span>
                             </div>
-                            {!isActive && (
+                            {/* A1 修复：仅对 pre-canary 快照且有关联 canary 的展示回滚按钮（manual-rollback-service 要求 canaryId） */}
+                            {!isActive && snap.snapshotType === "pre-canary" && snap.canary && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1399,6 +1438,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                                 <RotateCcw className="size-3 mr-1" />
                                 回滚至此
                               </Button>
+                            )}
+                            {!isActive && !(snap.snapshotType === "pre-canary" && snap.canary) && (
+                              <span className="shrink-0 text-[10px] text-hint italic">
+                                非灰度前快照，不可回滚
+                              </span>
                             )}
                           </div>
 
