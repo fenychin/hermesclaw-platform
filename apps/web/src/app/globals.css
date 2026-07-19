@@ -205,6 +205,36 @@
 }
 
 /* ============================================================
+   Streamdown 代码块样式覆盖
+   —— 修复 #2: 强制长代码行自动换行（避免横向滚动截断）
+   —— 修复 #1: 列表项 marker 位置与文本对齐
+   ============================================================ */
+[data-streamdown="code-block"] pre,
+[data-streamdown="code-block-body"] pre {
+  white-space: pre-wrap;           /* 长行自动换行（用户可读性优先） */
+  word-break: break-word;           /* 超长 token（如 URL、Python 标识符）安全断行 */
+  overflow-wrap: anywhere;          /* 兜底：任意位置可断 */
+  max-width: 100%;                 /* 不超出容器 */
+}
+
+/* Streamdown 列表对齐：marker 放外侧（与 GFM 默认一致），子列表 marker 视觉对齐 */
+[data-streamdown] ul,
+[data-streamdown] ol {
+  padding-left: 1.5rem;            /* 强制左缩进，避免子项悬空 */
+  list-style-position: outside;    /* marker 在文本框外侧，对齐一致 */
+}
+[data-streamdown] ul ul,
+[data-streamdown] ol ol,
+[data-streamdown] ul ol,
+[data-streamdown] ol ul {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+[data-streamdown] li {
+  padding-left: 0.25rem;           /* marker 与文本间留白 */
+}
+
+/* ============================================================
    防刺眼视觉控制 (Anti-Glare / Eye-Care Styles)
    深色背景下纯白色 (#fff) 的高对比度会导致眼睛疲劳。
    通过降低高亮、粗体和标题的纯白明度来提供更温和的深色模式体验。

@@ -290,6 +290,15 @@ function CsvTableView({
 // HTML sandbox 视图（iframe，不渲染到 DOM）
 // ============================================================
 
+/**
+ * G7 修复：HTML srcDoc 大小护栏。
+ * 此前 HTML 整篇进 srcDoc 无上限（CSV 有限流，HTML 没有），超大 artifact
+ * 会导致主线程长时间解码 + iframe 渲染卡顿。超过阈值时截断并提示，
+ * 与 CSV 截断提示样式对齐。截断产生的残缺标签由浏览器容错处理，
+ * sandbox="" 保证即便内容异常也无法执行脚本/联网/导航。
+ */
+const HTML_SANDBOX_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+
 function HtmlSandboxView({
   buffer,
   iframeRef,
@@ -297,13 +306,22 @@ function HtmlSandboxView({
   buffer: ArrayBuffer
   iframeRef: React.RefObject<HTMLIFrameElement | null>
 }) {
-  // 将 ArrayBuffer 转为 base64 用于 srcdoc（避免使用 blob URL，确保 sandbox 生效）
-  const bytes = new Uint8Array(buffer)
+  // 将 ArrayBuffer 转为 utf-8 用于 srcdoc（避免使用 blob URL，确保 sandbox 生效）
+  const truncated = buffer.byteLength > HTML_SANDBOX_MAX_BYTES
+  const bytes = new Uint8Array(
+    buffer,
+    0,
+    truncated ? HTML_SANDBOX_MAX_BYTES : buffer.byteLength,
+  )
   let htmlContent = ""
   try {
+    // 非 fatal 解码：截断点落在多字节字符中间时以 U+FFFD 兜底，不抛异常
     htmlContent = new TextDecoder("utf-8").decode(bytes)
   } catch {
     htmlContent = "<p>HTML 解码失败</p>"
+  }
+  if (truncated) {
+    htmlContent += "\n<!-- artifact-html-truncated -->"
   }
 
   return (
@@ -311,6 +329,9 @@ function HtmlSandboxView({
       <div className="mb-2 text-xs text-muted-foreground">
         <AlertTriangle className="inline size-3 mr-1 text-amber-500" aria-hidden="true" />
         HTML 预览：沙盒模式（禁止 JS / 网络 / 下载 / 顶层导航）
+        {truncated && (
+          <span className="ml-2 text-amber-500">⚠ 内容超大已截断（最大 2 MB），完整内容请下载查看</span>
+        )}
       </div>
       <iframe
         ref={iframeRef}

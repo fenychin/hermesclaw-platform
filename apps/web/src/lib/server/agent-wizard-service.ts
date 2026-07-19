@@ -56,8 +56,8 @@ export async function createAgentFromWizard(
 ): Promise<AgentWizardCreateResult> {
   const { goal, selectedSkillIds, humanGates, workspaceId, industryId } = input
   const actor = await actorFromSession()
-  const agentId = crypto.randomUUID()
-  const taskId = crypto.randomUUID()
+  const agentId = `agent-${crypto.randomUUID()}`
+  const taskId = `task-${crypto.randomUUID()}`
   // P1-1 修复（AGENTS.md §3.1/§3.2/§3.4）：生成真实 workflowRunId，替代占位符 wizard-${taskId}-pending
   const runId = `run-${crypto.randomUUID()}`
 
@@ -111,6 +111,16 @@ export async function createAgentFromWizard(
       workspaceId,
       error: err instanceof Error ? err.message : "未知错误",
     })
+    await writeAuditLog({
+      actor,
+      action: "agent.wizard.intent_parse_failed",
+      targetType: "task",
+      targetId: taskId,
+      detail: `Wizard 意图解析失败: ${err instanceof Error ? err.message : "未知错误"}`,
+      riskLevel: "high",
+      workspaceId,
+      traceId: trace.traceId,
+    })
     throw new AgentWizardServiceError(
       500,
       err instanceof Error ? err.message : "意图解析失败"
@@ -141,6 +151,11 @@ export async function createAgentFromWizard(
     automationLevel: "L2",
     riskLevel: parsedEnvelope.riskLevel,
     idempotencyKey: `wizard-${workspaceId}-${Date.now()}`,
+    // I6 保守修复：callbackTarget 指向的 /api/agents/wizard-create/callback 路由尚未实现
+    //   - 已知 gap：TaskEnvelope 契约要求 callbackTarget 必填，但 wizard callback 路由未创建
+    //   - 保守策略：保留原值（指向规划中的 callback 路由），避免破坏 TaskEnvelope 契约
+    //   - 后续 Phase 需实现 /api/agents/wizard-create/callback 路由处理 wizard 执行回调
+    //   - 当前若 OpenClaw 尝试 callback 会返回 404，但不影响 wizard 创建主流程（callback 是异步的）
     callbackTarget: "/api/agents/wizard-create/callback",
     policySnapshotVersion: activePolicyVersion,
     version: TASK_ENVELOPE_CONTRACT_VERSION,
@@ -249,7 +264,68 @@ export async function createAgentFromWizard(
         templateId: workflowId,
       },
     })
+  } catch (workflowErr) {
+    // L4/A5 修复：Workflow 创建失败 → 删除已创建的 agent，补 failed ExecutionEvent 留痕，终止流程
+    logger.error("agent-wizard-service: Workflow 创建失败，fail-closed", {
+      agentId,
+      workflowId,
+      workspaceId,
+      error: workflowErr instanceof Error ? workflowErr.message : "未知错误",
+    })
+    const errorMessage = workflowErr instanceof Error ? workflowErr.message : "未知错误"
+    // 尝试清理已创建的 agent（失败留痕，不静默吞错）
+    await prisma.agent
+      .delete({ where: { id: agentId } })
+      .catch((err) =>
+        logger.error("agent-wizard-service: agent 清理失败", {
+          agentId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
+    // 补 ExecutionEvent.failed（ExecutionEvent 无 FK 到 WorkflowRun，可独立写入留痕）
+    await prisma.executionEvent
+      .create({
+        data: {
+          eventId: `evt-wizard-failed-${taskId}-${Date.now()}`,
+          taskId,
+          workflowRunId: runId,
+          runtimeId: "hermes-kernel",
+          eventType: "run.failed",
+          status: "failed",
+          timestamp: new Date(),
+          payload: { error: errorMessage, source: "wizard-workflow-create" },
+          version: "1.0.0",
+          workspaceId,
+        },
+      })
+      .catch((err) =>
+        logger.error("agent-wizard-service: ExecutionEvent.failed 写入失败", {
+          runId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
+    await writeAuditLog({
+      actor,
+      action: "agent.wizard.workflow_create_failed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Wizard 创建 Workflow 失败，agent 未激活: ${errorMessage}`,
+      riskLevel: "high",
+      workspaceId,
+      workflowRunId: runId,
+      traceId: trace.traceId,
+    })
+    throw new AgentWizardServiceError(
+      500,
+      `Workflow 创建失败: ${errorMessage}`,
+      new Response(
+        JSON.stringify({ success: false, error: { message: "Workflow creation failed", code: "WORKFLOW_CREATE_FAILED" } }),
+        { status: 500 }
+      )
+    )
+  }
 
+  try {
     await prisma.workflowRun.create({
       data: {
         runId,
@@ -264,26 +340,89 @@ export async function createAgentFromWizard(
         agentId,
       },
     })
-  } catch (workflowErr) {
-    // P1-1 fail-closed: WorkflowRun 创建失败 → 删除已创建的 agent，终止流程
+  } catch (workflowRunErr) {
+    // L4/A5 修复：WorkflowRun 创建失败 → 删除已创建的 agent/workflow，标记 Run failed，写 ExecutionEvent.failed，终止流程
     logger.error("agent-wizard-service: WorkflowRun 创建失败，fail-closed", {
       agentId,
       workflowRunId: runId,
       workspaceId,
-      error: workflowErr instanceof Error ? workflowErr.message : "未知错误",
+      error: workflowRunErr instanceof Error ? workflowRunErr.message : "未知错误",
     })
-    // 尝试清理已创建的 agent
-    try {
-      await prisma.agent.delete({ where: { id: agentId } })
-    } catch {
-      // agent 可能尚未创建，忽略
-    }
+    const errorMessage = workflowRunErr instanceof Error ? workflowRunErr.message : "未知错误"
+    // 尝试清理已创建的 agent（失败留痕，不静默吞错）
+    await prisma.agent
+      .delete({ where: { id: agentId } })
+      .catch((err) =>
+        logger.error("agent-wizard-service: agent 清理失败", {
+          agentId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
+    // 尝试创建 failed Run 占位（保留 Run 以便审计；upsert 兼容 runId 已存在的边界情况）
+    await prisma.workflowRun
+      .upsert({
+        where: { runId },
+        create: {
+          runId,
+          workspaceId,
+          workflowId,
+          status: "failed",
+          mode: "sequential",
+          triggeredBy: actor,
+          triggerType: "manual",
+          inputContext: { goal, skills: selectedSkillIds, humanGates, taskId },
+          envelopeSnapshot: JSON.parse(JSON.stringify(taskEnvelope)),
+          agentId,
+          errorMessage: `WorkflowRun creation failed: ${errorMessage}`,
+        },
+        update: {
+          status: "failed",
+          errorMessage: `WorkflowRun creation failed: ${errorMessage}`,
+        },
+      })
+      .catch((err) =>
+        logger.error("agent-wizard-service: failed Run 占位创建失败", {
+          runId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
+    // 尝试清理已创建的 workflow（若 failed Run 占位创建成功，此删除会因 FK 失败，留痕即可）
+    await prisma.workflow
+      .delete({ where: { id: workflowId } })
+      .catch((err) =>
+        logger.error("agent-wizard-service: workflow 清理失败", {
+          workflowId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
+    // 补 ExecutionEvent.failed
+    await prisma.executionEvent
+      .create({
+        data: {
+          eventId: `evt-wizard-failed-${taskId}-${Date.now()}`,
+          taskId,
+          workflowRunId: runId,
+          runtimeId: "hermes-kernel",
+          eventType: "run.failed",
+          status: "failed",
+          timestamp: new Date(),
+          payload: { error: errorMessage, source: "wizard-workflow-run-create" },
+          version: "1.0.0",
+          workspaceId,
+        },
+      })
+      .catch((err) =>
+        logger.error("agent-wizard-service: ExecutionEvent.failed 写入失败", {
+          runId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
     await writeAuditLog({
       actor,
       action: "agent.wizard.workflow_run_create_failed",
       targetType: "agent",
       targetId: agentId,
-      detail: `Wizard 创建 WorkflowRun 失败，agent 未激活: ${workflowErr instanceof Error ? workflowErr.message : "未知错误"}`,
+      detail: `Wizard 创建 WorkflowRun 失败，agent 未激活: ${errorMessage}`,
       riskLevel: "high",
       workspaceId,
       workflowRunId: runId,
@@ -291,7 +430,7 @@ export async function createAgentFromWizard(
     })
     throw new AgentWizardServiceError(
       500,
-      `WorkflowRun 创建失败: ${workflowErr instanceof Error ? workflowErr.message : "未知错误"}`,
+      `WorkflowRun 创建失败: ${errorMessage}`,
       new Response(
         JSON.stringify({ success: false, error: { message: "WorkflowRun creation failed", code: "WORKFLOW_RUN_CREATE_FAILED" } }),
         { status: 500 }
@@ -339,21 +478,47 @@ export async function createAgentFromWizard(
       workspaceId,
       error: execErr instanceof Error ? execErr.message : "未知错误",
     })
-    // 标记 WorkflowRun 为 failed
-    try {
-      await prisma.workflowRun.update({
+    const errorMessage = execErr instanceof Error ? execErr.message : "未知错误"
+    // L5/A6 修复：标记 WorkflowRun 为 failed（失败留痕，不静默吞错）
+    await prisma.workflowRun
+      .update({
         where: { runId },
-        data: { status: "failed", errorMessage: `ExecutionEvent/ActionReceipt creation failed: ${execErr instanceof Error ? execErr.message : "未知错误"}` },
+        data: { status: "failed", errorMessage: `ExecutionEvent/ActionReceipt creation failed: ${errorMessage}` },
       })
-    } catch {
-      // ignore
-    }
+      .catch((err) =>
+        logger.error("agent-wizard-service: WorkflowRun 标记 failed 失败", {
+          runId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
+    // 补 ExecutionEvent.failed
+    await prisma.executionEvent
+      .create({
+        data: {
+          eventId: `evt-wizard-failed-${taskId}-${Date.now()}`,
+          taskId,
+          workflowRunId: runId,
+          runtimeId: "hermes-kernel",
+          eventType: "run.failed",
+          status: "failed",
+          timestamp: new Date(),
+          payload: { error: errorMessage, source: "wizard-exec-event-create" },
+          version: "1.0.0",
+          workspaceId,
+        },
+      })
+      .catch((err) =>
+        logger.error("agent-wizard-service: ExecutionEvent.failed 写入失败", {
+          runId,
+          error: err instanceof Error ? err.message : "未知错误",
+        })
+      )
     await writeAuditLog({
       actor,
       action: "agent.wizard.execution_event_create_failed",
       targetType: "agent",
       targetId: agentId,
-      detail: `Wizard 创建 ExecutionEvent/ActionReceipt 失败: ${execErr instanceof Error ? execErr.message : "未知错误"}`,
+      detail: `Wizard 创建 ExecutionEvent/ActionReceipt 失败: ${errorMessage}`,
       riskLevel: "high",
       workspaceId,
       workflowRunId: runId,
@@ -361,7 +526,7 @@ export async function createAgentFromWizard(
     })
     throw new AgentWizardServiceError(
       500,
-      `ExecutionEvent/ActionReceipt 创建失败: ${execErr instanceof Error ? execErr.message : "未知错误"}`,
+      `ExecutionEvent/ActionReceipt 创建失败: ${errorMessage}`,
       new Response(
         JSON.stringify({ success: false, error: { message: "ExecutionEvent creation failed", code: "EXECUTION_EVENT_CREATE_FAILED" } }),
         { status: 500 }
@@ -422,6 +587,17 @@ export async function createAgentFromWizard(
         workspaceId,
         error: canaryErr instanceof Error ? canaryErr.message : "未知错误",
       })
+      await writeAuditLog({
+        actor,
+        action: "agent.wizard.canary_start_failed",
+        targetType: "canary",
+        targetId: snapshot.snapshotId,
+        detail: `Wizard Canary 启动失败，回退为 pending_approval: ${canaryErr instanceof Error ? canaryErr.message : "未知错误"}`,
+        riskLevel: "medium",
+        workspaceId,
+        workflowRunId: taskEnvelope.workflowRunId,
+        traceId: trace.traceId,
+      })
       canaryStatus = "pending_approval"
     }
   }
@@ -472,6 +648,17 @@ export async function createAgentFromWizard(
       workflowRunId: runId,
       workspaceId,
       error: summaryErr instanceof Error ? summaryErr.message : "未知错误",
+    })
+    await writeAuditLog({
+      actor,
+      action: "agent.wizard.execution_summary_create_failed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Wizard 创建 ExecutionSummary 失败: ${summaryErr instanceof Error ? summaryErr.message : "未知错误"}`,
+      riskLevel: "medium",
+      workspaceId,
+      workflowRunId: runId,
+      traceId: trace.traceId,
     })
     wizardSummaryId = null
   }

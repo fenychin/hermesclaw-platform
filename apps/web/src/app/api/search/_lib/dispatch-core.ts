@@ -131,7 +131,8 @@ export async function dispatchSearchCore(
   const { plan } = planner.plan(intent, policyResult)
 
   // 3. 任务标识生成
-  const taskId = `search-${crypto.randomUUID()}`
+  // I2 修复：search taskId 前缀统一为 `task-`，与 chat-search-bridge / task-dispatch-service 对齐
+  const taskId = `task-${crypto.randomUUID()}`
   const workflowRunId = input.workflowRunId ?? null
   const traceId = input.traceId
 

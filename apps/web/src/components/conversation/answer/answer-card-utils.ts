@@ -130,29 +130,29 @@ export function getStatusDisplay(
 export function getPhaseLabel(phase: AnswerStreamPhase): string {
   switch (phase) {
     case "idle":
-      return "等待开始"
+      return "准备中…"
     case "planning":
-      return "正在进行策略与范围检查"
+      return "正在分析你的需求…"
     case "approval_required":
-      return "请求需要受控审批或工作流支持"
+      return "需要审批或工作流支持"
     case "composing":
-      return "正在生成结构化回答"
+      return "正在组织回答…"
     case "validating":
-      return "正在校验输出格式"
+      return "正在校验内容…"
     case "evaluating":
-      return "正在评估回答质量"
+      return "正在评估回答质量…"
     case "completed":
       return "已完成"
     case "partial":
       return "部分完成"
     case "failed":
-      return "生成过程失败"
+      return "生成失败"
     case "cancelled":
-      return "已取消生成"
+      return "已取消"
     case "recovering":
-      return "正在恢复已保存的回答状态"
+      return "正在恢复…"
     default:
-      return "处理中"
+      return "思考中…"
   }
 }
 

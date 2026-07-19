@@ -22,7 +22,7 @@
  * - message 无 taskId/workflowRunId → 正常渲染 answer，不渲染 execution card
  * - 流式输出 → 直接用 content + MarkdownRenderer（projection 不适用于流式）
  */
-import { memo, useEffect } from "react";
+import { memo, useEffect, useMemo } from "react";
 import {
   ShieldAlert,
   FileCheck2,
@@ -51,6 +51,7 @@ import type {
   ArtifactBlock as ArtifactBlockType,
 } from "@hermesclaw/event-contracts";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
+import { stripMatchedResearchMarkers } from "@/lib/strip-research-markers";
 import { useConversationProjection } from "@/hooks/use-conversation-projection";
 import { ArtifactPreview } from "./artifact-preview";
 
@@ -150,11 +151,24 @@ function ProjectionMetaBar({ meta }: { meta?: ProjectionMeta }) {
 function AnswerBlockRenderer({ markdown }: { markdown: string }) {
   // 严格规则：Streamdown 只接收 answer.markdown
   // 禁止读取 workflow JSON、reasoning、tool payload
-  return <MarkdownRenderer content={markdown} />;
+  // G6 修复：剥离已成功渲染为卡片的研究报告 marker，避免「卡片 + 裸 JSON」重复渲染
+  const cleaned = useMemo(() => stripMatchedResearchMarkers(markdown), [markdown]);
+  return <MarkdownRenderer content={cleaned} />;
 }
 
-/** code block → 独立代码块卡片（不拼回 Markdown fence） */
+/** code block → 独立代码块卡片（不拼回 Markdown 正文，但复用 Streamdown 高亮/复制/下载） */
 function CodeArtifactBlock({ code, language }: { code: string; language?: string }) {
+  // G5 修复：projection code block 此前仅 <pre><code>，无高亮/复制/下载，
+  // 与 Markdown 内代码块体验不一致。现复用 MarkdownRenderer（Streamdown + Shiki
+  // + copy/download 控件），保持与 answer 内嵌代码块同一渲染质量。
+  // 动态 fence：必须长于 code 中任意反引号串，避免代码内含 ``` 时提前闭合。
+  const fenced = useMemo(() => {
+    const runs = code.match(/`+/g) ?? [];
+    const maxRun = runs.reduce((m, r) => Math.max(m, r.length), 0);
+    const fence = "`".repeat(Math.max(3, maxRun + 1));
+    return `${fence}${language ?? ""}\n${code}\n${fence}`;
+  }, [code, language]);
+
   return (
     <div
       data-testid="code-artifact-block"
@@ -166,9 +180,9 @@ function CodeArtifactBlock({ code, language }: { code: string; language?: string
           {language || "code"}
         </span>
       </div>
-      <pre className="p-3 text-sm leading-relaxed text-foreground/90 overflow-x-auto">
-        <code>{code}</code>
-      </pre>
+      <div className="px-3 py-1 [&_pre]:my-0 [&_pre]:rounded-none [&_pre]:border-0">
+        <MarkdownRenderer content={fenced} />
+      </div>
     </div>
   );
 }
@@ -1166,8 +1180,10 @@ function ConversationProjectionRendererImpl({
   streaming = false,
 }: ConversationProjectionRendererProps) {
   // 流式输出时：直接用 fallbackContent + MarkdownRenderer，不查询 projection
+  // R3 修复：流式中 marker 尚未闭合时，stripMatchedResearchMarkers 剥离 marker 开头到末尾，
+  // 防止裸 JSON 在 MarkdownRenderer 中闪烁（流式结束后由非流式调用走完整解析）
   if (streaming) {
-    return <MarkdownRenderer content={fallbackContent} isStreaming={true} />;
+    return <MarkdownRenderer content={stripMatchedResearchMarkers(fallbackContent, { isStreaming: true })} isStreaming={true} />;
   }
 
   // 非流式：查询 projection
@@ -1214,15 +1230,18 @@ function ProjectionLoader({
     messageId,
   )
 
+  // G6 修复：fallback 正文同样剥离已卡片化的研究报告 marker（防重复渲染）
+  const safeFallback = useMemo(() => stripMatchedResearchMarkers(fallbackContent), [fallbackContent])
+
   // 加载中：显示 fallbackContent（避免空白闪烁）
   if (isLoading) {
-    return <MarkdownRenderer content={fallbackContent} />
+    return <MarkdownRenderer content={safeFallback} />
   }
 
   // 未启用查询 OR 查询返回 404 (无数据)：
   // 直接渲染 content,不显示"执行详情暂不可用"误导用户
   if (!queryEnabled || isNotFound) {
-    return <MarkdownRenderer content={fallbackContent} />
+    return <MarkdownRenderer content={safeFallback} />
   }
 
   // API 真正失败 (5xx/网络/格式错误)：
@@ -1230,7 +1249,7 @@ function ProjectionLoader({
   if (isError || !projection) {
     return (
       <>
-        <MarkdownRenderer content={fallbackContent} />
+        <MarkdownRenderer content={safeFallback} />
         <FallbackNotice messageId={messageId} />
       </>
     )

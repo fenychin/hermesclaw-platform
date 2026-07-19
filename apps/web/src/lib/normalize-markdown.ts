@@ -14,10 +14,17 @@
  */
 
 /**
- * 截断内部推理标题（Assistant 思考过程 / Thinking / Reasoning 等）
+ * 折叠内部推理标题（Assistant 思考过程 / Thinking / Reasoning 等）
  *
  * 当 LLM 把内部调试标题作为 Markdown 标题输出到用户回复中时，
- * 截断该标题及之后的所有内容，替换为简短提示。
+ * 按标题所在位置分三区处理（G8 防误伤修复）：
+ *
+ * - 首部区（前 30% 行）：典型「先推理后作答」泄露。移除该标题起的
+ *   推理小节（到下一个同级/更高级标题为止），保留下来的正文。
+ *   （旧实现是「截断标题后全部内容」，此时正文全丢——误伤主案例。）
+ * - 尾部区（后 30% 行）：典型「作答后附带推理」泄露。保留标题前内容，
+ *   截断标题及之后（旧行为，此时不会丢正文）。
+ * - 中部区：位置不符合任何泄露模式，视为合法章节标题，原样保留正文。
  *
  * 匹配模式：
  * - `## Assistant 思考过程` / `### Thinking` / `## Reasoning` 等
@@ -27,9 +34,9 @@
  */
 export function stripInternalReasoningHeaders(content: string): string {
   // 匹配 Markdown 标题格式：#{1,6} + 空格 + 关键词
-  const headerPattern = /^#{1,6}\s+(Assistant\s*思考过程|Thinking|Reasoning|内部推理|思维链|Chain.of.Thought)\s*$/im;
+  const headerPattern = /^#{1,6}\s+(Assistant\s*思考过程|Thinking|Reasoning|内部推理|思维链|Chain.of.Thought)\s*$/i;
   // 匹配加粗标题格式：**关键词**
-  const boldHeaderPattern = /^\*\*(Assistant\s*思考过程|Thinking|Reasoning|内部推理)\*\*\s*$/im;
+  const boldHeaderPattern = /^\*\*(Assistant\s*思考过程|Thinking|Reasoning|内部推理)\*\*\s*$/i;
 
   // 先按代码块分割，只在非代码块区域检测
   const lines = content.split("\n");
@@ -52,9 +59,44 @@ export function stripInternalReasoningHeaders(content: string): string {
 
   if (cutLineIndex === -1) return content;
 
-  // 截断到标题前一行，追加安全提示
-  const before = lines.slice(0, cutLineIndex);
-  before.push("");
-  before.push("*[此部分为内部推理过程，已自动折叠]*");
-  return before.join("\n");
+  const total = lines.length;
+  const HEAD_RATIO = 0.3;
+  const TAIL_RATIO = 0.7;
+
+  if (cutLineIndex <= Math.floor(total * HEAD_RATIO)) {
+    // ── 首部区：移除推理小节（标题行 → 下一个标题行之前），保留其余正文 ──
+    const headingLine = /^(#{1,6})\s|^\*\*.+\*\*\s*$/;
+    let sectionEnd = total; // 默认到文末（整篇都是推理）
+    inCodeBlock = false;
+    for (let i = cutLineIndex + 1; i < total; i++) {
+      const line = lines[i];
+      if (line.trim().startsWith("```")) {
+        inCodeBlock = !inCodeBlock;
+        continue;
+      }
+      if (inCodeBlock) continue;
+      if (headingLine.test(line.trim())) {
+        sectionEnd = i;
+        break;
+      }
+    }
+    const kept = [...lines.slice(0, cutLineIndex), ...lines.slice(sectionEnd)];
+    const keptText = kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (keptText.length === 0) {
+      // 整篇都是推理：没有正文可留，给出折叠提示
+      return "*[此部分为内部推理过程，已自动折叠]*";
+    }
+    return keptText + "\n\n*[内部推理过程已自动折叠]*";
+  }
+
+  if (cutLineIndex >= Math.floor(total * TAIL_RATIO)) {
+    // ── 尾部区：保留标题前内容，截断标题及之后（旧行为，正文不丢） ──
+    const before = lines.slice(0, cutLineIndex);
+    before.push("");
+    before.push("*[此部分为内部推理过程，已自动折叠]*");
+    return before.join("\n");
+  }
+
+  // ── 中部区：不符合泄露模式，保留正文（防误伤） ──
+  return content;
 }

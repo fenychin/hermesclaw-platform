@@ -163,6 +163,13 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
         if (rawError !== undefined) {
           payload.error = rawError
         }
+        // I1 修复（断链 1）：ExecutionEvent 必须携带 traceId，贯穿派发→执行→审计全链路
+        // ExecutionEventSchema 顶层无 traceId 字段（schema 未扩展），
+        // 保守策略：将 traceId 放入 payload 内（payload 是 Record<string, unknown>），
+        //   - 运行时可通过 event.payload.traceId 读取
+        //   - AuditLog 仍以顶层 traceId 记录（I1 断链 2 已修复）
+        //   - 后续若 ExecutionEventSchema 扩展 traceId 顶层字段，可平滑迁移
+        payload.traceId = envelope.traceId
         emitEvent({
           eventId: `evt-${crypto.randomUUID()}`,
           taskId: safeEvent.taskId,
@@ -187,8 +194,9 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
     const result = await runtime.execute(envelope)
 
     // 8.1 持久化 receipts
+    // I1 修复（断链 3）：传入 envelope.traceId，避免依赖 DB 重读 SearchTask
     if (result.receipts.length > 0) {
-      await persistReceipts(taskId, workspaceId, result.receipts).catch((err) => {
+      await persistReceipts(taskId, workspaceId, result.receipts, envelope.traceId).catch((err) => {
         logger.error("[execute-search-task] persistReceipts 失败", {
           taskId,
           error: err instanceof Error ? err.message : String(err),
@@ -197,8 +205,9 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
     }
 
     // 8.2 持久化 evidence
+    // I1 修复（断链 3）：同样传入 envelope.traceId，与 persistReceipts 保持一致
     if (result.evidencePack) {
-      await persistEvidence(taskId, workspaceId, result.evidencePack).catch((err) => {
+      await persistEvidence(taskId, workspaceId, result.evidencePack, envelope.traceId).catch((err) => {
         logger.error("[execute-search-task] persistEvidence 失败", {
           taskId,
           error: err instanceof Error ? err.message : String(err),
@@ -221,6 +230,8 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
 
     // 8.4 写 execution summary 审计
     const actor = (await actorFromSession().catch(() => null)) ?? "system"
+    // I1 修复（断链 2）：traceId 必须作为 AuditLog 顶层字段，与 chat-search-bridge.ts:157 对齐
+    // 原代码把 traceId 放在 contextSnapshot 内部，导致按顶层 traceId 查询审计链路时断链
     void writeAuditLog({
       actor,
       action: "search.task.executed",
@@ -230,13 +241,23 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
       riskLevel: result.summary.status === "success" ? "low" : "medium",
       workspaceId,
       workflowRunId: envelope.workflowRunId ?? undefined,
+      // 顶层 traceId（权威字段，便于审计查询）
+      traceId,
       contextSnapshot: {
+        // 保留在 contextSnapshot 作为冗余（向后兼容已有查询）
         traceId,
         summaryId: result.summary.summaryId,
         evidencePackId: result.evidencePack?.evidencePackId,
         attempts: 1,
       },
-    }).catch(() => {})
+    }).catch((auditErr) => {
+      // I1 配套：禁止 .catch(() => {}) 静默吞错
+      logger.error("[execute-search-task] search.task.executed 审计写入失败", {
+        error: auditErr instanceof Error ? auditErr.message : String(auditErr),
+        taskId,
+        traceId,
+      })
+    })
   } catch (err) {
     logger.error("[execute-search-task] BrowserRuntime.execute 抛错", {
       taskId,
@@ -290,14 +311,24 @@ async function persistReceipts(
   taskId: string,
   workspaceId: string,
   receipts: SearchActionReceipt[],
+  // I1 修复（断链 3）：直接传入 envelope.traceId，避免依赖 DB 重读 SearchTask
+  // 原代码从 DB 重读 traceId，在 SearchTask 创建与 receipt 落库之间若异常则 traceId 链路断裂
+  envelopeTraceId?: string,
 ): Promise<void> {
   const task = await prisma.searchTask.findUnique({
     where: { taskId },
-    select: { id: true, workflowRunId: true, traceId: true },
+    // 不再 select traceId（用 envelopeTraceId 替代）
+    select: { id: true, workflowRunId: true },
   })
   if (!task) {
     logger.warn("[execute-search-task] persistReceipts: SearchTask 不存在", { taskId })
     return
+  }
+
+  // 优先用 envelope.traceId（权威），回退到 DB 查询（向后兼容）
+  const traceId = envelopeTraceId ?? (await prisma.searchTask.findUnique({ where: { taskId }, select: { traceId: true } }))?.traceId
+  if (!traceId) {
+    logger.warn("[execute-search-task] persistReceipts: traceId 缺失，receipt 将不带 traceId", { taskId })
   }
 
   // SearchActionReceipt.workflowRunId 在 Prisma schema 上是非空字段；
@@ -312,7 +343,7 @@ async function persistReceipts(
           searchTaskId: task.id,
           workspaceId,
           workflowRunId: r.workflowRunId || fallbackRunId,
-          traceId: task.traceId,
+          traceId: traceId ?? "",
           engineType: r.engineType,
           outcome: r.outcome,
           executedAt: new Date(r.executedAt),
@@ -331,14 +362,24 @@ async function persistEvidence(
   taskId: string,
   workspaceId: string,
   pack: SearchEvidencePack,
+  // I1 修复（断链 3）：直接传入 envelope.traceId，避免依赖 DB 重读 SearchTask
+  // 原代码从 DB 重读 traceId，在 SearchTask 创建与 evidence 落库之间若异常则 traceId 链路断裂
+  envelopeTraceId?: string,
 ): Promise<void> {
   const task = await prisma.searchTask.findUnique({
     where: { taskId },
-    select: { id: true, workflowRunId: true, traceId: true },
+    // 不再 select traceId（用 envelopeTraceId 替代）
+    select: { id: true, workflowRunId: true },
   })
   if (!task) {
     logger.warn("[execute-search-task] persistEvidence: SearchTask 不存在", { taskId })
     return
+  }
+
+  // 优先用 envelope.traceId（权威），回退到 DB 查询（向后兼容）
+  const traceId = envelopeTraceId ?? (await prisma.searchTask.findUnique({ where: { taskId }, select: { traceId: true } }))?.traceId
+  if (!traceId) {
+    logger.warn("[execute-search-task] persistEvidence: traceId 缺失，evidence 将不带 traceId", { taskId })
   }
 
   const fallbackRunId = task.workflowRunId ?? ""
@@ -350,7 +391,7 @@ async function persistEvidence(
       searchTaskId: task.id,
       workspaceId,
       workflowRunId: pack.workflowRunId || fallbackRunId,
-      traceId: task.traceId,
+      traceId: traceId ?? "",
       sourceUrls: JSON.stringify(pack.sourceUrls ?? []),
       resultSnippets: JSON.stringify(pack.resultSnippets ?? []),
       generatedAt: new Date(pack.generatedAt),

@@ -3,8 +3,8 @@
  * TaskExecutionPanel 单元测试
  * P0-M11：验证"任务执行"面板 TodoList 风格渲染 + 退化路径 + 三态。
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup, within, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { TaskExecutionPanel } from "../pages/new/task-execution-panel";
 
 // ── 模拟 apiClient ──
@@ -49,7 +49,7 @@ describe("TaskExecutionPanel · 退化路径（纯 chat，无 workflowRunId）",
     expect(screen.getByText(/2\/3 步已完成/)).toBeTruthy();
   });
 
-  it("流式输出中显示 spinner + 进度条", () => {
+  it("流式输出中显示 spinner", () => {
     const trace = {
       steps: [
         { id: "s1", type: "llm.generate", status: "running", label: "正在思考" },
@@ -57,6 +57,11 @@ describe("TaskExecutionPanel · 退化路径（纯 chat，无 workflowRunId）",
     };
     const { container } = render(<TaskExecutionPanel trace={trace} defaultOpen streaming />);
     expect(container.querySelector(".animate-spin")).toBeTruthy();
+  });
+
+  it("流式过程中空数据不渲染面板", () => {
+    const { container } = render(<TaskExecutionPanel trace={{ steps: [] }} streaming />);
+    expect(container.querySelector("[data-testid='task-execution-panel']")).toBeNull();
   });
 
   it("失败步骤标红 + 显示错误信息", () => {
@@ -75,7 +80,7 @@ describe("TaskExecutionPanel · 退化路径（纯 chat，无 workflowRunId）",
 
 describe("TaskExecutionPanel · 主路径（workflowRunId）", () => {
   it("拉取成功：从 plan.steps 渲染 todo 列表（带 actionType）", async () => {
-    (apiClient.getWorkflowRunStatus as any).mockResolvedValue({
+    vi.mocked(apiClient.getWorkflowRunStatus).mockResolvedValue({
       status: "running",
       progress: 50,
       plan: {
@@ -109,12 +114,10 @@ describe("TaskExecutionPanel · 主路径（workflowRunId）", () => {
     });
     // 摘要正则匹配（"· 1/2 步已完成"）
     expect(screen.getByText(/1\/2 步已完成/)).toBeTruthy();
-    // 进度条
-    expect(screen.getByText(/50%/)).toBeTruthy();
   });
 
   it("拉取失败：显示错误信息", async () => {
-    (apiClient.getWorkflowRunStatus as any).mockRejectedValue(new Error("网络异常"));
+    vi.mocked(apiClient.getWorkflowRunStatus).mockRejectedValue(new Error("网络异常"));
 
     render(<TaskExecutionPanel workflowRunId="run-1" defaultOpen />);
     await waitFor(() => {
@@ -124,7 +127,7 @@ describe("TaskExecutionPanel · 主路径（workflowRunId）", () => {
   });
 
   it("加载中显示 spinner", () => {
-    (apiClient.getWorkflowRunStatus as any).mockImplementation(
+    vi.mocked(apiClient.getWorkflowRunStatus).mockImplementation(
       () => new Promise(() => {}), // never resolves
     );
     render(<TaskExecutionPanel workflowRunId="run-1" defaultOpen />);

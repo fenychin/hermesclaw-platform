@@ -28,6 +28,14 @@ import {
 /** 轮询降级模式下的最大轮询次数（3 分钟超时） */
 const SSE_POLLING_MAX_ATTEMPTS = 36;
 
+// L7 修复：messageId 由客户端生成时必须带前缀 + UUID，避免无前缀时间戳导致的
+//   1) 同毫秒并发冲突（Date.now()+1 仅隔 1ms）
+//   2) 与服务端 msg-${UUID} 约定不一致，回放/对账无法识别来源
+//   3) 纯时间戳可猜可伪造
+// 浏览器原生 crypto.randomUUID() 满足 RFC4122 v4，无需 import
+// export 用于单元测试，运行时不影响行为
+export const genMessageId = (): string => `msg-${crypto.randomUUID()}`;
+
 export type MessageContentType = "default" | "delivery-report";
 
 /**
@@ -327,7 +335,7 @@ export function useChat() {
       projectIdRef.current = projectId || null;
 
       const userMessage: Message = {
-        id: Date.now().toString(),
+        id: genMessageId(),
         role: "user",
         content: content.trim(),
         timestamp: new Date(),
@@ -658,7 +666,7 @@ export function useChat() {
               }
 
               const assistantMessage: Message = {
-                id: (Date.now() + 1).toString(),
+                id: genMessageId(),
                 role: "assistant",
                 content: finalContent,
                 timestamp: new Date(),
@@ -792,7 +800,7 @@ export function useChat() {
         const summaryText = `已派发交付任务${actionLabel}${statusLabel}。\n\n执行结果将自动从后端拉取，请稍候。`;
 
         const assistantMessage: Message = {
-          id: (Date.now() + 1).toString(),
+          id: genMessageId(),
           role: "assistant",
           content: summaryText,
           timestamp: new Date(),
@@ -825,7 +833,7 @@ export function useChat() {
       } else if (streamCompleted) {
         // 正常完成：设置 assistant 消息并持久化（与原逻辑一致）
         const assistantMessage: Message = {
-          id: (Date.now() + 1).toString(),
+          id: genMessageId(),
           role: "assistant",
           content: fullContent,
           timestamp: new Date(),
@@ -853,7 +861,7 @@ export function useChat() {
         // 用户主动停止（AbortError）：持久化已接收的部分 AI 回复，避免丢失
         if (fullContent) {
           const partialMessage: Message = {
-            id: (Date.now() + 1).toString(),
+            id: genMessageId(),
             role: "assistant",
             content: fullContent,
             timestamp: new Date(),
@@ -1032,135 +1040,10 @@ export function useChat() {
     }
   }, []);
 
-  const sendWorkflowRun = useCallback(
-    async (agentId: string, input: string) => {
-      if (!input.trim() || isStreamingRef.current) return;
-
-      const userMessage: Message = {
-        id: Date.now().toString(),
-        role: "user",
-        content: input.trim(),
-        timestamp: new Date(),
-      };
-
-      setMessages((prev) => [...prev, userMessage]);
-      setIsStreaming(true);
-      setStreamingContent("正在规划任务...");
-      setError(null);
-      setCurrentTrace(null);
-
-      try {
-        const response = await fetch("/api/workflow-runs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            agentId,
-            input: input.trim(),
-            idempotencyKey: `idem-${crypto.randomUUID()}`,
-          }),
-        });
-
-        if (!response.ok) {
-          let serverMsg = `启动工作流失败 (${response.status})`;
-          try {
-            const errBody = await response.json();
-            if (errBody.error) serverMsg = errBody.error;
-          } catch {}
-          throw new Error(serverMsg);
-        }
-
-        const data = await response.json();
-        const resData = data.data;
-        if (!resData) throw new Error("启动工作流响应格式不正确");
-
-        if (resData.status === "pending_approval") {
-          setIsStreaming(false);
-          setStreamingContent("");
-          // 断点 F 修复：不再把 checkpointId 塞进 content 字符串
-          // checkpointId 是执行事实，通过审计关联字段（workflowRunId）查询
-          // content 只存用户可读的简短说明
-          const wfRunId = resData.workflowRunId ?? null;
-          const task = resData.taskId ?? null;
-          const trace = resData.traceId ?? null;
-          const assistantMessage: Message = {
-            id: (Date.now() + 1).toString(),
-            role: "assistant",
-            content: "高危动作等待审批中",
-            timestamp: new Date(),
-            taskId: task,
-            workflowRunId: wfRunId,
-            traceId: trace,
-          };
-          setMessages((prev) => [...prev, assistantMessage]);
-          // 透传审计关联字段（修复：之前只传 2 个参数导致审计字段丢失）
-          void persistConversation(input.trim(), assistantMessage.content, undefined, task ?? undefined, wfRunId ?? undefined, trace ?? undefined);
-          return;
-        }
-
-        const runId = resData.workflowRunId;
-        if (!runId) throw new Error("未获取到工作流运行 ID");
-
-        let completed = false;
-        let pollCount = 0;
-        const maxPolls = 180; // 3分钟
-
-        while (!completed && pollCount < maxPolls) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          pollCount++;
-
-          const statusRes = await fetch(`/api/workflow-runs/${runId}/status`);
-          if (!statusRes.ok) continue;
-
-          const statusData = await statusRes.json();
-          const statusResult = statusData.data;
-          if (!statusResult) continue;
-
-          const status = statusResult.status;
-          const progress = statusResult.progress;
-
-          // 断点 D 修复：streamingContent 只存简短状态，不塞节点详情
-          // 节点执行轨迹是执行事实，通过投影服务（workflowRunId）查询
-          setStreamingContent(`正在执行工作流（进度: ${progress}%）`);
-
-          if (status === "completed" || status === "failed" || status === "cancelled") {
-            completed = true;
-            setIsStreaming(false);
-            setStreamingContent("");
-
-            // 断点 E 修复：不再把节点 outputData JSON 塞进 content
-            // content 只存简短状态说明，执行详情通过投影服务（workflowRunId）查询
-            let finalContent = "工作流执行完成";
-            if (status === "failed") {
-              finalContent = `工作流执行失败: ${statusResult.errorMessage || "未知错误"}`;
-            } else if (status === "cancelled") {
-              finalContent = "工作流已被取消";
-            }
-
-            const assistantMessage: Message = {
-              id: (Date.now() + 1).toString(),
-              role: "assistant",
-              content: finalContent,
-              timestamp: new Date(),
-              workflowRunId: runId,
-            };
-            setMessages((prev) => [...prev, assistantMessage]);
-            // 透传审计关联字段（修复：之前只传 2 个参数导致审计字段丢失）
-            void persistConversation(input.trim(), finalContent, undefined, undefined, runId, undefined);
-          }
-        }
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "工作流执行失败");
-        setIsStreaming(false);
-        setStreamingContent("");
-      }
-    },
-    [isStreamingRef, persistConversation]
-  );
-
   const addAssistantMessage = useCallback(
     async (content: string, userContent?: string) => {
       const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
+        id: genMessageId(),
         role: "assistant",
         content,
         timestamp: new Date(),
@@ -1181,7 +1064,6 @@ export function useChat() {
     streamingContent,
     error,
     sendMessage,
-    sendWorkflowRun,
     stopStreaming,
     clearMessages,
     loadConversation,

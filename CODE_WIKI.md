@@ -977,7 +977,6 @@ apps/web/src/lib/server/
 
 **完整 Store 列表**（`apps/web/src/stores/`）:
 - `agent-store.ts` / `agent-config-store.ts` — Agent 配置
-- `chat-store.ts` — 聊天状态
 - `connector-store.ts` — 连接器
 - `industry-intel-store.ts` — 行业情报
 - `memory-store.ts` — 记忆

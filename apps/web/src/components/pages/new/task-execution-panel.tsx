@@ -235,7 +235,7 @@ export function TaskExecutionPanel({
   className,
 }: TaskExecutionPanelProps) {
   const [open, setOpen] = useState(defaultOpen);
-  const { loading, error, items, progress, fromPlan } = useTaskExecution({
+  const { loading, error, items, fromPlan } = useTaskExecution({
     workflowRunId,
     trace,
     streaming,
@@ -253,35 +253,33 @@ export function TaskExecutionPanel({
     return `${completed}/${total} 步已完成`;
   }, [loading, error, total, completed, failed]);
 
-  const progressPercent = fromPlan ? progress : (total > 0 ? Math.round((completed / total) * 100) : 0);
+  // 流式过程中空数据不渲染面板，避免“0/0 步已完成”空条框造成视觉混乱
+  if (streaming && total === 0 && !error && !loading) return null;
 
   return (
     <div
       data-testid="task-execution-panel"
-      className={cn(
-        "rounded-xl border border-border bg-muted/30 overflow-hidden",
-        className,
-      )}
+      className={cn("overflow-hidden", className)}
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         className={cn(
-          "flex w-full items-center justify-between gap-3 px-3 py-2 text-left",
-          "hover:bg-muted/50 transition-colors",
+          "flex w-full items-center justify-between gap-3 py-1 text-left",
+          "text-muted-foreground hover:text-foreground transition-colors",
         )}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {fromPlan ? (
-            <ListTodo className="size-3.5 text-muted-foreground shrink-0" />
+            <ListTodo className="size-3.5 shrink-0" />
           ) : (
-            <Terminal className="size-3.5 text-muted-foreground shrink-0" />
+            <Terminal className="size-3.5 shrink-0" />
           )}
-          <span className="text-xs font-medium text-foreground truncate">
+          <span className="text-xs truncate">
             任务执行
           </span>
-          <span className="text-xs text-muted-foreground truncate">· {summary}</span>
+          <span className="text-xs truncate opacity-70">· {summary}</span>
           {streaming && (
             <Loader2 className="size-3 text-primary animate-spin shrink-0" />
           )}
@@ -289,29 +287,12 @@ export function TaskExecutionPanel({
             <span className="text-[10px] text-danger truncate">（{error}）</span>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {total > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5">
-              <div className="h-1.5 w-16 rounded-full bg-background overflow-hidden">
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-all",
-                    failed > 0 ? "bg-danger" : "bg-success",
-                    streaming && "bg-primary",
-                  )}
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
-              <span className="text-[10px] text-muted-foreground">{progressPercent}%</span>
-            </div>
+        <ChevronDown
+          className={cn(
+            "size-3.5 shrink-0 transition-transform duration-200",
+            open && "rotate-180",
           )}
-          <ChevronDown
-            className={cn(
-              "size-3.5 text-muted-foreground shrink-0 transition-transform duration-200",
-              open && "rotate-180",
-            )}
-          />
-        </div>
+        />
       </button>
 
       <AnimatePresence initial={false}>

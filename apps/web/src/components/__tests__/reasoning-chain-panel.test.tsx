@@ -3,7 +3,7 @@
  * ReasoningChainPanel 单元测试
  * P0-M11：验证"查看 AI 推理过程"面板：trace 分组 + 参考资料溯源 + 三态。
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from "@testing-library/react";
 import { ReasoningChainPanel } from "../pages/new/reasoning-chain-panel";
 
@@ -17,7 +17,7 @@ import { apiClient } from "@/lib/api-client";
 
 // 模拟 fetch（用于 /api/reasoning-traces/[id]）
 const fetchMock = vi.fn();
-global.fetch = fetchMock as any;
+global.fetch = fetchMock as unknown as typeof global.fetch;
 
 afterEach(() => {
   cleanup();
@@ -78,13 +78,18 @@ describe("ReasoningChainPanel · 退化路径（无 traceId）", () => {
     expect(screen.queryByText("思考过程 A")).toBeNull();
   });
 
-  it("流式中显示骨架态", () => {
+  it("流式中显示极简折叠入口", () => {
     const trace = {
       steps: [{ id: "s1", type: "llm.generate", status: "running", label: "正在生成" }],
     };
     render(<ReasoningChainPanel trace={trace} streaming />);
-    expect(screen.getByTestId("trace-streaming-skeleton")).toBeTruthy();
-    expect(screen.getByText(/AI 推理中/)).toBeTruthy();
+    expect(screen.getByTestId("reasoning-chain-panel")).toBeTruthy();
+    expect(screen.getByText(/查看 AI 推理过程/)).toBeTruthy();
+  });
+
+  it("流式过程中尚无推理数据时不渲染面板", () => {
+    render(<ReasoningChainPanel trace={{ steps: [] }} streaming />);
+    expect(screen.queryByTestId("reasoning-chain-panel")).toBeNull();
   });
 });
 
@@ -137,7 +142,7 @@ describe("ReasoningChainPanel · 参考资料溯源", () => {
     fetchMock.mockResolvedValueOnce({
       json: async () => ({ success: true, data: { steps: [] } }),
     });
-    (apiClient.getWorkflowRunStatus as any).mockResolvedValue({
+    vi.mocked(apiClient.getWorkflowRunStatus).mockResolvedValue({
       status: "completed",
       progress: 100,
       plan: null,

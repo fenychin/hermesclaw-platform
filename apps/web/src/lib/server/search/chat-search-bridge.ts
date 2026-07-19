@@ -106,9 +106,11 @@ export async function bridgeChatSearch(
   input: ChatSearchBridgeInput,
 ): Promise<ChatSearchBridgeResult> {
   const { content, workspaceId, industryId, frontendPrimary, ctx, workflowRunId: inputRunId } = input
-  const traceId = `trace-bridge-${crypto.randomUUID()}`
-  const taskId = `search-${crypto.randomUUID()}`
-  const workflowRunId = inputRunId ?? `run-bridge-${crypto.randomUUID()}`
+  const traceId = `trace-${crypto.randomUUID()}`
+  // I2 修复：search taskId 前缀统一为 `task-`，与 task-dispatch-service / agent-wizard / workflow-run-starter 对齐
+  // 历史 taskId 以 `search-` 开头，新 taskId 以 `task-` 开头（无前缀迁移，按时间切分）
+  const taskId = `task-${crypto.randomUUID()}`
+  const workflowRunId = inputRunId ?? `wf-run-${crypto.randomUUID()}`
   const idempotencyKey = `idem-bridge-${crypto.randomUUID()}`
 
   // ── 1. Hermes 意图路由 + 策略 ──────────────────────────────────
