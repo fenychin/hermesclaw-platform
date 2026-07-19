@@ -17,9 +17,11 @@ import type { ContextCapsule } from "@hermesclaw/event-contracts";
 import { logger } from "@/lib/logger";
 import { isContextInjectionBlocked } from "./emergency-circuit-breaker";
 // p0-2-7：9 类审计事件落地
+// 第三波 D1（2026-07-20）：新增 auditContextCapsuleConsumeRejected 覆盖 5 类失败路径
 import {
   auditContextCapsuleConsumed,
   auditContextCapsuleExpired,
+  auditContextCapsuleConsumeRejected,
 } from "./audit-recorder";
 
 /** Store 内部条目 */
@@ -121,6 +123,15 @@ class CapsuleStore {
       logger.warn("[CapsuleStore] 熔断器已触发，拒绝消费 capsule", {
         capsuleId,
       });
+      // 第三波 D1（2026-07-20）：补审计 — 熔断器拦截 consume
+      auditContextCapsuleConsumeRejected({
+        capsuleId,
+        tenantId,
+        projectId,
+        reasonCode: "circuit_breaker",
+        detail: "EmergencyCircuitBreaker tripped, consume rejected (Fail Closed)",
+        caller: "CapsuleStore.consume",
+      });
       return null;
     }
 
@@ -128,6 +139,15 @@ class CapsuleStore {
     if (!entry) {
       logger.debug("[CapsuleStore] consume 失败 — capsuleId 不存在", {
         capsuleId,
+      });
+      // 第三波 D1（2026-07-20）：补审计 — capsuleId 不存在（潜在枚举攻击检测）
+      auditContextCapsuleConsumeRejected({
+        capsuleId,
+        tenantId,
+        projectId,
+        reasonCode: "not_found",
+        detail: "capsuleId not found in store",
+        caller: "CapsuleStore.consume",
       });
       return null;
     }
@@ -138,6 +158,17 @@ class CapsuleStore {
         capsuleId,
         consumedAt: entry.consumedAt,
       });
+      // 第三波 D1（2026-07-20）：补审计 — 重放攻击检测（同一 capsuleId 二次消费）
+      auditContextCapsuleConsumeRejected({
+        capsuleId,
+        tenantId,
+        projectId,
+        reasonCode: "already_consumed",
+        detail: `capsule already consumed at ${
+          entry.consumedAt ? new Date(entry.consumedAt).toISOString() : "unknown"
+        }`,
+        caller: "CapsuleStore.consume",
+      });
       return null;
     }
 
@@ -146,6 +177,16 @@ class CapsuleStore {
       logger.debug("[CapsuleStore] consume 失败 — capsule 已过期", {
         capsuleId,
         expiresAt: entry.expiresAt,
+      });
+      // 第三波 D1（2026-07-20）：补审计 — consume 时 capsule 已过期
+      //   注意：purgeExpired 中已有 auditContextCapsuleExpired 事件，此处单独审计 consume 端的过期拒绝
+      auditContextCapsuleConsumeRejected({
+        capsuleId,
+        tenantId,
+        projectId,
+        reasonCode: "expired",
+        detail: `capsule expired at ${new Date(entry.expiresAt).toISOString()}`,
+        caller: "CapsuleStore.consume",
       });
       // 清理过期条目
       this.store.delete(capsuleId);
@@ -159,6 +200,15 @@ class CapsuleStore {
         expectedTenant: entry.capsule.tenantId,
         requestTenant: tenantId,
       });
+      // 第三波 D1（2026-07-20）：补审计 — 跨租户访问尝试（安全事件）
+      auditContextCapsuleConsumeRejected({
+        capsuleId,
+        tenantId,
+        projectId,
+        reasonCode: "tenant_mismatch",
+        detail: `expected tenant=${entry.capsule.tenantId}, request tenant=${tenantId}`,
+        caller: "CapsuleStore.consume",
+      });
       return null;
     }
 
@@ -168,6 +218,15 @@ class CapsuleStore {
         capsuleId,
         expectedProject: entry.projectId,
         requestProject: projectId,
+      });
+      // 第三波 D1（2026-07-20）：补审计 — 跨项目访问尝试（安全事件）
+      auditContextCapsuleConsumeRejected({
+        capsuleId,
+        tenantId,
+        projectId,
+        reasonCode: "project_mismatch",
+        detail: `expected project=${entry.projectId}, request project=${projectId}`,
+        caller: "CapsuleStore.consume",
       });
       return null;
     }

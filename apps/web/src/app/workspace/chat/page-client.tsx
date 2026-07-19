@@ -532,7 +532,9 @@ function NewTopicPageInner() {
     }
 
     // ═══ 阶段 2: 发送对话消息（answer 无 taskId；deliverable 带 taskId/workflowRunId/traceId） ═══
-    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, filesContext, traceId);
+    // P1-9：移除 projectContext 参数（filesContext），后端已显式丢弃该字段
+    // 临时上传文件内容由后端 Context Broker 受控路径注入
+    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
@@ -627,7 +629,8 @@ function NewTopicPageInner() {
       console.warn("[handleConfirmedSend] dispatch 重试失败:", err);
     }
 
-    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined, pendingFilesContext);
+    // P1-9：移除 projectContext 参数（pendingFilesContext），后端已显式丢弃该字段
+    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined);
     clearNewTopicInput();
   }, [confirmationDialog, sendMessage, clearNewTopicInput]);
 

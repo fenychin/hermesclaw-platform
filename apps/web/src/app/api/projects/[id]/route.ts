@@ -43,17 +43,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         select: { id: true, content: true, summary: true, type: true, tags: true, version: true, updatedAt: true },
       }),
       prisma.workflowRun.findMany({
-        where: {
-          workspaceId: ctx.workspaceId,
-          OR: [
-            // R-02: 优先用显式 projectId 外键查询
-            { projectId: id },
-            // 兜底：通过 inputContext JSON 字段中的 projectId 匹配（向后兼容）
-            { inputContext: { path: "$.projectId", equals: id } } as any,
-            // 兜底：通过 input 文本包含 projectId
-            { input: { contains: id } },
-          ],
-        },
+        // P2 兜底查询收窄（第三波 2026-07-20）：移除 OR 三条件兜底
+        //   - 原 OR 含 JSON 路径扫描 + input LIKE 模糊匹配，性能差且有误匹配风险
+        //   - 前置条件：用户需运行 backfill-workflow-run-project-id.ts --apply 回填历史数据
+        where: { workspaceId: ctx.workspaceId, projectId: id },
         orderBy: { createdAt: "desc" },
         take: 10,
         select: {

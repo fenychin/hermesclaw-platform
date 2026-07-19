@@ -35,29 +35,21 @@ export const POST = withRBAC(
       const approvedBy = body.approvedBy || ctx.userId || "system"
       const comment = body.comment || ""
 
-      const binding = await prisma.projectSkillBinding.findUnique({
-        where: { id: bindingId },
+      // P1-1 修复（2026-07-13）：findUnique 改 findFirst + deletedAt: null
+      // P2 防御深度补强（第三波 2026-07-20）：SQL 层一次性过滤 projectId + workspaceId + deletedAt，
+      //   避免读取跨租户/跨项目数据到 JS 层（原实现仅过滤 id+deletedAt，依赖 JS 二次比较）
+      const binding = await prisma.projectSkillBinding.findFirst({
+        where: {
+          id: bindingId,
+          projectId,
+          workspaceId: ctx.workspaceId,
+          deletedAt: null,
+        },
       })
       if (!binding) {
         return Response.json(
-          { success: false, error: "ProjectSkillBinding not found" },
+          { success: false, error: "ProjectSkillBinding 不存在或已软删除或跨租户/跨项目" },
           { status: 404 },
-        )
-      }
-      if (binding.workspaceId !== ctx.workspaceId) {
-        logger.warn(
-          `[projects/skill-bindings/approve] 跨 workspace 误批拦截：binding.workspaceId=${binding.workspaceId} ≠ ctx.workspaceId=${ctx.workspaceId}`,
-          { projectId, bindingId, actor: ctx.userId },
-        )
-        return Response.json(
-          { success: false, error: "Forbidden: ProjectSkillBinding 不属于当前 workspace" },
-          { status: 403 },
-        )
-      }
-      if (binding.projectId !== projectId) {
-        return Response.json(
-          { success: false, error: "Forbidden: ProjectSkillBinding 不属于指定 Project" },
-          { status: 403 },
         )
       }
 

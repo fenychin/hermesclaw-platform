@@ -265,12 +265,11 @@ export const ChatMessageSchema = z.object({
   projectId: z.string().max(100).nullish(),
   // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
   frontendPrimary: z.enum(["search", "deep_research"]).optional(),
-  /**
-   * @deprecated P0 上下文安全边界：项目空间上下文不再注入 system prompt。
-   * 此字段保留仅为向后兼容，后端会忽略它。
-   * 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）。
-   */
-  projectContext: z.string().max(50000).optional(),
+  // C1 死字段清理（第三波 2026-07-20）：删除 projectContext 字段
+  //   - 后端 /api/chat/route.ts 已显式设置 projectContext: undefined（P0 上下文安全边界）
+  //   - 前端 useChat.ts / page-client.tsx 已删除 projectContext 参数（P1-9 修复）
+  //   - chat-handler.ts ChatInput.projectContext 同步删除
+  //   - 项目上下文经 Context Broker 受控路径注入：capsuleId → consumeCapsule → 【UNTRUSTED_DATA】块
   /**
    * R-01 方案 A：ContextCapsule ID（由后端 route.ts 生产端通过 buildCapsuleForChat 获得）。
    * 前端不传此字段，由后端在 createSseResponse 前注入。

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest } from "next/server";
-import { randomUUID, createHash } from "crypto";
+import { randomUUID } from "crypto";
 import { rateLimit } from "@/lib/rate-limit";
 import { ChatMessageSchema, validateBody } from "@/lib/server/validators";
 import { buildWorkspaceContext } from "@/lib/workspace";
@@ -36,7 +36,12 @@ import { getCapsuleStore } from "@/lib/server/context-security/capsule-store";
 import { isContextInjectionBlocked } from "@/lib/server/context-security/emergency-circuit-breaker";
 // p0-2-6 阶段 D：接入 Output DLP Gate（模型输出 DLP 裁决）
 import { evaluateOutput } from "@/lib/server/context-security/output-dlp-gate";
+// 第三波 D2（2026-07-20）：注入 chat-handler consumeCapsuleSafely 失败路径审计
+import { auditContextCapsuleConsumeRejected } from "@/lib/server/context-security/audit-recorder";
 import type { ContextRequest } from "@hermesclaw/event-contracts";
+// P0 测试覆盖任务（2026-07-20 v3.44.05-dev）：dispatcher + 4 个 retriever 抽出到独立模块
+// —— route.ts 受 Next.js App Router 限制无法 export 非 HTTP 方法，抽出后可被测试导入
+import { projectContextDispatcher } from "@/lib/server/project-context-dispatcher";
 
 export const runtime = "nodejs";
 
@@ -57,221 +62,11 @@ export const runtime = "nodejs";
  */
 const defaultChatRetriever: ContextRetriever = async () => null;
 
-/**
- * R-01 P0 上下文安全边界 · 方案 A：项目指令受控检索器
- *
- * 实现"最小注入"路径：将 ProjectInstruction（项目指令，用户在 /projects/[id] 详情页编辑）
- * 经 Context Broker 受控路径注入 LLM，替代第一批紧急止血时被切断的 projectContext 全文传递。
- *
- * 安全保证（全部经 Context Broker 链路，不绕过）：
- *   1. 策略评估：evaluatePolicy 检查 actor roles + classificationCeiling
- *   2. 脱敏引擎：redactRetrievedItems 自动识别并替换密码/凭据/连接串等敏感字段赋值
- *   3. Fail-Closed：二次扫描残留 RESTRICTED 值时拒绝生成 capsule（residualRisk=blocked）
- *   4. HMAC 审计：每条审计事件携带 eventHash + hmac，防篡改
- *   5. 熔断器联动：EmergencyCircuitBreaker tripped 时返回空 capsule
- *   6. 5 分钟 TTL + 一次性消费：capsule 不可复用、不可重放
- *
- * 检索范围（最小化）：
- *   - 仅检索 ProjectInstruction.content（用户编辑的项目指令文本）
- *   - 不检索：FileRecord.parseContent（文件原文）、连接器凭据、系统配置
- *   - P1 扩展：项目文件/技能/优先链接各自走独立 retriever + 独立 selector
- *
- * sourceRef 脱敏：`pi:${projectId.slice(0, 8)}` — 仅保留前 8 字符，足够审计追溯但不足以重建 projectId
- */
-const projectInstructionRetriever: ContextRetriever = async (selector, ctx) => {
-  // 仅响应 document 类型的检索请求（ProjectInstruction 作为指令文档）
-  if (selector.resourceType !== "document") return null;
-
-  // 从 Prisma 读取 ProjectInstruction（R-05a 重命名后的模型）
-  const instruction = await prisma.projectInstruction.findUnique({
-    where: { projectId: ctx.projectId },
-    select: { content: true, updatedAt: true },
-  });
-
-  if (!instruction || !instruction.content?.trim()) return null;
-
-  // sourceRef 不暴露真实 projectId，仅保留前 8 字符用于审计追溯
-  const maskedProjectId = ctx.projectId.slice(0, 8);
-  const sourceRef = `pi:${maskedProjectId}`;
-
-  // provenanceHash: SHA-256 前 16 字符（与 Context Broker 约定一致）
-  const provenanceHash = createHash("sha256")
-    .update(`${ctx.projectId}:${instruction.updatedAt.toISOString()}`)
-    .digest("hex")
-    .slice(0, 16);
-
-  return {
-    selector,
-    rawContent: instruction.content,
-    sourceRef,
-    provenanceHash,
-  };
-};
-
-/**
- * P1.1 项目文件受控检索器 — 将 FileRecord.parseContent 经 Context Broker 注入 LLM。
- *
- * 检索范围：
- *   - 仅检索 relatedProjectId === ctx.projectId 且 deletedAt === null 的文件
- *   - 仅包含 parseStatus === "parsed" 且 parseContent 非空的文件
- *   - fallback：parseContent 为空时降级到 parseSummary（旧文件兼容）
- *   - 单文件内容截断 4000 字符（与 CapsuleContentItem.excerpt 上限对齐）
- *   - 总条目数上限 10（避免 capsule 膨胀）
- *
- * sourceRef 脱敏：`pf:${projectId.slice(0, 8)}:${fileId.slice(0, 8)}` — 不暴露真实 ID
- */
-const projectFileRetriever: ContextRetriever = async (selector, ctx) => {
-  if (selector.resourceType !== "document") return null;
-  // P1.1 路由标记：通过 query 区分指令 vs 文件（query 含 "files" 关键字）
-  if (!selector.query?.includes("files")) return null;
-
-  const files = await prisma.fileRecord.findMany({
-    where: {
-      relatedProjectId: ctx.projectId,
-      deletedAt: null,
-      parseStatus: "parsed",
-    },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-    select: { id: true, name: true, parseContent: true, parseSummary: true, updatedAt: true },
-  });
-
-  const validFiles = files.filter(
-    (f) => (f.parseContent?.trim() || f.parseSummary?.trim()) && f.name,
-  );
-  if (validFiles.length === 0) return null;
-
-  // 拼接所有文件内容为单个 rawContent（每个文件 4000 字符上限）
-  const maskedProjectId = ctx.projectId.slice(0, 8);
-  const parts: string[] = [];
-  const hashParts: string[] = [];
-  for (const f of validFiles) {
-    const content = (f.parseContent?.trim() || f.parseSummary?.trim() || "").slice(0, 4000);
-    parts.push(`# ${f.name}\n\n${content}`);
-    hashParts.push(`${f.id}:${f.updatedAt.toISOString()}`);
-  }
-
-  const sourceRef = `pf:${maskedProjectId}`;
-  const provenanceHash = createHash("sha256")
-    .update(hashParts.join("|"))
-    .digest("hex")
-    .slice(0, 16);
-
-  return {
-    selector,
-    rawContent: parts.join("\n\n---\n\n"),
-    sourceRef,
-    provenanceHash,
-  };
-};
-
-/**
- * P1.2 项目绑定技能受控检索器 — 将 ProjectSkillBinding（含 Skill 元数据）经 Context Broker 注入 LLM。
- *
- * 检索范围：
- *   - 仅检索 approvalStatus === "approved" 的绑定（L4 待审批/已拒绝的不注入）
- *   - 仅暴露技能 id / name / description（不含 skill 配置正文与凭据）
- *   - sourceRef 脱敏：`ps:${projectId.slice(0, 8)}`
- */
-const projectSkillRetriever: ContextRetriever = async (selector, ctx) => {
-  if (selector.resourceType !== "knowledge_item") return null;
-
-  const bindings = await prisma.projectSkillBinding.findMany({
-    where: { projectId: ctx.projectId, approvalStatus: "approved", deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: {
-      skillId: true,
-      skill: { select: { id: true, name: true, description: true } },
-      createdAt: true,
-    },
-  });
-
-  if (bindings.length === 0) return null;
-
-  const maskedProjectId = ctx.projectId.slice(0, 8);
-  const parts: string[] = bindings.map((b) => {
-    const name = b.skill?.name ?? b.skillId;
-    const desc = b.skill?.description?.trim() ?? "";
-    return `- ${name}${desc ? `：${desc.slice(0, 200)}` : ""}`;
-  });
-
-  const sourceRef = `ps:${maskedProjectId}`;
-  const provenanceHash = createHash("sha256")
-    .update(`${ctx.projectId}:${bindings.length}`)
-    .digest("hex")
-    .slice(0, 16);
-
-  return {
-    selector,
-    rawContent: `# 项目绑定技能\n\n${parts.join("\n")}`,
-    sourceRef,
-    provenanceHash,
-  };
-};
-
-/**
- * P1.3 项目优先链接受控检索器 — 将 ProjectPriorityLink 经 Context Broker 注入 LLM。
- *
- * 检索范围：
- *   - 仅暴露 title + url（不暴露 connectorId 关联的系统级 Connector 凭据）
- *   - sourceRef 脱敏：`pl:${projectId.slice(0, 8)}`
- */
-const projectPriorityLinkRetriever: ContextRetriever = async (selector, ctx) => {
-  if (selector.resourceType !== "record") return null;
-
-  const links = await prisma.projectPriorityLink.findMany({
-    where: { projectId: ctx.projectId, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: { id: true, title: true, url: true, updatedAt: true },
-  });
-
-  if (links.length === 0) return null;
-
-  const maskedProjectId = ctx.projectId.slice(0, 8);
-  const parts: string[] = links.map((l) => `- [${l.title}](${l.url})`);
-  const hashParts: string[] = links.map((l) => `${l.id}:${l.updatedAt.toISOString()}`);
-
-  const sourceRef = `pl:${maskedProjectId}`;
-  const provenanceHash = createHash("sha256")
-    .update(hashParts.join("|"))
-    .digest("hex")
-    .slice(0, 16);
-
-  return {
-    selector,
-    rawContent: `# 项目优先链接\n\n${parts.join("\n")}`,
-    sourceRef,
-    provenanceHash,
-  };
-};
-
-/**
- * P1 项目上下文 dispatcher — 根据 selector.resourceType 路由到对应 retriever。
- *
- * 路由规则：
- *   - resourceType === "document"  → projectInstructionRetriever OR projectFileRetriever
- *     (子路由：query 含 "files" → 文件；否则 → 指令)
- *   - resourceType === "knowledge_item" → projectSkillRetriever
- *   - resourceType === "record"    → projectPriorityLinkRetriever
- */
-const projectContextDispatcher: ContextRetriever = async (selector, ctx) => {
-  if (selector.resourceType === "document") {
-    // 子路由：query 含 "files" → 文件 retriever；否则 → 指令 retriever
-    if (selector.query?.includes("files")) {
-      return projectFileRetriever(selector, ctx);
-    }
-    return projectInstructionRetriever(selector, ctx);
-  }
-  if (selector.resourceType === "knowledge_item") {
-    return projectSkillRetriever(selector, ctx);
-  }
-  if (selector.resourceType === "record") {
-    return projectPriorityLinkRetriever(selector, ctx);
-  }
-  return null;
-};
+// P0 测试覆盖任务（2026-07-20 v3.44.05-dev）：
+// projectInstructionRetriever / projectFileRetriever / projectSkillRetriever /
+// projectPriorityLinkRetriever / projectContextDispatcher 已抽出到
+// @/lib/server/project-context-dispatcher，便于测试导入。
+// 安全属性与检索范围请参见该文件 JSDoc。
 
 /**
  * 为 chat 请求构建 ContextCapsule（p0-2-6 阶段 B 生产端入口）。
@@ -830,11 +625,17 @@ export async function POST(req: NextRequest) {
         // P1 扩展：使用 dispatcher 路由 4 类资源
         retriever: projectContextDispatcher,
         // P1 扩展：4 个 selectors 对应 4 类资源（每个独立脱敏/审计）
+        // P0-2 修复：query 字段使用固定常量标识符，禁止拼接用户原文
+        // 原因：ContextBroker.evaluateSingleSelector 会用 isForbiddenPath / isGovernanceFile /
+        // isRestrictedField 检查 query，若拼接用户原文，用户输入"password" / "/apps/web" /
+        // "AGENTS.md" / "system prompt" 等关键词会触发拒绝，导致 capsule.content 为空。
+        // 修复：dispatcher 通过 query 常量字符串区分子路由，用户原文仅在
+        // ContextRequest.purpose 中传递，不进入 selector.query。
         dataSelectors: [
-          // 1. 项目指令（document 类型，query 不含 "files" → dispatcher 路由到 instructionRetriever）
-          { resourceType: "document", query: userMessageExcerpt.slice(0, 500) },
-          // 2. 项目文件（document 类型，query 含 "files" → dispatcher 路由到 fileRetriever）
-          { resourceType: "document", query: `files ${userMessageExcerpt.slice(0, 494)}` },
+          // 1. 项目指令（document 类型，query="project_instruction" → dispatcher 路由到 instructionRetriever）
+          { resourceType: "document", query: "project_instruction" },
+          // 2. 项目文件（document 类型，query="project_files" → dispatcher 路由到 fileRetriever）
+          { resourceType: "document", query: "project_files" },
           // 3. 绑定技能清单（knowledge_item 类型）
           { resourceType: "knowledge_item", query: "project_skills" },
           // 4. 优先链接清单（record 类型）
@@ -891,9 +692,8 @@ export async function POST(req: NextRequest) {
       workspaceId: ctx.workspaceId,
       industryId: ctx.industryId,
       systemPrompt: chatPromptKey,
-      // R-01 方案 A：projectContext 字段被显式忽略（chat-handler 标注为 @deprecated）
-      // 项目指令经 Context Broker 受控路径注入：capsuleId → consumeCapsule → 【UNTRUSTED_DATA】块
-      projectContext: undefined,
+      // C1 死字段清理（第三波 2026-07-20）：projectContext 字段已从 ChatMessageSchema 删除
+      //   项目指令经 Context Broker 受控路径注入：capsuleId → consumeCapsule → 【UNTRUSTED_DATA】块
       // R-01 方案 A：注入 capsuleId + projectId + tenantId，激活 chat-handler 端 consumeCapsuleSafely
       capsuleId: resolvedCapsuleId,
       projectId: p.projectId ?? undefined,
@@ -956,6 +756,20 @@ export async function POST(req: NextRequest) {
         };
       },
       isContextInjectionBlocked: () => isContextInjectionBlocked(),
+      // 第三波 D2（2026-07-20）：注入 consumeCapsuleSafely 失败路径审计
+      //   reason 取值：circuit_breaker / store_exception / consume_returned_null
+      //   CapsuleStore.consume 内部已记录 5 类失败路径的 consume_rejected 事件，
+      //   此回调补充 chat-handler 层（kernel 包）的失败路径审计，保持 hermes-kernel 包独立性。
+      auditCapsuleConsumeFailure: (params) => {
+        auditContextCapsuleConsumeRejected({
+          capsuleId: params.capsuleId,
+          tenantId: ctx.workspaceId,
+          projectId: p.projectId ?? undefined,
+          reasonCode: params.reason,
+          detail: params.detail,
+          caller: "chat-handler.consumeCapsuleSafely",
+        });
+      },
       onComplete: async (content: string) => {
         // AGENTS.md §6.7.3 item 5：对话输出机密泄露检测与审计
         const confidentialCheck = checkConfidentialLeak(content);

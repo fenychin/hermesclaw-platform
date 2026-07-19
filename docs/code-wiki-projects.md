@@ -651,7 +651,16 @@ ProjectInstruction.content (DB)  ← R-05a 重命名后
 - ✅ sourceRef 脱敏（`pi:${projectId.slice(0,8)}`，不暴露真实 projectId）
 - ✅ 仅检索 ProjectInstruction.content（不检索文件原文/连接器凭据/系统配置）
 
-**未闭环部分**（未来扩展）：项目文件 / 绑定技能 / 优先链接仍走原 projectContext 字段（被丢弃），需扩展 ContextRetriever 实现各自 selector。
+**未闭环部分**（未来扩展）：~~项目文件 / 绑定技能 / 优先链接仍走原 projectContext 字段（被丢弃），需扩展 ContextRetriever 实现各自 selector。~~
+
+> **2026-07-19 P1 扩展更新**：4 类资源（项目指令 / 项目文件 / 绑定技能 / 优先链接）**全部已闭环**，经独立 retriever + Context Broker 受控路径注入：
+> - `projectInstructionRetriever`（chat/route.ts:81-109）— 项目指令
+> - `projectFileRetriever`（chat/route.ts:123-167）— 项目文件（10 文件上限，每文件 4000 字符）
+> - `projectSkillRetriever`（chat/route.ts:176-211）— 绑定技能（仅 approved + 未软删除）
+> - `projectPriorityLinkRetriever`（chat/route.ts:220-248）— 优先链接（仅 title+url，不暴露 connectorId）
+> - `projectContextDispatcher`（chat/route.ts:263-281）— 4 类资源统一路由入口
+>
+> P0-2 修复：4 个 selector 的 `query` 字段使用固定常量（`project_instruction` / `project_files` / `project_skills` / `priority_links`），禁止拼接用户原文（避免触发 ContextBroker.evaluateSingleSelector 的 RestrictedBlocklist 误拒）。
 
 ### 9.3 项目文件依赖
 
@@ -731,25 +740,29 @@ ProjectInstruction.content (DB)  ← R-05a 重命名后
 - ✅ WorkflowRun 通过 inputContext.projectId 关联（dispatchEnvelope 写入）
 - ✅ 审计 + 记忆 + 回执 + 事件流四路聚合查询均工作正常
 
-#### 9.7.3 未闭环部分（P0 上下文安全边界）— ✅ 项目指令已闭环（R-01 方案 A）
+#### 9.7.3 P0 上下文安全边界 — ✅ 全部已闭环（R-01 方案 A + P1 扩展）
 
-> **2026-07-19 更新**：项目指令部分已通过 R-01 方案 A 闭环（经 ContextCapsule 受控注入）。文件 / 技能 / 连接部分仍待扩展。
+> **2026-07-19 P1 扩展更新**：4 类资源（项目指令 / 项目文件 / 绑定技能 / 优先链接）全部经 ContextCapsule 受控注入，无遗留断点。
 
-**已闭环**（R-01 方案 A · 2026-07-19）：
+**已闭环**（R-01 方案 A + P1 扩展 · 2026-07-19）：
 - ✅ 项目指令（ProjectInstruction.content）经 `projectInstructionRetriever` → Context Broker → ContextCapsule → chat-handler【UNTRUSTED_DATA】块注入 system prompt
+- ✅ 项目文件（FileRecord.parseContent）经 `projectFileRetriever` 注入（10 文件上限，每文件 4000 字符）
+- ✅ 绑定技能清单（ProjectSkillBinding）经 `projectSkillRetriever` 注入（仅 approved + 未软删除）
+- ✅ 优先链接（ProjectPriorityLink）经 `projectPriorityLinkRetriever` 注入（仅 title+url，不暴露 connectorId）
 - ✅ 审计完整：`project.context.injected` audit log + Context Broker 10 类审计事件 + HMAC 关联证据
 - ✅ Fail-Closed：熔断器 / 检索失败 / 脱敏残留 → 空 capsule，主链路不阻断
+- ✅ P0-2 修复：selector query 使用固定常量，避免用户原文触发 RestrictedBlocklist 误拒
 
-**未闭环**（未来扩展）：
-- ❌ 项目文件内容（FileRecord.parseContent）仍走原 projectContext 字段（被丢弃），需扩展 `projectFileRetriever`
-- ❌ 绑定技能清单（ProjectSkillBinding）仍走原 projectContext 字段（被丢弃），需扩展 `projectSkillRetriever`
-- ❌ 优先链接（ProjectPriorityLink）仍走原 projectContext 字段（被丢弃），需扩展 `projectPriorityLinkRetriever`
+**安全约束**：
 - ⚠️ **禁止**回退到 `projectContext` 全文传递（违反 P0 事件报告 §六回滚条件）
+- ⚠️ **禁止**在 selector.query 中拼接用户原文（P0-2 修复约定）
 
 **项目对话当前实际有效注入路径**：
 1. ✅ 项目指令（经 ContextCapsule 受控注入）
-2. ❌ 行业包 prompt（`chatPromptKey` → `loadIndustryPrompt`，PUBLIC 级，仍有效但与项目无关）
-3. ❌ `finalUserPrompt` 末尾追加的优先连接 URL（user message 原样传给 LLM，此路径仍有效）
+2. ✅ 项目文件（经 ContextCapsule 受控注入）
+3. ✅ 绑定技能清单（经 ContextCapsule 受控注入）
+4. ✅ 优先链接清单（经 ContextCapsule 受控注入）
+5. ❌ 行业包 prompt（`chatPromptKey` → `loadIndustryPrompt`，PUBLIC 级，仍有效但与项目无关）
 
 ### 9.8 数据流总图
 
@@ -1096,7 +1109,8 @@ projectContext: undefined,
 - ✅ typecheck 通过（无新增错误）
 
 **未修复项**（未来扩展）：
-- 项目文件（FileRecord.parseContent）/ 绑定技能清单 / 优先链接 仍走原 projectContext 字段（被丢弃），需扩展 ContextRetriever 实现各自 selector
+- ~~项目文件（FileRecord.parseContent）/ 绑定技能清单 / 优先链接 仍走原 projectContext 字段（被丢弃），需扩展 ContextRetriever 实现各自 selector~~
+- **2026-07-19 P1 扩展更新**：4 类资源全部已闭环（详见 §9.7.3），分别经 `projectFileRetriever` / `projectSkillRetriever` / `projectPriorityLinkRetriever` 注入，selector query 使用固定常量（P0-2 修复）
 
 #### 11.2.2 遗留代码（部分已清理）
 
@@ -1159,7 +1173,7 @@ projectContext: undefined,
 | # | 原建议 | 当前状态 | 落地批次 |
 |---|---|---|---|
 | 1 | 同步更新：每次 `/projects` 域相关 PR 合并后，需同步更新本 Wiki 的函数行号与文件清单 | ✅ 持续执行 | 本文档本次更新已对齐 R-01 至 R-07 |
-| 2 | 断点跟踪：Context Broker 第二批落地时，§9.2 / §9.3 / §9.4 / §9.7.3 的断点描述需同步更新为已闭环 | ⚠️ 部分完成 | R-01 方案 A 已闭环 §9.2 / §9.7.3（项目指令经 capsule 注入）；§9.3 / §9.4（项目文件 / 绑定技能）仍待扩展 ContextRetriever |
+| 2 | 断点跟踪：Context Broker 第二批落地时，§9.2 / §9.3 / §9.4 / §9.7.3 的断点描述需同步更新为已闭环 | ✅ 已完成 | R-01 方案 A + P1 扩展已闭环全部 4 类资源（项目指令 / 文件 / 技能 / 优先链接），详见 §9.7.3 |
 | 3 | 遗留代码清理：删除 `stores/project-store.ts` 与 `stores/project-context-store.ts`，并将 `_data/mock-projects.ts` 重命名为 `types.ts` | ⚠️ 部分完成 | R-06 已删除 `project-context-store.ts`；R-07 已重命名 `mock-projects.ts` → `types.ts`；`project-store.ts` 经 grep 确认仍被 AppShell/面包屑使用，**不删除** |
 | 4 | 命名修正：`MockProject` → `ProjectListItem`，`ProjectContextPolicy` → `ProjectInstruction` | ✅ 已完成 | R-05a（schema 重命名）+ R-05b（服务层重命名）+ R-07（前端类型重命名） |
 | 5 | 数据一致性强化：WorkflowRun 表增加显式 `projectId` 字段并建立外键关系 | ✅ 已完成 | R-02（schema + 4 个 API 路由 + runtime-engine 写入点 + 向后兼容兜底） |

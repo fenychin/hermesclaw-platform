@@ -23,6 +23,7 @@
     "e2e:projection": "playwright test --project=chromium-projection",
     "e2e:projection:install": "playwright install chromium",
     "verify:search-p2-01": "tsx scripts/verify-search-p2-01.ts",
+    "backfill:workflow-run-project-id": "tsx scripts/backfill-workflow-run-project-id.ts",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage"
   },

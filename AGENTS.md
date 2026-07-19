@@ -467,6 +467,36 @@ Harness Runtime 至少由以下对象组成：
 - `industry.pack.install / activate / rollback`  
 - `automation.level.change`（尤其是 L3/L4）  
 
+#### 6.2.1 项目空间审计动作清单（2026-07-20 v3.44.05-dev）
+
+> **背景**：项目空间（Project Space）作为多租户隔离的核心载体，其全生命周期事件（创建/更新/删除/上下文注入/文件变更/技能绑定/连接器变更/审批决策）必须落入 AuditLog，以满足 §6.1 RBAC 与租户边界、§3.5 四层日志链顶层关联约定、§4.5 Harness 可回滚治理诉求。
+> 以下 14 类动作已在代码中实际调用，本节作为「审计动作注册表」集中披露，禁止新增第七层「未注册即调用」的孤儿审计事件。
+
+| # | 审计动作 | 风险等级 | 触发场景 | 实现位置 |
+|---|---------|---------|---------|---------|
+| 1 | `project.created` | low | 新建项目空间 | `app/api/projects/route.ts:26` |
+| 2 | `project.update` | low | 更新项目元数据（名称/描述/类型） | `lib/server/project-mutations.ts:21` |
+| 3 | `project.delete` | high | 物理删除项目（默认禁止，须走 §6.5 跨人审批） | `lib/server/project-mutations.ts:40` |
+| 4 | `project.soft_deleted` | medium | 软删除项目（保留审计轨迹） | `lib/server/project-mutations.ts:43` |
+| 5 | `project.context.injected` | low | Context Broker 将项目资源注入 LLM 上下文 | `app/api/chat/route.ts:862` |
+| 6 | `project.context.updated` | low | 项目指令 / 优先链接 / 元数据上下文变更 | `lib/server/project-context-service.ts:94` |
+| 7 | `project.file.added` | low | 新增项目文件 | `lib/server/project-context-service.ts:151` |
+| 8 | `project.file.removed` | medium | 删除项目文件 | `lib/server/project-context-service.ts:181` |
+| 9 | `project.skill.bound` | low | 项目绑定技能 | `lib/server/project-context-service.ts:370` |
+| 10 | `project.skill.unbound` | medium | 项目解绑技能 | `lib/server/project-context-service.ts:443` |
+| 11 | `project.connector.added` | low | 项目新增优先连接器 | `lib/server/project-context-service.ts:590` |
+| 12 | `project.connector.removed` | medium | 项目移除优先连接器 | `lib/server/project-context-service.ts:637` |
+| 13 | `skill.binding.approved` | medium | 项目技能绑定通过审批（治理动作） | `lib/server/project-context-service.ts:496` / `lib/server/skill-binding-service.ts:534,625` |
+| 14 | `skill.binding.rejected` | medium | 项目技能绑定被驳回 | `lib/server/project-context-service.ts:551` / `lib/server/skill-binding-service.ts:710` |
+
+**约束**：
+
+1. **未注册即禁止调用**：上述 14 类之外的 `project.*` / `skill.binding.*` 审计动作必须在 §6.2.1 补登注册后方可使用。
+2. **顶层字段强关联**：所有 14 类动作的 `writeAuditLog` 调用必须显式传入 `workspaceId` / `targetType` / `targetId` 顶层字段（§3.5 四层日志链顶层关联约定），禁止仅藏入 `detail` JSON 字符串。
+3. **软删除治理**：`project.soft_deleted` 必须与 `project.delete` 物理删除路径互斥（参见 §11.2 R-03 软删除方案），同一项目只能走其一。
+4. **ContextBroker 拒绝留痕**：当 `project.context.injected` 因 §B RestrictedBlocklist 拒绝部分资源时，必须额外写入 `project.context.denied` 子动作（默认 riskLevel=medium，detail 中枚举被拒资源类与 reasonCode）—— 本条作为 P0-3 测试覆盖项的契约来源。
+5. **历史并行实现收口**：代码中存在的 `project.skill.binding.approved` / `project.skill.binding.rejected`（带 `project.` 前缀）应统一收口到本表第 13/14 项的命名，避免双轨命名造成审计检索断链。
+
 ### 6.3 主会话与 Sandbox
 
 - 主会话（通常为系统管理员 / Owner）可在本机拥有完整工具权限，但仍须遵守高危动作审批与审计要求。  

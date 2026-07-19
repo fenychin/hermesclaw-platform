@@ -18,17 +18,18 @@ export const GET = withRBAC<RouteContext<{ id: string }>>(
   async (request, ctx, routeContext) => {
     try {
       const { id } = await routeContext.params
-      const agent = await prisma.agent.findUnique({ 
-        where: { id, workspaceId: ctx.workspaceId }, 
-        include: { runLogs: { orderBy: { createdAt: "desc" } } } 
+      // A4 修复：改用 findUnique 不带 include，避免拉取所有 runLogs 造成内存压力。
+      // runLogs 已通过 /api/agents/[id]/logs 独立管道提供，无需在此序列化。
+      const agent = await prisma.agent.findUnique({
+        where: { id, workspaceId: ctx.workspaceId },
       })
       if (!agent) return errorResponse("智能体不存在", 404)
       const evidence = await getAgentEvidence(ctx.workspaceId, id)
       return successResponse({ agent: { ...serializeAgent(agent as any), ...evidence } })
-    } catch { 
-      return errorResponse("服务器内部错误") 
+    } catch {
+      return errorResponse("服务器内部错误")
     }
-  }, 
+  },
   'VIEWER'
 )
 

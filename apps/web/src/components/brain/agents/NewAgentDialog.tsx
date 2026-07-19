@@ -741,7 +741,9 @@ export function NewAgentDialog({
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/agents", {
+      // D3 修复（2026-07-20）：创建智能体走 /api/brain/agents POST（§8.2 三域 Store 隔离管道）
+      // 注意：/api/agents/interpret-intent 是无状态 LLM 推理接口，不属于 §8.2 边界，保留原位
+      const res = await fetch("/api/brain/agents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

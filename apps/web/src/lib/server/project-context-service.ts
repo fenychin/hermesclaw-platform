@@ -8,7 +8,6 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
-import { logger } from "@/lib/logger"
 import crypto from "node:crypto"
 
 /** L4 自动化等级：绑定此类 Skill 必须人工审批（AGENTS.md §5.2） */
@@ -20,21 +19,25 @@ export const PROJECT_SKILL_BINDING_APPROVAL_EXPIRY_MS = 24 * 60 * 60 * 1000
 // ─── ProjectInstruction（项目指令，R-05a 前为 ContextPolicy）─────────────────────────────────
 
 export async function getProjectContext(projectId: string, workspaceId: string) {
+  // P2 防御深度补强（第三波 2026-07-20）：所有 4 个查询在 SQL 层一次性过滤 workspaceId
+  //   原实现依赖调用方前置 findProjectOrThrow 校验项目归属，service 函数本身未使用 workspaceId
+  //   现实现：即使调用方缺失前置校验（被绕过），service 层仍能拒绝跨租户读取
+  //   注意：ProjectInstruction 改用 findFirst（projectId 非主键，虽有 @@unique 但加 workspaceId 后只能 findFirst）
   const [instruction, files, skillBindings, priorityLinks] = await Promise.all([
-    prisma.projectInstruction.findUnique({ where: { projectId } }),
+    prisma.projectInstruction.findFirst({ where: { projectId, workspaceId } }),
     prisma.fileRecord.findMany({
-      where: { relatedProjectId: projectId, deletedAt: null },
+      where: { relatedProjectId: projectId, workspaceId, deletedAt: null },
       orderBy: { createdAt: "desc" },
     }),
     // P2.3: 过滤软删除的绑定（deletedAt: null）+ 仅返回 approved 状态
     prisma.projectSkillBinding.findMany({
-      where: { projectId, deletedAt: null, approvalStatus: "approved" },
+      where: { projectId, workspaceId, deletedAt: null, approvalStatus: "approved" },
       include: { skill: { select: { id: true, name: true, description: true } } },
       orderBy: { createdAt: "desc" },
     }),
     // P2.3: 过滤软删除的优先链接（deletedAt: null）
     prisma.projectPriorityLink.findMany({
-      where: { projectId, deletedAt: null },
+      where: { projectId, workspaceId, deletedAt: null },
       orderBy: { createdAt: "desc" },
     }),
   ])
@@ -79,7 +82,9 @@ export async function updateProjectInstruction(
   content: string,
 ) {
   const actor = await actorFromSession()
-  const existing = await prisma.projectInstruction.findUnique({ where: { projectId } })
+  // P2 防御深度补强（第三波 2026-07-20）：findFirst + workspaceId SQL 层过滤
+  //   原 findUnique 仅按 projectId @@unique 索引查询，未在 SQL 层校验 workspaceId
+  const existing = await prisma.projectInstruction.findFirst({ where: { projectId, workspaceId } })
 
   const policy = existing
     ? await prisma.projectInstruction.update({
@@ -216,16 +221,18 @@ export async function addProjectSkillBinding(
   const auditTraceId = crypto.randomUUID()
 
   // 1. 校验 Project + Skill 存在且同 workspace
+  // P1-5 修复（2026-07-19）：project.findUnique → findFirst + deletedAt: null
+  // P2 防御深度补强（第三波 2026-07-20）：SQL 层一次性过滤 workspaceId + deletedAt，
+  //   避免读取跨租户数据到 JS 层；skill 同步改为 findFirst + workspaceId 过滤
   const [project, skill] = await Promise.all([
-    prisma.project.findUnique({
-      where: { id: projectId },
-      select: { id: true, workspaceId: true, name: true },
+    prisma.project.findFirst({
+      where: { id: projectId, workspaceId, deletedAt: null },
+      select: { id: true, name: true },
     }),
-    prisma.skill.findUnique({
-      where: { id: skillId },
+    prisma.skill.findFirst({
+      where: { id: skillId, workspaceId },
       select: {
         id: true,
-        workspaceId: true,
         name: true,
         description: true,
         automationLevel: true,
@@ -233,14 +240,8 @@ export async function addProjectSkillBinding(
       },
     }),
   ])
-  if (!project) throw new Error(`Project 不存在: ${projectId}`)
-  if (project.workspaceId !== workspaceId) {
-    throw new Error("Project 不属于当前 workspace（跨租户访问被拒绝）")
-  }
-  if (!skill) throw new Error(`Skill 不存在: ${skillId}`)
-  if (skill.workspaceId !== workspaceId) {
-    throw new Error("Skill 不属于当前 workspace（跨租户访问被拒绝）")
-  }
+  if (!project) throw new Error(`Project 不存在或跨租户: ${projectId}`)
+  if (!skill) throw new Error(`Skill 不存在或跨租户: ${skillId}`)
 
   // 2. 幂等：已存在活跃绑定则直接返回
   // P2.3: 改用 findFirst + deletedAt: null（原 @@unique 已移除，partial unique index 在 DB 层保障）
@@ -388,18 +389,13 @@ export async function addProjectSkillBinding(
     },
   }).catch(() => {})
 
-  // P1-2 修复：以 SkillBinding 表为真相源重建 Skill.usedByAgents。
-  //   ProjectSkillBinding 也算"被引用"，所以全表（含其他 agent）一起算。
-  //   失败仅 warn，不阻断主流程。
-  const { syncSkillUsedByAgents } = await import("@/lib/server/skill-binding-service")
-  setImmediate(() => {
-    syncSkillUsedByAgents(skillId).catch((err) => {
-      logger.warn("[project-context-service] syncSkillUsedByAgents 失败（不阻断）", {
-        skillId,
-        error: err instanceof Error ? err.message : String(err),
-      })
-    })
-  })
+  // P1-3 修复（2026-07-19）：移除 syncSkillUsedByAgents 调用。
+  //   原因 1：syncSkillUsedByAgents 内部查 prisma.skillBinding（agent 级绑定），
+  //           但本函数触发点是 ProjectSkillBinding（项目级绑定）创建，
+  //           查错表导致 usedByAgents JSON 永远反映不到项目级绑定。
+  //   原因 2：前端已改用 /api/skills/batch-bindings 直查 SkillBinding 表，
+  //           usedByAgents JSON 字段弃用，不再需要后台同步。
+  //   函数定义保留供 rollback.ts P0-4 修复路径继续使用。
 
   return {
     id: bindingId,
@@ -477,12 +473,13 @@ export async function approveProjectSkillBinding(
   skillId: string
   approvalStatus: string
 }> {
+  // P1-3 修复：加 deletedAt: null 过滤，防止对已软删除的 binding 执行审批通过
   const binding = await prisma.projectSkillBinding.findFirst({
-    where: { approvalCheckpointId: checkpointId, approvalStatus: "pending" },
+    where: { approvalCheckpointId: checkpointId, approvalStatus: "pending", deletedAt: null },
   })
   if (!binding) {
     throw new Error(
-      `未找到 checkpointId=${checkpointId} 对应的 pending ProjectSkillBinding`,
+      `未找到 checkpointId=${checkpointId} 对应的 pending ProjectSkillBinding（或已软删除）`,
     )
   }
 
@@ -532,12 +529,13 @@ export async function rejectProjectSkillBinding(
   skillId: string
   approvalStatus: string
 }> {
+  // P1-4 修复：加 deletedAt: null 过滤，防止对已软删除的 binding 执行拒绝操作
   const binding = await prisma.projectSkillBinding.findFirst({
-    where: { approvalCheckpointId: checkpointId, approvalStatus: "pending" },
+    where: { approvalCheckpointId: checkpointId, approvalStatus: "pending", deletedAt: null },
   })
   if (!binding) {
     throw new Error(
-      `未找到 checkpointId=${checkpointId} 对应的 pending ProjectSkillBinding`,
+      `未找到 checkpointId=${checkpointId} 对应的 pending ProjectSkillBinding（或已软删除）`,
     )
   }
 

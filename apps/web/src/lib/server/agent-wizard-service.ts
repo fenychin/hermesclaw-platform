@@ -557,19 +557,32 @@ export async function createAgentFromWizard(
 
   await prisma.agent.update({
     where: { id: agentId },
-    data: { harnessVersion: snapshot.snapshotId },
+    data: {
+      harnessVersion: snapshot.snapshotId,
+      // B1' 修复：同步写入 v3.5 治理派生字段
+      policySnapshotVersion: snapshot.policySnapshotVersion ?? "v1.0.0",
+      auditTraceId: trace.traceId,
+      latestProposalId: `wizard-${agentId}`,
+      latestProposalStatus: gateResult.ok ? "canary" : "pending_approval",
+      harnessStatus: gateResult.ok ? "canary" : "pending_approval",
+    },
   })
 
   let canaryStatus: "started" | "pending_approval" = gateResult.ok ? "started" : "pending_approval"
 
   if (gateResult.ok) {
     try {
-      await startCanary({
+      const canary = await startCanary({
         proposalId: `wizard-${agentId}`,
         workspaceId,
         agentId,
         snapshotId: snapshot.snapshotId,
         startedBy: actor,
+      })
+      // B1' 修复：Canary 启动成功后回写 activeCanaryId
+      await prisma.agent.update({
+        where: { id: agentId },
+        data: { activeCanaryId: canary.canaryId },
       })
       await writeAuditLog({
         actor,
@@ -587,6 +600,11 @@ export async function createAgentFromWizard(
         agentId,
         workspaceId,
         error: canaryErr instanceof Error ? canaryErr.message : "未知错误",
+      })
+      // B1' 修复：Canary 启动失败时同步状态
+      await prisma.agent.update({
+        where: { id: agentId },
+        data: { harnessStatus: "pending_approval", latestProposalStatus: "pending_approval" },
       })
       await writeAuditLog({
         actor,
