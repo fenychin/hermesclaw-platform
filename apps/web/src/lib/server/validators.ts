@@ -254,7 +254,9 @@ export const ChatMessageSchema = z.object({
     )
     .min(1)
     .max(50),
-  systemPrompt: z.string().max(5000).optional(),
+  // Phase UX-7.3 修复：放宽到 20000，支持深度研究 evidenceBlock 注入
+  // 之前 max(5000) 导致含 evidenceBlock 的 enhancedSystemPrompt 被截断
+  systemPrompt: z.string().max(20000).optional(),
   /** 客户端模型偏好（如 "claude-sonnet-4-6"），用于覆写策略路由的默认模型 */
   modelId: z.string().max(100).optional(),
   /** 关联的 TaskEnvelope ID（Chat → Task 审计链路） */
