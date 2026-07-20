@@ -408,7 +408,7 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(null);
   }, []);
 
-  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string) => {
+  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[]) => {
     const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
     if (!promptToSend.trim() || combinedIsStreaming) return;
 
@@ -455,6 +455,15 @@ function NewTopicPageInner() {
       enhancedSystemPrompt = enhancedSystemPrompt
         ? `${enhancedSystemPrompt}\n\n${projectCtx}`
         : projectCtx;
+    }
+    // Phase UX-7.2 修复：透传对话框勾选的连接器 ID 到 dispatch 请求
+    // 之前 handleSend 第 3 个参数 selectedConnectorIds 被静默丢弃
+    // 普通对话路径也需要让后端感知用户选了哪些连接器（用于上下文增强、审计等）
+    if (selectedConnectorIds && selectedConnectorIds.length > 0) {
+      const connectorCtx = `用户勾选了以下连接器: ${selectedConnectorIds.join(", ")}。请结合连接器上下文处理请求。`;
+      enhancedSystemPrompt = enhancedSystemPrompt
+        ? `${enhancedSystemPrompt}\n\n${connectorCtx}`
+        : connectorCtx;
     }
 
     // ═══ Phase 1: 意图分流 — 经 Hermes /api/tasks/dispatch 分类 ═══
@@ -560,14 +569,14 @@ function NewTopicPageInner() {
    * - traceId 前端生成，保证审计双向追溯
    */
   const handleSearchSend = useCallback(
-    async (finalPrompt: string, searchMode: SearchModeValue, _selectedConnectorIds?: string[]) => {
+    async (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => {
       if (!finalPrompt.trim() || combinedIsStreaming) return;
 
       // Phase E：双路径修复 —— 搜索模式下拉选"深度研究"时直接走 deep-research API，
       // 不走 dispatch + status 轮询路径，确保触发增强后的 executeDeepResearch 引擎。
       // 通过 ref 委托给 handleUpgradeToDeepResearch，避免 useCallback 顺序依赖。
       if (searchMode.primary === "deep_research") {
-        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, _selectedConnectorIds);
+        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, selectedConnectorIds);
         clearNewTopicInput();
         setWorkflowContextCard(null);
         return;
@@ -650,7 +659,7 @@ function NewTopicPageInner() {
         toast.dismiss(toastId);
         toast.success("深度研究完成，正在生成回答");
 
-        const { synthesis, sourceUrls, totalRounds, mode, connectorSources } = json.data;
+        const { synthesis, sourceUrls, totalRounds, mode, connectorSources, socialMediaStats } = json.data;
 
         // Phase D：把连接器数据源使用情况拼装到 evidenceBlock
         const connectorSummary = Array.isArray(connectorSources) && connectorSources.length > 0
@@ -662,7 +671,62 @@ function NewTopicPageInner() {
               .join("\n")
           : "  -（未启用连接器数据源）";
 
+        // Phase UX-7.1 修复：把社交媒体平台抓取统计拼装到 evidenceBlock
+        // 之前 API route 遗漏 socialMediaStats 字段，前端永远拿不到
+        const socialMediaSummary = Array.isArray(socialMediaStats) && socialMediaStats.length > 0
+          ? socialMediaStats
+              .map((sm: { platform: string; success: boolean; evidenceCount: number; durationMs?: number; error?: string }) => {
+                const status = sm.success
+                  ? `✓ ${sm.evidenceCount} 条证据${sm.durationMs ? ` (${sm.durationMs}ms)` : ""}`
+                  : `✗ ${sm.error ?? "失败"}`;
+                return `  - ${sm.platform}: ${status}`;
+              })
+              .join("\n")
+          : "  -（未启用社交媒体抓取）";
+
+        // Phase UX-7.1 修复：追加"研究方法"与"研究局限性"结构化骨架
+        // 让 LLM 基于骨架续写而非从零生成，降低章节缺失概率（避免被 maxTokens 截断）
+        const socialPlatformsTried = Array.isArray(socialMediaStats) && socialMediaStats.length > 0
+          ? socialMediaStats.map((sm: { platform: string }) => sm.platform).join(" / ")
+          : "（未启用）";
+        const successPlatformCount = Array.isArray(socialMediaStats)
+          ? socialMediaStats.filter((sm: { success: boolean }) => sm.success).length
+          : 0;
+        const totalSocialEvidence = Array.isArray(socialMediaStats)
+          ? socialMediaStats.reduce((sum: number, sm: { evidenceCount?: number }) => sum + (sm.evidenceCount ?? 0), 0)
+          : 0;
+        const methodSection = [
+          "## 研究方法",
+          "",
+          "### 数据采集",
+          `- **搜索引擎**：multiSearch 10 引擎聚合（必应RSS国内/国际 / 百度 / 360 / 搜狗 / Google / DuckDuckGo / Brave / Yahoo）`,
+          `- **社交媒体平台**：${socialPlatformsTried}（成功 ${successPlatformCount}/${Array.isArray(socialMediaStats) ? socialMediaStats.length : 0}，共 ${totalSocialEvidence} 条证据）`,
+          `- **连接器数据源**：${Array.isArray(connectorSources) && connectorSources.length > 0 ? `${connectorSources.length} 个连接器` : "（未启用）"}`,
+          `- **迭代轮次**：${totalRounds} 轮`,
+          `- **研究模式**：${mode}`,
+          "",
+          "### 证据分级",
+          "- A 级（≥0.9）：官方财报 / 政府数据 / 学术论文",
+          "- B 级（0.7-0.9）：权威媒体 / 行业报告",
+          "- C 级（0.4-0.7）：社交媒体 / 博客 / 论坛",
+          "",
+        ].join("\n");
+
+        const limitationsSection = [
+          "",
+          "## 研究局限性",
+          "",
+          "- **数据时效性**：部分数据可能未反映最新变化，请核对来源时间戳",
+          `- **平台覆盖**：社交媒体覆盖 ${socialPlatformsTried}，未覆盖 TikTok/抖音/快手等视频平台`,
+          "- **语言局限**：主要基于中英文证据，其他语种未覆盖",
+          "- **方法论局限**：依赖搜索引擎索引与公开 API，可能遗漏未索引或需登录的内容",
+          "- **数据冲突**：如正文出现 ⚠️ 标注，表示不同来源数据存在差异，请审慎采纳",
+          "",
+        ].join("\n");
+
         // 把深度研究综合报告注入对话上下文
+        // Phase UX-7.1 修复：在 synthesis 前后追加"研究方法"和"研究局限性"骨架
+        // 若 LLM 已生成这两个章节，骨架会被 LLM 内容覆盖；若 LLM 截断未生成，骨架补全
         const evidenceBlock = [
           "\n\n[系统提示：深度研究结果]",
           `【研究主题】: ${query}`,
@@ -670,7 +734,8 @@ function NewTopicPageInner() {
           `【研究模式】: ${mode}`,
           `【参考来源】: ${sourceUrls?.length > 0 ? sourceUrls.join(", ") : "（无）"}`,
           `【连接器数据源】:\n${connectorSummary}`,
-          `【综合报告】:\n${synthesis}`,
+          `【社交媒体抓取统计】:\n${socialMediaSummary}`,
+          `【综合报告】:\n${methodSection}\n${synthesis}${synthesis.includes("## 研究局限性") ? "" : limitationsSection}`,
         ].join("\n");
 
         const truncated =

@@ -1800,3 +1800,156 @@ expect(identifyTopicType("美联储加息最新动态")).toBe("event_tracking")
 3. 竞品类问题（如"比亚迪 vs 特斯拉竞争优势对比"）→ 验证 competitive_intelligence 主题识别
 4. 任意深度研究 → 验证 7 个社交平台抓取统计（socialMediaStats）
 5. 任意深度研究 → 验证综合报告含"研究方法"与"研究局限性"章节
+
+---
+
+## Phase UX-7.1 深度研究 socialMediaStats 与研究方法/局限性章节缺失修复
+
+> 日期：2026-07-20
+> 关联会话：用户人工验证发现 socialMediaStats 不显示 + 报告不含"研究方法"与"研究局限性"章节
+> 前置 commit：`4229c5d8`（深度研究增强 - 7社交平台抓取+主题扩展9类+Prompt深度升级）
+
+### 7.1.1 问题与根因
+
+用户人工验证发现两个问题：
+
+**问题 1**：深度研究报告中没有"研究方法"与"研究局限性"章节，`socialMediaStats` 没有显示 7 个社交平台抓取统计。
+
+**问题 2**：对话框内没有可选择的连接器，不知道在哪选择连接。
+
+### 7.1.2 问题 1 根因分析
+
+| 优先级 | 根因 | 位置 |
+|---|---|---|
+| **P0** | API route response body 显式枚举字段时遗漏 `socialMediaStats`，字段在 API 边界被裁剪 | [deep-research/route.ts:51-66](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/api/search/deep-research/route.ts) |
+| **P0** | 前端 `handleUpgradeToDeepResearch` 未解构 `socialMediaStats`，未构造 summary，未注入 evidenceBlock | [page-client.tsx:653, 656-674](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/workspace/chat/page-client.tsx) |
+| **P1** | 3 个降级路径的 synthesis 模板硬编码不含"研究方法/研究局限性"章节 | [deep-research-engine.ts:151-176, 312-343, 679-685](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/lib/server/search/deep-research-engine.ts) |
+| **P1** | LLM 输出截断风险（"研究局限性"章节位于 prompt 第 8 项靠后，受 maxTokens 限制易被截断） | [deep-research-engine.ts:640, 664](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/lib/server/search/deep-research-engine.ts) |
+
+### 7.1.3 问题 2 根因分析
+
+UI 已实装但存在缺陷：
+
+- 入口在对话框底部 `+` 按钮 → hover "连接器" → 二级多选子菜单
+- **核心缺陷**：
+  - `handleSend` 签名缺陷丢弃 `selectedConnectorIds`（[page-client.tsx:411](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/workspace/chat/page-client.tsx)）
+  - 过滤条件过严（仅显示 `status === "connected"` 的连接器，未启用时列表为空）
+  - 空态无引导（不知道去哪启用）
+  - 已选连接器无视觉反馈（textarea 上方不显示 chips）
+
+### 7.1.4 修复内容
+
+#### 修复 1：API route 返回 socialMediaStats 字段
+
+**文件**：[deep-research/route.ts](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/api/search/deep-research/route.ts)
+
+在 `successResponse` 中追加 `socialMediaStats: result.socialMediaStats ?? []`，紧邻 `connectorSources` 之后。
+
+#### 修复 2：前端 handleUpgradeToDeepResearch 解构 + 注入 evidenceBlock
+
+**文件**：[page-client.tsx](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/workspace/chat/page-client.tsx)
+
+- 解构 `socialMediaStats`：`const { synthesis, sourceUrls, totalRounds, mode, connectorSources, socialMediaStats } = json.data;`
+- 构造 `socialMediaSummary`：遍历 `socialMediaStats` 拼装 `- ${platform}: ✓ N 条证据 / ✗ 失败`
+- 构造 `methodSection` 骨架：包含 `## 研究方法` + 数据采集（搜索引擎/社交平台/连接器/迭代轮次）+ 证据分级
+- 构造 `limitationsSection` 骨架：包含 `## 研究局限性` + 时效性/平台覆盖/语言/方法论局限
+- 注入 evidenceBlock：`【社交媒体抓取统计】:\n${socialMediaSummary}` + `【综合报告】:\n${methodSection}\n${synthesis}${synthesis.includes("## 研究局限性") ? "" : limitationsSection}`
+- 若 LLM 已生成"研究局限性"章节，骨架被 LLM 内容覆盖；若 LLM 截断未生成，骨架补全
+
+#### 修复 3：3 个降级路径追加"研究方法"与"研究局限性"章节模板
+
+**文件**：[deep-research-engine.ts](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/lib/server/search/deep-research-engine.ts)
+
+| 降级路径 | 触发条件 | 修复内容 |
+|---|---|---|
+| `deepResearchFallback` | LLM 未配置 | synthesis 追加 `## 研究方法`（含数据采集/证据分级）+ `## 研究局限性`（含降级模式局限说明） |
+| 所有搜索引擎失败 | multiSearch + Tavily + DuckDuckGo 均无结果 | synthesis 追加 `## 研究方法`（标注全部无结果）+ `## 研究局限性`（含可能原因） |
+| 综合报告生成失败 | LLM 调用异常 | synthesis 追加 `## 研究方法`（标注已收集数据）+ `## 研究局限性`（标注 LLM 异常） |
+
+#### 修复 4：handleSend 签名接收 selectedConnectorIds + 透传
+
+**文件**：[page-client.tsx](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/app/workspace/chat/page-client.tsx)
+
+- `handleSend` 签名从 `(finalPrompt, filesContext)` 改为 `(finalPrompt, filesContext, selectedConnectorIds)`
+- 在普通对话路径透传 `selectedConnectorIds` 到 `enhancedSystemPrompt`：`用户勾选了以下连接器: ${ids.join(", ")}。请结合连接器上下文处理请求。`
+- `handleSearchSend` 参数名从 `_selectedConnectorIds` 改为 `selectedConnectorIds`（去除下划线前缀，消除"未使用"误导）
+
+#### 修复 5：add-menu-popover 空态引导
+
+**文件**：[add-menu-popover.tsx](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/components/pages/new/add-menu-popover.tsx)
+
+- 当 `visibleConnectors.length === 0` 且 `connectors.length > 0`（即有连接器但无已连接的）时，显示"前往管理连接器启用 →"按钮
+- 空态文案优化：从"暂无可用的已连接连接器"改为"暂无可用的已连接连接器（所有连接器未启用或未完成连接）"
+
+#### 修复 6：command-box 已选连接器 chips 反馈
+
+**文件**：[command-box.tsx](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/apps/web/src/components/pages/new/command-box.tsx)
+
+- 新增 `connectorNameMap` 状态：`Record<string, { name: string; iconEmoji?: string }>`
+- 在 `handleToggleConnector` 中事件驱动拉取名称（fetch `/api/connectors` 并缓存），避免 effect 中 setState 触发 ESLint `set-state-in-effect` 错误
+- 在 textarea 上方渲染已选连接器 chips：Plug 图标 + 连接器名称 + X 移除按钮
+- placeholder 提示优化：追加"（点 + 可附加文件或连接器）"
+
+### 7.1.5 测试验证
+
+#### search 模块测试（8 文件 191 测试）
+
+```
+ ✓  src/lib/server/search/__tests__/topic-classifier-extension.test.ts (56 tests)
+ ✓  src/lib/server/search/__tests__/social-media-fetcher.test.ts (18 tests)
+ ✓  src/lib/server/search/__tests__/deep-research-engine.test.ts (35 tests)
+ ✓  src/lib/server/search/__tests__/research-projection-builder.test.ts (19 tests)
+ ✓  src/lib/server/search/__tests__/social-connector.test.ts (30 tests)
+ ✓  src/lib/server/search/__tests__/captcha-handoff-impl.test.ts (6 tests)
+ ✓  src/lib/server/search/__tests__/execute-search-task.test.ts (5 tests)
+ ✓  src/lib/server/search/__tests__/search-cache.test.ts (22 tests)
+
+ Test Files  8 passed (8)
+      Tests  191 passed (191)
+```
+
+#### TypeScript / ESLint 检查
+
+| 检查项 | 结果 |
+|---|---|
+| 修改文件 TypeScript 错误 | 0 |
+| 修改文件新增 ESLint 错误 | 0（command-box.tsx 修复 1 个 `set-state-in-effect` 错误） |
+| 历史遗留 ESLint 错误 | 5 个（add-menu-popover.tsx 2 个 + page-client.tsx 3 个，均为本次修改前已存在） |
+
+#### components/pages/new 测试回归（4 文件 42 测试）
+
+| 测试文件 | 修改前 | 修改后 |
+|---|---|---|
+| research-report-card-v2.test.tsx | 20 passed / 1 failed | 20 passed / 1 failed |
+| conversation-area-routing-v2.test.tsx | 1 passed / 4 failed | 1 passed / 4 failed |
+| conversation-area-routing.test.tsx | 4 passed / 5 failed | 4 passed / 5 failed |
+| delivery-report-card.test.tsx | 5 passed / 2 failed | 5 passed / 2 failed |
+| **总计** | **33 passed / 9 failed** | **33 passed / 9 failed** |
+
+**0 增量失败**，所有失败均为历史遗留。
+
+### 7.1.6 文件清单
+
+| 文件 | 修改类型 | 修复内容 |
+|---|---|---|
+| `apps/web/src/app/api/search/deep-research/route.ts` | 修改 | 返回 socialMediaStats 字段 |
+| `apps/web/src/app/workspace/chat/page-client.tsx` | 修改 | 解构 socialMediaStats + 注入 evidenceBlock + handleSend 接收 selectedConnectorIds |
+| `apps/web/src/components/pages/new/command-box.tsx` | 修改 | 已选连接器 chips 反馈 + placeholder 提示 |
+| `apps/web/src/components/pages/new/add-menu-popover.tsx` | 修改 | 空态引导按钮 |
+| `apps/web/src/lib/server/search/deep-research-engine.ts` | 修改 | 3 个降级路径追加研究方法/局限性章节 |
+
+### 7.1.7 Phase UX-7.1 最终结论
+
+**两个问题已全部修复**：
+
+1. **socialMediaStats 显示**：API route 返回字段 + 前端解构 + evidenceBlock 注入 + chips 反馈
+2. **研究方法/研究局限性章节**：3 个降级路径追加章节模板 + 前端追加结构化骨架（避免 LLM 截断）
+3. **连接器选择 UI**：handleSend 签名修复 + 空态引导 + 已选 chips 反馈 + placeholder 提示
+
+**等待用户验收**。建议测试场景：
+
+1. 普通深度研究 → 验证报告含"研究方法"与"研究局限性"章节
+2. 普通深度研究 → 验证 evidenceBlock 含"【社交媒体抓取统计】"段落（7 平台抓取结果）
+3. 对话框点 `+` → "连接器" → 验证已选连接器在 textarea 上方显示 chips
+4. 未启用任何连接器时 → 点 `+` → "连接器" → 验证空态有"前往管理连接器启用"按钮
+5. 普通对话（非深度研究）→ 勾选连接器 → 验证 systemPrompt 含"用户勾选了以下连接器"上下文
