@@ -553,7 +553,7 @@ function NewTopicPageInner() {
    * - traceId 前端生成，保证审计双向追溯
    */
   const handleSearchSend = useCallback(
-    async (finalPrompt: string, searchMode: SearchModeValue) => {
+    async (finalPrompt: string, searchMode: SearchModeValue, _selectedConnectorIds?: string[]) => {
       if (!finalPrompt.trim() || combinedIsStreaming) return;
       const apiModelId = getApiModelId();
 
@@ -596,10 +596,10 @@ function NewTopicPageInner() {
    * 调用 /api/search/deep-research 执行多轮迭代搜索，把综合报告注入对话。
    */
   const handleUpgradeToDeepResearch = useCallback(
-    async (query: string, _taskId?: string | null) => {
+    async (query: string, _taskId?: string | null, _selectedConnectorIds?: string[]) => {
       if (!query.trim() || combinedIsStreaming) return;
       const apiModelId = getApiModelId();
-      const toastId = toast.loading("正在执行深度研究，多轮迭代搜索中…");
+      const toastId = toast.loading("正在执行深度研究，多轮迭代搜索中…（含社交媒体 + 新闻源）");
 
       try {
         const res = await fetch("/api/search/deep-research", {

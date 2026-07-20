@@ -37,12 +37,12 @@ interface CommandBoxProps {
   value: string;
   onChange: (value: string | ((prev: string) => string)) => void;
   /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt） */
-  onSubmit?: (finalPrompt: string, filesContext?: string) => void;
+  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[]) => void;
   /**
-   * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式
+   * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式 + 勾选连接器
    * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
    */
-  onSearchSubmit?: (finalPrompt: string, searchMode: SearchModeValue) => void;
+  onSearchSubmit?: (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => void;
   /** 停止流式输出回调 */
   onStop?: () => void;
   /** 是否正在流式接收中 */
@@ -188,13 +188,13 @@ export function CommandBox({
     // 搜索模式激活 → 走 onSearchSubmit（page-client 派发搜索后再走对话）
     // 否则 → 走 onSubmit（标准对话流）
     if (searchModeEnabled) {
-      onSearchSubmit?.(userPrompt, searchMode);
+      onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds);
     } else {
       // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
-      onSubmit?.(userPrompt, filesContextForSystem);
+      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds);
     }
     setUploadedFiles([]); // 发送后清空已上传附件
-  }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode]);
+  }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode, selectedConnectorIds]);
 
   // ---- 快捷键 ----
   const handleKeyDown = (e: React.KeyboardEvent) => {
