@@ -82,17 +82,18 @@
 | R3 | `stripMatchedResearchMarkers` 流式中解析失败导致裸 JSON 闪烁 | `conversation-blocks-renderer.tsx:1185` | UI | ✅ Phase 3 已修复（`isStreaming` 参数 + 13 个测试） |
 | R4 | `AnswerStreamCard` 纯文本预览与 MarkdownRenderer 渲染视觉断层 | `answer-stream-card.tsx` | UI | ✅ Phase 3 已修复（MarkdownRenderer 替换纯文本 + 8 个专项测试） |
 | R5 | `MarkdownErrorBoundary` 降级丢格式，且不捕获 `next/dynamic` chunk 加载失败 | `markdown-renderer.tsx` | UI | ✅ Phase 3 已修复（`content` prop + 内容变化重置 + 审计日志 + 6 个测试） |
+| R6 | Streamdown 2.5.0 代码块换行符丢失，Python 等代码块挤在一行 | `streamdown-renderer.tsx` | UI | ✅ Phase 5 已修复（迁移 react-markdown + rehype-highlight + 27 个回归测试） |
 
-#### 最终状态汇总（26 项）
+#### 最终状态汇总（27 项，含 Phase 5 R6）
 
 | 状态 | 数量 | 占比 |
 |---|---|---|
-| ✅ 已修复 | 19 | 73.1% |
-| ✅ 已确认无需修改 | 4 | 15.4% |
-| ⚠️ 保守修复 | 1 | 3.8% |
-| ⏸️ 推迟 | 1 | 3.8% |
-| ⏸️ 部分修复（服务端生成推迟） | 1 | 3.8% |
-| **总计** | **26** | **100%** |
+| ✅ 已修复 | 20 | 74.1% |
+| ✅ 已确认无需修改 | 4 | 14.8% |
+| ⚠️ 保守修复 | 1 | 3.7% |
+| ⏸️ 推迟 | 1 | 3.7% |
+| ⏸️ 部分修复（服务端生成推迟） | 1 | 3.7% |
+| **总计** | **27** | **100%** |
 
 ## 3. 影响文件清单
 
@@ -304,3 +305,73 @@ pnpm test:e2e --grep "data-chain"
 ### 10.4 已知遗留问题（12 项）
 
 详见 `docs/chat-data-chain-fix-phase1-verification-report.md` P4.5 节。需独立 Phase 处理。
+
+---
+
+## 11. Phase 5：Streamdown 代码块换行丢失 Bug 修复（2026-07-20）
+
+### 11.1 问题描述（R6）
+
+| 编号 | 问题 | 位置 | 严重级别 |
+|---|---|---|---|
+| R6 | Streamdown 2.5.0 代码块换行符丢失：content prop 含 34 个换行符和 ```python 围栏，DOM pre/code 中只剩 1 个，导致 Python 等代码块挤在一行显示 | `streamdown-renderer.tsx` | **P0** |
+
+用户报告：「连内容输出都不完整」——LLM 正常输出的 Python 代码块被渲染成一行，完全不可读。
+
+### 11.2 根因分析
+
+经过全链路排查（SSE 传输 → useChat 状态管理 → stripInternalReasoningHeaders → Streamdown 渲染），确认：
+
+- **SSE 层**：换行符完整保留（34 个）
+- **useChat 层**：`content` 状态中换行符完整
+- **stripInternalReasoningHeaders**：不修改代码块内容
+- **Streamdown 层**：传入的 `content` prop 有 34 个换行符，但 DOM `pre/code` 中只剩 1 个
+
+排除了所有配置项（`animated/isAnimating`、`normalizeHtmlIndentation`、`parseIncompleteMarkdown`、`mode`、cjk/math/code 插件、`shikiTheme`）后，**确认是 @streamdown/streamdown 2.5.0 库本身的 bug**。
+
+### 11.3 修复方案
+
+**从 Streamdown 迁移到 react-markdown + 插件生态**：
+
+| 功能 | Streamdown | react-markdown + 插件 |
+|---|---|---|
+| Markdown 解析 | 内置 | react-markdown（remark） |
+| GFM 表格 | 内置 | remark-gfm |
+| 数学公式 | @streamdown/math | remark-math + rehype-katex |
+| 代码高亮 | @streamdown/code (Shiki) | rehype-highlight (highlight.js) |
+| 安全限制 | rehype-sanitize + rehype-harden | rehype-sanitize（默认开启） |
+| 流式未闭合 | remend（内置） | 流式不完整时降级（自然降级） |
+
+### 11.4 修改文件
+
+**生产代码（2 文件）**：
+- `apps/web/src/components/common/streamdown-renderer.tsx` — 核心重写：Streamdown → react-markdown + CodeBlock 自定义组件
+- `apps/web/src/app/globals.css` — 选择器更新：`[data-streamdown]` → `.markdown-renderer`
+
+**测试代码（2 文件重写）**：
+- `apps/web/src/components/common/__tests__/streamdown-renderer-fix.test.tsx` — 15 个用例，覆盖数学公式、代码块换行、语法高亮、GFM 表格、安全限制、源码契约
+- `apps/web/src/components/common/__tests__/streamdown-renderer-quality.test.tsx` — 12 个用例，覆盖列表对齐、代码块换行、DOM 结构、选区属性
+
+### 11.5 修复验证
+
+| 验证项 | 结果 |
+|---|---|
+| 代码块换行符保留（浏览器实测） | ✅ 32 个换行符（修复前 1-2 个） |
+| highlight.js 语法高亮 | ✅ `.hljs` 类 + token span |
+| Python 语言标签 | ✅ header 中正确显示 |
+| 复制按钮 | ✅ 正常工作 |
+| 下载按钮 | ✅ 正常工作 |
+| 数学公式（KaTeX） | ✅ 行内 + 块级 |
+| GFM 表格 | ✅ table > thead > tbody |
+| 安全限制（script/iframe） | ✅ 被拦截 |
+| 专项测试（27 个） | ✅ 27/27 全部通过 |
+| TypeScript 增量错误 | ✅ 0 增量（streamdown-renderer.tsx） |
+
+### 11.6 降级说明
+
+从 Streamdown 迁移到 react-markdown 带来以下已知降级（均为非核心功能，P2 优先级）：
+
+1. **Mermaid 图表**：react-markdown 不内置 mermaid，```mermaid 代码块当前渲染为普通代码块。需后续集成 `react-markdown` + `mermaid` 自定义 code 组件。
+2. **流式未闭合自动修复**：Streamdown 内置 remend 库自动闭合未完成的代码围栏/表格/加粗。react-markdown 流式不完整时自然降级（不崩溃，但格式可能暂时不完整）。
+3. **`normalizeHtmlIndentation`**：Streamdown 内置功能，避免缩进 HTML 被当作代码块。react-markdown 无此功能，纯 HTML 块缩进 4+ 空格时可能被误判为代码块（实际场景罕见）。
+4. **`allowedTags` 自定义白名单**：react-markdown 默认使用 rehype-sanitize 默认 schema，如需扩展需单独配置。

@@ -14,29 +14,29 @@
  */
 
 /**
- * 折叠内部推理标题（Assistant 思考过程 / Thinking / Reasoning 等）
+ * 折叠内部推理标题（Assistant 思考过程 / 内部推理 / 思维链 / Chain of Thought）
  *
  * 当 LLM 把内部调试标题作为 Markdown 标题输出到用户回复中时，
  * 按标题所在位置分三区处理（G8 防误伤修复）：
  *
  * - 首部区（前 30% 行）：典型「先推理后作答」泄露。移除该标题起的
  *   推理小节（到下一个同级/更高级标题为止），保留下来的正文。
- *   （旧实现是「截断标题后全部内容」，此时正文全丢——误伤主案例。）
  * - 尾部区（后 30% 行）：典型「作答后附带推理」泄露。保留标题前内容，
- *   截断标题及之后（旧行为，此时不会丢正文）。
+ *   截断标题及之后。
  * - 中部区：位置不符合任何泄露模式，视为合法章节标题，原样保留正文。
  *
- * 匹配模式：
- * - `## Assistant 思考过程` / `### Thinking` / `## Reasoning` 等
- * - `**Assistant 思考过程**` / `**Thinking**` 等加粗标题
+ * 匹配模式（仅匹配明确的内部推理泄露标记，不匹配 Reasoning/Thinking 等常用英文词）：
+ * - `## Assistant 思考过程` / `## 内部推理` / `## 思维链` / `## Chain of Thought`
+ * - `**Assistant 思考过程**` / `**内部推理**`
  *
  * 只在代码块外匹配，不误截代码块内的注释/字符串。
  */
 export function stripInternalReasoningHeaders(content: string): string {
   // 匹配 Markdown 标题格式：#{1,6} + 空格 + 关键词
-  const headerPattern = /^#{1,6}\s+(Assistant\s*思考过程|Thinking|Reasoning|内部推理|思维链|Chain.of.Thought)\s*$/i;
+  // 注意：不匹配 Reasoning/Thinking 等常用英文词，避免误伤合法章节标题
+  const headerPattern = /^#{1,6}\s+(Assistant\s*思考过程|内部推理|思维链|Chain.of.Thought)\s*$/i;
   // 匹配加粗标题格式：**关键词**
-  const boldHeaderPattern = /^\*\*(Assistant\s*思考过程|Thinking|Reasoning|内部推理)\*\*\s*$/i;
+  const boldHeaderPattern = /^\*\*(Assistant\s*思考过程|内部推理)\*\*\s*$/i;
 
   // 先按代码块分割，只在非代码块区域检测
   const lines = content.split("\n");

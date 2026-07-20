@@ -99,10 +99,10 @@ const PROVIDER_RESPONSE_PATTERNS = [
   /"id"\s*:\s*"msg_\w+"/,
 ];
 
-/** Chain-of-Thought 内部标题标记 */
+/** Chain-of-Thought 内部标题标记（仅匹配明确的内部推理泄露，不匹配 Reasoning/Thinking 等常用英文词） */
 const COT_HEADER_PATTERNS = [
-  /^#{1,3}\s*(Assistant\s*思考过程|Thinking|Reasoning|内部推理|思维链|Chain.of.Thought)/im,
-  /^\*\*(Assistant\s*思考过程|Thinking|Reasoning|内部推理)\*\*/im,
+  /^#{1,3}\s*(Assistant\s*思考过程|内部推理|思维链|Chain.of.Thought)/im,
+  /^\*\*(Assistant\s*思考过程|内部推理)\*\*/im,
 ];
 
 /** 堆栈跟踪特征 */
