@@ -499,13 +499,25 @@ export async function executeChatStream(
   // C1 死字段清理（第三波 2026-07-20）：projectContext 字段已从 ChatInput 删除（原 @deprecated）。
 
   // 1. 加载行业 prompt（仅当调用方传入了 industryId 时才从行业包加载）
-  const promptKey =
-    !systemPrompt || systemPrompt === "hermes" ? "hermes" : systemPrompt;
+  // Phase UX-7.3 修复：识别 systemPrompt 是"预设 key"还是"实际内容"
+  //   - 预设 key：hermes / deep-research / search 等短字符串，走 loadPrompt 加载行业包
+  //   - 实际内容：客户端构造的完整 prompt（含 evidenceBlock + 强化规则），直接使用
+  //     之前不区分，导致客户端构造的 enhancedSystemPrompt 被当作 key 传给 loadPrompt，
+  //     loadPrompt 找不到对应 key 返回 null，然后 baseSystem 回退为 systemPrompt 本身，
+  //     但行业包 prompt 被丢弃，CONFIDENTIAL_GUARD_INSTRUCTION 之外的所有内容
+  //     都依赖客户端 systemPrompt，导致深度研究 evidenceBlock 丢失。
+  const PROMPT_KEYS = new Set(["hermes", "deep-research", "search"]);
+  const isPromptKey =
+    !systemPrompt || (typeof systemPrompt === "string" && PROMPT_KEYS.has(systemPrompt));
+  const promptKey = isPromptKey ? (systemPrompt || "hermes") : "hermes";
   let loadedPrompt: string | null = null;
   if (input.industryId && /^[a-zA-Z0-9_-]+$/.test(promptKey)) {
     loadedPrompt = deps.loadPrompt(input.industryId, promptKey);
   }
-  const baseSystem = loadedPrompt || systemPrompt || "";
+  // 客户端传入实际内容时，loadedPrompt（行业包）+ systemPrompt（客户端内容）都保留
+  const baseSystem = isPromptKey
+    ? (loadedPrompt || systemPrompt || "")
+    : ((loadedPrompt || "") + "\n\n" + (systemPrompt || "")).trim();
 
   // 2. 构建系统当前时间锚点（仅时间信息，PUBLIC 级）
   const nowStr = new Date().toLocaleString("zh-CN");

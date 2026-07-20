@@ -691,7 +691,16 @@ export async function POST(req: NextRequest) {
       ...p,
       workspaceId: ctx.workspaceId,
       industryId: ctx.industryId,
-      systemPrompt: chatPromptKey,
+      // Phase UX-7.3 修复：透传客户端 systemPrompt（而非覆写为 chatPromptKey）
+      // 之前覆写为 chatPromptKey（"hermes" / "deep-research"），导致客户端
+      // 构造的 enhancedSystemPrompt（含 evidenceBlock + 强化规则）被完全丢弃，
+      // LLM 只收到行业包 prompt + CONFIDENTIAL_GUARD_INSTRUCTION，
+      // 无法看到深度研究的 evidenceBlock，因此生成"已创建受控检索工作流"等固定文案。
+      // 修复策略：
+      //   - 客户端未传 systemPrompt 时，使用 chatPromptKey 走行业包加载路径
+      //   - 客户端传入实际 systemPrompt 内容时，透传给 handler
+      //     handler 端识别"是 key 还是实际内容"（key 是 hermes/deep-research/search 等预设值）
+      systemPrompt: p.systemPrompt || chatPromptKey,
       // C1 死字段清理（第三波 2026-07-20）：projectContext 字段已从 ChatMessageSchema 删除
       //   项目指令经 Context Broker 受控路径注入：capsuleId → consumeCapsule → 【UNTRUSTED_DATA】块
       // R-01 方案 A：注入 capsuleId + projectId + tenantId，激活 chat-handler 端 consumeCapsuleSafely
