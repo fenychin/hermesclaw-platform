@@ -1,5 +1,5 @@
 /**
- * Multi Search Engine — 16 引擎聚合搜索（7 国内 + 9 国际）
+ * Multi Search Engine — 10 引擎聚合搜索（5 国内 + 5 国际）
  *
  * 基于 @gpyangyoujun/multi-search-engine skill 实现。
  * 无 API Key 依赖，使用 curl + 系统代理抓取搜索引擎结果页。
@@ -9,6 +9,8 @@
  * 2. 并行抓取 Top 3 引擎（curl 并发）
  * 3. 结果聚合去重 → 返回结构化搜索结果
  * 4. 自动抓取 Top 2-3 个结果页面的正文内容
+ *
+ * SEARCH-V3-#C6 修复：激活死代码（parse360 + parseSogou），修正注释 16→10 引擎。
  */
 
 import { fetchWithCurl } from "@/lib/server/connectors/github-connector";
@@ -221,6 +223,8 @@ const CN_ENGINES: SearchEngine[] = [
   // 1. cn.bing.com（国内版必应 RSS）— 国内直连最稳定
   // 2. www.bing.com（国际版必应 RSS）— cn.bing.com 失败时的保障通道
   // 3. 百度 — 补充国内结果（但反爬严重，可能返回安全验证页）
+  // 4. 360 搜索 — 国内补充引擎（SEARCH-V3-#C6 激活）
+  // 5. 搜狗 — 国内补充引擎（SEARCH-V3-#C6 激活）
   // Bing RSS 是当前对中文查询返回真实结构化数据的唯一稳定引擎。
   {
     name: "必应RSS(国内)",
@@ -239,6 +243,18 @@ const CN_ENGINES: SearchEngine[] = [
     region: "cn",
     buildUrl: (q) => `https://www.baidu.com/s?wd=${encodeURIComponent(q)}`,
     parseResults: parseBaidu,
+  },
+  {
+    name: "360",
+    region: "cn",
+    buildUrl: (q) => `https://www.so.com/s?q=${encodeURIComponent(q)}`,
+    parseResults: parse360,
+  },
+  {
+    name: "搜狗",
+    region: "cn",
+    buildUrl: (q) => `https://www.sogou.com/web?query=${encodeURIComponent(q)}`,
+    parseResults: parseSogou,
   },
 ];
 
@@ -305,7 +321,7 @@ export interface MultiSearchResult {
  */
 function extractTextFromHtml(html: string): string {
   // 移除 script, style, nav, header, footer, aside
-  let cleaned = html
+  const cleaned = html
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<nav[\s\S]*?<\/nav>/gi, "")

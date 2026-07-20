@@ -4,13 +4,18 @@
  * Phase 1 改进：根据用户查询主题类型，注入差异化专家角色 + 分析框架 + 研究维度，
  * 提升深度研究的专业深度与广度。
  *
- * 六种主题类型：
- * - industry_research     行业研究（电车/锂电池/光伏产业）
- * - company_investigation 公司调研（比亚迪/特斯拉/某企业）
- * - tech_trend            技术趋势（固态电池/自动驾驶/AI）
- * - market_analysis       市场分析（销量/市占率/价格趋势）
- * - event_tracking        事件追踪（并购/政策发布/产品发布）
- * - general               通用（兜底）
+ * Phase 3.3 扩展：新增 3 个主题类型（policy/academic/competitive），覆盖更广研究场景。
+ *
+ * 九种主题类型：
+ * - industry_research       行业研究（电车/锂电池/光伏产业）
+ * - company_investigation   公司调研（比亚迪/特斯拉/某企业）
+ * - tech_trend              技术趋势（固态电池/自动驾驶/AI）
+ * - market_analysis         市场分析（销量/市占率/价格趋势）
+ * - event_tracking          事件追踪（并购/政策发布/产品发布）
+ * - policy_analysis         政策法规分析（法规/合规/处罚）
+ * - academic_research       学术研究（论文/综述/研究方法）
+ * - competitive_intelligence 竞品情报（产品对比/定价/竞争策略）
+ * - general                 通用（兜底）
  */
 
 // ─── 主题类型定义 ───────────────────────────────────────────────────────
@@ -21,6 +26,9 @@ export type ResearchTopicType =
   | "tech_trend"
   | "market_analysis"
   | "event_tracking"
+  | "policy_analysis"
+  | "academic_research"
+  | "competitive_intelligence"
   | "general";
 
 export interface TopicExpertProfile {
@@ -46,6 +54,20 @@ interface TopicPattern {
 }
 
 const TOPIC_PATTERNS: TopicPattern[] = [
+  // Phase 3.3 新增：3 个高优先级主题类型
+  // 优先级：policy_analysis > academic_research > competitive_intelligence > 原有 6 类
+  {
+    type: "policy_analysis",
+    keywords: ["政策", "法规", "法律", "条例", "办法", "规定", "合规", "处罚", "罚款", "禁令", "许可", "审批", "备案", "监管", "生效", "实施", "修订", "草案", "司法解释", "行政法规"],
+  },
+  {
+    type: "academic_research",
+    keywords: ["论文", "学术", "研究", "综述", "文献", "引用", "实验", "实证", "Meta 分析", "Meta分析", "系统综述", "方法论", "假设", "变量", "样本", "显著性", "p值", "置信区间", "peer review", "SCI", "SSCI", "核心期刊"],
+  },
+  {
+    type: "competitive_intelligence",
+    keywords: ["竞品", "竞争对手", "对标", "对比分析", "竞争格局", "竞争优势", "差异化", "定价策略", "产品对比", "功能对比", "SWOT", "战略群组", "护城河", "壁垒", "竞品分析", "市场定位对比"],
+  },
   {
     type: "market_analysis",
     keywords: ["销量", "市占率", "市场份额", "销售额", "营收", "利润", "增长率", "渗透率", "价格趋势", "市场价格"],
@@ -250,13 +272,115 @@ export const TOPIC_EXPERT_PROFILES: Record<ResearchTopicType, TopicExpertProfile
 [2-3 条可落地建议]`,
     socialPlatforms: ["linkedin.com", "twitter.com", "reddit.com"],
   },
+
+  // ─── Phase 3.3 新增：3 个主题类型专家配置 ───────────────────────────
+  policy_analysis: {
+    role: "资深政策法规分析师（专注政策影响评估、合规矩阵与利益相关方分析）",
+    frameworks: ["政策生命周期模型", "利益相关方分析", "合规矩阵", "影响评估（RIA）"],
+    dimensions: ["政策背景", "核心条款", "适用范围", "生效时间", "处罚措施", "行业影响", "合规要求", "国际对比"],
+    reportStructure: `# [政策主题] 政策法规深度分析报告
+
+## 一、政策概要
+[150 字内概括政策名称、发布机构、生效时间与核心目标]
+
+## 二、政策背景与立法目的
+[政策出台的背景、解决的问题、立法依据]
+
+## 三、核心条款解读
+[含 Markdown 表格：条款编号/核心内容/适用对象/生效时间]
+
+## 四、适用范围与豁免
+[适用主体、地域范围、豁免情形、过渡期安排]
+
+## 五、处罚措施与合规要求
+[含 Markdown 表格：违规情形/处罚力度/合规措施/责任主体]
+
+## 六、行业影响分析
+[\`\`\`mermaid 图表：政策影响传导链，使用 graph LR\`\`\`]
+[分行业列出影响：科技/金融/制造/消费等]
+
+## 七、国际对比与参考
+[含 Markdown 表格：国家/地区/类似政策/差异点]
+
+## 八、合规建议与行动清单
+[2-3 条可落地合规建议 + 时间表]`,
+    socialPlatforms: ["linkedin.com", "twitter.com", "weibo.com", "zhihu.com"],
+  },
+
+  academic_research: {
+    role: "资深学术研究员（专注系统综述、Meta 分析与证据金字塔方法论）",
+    frameworks: ["系统综述（PRISMA）", "Meta 分析", "证据金字塔", "GRADE 评级"],
+    dimensions: ["研究背景", "研究方法", "核心发现", "研究局限", "引用文献", "研究空白", "未来方向", "争议焦点"],
+    reportStructure: `# [研究主题] 学术研究深度综述报告
+
+## 一、摘要
+[150 字内概括研究问题、方法、核心发现与结论]
+
+## 二、研究背景与问题定义
+[研究领域的现状、待解决的核心问题、研究意义]
+
+## 三、方法论
+[含 Markdown 表格：检索策略/数据库/筛选标准/纳入文献数]
+[\`\`\`mermaid 图表：PRISMA 流程图，使用 graph TD\`\`\`]
+
+## 四、核心发现综合
+[按主题/方法/结论分类综合，含数据对比表]
+
+## 五、证据质量评估
+[含 Markdown 表格：研究/设计/样本/效应量/置信区间/GRADE 评级]
+
+## 六、争议焦点与未解问题
+[3-5 条学术争议点 + 各方观点]
+
+## 七、研究空白与未来方向
+[识别研究空白 + 提出未来研究方向]
+
+## 八、参考文献
+[列出关键引用文献，按引用顺序编号]`,
+    socialPlatforms: ["twitter.com", "reddit.com", "zhihu.com"],
+  },
+
+  competitive_intelligence: {
+    role: "资深竞品情报分析师（专注竞争对手画像、战略群组与价值链分析）",
+    frameworks: ["波特五力", "竞争对手画像", "战略群组分析", "价值链分析"],
+    dimensions: ["产品对比", "定价策略", "市场份额", "营销策略", "技术栈", "融资历史", "团队背景", "客户评价", "差异化", "护城河"],
+    reportStructure: `# [竞品主题] 竞品情报深度分析报告
+
+## 一、竞品概述
+[150 字内概括竞品范围、分析框架与核心结论]
+
+## 二、产品对比矩阵
+[含 Markdown 表格：产品/功能/定价/定位/目标用户，至少 5 个竞品]
+
+## 三、定价与定位策略
+[含 Markdown 表格：竞品/价格区间/定位/促销策略/渠道策略]
+
+## 四、市场份额与竞争格局
+[含 Markdown 表格：竞品/市占率/变化趋势/区域分布]
+[\`\`\`mermaid 饼图或柱状图：市场份额分布\`\`\`]
+
+## 五、营销策略与渠道布局
+[分竞品列出营销策略、渠道选择、内容策略]
+
+## 六、技术栈与融资历史
+[含 Markdown 表格：竞品/核心技术/融资轮次/估值/投资方]
+
+## 七、SWOT 综合分析
+[含 Markdown 表格：竞品/优势/劣势/机会/威胁]
+
+## 八、差异化机会与战略建议
+[2-3 条差异化机会 + 可落地战略建议]`,
+    socialPlatforms: ["linkedin.com", "twitter.com", "reddit.com", "weibo.com", "zhihu.com"],
+  },
 };
 
 // ─── 主题类型识别函数 ───────────────────────────────────────────────────
 
 /**
  * 基于关键词匹配识别主题类型。
- * 优先级：market_analysis > company_investigation > tech_trend > industry_research > event_tracking > general
+ * 优先级（Phase 3.3 更新）：
+ * policy_analysis > academic_research > competitive_intelligence >
+ * market_analysis > company_investigation > tech_trend > industry_research > event_tracking > general
  */
 export function identifyTopicType(topic: string): ResearchTopicType {
   const lowerTopic = topic.toLowerCase();

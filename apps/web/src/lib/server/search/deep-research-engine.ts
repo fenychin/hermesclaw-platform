@@ -34,6 +34,12 @@ import {
   getTopicExpertProfile,
   extractEntity,
 } from "./topic-classifier"
+import { executeConnectorDataFetch, type ConnectorSourceUsage } from "./connector-data-source"
+import {
+  fetchSocialMediaEvidence,
+  socialEvidenceToSearchResult,
+  type SocialFetchStats,
+} from "./social-media-fetcher"
 
 // ─── 类型 ─────────────────────────────────────────────────────────────
 
@@ -81,6 +87,24 @@ export interface DeepResearchResult {
   }
   /** 停止原因 */
   stopReason: "budget_exhausted" | "no_new_sources" | "sufficient_evidence" | "max_rounds" | "deadline" | "llm_error" | "completed"
+  /**
+   * Phase D：连接器数据源使用情况。
+   * 记录哪些连接器被调用、返回了多少条证据、是否成功。
+   * 用于审计日志和综合报告标注数据来源。
+   */
+  connectorSources?: Array<{
+    connectorId: string
+    connectorType: string
+    success: boolean
+    evidenceCount: number
+    error?: string
+  }>
+  /**
+   * Phase 4：社交媒体平台抓取统计。
+   * 记录 7 个原生社交平台（Reddit/Twitter/微博/知乎/微信公众号/B站/小红书）的抓取结果。
+   * 用于审计日志、综合报告"研究方法"章节标注、前端展示。
+   */
+  socialMediaStats?: SocialFetchStats[]
 }
 
 export interface DeepResearchOptions {
@@ -98,6 +122,24 @@ export interface DeepResearchOptions {
   taskId?: string
   /** P1-001 修复：workflowRunId 用于搜索溯源（AGENTS.md §3.5） */
   workflowRunId?: string
+  /**
+   * Phase A：对话框勾选的连接器 ID 列表。
+   * 引擎内部会在 executeSearchRound 中并行调用 connector-data-source 适配层，
+   * 将连接器返回的结构化数据作为额外证据源注入到 evidenceCards。
+   * 支持：conn-real-github / conn-builtin-http / conn-email / OAuth 类（凭据就绪时）。
+   */
+  connectorIds?: string[]
+  /** Phase A：workspaceId 用于 ConnectorLease 治理（与 taskId/workflowRunId 配套） */
+  workspaceId?: string
+  /** Phase A：actor 用于审计日志记录 */
+  actor?: string
+  /**
+   * Phase 4：是否启用社交媒体原生抓取（默认 true）。
+   * 启用后 executeSearchRound 会并行调用 7 个社交平台抓取器：
+   * Reddit / Twitter(X) / 微博 / 知乎 / 搜狗微信公众号 / B站 / 小红书。
+   * 抓取结果作为额外证据源注入到 evidenceCards。
+   */
+  enableSocialMedia?: boolean
 }
 
 // ─── LLM JSON 格式说明（嵌入 systemPrompt，callDeepSeekJson 不支持 schema 参数）──
@@ -185,6 +227,86 @@ export async function executeDeepResearch(
     })
   }
 
+  // ─── Phase C：并行调用连接器数据源（基于 topic，不 per-query）──────────
+  // 对话框勾选的连接器 ID 列表 → connector-data-source 适配层 → 结构化证据
+  // 与 multiSearch/社交/新闻并行执行（这里是在初始搜索之后调用一次，结果合并到 initialSearchResults）
+  let connectorSources: ConnectorSourceUsage[] = []
+  if (options.connectorIds && options.connectorIds.length > 0) {
+    try {
+      const connectorResult = await executeConnectorDataFetch(
+        options.connectorIds,
+        topic,
+        {
+          workspaceId: options.workspaceId,
+          taskId: options.taskId,
+          workflowRunId: options.workflowRunId,
+          actor: options.actor,
+          maxSnippetChars: budget.maxSnippetChars,
+          maxResultsPerConnector: budget.maxResultsPerQuery,
+        },
+      )
+      connectorSources = connectorResult.sources
+      // 把连接器返回的证据合并到 initialSearchResults
+      for (const ev of connectorResult.evidence) {
+        initialSearchResults.push({
+          title: ev.title,
+          url: ev.url,
+          snippet: ev.snippet,
+        })
+      }
+      if (connectorResult.evidence.length > 0) {
+        logger.info("[DeepResearch] 连接器数据源抓取完成", {
+          connectorCount: connectorResult.sources.length,
+          evidenceCount: connectorResult.evidence.length,
+          sources: connectorResult.sources.map((s) => `${s.connectorId}:${s.success ? "ok" : "fail"}`).join(","),
+        })
+      }
+    } catch (err) {
+      logger.warn("[DeepResearch] 连接器数据源抓取失败（整体），降级继续", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
+  // ─── Phase 4：原生社交媒体平台抓取（7 平台并行）──────────────────────
+  // Reddit / Twitter(X) / 微博 / 知乎 / 搜狗微信公众号 / B站 / 小红书
+  // 默认启用，可通过 options.enableSocialMedia=false 关闭
+  // 单平台失败不阻断整体流程，结果合并到 initialSearchResults
+  let socialMediaStats: SocialFetchStats[] = []
+  const enableSocial = options.enableSocialMedia !== false // 默认 true
+  if (enableSocial) {
+    try {
+      const socialResult = await fetchSocialMediaEvidence(topic, {
+        maxResultsPerPlatform: Math.min(budget.maxResultsPerQuery, 8),
+        maxSnippetChars: budget.maxSnippetChars,
+        taskId: options.taskId,
+        workflowRunId: options.workflowRunId,
+        actor: options.actor,
+      })
+      socialMediaStats = socialResult.stats
+      const socialSearchResults = socialEvidenceToSearchResult(socialResult.evidence)
+      for (const sr of socialSearchResults) {
+        initialSearchResults.push({
+          title: sr.title,
+          url: sr.url,
+          snippet: sr.snippet,
+        })
+      }
+      if (socialResult.evidence.length > 0) {
+        logger.info("[DeepResearch] 社交媒体平台抓取完成", {
+          platformCount: socialResult.stats.length,
+          successCount: socialResult.stats.filter((s) => s.success).length,
+          evidenceCount: socialResult.evidence.length,
+          platforms: socialResult.stats.map((s) => `${s.platform}:${s.success ? s.evidenceCount : "fail"}`).join(","),
+        })
+      }
+    } catch (err) {
+      logger.warn("[DeepResearch] 社交媒体平台抓取失败（整体），降级继续", {
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
   // SEARCH-V3-#C3 修复：所有搜索引擎均失败时，不调用 LLM 生成"搜索不可用"文本并标记 success
   // 而是返回明确的 degraded 状态，让上层正确处理失败
   if (initialSearchResults.length === 0) {
@@ -215,6 +337,8 @@ export async function executeDeepResearch(
         tier: resolvedTier,
       },
       stopReason: "llm_error",
+      connectorSources,
+      socialMediaStats,
     }
   }
 
@@ -233,6 +357,8 @@ export async function executeDeepResearch(
     return {
       ...deepResearchFallback(topic, initialSearchResults),
       totalDurationMs: Date.now() - totalStart,
+      connectorSources,
+      socialMediaStats,
     }
   }
 
@@ -329,14 +455,27 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
 2. **证据深度**：若已有证据多为观点型（opinion）而非数据型（data/数值/百分比/金额），需补充权威数据源
 3. **时效性**：若所有证据均超过 12 个月，需补充最新数据（含年份关键词）
 4. **矛盾处理**：若发现数据冲突，需制定定向核实 query（针对冲突点）
-5. **社交视角**：若主题涉及公司/品牌，需补充社交媒体舆情数据（LinkedIn/Twitter/Reddit/微博）
+5. **社交视角（强化为强制配额）**：
+   - 若主题涉及公司/品牌/人物/事件，**必须**收集 ≥ 3 条社交平台证据
+   - 平台覆盖要求：至少 2 个不同平台（如 Reddit + 微博，或 Twitter + 知乎）
+   - 已启用 7 个原生平台：Reddit / Twitter(X) / 微博 / 知乎 / 搜狗微信公众号 / B站 / 小红书
 6. **置信度评估**：所有维度覆盖 + 数据型证据 ≥ 5 条 + 无重大冲突 → confidenceScore ≥ 0.8
+7. **反事实推理（新增）**：若关键结论缺少反面证据或批判性视角，需补充"批判性 query"
+   - 例：若结论为"某公司前景乐观"，需补充"该公司风险/争议/做空报告"等反面 query
+8. **跨语言交叉验证（新增）**：对国际主题，需补充英文 query 验证中文结论
+   - 例：中文结论"比亚迪销量第一"需用英文 query "BYD sales ranking 2025" 交叉验证
+9. **数据置信度分级（新增）**：
+   - **A 级**（可信度 ≥ 0.9）：官方财报/政府数据/学术论文/监管文件
+   - **B 级**（可信度 0.7-0.9）：权威媒体/行业报告/研究机构
+   - **C 级**（可信度 0.4-0.7）：社交媒体/博客/论坛/自媒体
+   - **要求**：关键结论必须有 ≥ 2 条 A/B 级证据支撑，否则 needsMoreResearch=true
 
 ## Query 设计要求
 - 必须针对具体的知识缺口，避免宽泛无针对性的词汇
 - 使用具体的行业名词搭配 "${new Date().getFullYear()} 最新数据" / "对比" / "占比" / "排名" 等
 - 每个 query 应能从搜索引擎返回可验证的结构化数据
 - 2-3 个 query，覆盖不同的未覆盖维度
+- 对国际主题，至少 1 个英文 query 用于跨语言验证
 
 返回格式必须为合法的 JSON 对象：
 {
@@ -430,6 +569,20 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
 
     const sourceList = [...allSourceUrls].map((url, i) => `${i + 1}. ${url}`).join("\n")
 
+    // Phase D：连接器数据源使用情况摘要（注入 prompt 让 LLM 标注数据来源）
+    const connectorSummaryText = connectorSources.length > 0
+      ? connectorSources
+          .map((cs) => `- ${cs.connectorId} (${cs.connectorType}): ${cs.success ? `✓ ${cs.evidenceCount} 条证据` : `✗ ${cs.error ?? "失败"}`}`)
+          .join("\n")
+      : "（未启用连接器数据源）"
+
+    // Phase 4：社交媒体平台抓取情况摘要（注入 prompt 让 LLM 在"研究方法"章节标注）
+    const socialMediaSummaryText = socialMediaStats.length > 0
+      ? socialMediaStats
+          .map((s) => `- ${s.platform}: ${s.success ? `✓ ${s.evidenceCount} 条证据 (${s.durationMs}ms)` : `✗ ${s.error ?? "失败"}`}`)
+          .join("\n")
+      : "（未启用社交媒体抓取）"
+
     const result = (await callDeepSeekJson({
       systemPrompt: `你是一位${topicProfile.role}。请基于多轮搜索获取的所有事实和数据，撰写一份专业、详实、图文并茂、逻辑严密的中文深度研究报告。
 
@@ -463,9 +616,45 @@ graph LR
   B --> E[主要玩家2]
 \`\`\`
 
+### 6. 数据来源标注（Phase D）
+本次研究启用了以下连接器数据源，请在报告末尾添加"## 数据来源说明"章节，列出各数据源的 contribution：
+${connectorSummaryText}
+
+对于来自连接器的数据（如 GitHub README、HTTP 抓取页面），请在引用处额外标注来源类型，例如：\`[n] (GitHub repo)\` 或 \`[n] (HTTP 抓取)\`。
+
+### 7. 方法论透明度（新增）
+- 报告开头必须包含"## 研究方法"章节，说明：
+  - 使用了哪些搜索引擎（multiSearch 10 引擎 / Tavily / DuckDuckGo 降级）
+  - 抓取了哪些社交媒体平台（Reddit / Twitter / 微博 / 知乎 / 微信公众号 / B站 / 小红书）
+  - 共进行多少轮迭代搜索
+  - 证据分级分布（A 级官方/B 级权威媒体/C 级社交 各多少条）
+  - 数据采集时间范围
+
+**本次社交媒体抓取统计**：
+${socialMediaSummaryText}
+
+**本次连接器数据源统计**：
+${connectorSummaryText}
+
+### 8. 局限性自陈（新增）
+- 报告结尾必须包含"## 研究局限性"章节：
+  - 数据时效性局限（如"部分数据截至 YYYY-MM，可能未反映最新变化"）
+  - 平台覆盖局限（如"未覆盖 TikTok/抖音视频内容"或"小红书数据仅摘要"）
+  - 语言局限（如"主要基于中英文证据，其他语种未覆盖"）
+  - 方法论局限（如"依赖搜索引擎索引，可能遗漏未索引内容"）
+
+### 9. 数据冲突显式标注（新增）
+- 发现数据冲突时，必须在正文中用引用块标注：
+  > ⚠️ **数据冲突**：关于 [指标/事件]，来源 A 与来源 B 存在差异
+  > - 来源 A [n]：数值/观点 1
+  > - 来源 B [n]：数值/观点 2
+  > - **本报告采纳**：数值/观点 1
+  > - **采纳理由**：来源 A 为官方财报（A 级），可信度高于来源 B 的媒体报道（B 级）
+- 所有冲突必须在"## 研究局限性"章节汇总列出
+
 必须返回 JSON 对象，格式如下：
 {
-  "report": "Markdown 格式的综合研究报告（包含上述结构，正文中需带 [n] 交叉引用 + ≥2 表格 + ≥1 Mermaid 图表）",
+  "report": "Markdown 格式的综合研究报告（包含上述结构，正文中需带 [n] 交叉引用 + ≥2 表格 + ≥1 Mermaid 图表 + 数据来源说明 + 研究方法 + 研究局限性章节）",
   "sourceUrls": ["引用的来源 URL 数组"]
 }
 
@@ -513,6 +702,8 @@ ${sourceList}`,
       tier: resolvedTier,
     },
     stopReason,
+    connectorSources,
+    socialMediaStats,
   }
 }
 
