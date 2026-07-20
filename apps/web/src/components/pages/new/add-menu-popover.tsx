@@ -402,16 +402,6 @@ export function AddMenuDropdown({
               {searchQuery
                 ? `未找到与 "${searchQuery}" 匹配的已连接连接器`
                 : "暂无可用的已连接连接器（所有连接器未启用或未完成连接）"}
-              {/* Phase UX-7.2 修复：空态增加"前往启用"引导，避免用户不知道去哪启用 */}
-              {!searchQuery && (
-                <button
-                  type="button"
-                  onClick={handleManageConnectors}
-                  className="block mt-1.5 text-primary hover:underline"
-                >
-                  前往管理连接器启用 →
-                </button>
-              )}
             </div>
           )}
 
