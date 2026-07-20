@@ -497,15 +497,18 @@ function NewTopicPageInner() {
           }
         }
       } else if (dispatchRes.status === 409) {
-        // 修复 v2：L3 高风险不再触发 chat 内弹窗。
-        // 服务端已创建 ApprovalCheckpoint（AGENTS.md §6.5），前端 toast 引导到 /approvals。
+        // 修复 v3：L3 高风险不再阻断对话，降级为纯问答继续执行。
+        // 原行为：弹 toast + return，对话被截断，用户无路可走
+        // 新行为：弹 toast 告知已降级为纯问答 + 继续走 sendMessage，让 LLM 基于自身知识回答
+        //         用户仍可点击"前往审批"补全审批流程（之后可重发获取更深入结果）
         const json = await dispatchRes.json();
         const checkpointId =
           (typeof json?.data?.checkpointId === "string" && json.data.checkpointId) ||
           (typeof json?.checkpointId === "string" && json.checkpointId) ||
           null;
-        toast.warning("已收到高风险任务审批请求", {
-          description: json.error || "请前往审批中心完成授权",
+        toast.info("已降级为纯问答", {
+          description: json.error || "高风险任务已跳过审批，基于已有知识回答。前往审批可解锁更深入执行。",
+          duration: 6000,
           action: checkpointId
             ? {
                 label: "前往审批",
@@ -516,9 +519,9 @@ function NewTopicPageInner() {
                 onClick: () => router.push("/approvals"),
               },
         });
-        return; // 保留输入，等用户处理审批
+        // 不 return，继续走 sendMessage 降级为纯问答
       } else if (dispatchRes.status === 403) {
-        // L4 — 硬拒绝
+        // L4 — 硬拒绝（不可降级，必须阻断）
         const json = await dispatchRes.json();
         toast.error("风险过高，无法自动执行", {
           description: json.error || "请简化需求后重试，或通过人工审批通道发起",

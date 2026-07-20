@@ -119,16 +119,20 @@ export async function runSearchChatHandoff(
       approvalCheckpointId?: string;
     };
 
-    // 2. 高风险：显示审批入口，不直接对话
+    // 2. 高风险审批降级：不再阻断对话，改为提示 + 降级走 quick search
+    //    原行为：弹 toast 引导用户去审批中心 → return，对话被截断
+    //    新行为：弹 toast 告知已降级为快速搜索 → 继续走后续 quick search + 对话流
+    //    用户仍可点击"前往审批"补全审批流程（提升搜索深度），但对话不再被阻断
     if (policy.requiresApproval) {
       toast.dismiss(dispatchToastId);
-      toast.warning("该搜索任务需要您审批", {
-        description: `风险等级 ${policy.riskLevel}，请前往审批中心授权。`,
+      toast.info("已降级为快速搜索", {
+        description: `风险等级 ${policy.riskLevel}，跳过审批直接执行轻量搜索。点击前往审批可提升搜索深度。`,
+        duration: 6000,
         action: approvalCheckpointId
           ? { label: "前往审批", onClick: () => navigateToApproval(approvalCheckpointId) }
           : undefined,
       });
-      return { ok: false, taskId };
+      // 不 return，继续走 quick search + status 轮询路径（降级搜索深度）
     }
 
     // 3. 同时执行快速搜索（获取真实搜索摘要）和轮询 status（保留审计链路）
