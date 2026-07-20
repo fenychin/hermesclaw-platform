@@ -63,6 +63,9 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         })),
         // Phase D：返回连接器数据源使用情况，供前端审计展示
         connectorSources: result.connectorSources ?? [],
+        // Phase UX-7.1 修复：返回社交媒体平台抓取统计，供前端审计展示
+        // 之前遗漏导致字段在 API 边界被裁剪，前端永远拿不到
+        socialMediaStats: result.socialMediaStats ?? [],
       })
     } catch (err) {
       logger.error("[search/deep-research] 深度研究失败", {

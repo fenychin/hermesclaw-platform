@@ -159,7 +159,7 @@ function deepResearchFallback(topic: string, searchResults: Array<{ title: strin
     topic,
     totalRounds: 0,
     rounds: [],
-    synthesis: `## ${topic}\n\n> ⚠️ 深度研究降级模式（LLM 未配置）。\n\n已收集到 ${searchResults.length} 条搜索结果，但无法生成综合分析报告。\n\n### 搜索结果\n\n${evidenceList}\n\n### 建议\n1. 手动查看上述来源\n2. 配置 LLM 后重新运行深度研究`,
+    synthesis: `## ${topic}\n\n> ⚠️ 深度研究降级模式（LLM 未配置）。\n\n已收集到 ${searchResults.length} 条搜索结果，但无法生成综合分析报告。\n\n## 研究方法\n\n### 数据采集\n- **搜索引擎**：multiSearch 10 引擎聚合 + Tavily 保底 + DuckDuckGo 降级\n- **社交媒体平台**：（降级模式未启用）\n- **连接器数据源**：（降级模式未启用）\n- **迭代轮次**：0 轮（LLM 不可用，未进入迭代）\n\n### 证据分级\n- A 级（≥0.9）：官方财报 / 政府数据 / 学术论文\n- B 级（0.7-0.9）：权威媒体 / 行业报告\n- C 级（0.4-0.7）：社交媒体 / 博客 / 论坛\n\n### 搜索结果\n\n${evidenceList}\n\n## 研究局限性\n\n- **数据时效性**：降级模式下未进行多轮迭代，数据可能不完整\n- **平台覆盖**：未启用社交媒体抓取，缺少 Reddit/Twitter/微博/知乎/B站/小红书 等平台数据\n- **方法论局限**：LLM 未配置，无法进行证据分级与跨语言交叉验证\n- **建议**：配置 LLM 后重新运行深度研究以获取完整报告\n\n### 建议\n1. 手动查看上述来源\n2. 配置 LLM 后重新运行深度研究`,
     sourceUrls,
     totalDurationMs: 0,
     mode: "db-fallback",
@@ -324,7 +324,7 @@ export async function executeDeepResearch(
       topic,
       totalRounds: 0,
       rounds: [],
-      synthesis: `## ${topic}\n\n> ⚠️ 深度研究降级模式（所有搜索引擎均无结果）。\n\n系统尝试了 multiSearch（必应RSS/百度/Google/DuckDuckGo/Brave/Yahoo）${tavilyOk ? " + Tavily 保底" : ""} + DuckDuckGo 降级，但所有引擎均未返回结果。\n\n可能原因：\n1. 网络连接问题（国内环境可能无法访问部分国际引擎）\n2. 搜索引擎反爬限制\n3. 查询过于特殊或无相关内容\n\n建议：\n1. 稍后重试\n2. 尝试更换搜索关键词\n3. 检查网络代理配置`,
+      synthesis: `## ${topic}\n\n> ⚠️ 深度研究降级模式（所有搜索引擎均无结果）。\n\n系统尝试了 multiSearch（必应RSS/百度/Google/DuckDuckGo/Brave/Yahoo）${tavilyOk ? " + Tavily 保底" : ""} + DuckDuckGo 降级，但所有引擎均未返回结果。\n\n## 研究方法\n\n### 数据采集\n- **搜索引擎**：multiSearch 10 引擎 + ${tavilyOk ? "Tavily 保底 + " : ""}DuckDuckGo 降级（全部无结果）\n- **社交媒体平台**：${socialMediaStats.length > 0 ? `${socialMediaStats.length} 个平台已尝试` : "（未启用）"}\n- **连接器数据源**：${connectorSources.length > 0 ? `${connectorSources.length} 个连接器已尝试` : "（未启用）"}\n- **迭代轮次**：0 轮（所有搜索引擎均无结果，未进入迭代）\n\n### 证据分级\n- A 级（≥0.9）：官方财报 / 政府数据 / 学术论文\n- B 级（0.7-0.9）：权威媒体 / 行业报告\n- C 级（0.4-0.7）：社交媒体 / 博客 / 论坛\n\n## 研究局限性\n\n- **数据时效性**：所有搜索引擎均无结果，无法评估数据时效\n- **平台覆盖**：${socialMediaStats.length > 0 ? "社交媒体平台已尝试但可能因反爬/网络问题无结果" : "未启用社交媒体抓取"}\n- **方法论局限**：依赖搜索引擎索引，可能因反爬限制或网络问题导致全部失败\n- **可能原因**：\n  1. 网络连接问题（国内环境可能无法访问部分国际引擎）\n  2. 搜索引擎反爬限制\n  3. 查询过于特殊或无相关内容\n\n### 建议\n1. 稍后重试\n2. 尝试更换搜索关键词\n3. 检查网络代理配置`,
       sourceUrls: [],
       totalDurationMs: Date.now() - totalStart,
       mode: "db-fallback",
@@ -680,7 +680,7 @@ ${sourceList}`,
     logger.error("[DeepResearch] 综合报告生成失败", {
       error: err instanceof Error ? err.message : String(err),
     })
-    synthesis = `## ${topic}\n\n研究数据已收集（${rounds.length} 轮），但报告生成失败。\n\n关键发现：\n${allFindings.map((f) => `- ${f}`).join("\n")}\n\n### 来源\n${[...allSourceUrls].map((u, i) => `${i + 1}. ${u}`).join("\n")}`
+    synthesis = `## ${topic}\n\n> ⚠️ 综合报告生成失败（LLM 调用异常）。\n\n研究数据已收集（${rounds.length} 轮），但 LLM 综合报告生成失败。以下是已收集的关键发现。\n\n## 研究方法\n\n### 数据采集\n- **搜索引擎**：multiSearch 10 引擎聚合 + ${tavilyOk ? "Tavily 保底 + " : ""}DuckDuckGo 降级\n- **社交媒体平台**：${socialMediaStats.length > 0 ? `${socialMediaStats.length} 个平台（${socialMediaStats.filter(s => s.success).length} 个成功）` : "（未启用）"}\n- **连接器数据源**：${connectorSources.length > 0 ? `${connectorSources.length} 个连接器（${connectorSources.filter(c => c.success).length} 个成功）` : "（未启用）"}\n- **迭代轮次**：${rounds.length} 轮\n\n### 证据分级\n- A 级（≥0.9）：官方财报 / 政府数据 / 学术论文\n- B 级（0.7-0.9）：权威媒体 / 行业报告\n- C 级（0.4-0.7）：社交媒体 / 博客 / 论坛\n\n### 关键发现\n${allFindings.map((f) => `- ${f}`).join("\n")}\n\n### 来源\n${[...allSourceUrls].map((u, i) => `${i + 1}. ${u}`).join("\n")}\n\n## 研究局限性\n\n- **数据时效性**：LLM 综合报告生成失败，无法评估数据时效\n- **平台覆盖**：${socialMediaStats.length > 0 ? "社交媒体平台已尝试，但因 LLM 异常未能生成完整分析" : "未启用社交媒体抓取"}\n- **方法论局限**：LLM 调用异常，无法进行证据分级与跨语言交叉验证\n- **建议**：检查 LLM 配置后重新运行深度研究`
     stopReason = "llm_error"
   }
 

@@ -13,6 +13,7 @@ import {
   Square,
   X,
   AlertCircle,
+  Plug,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
@@ -95,10 +96,32 @@ export function CommandBox({
   // 真实使用：未来随 submit 注入到 TaskEnvelope.connectorContext 字段
   // 当前阶段：仅作 UI 状态展示，等待后端契约就绪后再串联
   const [selectedConnectorIds, setSelectedConnectorIds] = useState<string[]>([]);
+  // Phase UX-7.2 修复：获取连接器名称映射，用于在 textarea 上方显示已选 chips
+  // 之前用户选了连接器后无视觉反馈，不知道是否选中
+  const [connectorNameMap, setConnectorNameMap] = useState<Record<string, { name: string; iconEmoji?: string }>>({});
   const handleToggleConnector = useCallback((id: string) => {
     setSelectedConnectorIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
+    // 事件驱动拉取名称：toggle 时若该 id 名称未知，立即拉取（不在 effect 中 setState）
+    setConnectorNameMap((prev) => {
+      if (prev[id]) return prev; // 已有名称，跳过
+      // 异步拉取，不阻塞 UI
+      fetch("/api/connectors")
+        .then((res) => res.json())
+        .then((json) => {
+          if (!json?.success || !Array.isArray(json?.data)) return;
+          const found = json.data.find((c: { id: string }) => c.id === id);
+          if (found) {
+            setConnectorNameMap((p) => ({
+              ...p,
+              [id]: { name: found.name, iconEmoji: found.iconEmoji },
+            }));
+          }
+        })
+        .catch(() => {});
+      return prev;
+    });
   }, []);
 
   // ── 联网搜索模式状态（CLAUDE.md §11.7 反模式 6：纯 state 派生） ──
@@ -322,6 +345,36 @@ export function CommandBox({
         </div>
       )}
 
+      {/* Phase UX-7.2 修复：已选连接器 chips 反馈
+          之前用户选了连接器后 textarea 上方无任何视觉反馈，不知道是否选中 */}
+      {selectedConnectorIds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2 px-1" data-testid="selected-connectors-chips">
+          {selectedConnectorIds.map((id) => {
+            const info = connectorNameMap[id];
+            return (
+              <div
+                key={`conn-${id}`}
+                className="flex items-center gap-1.5 bg-primary/10 text-xs px-2.5 py-1 rounded-lg border border-primary/30 text-foreground max-w-xs shrink-0 select-none"
+              >
+                <Plug className="size-3 text-primary shrink-0" />
+                <span className="truncate max-w-[120px] font-medium">
+                  {info?.iconEmoji ? `${info.iconEmoji} ` : ""}{info?.name ?? id}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleConnector(id)}
+                  className="text-muted-foreground hover:text-danger transition-colors ml-1 shrink-0"
+                  title="移除连接器"
+                  aria-label={`移除连接器 ${info?.name ?? id}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <textarea
         ref={textareaRef}
         value={value}
@@ -329,7 +382,7 @@ export function CommandBox({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         onKeyDown={handleKeyDown}
-        placeholder={placeholder || "输入需求、粘贴询盘，或描述你想完成的工作…"}
+        placeholder={placeholder || "输入需求、粘贴询盘，或描述你想完成的工作…（点 + 可附加文件或连接器）"}
         rows={1}
         readOnly={isStreaming}
         className={cn(
