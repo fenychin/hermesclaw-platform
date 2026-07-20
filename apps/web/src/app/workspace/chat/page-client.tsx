@@ -728,7 +728,7 @@ function NewTopicPageInner() {
         // Phase UX-7.1 修复：在 synthesis 前后追加"研究方法"和"研究局限性"骨架
         // 若 LLM 已生成这两个章节，骨架会被 LLM 内容覆盖；若 LLM 截断未生成，骨架补全
         const evidenceBlock = [
-          "\n\n[系统提示：深度研究结果]",
+          "[系统提示：深度研究结果]",
           `【研究主题】: ${query}`,
           `【研究轮次】: ${totalRounds}`,
           `【研究模式】: ${mode}`,
@@ -743,14 +743,34 @@ function NewTopicPageInner() {
             ? evidenceBlock.substring(0, 9000) + "\n…（已截断）"
             : evidenceBlock;
 
-        const injected = `${query}${truncated}`;
-        const basePrompt = pendingSystemPrompt
-          ? `${pendingSystemPrompt}\n\n用户已通过深度研究获取到上述真实数据，请基于研究综合报告回答用户问题。`
-          : "用户已通过深度研究获取到上述真实数据，请基于研究综合报告回答用户问题。";
+        // Phase UX-7.1 修复：evidenceBlock 从 user content 移到 systemPrompt
+        // 之前 evidenceBlock 拼到 user content 里，导致：
+        //   1. 用户气泡显示一大段系统提示（体验差）
+        //   2. LLM 把 evidenceBlock 当作用户输入，二次加工时丢失章节结构
+        // 修复后：query 作为 user content（用户气泡只显示 query），
+        //        evidenceBlock + 强化指令作为 systemPrompt（不显示，只传给 LLM）
+        const enhancedSystemPrompt = [
+          pendingSystemPrompt ? `${pendingSystemPrompt}\n\n---\n\n` : "",
+          "用户已通过深度研究获取到以下真实数据。请严格基于下方「深度研究结果」回答用户问题，并遵守以下规则：",
+          "",
+          "## 回答规则（必须遵守）",
+          "1. **必须保留章节结构**：回答必须包含「## 研究方法」和「## 研究局限性」两个章节（若下方综合报告已含，原样保留；若缺失，基于下方「研究方法骨架」补全）",
+          "2. **必须包含社交媒体抓取统计**：回答中必须出现「【社交媒体抓取统计】」段落或对应的数据摘要（平台名 + 成功/失败 + 证据条数）",
+          "3. **必须包含连接器数据源**：若启用了连接器，回答中必须提及连接器数据源的 contribution",
+          "4. **数据保真**：不得捏造数据，所有数字/百分比/金额必须来自下方「深度研究结果」",
+          "5. **结构化排版**：保留 Markdown 表格、Mermaid 图表、[n] 交叉引用等结构化元素",
+          "6. **语言**：使用中文回答",
+          "",
+          "---",
+          "",
+          "## 深度研究结果",
+          "",
+          truncated,
+        ].join("\n");
 
         sendMessage(
-          injected,
-          basePrompt,
+          query,
+          enhancedSystemPrompt,
           apiModelId,
           _taskId ?? undefined,
           undefined,
