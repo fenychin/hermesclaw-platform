@@ -87,6 +87,7 @@ export const GET = withRBAC<{ params: Promise<{ id: string }> }>(
             evidencePackId: task.evidence.evidencePackId,
             apiUrl: `/api/search/status/${task.taskId}/evidence`,
             sourceUrls: safeJsonArray(task.evidence.sourceUrls),
+            resultSnippets: safeJsonArray(task.evidence.resultSnippets),
             generatedAt: task.evidence.generatedAt,
             version: task.evidence.version,
           }

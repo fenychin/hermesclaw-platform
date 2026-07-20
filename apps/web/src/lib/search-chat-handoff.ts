@@ -131,7 +131,14 @@ export async function runSearchChatHandoff(
       return { ok: false, taskId };
     }
 
-    // 3. 轮询 status
+    // 3. 同时执行快速搜索（获取真实搜索摘要）和轮询 status（保留审计链路）
+    // quick search 返回含 snippet 的搜索结果，弥补 executeSearchTask 只返回 URL 的缺口
+    const quickSearchPromise = fetch("/api/search/quick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    }).then((res) => res.json()).catch(() => null);
+
     let finalStatus: string | null = null;
     let finalSourceUrls: string[] = [];
     let finalRiskLevel: string | null = policy.riskLevel;
@@ -158,8 +165,15 @@ export async function runSearchChatHandoff(
       }
     }
 
+    // 等待快速搜索结果（不阻塞 status 轮询，两者并行）
+    const quickResult = await quickSearchPromise;
+    const quickResults: Array<{ title: string; url: string; snippet: string; engine: string }> =
+      quickResult?.success ? quickResult.data.results : [];
+    const quickFormattedText: string = quickResult?.success ? quickResult.data.formattedText : "";
+
     // 4. 拼装注入 content
-    if (finalStatus !== "completed" && finalStatus !== "succeeded") {
+    // 如果快速搜索有结果，使用含 snippet 的格式化文本；否则回退到原有的 URL 列表格式
+    if (finalStatus !== "completed" && finalStatus !== "succeeded" && quickResults.length === 0) {
       toast.dismiss(dispatchToastId);
       toast.error("联网搜索未完成", {
         description: lastError || "等待搜索结果超时，请稍后重试。",
@@ -170,13 +184,28 @@ export async function runSearchChatHandoff(
     toast.dismiss(dispatchToastId);
     toast.success("联网搜索完成，正在生成回答");
 
-    const evidenceBlock = [
-      "\n\n[系统提示：联网搜索结果]",
-      `【用户查询】: ${query}`,
-      `【任务 ID】: ${taskId}`,
-      `【风险等级】: ${finalRiskLevel ?? "L2"}`,
-      `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
-    ].join("\n");
+    let evidenceBlock: string;
+    if (quickResults.length > 0) {
+      // 使用含真实搜索摘要的格式化文本
+      evidenceBlock = [
+        "\n\n[系统提示：联网搜索结果]",
+        `【用户查询】: ${query}`,
+        `【任务 ID】: ${taskId}`,
+        `【风险等级】: ${finalRiskLevel ?? "L2"}`,
+        `【搜索引擎】: ${quickResult.data.enginesUsed.join(", ")}`,
+        `【搜索结果】 (${quickResults.length} 条):`,
+        quickFormattedText,
+      ].join("\n");
+    } else {
+      // 回退：只有 URL 列表（executeSearchTask 的结果）
+      evidenceBlock = [
+        "\n\n[系统提示：联网搜索结果]",
+        `【用户查询】: ${query}`,
+        `【任务 ID】: ${taskId}`,
+        `【风险等级】: ${finalRiskLevel ?? "L2"}`,
+        `【命中来源】: ${finalSourceUrls.length > 0 ? finalSourceUrls.join(", ") : "（无）"}`,
+      ].join("\n");
+    }
 
     const truncated =
       evidenceBlock.length > INJECT_BUDGET
