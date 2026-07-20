@@ -19,9 +19,10 @@ const DeepResearchSchema = z.object({
   maxIterations: z.number().int().min(1).max(10).optional(),
   days: z.number().int().min(1).max(30).optional(),
   /**
-   * Phase 1 改进：对话框勾选的连接器 ID 列表。
-   * 当前阶段用于审计记录，未来可影响搜索策略路由。
-   * 深度研究引擎内部已默认接入社交媒体 + 新闻源，无需依赖此参数。
+   * Phase A：对话框勾选的连接器 ID 列表。
+   * 透传到 executeDeepResearch 引擎，在 executeSearchRound 中并行调用
+   * connector-data-source 适配层获取连接器数据作为额外证据源。
+   * 支持：conn-real-github / conn-builtin-http / conn-email / OAuth 类。
    */
   connectorIds: z.array(z.string()).optional(),
 })
@@ -42,6 +43,9 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       const result = await executeDeepResearch(parsed.data.query, {
         maxIterations: parsed.data.maxIterations,
         days: parsed.data.days,
+        connectorIds: parsed.data.connectorIds,
+        workspaceId: ctx.workspaceId,
+        actor: ctx.userId,
       })
 
       return successResponse({
@@ -57,6 +61,8 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
           findings: r.findings,
           durationMs: r.durationMs,
         })),
+        // Phase D：返回连接器数据源使用情况，供前端审计展示
+        connectorSources: result.connectorSources ?? [],
       })
     } catch (err) {
       logger.error("[search/deep-research] 深度研究失败", {

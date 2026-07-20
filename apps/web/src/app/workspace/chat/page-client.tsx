@@ -195,6 +195,13 @@ function NewTopicPageInner() {
 
   const workflowAutoTriggeredRef = useRef(false);
 
+  // Phase E：持有 handleUpgradeToDeepResearch 的稳定引用，
+  // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
+  // 避免 useCallback 之间的顺序依赖（双路径修复）。
+  const handleUpgradeToDeepResearchRef = useRef<
+    (query: string, taskId?: string | null, selectedConnectorIds?: string[]) => void
+  >(() => {});
+
   // 上下文确认卡片状态（URL 参数已清除，从 ref 读取持久化值）
   // 修复 v2：卡片展示 3 秒后自动消失，不再常驻。
   const [workflowContextCard, setWorkflowContextCard] = useState<{
@@ -555,6 +562,17 @@ function NewTopicPageInner() {
   const handleSearchSend = useCallback(
     async (finalPrompt: string, searchMode: SearchModeValue, _selectedConnectorIds?: string[]) => {
       if (!finalPrompt.trim() || combinedIsStreaming) return;
+
+      // Phase E：双路径修复 —— 搜索模式下拉选"深度研究"时直接走 deep-research API，
+      // 不走 dispatch + status 轮询路径，确保触发增强后的 executeDeepResearch 引擎。
+      // 通过 ref 委托给 handleUpgradeToDeepResearch，避免 useCallback 顺序依赖。
+      if (searchMode.primary === "deep_research") {
+        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, _selectedConnectorIds);
+        clearNewTopicInput();
+        setWorkflowContextCard(null);
+        return;
+      }
+
       const apiModelId = getApiModelId();
 
       const result = await runSearchChatHandoff({
@@ -594,18 +612,30 @@ function NewTopicPageInner() {
   /**
    * 升级到深度研究：普通搜索完成后，用户点击"升级深度研究"按钮触发。
    * 调用 /api/search/deep-research 执行多轮迭代搜索，把综合报告注入对话。
+   *
+   * Phase A：透传 selectedConnectorIds 到 API，引擎内并行调用连接器数据源。
+   * Phase E：搜索模式下拉选"深度研究"时也走此路径（双路径修复）。
    */
   const handleUpgradeToDeepResearch = useCallback(
-    async (query: string, _taskId?: string | null, _selectedConnectorIds?: string[]) => {
+    async (query: string, _taskId?: string | null, selectedConnectorIds?: string[]) => {
       if (!query.trim() || combinedIsStreaming) return;
       const apiModelId = getApiModelId();
-      const toastId = toast.loading("正在执行深度研究，多轮迭代搜索中…（含社交媒体 + 新闻源）");
+      const hasConnectors = (selectedConnectorIds?.length ?? 0) > 0;
+      const toastHint = hasConnectors
+        ? `正在执行深度研究，多轮迭代搜索中…（含社交媒体 + 新闻源 + ${selectedConnectorIds!.length} 个连接器）`
+        : "正在执行深度研究，多轮迭代搜索中…（含社交媒体 + 新闻源）";
+      const toastId = toast.loading(toastHint);
 
       try {
         const res = await fetch("/api/search/deep-research", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query, maxIterations: 3 }),
+          body: JSON.stringify({
+            query,
+            maxIterations: 3,
+            // Phase A：透传对话框勾选的连接器 ID 列表
+            ...(hasConnectors ? { connectorIds: selectedConnectorIds } : {}),
+          }),
         });
         const json = await res.json();
 
@@ -620,7 +650,17 @@ function NewTopicPageInner() {
         toast.dismiss(toastId);
         toast.success("深度研究完成，正在生成回答");
 
-        const { synthesis, sourceUrls, totalRounds, mode } = json.data;
+        const { synthesis, sourceUrls, totalRounds, mode, connectorSources } = json.data;
+
+        // Phase D：把连接器数据源使用情况拼装到 evidenceBlock
+        const connectorSummary = Array.isArray(connectorSources) && connectorSources.length > 0
+          ? connectorSources
+              .map((cs: { connectorId: string; connectorType: string; success: boolean; evidenceCount: number; error?: string }) => {
+                const status = cs.success ? `✓ ${cs.evidenceCount} 条证据` : `✗ ${cs.error ?? "失败"}`;
+                return `  - ${cs.connectorId} (${cs.connectorType}): ${status}`;
+              })
+              .join("\n")
+          : "  -（未启用连接器数据源）";
 
         // 把深度研究综合报告注入对话上下文
         const evidenceBlock = [
@@ -629,6 +669,7 @@ function NewTopicPageInner() {
           `【研究轮次】: ${totalRounds}`,
           `【研究模式】: ${mode}`,
           `【参考来源】: ${sourceUrls?.length > 0 ? sourceUrls.join(", ") : "（无）"}`,
+          `【连接器数据源】:\n${connectorSummary}`,
           `【综合报告】:\n${synthesis}`,
         ].join("\n");
 
@@ -660,6 +701,9 @@ function NewTopicPageInner() {
     },
     [combinedIsStreaming, getApiModelId, sendMessage, pendingSystemPrompt],
   );
+
+  // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用
+  handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
 
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
