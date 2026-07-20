@@ -29,6 +29,11 @@ import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { searchDuckDuckGo } from "../connectors/github-connector"
 import { multiSearch } from "./multi-search-engine"
+import {
+  identifyTopicType,
+  getTopicExpertProfile,
+  extractEntity,
+} from "./topic-classifier"
 
 // ─── 类型 ─────────────────────────────────────────────────────────────
 
@@ -163,6 +168,9 @@ export async function executeDeepResearch(
   const tracker = new BudgetTracker(budget)
   const totalStart = Date.now()
 
+  // ─── Phase 1：主题类型识别 + 专家角色注入 ───────────────────────
+  const topicProfile = getTopicExpertProfile(topic)
+
   // ─── 初始 query 生成（确定性，按主题类型）────────────────────
   let currentQueries = generateInitialQueries(topic, budget.maxQueriesPerRound)
 
@@ -231,7 +239,7 @@ export async function executeDeepResearch(
   const rounds: DeepResearchRound[] = []
   const allFindings: string[] = []
   const allSourceUrls = new Set<string>()
-  let searchMode: "llm+multi-search" | "llm+tavily" | "llm+duckduckgo" = "llm+multi-search"
+  const searchMode: "llm+multi-search" | "llm+tavily" | "llm+duckduckgo" = "llm+multi-search"
   let stopReason: DeepResearchResult["stopReason"] = "completed"
 
   // 将初始搜索结果加入 allSourceUrls
@@ -292,14 +300,43 @@ export async function executeDeepResearch(
 
     try {
       const decisionStart = Date.now()
-      const decision = (await callDeepSeekJson({
-        systemPrompt: `你是一位专业严谨的深度研究分析师。你的任务是分析当前轮次的搜索结果，评估信息完整度，并决定是否需要启动下一轮检索。
+      // Phase 1 改进：注入专家角色 + 分析框架 + 维度覆盖度追踪
+      const topicProfile = getTopicExpertProfile(topic)
+      const topicType = identifyTopicType(topic)
+      const coveredDimensions = Array.from(new Set(rounds.flatMap((r) => r.findings)))
+        .map((f) => f.split(/[：:，,]/)[0])
+        .filter(Boolean)
+        .slice(0, 10)
+      const uncoveredDimensions = topicProfile.dimensions.filter(
+        (d) => !coveredDimensions.some((c) => c.includes(d) || d.includes(c)),
+      )
 
-工作流程与决策规则：
-1. **识别事实缺口**：对比已知事实，找出缺失的关键要素（如：具体的数值、行业占比、对比数据、历史事件节点、关键利益相关方等）。
-2. **评估矛盾冲突**：检查不同的数据来源之间是否存在冲突或矛盾，如有，应制定定向搜索以核实真相。
-3. **制定针对性 Query**：如果需要继续研究（needsMoreResearch = true），必须针对具体的知识缺口设计 2-3 个极为精确的搜索 query（例如，使用具体的行业名词搭配“2026 最新数据”、“对比”、“占比”等），避免宽泛无针对性的词汇。
-4. **置信度评估 (confidenceScore)**：从 0 到 1 给当前掌握的事实完整度打分。如果核心事实已基本查明、证据链闭环、无重大疑问，打分应 >= 0.8，此时 needsMoreResearch 应设为 false。
+      const decision = (await callDeepSeekJson({
+        systemPrompt: `你是一位${topicProfile.role}。你的任务是分析当前轮次的搜索结果，评估信息完整度，并决定是否需要启动下一轮检索。
+
+## 研究主题类型
+${topicType}
+
+## 推荐分析框架
+${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
+
+## 研究维度覆盖度
+- 已覆盖维度：${coveredDimensions.length > 0 ? coveredDimensions.join("、") : "（暂无）"}
+- 未覆盖维度：${uncoveredDimensions.length > 0 ? uncoveredDimensions.join("、") : "（全部已覆盖）"}
+
+## 决策规则（按优先级）
+1. **维度完整性**：若未覆盖维度 ≥ 2 个，needsMoreResearch=true，nextQueries 应针对未覆盖维度设计定向查询
+2. **证据深度**：若已有证据多为观点型（opinion）而非数据型（data/数值/百分比/金额），需补充权威数据源
+3. **时效性**：若所有证据均超过 12 个月，需补充最新数据（含年份关键词）
+4. **矛盾处理**：若发现数据冲突，需制定定向核实 query（针对冲突点）
+5. **社交视角**：若主题涉及公司/品牌，需补充社交媒体舆情数据（LinkedIn/Twitter/Reddit/微博）
+6. **置信度评估**：所有维度覆盖 + 数据型证据 ≥ 5 条 + 无重大冲突 → confidenceScore ≥ 0.8
+
+## Query 设计要求
+- 必须针对具体的知识缺口，避免宽泛无针对性的词汇
+- 使用具体的行业名词搭配 "${new Date().getFullYear()} 最新数据" / "对比" / "占比" / "排名" 等
+- 每个 query 应能从搜索引擎返回可验证的结构化数据
+- 2-3 个 query，覆盖不同的未覆盖维度
 
 返回格式必须为合法的 JSON 对象：
 {
@@ -309,7 +346,7 @@ export async function executeDeepResearch(
   "keyFindings": string[],
   "confidenceScore": number
 }`,
-        userPrompt: `# 研究主题\n${topic}\n\n# 第 ${round} 轮搜索结果（共 ${evidenceCards.length} 条证据，新增 ${newSourcesCount} 条来源）\n${resultsSummary}\n\n# 任务\n判断是否需要更多研究，并提取关键发现。`,
+        userPrompt: `# 研究主题\n${topic}\n\n# 第 ${round} 轮搜索结果（共 ${evidenceCards.length} 条证据，新增 ${newSourcesCount} 条来源）\n${resultsSummary}\n\n# 任务\n基于上述搜索结果，分析维度覆盖度，判断是否需要更多研究，并提取关键发现。`,
         maxTokens: budget.maxDecisionTokens,
         temperature: 0.3,
       })) as {
@@ -394,40 +431,41 @@ export async function executeDeepResearch(
     const sourceList = [...allSourceUrls].map((url, i) => `${i + 1}. ${url}`).join("\n")
 
     const result = (await callDeepSeekJson({
-      systemPrompt: `你是一位顶级行业研究员与数据分析专家。请基于多轮搜索获取的所有事实和数据，撰写一份专业、详实、逻辑严密的中文行业研究报告。
+      systemPrompt: `你是一位${topicProfile.role}。请基于多轮搜索获取的所有事实和数据，撰写一份专业、详实、图文并茂、逻辑严密的中文深度研究报告。
 
-报告撰写规范与要求：
-1. **客观性与事实驱动**：报告中的每一项关键结论都必须有具体的搜索事实和数据（如百分比、金额、时间、对比关系）作为支撑，严禁凭空捏造。
-2. **结构化排版与深度展现**：必须且只能使用以下规定的 Markdown 结构，并确保段落层次分明：
-   
-   # [研究主题名称] 深度行业研究报告
+## 报告撰写规范
 
-   ## 一、研究概要
-   [精炼概括研究主题的背景、现状和最核心的结论，字数控制在 150 字以内]
+### 1. 客观性与事实驱动
+- 每一项关键结论必须有具体的搜索事实和数据支撑（百分比/金额/时间/对比关系）
+- 严禁凭空捏造数据或来源
 
-   ## 二、核心发现与事实对照表
-   [分条目列出核心事实。为了直观展示，必须在这里使用 Markdown 表格，对比不同维度、时间点或不同主体的数据/状态。例如：]
-   | 维度/主体 | 关键数据/表现 | 数据来源/年份 |
-   | --- | --- | --- |
-   | ... | ... | ... |
+### 2. 图文并茂（必须包含的可视化元素）
+- **至少 2 个 Markdown 表格**：用于数据对比、竞争格局矩阵、财务指标等
+- **至少 1 个 Mermaid 图表**：用 \`\`\`mermaid 代码块包裹，用于产业链/时间线/关系图
+  - 可用图表类型：graph LR（流程图）/ graph TD（树形图）/ pie（饼图）/ timeline（时间线）
+  - 节点标签禁止使用 HTML 标签，使用纯文本
+- 数据可视化优先用表格展示数值变化趋势，不使用纯文字罗列
 
-   ## 三、多维度深度剖析
-   [从技术演进、商业化进程、市场/行业影响等多个维度对主题进行交叉分析与深度展开。分析必须透彻且专业。]
+### 3. 结构化排版（按主题类型差异化）
+${topicProfile.reportStructure}
 
-   ## 四、争议、局限与未明事实
-   [指出不同来源数据之间的冲突（如有），分析当前证据链存在的盲区、未明细节或潜在的研究局限性。]
+### 4. 文献交叉引用（Citation）
+- 报告正文每一处事实引用处使用 \`[n]\` 格式标注参考来源
+- 所有被引用的 URL 必须完全包含在下方的"可用来源"中，严禁捏造任何不存在的 URL
+- 被引用的 URL 必须原封不动地返回在 \`sourceUrls\` JSON 字段中
 
-   ## 五、结论与落地行动建议
-   [给出明确的战术性结论，并针对企业或业务人员提供 2-3 条具有实操性、可落地的战略/行动建议。]
-
-3. **文献交叉引用 (Citation)**：
-   - 必须在报告正文的每一处事实引用处使用 \`[n]\` 格式标注参考来源。
-   - 所有被引用的 URL 必须完全包含在下方的“可用来源”中，严禁捏造任何不存在的 URL。
-   - 被引用的 URL 必须原封不动地返回在 \`sourceUrls\` JSON 字段中。
+### 5. Mermaid 图表示例
+\`\`\`mermaid
+graph LR
+  A[上游原材料] --> B[中游制造]
+  B --> C[下游应用]
+  B --> D[主要玩家1]
+  B --> E[主要玩家2]
+\`\`\`
 
 必须返回 JSON 对象，格式如下：
 {
-  "report": "Markdown 格式的综合行业研究报告（包含上述一至五部分，正文中需带 [n] 交叉引用）",
+  "report": "Markdown 格式的综合研究报告（包含上述结构，正文中需带 [n] 交叉引用 + ≥2 表格 + ≥1 Mermaid 图表）",
   "sourceUrls": ["引用的来源 URL 数组"]
 }
 
@@ -478,10 +516,11 @@ ${sourceList}`,
   }
 }
 
-// ─── 搜索执行（multiSearch 优先，Tavily 保底）─────────────────────────
+// ─── 搜索执行（multiSearch 优先 + 社交媒体 + 新闻源，Tavily 保底）─────────
 
 /**
- * 执行一轮搜索：multiSearch 优先（免费），Tavily 保底（费用高）。
+ * 执行一轮搜索：multiSearch 优先（免费），并行抓取社交媒体 + 新闻源，Tavily 保底（费用高）。
+ * Phase 1 改进：扩大搜索广度，覆盖社交媒体公开索引 + 新闻源。
  */
 async function executeSearchRound(
   queries: string[],
@@ -503,9 +542,6 @@ async function executeSearchRound(
           snippet: r.snippet.slice(0, maxSnippetChars),
         })
       }
-      if (results.length >= maxResultsPerQuery * queries.length) {
-        return results
-      }
     } catch (err) {
       logger.warn("[DeepResearch] multiSearch 失败，尝试 Tavily 保底", {
         query: query.slice(0, 50),
@@ -513,10 +549,26 @@ async function executeSearchRound(
       })
     }
 
-    // 2. multiSearch 失败或结果不足 → Tavily 保底（仅当配置了 API Key）
-    if (tavilyOk) {
+    // 2. 并行抓取社交媒体公开索引 + 新闻源（Phase 1 新增）
+    //    仅对非 URL 查询触发，避免对单 URL 重复抓取
+    const isUrlQuery = /^https?:\/\//i.test(query)
+    if (!isUrlQuery) {
+      const [socialResults, newsResults] = await Promise.allSettled([
+        executeSocialSearch(query, maxResultsPerQuery, maxSnippetChars, options),
+        executeNewsSearch(query, maxResultsPerQuery, maxSnippetChars),
+      ])
+
+      if (socialResults.status === "fulfilled") {
+        results.push(...socialResults.value)
+      }
+      if (newsResults.status === "fulfilled") {
+        results.push(...newsResults.value)
+      }
+    }
+
+    // 3. 结果仍不足 → Tavily 保底（仅当配置了 API Key）
+    if (results.length < maxResultsPerQuery && tavilyOk) {
       try {
-        // P1-001 修复：搜索溯源日志
         logger.info("[DeepResearch] searchWebBatch 调用", { taskId: options.taskId, workflowRunId: options.workflowRunId, query: query.slice(0, 50) })
         const tavilyResults = await searchWebBatch([query], {
           searchDepth: "basic",
@@ -536,7 +588,7 @@ async function executeSearchRound(
           query: query.slice(0, 50),
           error: err instanceof Error ? err.message : String(err),
         })
-        // 3. Tavily 也失败 → DuckDuckGo HTML 版
+        // 4. Tavily 也失败 → DuckDuckGo HTML 版
         try {
           const ddgResults = await searchDuckDuckGoAsTavily(query)
           for (const item of (ddgResults?.results ?? [])) {
@@ -550,7 +602,7 @@ async function executeSearchRound(
           // 所有搜索引擎都失败，跳过这个 query
         }
       }
-    } else {
+    } else if (results.length < maxResultsPerQuery) {
       // Tavily 未配置，直接用 DuckDuckGo
       try {
         const ddgResults = await searchDuckDuckGoAsTavily(query)
@@ -565,6 +617,111 @@ async function executeSearchRound(
         // DuckDuckGo 也失败，跳过
       }
     }
+  }
+
+  return results
+}
+
+// ─── 社交媒体公开索引搜索（Phase 1 新增）──────────────────────────────
+
+/**
+ * 社交媒体公开索引搜索：通过 site: 查询构建，复用 multiSearch 引擎抓取。
+ *
+ * 合规策略（遵循 social-connector.ts 约束）：
+ * - 仅抓取搜索引擎索引的公开摘要（indexed-snippet）
+ * - 不直接抓取社交页面（避免违反平台 ToS）
+ * - 不绕过 CAPTCHA / 登录墙
+ * - 覆盖 4 个平台：LinkedIn / Twitter / Reddit / 微博
+ *
+ * @param query 用户查询（非 URL）
+ * @returns 搜索结果数组（含 sourceKind: "indexed-snippet" 标记的社交平台结果）
+ */
+async function executeSocialSearch(
+  query: string,
+  maxResults: number,
+  maxSnippetChars: number,
+  options: DeepResearchOptions,
+): Promise<Array<{ title: string; url: string; snippet: string }>> {
+  const results: Array<{ title: string; url: string; snippet: string }> = []
+
+  // 提取核心实体名（公司/品牌/人物）
+  const entity = extractEntity(query) || query.slice(0, 30)
+  const topicProfile = getTopicExpertProfile(query)
+
+  // 按主题类型选择社交平台
+  const platforms = topicProfile.socialPlatforms.slice(0, 4)
+  if (platforms.length === 0) return results
+
+  // 构建 site: OR 查询（一次搜索覆盖多平台）
+  const siteQuery = `${entity} site:${platforms.join(" OR site:")}`
+
+  try {
+    const socialResult = await multiSearch(siteQuery, 2, false)
+    for (const r of socialResult.results.slice(0, maxResults)) {
+      results.push({
+        title: `[社交] ${r.title}`,
+        url: r.link,
+        snippet: r.snippet.slice(0, maxSnippetChars),
+      })
+    }
+
+    if (results.length > 0) {
+      logger.info("[DeepResearch] 社交媒体搜索完成", {
+        taskId: options.taskId,
+        entity,
+        platforms: platforms.join(","),
+        count: results.length,
+      })
+    }
+  } catch (err) {
+    logger.warn("[DeepResearch] 社交媒体搜索失败", {
+      entity,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+
+  return results
+}
+
+// ─── 新闻源搜索（Phase 1 新增）────────────────────────────────────────
+
+/**
+ * 新闻源搜索：通过 Google News + Bing News site: 查询抓取最新新闻。
+ *
+ * @param query 用户查询
+ * @returns 新闻搜索结果数组
+ */
+async function executeNewsSearch(
+  query: string,
+  maxResults: number,
+  maxSnippetChars: number,
+): Promise<Array<{ title: string; url: string; snippet: string }>> {
+  const results: Array<{ title: string; url: string; snippet: string }> = []
+
+  // 构建新闻源 site: 查询
+  const newsQuery = `${query} site:news.google.com OR site:cn.bing.com/news OR site:news.baidu.com`
+
+  try {
+    const newsResult = await multiSearch(newsQuery, 2, false)
+    for (const r of newsResult.results.slice(0, maxResults)) {
+      results.push({
+        title: `[新闻] ${r.title}`,
+        url: r.link,
+        snippet: r.snippet.slice(0, maxSnippetChars),
+      })
+    }
+
+    if (results.length > 0) {
+      logger.info("[DeepResearch] 新闻源搜索完成", {
+        query: query.slice(0, 50),
+        count: results.length,
+      })
+    }
+  } catch (err) {
+    logger.warn("[DeepResearch] 新闻源搜索失败", {
+      query: query.slice(0, 50),
+      error: err instanceof Error ? err.message : String(err),
+    })
   }
 
   return results
@@ -641,37 +798,71 @@ async function searchDuckDuckGoAsTavily(query: string): Promise<{ results: Tavil
   }
 }
 
-// ─── 确定性初始 query 生成（按主题类型）────────────────────────────────
+// ─── 确定性初始 query 生成（按主题类型 + 多维度）────────────────────────
 
 /**
  * 基于用户问题生成初始搜索 query。
- * SEARCH-V3-#C5：确定性生成，不用通用"最新进展 2025"。
+ * Phase 1 改进：按主题类型差异化生成，覆盖多维度 + 社交媒体 + 新闻源。
  *
  * 策略：
  * - URL：仅该 URL（不生成无关扩展查询）
- * - 实体研究：实体名 + 官方来源 + 时间约束
- * - 趋势研究：主题 + 年份/地区 + 权威来源
- * - 社交研究：实体 + 指定平台域名
- * - 通用：主题 + 主题 + 分析角度
+ * - 主题类型识别 → 注入对应维度的 query
+ * - 实体名提取 → site: 社交平台查询
+ * - 时间维度 → 历史数据 + 最新动态
  */
 function generateInitialQueries(topic: string, maxQueries: number): string[] {
   const queries: string[] = []
 
-  // 判断主题类型
+  // 判断是否为 URL
   const isUrl = /^https?:\/\//i.test(topic)
   const currentYear = new Date().getFullYear()
 
   if (isUrl) {
     // URL：仅该 URL，不生成无关扩展查询
     queries.push(topic)
-  } else {
-    // 实体/主题研究
-    queries.push(topic)
-    // 时间约束 + 权威来源
-    queries.push(`${topic} ${currentYear} 官方 权威`)
-    // 分析角度
-    queries.push(`${topic} 分析 评价 对比`)
+    return queries.slice(0, maxQueries)
   }
+
+  // 1. 主题全景查询（必选）
+  queries.push(topic)
+
+  // 2. 主题类型识别 + 专家角色配置
+  const topicType = identifyTopicType(topic)
+  const profile = getTopicExpertProfile(topic)
+  const entity = extractEntity(topic)
+
+  // 3. 按主题类型维度生成 query（最多 3 个维度，避免 query 过多）
+  const dimensionsToCover = profile.dimensions.slice(0, 3)
+  for (const dim of dimensionsToCover) {
+    // 不同主题类型用不同的 query 模板
+    if (topicType === "market_analysis") {
+      queries.push(`${topic} ${dim} ${currentYear} 数据 排名`)
+    } else if (topicType === "company_investigation") {
+      queries.push(`${entity || topic} ${dim} ${currentYear} 财报 官方`)
+    } else if (topicType === "tech_trend") {
+      queries.push(`${topic} ${dim} ${currentYear} 突破 进展`)
+    } else if (topicType === "industry_research") {
+      queries.push(`${topic} ${dim} ${currentYear} 报告 白皮书`)
+    } else if (topicType === "event_tracking") {
+      queries.push(`${topic} ${dim} ${currentYear} 最新 动态`)
+    } else {
+      queries.push(`${topic} ${dim} ${currentYear} 分析`)
+    }
+  }
+
+  // 4. 社交媒体 site: 查询（公司/品牌/人物类主题必选）
+  if (
+    entity &&
+    (topicType === "company_investigation" ||
+      topicType === "industry_research" ||
+      topicType === "market_analysis")
+  ) {
+    const socialQuery = `${entity} site:linkedin.com OR site:twitter.com OR site:reddit.com OR site:weibo.com`
+    queries.push(socialQuery)
+  }
+
+  // 5. 新闻时效查询
+  queries.push(`${topic} 最新动态 ${currentYear} 新闻`)
 
   return queries.slice(0, maxQueries)
 }

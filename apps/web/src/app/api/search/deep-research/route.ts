@@ -18,6 +18,12 @@ const DeepResearchSchema = z.object({
   query: z.string().min(1, "query 不能为空"),
   maxIterations: z.number().int().min(1).max(10).optional(),
   days: z.number().int().min(1).max(30).optional(),
+  /**
+   * Phase 1 改进：对话框勾选的连接器 ID 列表。
+   * 当前阶段用于审计记录，未来可影响搜索策略路由。
+   * 深度研究引擎内部已默认接入社交媒体 + 新闻源，无需依赖此参数。
+   */
+  connectorIds: z.array(z.string()).optional(),
 })
 
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
