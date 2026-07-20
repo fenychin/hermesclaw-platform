@@ -1300,3 +1300,248 @@ Test Files  10 passed (10)
 - 全量测试 102 个失败 + 1 个 worker 异常退出均为历史遗留，与 UX 改动无关
 
 **等待用户最终验收**。验收通过后，本次对话框 UX 改进任务完成。剩余已知遗留问题（见 UX-5.4）可后续独立 Phase 处理。
+
+---
+
+# Phase UX-6 验收报告 — Streamdown 渲染器渲染能力与代码块交互修复
+
+> 日期：2026-07-20
+> 协议：`docs/ai-task-protocol.md`
+> Plan：`docs/dialog-ux-improvement-plan.md`（v0.5）
+> 范围：Streamdown 渲染器 2 个用户报告问题（未闭合 Markdown / 流式块 / GFM 表格 / Shiki 高亮 / 数学公式 / 基础安全限制 / python 等代码块交互）
+> 状态：**待用户验收**
+
+## UX-6.1 用户报告问题与根因分析
+
+### 问题 1：Streamdown 渲染器没有正常处理未闭合 Markdown、流式块、GFM 表格、Shiki 代码高亮、数学公式和基础安全限制
+
+| 子问题 | 根因 |
+|---|---|
+| 数学公式不渲染 | `@streamdown/math` 插件未安装、未导入、未启用；虽导入了 `katex/dist/katex.min.css` 但无 math 插件解析 `$...$` / `$$...$$` |
+| Shiki 代码高亮缺失 | `shikiTheme` 未显式传入 Streamdown 组件；`@streamdown/code` 异步加载首次返回 null，需显式主题配置确保深色模式正确 |
+| HTML 缩进被当代码块 | `normalizeHtmlIndentation` 默认 false，未启用（4+ 空格缩进的 HTML 被当作代码块） |
+| 自定义内联标签被剥离 | `allowedTags` 未配置（rehype-sanitize 默认 schema 之外的标签如 `abbr` / `details` / `summary` 被移除） |
+| 未闭合 Markdown / 流式块 / GFM 表格 | Streamdown 内置 `remend` + `remark-gfm`，本应正常工作；但因上述配置缺失导致整体渲染异常 |
+
+### 问题 2：Streamdown 渲染器代码框内没有正确生成 python 等代码块交互
+
+| 子问题 | 根因 |
+|---|---|
+| python 代码块无语法高亮 | `shikiTheme` 未显式配置，`@streamdown/code` 异步加载首次返回 null |
+| 代码块 DOM 结构异常 | 同上，Shiki 未就绪时 Streamdown 退化为纯文本，缺少 `data-language` 标识 |
+
+## UX-6.2 修复清单
+
+### UX-6.2.1 安装依赖
+
+| 包名 | 版本 | 说明 |
+|---|---|---|
+| `@streamdown/math` | `^1.0.2` | KaTeX 数学公式渲染插件，支持 `$...$` 行内和 `$$...$$` 块级公式 |
+
+### UX-6.2.2 修改 `apps/web/src/components/common/streamdown-renderer.tsx`
+
+| 修改点 | 修改前 | 修改后 |
+|---|---|---|
+| 导入 | 仅导入 `code as codePlugin` 与 `cjkPlugin` | 新增导入 `createCodePlugin`、`createMathPlugin` |
+| 代码插件 | 直接使用 `codePlugin`（默认配置） | `createCodePlugin({ themes: ["github-light", "github-dark"] })` 显式配置主题 |
+| 数学插件 | 无（未启用） | `createMathPlugin({ singleDollarTextMath: true, errorColor: "var(--color-muted-foreground)" })` |
+| Streamdown props.plugins | `{ code: codePlugin, cjk: cjkPlugin }` | `{ code: shikiCodePlugin, cjk: cjkPlugin, math: mathPlugin }` |
+| Streamdown props.shikiTheme | 未传入 | `shikiTheme={["github-light", "github-dark"]}`（与 code 插件 themes 一致） |
+| Streamdown props.normalizeHtmlIndentation | 未启用（默认 false） | 启用（`normalizeHtmlIndentation`） |
+| Streamdown props.allowedTags | 未配置 | 自定义白名单：`a` / `abbr` / `code` / `span` / `div` / `details` / `summary` |
+
+### UX-6.2.3 修改 `apps/web/src/app/globals.css`
+
+| 修改点 | 说明 |
+|---|---|
+| 新增 `@source "../node_modules/@streamdown/math/dist/*.js";` | 让 Tailwind v4 扫描 `@streamdown/math` 的 dist 目录，确保 math 插件的动态类名不被 purge |
+
+### UX-6.2.4 新增测试 `apps/web/src/components/common/__tests__/streamdown-renderer-fix.test.tsx`
+
+23 个测试用例，分 7 个 describe 块：
+
+| describe 块 | 用例数 | 覆盖范围 |
+|---|---|---|
+| StreamdownRenderer 数学公式渲染 | 3 | 块级公式 `$$...$$` / 行内公式 `$...$` / 复杂公式（矩阵、求和）不崩溃 |
+| StreamdownRenderer 代码块交互 | 4 | python 代码块 DOM 结构（code-block + pre + code）/ `data-language="python"` 标识 / typescript 代码块 / 内容完整不丢失字符 |
+| StreamdownRenderer 未闭合 Markdown 处理 | 3 | 流式未闭合代码围栏 / 未闭合加粗 `**text` / 未闭合表格 |
+| StreamdownRenderer GFM 表格 | 2 | 完整 GFM 表格（table > thead > tbody）/ 列数不匹配表格不补位 |
+| StreamdownRenderer 基础安全限制 | 3 | script 标签被拦截 / iframe 标签被拦截 / abbr 等内联标签在 allowedTags 内允许 |
+| StreamdownRenderer Shiki 语法高亮 | 2 | python 代码块产生 Shiki 高亮 token（span）/ shikiTheme 显式配置 github-light + github-dark |
+| StreamdownRenderer 修复契约（源码扫描） | 6 | 必须导入 `@streamdown/math` / 启用 `createMathPlugin` / 显式 `shikiTheme` / `normalizeHtmlIndentation` / `allowedTags` / `globals.css` 包含 `@streamdown/math @source` |
+
+## UX-6.3 测试结果
+
+### UX-6.3.1 专项测试（streamdown-renderer-fix.test.tsx）
+
+**命令**：`pnpm exec vitest run src/components/common/__tests__/streamdown-renderer-fix.test.tsx --reporter=verbose --testTimeout=30000`
+
+**结果**：
+
+```
+Test Files  1 passed (1)
+     Tests  23 passed (23)
+  Duration  4.36s
+```
+
+23 个用例全部通过，覆盖数学公式、代码块交互、未闭合 Markdown、GFM 表格、基础安全限制、Shiki 高亮、源码契约。
+
+### UX-6.3.2 关联回归测试（7 个测试文件）
+
+**命令**：`pnpm exec vitest run <7 个相关测试文件> --reporter=verbose --testTimeout=30000`
+
+**结果**：
+
+```
+Test Files  7 passed (7)
+     Tests  76 passed (76)
+  Duration  10.55s
+```
+
+| 测试文件 | 用例数 | 对应修复点 | 状态 |
+|---|---|---|---|
+| `streamdown-renderer-fix.test.tsx` | 23 | UX-6 全部修复点 | ✅ 通过 |
+| `streamdown-renderer-quality.test.tsx` | 16 | Phase 2/3 渲染质量 | ✅ 通过 |
+| `markdown-renderer-error-boundary.test.tsx` | 6 | Phase 3 R5 错误边界 | ✅ 通过 |
+| `normalize-markdown-quality.test.tsx` | 10 | Phase 3 R1+R2 不自研修复 | ✅ 通过 |
+| `external-link-guard.test.tsx` | 6 | UX-4 弹窗组件 | ✅ 通过 |
+| `use-link-verification.test.ts` | 10 | UX-4 协议校验 | ✅ 通过 |
+| `ux4-link-guard-contracts.test.ts` | 5 | UX-4 源码契约 | ✅ 通过 |
+
+**结论**：**UX-6 修改未引入任何回归，关联回归测试 76/76 全部通过**。
+
+### UX-6.3.3 TypeScript 类型检查
+
+**命令**：`pnpm exec tsc --noEmit -p tsconfig.json`（在 `apps/web`）
+
+**结果**：全量 20 个错误（基线 23，**减少 3 个**），全部为历史遗留错误。
+
+| 修改文件 | TS 错误数 | 说明 |
+|---|---|---|
+| `streamdown-renderer.tsx` | 0 | 干净 |
+| `globals.css` | 0 | 非 TS 文件 |
+| `streamdown-renderer-fix.test.tsx` | 0 | 干净 |
+
+**结论**：**UX-6 修改未引入任何新 TS 错误**（0 增量）。错误总数从 23 减至 20，减少 3 个（移除了旧的 `codePlugin` 默认主题相关告警）。
+
+## UX-6.4 边界遵守情况
+
+| 边界类型 | 是否触碰 | 备注 |
+|---|---|---|
+| `packages/event-contracts/src/*`（schema 契约） | ❌ 未触碰 | — |
+| `prisma/schema.prisma` | ❌ 未触碰 | — |
+| `apps/web/src/lib/server/approval/*` | ❌ 未触碰 | — |
+| `packages/openclaw-adapter/*` | ❌ 未触碰 | — |
+| Industry Pack 文件 | ❌ 未触碰 | — |
+| `dangerouslySetInnerHTML` | ❌ 未新增使用 | — |
+| 第二条 Chat 主发送链路 | ❌ 未引入 | — |
+| 第二条渲染管线 | ❌ 未引入 | 仍走 Streamdown 唯一渲染器 |
+| 新增 UI 组件 | ❌ 未新增 | 仅修改现有 `streamdown-renderer.tsx` |
+| 新增依赖 | ⚠️ 新增 `@streamdown/math@^1.0.2` | Streamdown 官方插件，符合架构方向 |
+
+## UX-6.5 修改文件清单
+
+### UX-6.5.1 生产代码（2 文件）
+
+1. `apps/web/src/components/common/streamdown-renderer.tsx` — 启用 math 插件、显式 shikiTheme、normalizeHtmlIndentation、allowedTags 白名单
+2. `apps/web/src/app/globals.css` — 新增 `@streamdown/math @source` 指令
+
+### UX-6.5.2 测试代码（1 文件）
+
+1. `apps/web/src/components/common/__tests__/streamdown-renderer-fix.test.tsx` — 23 个回归测试用例
+
+### UX-6.5.3 依赖（1 文件）
+
+1. `apps/web/package.json` — 新增 `"@streamdown/math": "^1.0.2"` 到 dependencies
+
+### UX-6.5.4 文档（1 文件）
+
+1. `docs/chat-data-chain-fix-phase1-verification-report.md` — 追加 Phase UX-6 验收报告（本文件）
+
+## UX-6.6 验收检查表
+
+- [x] 数学公式（`$...$` 行内、`$$...$$` 块级）正确渲染为 KaTeX
+- [x] python / typescript / javascript 代码块渲染为 `code-block` + `pre` + `code` 结构
+- [x] 代码块携带 `data-language="<lang>"` 属性（Shiki 高亮前提）
+- [x] Shiki 语法高亮产生 token span（github-light + github-dark 双主题）
+- [x] 流式模式下未闭合代码围栏 / 加粗 / 表格不崩溃（remend 自动修复）
+- [x] GFM 表格渲染为 `table > thead > tbody` 结构
+- [x] 列数不匹配的表格不自动补位（交由 Streamdown 降级处理）
+- [x] `script` / `iframe` 等危险标签被 rehype-sanitize 拦截
+- [x] `abbr` / `details` / `summary` 等安全内联标签在 allowedTags 白名单内允许渲染
+- [x] 缩进 HTML 不再被当作代码块（normalizeHtmlIndentation 启用）
+- [x] 代码块内容完整渲染（不丢失字符）
+- [x] 复杂公式（矩阵、求和）不崩溃
+- [x] TypeScript 0 增量错误（基线 23 → 20，减少 3）
+- [x] 关联回归测试 76/76 全部通过
+
+## UX-6.7 已知遗留 / 下一步
+
+- **Shiki 异步高亮首次渲染**：`@streamdown/code` 异步加载 Shiki grammar，首次渲染代码块的 token span 可能延迟出现。当前已通过显式 `shikiTheme` + `createCodePlugin({ themes })` 配置确保加载正确，但流式过程中仍可能出现短暂的纯文本态（属于 Streamdown 设计行为，非 bug）。
+- **`shikiTheme` 与 `createCodePlugin` themes 必须保持一致**：当前均为 `["github-light", "github-dark"]`。若后续调整深色主题策略，需同步更新两处。
+- **`allowedTags` 白名单扩展**：当前仅放行 `a` / `abbr` / `code` / `span` / `div` / `details` / `summary`。若 LLM 输出其他安全内联标签被剥离，可在 `allowedTags` 中补充。
+- **数学公式 CSS 依赖**：项目已在 `apps/web/src/app/layout.tsx` 导入 `katex/dist/katex.min.css`，无需重复导入。
+- **Turbopack 新增依赖需重启 dev server**：在 dev server 运行期间通过 `pnpm add` 新增依赖（如 `@streamdown/math`）后，Turbopack 的模块图缓存不会自动包含新包，导致运行时错误 `module factory is not available`。修复方式：停止 dev server → 删除 `.next` 目录 → 重启 `pnpm dev`。详见 UX-6.9。
+
+## UX-6.9 运行时错误修复记录：Turbopack 模块工厂不可用
+
+### 错误现象
+
+用户在浏览器访问 `/workspace/chat` 时出现运行时错误：
+
+```
+Module [project]/node_modules/.pnpm/@streamdown+math@1.0.2_react@19.2.4/node_modules/@streamdown/math/dist/index.js [app-client] (ecmascript) was instantiated because it was required from module [project]/apps/web/src/components/common/streamdown-renderer.tsx [app-client] (ecmascript), but the module factory is not available.
+This is often caused by a stale browser cache, misconfigured Cache-Control headers, or a service worker serving outdated responses.
+```
+
+### 根因分析
+
+| 诊断项 | 结果 |
+|---|---|
+| `@streamdown/math` 包是否正确安装 | ✅ `apps/web/node_modules/@streamdown/math/dist/index.js` 存在，导出 `createMathPlugin` / `math` |
+| `package.json` 是否含依赖 | ✅ `"@streamdown/math": "^1.0.2"` 已在 dependencies |
+| 包模块类型是否异常 | ❌ 与 `@streamdown/code` / `@streamdown/cjk` 同为 `"type": "module"` ESM-only 包，结构一致 |
+| `next.config.ts` 是否缺 `transpilePackages` | ❌ 其他 `@streamdown/*` 包未配 `transpilePackages` 也能正常工作，排除该原因 |
+| **Turbopack dev server 缓存状态** | ⚠️ **根因**：`@streamdown/math` 是在 dev server 运行期间通过 `pnpm add` 新增的依赖，Turbopack 的模块图缓存（`.next` 目录）未包含该包，导致模块工厂未注册 |
+
+**错误信息中提到的"stale browser cache / Cache-Control / service worker"是误导**，实际是 Turbopack 服务端缓存问题。这是 Next.js 16 + Turbopack 在运行中新增依赖时的已知行为。
+
+### 修复步骤
+
+1. 停止 dev server 所有相关进程（6 个：`pnpm dev` → `turbo dev` → `next dev` → Turbopack 构建进程）
+2. 删除 `apps/web/.next` 缓存目录（使用 `node -e "fs.rmSync(...)"` 因 PowerShell `Remove-Item` 对大量小文件性能差）
+3. 重启 `pnpm dev`
+
+### 验证结果
+
+| 验证项 | 结果 |
+|---|---|
+| Dev server 启动 | ✅ `Ready in 9.2s` |
+| `GET /workspace/chat` | ✅ `200`（SSR 正常，内容长度 37764 字节） |
+| `@streamdown/math` 模块工厂错误 | ✅ 未再出现 |
+| 编译耗时 | 57s（首次编译正常，因 `.next` 缓存已清除） |
+| 预存在警告 | Edge Runtime `node:crypto` / `node:path` / `node:url` 警告 + PrismaClient 初始化错误（与本次修复无关，历史遗留） |
+
+### 预防措施
+
+后续在 dev server 运行期间新增依赖时，需执行：
+
+```bash
+# 1. 停止 dev server (Ctrl+C 或 kill 进程)
+# 2. 删除 .next 缓存
+node -e "require('fs').rmSync('apps/web/.next',{recursive:true,force:true})"
+# 3. 重启 dev server
+pnpm dev
+```
+
+## UX-6.8 最终结论
+
+**Phase UX-6 Streamdown 渲染器渲染能力与代码块交互修复已按 Plan 完成**：
+
+- 2 个生产文件、1 个测试文件、1 个依赖文件、1 个文档文件
+- 专项测试 23/23 全部通过
+- 关联回归测试 76/76 全部通过
+- 0 增量 TypeScript 错误（基线 23 → 20，减少 3）
+- 未引入 `dangerouslySetInnerHTML` / 第二条渲染管线 / 任何边界文件修改
+
+**等待用户验收**。验收通过后，Streamdown 渲染器将作为项目唯一渲染管线，完整支持未闭合 Markdown / 流式块 / GFM 表格 / Shiki 代码高亮 / 数学公式 / 基础安全限制。

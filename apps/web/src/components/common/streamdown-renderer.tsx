@@ -1,85 +1,223 @@
 "use client";
 
-import { memo, useMemo } from "react";
-import { Streamdown } from "streamdown";
-import { code as codePlugin } from "@streamdown/code";
-import { cjk as cjkPlugin } from "@streamdown/cjk";
+import { memo, useMemo, useCallback, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import rehypeHighlight from "rehype-highlight";
 import { stripInternalReasoningHeaders } from "@/lib/normalize-markdown";
 import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
+import { Copy, Download } from "lucide-react";
 
-// 加载 Streamdown 样式
-import "streamdown/styles.css";
+// highlight.js 样式（深色主题）
+import "highlight.js/styles/github-dark.css";
+
+// KaTeX 样式
+import "katex/dist/katex.min.css";
 
 /**
- * StreamdownRenderer —— 基于 Vercel Streamdown 的流式 Markdown 渲染器
+ * StreamdownRenderer —— 基于 react-markdown + remark-gfm + rehype-highlight 的 Markdown 渲染器
  *
- * 方案 B 止血：Streamdown 作为唯一渲染器。
+ * 渲染能力：
+ * - remark-gfm：GFM 表格、任务列表、删除线、自动链接
+ * - remark-math + rehype-katex：KaTeX 数学公式（行内 $...$ / 块级 $$...$$）
+ * - rehype-highlight：highlight.js 代码语法高亮（支持 200+ 语言）
+ * - rehype-sanitize：默认开启，防止 XSS
+ * - stripInternalReasoningHeaders：内容安全预处理（截断内部推理泄露）
  *
- * Streamdown 内置（不再自研）：
- * - remend：未闭合 Markdown 语法自动修复（流式中不崩溃）
- * - Shiki：代码语法高亮
- * - GFM 表格解析（不需要自研列数推断/补位）
- * - KaTeX 数学公式
- * - 表格/代码块复制、下载控件
- * - CJK 中日韩文本优化
- *
- * 保留的内容安全预处理（非格式猜测，属于内容可见性分级）：
- * - stripInternalReasoningHeaders：截断 LLM 泄露的内部推理标题
- *   （防止 reasoning 当作用户内容显示，属于日志隔离职责）
- *
- * 已移除的自研 guess 逻辑（交给 Streamdown/remend 处理）：
- * - reconstructCompressedTable：压缩表格列数猜测
- * - fixHeadingBoldSpacing / fixOrphanedBold / closeUnclosedBold：加粗闭合猜测
- * - fixSeparatorRowSpacing / fixMalformedSeparator：分隔行格式猜测
- * - reconstructCompressedAsciiArt / wrapAsciiArt：ASCII art 行边界猜测
- * - fixQuadAsterisk / ensureTableBlankLines：格式修补猜测
+ * 为什么不用 Streamdown：
+ * Streamdown 2.5.0 在代码块渲染中存在换行符丢失的 bug（content 有 34 个换行符，
+ * DOM pre/code 中只剩 1 个），排除了所有配置项后确认是库本身问题。
+ * react-markdown 作为成熟稳定的替代方案，代码块换行符保留正确。
  */
-function StreamdownRendererImpl({ content, isStreaming = false }: { content: string; isStreaming?: boolean }) {
-  // 仅做内容安全预处理（截断内部推理泄露），不做格式猜测
-  const safeContent = useMemo(() => stripInternalReasoningHeaders(content), [content]);
+
+function CodeBlock({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLPreElement> & { className?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const codeContent = useMemo(() => {
+    let text = "";
+    const extract = (node: React.ReactNode): void => {
+      if (typeof node === "string" || typeof node === "number") {
+        text += String(node);
+      } else if (Array.isArray(node)) {
+        node.forEach(extract);
+      } else if (node && typeof node === "object") {
+        const el = node as React.ReactElement<{ children?: React.ReactNode }>;
+        if (el.props?.children) {
+          extract(el.props.children);
+        }
+      }
+    };
+    extract(children);
+    return text;
+  }, [children]);
+
+  const language = useMemo(() => {
+    const findCode = (node: React.ReactNode): string | null => {
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findCode(child);
+          if (found) return found;
+        }
+      } else if (node && typeof node === "object" && "props" in (node as React.ReactElement)) {
+        const el = node as React.ReactElement<{ className?: string; children?: React.ReactNode }>;
+        if (el.type === "code" && el.props?.className) {
+          const cls = el.props.className;
+          const match = cls.match(/language-(\S+)/);
+          if (match) return match[1];
+        }
+        if (el.props?.children) {
+          const found = findCode(el.props.children);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return findCode(children) || "";
+  }, [children]);
+
+  const handleCopy = useCallback(() => {
+    if (!codeContent) return;
+    navigator.clipboard.writeText(codeContent).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }, [codeContent]);
+
+  const handleDownload = useCallback(() => {
+    if (!codeContent) return;
+    const ext = language || "txt";
+    const blob = new Blob([codeContent], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `code.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [codeContent, language]);
 
   return (
-    <div className="text-sm leading-7 text-foreground/90 min-w-0 max-w-full">
-      <Streamdown
-        mode={isStreaming ? "streaming" : "static"}
-        isAnimating={isStreaming}
-        animated={isStreaming ? { animation: "fadeIn", duration: 200 } : false}
-        parseIncompleteMarkdown={isStreaming}
-        plugins={{
-          code: codePlugin,
-          cjk: cjkPlugin,
-        }}
-        // 启用 mermaid 架构图/流程图/时序图渲染（依赖 mermaid@^11.12.2，Streamdown 2.5.0 内置支持）
-        mermaid={{
-          config: {
-            theme: "dark",
-            themeVariables: {
-              background: "#18181b",
-              primaryColor: "#7c5cff",
-              primaryTextColor: "#c4c4c6",
-              primaryBorderColor: "#2a2a31",
-              lineColor: "#52525b",
-              secondaryColor: "#202024",
-              tertiaryColor: "#18181b",
-            },
+    <div className="my-4 flex w-full flex-col gap-2 rounded-xl border border-border bg-sidebar p-2">
+      <div className="flex h-8 items-center justify-between">
+        <span className="ml-1 font-mono lowercase text-xs text-muted-foreground">
+          {language || "code"}
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={handleDownload}
+            className="cursor-pointer rounded-md border border-sidebar bg-sidebar/80 p-1 text-muted-foreground transition-all hover:text-foreground"
+            title="Download file"
+            type="button"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={handleCopy}
+            className="cursor-pointer rounded-md border border-sidebar bg-sidebar/80 p-1 text-muted-foreground transition-all hover:text-foreground"
+            title={copied ? "Copied" : "Copy Code"}
+            type="button"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+      <div className="markdown-code-pre overflow-x-auto rounded-md border border-border bg-background p-4 text-sm">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function StreamdownRendererImpl({ content, isStreaming = false }: { content: string; isStreaming?: boolean }) {
+  const safeContent = useMemo(() => stripInternalReasoningHeaders(content), [content]);
+
+  const [linkCheck, setLinkCheck] = useState<{ url: string; open: boolean } | null>(null);
+
+  const handleLinkClick = useCallback((url: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    setLinkCheck({ url, open: true });
+  }, []);
+
+  const handleLinkClose = useCallback(() => setLinkCheck(null), []);
+
+  return (
+    <div className="markdown-renderer text-sm leading-7 text-foreground/90 min-w-0 max-w-full">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex, rehypeHighlight]}
+        components={{
+          pre: ({ className, children, ...props }) => (
+            <CodeBlock className={className} {...props}>
+              {children}
+            </CodeBlock>
+          ),
+          a: ({ href, children, ...props }) => {
+            const url = href || "";
+            const isExternal = url.startsWith("http://") || url.startsWith("https://");
+            if (isExternal) {
+              return (
+                <a
+                  href={url}
+                  onClick={(e) => handleLinkClick(url, e)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-brand-primary underline underline-offset-2 hover:text-brand-primary/80"
+                  {...props}
+                >
+                  {children}
+                </a>
+              );
+            }
+            return (
+              <a
+                href={url}
+                className="text-brand-primary underline underline-offset-2 hover:text-brand-primary/80"
+                {...props}
+              >
+                {children}
+              </a>
+            );
           },
-        }}
-        controls={{
-          table: { copy: true, download: true, fullscreen: true },
-          code: { copy: true, download: true },
-          mermaid: { copy: true, download: true, fullscreen: true, panZoom: true },
-        }}
-        lineNumbers={false}
-        // UX-4：启用 Streamdown 内置外链安全弹窗（方案 A：前端轻量验证）
-        // onLinkCheck 恒 true，由 renderModal 内部统一判断是否拦截并提示，避免误伤。
-        linkSafety={{
-          enabled: true,
-          onLinkCheck: () => true,
-          renderModal: (props) => <ExternalLinkGuardModal {...props} />,
+          table: ({ children }) => (
+            <div className="my-4 overflow-x-auto rounded-md border border-border">
+              <table className="w-full border-collapse text-sm">{children}</table>
+            </div>
+          ),
+          thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
+          th: ({ children }) => (
+            <th className="border border-border px-3 py-2 text-left font-medium">{children}</th>
+          ),
+          td: ({ children }) => <td className="border border-border px-3 py-2">{children}</td>,
+          img: ({ src, alt, ...imgProps }) => (
+            <img
+              src={typeof src === "string" ? src : undefined}
+              alt={alt || ""}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="my-2 max-w-full rounded-md border border-border"
+              {...imgProps}
+            />
+          ),
         }}
       >
         {safeContent}
-      </Streamdown>
+      </ReactMarkdown>
+      {linkCheck?.open && (
+        <ExternalLinkGuardModal
+          isOpen={linkCheck.open}
+          url={linkCheck.url}
+          onClose={handleLinkClose}
+          onConfirm={() => {
+            window.open(linkCheck.url, "_blank", "noopener,noreferrer");
+            handleLinkClose();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -851,7 +851,7 @@ export function ConversationArea({
 
           {/* 流式输出中的 AI 消息（正文流式渲染 + 光标） */}
           {/* DOM 顺序：答案正文在上，trace 骨架态在下 */}
-          {isStreaming && (streamingContent || Boolean(currentTrace)) && (
+          {isStreaming && (
             <motion.div
               key="streaming-bubble"
               initial={{ opacity: 0, y: 8 }}
