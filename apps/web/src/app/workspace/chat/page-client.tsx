@@ -588,6 +588,76 @@ function NewTopicPageInner() {
     ],
   );
 
+  /**
+   * 升级到深度研究：普通搜索完成后，用户点击"升级深度研究"按钮触发。
+   * 调用 /api/search/deep-research 执行多轮迭代搜索，把综合报告注入对话。
+   */
+  const handleUpgradeToDeepResearch = useCallback(
+    async (query: string, _taskId?: string | null) => {
+      if (!query.trim() || combinedIsStreaming) return;
+      const apiModelId = getApiModelId();
+      const toastId = toast.loading("正在执行深度研究，多轮迭代搜索中…");
+
+      try {
+        const res = await fetch("/api/search/deep-research", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, maxIterations: 3 }),
+        });
+        const json = await res.json();
+
+        if (!res.ok || !json.success || !json.data) {
+          toast.dismiss(toastId);
+          toast.error("深度研究执行失败", {
+            description: json.error || `HTTP ${res.status}`,
+          });
+          return;
+        }
+
+        toast.dismiss(toastId);
+        toast.success("深度研究完成，正在生成回答");
+
+        const { synthesis, sourceUrls, totalRounds, mode } = json.data;
+
+        // 把深度研究综合报告注入对话上下文
+        const evidenceBlock = [
+          "\n\n[系统提示：深度研究结果]",
+          `【研究主题】: ${query}`,
+          `【研究轮次】: ${totalRounds}`,
+          `【研究模式】: ${mode}`,
+          `【参考来源】: ${sourceUrls?.length > 0 ? sourceUrls.join(", ") : "（无）"}`,
+          `【综合报告】:\n${synthesis}`,
+        ].join("\n");
+
+        const truncated =
+          evidenceBlock.length > 9000
+            ? evidenceBlock.substring(0, 9000) + "\n…（已截断）"
+            : evidenceBlock;
+
+        const injected = `${query}${truncated}`;
+        const basePrompt = pendingSystemPrompt
+          ? `${pendingSystemPrompt}\n\n用户已通过深度研究获取到上述真实数据，请基于研究综合报告回答用户问题。`
+          : "用户已通过深度研究获取到上述真实数据，请基于研究综合报告回答用户问题。";
+
+        sendMessage(
+          injected,
+          basePrompt,
+          apiModelId,
+          _taskId ?? undefined,
+          undefined,
+          undefined,
+          "deep_research",
+        );
+      } catch (err) {
+        toast.dismiss(toastId);
+        toast.error("深度研究失败", {
+          description: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [combinedIsStreaming, getApiModelId, sendMessage, pendingSystemPrompt],
+  );
+
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
     if (!confirmationDialog) return;
@@ -810,6 +880,7 @@ function NewTopicPageInner() {
                   onOpenTask={(taskId) => {
                     router.push(`/workspace/tasks/${encodeURIComponent(taskId)}`);
                   }}
+                  onUpgradeToDeepResearch={handleUpgradeToDeepResearch}
                 />
 
                 {/* 修复 v2：定时任务创建浮动栏在 chat 视图不再出现。

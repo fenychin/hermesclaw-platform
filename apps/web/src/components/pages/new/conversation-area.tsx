@@ -286,6 +286,8 @@ interface ConversationAreaProps {
   onOpenWorkflow?: (workflowRunId: string) => void;
   /** 打开任务 */
   onOpenTask?: (taskId: string) => void;
+  /** 升级到深度研究（普通搜索完成后触发多轮迭代研究） */
+  onUpgradeToDeepResearch?: (query: string, taskId?: string | null) => void;
 }
 
 /**
@@ -345,6 +347,7 @@ export function ConversationArea({
   onOpenTrace,
   onOpenWorkflow,
   onOpenTask,
+  onUpgradeToDeepResearch,
 }: ConversationAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -609,6 +612,31 @@ export function ConversationArea({
                 </TooltipProvider>
               )}
             </div>
+
+            {/* 升级到深度研究按钮（普通搜索完成后显示） */}
+            {!isStreaming && msg.taskId && onUpgradeToDeepResearch && (() => {
+              // 从 content 中提取原始查询（截断 evidenceBlock 之前的部分）
+              const evidenceMarker = msg.content.indexOf("[系统提示：联网搜索结果]");
+              const originalQuery = evidenceMarker > 0
+                ? msg.content.substring(0, evidenceMarker).trim()
+                : msg.content.trim().split("\n")[0];
+              // 已是深度研究的消息不显示按钮（检查 content 中是否含深度研究标记）
+              const isAlreadyDeepResearch = msg.content.includes("【搜索结果】") && msg.content.includes("多引擎聚合检索");
+              if (isAlreadyDeepResearch) return null;
+              return (
+                <div className="mt-1 flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="upgrade-deep-research-btn"
+                    onClick={() => onUpgradeToDeepResearch(originalQuery, msg.taskId)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
+                  >
+                    <Sparkles className="size-3" />
+                    <span>升级深度研究</span>
+                  </button>
+                </div>
+              );
+            })()}
 
             {/* P0-M11：任务执行面板（TodoList 风格）— 优先 workflowRunId，否则退化到 msgTrace */}
             {((msg.workflowRunId || (msgTrace?.steps?.length ?? 0) > 0)) && (
