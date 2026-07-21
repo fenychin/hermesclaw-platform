@@ -175,10 +175,12 @@ export async function POST(req: NextRequest) {
 
   // UX-3 修复：提前创建 trace 对象，让 Hermes kernel 复用同一实例。
   // 流式结束后 finalize + saveReasoningTrace，避免前端回放出现 "Trace not found"。
+  // Phase UX-7.4 修复：优先使用前端传入的 traceId（p.traceId），保持前后端 traceId 一致
+  // 之前后端总是生成新的 `trace-${randomUUID()}`，前端用纯 UUID，导致查 /api/reasoning-traces/[id] 时 404
   const reasoningTrace = createTrace({
     workspaceId: ctx.workspaceId,
     conversationId: resolvedTaskId,
-    traceId: `trace-${randomUUID()}`,
+    traceId: p.traceId || `trace-${randomUUID()}`,
   });
   const traceId = reasoningTrace.traceId;
 
