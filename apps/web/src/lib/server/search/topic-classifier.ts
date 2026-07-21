@@ -409,6 +409,41 @@ export function extractEntity(topic: string): string | null {
 }
 
 /**
+ * 从主题中提取所有匹配的实体名（支持多实体场景，如"比亚迪 vs 特斯拉"）。
+ *
+ * 与 extractEntity 的区别：
+ * - extractEntity 只返回第一个匹配的实体（受限于 match[0] 且正则无 g flag）
+ * - extractEntities 遍历所有 pattern 的 entityPattern，用 g flag 收集全部匹配
+ *
+ * 用途：深度研究的多实体对比场景（如"比亚迪 vs 特斯拉"需要同时提取两家公司）。
+ */
+export function extractEntities(topic: string): string[] {
+  const entities: string[] = []
+  const seen = new Set<string>()
+  for (const pattern of TOPIC_PATTERNS) {
+    if (!pattern.entityPattern) continue
+    // 用 g flag 重新构造正则，收集所有匹配
+    const flags = pattern.entityPattern.flags.includes("g")
+      ? pattern.entityPattern.flags
+      : pattern.entityPattern.flags + "g"
+    const globalPattern = new RegExp(pattern.entityPattern.source, flags)
+    let match: RegExpExecArray | null
+    while ((match = globalPattern.exec(topic)) !== null) {
+      const entity = match[0]
+      if (entity && !seen.has(entity)) {
+        seen.add(entity)
+        entities.push(entity)
+      }
+      // 避免零宽匹配导致死循环
+      if (match.index === globalPattern.lastIndex) {
+        globalPattern.lastIndex++
+      }
+    }
+  }
+  return entities
+}
+
+/**
  * 获取主题对应的专家角色配置。
  */
 export function getTopicExpertProfile(topic: string): TopicExpertProfile {

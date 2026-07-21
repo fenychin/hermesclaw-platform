@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,6 +19,8 @@ import {
   ShieldCheck,
   Monitor,
   Trash2,
+  Search,
+  X,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -117,7 +119,8 @@ function getRecordHref(record: RecentRecordEnriched): string {
 // 常量
 // ============================================================
 
-const TIME_GROUPS = ["今天", "昨天", "本周", "更早"] as const;
+// v0.2 — 2026-07-21：时间分组从 4 档扩展为 5 档（新增"本月"）
+const TIME_GROUPS = ["今天", "昨天", "本周", "本月", "更早"] as const;
 
 const FILTER_TABS: { key: RecentType | "all"; label: string }[] = [
   { key: "all", label: "全部" },
@@ -131,13 +134,18 @@ const FILTER_TABS: { key: RecentType | "all"; label: string }[] = [
   { key: "approval", label: "审批" },
 ];
 
+// v0.2 — 新增"本月"时间筛选选项
 const TIME_FILTERS: { key: TimeFilter; label: string }[] = [
   { key: "all", label: "全部时间" },
   { key: "today", label: "今天" },
   { key: "yesterday", label: "昨天" },
   { key: "week", label: "本周" },
+  { key: "month", label: "本月" },
   { key: "earlier", label: "更早" },
 ];
+
+/** v0.2 — 搜索输入防抖延迟（ms） */
+const SEARCH_DEBOUNCE_MS = 300;
 
 // ============================================================
 // 组件
@@ -149,6 +157,41 @@ export function RecentPageClient() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
+
+  // v0.2 — 搜索状态
+  // - searchInput: 用户输入框实时值
+  // - debouncedSearch: 防抖后值（实际触发查询的）
+  // - 从 URL ?q= 初始化
+  const initialQ = searchParams.get("q") ?? "";
+  const [searchInput, setSearchInput] = useState<string>(initialQ);
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(initialQ);
+
+  // 防抖：300ms 后将输入值同步到 debouncedSearch
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // URL 同步：debouncedSearch 变化时更新 URL ?q=（不触发历史栈增长）
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (debouncedSearch) {
+      params.set("q", debouncedSearch);
+    } else {
+      params.delete("q");
+    }
+    const newUrl = `/recent?${params.toString()}`;
+    router.replace(newUrl, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  // 清空搜索
+  const handleClearSearch = useCallback(() => {
+    setSearchInput("");
+    setDebouncedSearch("");
+  }, []);
 
   // 跟踪哪个会话正在进行项目关联编辑
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
@@ -215,11 +258,12 @@ export function RecentPageClient() {
   };
 
   // TanStack Query：聚合最近记录，staleTime 30s
+  // v0.2 — 透传 debouncedSearch 作为 searchTerm
   const {
     data: apiRecords = [],
     isLoading,
     isError,
-  } = useRecentRecords("all");
+  } = useRecentRecords("all", true, debouncedSearch || undefined);
 
   // 客户端侧按类型 + 时间筛选
   const allRecords = useMemo(() => {
@@ -266,6 +310,44 @@ export function RecentPageClient() {
           href="/foreign-trade/schedules"
           label="定时任务"
         />
+      </div>
+
+      {/* v0.2 — 搜索输入框（带防抖 300ms + 清空按钮） */}
+      <div className="mb-3">
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="搜索对话标题、任务详情、项目名称..."
+            className="w-full pl-10 pr-10 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-colors"
+            aria-label="搜索最近记录"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+              title="清空搜索"
+              aria-label="清空搜索"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+        {/* 搜索状态指示器 */}
+        {debouncedSearch && (
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            正在搜索包含 <span className="font-medium text-foreground">「{debouncedSearch}」</span> 的记录
+            {isLoading && (
+              <span className="ml-1.5 inline-flex items-center gap-1">
+                <Loader2 className="size-3 animate-spin" />
+                搜索中…
+              </span>
+            )}
+          </p>
+        )}
       </div>
 
       {/* 第一行：类型筛选 Tabs */}
@@ -329,11 +411,15 @@ export function RecentPageClient() {
             description="暂时无法获取最近记录，请稍后重试。"
           />
         ) : groupedRecords.length === 0 ? (
-          /* 空结果 */
+          /* 空结果 — 区分搜索态与无数据态 */
           <EmptyState
             icon={Clock}
-            title="暂无最近记录"
-            description="您的最近对话、任务、项目、文件或升级建议将显示在这里。"
+            title={debouncedSearch ? "无匹配记录" : "暂无最近记录"}
+            description={
+              debouncedSearch
+                ? `没有找到包含「${debouncedSearch}」的记录，请尝试其他关键词。`
+                : "您的最近对话、任务、项目、文件或升级建议将显示在这里。"
+            }
           />
         ) : (
           groupedRecords.map(({ group, items }) => (

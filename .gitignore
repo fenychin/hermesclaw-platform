@@ -47,8 +47,14 @@ yarn-error.log*
 .env.local
 .env.production
 .env.test.local
-# 保留测试环境变量示例文件（不含敏感信息）
+# 保留测试与服务环境变量示例文件（不含敏感信息）
 !.env.test.example
+!apps/research-service/.env.example
+
+# Python local environments and generated caches
+**/.venv/
+**/__pycache__/
+*.py[cod]
 
 # vercel
 .vercel

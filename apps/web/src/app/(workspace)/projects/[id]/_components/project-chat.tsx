@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useParams } from "next/navigation";
 import { CommandBox } from "@/components/pages/new/command-box";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
@@ -13,6 +13,7 @@ import { useModelPreference } from "@/hooks/use-model-preference";
 import { useProjectContext } from "@/hooks/use-project-context";
 import { cn } from "@/lib/utils";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
+import { toast } from "sonner";
 import {
   PanelLeftOpen,
   PanelLeftClose,
@@ -79,7 +80,22 @@ function ProjectChatInner({
     clearMessages,
     loadConversation,
     currentTrace,
+    addAssistantMessage,
   } = useChat();
+
+  // Phase E：持有 handleUpgradeToDeepResearch 的稳定引用，
+  // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
+  // 避免 useCallback 之间的顺序依赖。
+  const handleUpgradeToDeepResearchRef = useRef<
+    (query: string, taskId?: string | null, selectedConnectorIds?: string[]) => void
+  >(() => {});
+
+  // Phase UX-10：深度研究动态 spinner 状态
+  // deepResearchLoading=true 时在对话区显示旋转的 spinner 气泡
+  // deepResearchStage 显示当前阶段（定时器更新，模拟流式信息流）
+  const [deepResearchLoading, setDeepResearchLoading] = useState(false);
+  const [deepResearchStage, setDeepResearchStage] = useState("");
+  const deepResearchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const input = useUiStore((s) => s.newTopicInput);
   const setInput = useUiStore((s) => s.setNewTopicInput);
@@ -184,10 +200,22 @@ function ProjectChatInner({
   /**
    * 联网搜索模式发送（与 /new 页面 handleSearchSend 等价，额外透传 projectId）
    * —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
+   *
+   * Phase E：双路径修复 —— 搜索模式下拉选"深度研究"时直接走 deep-research API，
+   * 不走 dispatch + status 轮询路径，确保触发增强后的 executeDeepResearch 引擎。
+   * 通过 ref 委托给 handleUpgradeToDeepResearch，避免 useCallback 顺序依赖。
    */
   const handleSearchSend = useCallback(
-    async (finalPrompt: string, searchMode: SearchModeValue) => {
+    async (finalPrompt: string, searchMode: SearchModeValue, selectedConnectorIds?: string[]) => {
       if (!finalPrompt.trim() || isStreaming) return;
+
+      // Phase E：双路径修复 —— 用户选"深度研究"时直接走 deep-research API
+      if (searchMode.primary === "deep_research") {
+        handleUpgradeToDeepResearchRef.current(finalPrompt, undefined, selectedConnectorIds);
+        clearNewTopicInput();
+        return;
+      }
+
       const apiModelId = getApiModelId();
 
       const result = await runSearchChatHandoff({
@@ -232,6 +260,165 @@ function ProjectChatInner({
     },
     [isStreaming, getApiModelId, sendMessage, pendingSystemPrompt, clearNewTopicInput, projectId, skills, connections],
   );
+
+  /**
+   * 升级到深度研究：调用 /api/search/deep-research 执行多轮迭代搜索，把综合报告注入对话。
+   *
+   * Phase A：透传 selectedConnectorIds 到 API，引擎内并行调用连接器数据源。
+   * Phase E：搜索模式下拉选"深度研究"时也走此路径（双路径修复）。
+   * Phase UX-10：动态 spinner 视觉提示 + 阶段文字更新。
+   */
+  const handleUpgradeToDeepResearch = useCallback(
+    async (query: string, _taskId?: string | null, selectedConnectorIds?: string[]) => {
+      if (!query.trim() || isStreaming) return;
+      // Phase R: 连接器暂不启用（用户要求"先用其中一个，连接器暂不启用"）
+      // selectedConnectorIds 仍接收但不透传到 Python 服务
+      const hasConnectors = (selectedConnectorIds?.length ?? 0) > 0;
+      const toastHint = hasConnectors
+        ? `正在执行深度研究，连接器暂未启用，仅使用 URL 数据源…`
+        : `正在执行深度研究，多轮搜索 + 综合分析中…`;
+      const toastId = toast.loading(toastHint);
+
+      // Phase UX-9 修复：中间态过渡——先推送 user 消息 + 进度 assistant 消息
+      // Phase UX-10 修复：增加动态转圈视觉效果——启动 spinner + 定时器更新阶段
+      // 注意：不向用户暴露底层技术栈（GPT Researcher/DuckDuckGo/DeepSeek 等实现细节）
+      const progressMessage = [
+        `> **正在执行深度研究…**`,
+        "",
+        `研究主题：${query}`,
+        "",
+        "深度研究涉及多轮搜索 + 综合分析，预计需要 1-5 分钟。",
+        "完成后将自动推送完整报告到下方。",
+      ].join("\n");
+
+      await addAssistantMessage(progressMessage, query);
+
+      // 启动动态 spinner + 定时器更新阶段
+      const stages = [
+        "正在拆解研究问题…",
+        "正在并行搜索多个来源…",
+        "正在对每个来源做摘要与相关性评估…",
+        "正在过滤聚合高质量证据…",
+        "正在综合分析生成完整报告…",
+      ];
+      let stageIndex = 0;
+      setDeepResearchStage(stages[0]);
+      setDeepResearchLoading(true);
+      deepResearchTimerRef.current = setInterval(() => {
+        stageIndex = Math.min(stageIndex + 1, stages.length - 1);
+        setDeepResearchStage(stages[stageIndex]);
+      }, 5000);
+
+      try {
+        const res = await fetch("/api/search/deep-research", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query,
+            maxIterations: 3,
+            ...(hasConnectors ? { connectorIds: selectedConnectorIds } : {}),
+          }),
+        });
+        const json = await res.json();
+
+        if (!res.ok || !json.success || !json.data) {
+          // 停止 spinner
+          if (deepResearchTimerRef.current) {
+            clearInterval(deepResearchTimerRef.current);
+            deepResearchTimerRef.current = null;
+          }
+          setDeepResearchLoading(false);
+          toast.dismiss(toastId);
+          toast.error("深度研究执行失败", {
+            description: json.error || `HTTP ${res.status}`,
+          });
+          return;
+        }
+
+        // 停止 spinner
+        if (deepResearchTimerRef.current) {
+          clearInterval(deepResearchTimerRef.current);
+          deepResearchTimerRef.current = null;
+        }
+        setDeepResearchLoading(false);
+        toast.dismiss(toastId);
+        toast.success("深度研究完成，正在生成回答");
+
+        const { synthesis, sourceUrls, totalDurationMs } = json.data;
+
+        // Phase R 简化：synthesis 已经是完整的 Markdown 长篇报告
+        // 报告头部只保留用户关心的元信息（主题/来源数/耗时），不泄露底层技术栈
+        const reportHeader = [
+          `# 深度研究报告：${query}`,
+          "",
+          `> **研究主题**：${query}  `,
+          `> **参考来源**：${sourceUrls?.length > 0 ? `${sourceUrls.length} 个来源` : "（无）"}  `,
+          `> **耗时**：${totalDurationMs ? `${Math.round(totalDurationMs / 1000)}s` : "未知"}`,
+          "",
+          "---",
+          "",
+        ].join("\n");
+
+        // 参考来源列表：使用 Markdown 标准链接格式 [文本](URL)，渲染为可点击超链接
+        // 之前用反引号包 URL 会渲染成代码块，无法点击溯源，不符合深度研究的数据溯源验证本质
+        const sourceList = Array.isArray(sourceUrls) && sourceUrls.length > 0
+          ? [
+              "",
+              "## 参考来源",
+              "",
+              ...sourceUrls.slice(0, 30).map((url: string, i: number) => {
+                // 提取域名作为显示文本，完整 URL 作为链接目标
+                let displayText = url;
+                try {
+                  const parsed = new URL(url);
+                  displayText = parsed.hostname + (parsed.pathname !== "/" ? parsed.pathname : "");
+                } catch {
+                  // URL 解析失败时用原始 URL 作为显示文本
+                }
+                return `${i + 1}. [${displayText}](${url})`;
+              }),
+              ...(sourceUrls.length > 30 ? [`…（共 ${sourceUrls.length} 个来源，已截断显示前 30 个）`] : []),
+              "",
+            ].join("\n")
+          : "";
+
+        const fullReport = `${reportHeader}${synthesis}${sourceList}`;
+
+        const truncatedReport =
+          fullReport.length > 15000
+            ? fullReport.substring(0, 15000) + "\n\n…（报告已截断，完整内容请查看深度研究结果）"
+            : fullReport;
+
+        // 推送完整报告到对话（user 气泡已在进度消息时推送过）
+        await addAssistantMessage(truncatedReport);
+      } catch (err) {
+        // 停止 spinner
+        if (deepResearchTimerRef.current) {
+          clearInterval(deepResearchTimerRef.current);
+          deepResearchTimerRef.current = null;
+        }
+        setDeepResearchLoading(false);
+        toast.dismiss(toastId);
+        toast.error("深度研究失败", {
+          description: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [isStreaming, addAssistantMessage],
+  );
+
+  // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用
+  handleUpgradeToDeepResearchRef.current = handleUpgradeToDeepResearch;
+
+  // 组件卸载时清理定时器
+  useEffect(() => {
+    return () => {
+      if (deepResearchTimerRef.current) {
+        clearInterval(deepResearchTimerRef.current);
+        deepResearchTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const hasMessages = messages.length > 0;
 
@@ -286,6 +473,8 @@ function ProjectChatInner({
               conversationId={conversationId}
               onClearMessages={clearMessages}
               onEditMessage={setInput}
+              deepResearchLoading={deepResearchLoading}
+              deepResearchStage={deepResearchStage}
             />
           </div>
         </div>

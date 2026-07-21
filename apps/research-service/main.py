@@ -1,0 +1,554 @@
+"""
+GPT Researcher 风格深度研究子服务 —— LangChain 实现。
+
+设计参考：GPT Researcher (https://github.com/assafelovic/gpt-researcher)
+架构：planner + execution agents + aggregator
+
+为什么不用 gpt-researcher PyPI 包：
+- gpt-researcher 依赖 litellm，litellm 在 Windows 无预编译 wheel，
+  需 Rust 工具链编译，本地环境不支持。
+- 改用 LangChain 标准链实现等价架构，依赖全部为纯 Python wheel。
+
+流程：
+1. Planner: LLM 拆解研究主题为 3-5 个子问题
+2. Execution agents（并行）: 对每个子问题用 DuckDuckGo 搜索 + 抓取 Top N 页面摘要
+3. Aggregator: LLM 基于所有摘要 + 来源 URL 生成完整 Markdown 报告
+
+LLM: DeepSeek (deepseek-chat) via OpenAI-compatible LangChain Adapter
+搜索: DuckDuckGo（无需 API key）
+"""
+
+import asyncio
+import os
+import re
+import time
+import traceback
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+from loguru import logger
+from pydantic import BaseModel, Field
+
+from config import CONFIG
+
+
+# ─── 启动前环境变量适配 ──────────────────────────────────────────────────
+# LangChain OpenAI Adapter 读取 OPENAI_API_KEY 环境变量
+if CONFIG.llm_api_key:
+    os.environ["OPENAI_API_KEY"] = CONFIG.llm_api_key
+    os.environ["LLM_BASE_URL"] = CONFIG.llm_base_url
+
+
+# ─── 延迟导入 LangChain 组件 ─────────────────────────────────────────────
+_langchain_available = False
+ChatOpenAI = None
+DuckDuckGoSearchAPIWrapper = None
+AsyncChromiumLoader = None
+
+try:
+    from langchain_openai import ChatOpenAI  # type: ignore
+    from langchain_community.utilities import DuckDuckGoSearchAPIWrapper  # type: ignore
+    _langchain_available = True
+    logger.info("LangChain 组件已加载")
+except ImportError as e:
+    logger.warning(f"LangChain 未完整安装，服务将以降级模式启动: {e}")
+
+
+# ─── 请求/响应模型 ────────────────────────────────────────────────────────
+
+class ResearchRequest(BaseModel):
+    """深度研究请求。"""
+
+    query: str = Field(..., min_length=1, description="研究主题/查询")
+    report_type: str | None = Field(
+        None,
+        description="报告类型覆盖（保留兼容性字段，当前未使用）",
+    )
+    language: str | None = Field(
+        None,
+        description="报告语言覆盖（如 zh-CN / en），空=跟随查询",
+    )
+
+
+class ResearchResponse(BaseModel):
+    """深度研究响应。"""
+
+    topic: str
+    synthesis: str
+    source_urls: list[str]
+    costs: dict[str, Any]
+    total_duration_ms: int
+    mode: str
+    degraded: bool
+    error: str | None = None
+
+
+# ─── Planner: 子问题生成 ─────────────────────────────────────────────────
+
+PLANNER_PROMPT = """你是一位资深研究规划师。你的任务是把用户的研究主题拆解为 3-5 个具体的子问题，
+这些问题合在一起能完整覆盖主题的关键维度。
+
+要求：
+1. 每个子问题应该是独立的、可搜索的
+2. 子问题应覆盖：背景、核心事实、对比维度、最新进展、争议焦点
+3. 不要生成过于宽泛的问题，要具体到能用搜索引擎查询
+4. 用与用户主题相同的语言输出
+
+输出格式（严格遵循，不要添加任何其他内容）：
+1. 子问题1
+2. 子问题2
+3. 子问题3
+4. 子问题4（可选）
+5. 子问题5（可选）
+
+用户主题：{query}
+"""
+
+
+async def planner_decompose(query: str, llm: ChatOpenAI) -> list[str]:
+    """Planner agent：把研究主题拆解为子问题列表。"""
+
+    prompt = PLANNER_PROMPT.format(query=query)
+    response = await llm.ainvoke(prompt)
+    content = response.content if hasattr(response, "content") else str(response)
+
+    # 解析编号列表（支持 "1. xxx" / "1) xxx" / "- xxx"）
+    questions: list[str] = []
+    for line in content.strip().split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        # 去掉编号前缀
+        cleaned = re.sub(r"^\d+[\.\)]\s*", "", line)
+        cleaned = re.sub(r"^[-•]\s*", "", cleaned)
+        if cleaned and len(cleaned) > 3:
+            questions.append(cleaned)
+
+    # 兜底：如果 LLM 没返回有效子问题，用原始 query
+    if not questions:
+        questions = [query]
+
+    # 限制最多 5 个子问题
+    return questions[:5]
+
+
+# ─── Execution Agent: 搜索 + 抓取 + 摘要 ─────────────────────────────────
+
+async def execution_agent(
+    sub_query: str,
+    search_wrapper: DuckDuckGoSearchAPIWrapper,
+    llm: ChatOpenAI,
+    max_results: int,
+) -> dict[str, Any]:
+    """
+    Execution agent：对单个子问题执行 搜索 + 抓取 + 摘要。
+
+    返回：
+    {
+        "sub_query": str,
+        "summaries": list[{"url", "title", "summary"}],
+        "urls": list[str],
+    }
+    """
+
+    # 1. DuckDuckGo 搜索（同步 API，用 to_thread 避免阻塞事件循环）
+    try:
+        results = await asyncio.to_thread(search_wrapper.results, sub_query, max_results)
+    except Exception as e:
+        logger.warning(f"DuckDuckGo 搜索失败 ({sub_query}): {e}")
+        results = []
+
+    if not results:
+        return {"sub_query": sub_query, "summaries": [], "urls": []}
+
+    # 2. 并发抓取每个搜索结果的页面正文并做摘要
+    summaries: list[dict[str, str]] = []
+    urls: list[str] = []
+
+    async def fetch_and_summarize(item: dict[str, str]) -> dict[str, str] | None:
+        url = item.get("link", "") or item.get("href", "")
+        title = item.get("title", "")
+        snippet = item.get("snippet", "")
+
+        if not url:
+            return None
+
+        # 用 snippet 作为基础摘要（DuckDuckGo 的 snippet 已经是搜索引擎摘要）
+        # 抓取页面正文为增强上下文（httpx 异步）
+        page_content = ""
+        try:
+            async with httpx.AsyncClient(
+                timeout=15.0,
+                follow_redirects=True,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; HermesClawResearch/0.1)"},
+            ) as client:
+                resp = await client.get(url)
+                if resp.status_code == 200:
+                    # 限制大小防止超大页面
+                    text = resp.text[:50_000]
+                    page_content = _html_to_text(text)[:3000]
+        except Exception as fetch_err:
+            logger.debug(f"抓取页面失败 {url}: {fetch_err}")
+
+        # LLM 摘要（snippet + page_content → 结构化摘要）
+        combined = f"标题: {title}\nURL: {url}\n摘要: {snippet}\n正文摘录:\n{page_content}"
+        summary_text = await _summarize_for_query(llm, sub_query, combined)
+
+        return {"url": url, "title": title, "summary": summary_text}
+
+    # 限制并发数避免被反爬
+    semaphore = asyncio.Semaphore(3)
+
+    async def bounded_fetch(item: dict[str, str]) -> dict[str, str] | None:
+        async with semaphore:
+            return await fetch_and_summarize(item)
+
+    tasks = [bounded_fetch(item) for item in results[:max_results]]
+    fetch_results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    for r in fetch_results:
+        if isinstance(r, dict) and r:
+            summaries.append(r)
+            urls.append(r["url"])
+
+    return {"sub_query": sub_query, "summaries": summaries, "urls": urls}
+
+
+SUMMARIZE_PROMPT = """你是一位研究助手。请基于下面的资料片段，针对研究子问题生成一个简洁的摘要。
+
+要求：
+1. 摘要应包含与子问题相关的关键事实、数据、观点
+2. 保留具体数字、名称、时间等可验证信息
+3. 如果资料与子问题无关，返回"（无关资料）"
+4. 用与资料相同的语言输出
+5. 摘要长度 100-300 字
+
+研究子问题：{sub_query}
+
+资料片段：
+{content}
+"""
+
+
+async def _summarize_for_query(llm: ChatOpenAI, sub_query: str, content: str) -> str:
+    """LLM 摘要：把单条搜索结果针对子问题做摘要。"""
+
+    # 如果内容太短，直接返回
+    if len(content) < 50:
+        return content
+
+    try:
+        prompt = SUMMARIZE_PROMPT.format(sub_query=sub_query, content=content[:4000])
+        response = await llm.ainvoke(prompt)
+        text = response.content if hasattr(response, "content") else str(response)
+        return text.strip()
+    except Exception as e:
+        logger.warning(f"LLM 摘要失败: {e}")
+        # 降级：返回原始 snippet
+        return content[:500]
+
+
+def _html_to_text(html: str) -> str:
+    """简单的 HTML 转纯文本（去标签 + 压缩空白）。"""
+
+    # 移除 script/style 标签及内容
+    html = re.sub(r"<script[\s\S]*?</script>", "", html, flags=re.IGNORECASE)
+    html = re.sub(r"<style[\s\S]*?</style>", "", html, flags=re.IGNORECASE)
+    # 移除 HTML 注释
+    html = re.sub(r"<!--[\s\S]*?-->", "", html)
+    # 去掉所有标签
+    text = re.sub(r"<[^>]+>", " ", html)
+    # 压缩空白
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+# ─── Aggregator: 综合报告生成 ────────────────────────────────────────────
+
+AGGREGATOR_PROMPT = """你是一位资深研究分析师。请基于以下多轮搜索获得的资料摘要，
+针对用户的研究主题撰写一份完整、深入的 Markdown 长篇研究报告。
+
+报告要求：
+1. 使用 Markdown 格式，包含清晰的章节标题（## 一、二章、三章…）
+2. 报告长度 2000-4000 字
+3. 必须包含以下章节：
+   - 研究概要（150 字内概括核心结论）
+   - 核心发现与事实对照（含数据表格）
+   - 多维度深度剖析
+   - 争议、局限与未明事实
+   - 结论与行动建议
+4. 引用具体数据时，在句末用 [来源N] 标注，对应来源列表的编号
+   **严格使用半角方括号 [来源N]，禁止使用全角括号 【来源N】、（来源N） 或带句号变体 [来源N。】**
+5. 用与用户主题相同的语言输出
+6. 不要编造未在资料中出现的数据，如数据缺失，明确标注"数据缺失"
+
+用户研究主题：{query}
+
+资料摘要（按子问题分组）：
+{materials}
+
+来源列表：
+{sources}
+"""
+
+
+async def aggregator_synthesize(
+    query: str,
+    sub_results: list[dict[str, Any]],
+    llm: ChatOpenAI,
+) -> tuple[str, list[str]]:
+    """Aggregator：把所有子问题的摘要综合为完整报告。
+
+    返回 (report, all_urls)：
+    - report: 完整 Markdown 报告，其中 [来源N] 已被替换为可点击的 [来源N](url) 链接
+    - all_urls: 按编号顺序的去重 URL 列表
+    """
+
+    # 拼装资料分组
+    materials_parts: list[str] = []
+    sources_parts: list[str] = []
+    all_urls: list[str] = []
+    url_index: dict[str, int] = {}        # url -> 编号
+    index_to_url: dict[int, str] = {}     # 编号 -> url（反向映射，用于后处理链接化）
+    index_to_title: dict[int, str] = {}   # 编号 -> 标题（用于悬停 tooltip）
+
+    for idx, sub in enumerate(sub_results, 1):
+        materials_parts.append(f"\n### 子问题 {idx}: {sub['sub_query']}\n")
+        for s in sub.get("summaries", []):
+            url = s["url"]
+            if url not in url_index:
+                num = len(url_index) + 1
+                url_index[url] = num
+                index_to_url[num] = url
+                index_to_title[num] = s.get("title", "")
+                all_urls.append(url)
+                sources_parts.append(f"[来源{num}] {s['title']} - {url}")
+            source_id = url_index[url]
+            materials_parts.append(
+                f"- [来源{source_id}] {s['title']}: {s['summary']}\n"
+            )
+
+    materials = "\n".join(materials_parts) if materials_parts else "（无可用资料）"
+    sources = "\n".join(sources_parts) if sources_parts else "（无来源）"
+
+    prompt = AGGREGATOR_PROMPT.format(
+        query=query,
+        materials=materials,
+        sources=sources,
+    )
+
+    response = await llm.ainvoke(prompt)
+    text = response.content if hasattr(response, "content") else str(response)
+    report = text.strip()
+
+    # ── 后处理：把所有来源标注变体统一替换为可点击的 Markdown 链接 [来源N](url) ──
+    # LLM 输出的来源标注格式不可控，常见变体：
+    #   [来源N]    半角方括号（prompt 要求的标准格式）
+    #   【来源N】  全角方括号（LLM 偶尔"创造性"使用，会渲染成紫色影响阅读）
+    #   【来源N。】 全角方括号 + 句号
+    #   【来源N、】 全角方括号 + 顿号
+    #   [来源N。]  半角方括号 + 句号
+    #   （来源N）  全角圆括号
+    #   (来源N)    半角圆括号
+    # 这里用统一正则匹配所有变体，替换为标准 Markdown 链接 [来源N](url)，
+    # 既保证可点击溯源，又消除紫色高亮（因为渲染为标准 <a> 标签而非特殊文本）。
+    source_ref_pattern = re.compile(
+        r"(?:\[|【|\(|（)"               # 左括号（半角方/全角方/半角圆/全角圆）
+        r"来源(\d+)"                      # 编号
+        r"(?:[。、.,])?"                  # 可选的句号/顿号/逗号后缀
+        r"(?:\]|】|\)|）)"                # 右括号
+    )
+
+    def _replace_source_ref(match: re.Match) -> str:
+        num = int(match.group(1))
+        url = index_to_url.get(num)
+        if not url:
+            # 编号不存在（LLM 可能编造），降级为统一的纯文本标注（不带括号变体）
+            return f"[来源{num}]"
+        # 使用标准 Markdown 链接格式，显示文本为 [来源N]，链接目标为真实 URL
+        return f"[来源{num}]({url})"
+
+    report = source_ref_pattern.sub(_replace_source_ref, report)
+
+    return report, all_urls
+
+
+# ─── 生命周期 ─────────────────────────────────────────────────────────────
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """FastAPI 生命周期钩子。"""
+
+    logger.info(
+        "Research Service 启动",
+        extra={
+            "host": CONFIG.host,
+            "port": CONFIG.port,
+            "llm_model": CONFIG.llm_model,
+            "search_provider": CONFIG.search_provider,
+            "langchain_available": _langchain_available,
+        },
+    )
+    yield
+    logger.info("Research Service 关闭")
+
+
+# ─── FastAPI 应用 ─────────────────────────────────────────────────────────
+
+app = FastAPI(
+    title="HermesClaw Research Service",
+    description="GPT Researcher 风格深度研究服务（LangChain 实现）",
+    version="0.2.0",
+    lifespan=lifespan,
+)
+
+
+@app.get("/health")
+async def health() -> dict[str, Any]:
+    """健康检查端点。"""
+
+    return {
+        "status": "ok",
+        "service": "research-service",
+        "version": "0.2.0",
+        "langchain_available": _langchain_available,
+        "llm_model": CONFIG.llm_model,
+        "search_provider": CONFIG.search_provider,
+    }
+
+
+@app.post("/research", response_model=ResearchResponse)
+async def research(req: ResearchRequest) -> ResearchResponse:
+    """执行深度研究任务（planner + execution + aggregator）。"""
+
+    if not _langchain_available:
+        raise HTTPException(
+            status_code=503,
+            detail="LangChain 组件未安装，无法执行深度研究",
+        )
+
+    if not CONFIG.llm_api_key:
+        raise HTTPException(
+            status_code=500,
+            detail="DEEPSEEK_API_KEY 未配置，无法调用 LLM",
+        )
+
+    # 延迟导入 httpx（用于页面抓取）
+    import httpx  # type: ignore
+
+    start_time = time.time()
+    logger.info(f"开始深度研究: {req.query}")
+
+    try:
+        # 构造 LLM（DeepSeek via OpenAI-compatible）
+        llm = ChatOpenAI(
+            model=CONFIG.llm_model,
+            api_key=CONFIG.llm_api_key,
+            base_url=CONFIG.llm_base_url,
+            temperature=0.3,
+            max_tokens=4000,
+            timeout=120,
+        )
+
+        # 构造 DuckDuckGo 搜索器
+        search_wrapper = DuckDuckGoSearchAPIWrapper(max_results=CONFIG.max_results)
+
+        # 1. Planner: 拆解子问题
+        logger.info("Planner: 拆解子问题")
+        sub_queries = await planner_decompose(req.query, llm)
+        logger.info(f"Planner 生成 {len(sub_queries)} 个子问题: {sub_queries}")
+
+        # 2. Execution agents: 并行搜索 + 抓取 + 摘要
+        logger.info("Execution agents: 并行搜索")
+        execution_tasks = [
+            execution_agent(sq, search_wrapper, llm, CONFIG.max_results)
+            for sq in sub_queries
+        ]
+        sub_results = await asyncio.gather(*execution_tasks, return_exceptions=True)
+
+        # 处理异常
+        clean_results: list[dict[str, Any]] = []
+        for r in sub_results:
+            if isinstance(r, Exception):
+                logger.warning(f"Execution agent 失败: {r}")
+                continue
+            if isinstance(r, dict):
+                clean_results.append(r)
+
+        # 3. Aggregator: 综合报告（返回 report + all_urls）
+        # aggregator 内部维护编号→URL 映射，并把 [来源N] 替换为可点击链接
+        logger.info("Aggregator: 综合报告生成")
+        report, all_urls = await aggregator_synthesize(req.query, clean_results, llm)
+
+        duration_ms = int((time.time() - start_time) * 1000)
+
+        logger.info(
+            f"深度研究完成: {req.query}",
+            extra={
+                "duration_ms": duration_ms,
+                "source_count": len(all_urls),
+                "report_length": len(report) if report else 0,
+                "sub_queries": len(sub_queries),
+            },
+        )
+
+        return ResearchResponse(
+            topic=req.query,
+            synthesis=report or "（综合报告生成失败）",
+            source_urls=all_urls,
+            costs={},
+            total_duration_ms=duration_ms,
+            mode="langchain-planner-execution-aggregator",
+            degraded=False,
+        )
+
+    except asyncio.TimeoutError:
+        duration_ms = int((time.time() - start_time) * 1000)
+        logger.error(f"深度研究超时: {req.query} ({duration_ms}ms)")
+        raise HTTPException(
+            status_code=504,
+            detail=f"深度研究超时（{CONFIG.timeout_seconds}s）",
+        )
+
+    except Exception as e:
+        duration_ms = int((time.time() - start_time) * 1000)
+        logger.error(
+            f"深度研究失败: {req.query}",
+            extra={
+                "duration_ms": duration_ms,
+                "error": str(e),
+                "traceback": traceback.format_exc(),
+            },
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=f"深度研究执行失败: {str(e)}",
+        )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request, exc: HTTPException) -> JSONResponse:
+    """统一 HTTP 异常响应格式。"""
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "error": exc.detail,
+            "status_code": exc.status_code,
+        },
+    )
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "main:app",
+        host=CONFIG.host,
+        port=CONFIG.port,
+        reload=False,
+        log_level="info",
+    )
