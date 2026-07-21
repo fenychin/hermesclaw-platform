@@ -1077,6 +1077,17 @@ export function useChat() {
 
   const addAssistantMessage = useCallback(
     async (content: string, userContent?: string) => {
+      // Phase UX-7.4 修复：若提供 userContent，先推送 user message 再推送 assistant message
+      // 之前只推送 assistant message，导致 user 气泡不显示，UI 上只有孤立的 AI 回复
+      if (userContent) {
+        const userMessage: Message = {
+          id: genMessageId(),
+          role: "user",
+          content: userContent.trim(),
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, userMessage]);
+      }
       const assistantMessage: Message = {
         id: genMessageId(),
         role: "assistant",
