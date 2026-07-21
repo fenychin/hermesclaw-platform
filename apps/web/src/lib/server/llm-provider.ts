@@ -359,23 +359,39 @@ export async function callDeepSeekJson(
     throw new Error("DEEPSEEK_API_KEY 未配置")
   }
 
-  const res = await fetch(DEEPSEEK_CHAT_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      temperature,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-    }),
-  })
+  // Phase UX-10 修复：增加 60 秒超时，避免 LLM 长时间无响应导致前端 30 秒空白后失败
+  // 之前无超时设置，fetch 会无限等待，前端用户看到 30 秒空白后突然出现"LLM 调用异常"
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 60_000)
+
+  let res: Response
+  try {
+    res = await fetch(DEEPSEEK_CHAT_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxTokens,
+        temperature,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+      signal: controller.signal,
+    })
+  } catch (err) {
+    clearTimeout(timeoutId)
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("DeepSeek 请求超时（60 秒未响应）")
+    }
+    throw err
+  }
+  clearTimeout(timeoutId)
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "")

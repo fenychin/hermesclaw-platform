@@ -208,9 +208,14 @@ export function CommandBox({
 
     const userPrompt = filesContextForUser ? `${cleanPrompt}\n\n${filesContextForUser}` : cleanPrompt;
 
-    // 搜索模式激活 → 走 onSearchSubmit（page-client 派发搜索后再走对话）
+    // 搜索模式激活或用户已选择非默认搜索模式 → 走 onSearchSubmit
     // 否则 → 走 onSubmit（标准对话流）
-    if (searchModeEnabled) {
+    // 修复：用户选择"深度研究"等模式后 setSearchModeEnabled(false) 关闭了下拉面板，
+    //   但 userSearchMode.primary 仍为 "deep_research"。之前只检查 searchModeEnabled，
+    //   导致深度研究不被触发，走了 onSubmit → handleSend → LLM 回答。
+    //   现在额外检查 searchMode.primary，确保用户选择的非默认模式能正确触发搜索路径。
+    const shouldUseSearchPath = searchModeEnabled || searchMode.primary !== "search";
+    if (shouldUseSearchPath) {
       onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds);
     } else {
       // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）

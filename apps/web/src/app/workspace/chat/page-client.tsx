@@ -209,6 +209,13 @@ function NewTopicPageInner() {
     intent: string;
     workflowRunId: string;
   } | null>(null);
+
+  // Phase UX-10：深度研究动态 spinner 状态
+  // deepResearchLoading=true 时在对话区显示旋转的 spinner 气泡
+  // deepResearchStage 显示当前阶段（定时器更新，模拟流式信息流）
+  const [deepResearchLoading, setDeepResearchLoading] = useState(false);
+  const [deepResearchStage, setDeepResearchStage] = useState("");
+  const deepResearchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const workflowContextFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!workflowContextCard) return;
@@ -631,12 +638,47 @@ function NewTopicPageInner() {
   const handleUpgradeToDeepResearch = useCallback(
     async (query: string, _taskId?: string | null, selectedConnectorIds?: string[]) => {
       if (!query.trim() || combinedIsStreaming) return;
-      const apiModelId = getApiModelId();
+      // Phase R: 连接器暂不启用（用户要求"先用其中一个，连接器暂不启用"）
+      // selectedConnectorIds 仍接收但不透传到 Python 服务
       const hasConnectors = (selectedConnectorIds?.length ?? 0) > 0;
       const toastHint = hasConnectors
-        ? `正在执行深度研究，多轮迭代搜索中…（含社交媒体 + 新闻源 + ${selectedConnectorIds!.length} 个连接器）`
-        : "正在执行深度研究，多轮迭代搜索中…（含社交媒体 + 新闻源）";
+        ? `正在执行深度研究，连接器暂未启用，仅使用 URL 数据源…`
+        : `正在执行深度研究，多轮搜索 + 综合分析中…`;
       const toastId = toast.loading(toastHint);
+
+      // Phase UX-9 修复：中间态过渡——先推送 user 消息 + 进度 assistant 消息
+      // Phase UX-10 修复：增加动态转圈视觉效果——启动 spinner + 定时器更新阶段
+      // 注意：不向用户暴露底层技术栈（GPT Researcher/DuckDuckGo/DeepSeek 等实现细节）
+      const progressMessage = [
+        `> **正在执行深度研究…**`,
+        "",
+        `研究主题：${query}`,
+        "",
+        "深度研究涉及多轮搜索 + 综合分析，预计需要 1-5 分钟。",
+        "完成后将自动推送完整报告到下方。",
+      ].join("\n");
+
+      if (useAnswerRuntimePath) {
+        await answerRuntime.addAssistantMessage(progressMessage, query);
+      } else {
+        await addAssistantMessage(progressMessage, query);
+      }
+
+      // 启动动态 spinner + 定时器更新阶段
+      const stages = [
+        "正在拆解研究问题…",
+        "正在并行搜索多个来源…",
+        "正在对每个来源做摘要与相关性评估…",
+        "正在过滤聚合高质量证据…",
+        "正在综合分析生成完整报告…",
+      ];
+      let stageIndex = 0;
+      setDeepResearchStage(stages[0]);
+      setDeepResearchLoading(true);
+      deepResearchTimerRef.current = setInterval(() => {
+        stageIndex = Math.min(stageIndex + 1, stages.length - 1);
+        setDeepResearchStage(stages[stageIndex]);
+      }, 5000);
 
       try {
         const res = await fetch("/api/search/deep-research", {
@@ -645,13 +687,19 @@ function NewTopicPageInner() {
           body: JSON.stringify({
             query,
             maxIterations: 3,
-            // Phase A：透传对话框勾选的连接器 ID 列表
+            // Phase A：透传对话框勾选的连接器 ID 列表（Phase R: Python 服务暂不消费）
             ...(hasConnectors ? { connectorIds: selectedConnectorIds } : {}),
           }),
         });
         const json = await res.json();
 
         if (!res.ok || !json.success || !json.data) {
+          // 停止 spinner
+          if (deepResearchTimerRef.current) {
+            clearInterval(deepResearchTimerRef.current);
+            deepResearchTimerRef.current = null;
+          }
+          setDeepResearchLoading(false);
           toast.dismiss(toastId);
           toast.error("深度研究执行失败", {
             description: json.error || `HTTP ${res.status}`,
@@ -659,122 +707,81 @@ function NewTopicPageInner() {
           return;
         }
 
+        // 停止 spinner
+        if (deepResearchTimerRef.current) {
+          clearInterval(deepResearchTimerRef.current);
+          deepResearchTimerRef.current = null;
+        }
+        setDeepResearchLoading(false);
         toast.dismiss(toastId);
         toast.success("深度研究完成，正在生成回答");
 
-        const { synthesis, sourceUrls, totalRounds, mode, connectorSources, socialMediaStats } = json.data;
+        const { synthesis, sourceUrls, totalDurationMs } = json.data;
 
-        // Phase D：把连接器数据源使用情况拼装到 evidenceBlock
-        const connectorSummary = Array.isArray(connectorSources) && connectorSources.length > 0
-          ? connectorSources
-              .map((cs: { connectorId: string; connectorType: string; success: boolean; evidenceCount: number; error?: string }) => {
-                const status = cs.success ? `✓ ${cs.evidenceCount} 条证据` : `✗ ${cs.error ?? "失败"}`;
-                return `  - ${cs.connectorId} (${cs.connectorType}): ${status}`;
-              })
-              .join("\n")
-          : "  -（未启用连接器数据源）";
-
-        // Phase UX-7.1 修复：把社交媒体平台抓取统计拼装到 evidenceBlock
-        // 之前 API route 遗漏 socialMediaStats 字段，前端永远拿不到
-        const socialMediaSummary = Array.isArray(socialMediaStats) && socialMediaStats.length > 0
-          ? socialMediaStats
-              .map((sm: { platform: string; success: boolean; evidenceCount: number; durationMs?: number; error?: string }) => {
-                const status = sm.success
-                  ? `✓ ${sm.evidenceCount} 条证据${sm.durationMs ? ` (${sm.durationMs}ms)` : ""}`
-                  : `✗ ${sm.error ?? "失败"}`;
-                return `  - ${sm.platform}: ${status}`;
-              })
-              .join("\n")
-          : "  -（未启用社交媒体抓取）";
-
-        // Phase UX-7.1 修复：追加"研究方法"与"研究局限性"结构化骨架
-        // 让 LLM 基于骨架续写而非从零生成，降低章节缺失概率（避免被 maxTokens 截断）
-        const socialPlatformsTried = Array.isArray(socialMediaStats) && socialMediaStats.length > 0
-          ? socialMediaStats.map((sm: { platform: string }) => sm.platform).join(" / ")
-          : "（未启用）";
-        const successPlatformCount = Array.isArray(socialMediaStats)
-          ? socialMediaStats.filter((sm: { success: boolean }) => sm.success).length
-          : 0;
-        const totalSocialEvidence = Array.isArray(socialMediaStats)
-          ? socialMediaStats.reduce((sum: number, sm: { evidenceCount?: number }) => sum + (sm.evidenceCount ?? 0), 0)
-          : 0;
-        const methodSection = [
-          "## 研究方法",
-          "",
-          "### 数据采集",
-          `- **搜索引擎**：multiSearch 10 引擎聚合（必应RSS国内/国际 / 百度 / 360 / 搜狗 / Google / DuckDuckGo / Brave / Yahoo）`,
-          `- **社交媒体平台**：${socialPlatformsTried}（成功 ${successPlatformCount}/${Array.isArray(socialMediaStats) ? socialMediaStats.length : 0}，共 ${totalSocialEvidence} 条证据）`,
-          `- **连接器数据源**：${Array.isArray(connectorSources) && connectorSources.length > 0 ? `${connectorSources.length} 个连接器` : "（未启用）"}`,
-          `- **迭代轮次**：${totalRounds} 轮`,
-          `- **研究模式**：${mode}`,
-          "",
-          "### 证据分级",
-          "- A 级（≥0.9）：官方财报 / 政府数据 / 学术论文",
-          "- B 级（0.7-0.9）：权威媒体 / 行业报告",
-          "- C 级（0.4-0.7）：社交媒体 / 博客 / 论坛",
-          "",
-        ].join("\n");
-
-        const limitationsSection = [
-          "",
-          "## 研究局限性",
-          "",
-          "- **数据时效性**：部分数据可能未反映最新变化，请核对来源时间戳",
-          `- **平台覆盖**：社交媒体覆盖 ${socialPlatformsTried}，未覆盖 TikTok/抖音/快手等视频平台`,
-          "- **语言局限**：主要基于中英文证据，其他语种未覆盖",
-          "- **方法论局限**：依赖搜索引擎索引与公开 API，可能遗漏未索引或需登录的内容",
-          "- **数据冲突**：如正文出现 ⚠️ 标注，表示不同来源数据存在差异，请审慎采纳",
-          "",
-        ].join("\n");
-
-        // Phase UX-7.4 修复：深度研究报告直接注入对话，不经过 LLM 二次加工
-        // 之前把 synthesis 塞到 systemPrompt 让 LLM "基于 synthesis 回答用户问题"，
-        // LLM 会进行二次加工（缩写、改写、重组），导致：
-        //   1. ## 研究方法 / ## 研究局限性 章节丢失
-        //   2. 【社交媒体抓取统计】段落丢失
-        //   3. Mermaid 图表 / 表格 / [n] 交叉引用丢失
-        // 修复：直接用 addAssistantMessage 把完整报告作为 assistant 消息推送，
-        //   user 气泡显示 query，assistant 气泡显示完整深度研究报告
-        const fullReport = [
+        // Phase R 简化：synthesis 已经是完整的 Markdown 长篇报告
+        // 报告头部只保留用户关心的元信息（主题/来源数/耗时），不泄露底层技术栈
+        const reportHeader = [
           `# 深度研究报告：${query}`,
           "",
           `> **研究主题**：${query}  `,
-          `> **研究轮次**：${totalRounds} 轮  `,
-          `> **研究模式**：${mode}  `,
-          `> **参考来源**：${sourceUrls?.length > 0 ? `${sourceUrls.length} 个来源` : "（无）"}`,
+          `> **参考来源**：${sourceUrls?.length > 0 ? `${sourceUrls.length} 个来源` : "（无）"}  `,
+          `> **耗时**：${totalDurationMs ? `${Math.round(totalDurationMs / 1000)}s` : "未知"}`,
           "",
           "---",
           "",
-          "## 数据来源统计",
-          "",
-          "### 连接器数据源",
-          connectorSummary,
-          "",
-          "### 社交媒体抓取统计",
-          socialMediaSummary,
-          "",
-          "---",
-          "",
-          methodSection,
-          synthesis.includes("## 研究局限性") ? synthesis : `${synthesis}${limitationsSection}`,
         ].join("\n");
+
+        // 参考来源列表：使用 Markdown 标准链接格式 [文本](URL)，渲染为可点击超链接
+        // 之前用反引号包 URL 会渲染成代码块，无法点击溯源，不符合深度研究的数据溯源验证本质
+        const sourceList = Array.isArray(sourceUrls) && sourceUrls.length > 0
+          ? [
+              "",
+              "## 参考来源",
+              "",
+              ...sourceUrls.slice(0, 30).map((url: string, i: number) => {
+                // 提取域名作为显示文本，完整 URL 作为链接目标
+                let displayText = url;
+                try {
+                  const parsed = new URL(url);
+                  displayText = parsed.hostname + (parsed.pathname !== "/" ? parsed.pathname : "");
+                } catch {
+                  // URL 解析失败时用原始 URL 作为显示文本
+                }
+                return `${i + 1}. [${displayText}](${url})`;
+              }),
+              ...(sourceUrls.length > 30 ? [`…（共 ${sourceUrls.length} 个来源，已截断显示前 30 个）`] : []),
+              "",
+            ].join("\n")
+          : "";
+
+        const fullReport = `${reportHeader}${synthesis}${sourceList}`;
 
         const truncatedReport =
           fullReport.length > 15000
             ? fullReport.substring(0, 15000) + "\n\n…（报告已截断，完整内容请查看深度研究结果）"
             : fullReport;
 
-        // 直接推送 assistant 消息（绕过 LLM 二次加工，保留完整章节结构）
-        // userContent=query 用于持久化对话（user 气泡显示 query）
-        await addAssistantMessage(truncatedReport, query);
+        // Phase UX-8：根据 useAnswerRuntimePath 分流推送完整报告
+        // 注意：不传 userContent（user 气泡已在进度消息时推送过）
+        if (useAnswerRuntimePath) {
+          await answerRuntime.addAssistantMessage(truncatedReport);
+        } else {
+          await addAssistantMessage(truncatedReport);
+        }
       } catch (err) {
+        // 停止 spinner
+        if (deepResearchTimerRef.current) {
+          clearInterval(deepResearchTimerRef.current);
+          deepResearchTimerRef.current = null;
+        }
+        setDeepResearchLoading(false);
         toast.dismiss(toastId);
         toast.error("深度研究失败", {
           description: err instanceof Error ? err.message : String(err),
         });
       }
     },
-    [combinedIsStreaming, getApiModelId, addAssistantMessage],
+    [combinedIsStreaming, getApiModelId, addAssistantMessage, answerRuntime, useAnswerRuntimePath],
   );
 
   // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用
@@ -1003,6 +1010,8 @@ function NewTopicPageInner() {
                     router.push(`/workspace/tasks/${encodeURIComponent(taskId)}`);
                   }}
                   onUpgradeToDeepResearch={handleUpgradeToDeepResearch}
+                  deepResearchLoading={deepResearchLoading}
+                  deepResearchStage={deepResearchStage}
                 />
 
                 {/* 修复 v2：定时任务创建浮动栏在 chat 视图不再出现。

@@ -3,18 +3,26 @@
 import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, MessageSquare, FolderKanban, Zap, CheckSquare, File, Loader2 } from "lucide-react";
+import { ChevronDown, MessageSquare, FolderKanban, Zap, CheckSquare, File, Loader2, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useRecentRecords, type RecentRecordEnriched } from "@/hooks/use-recent-records";
 
 /**
- * 最近面板（SidebarRecent，3 步闭环版）
+ * 最近面板（SidebarRecent，v0.2 版）
+ *
+ * v0.2 — 2026-07-21 变更：
+ *  - 顶部新增搜索按钮（放大镜图标），点击跳转 `/recent?q=` 完整搜索页
+ *  - DEFAULT_VISIBLE_COUNT 20 → 20（保留，折叠态显示）
+ *  - MAX_EXPANDED_COUNT 20 → 30（展开态上限提升，配合后端 LIMIT 100→200）
+ *  - 移除 USER_FACING_TYPES 客户端过滤逻辑（治理型过滤已统一到 API type 参数控制）
+ *    ※ 保留 chip 筛选作为"侧栏首屏结果导向"的轻量过滤层
  *
  * 三域原则：治理/过程态不外露到首屏侧栏
- * —— 治理型记录（workflow/connector/approval/system）一律排除
- * —— 默认仅显示前 3 条（结果导向）
+ * —— 治理型记录（workflow/connector/approval/system）通过 API type=conversation|task|project|file|upgrade 控制
+ * —— 默认仅显示前 20 条（折叠态）或 30 条（展开态）
  * —— 类型 chip 筛选：对话 / 任务 / 项目 / 文件 / 报告（默认：对话 + 项目）
  * —— "查看全部" 跳 /recent?types=... 仅带非治理型 types
+ * —— 搜索按钮跳 /recent?q= 进入完整页搜索
  *
  * 定时任务入口已迁移至 /recent 完整页 ScheduleStatusGroup，
  * 不再在侧栏直接外露，符合"会话即交付"原则。
@@ -68,11 +76,11 @@ const DEFAULT_ACTIVE_CHIPS: UserFacingType[] = ["conversation", "project"];
 /** 折叠态默认展示条数（用户要求：向下展开可用显示 20 个记录） */
 const DEFAULT_VISIBLE_COUNT = 20;
 
-/** 展开态上限（"第一视觉查找点击"：单次滚动可见，不超过 20 条）
- *  —— 后端 max=50，前端再做一次硬截断，避免治理/过程型记录污染首屏
- *  —— 若实际记录 < 20 则全部展示
+/** 展开态上限（v0.2 — 20 → 30，配合后端 LIMIT 100→200）
+ *  —— 后端 max=200，前端再做一次硬截断，避免治理/过程型记录污染首屏
+ *  —— 若实际记录 < 30 则全部展示
  */
-const MAX_EXPANDED_COUNT = 20;
+const MAX_EXPANDED_COUNT = 30;
 
 interface SidebarRecentProps {
   /** 侧栏是否折叠（collapsed=true 时仅显示图标入口） */
@@ -153,24 +161,35 @@ export function SidebarRecent({ collapsed }: SidebarRecentProps) {
 
   return (
     <div className="flex flex-col gap-1.5 px-2 select-none">
-      {/* 标题 + 折叠/展开指示 */}
-      <button
-        type="button"
-        onClick={() => setIsExpanded((v) => !v)}
-        className="flex items-center justify-between w-full px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors rounded-md"
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <span>最近</span>
-          {userFacingRecords.length > 0 && (
-            <span className="rounded-full bg-accent/60 px-1.5 py-0.5 text-[10px] text-muted-foreground font-normal">
-              {filteredRecords.length}
-            </span>
-          )}
-        </span>
-        <motion.span animate={{ rotate: isExpanded ? 0 : -90 }} transition={{ duration: 0.15 }}>
-          <ChevronDown className="size-3" />
-        </motion.span>
-      </button>
+      {/* 标题 + 搜索按钮 + 折叠/展开指示 */}
+      <div className="flex items-center justify-between w-full px-2 py-1">
+        <button
+          type="button"
+          onClick={() => setIsExpanded((v) => !v)}
+          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors rounded-md flex-1"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span>最近</span>
+            {userFacingRecords.length > 0 && (
+              <span className="rounded-full bg-accent/60 px-1.5 py-0.5 text-[10px] text-muted-foreground font-normal">
+                {filteredRecords.length}
+              </span>
+            )}
+          </span>
+          <motion.span animate={{ rotate: isExpanded ? 0 : -90 }} transition={{ duration: 0.15 }}>
+            <ChevronDown className="size-3" />
+          </motion.span>
+        </button>
+        {/* v0.2 — 搜索按钮：跳转 /recent 进入完整搜索页 */}
+        <Link
+          href="/recent"
+          className="ml-1 inline-flex items-center justify-center rounded-md p-1 text-muted-foreground/70 hover:text-foreground hover:bg-accent/60 transition-colors"
+          title="搜索历史对话"
+          aria-label="搜索历史对话"
+        >
+          <Search className="size-3.5" />
+        </Link>
+      </div>
 
       {/* 类型 chip 筛选：默认对话 + 项目
           —— 每个 chip 含可旋转的 ChevronDown，指示"激活 = 展开结果集"语义

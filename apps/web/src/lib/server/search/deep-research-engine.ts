@@ -33,6 +33,7 @@ import {
   identifyTopicType,
   getTopicExpertProfile,
   extractEntity,
+  extractEntities,
 } from "./topic-classifier"
 import { executeConnectorDataFetch, type ConnectorSourceUsage } from "./connector-data-source"
 import {
@@ -40,6 +41,8 @@ import {
   socialEvidenceToSearchResult,
   type SocialFetchStats,
 } from "./social-media-fetcher"
+// Phase R: evidence-reviewer 自研路线产物，已停用（GPT Researcher 接管深度研究）
+// 保留模块文件供未来降级路径使用，但不再导入到本引擎
 
 // ─── 类型 ─────────────────────────────────────────────────────────────
 
@@ -105,6 +108,12 @@ export interface DeepResearchResult {
    * 用于审计日志、综合报告"研究方法"章节标注、前端展示。
    */
   socialMediaStats?: SocialFetchStats[]
+  /**
+   * Phase R: evidence-reviewer 自研路线产物，已停用（GPT Researcher 接管深度研究）
+   * 字段保留用于向后兼容旧测试，但不再由 executeDeepResearch 填充。
+   */
+  // evidenceReviewStats?: ReviewStats
+  // reviewedEvidence?: ReviewedEvidence[]
 }
 
 export interface DeepResearchOptions {
@@ -198,6 +207,10 @@ export async function executeDeepResearch(
 ): Promise<DeepResearchResult> {
   const tavilyOk = isTavilyAvailable()
   const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
+
+  // Phase UX-10 修复：净化 topic，去除引号/vs/指令性前缀，避免干扰 LLM 和搜索引擎
+  // 之前 LLM prompt 中传入原始 topic，LLM 容易复用引号/vs 等干扰字符生成 nextQueries
+  const sanitizedTopic = sanitizeQuery(topic)
 
   // ─── 创建预算 ───────────────────────────────────────────────
   const budgetInput: ResearchBudgetInput = {
@@ -485,7 +498,7 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
   "keyFindings": string[],
   "confidenceScore": number
 }`,
-        userPrompt: `# 研究主题\n${topic}\n\n# 第 ${round} 轮搜索结果（共 ${evidenceCards.length} 条证据，新增 ${newSourcesCount} 条来源）\n${resultsSummary}\n\n# 任务\n基于上述搜索结果，分析维度覆盖度，判断是否需要更多研究，并提取关键发现。`,
+        userPrompt: `# 研究主题\n${sanitizedTopic}\n\n# 第 ${round} 轮搜索结果（共 ${evidenceCards.length} 条证据，新增 ${newSourcesCount} 条来源）\n${resultsSummary}\n\n# 任务\n基于上述搜索结果，分析维度覆盖度，判断是否需要更多研究，并提取关键发现。`,
         maxTokens: budget.maxDecisionTokens,
         temperature: 0.3,
       })) as {
@@ -551,7 +564,13 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
     }
 
     // 5d. 更新 queries 进入下一轮
-    currentQueries = nextQueries.slice(0, budget.maxQueriesPerRound)
+  // Phase UX-10 修复：LLM 生成的 nextQueries 可能复用原始 topic 中的引号/vs/指令性前缀，
+  //   这些字符会干扰搜索引擎分词，导致召回偏离主题。
+  //   现在对每个 query 都经过 sanitizeQuery 净化，去除干扰字符。
+  currentQueries = nextQueries
+    .map((q) => sanitizeQuery(q))
+    .filter((q) => q.length > 0)
+    .slice(0, budget.maxQueriesPerRound)
     if (currentQueries.length === 0) {
       stopReason = "completed"
       break
@@ -585,6 +604,13 @@ ${topicProfile.frameworks.map((f, i) => `${i + 1}. ${f}`).join("\n")}
 
     const result = (await callDeepSeekJson({
       systemPrompt: `你是一位${topicProfile.role}。请基于多轮搜索获取的所有事实和数据，撰写一份专业、详实、图文并茂、逻辑严密的中文深度研究报告。
+
+## 质量门槛检查（首先执行）
+在撰写报告前，请先评估搜索结果质量：
+- 若搜索结果与主题严重偏离（如返回无关网站、计算器、料理节目等），或证据数量 < 3 条，或大部分证据为低质量（仅标题无实质内容）：
+  - 必须在 report 字段开头标注：\`> ⚠️ 搜索结果质量不足，以下报告基于有限证据生成，请审慎参考。\`
+  - 不要强行编造数据或引用无关来源
+- 若搜索结果质量达标（≥ 5 条与主题相关的实质证据），按正常规范撰写完整报告
 
 ## 报告撰写规范
 
@@ -660,7 +686,7 @@ ${connectorSummaryText}
 
 可用来源列表：
 ${sourceList}`,
-      userPrompt: `# 研究主题\n${topic}\n\n# 多轮研究结果\n${evidenceSummary}\n\n# 任务\n撰写综合研究报告。仅引用上述"可用来源"中的 URL。`,
+      userPrompt: `# 研究主题\n${sanitizedTopic}\n\n# 多轮研究结果\n${evidenceSummary}\n\n# 任务\n撰写综合研究报告。仅引用上述"可用来源"中的 URL。`,
       maxTokens: budget.maxSynthesisTokens,
       temperature: 0.4,
     })) as { report: string; sourceUrls: string[] }
@@ -835,8 +861,9 @@ async function executeSocialSearch(
 ): Promise<Array<{ title: string; url: string; snippet: string }>> {
   const results: Array<{ title: string; url: string; snippet: string }> = []
 
-  // 提取核心实体名（公司/品牌/人物）
-  const entity = extractEntity(query) || query.slice(0, 30)
+  // 提取核心实体名（公司/品牌/人物）—— Phase UX-10：多实体支持
+  const entities = extractEntities(query)
+  const entity = entities[0] ?? extractEntity(query) ?? query.slice(0, 30)
   const topicProfile = getTopicExpertProfile(query)
 
   // 按主题类型选择社交平台
@@ -844,7 +871,11 @@ async function executeSocialSearch(
   if (platforms.length === 0) return results
 
   // 构建 site: OR 查询（一次搜索覆盖多平台）
-  const siteQuery = `${entity} site:${platforms.join(" OR site:")}`
+  // Phase UX-10：多实体场景用 "实体1 OR 宣传2" 确保两家公司都被搜索到
+  const entityQuery = entities.length > 1
+    ? entities.slice(0, 2).join(" OR ")
+    : entity
+  const siteQuery = `${entityQuery} site:${platforms.join(" OR site:")}`
 
   try {
     const socialResult = await multiSearch(siteQuery, 2, false)
@@ -992,13 +1023,58 @@ async function searchDuckDuckGoAsTavily(query: string): Promise<{ results: Tavil
 // ─── 确定性初始 query 生成（按主题类型 + 多维度）────────────────────────
 
 /**
+ * 净化搜索查询：去除干扰搜索引擎分词的字符，保留核心语义。
+ *
+ * 问题：用户输入可能含单引号、双引号、vs、书名号等，这些字符会干扰搜索引擎分词，
+ *       导致召回偏离主题（如返回 deepin系统、Facebook 等无关结果）。
+ *
+ * 净化规则：
+ * 1. 去除引号（单引号/双引号/中文引号）
+ * 2. 去除"深度研究"、"剖析"等指令性前缀（这些是用户对系统的指令，不是搜索内容）
+ * 3. 将 " vs " 替换为 " 对比 "（搜索引擎对"对比"的分词更好）
+ * 4. 去除冗余空格
+ * 5. 限制长度（避免超长 query 导致搜索引擎拒绝或召回质量下降）
+ */
+function sanitizeQuery(topic: string): string {
+  let q = topic
+
+  // 1. 去除指令性前缀（用户对系统的指令，不是搜索内容）
+  q = q.replace(/^深度研究\s*/i, "")
+  q = q.replace(/^深度分析\s*/i, "")
+  q = q.replace(/^剖析\s*/i, "")
+  q = q.replace(/^研究\s*/i, "")
+  q = q.replace(/^分析\s*/i, "")
+
+  // 2. 去除引号（单引号/双引号/中文引号）
+  q = q.replace(/['""''「」『』]/g, "")
+
+  // 3. 将 " vs " / " VS " 替换为 " 对比 "（搜索引擎对"对比"分词更好）
+  q = q.replace(/\s+vs\s+/gi, " 对比 ")
+  q = q.replace(/\s+VS\s+/g, " 对比 ")
+
+  // 4. 去除冗余空格
+  q = q.replace(/\s+/g, " ").trim()
+
+  // 5. 限制长度（搜索引擎一般支持 2000 字符 URL，但 query 内容建议 < 100 字符以保证召回质量）
+  if (q.length > 100) {
+    q = q.substring(0, 100)
+  }
+
+  return q
+}
+
+/**
  * 基于用户问题生成初始搜索 query。
  * Phase 1 改进：按主题类型差异化生成，覆盖多维度 + 社交媒体 + 新闻源。
+ * Phase UX-10 修复：
+ *   1. 查询净化：去除引号/vs/指令性前缀，避免干扰搜索引擎分词
+ *   2. 多实体支持：extractEntities 返回所有实体（如"比亚迪"+"特斯拉"）
+ *   3. 衍生 query 用净化后的核心查询，而非原始 topic
  *
  * 策略：
  * - URL：仅该 URL（不生成无关扩展查询）
  * - 主题类型识别 → 注入对应维度的 query
- * - 实体名提取 → site: 社交平台查询
+ * - 实体名提取 → site: 社交平台查询（支持多实体）
  * - 时间维度 → 历史数据 + 最新动态
  */
 function generateInitialQueries(topic: string, maxQueries: number): string[] {
@@ -1014,46 +1090,62 @@ function generateInitialQueries(topic: string, maxQueries: number): string[] {
     return queries.slice(0, maxQueries)
   }
 
-  // 1. 主题全景查询（必选）
-  queries.push(topic)
+  // Phase UX-10：净化查询，去除引号/vs/指令性前缀
+  const sanitizedTopic = sanitizeQuery(topic)
+
+  // 1. 主题全景查询（必选）—— 用净化后的查询
+  queries.push(sanitizedTopic)
 
   // 2. 主题类型识别 + 专家角色配置
   const topicType = identifyTopicType(topic)
   const profile = getTopicExpertProfile(topic)
-  const entity = extractEntity(topic)
+  const entities = extractEntities(topic) // Phase UX-10：多实体提取
+  const primaryEntity = entities[0] ?? extractEntity(topic)
 
-  // 3. 按主题类型维度生成 query（最多 3 个维度，避免 query 过多）
-  const dimensionsToCover = profile.dimensions.slice(0, 3)
+  // 3. 按主题类型维度生成 query（最多 2 个维度，避免 query 过多）
+  const dimensionsToCover = profile.dimensions.slice(0, 2)
   for (const dim of dimensionsToCover) {
-    // 不同主题类型用不同的 query 模板
+    // Phase UX-10：衍生 query 用净化后的核心查询 + 实体（若有）
+    const queryBase = primaryEntity ? `${entities.join(" ")} ${dim}` : `${sanitizedTopic} ${dim}`
     if (topicType === "market_analysis") {
-      queries.push(`${topic} ${dim} ${currentYear} 数据 排名`)
+      queries.push(`${queryBase} ${currentYear} 数据 排名`)
     } else if (topicType === "company_investigation") {
-      queries.push(`${entity || topic} ${dim} ${currentYear} 财报 官方`)
+      queries.push(`${queryBase} ${currentYear} 财报 官方`)
     } else if (topicType === "tech_trend") {
-      queries.push(`${topic} ${dim} ${currentYear} 突破 进展`)
+      queries.push(`${queryBase} ${currentYear} 突破 进展`)
     } else if (topicType === "industry_research") {
-      queries.push(`${topic} ${dim} ${currentYear} 报告 白皮书`)
+      queries.push(`${queryBase} ${currentYear} 报告 白皮书`)
     } else if (topicType === "event_tracking") {
-      queries.push(`${topic} ${dim} ${currentYear} 最新 动态`)
+      queries.push(`${queryBase} ${currentYear} 最新 动态`)
+    } else if (topicType === "competitive_intelligence") {
+      // Phase UX-10：竞争情报类主题，强调对比维度
+      queries.push(`${queryBase} ${currentYear} 对比 竞争`)
     } else {
-      queries.push(`${topic} ${dim} ${currentYear} 分析`)
+      queries.push(`${queryBase} ${currentYear} 分析`)
     }
   }
 
   // 4. 社交媒体 site: 查询（公司/品牌/人物类主题必选）
+  // Phase UX-10：多实体场景，为每个实体生成社交查询（或合并查询）
   if (
-    entity &&
+    entities.length > 0 &&
     (topicType === "company_investigation" ||
       topicType === "industry_research" ||
-      topicType === "market_analysis")
+      topicType === "market_analysis" ||
+      topicType === "competitive_intelligence")
   ) {
-    const socialQuery = `${entity} site:linkedin.com OR site:twitter.com OR site:reddit.com OR site:weibo.com`
-    queries.push(socialQuery)
+    if (entities.length === 1) {
+      queries.push(`${entities[0]} site:linkedin.com OR site:twitter.com OR site:reddit.com OR site:weibo.com`)
+    } else {
+      // 多实体：为每个实体生成独立社交查询，确保都能被抓取到
+      for (const entity of entities.slice(0, 2)) {
+        queries.push(`${entity} site:linkedin.com OR site:twitter.com OR site:reddit.com OR site:weibo.com`)
+      }
+    }
   }
 
   // 5. 新闻时效查询
-  queries.push(`${topic} 最新动态 ${currentYear} 新闻`)
+  queries.push(`${sanitizedTopic} 最新动态 ${currentYear} 新闻`)
 
   return queries.slice(0, maxQueries)
 }

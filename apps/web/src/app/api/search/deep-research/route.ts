@@ -1,34 +1,83 @@
 /**
- * Deep Research API — 深度研究端点
+ * Deep Research API — 深度研究端点（Phase R 重构）
  *
- * Phase 2.3: 当 frontendPrimary === "deep_research" 时，
- * 走多轮迭代搜索 + 综合报告生成路径，而非普通搜索任务。
+ * Phase R 决议（2026-07-21）：放弃自研深度研究引擎，
+ * 改为代理到 GPT Researcher Python 子服务（apps/research-service）。
  *
- * 三域边界：apps/web 路由薄壳。
+ * 架构边界（三域架构）：
+ *   apps/web（前端 + 路由薄壳） ──HTTP──> apps/research-service（Python 适配层）
+ *                                          └─ GPT Researcher（planner + execution agents）
+ *
+ * 职责：
+ * 1. 接收前端 deep_research 请求
+ * 2. RBAC 校验（保持原有的 workspace 隔离）
+ * 3. 透传到 RESEARCH_SERVICE_URL/research
+ * 4. 把 Python 服务的响应转换为前端期望的格式
+ *
+ * 移除的能力（自研路线产物，不再使用）：
+ * - executeDeepResearch 自研引擎调用
+ * - multiSearch 10 引擎聚合（GPT Researcher 内部有 DuckDuckGo）
+ * - 社交媒体抓取（7 平台）
+ * - evidence-reviewer 证据评审
+ * - 连接器数据源（用户要求"先用其中一个，连接器暂不启用"）
+ *
+ * 保留的能力：
+ * - RBAC 工作空间隔离
+ * - 请求参数校验
+ * - 错误兜底
  */
 
 import { z } from "zod"
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
+import { env } from "@/lib/env"
 import type { WorkspaceContext } from "@/lib/workspace"
-import { executeDeepResearch } from "@/lib/server/search/deep-research-engine"
 
 const DeepResearchSchema = z.object({
   query: z.string().min(1, "query 不能为空"),
+  /**
+   * Phase R: maxIterations 参数保留兼容性，但不再用于自研引擎。
+   * GPT Researcher 内部自主决定迭代次数（planner + execution agents）。
+   */
   maxIterations: z.number().int().min(1).max(10).optional(),
+  /**
+   * 时间范围（天数），保留兼容性，当前未透传到 GPT Researcher。
+   */
   days: z.number().int().min(1).max(30).optional(),
   /**
-   * Phase A：对话框勾选的连接器 ID 列表。
-   * 透传到 executeDeepResearch 引擎，在 executeSearchRound 中并行调用
-   * connector-data-source 适配层获取连接器数据作为额外证据源。
-   * 支持：conn-real-github / conn-builtin-http / conn-email / OAuth 类。
+   * Phase R: 连接器 ID 列表（保留字段，当前不透传到 Python 服务）。
+   * 用户明确要求"先用其中一个（URL 数据源），连接器暂不启用"。
+   * 字段保留是为了前端 API 契约兼容，未来启用连接器时再透传。
    */
   connectorIds: z.array(z.string()).optional(),
+  /**
+   * 报告类型覆盖（可选）：research_report / detailed_report / outline
+   */
+  reportType: z.enum(["research_report", "detailed_report", "outline"]).optional(),
+  /**
+   * 报告语言覆盖（可选）：如 zh-CN / en，空=跟随查询内容
+   */
+  language: z.string().max(10).optional(),
 })
 
+/**
+ * GPT Researcher Python 子服务响应类型。
+ * 对应 apps/research-service/main.py 中的 ResearchResponse。
+ */
+interface ResearchServiceResponse {
+  topic: string
+  synthesis: string
+  source_urls: string[]
+  costs: Record<string, unknown>
+  total_duration_ms: number
+  mode: string
+  degraded: boolean
+  error: string | null
+}
+
 export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
-  async (request: Request, ctx: WorkspaceContext) => {
+  async (request: Request, _ctx: WorkspaceContext) => {
     const rawBody = await request.json().catch(() => null)
     if (!rawBody) return errorResponse("请求体无效", 400)
     const parsed = DeepResearchSchema.safeParse(rawBody)
@@ -39,38 +88,83 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
       return errorResponse(`参数校验失败: ${detail}`, 400)
     }
 
+    const { query, reportType, language } = parsed.data
+    const serviceUrl = env.researchServiceUrl
+
     try {
-      const result = await executeDeepResearch(parsed.data.query, {
-        maxIterations: parsed.data.maxIterations,
-        days: parsed.data.days,
-        connectorIds: parsed.data.connectorIds,
-        workspaceId: ctx.workspaceId,
-        actor: ctx.userId,
+      // Phase R: 代理到 GPT Researcher Python 子服务
+      const upstreamRes = await fetch(`${serviceUrl}/research`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query,
+          ...(reportType ? { report_type: reportType } : {}),
+          ...(language ? { language } : {}),
+        }),
+        // 超时保护（GPT Researcher 可能运行 3-5 分钟）
+        signal: AbortSignal.timeout(330_000),
       })
 
+      if (!upstreamRes.ok) {
+        const errText = await upstreamRes.text().catch(() => "")
+        logger.error("[search/deep-research] Python 服务返回错误", {
+          status: upstreamRes.status,
+          statusText: upstreamRes.statusText,
+          body: errText.substring(0, 500),
+          serviceUrl,
+        })
+        return errorResponse(
+          `深度研究服务异常 (HTTP ${upstreamRes.status})`,
+          upstreamRes.status >= 400 && upstreamRes.status < 500 ? 400 : 502,
+        )
+      }
+
+      const data = (await upstreamRes.json()) as ResearchServiceResponse
+
+      // 把 Python 服务的响应转换为前端期望的格式
+      // 前端 project-chat.tsx 消费 synthesis / sourceUrls / totalRounds / mode
       return successResponse({
-        topic: result.topic,
-        totalRounds: result.totalRounds,
-        synthesis: result.synthesis,
-        sourceUrls: result.sourceUrls,
-        totalDurationMs: result.totalDurationMs,
-        mode: result.mode,
-        rounds: result.rounds.map((r) => ({
-          round: r.round,
-          queries: r.queries,
-          findings: r.findings,
-          durationMs: r.durationMs,
-        })),
-        // Phase D：返回连接器数据源使用情况，供前端审计展示
-        connectorSources: result.connectorSources ?? [],
-        // Phase UX-7.1 修复：返回社交媒体平台抓取统计，供前端审计展示
-        // 之前遗漏导致字段在 API 边界被裁剪，前端永远拿不到
-        socialMediaStats: result.socialMediaStats ?? [],
+        topic: data.topic,
+        // GPT Researcher 的 synthesis 已经是完整的 Markdown 长篇报告
+        synthesis: data.synthesis,
+        sourceUrls: data.source_urls,
+        totalDurationMs: data.total_duration_ms,
+        mode: data.mode,
+        // Phase R: GPT Researcher 内部自主决定迭代轮次，前端展示用
+        totalRounds: 1,
+        rounds: [
+          {
+            round: 1,
+            queries: [query],
+            findings: [],
+            durationMs: data.total_duration_ms,
+          },
+        ],
+        // Phase R: 不再使用连接器与社交媒体（自研路线产物）
+        connectorSources: [],
+        socialMediaStats: [],
+        // Phase R: 透传成本信息（供未来审计展示）
+        costs: data.costs,
+        degraded: data.degraded,
       })
     } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err)
       logger.error("[search/deep-research] 深度研究失败", {
-        error: err instanceof Error ? err.message : String(err),
+        error: errMsg,
+        serviceUrl,
       })
+
+      // 区分超时与其他错误
+      if (err instanceof Error && err.name === "TimeoutError") {
+        return errorResponse("深度研究超时（超过 330s）", 504)
+      }
+      // Python 服务不可达
+      if (err instanceof Error && err.cause instanceof Error) {
+        return errorResponse(
+          `无法连接深度研究服务 (${serviceUrl}): ${err.cause.message}`,
+          502,
+        )
+      }
       return errorResponse("深度研究执行失败", 500)
     }
   },

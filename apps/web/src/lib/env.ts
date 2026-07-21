@@ -98,6 +98,20 @@ export const env = {
     return process.env.HARNESS_LLM_PROVIDER ?? "";
   },
 
+  /**
+   * Phase R: GPT Researcher Python 子服务地址。
+   *
+   * 深度研究能力外置为独立 Python 服务（apps/research-service），
+   * 本服务（Next.js）通过 /api/search/deep-research 路由 HTTP 代理到它。
+   *
+   * 默认 http://localhost:8100，生产环境通过 docker-compose 服务名访问：
+   *   - 同主机 docker-compose: http://research-service:8100
+   *   - 独立服务器: http://<host>:8100
+   */
+  get researchServiceUrl(): string {
+    return process.env.RESEARCH_SERVICE_URL ?? "http://localhost:8100";
+  },
+
   /** 运行环境 */
   get nodeEnv(): string {
     return process.env.NODE_ENV || "development";

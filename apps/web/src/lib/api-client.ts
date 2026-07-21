@@ -692,8 +692,12 @@ export const apiClient = {
     }),
 
   // ---- 最近记录（以 AuditLog 为真相源） ----
-  getRecent: (type = "all") => {
+  // v0.2 — 新增可选 searchTerm 参数；默认不传时行为与 v0.1 完全一致
+  getRecent: (type = "all", searchTerm?: string) => {
     const params = new URLSearchParams({ type })
+    if (searchTerm) {
+      params.set("q", searchTerm)
+    }
     return apiFetch<{ records: RecentRecordItem[] }>(
       `/api/recent?${params.toString()}`,
     )

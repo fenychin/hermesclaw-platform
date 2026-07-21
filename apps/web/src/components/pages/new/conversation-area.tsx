@@ -20,6 +20,7 @@ import {
   Settings,
   Sparkles,
   Info,
+  Telescope,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
 import { ConversationProjectionRenderer } from "@/components/conversation/conversation-blocks-renderer";
@@ -288,6 +289,10 @@ interface ConversationAreaProps {
   onOpenTask?: (taskId: string) => void;
   /** 升级到深度研究（普通搜索完成后触发多轮迭代研究） */
   onUpgradeToDeepResearch?: (query: string, taskId?: string | null) => void;
+  /** 深度研究正在进行中（显示动态 spinner 气泡） */
+  deepResearchLoading?: boolean;
+  /** 深度研究当前阶段描述（与 deepResearchLoading 配合使用） */
+  deepResearchStage?: string;
 }
 
 /**
@@ -348,6 +353,8 @@ export function ConversationArea({
   onOpenWorkflow,
   onOpenTask,
   onUpgradeToDeepResearch,
+  deepResearchLoading,
+  deepResearchStage,
 }: ConversationAreaProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -876,6 +883,69 @@ export function ConversationArea({
                 return renderLegacyMessage(msg, rMsg.id)
               })
             : messages.map((msg) => renderLegacyMessage(msg, msg.id))}
+
+          {/* 深度研究动态 spinner 气泡 */}
+          {deepResearchLoading && (
+            <motion.div
+              key="deep-research-loading"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="flex justify-start"
+            >
+              <div className="w-full min-w-0 flex flex-col gap-2">
+                <div className="flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3">
+                  <div className="relative flex h-8 w-8 shrink-0 items-center justify-center">
+                    {/* 外圈旋转 */}
+                    <Loader2 className="size-8 animate-spin text-primary" />
+                    {/* 中心望远镜图标 */}
+                    <Telescope className="absolute size-4 text-primary/70" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-foreground">深度研究进行中</span>
+                      <span className="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground truncate">
+                      {deepResearchStage || "正在多轮迭代搜索…"}
+                    </p>
+                  </div>
+                  {/* 进度条动画 */}
+                  <div className="hidden sm:flex items-center gap-1">
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className="inline-block h-1.5 w-1.5 rounded-full bg-primary/60"
+                        style={{
+                          animation: "pulse 1.4s ease-in-out infinite",
+                          animationDelay: `${i * 0.2}s`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+                {/* 阶段进度条（动画填充） */}
+                <div className="h-0.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full bg-primary/60"
+                    style={{
+                      animation: "deep-research-progress 20s ease-in-out forwards",
+                    }}
+                  />
+                </div>
+                <style jsx>{`
+                  @keyframes deep-research-progress {
+                    0% { width: 0%; }
+                    30% { width: 40%; }
+                    60% { width: 70%; }
+                    90% { width: 90%; }
+                    100% { width: 95%; }
+                  }
+                `}</style>
+              </div>
+            </motion.div>
+          )}
 
           {/* 流式输出中的 AI 消息（正文流式渲染 + 光标） */}
           {/* DOM 顺序：答案正文在上，trace 骨架态在下 */}

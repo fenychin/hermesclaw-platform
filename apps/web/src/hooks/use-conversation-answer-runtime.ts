@@ -65,6 +65,12 @@ export interface UseConversationAnswerRuntimeResult {
   clearMessages: () => void
   /** 从旧 useChat 的 Message[] 加载历史消息 */
   loadLegacyMessages: (messages: LegacyChatMessage[]) => void
+  /**
+   * 直接推送 legacy assistant 消息（绕过 LLM 二次加工）。
+   * 用于深度研究报告等需要保留完整章节结构的场景。
+   * 若提供 userContent，先推送 user 消息再推送 assistant 消息。
+   */
+  addAssistantMessage: (content: string, userContent?: string) => Promise<LegacyChatMessage | null>
 }
 
 export function useConversationAnswerRuntime(
@@ -204,6 +210,48 @@ export function useConversationAnswerRuntime(
     [],
   )
 
+  /**
+   * 直接推送 legacy assistant 消息（绕过 LLM 二次加工）。
+   *
+   * 用于深度研究报告等需要保留完整章节结构的场景：
+   * - ## 研究方法 / ## 研究局限性 章节
+   * - ### 社交媒体抓取统计 段落
+   * - Mermaid 图表 / 表格 / [n] 交叉引用
+   *
+   * 将消息作为 LegacyChatMessage 推到 renderableMessages，
+   * ConversationArea 按 kind="legacy-chat" 渲染（MarkdownRenderer）。
+   */
+  const addAssistantMessage = useCallback(
+    async (content: string, userContent?: string): Promise<LegacyChatMessage | null> => {
+      const ts = new Date()
+      const rand = Math.random().toString(36).slice(2)
+      const newMessages: LegacyChatMessage[] = []
+
+      if (userContent) {
+        newMessages.push({
+          kind: "legacy-chat",
+          id: `legacy-user-${ts.getTime()}-${rand}`,
+          role: "user",
+          content: userContent.trim(),
+          timestamp: ts,
+        })
+      }
+
+      const assistantMessage: LegacyChatMessage = {
+        kind: "legacy-chat",
+        id: `legacy-assistant-${ts.getTime()}-${rand}`,
+        role: "assistant",
+        content,
+        timestamp: new Date(ts.getTime() + 1),
+      }
+      newMessages.push(assistantMessage)
+
+      setMessages((prev) => [...prev, ...newMessages])
+      return assistantMessage
+    },
+    [],
+  )
+
   // 实时更新流式中的 AnswerCardMessage
   // 当 stream.state 变化时，更新对应的 optimistic card
   const renderableMessages = useMemo(() => {
@@ -248,5 +296,6 @@ export function useConversationAnswerRuntime(
     reset,
     clearMessages,
     loadLegacyMessages,
+    addAssistantMessage,
   }
 }
