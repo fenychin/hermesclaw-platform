@@ -1,0 +1,375 @@
+diff --git a/apps/web/src/app/workspace/chat/page-client.tsx b/apps/web/src/app/workspace/chat/page-client.tsx
+index 4d43137e..89aeb87f 100644
+--- a/apps/web/src/app/workspace/chat/page-client.tsx
++++ b/apps/web/src/app/workspace/chat/page-client.tsx
+@@ -3,7 +3,7 @@
+ import { Suspense, useCallback, useEffect, useState, useMemo, useRef } from "react";
+ import { useSearchParams, useRouter } from "next/navigation";
+ import { motion, AnimatePresence } from "framer-motion";
+-import { ChevronDown, Plus, Sparkles, Settings } from "lucide-react";
++import { ChevronDown, Plus, Sparkles, Settings, AlertTriangle } from "lucide-react";
+ import { cn } from "@/lib/utils";
+ import { Button } from "@/components/ui/button";
+ import { PageTransition } from "@/components/common/PageTransition";
+@@ -21,6 +21,7 @@ import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline"
+ import { useModelPreference } from "@/hooks/use-model-preference";
+ import { toast } from "sonner";
+ import { useQuery, useQueryClient } from "@tanstack/react-query";
++import type { AutomationLevel } from "@hermesclaw/event-contracts";
+ import QuickActionCustomizer from "@/components/chat/quick-action-customizer";
+ import Link from "next/link";
+ 
+@@ -72,6 +73,7 @@ function NewTopicPageInner() {
+ 
+   const {
+     messages,
++    setMessages,
+     isStreaming,
+     streamingContent,
+     error,
+@@ -81,6 +83,7 @@ function NewTopicPageInner() {
+     stopStreaming,
+     clearMessages,
+     loadConversation,
++    addAssistantMessage,
+     currentTrace,
+   } = useChat();
+ 
+@@ -146,6 +149,15 @@ function NewTopicPageInner() {
+   const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+   const [activeTab, setActiveTab] = useState<string>("all");
+ 
++  // 任务调度相关状态（Hermes 真实闭环）
++  const [automationLevel, setAutomationLevel] = useState<AutomationLevel>("L2");
++  const [confirmModal, setConfirmModal] = useState<{
++    isOpen: boolean;
++    inputText: string;
++    level: AutomationLevel;
++    riskLevel: string;
++  }>({ isOpen: false, inputText: "", level: "L2", riskLevel: "low" });
++
+   useEffect(() => {
+     if (typeof window !== "undefined") {
+       const cached = localStorage.getItem("active_pack_id");
+@@ -256,6 +268,84 @@ function NewTopicPageInner() {
+     });
+   }, []);
+ 
++  /**
++   * 将聊天输入调度为真实 TaskEnvelope + WorkflowRun（Hermes 闭环）
++   */
++  const dispatchTask = useCallback(
++    async (inputText: string, confirmed = false) => {
++      const toastId = toast.loading("正在创建任务...");
++      try {
++        const res = await fetch("/api/tasks/dispatch", {
++          method: "POST",
++          headers: { "Content-Type": "application/json" },
++          body: JSON.stringify({
++            inputText,
++            automationLevel,
++            confirmed,
++          }),
++        });
++
++        toast.dismiss(toastId);
++        const json = await res.json();
++
++        if (!res.ok) {
++          if (res.status === 409 || res.status === 403) {
++            // L3 需要二次确认 / L4 绝对禁止自动执行
++            const riskLevel = automationLevel === "L4" ? "critical" : "high";
++            setConfirmModal({
++              isOpen: true,
++              inputText,
++              level: automationLevel,
++              riskLevel,
++            });
++            return;
++          }
++          throw new Error(json.error || json.message || "任务调度失败");
++        }
++
++        const data = json.data;
++        if (!data?.taskId) {
++          throw new Error("后端未返回有效的 taskId");
++        }
++
++        // 回显 taskId / workflowRunId / automationLevel
++        const displayMsg = [
++          "🚀 任务已创建",
++          `**taskId:** ${data.taskId}`,
++          data.workflowRunId ? `**workflowRunId:** ${data.workflowRunId}` : "",
++          `**自动化等级:** ${data.automationLevel}`,
++          `**风险等级:** ${data.riskLevel}`,
++          data.fallback ? "*(意图解析失败，已降级为手动模式)*" : "",
++        ]
++          .filter(Boolean)
++          .join("\n");
++
++        await addAssistantMessage(displayMsg, inputText.trim());
++
++        toast.success(`任务已创建: ${data.taskId}`);
++
++        // 如果有 workflowRunId，跳转到运行详情页
++        if (data.workflowRunId) {
++          router.push(`/workspace/runs/${data.workflowRunId}`);
++        }
++      } catch (err: any) {
++        toast.dismiss(toastId);
++        console.error("任务调度失败:", err);
++        toast.error(err.message || "任务调度失败");
++      }
++    },
++    [automationLevel, router, addAssistantMessage],
++  );
++
++  const handleConfirmDispatch = useCallback(() => {
++    setConfirmModal((prev) => ({ ...prev, isOpen: false }));
++    dispatchTask(confirmModal.inputText, true);
++  }, [confirmModal.inputText, dispatchTask]);
++
++  const handleCancelDispatch = useCallback(() => {
++    setConfirmModal((prev) => ({ ...prev, isOpen: false }));
++  }, []);
++
+   const handleStartWizard = useCallback((prompt: string) => {
+     const trimmed = prompt.trim();
+     if (!trimmed) {
+@@ -552,7 +642,6 @@ ${cannotDoText}
+   const handleSend = useCallback((finalPrompt?: string) => {
+     const activePrompt = typeof finalPrompt === "string" ? finalPrompt : input.trim();
+     if (!activePrompt || isStreaming) return;
+-    const apiModelId = getApiModelId();
+ 
+     const isWorkflowPrompt = activePrompt.startsWith("[触发工作流:") || activePrompt.startsWith("[触发指令:");
+     if (isWorkflowPrompt) {
+@@ -585,35 +674,17 @@ ${cannotDoText}
+       }
+     }
+ 
+-    // 解析输入中的 @智能体、#项目、/命令
+-    const agentMentions = activePrompt.match(/@(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
+-    const projectRefs = activePrompt.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
+-    const slashCommands = activePrompt.match(/\/ft-\S+/g) ?? [];
+-
+-    // 构建增强的 system prompt（合并命令、智能体上下文）
+-    let enhancedSystemPrompt = pendingSystemPrompt;
+-    if (slashCommands.length > 0) {
+-      const cmdContext = `用户触发了以下技能命令: ${slashCommands.join(", ")}。请按对应技能的职责处理请求。`;
+-      enhancedSystemPrompt = enhancedSystemPrompt
+-        ? `${enhancedSystemPrompt}\n\n${cmdContext}`
+-        : cmdContext;
+-    }
+-    if (agentMentions.length > 0) {
+-      const agentCtx = `用户 @提及了以下智能体: ${agentMentions.join(", ")}。请以协作模式与这些智能体配合。`;
+-      enhancedSystemPrompt = enhancedSystemPrompt
+-        ? `${enhancedSystemPrompt}\n\n${agentCtx}`
+-        : agentCtx;
+-    }
+-    if (projectRefs.length > 0) {
+-      const projectCtx = `用户引用了以下项目空间: ${projectRefs.join(", ")}。请将结果关联至对应项目。`;
+-      enhancedSystemPrompt = enhancedSystemPrompt
+-        ? `${enhancedSystemPrompt}\n\n${projectCtx}`
+-        : projectCtx;
+-    }
+-
+-    sendMessage(activePrompt, enhancedSystemPrompt, apiModelId);
++    // 新对话入口：所有普通输入都先调度为真实 TaskEnvelope（Hermes 闭环）
++    const userMessage: typeof messages[number] = {
++      id: Date.now().toString(),
++      role: "user",
++      content: activePrompt,
++      timestamp: new Date(),
++    };
++    setMessages((prev) => [...prev, userMessage]);
+     clearNewTopicInput();
+-  }, [input, isStreaming, sendMessage, sendWorkflowRun, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
++    dispatchTask(activePrompt);
++  }, [input, isStreaming, sendWorkflowRun, clearNewTopicInput, dispatchTask]);
+ 
+   const handleQuickActionSelect = useCallback(
+     (prompt: string, systemPrompt?: string) => {
+@@ -681,12 +752,36 @@ ${cannotDoText}
+         <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
+           {/* 顶部操作控制栏（常驻） */}
+           <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/95 backdrop-blur z-20 shrink-0">
+-            {/* 左侧：模型选择器 */}
+-            <ModelSelectorInline
+-              value={selectedModelId}
+-              onChange={handleModelChange}
+-              disabled={isStreaming}
+-            />
++            {/* 左侧：模型选择器 + 自动化等级 */}
++            <div className="flex items-center gap-3">
++              <ModelSelectorInline
++                value={selectedModelId}
++                onChange={handleModelChange}
++                disabled={isStreaming}
++              />
++
++              {/* 自动化等级选择器（Hermes 闭环关键状态） */}
++              <div className="flex items-center gap-1.5 text-xs">
++                <span className="text-muted-foreground">自动化:</span>
++                <select
++                  value={automationLevel}
++                  onChange={(e) => setAutomationLevel(e.target.value as AutomationLevel)}
++                  disabled={isStreaming}
++                  className="h-8 px-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
++                >
++                  <option value="L1">L1 建议</option>
++                  <option value="L2">L2 半自动</option>
++                  <option value="L3">L3 需确认</option>
++                  <option value="L4">L4 禁止</option>
++                </select>
++                {automationLevel >= "L3" && (
++                  <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 text-warning px-2 py-0.5 font-medium">
++                    <AlertTriangle className="size-3" />
++                    高危
++                  </span>
++                )}
++              </div>
++            </div>
+ 
+             {/* 右侧：有对话消息时显示新对话按钮 */}
+             {hasMessages && (
+@@ -963,6 +1058,70 @@ ${cannotDoText}
+           </div>
+         )}
+       </AnimatePresence>
++
++      {/* L3/L4 高危任务二次确认弹窗 */}
++      <AnimatePresence>
++        {confirmModal.isOpen && (
++          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
++            <motion.div
++              initial={{ opacity: 0 }}
++              animate={{ opacity: 1 }}
++              exit={{ opacity: 0 }}
++              transition={{ duration: 0.2 }}
++              onClick={handleCancelDispatch}
++              className="absolute inset-0 bg-black/60 backdrop-blur-md will-change-opacity"
++            />
++            <motion.div
++              initial={{ opacity: 0, scale: 0.96 }}
++              animate={{ opacity: 1, scale: 1 }}
++              exit={{ opacity: 0, scale: 0.96 }}
++              transition={{ ease: [0.16, 1, 0.3, 1], duration: 0.25 }}
++              className="relative w-full max-w-md bg-card border border-warning/30 rounded-2xl p-6 shadow-2xl z-10 flex flex-col gap-4 overflow-hidden will-change-transform"
++            >
++              <div className="absolute top-0 right-0 w-24 h-24 bg-warning/10 rounded-full blur-2xl pointer-events-none" />
++
++              <div className="flex items-start gap-4">
++                <div className="size-10 rounded-xl flex items-center justify-center shrink-0 shadow-inner bg-warning/10 text-warning">
++                  <AlertTriangle className="size-5" />
++                </div>
++                <div className="flex-1 space-y-1">
++                  <h3 className="text-base font-semibold text-foreground leading-none">
++                    {confirmModal.level === "L4" ? "L4 动作绝对禁止自动执行" : "L3 高风险操作需确认"}
++                  </h3>
++                  <p className="text-sm text-muted-foreground leading-relaxed mt-2.5">
++                    当前自动化等级为 <strong>{confirmModal.level}</strong>，系统将把以下输入调度为真实任务并可能触发外部动作：
++                  </p>
++                  <div className="mt-2 p-2.5 rounded-lg bg-muted/50 text-xs text-foreground break-all border border-border/50">
++                    {confirmModal.inputText}
++                  </div>
++                  {confirmModal.level === "L4" && (
++                    <p className="text-xs text-danger font-medium mt-2">
++                      L4 为绝对禁止自动执行等级，请降级至 L3 或以下后再提交。
++                    </p>
++                  )}
++                </div>
++              </div>
++
++              <div className="flex justify-end gap-3 mt-2">
++                <Button
++                  onClick={handleCancelDispatch}
++                  variant="outline"
++                  className="rounded-xl px-5"
++                >
++                  取消
++                </Button>
++                <Button
++                  onClick={handleConfirmDispatch}
++                  disabled={confirmModal.level === "L4"}
++                  className="rounded-xl px-5 bg-warning text-warning-foreground hover:bg-warning/90"
++                >
++                  {confirmModal.level === "L4" ? "无法执行" : "确认调度"}
++                </Button>
++              </div>
++            </motion.div>
++          </div>
++        )}
++      </AnimatePresence>
+     </PageTransition>
+   );
+ }
+diff --git a/apps/web/src/hooks/useChat.ts b/apps/web/src/hooks/useChat.ts
+index aef821cd..e4afbbf0 100644
+--- a/apps/web/src/hooks/useChat.ts
++++ b/apps/web/src/hooks/useChat.ts
+@@ -471,8 +471,26 @@ export function useChat() {
+     [isStreamingRef, persistConversation]
+   );
+ 
++  const addAssistantMessage = useCallback(
++    async (content: string, userContent?: string) => {
++      const assistantMessage: Message = {
++        id: (Date.now() + 1).toString(),
++        role: "assistant",
++        content,
++        timestamp: new Date(),
++      };
++      setMessages((prev) => [...prev, assistantMessage]);
++      if (userContent) {
++        void persistConversation(userContent, content);
++      }
++      return assistantMessage;
++    },
++    [persistConversation],
++  );
++
+   return {
+     messages,
++    setMessages,
+     isStreaming,
+     streamingContent,
+     error,
+@@ -481,6 +499,7 @@ export function useChat() {
+     stopStreaming,
+     clearMessages,
+     loadConversation,
++    addAssistantMessage,
+     /** 当前持久化对话 ID（用于跨页面关联，如创建项目时链接对话） */
+     conversationId,
+     /** 本地待回放对话积压数（>0 表示有未同步的历史记录） */
+diff --git a/apps/web/src/lib/server/validators.ts b/apps/web/src/lib/server/validators.ts
+index 02f4e90e..c1d27393 100644
+--- a/apps/web/src/lib/server/validators.ts
++++ b/apps/web/src/lib/server/validators.ts
+@@ -220,6 +220,25 @@ export const TaskExecuteSchema = z.object({
+   input: z.string().min(1).max(5000),
+ });
+ 
++// ==============================
++// 任务调度（Hermes 控制面聊天入口）
++// ==============================
++
++/**
++ * POST /api/tasks/dispatch 请求体 schema。
++ *
++ * 将聊天输入调度为真实 TaskEnvelope + WorkflowRun，
++ * 所有字段必须可追溯到 AuditLog 与运行时契约。
++ */
++export const TaskDispatchSchema = z.object({
++  inputText: z.string().min(1).max(10000),
++  industryId: z.string().max(100).optional(),
++  automationLevel: z.enum(["L1", "L2", "L3", "L4"]).optional().default("L2"),
++  idempotencyKey: z.string().max(200).optional(),
++  /** L3/L4 高危动作必须显式二次确认 */
++  confirmed: z.boolean().optional().default(false),
++});
++
+ // ==============================
+ // 技能（"沉淀为技能"功能 + SKILL.md 自建技能）
+ // ==============================
