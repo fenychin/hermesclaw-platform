@@ -131,6 +131,7 @@ function NewTopicPageInner() {
     clearMessages,
     loadConversation,
     currentTrace,
+    addAssistantMessage,
   } = useChat();
 
   // ─── 第 3 批：新 Answer Runtime Hook（feature flag 受控） ───
@@ -471,7 +472,9 @@ function NewTopicPageInner() {
     // deliverable（交付型）→ Hermes 创建 Task/WorkflowRun，前端仅展示
     const clientTaskId = `task-${crypto.randomUUID()}`;
     const clientWorkflowRunId = `run-${crypto.randomUUID()}`;
-    const traceId = crypto.randomUUID();
+    // Phase UX-7.4 修复：traceId 加前缀，与后端 /api/chat 的 `trace-${randomUUID()}` 格式一致
+    // 之前用纯 UUID，后端生成另一个 `trace-${UUID}`，导致前端查 /api/reasoning-traces/[id] 时 404
+    const traceId = `trace-${crypto.randomUUID()}`;
 
     let taskId: string | undefined;
     let workflowRunId: string | undefined;
@@ -724,59 +727,46 @@ function NewTopicPageInner() {
           "",
         ].join("\n");
 
-        // 把深度研究综合报告注入对话上下文
-        // Phase UX-7.1 修复：在 synthesis 前后追加"研究方法"和"研究局限性"骨架
-        // 若 LLM 已生成这两个章节，骨架会被 LLM 内容覆盖；若 LLM 截断未生成，骨架补全
-        const evidenceBlock = [
-          "[系统提示：深度研究结果]",
-          `【研究主题】: ${query}`,
-          `【研究轮次】: ${totalRounds}`,
-          `【研究模式】: ${mode}`,
-          `【参考来源】: ${sourceUrls?.length > 0 ? sourceUrls.join(", ") : "（无）"}`,
-          `【连接器数据源】:\n${connectorSummary}`,
-          `【社交媒体抓取统计】:\n${socialMediaSummary}`,
-          `【综合报告】:\n${methodSection}\n${synthesis}${synthesis.includes("## 研究局限性") ? "" : limitationsSection}`,
-        ].join("\n");
-
-        const truncated =
-          evidenceBlock.length > 9000
-            ? evidenceBlock.substring(0, 9000) + "\n…（已截断）"
-            : evidenceBlock;
-
-        // Phase UX-7.1 修复：evidenceBlock 从 user content 移到 systemPrompt
-        // 之前 evidenceBlock 拼到 user content 里，导致：
-        //   1. 用户气泡显示一大段系统提示（体验差）
-        //   2. LLM 把 evidenceBlock 当作用户输入，二次加工时丢失章节结构
-        // 修复后：query 作为 user content（用户气泡只显示 query），
-        //        evidenceBlock + 强化指令作为 systemPrompt（不显示，只传给 LLM）
-        const enhancedSystemPrompt = [
-          pendingSystemPrompt ? `${pendingSystemPrompt}\n\n---\n\n` : "",
-          "用户已通过深度研究获取到以下真实数据。请严格基于下方「深度研究结果」回答用户问题，并遵守以下规则：",
+        // Phase UX-7.4 修复：深度研究报告直接注入对话，不经过 LLM 二次加工
+        // 之前把 synthesis 塞到 systemPrompt 让 LLM "基于 synthesis 回答用户问题"，
+        // LLM 会进行二次加工（缩写、改写、重组），导致：
+        //   1. ## 研究方法 / ## 研究局限性 章节丢失
+        //   2. 【社交媒体抓取统计】段落丢失
+        //   3. Mermaid 图表 / 表格 / [n] 交叉引用丢失
+        // 修复：直接用 addAssistantMessage 把完整报告作为 assistant 消息推送，
+        //   user 气泡显示 query，assistant 气泡显示完整深度研究报告
+        const fullReport = [
+          `# 深度研究报告：${query}`,
           "",
-          "## 回答规则（必须遵守）",
-          "1. **必须保留章节结构**：回答必须包含「## 研究方法」和「## 研究局限性」两个章节（若下方综合报告已含，原样保留；若缺失，基于下方「研究方法骨架」补全）",
-          "2. **必须包含社交媒体抓取统计**：回答中必须出现「【社交媒体抓取统计】」段落或对应的数据摘要（平台名 + 成功/失败 + 证据条数）",
-          "3. **必须包含连接器数据源**：若启用了连接器，回答中必须提及连接器数据源的 contribution",
-          "4. **数据保真**：不得捏造数据，所有数字/百分比/金额必须来自下方「深度研究结果」",
-          "5. **结构化排版**：保留 Markdown 表格、Mermaid 图表、[n] 交叉引用等结构化元素",
-          "6. **语言**：使用中文回答",
+          `> **研究主题**：${query}  `,
+          `> **研究轮次**：${totalRounds} 轮  `,
+          `> **研究模式**：${mode}  `,
+          `> **参考来源**：${sourceUrls?.length > 0 ? `${sourceUrls.length} 个来源` : "（无）"}`,
           "",
           "---",
           "",
-          "## 深度研究结果",
+          "## 数据来源统计",
           "",
-          truncated,
+          "### 连接器数据源",
+          connectorSummary,
+          "",
+          "### 社交媒体抓取统计",
+          socialMediaSummary,
+          "",
+          "---",
+          "",
+          methodSection,
+          synthesis.includes("## 研究局限性") ? synthesis : `${synthesis}${limitationsSection}`,
         ].join("\n");
 
-        sendMessage(
-          query,
-          enhancedSystemPrompt,
-          apiModelId,
-          _taskId ?? undefined,
-          undefined,
-          undefined,
-          "deep_research",
-        );
+        const truncatedReport =
+          fullReport.length > 15000
+            ? fullReport.substring(0, 15000) + "\n\n…（报告已截断，完整内容请查看深度研究结果）"
+            : fullReport;
+
+        // 直接推送 assistant 消息（绕过 LLM 二次加工，保留完整章节结构）
+        // userContent=query 用于持久化对话（user 气泡显示 query）
+        await addAssistantMessage(truncatedReport, query);
       } catch (err) {
         toast.dismiss(toastId);
         toast.error("深度研究失败", {
@@ -784,7 +774,7 @@ function NewTopicPageInner() {
         });
       }
     },
-    [combinedIsStreaming, getApiModelId, sendMessage, pendingSystemPrompt],
+    [combinedIsStreaming, getApiModelId, addAssistantMessage],
   );
 
   // Phase E：同步 ref，让 handleSearchSend 在 deep_research 模式下能委托调用
