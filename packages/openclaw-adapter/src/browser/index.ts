@@ -18,7 +18,15 @@ export { createEvidencePackBuilder } from "./evidence-pack"
 
 // Phase 2.1: 真实 Playwright Session 工厂
 export { createPlaywrightSession, createPlaywrightBrowser } from "./playwright-session"
-export type { PlaywrightSessionDeps } from "./playwright-session"
+export type { PlaywrightSessionDeps, CreatePlaywrightBrowserOptions, PlaywrightBrowserHandle } from "./playwright-session"
+
+// Phase 5.8: VNC Session 工厂（完整可交互浏览器，通过 CDP 连接 Docker 容器）
+export { createVncBrowserSession, getVncConfigFromEnv, isVncContainerHealthy } from "./vnc-session"
+export type { VncSessionDeps } from "./vnc-session"
+
+// Phase 5.8.1: Screencast Session 工厂（不依赖 Docker/VNC，CDP screencast 双向转发）
+export { createScreencastBrowserSession } from "./screencast-session"
+export type { ScreencastSessionDeps, ScreencastViewer } from "./screencast-session"
 
 // SEARCH-V3-#C2: L0 安全与质量层
 export { checkSsrf, checkRedirectSsrf, checkSsrfBatch } from "./ssrf-guard"
@@ -41,6 +49,8 @@ export type {
   BrowserSession,
   EngineResult,
   BrowserPageContent,
+  BrowserInputDescriptor,
+  BrowserClickableDescriptor,
   SearchResultItem,
   ReceiptWriter,
   EvidencePackBuilder,
@@ -56,3 +66,14 @@ export { createStaticEngine } from "./engines/static-engine"
 export type { PlaywrightStealthEngineDeps } from "./engines/playwright-stealth-engine"
 export type { PatchrightEngineDeps } from "./engines/patchright-engine"
 export type { StaticEngineDeps } from "./engines/static-engine"
+
+// Phase 2：anti-bot 指纹识别 + stealth 验证工具（供上层 BrowserRuntime / API route 调用）
+export {
+  classifyAntiBot,
+  verifyStealth,
+  detectTimezoneLocaleMismatch,
+} from "./engines/playwright-stealth-engine"
+export type {
+  AntiBotClassification,
+  AntiBotPlatform,
+} from "./engines/playwright-stealth-engine"

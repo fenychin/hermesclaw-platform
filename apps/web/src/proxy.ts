@@ -58,6 +58,9 @@ const DEV_BYPASS_ROUTES = [
   // PR-4C：artifact preview grant 签发（POST）需 dev bypass 以支持 E2E 验收
   // 安全边界由 buildWorkspaceContext + requestPreview 策略 + RBAC 控制
   "/api/artifacts",
+  // 动态浏览器：允许开发环境免认证测试 BrowserProfile 创建 + session 启动
+  // 安全边界由 withRBAC + buildWorkspaceContext（dev-bypass 返回 OWNER 角色）控制
+  "/api/browser",
 ];
 
 function isDevAuthBypassEnabled(): boolean {

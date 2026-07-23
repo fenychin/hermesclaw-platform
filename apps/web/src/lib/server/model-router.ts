@@ -27,6 +27,7 @@ import {
   type LlmProvider,
   DEFAULT_ANTHROPIC_MODEL,
   DEFAULT_DEEPSEEK_MODEL,
+  DEFAULT_MINIMAX_MODEL,
   isProviderAvailable,
 } from "@/lib/server/llm-provider"
 
@@ -71,11 +72,11 @@ export interface RoutingDecision {
 /** 高风险任务使用的高能力模型 */
 const HIGH_CAPABILITY_MODEL = DEFAULT_ANTHROPIC_MODEL
 /** 工作流等成本敏感任务使用的成本优化模型 */
-const COST_OPTIMIZED_MODEL = DEFAULT_DEEPSEEK_MODEL
+const COST_OPTIMIZED_MODEL = DEFAULT_MINIMAX_MODEL
 /** 兜底默认模型 */
-const FALLBACK_MODEL = DEFAULT_DEEPSEEK_MODEL
-/** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级） */
-const ALL_PROVIDERS: LlmProvider[] = ["anthropic", "deepseek"]
+const FALLBACK_MODEL = DEFAULT_MINIMAX_MODEL
+/** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级；MiniMax 用户首选） */
+const ALL_PROVIDERS: LlmProvider[] = ["minimax", "anthropic", "deepseek"]
 
 // ==============================
 // 工作空间模型配置
@@ -131,6 +132,7 @@ export async function getWorkspaceModelSettings(
 function providerOf(model: string): LlmProvider {
   const m = model.toLowerCase()
   if (m.startsWith("claude")) return "anthropic"
+  if (m.startsWith("abab") || m.includes("minimax")) return "minimax"
   return "deepseek"
 }
 
@@ -152,16 +154,18 @@ function reconcileAvailability(
   if (isProviderAvailable(provider)) {
     return { provider, model, degraded: false }
   }
-  
+
   // 遍历降级链中除当前 provider 外第一个可用的 Provider
-  const ALL_PROVIDERS: LlmProvider[] = ["anthropic", "deepseek"]
   for (const p of ALL_PROVIDERS) {
     if (p !== provider && isProviderAvailable(p)) {
-      const fallbackModel = p === "anthropic" ? HIGH_CAPABILITY_MODEL : COST_OPTIMIZED_MODEL
+      const fallbackModel =
+        p === "anthropic" ? HIGH_CAPABILITY_MODEL
+        : p === "minimax" ? DEFAULT_MINIMAX_MODEL
+        : COST_OPTIMIZED_MODEL
       return { provider: p, model: fallbackModel, degraded: true }
     }
   }
-  
+
   // 均不可用：保持原决策，由调用方在实际请求时报错处理
   return { provider, model, degraded: false }
 }
@@ -206,8 +210,8 @@ export async function selectModel(
         model = HIGH_CAPABILITY_MODEL
         reason = "高风险任务路由至高能力模型"
       } else if (ctx.taskType === "workflow") {
-        // 2. 工作流（非高风险）→ 成本优化模型
-        provider = "deepseek"
+        // 2. 工作流（非高风险）→ 成本优化模型（MiniMax 首选）
+        provider = "minimax"
         model = COST_OPTIMIZED_MODEL
         reason = "工作流任务路由至成本优化模型"
       } else {
@@ -218,7 +222,10 @@ export async function selectModel(
         provider = settings.taskProviderMap[ctx.taskType] ?? providerOf(model)
         // 偏好 Provider 与模型不一致时，切换为该 Provider 的默认模型，保持语义连贯
         if (provider !== providerOf(model)) {
-          model = provider === "anthropic" ? HIGH_CAPABILITY_MODEL : COST_OPTIMIZED_MODEL
+          model =
+            provider === "anthropic" ? HIGH_CAPABILITY_MODEL
+            : provider === "minimax" ? DEFAULT_MINIMAX_MODEL
+            : DEFAULT_DEEPSEEK_MODEL
         }
         reason = "默认策略路由（工作空间配置）"
       }

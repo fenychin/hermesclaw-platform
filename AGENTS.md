@@ -1004,3 +1004,17 @@ AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何「修复 / 新�
 - 每月 1 号由 OWNER 抽样审计上月 PR，统计「自研比例」与「上游复用率」，
   自研比例超过 **30%** 视为上游接入不充分，需触发现有 `packages/openclaw-adapter` 的功能补齐。
 - 本章修订须经 Workspace ADMIN 审批，不得 AI 自动改动。
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `fenychin/HermesClaw-v3` (private), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical roles, default label strings (no overrides): `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context: root `CONTEXT-MAP.md` plus per-context `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.

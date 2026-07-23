@@ -36,6 +36,37 @@ export type { ChatHandlerDeps, ChatInput, SseEnqueue, StreamDeltaCallback } from
 export { handleQuickTask, TaskHandlerError } from './handlers/task-handler'
 export type { TaskHandlerDeps, QuickTaskInput, QuickTaskResult } from './handlers/task-handler'
 
+// Browser Handler (Phase 4：AI 可调用的浏览器工具)
+export {
+  browserNavigate,
+  browserScreenshot,
+  browserExtractText,
+  browserClick,
+  browserInputText,
+  browserListInputs,
+  browserListClickables,
+} from './handlers/browser-handler'
+export type {
+  BrowserHandlerDeps,
+  BrowserAction,
+  BrowserNavigateInput,
+  BrowserNavigateResult,
+  BrowserScreenshotInput,
+  BrowserScreenshotResult,
+  BrowserExtractTextInput,
+  BrowserExtractTextResult,
+  BrowserClickInput,
+  BrowserClickResult,
+  BrowserInputTextInput,
+  BrowserInputTextResult,
+  BrowserListInputsInput,
+  BrowserListInputsResult,
+  BrowserInputInfo,
+  BrowserListClickablesInput,
+  BrowserListClickablesResult,
+  BrowserClickableInfo,
+} from './handlers/browser-handler'
+
 // Dashboard Handler
 export { getDashboardStats, getDashboardOverview } from './handlers/dashboard-handler'
 export type { DashboardHandlerDeps, DashboardStatsInput, DashboardStats, DashboardOverviewInput } from './handlers/dashboard-handler'

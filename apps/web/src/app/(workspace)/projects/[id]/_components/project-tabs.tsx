@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,10 +13,14 @@ import {
   Calendar,
   PanelRightOpen,
   PanelRightClose,
+  Globe,
+  Settings as SettingsIcon,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ProjectChat } from "./project-chat";
 import { ProjectContextPanel } from "./project-context-panel";
+import { LiveBrowserPanel } from "@/components/browser/live-browser-panel";
+import { useLiveBrowserViewerStore } from "@/hooks/use-live-browser-panel";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 
@@ -494,6 +498,16 @@ export function ProjectTabs() {
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(false);
 
+  // 右栏面板切换：「项目上下文」/「动态浏览器」
+  // 当动态浏览器面板 isOpen=true 时自动切到 "browser" tab
+  const [rightPanelTab, setRightPanelTab] = useState<"context" | "browser">("context");
+  const liveBrowserIsOpen = useLiveBrowserViewerStore((s) => s.isOpen);
+  useEffect(() => {
+    if (liveBrowserIsOpen) {
+      setRightPanelTab("browser");
+    }
+  }, [liveBrowserIsOpen]);
+
   // Fix: "开启新对话" 用 key 强制 ProjectChat 重新挂载，配合清空 Zustand 输入态
   const [chatKey, setChatKey] = useState(0);
   const clearNewTopicInput = useUiStore((s) => s.clearNewTopicInput);
@@ -579,10 +593,58 @@ export function ProjectTabs() {
           />
         </main>
 
-        {/* 右侧配置面板 */}
+        {/* 右侧配置面板：tab 切换「项目上下文」/「动态浏览器」 */}
         {!rightSidebarCollapsed && (
-          <aside className="hidden md:block w-[320px] shrink-0 h-full overflow-y-auto border-l border-border/40 bg-card/10">
-            <ProjectContextPanel />
+          <aside className="hidden md:flex w-[320px] shrink-0 h-full flex-col overflow-hidden border-l border-border/40 bg-card/10">
+            {/* tab 切换栏 */}
+            <div className="flex shrink-0 border-b border-border/40">
+              <button
+                type="button"
+                onClick={() => setRightPanelTab("context")}
+                className={cn(
+                  "flex-1 flex items-center justify-center gap-1.5 py-2 text-xs transition-colors",
+                  rightPanelTab === "context"
+                    ? "text-primary border-b-2 border-primary font-medium"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <SettingsIcon className="size-3.5" />
+                项目上下文
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightPanelTab("browser")}
+                className={cn(
+                  "flex-1 flex items-center justify-center gap-1.5 py-2 text-xs transition-colors",
+                  rightPanelTab === "browser"
+                    ? "text-primary border-b-2 border-primary font-medium"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Globe className="size-3.5" />
+                动态浏览器
+              </button>
+            </div>
+            {/* tab 内容区 */}
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              {rightPanelTab === "context" ? (
+                <ProjectContextPanel />
+              ) : (
+                <>
+                  {/* LiveBrowserPanel isOpen=false 时返回 null，显示引导文字 */}
+                  <LiveBrowserPanel className="w-full border-l-0" />
+                  {!liveBrowserIsOpen && (
+                    <div className="flex flex-col items-center justify-center gap-3 p-6 text-center h-full">
+                      <Globe className="size-8 text-muted-foreground/60" />
+                      <p className="text-sm text-foreground/80">动态浏览器未打开</p>
+                      <p className="text-xs text-muted-foreground">
+                        点击对话框 <span className="font-mono bg-accent/60 px-1 rounded">+</span> 菜单中的「动态浏览器」打开
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </aside>
         )}
       </div>

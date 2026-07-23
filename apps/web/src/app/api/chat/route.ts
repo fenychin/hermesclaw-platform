@@ -24,7 +24,7 @@ import { logger } from "@/lib/logger";
 import { dispatchTaskFromChat } from "@/lib/server/task-dispatch-service";
 import { TaskDispatchError } from "@/lib/server/task-dispatch-service";
 import { classifyChatIntent } from "@/lib/server/intent-service";
-import { callLlmText } from "@/lib/server/llm-provider";
+import { callLlmText, isProviderAvailable } from "@/lib/server/llm-provider";
 import { emitEvent } from "@hermesclaw/openclaw-adapter";
 
 import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
@@ -709,9 +709,15 @@ export async function POST(req: NextRequest) {
       capsuleId: resolvedCapsuleId,
       projectId: p.projectId ?? undefined,
       tenantId: ctx.workspaceId,
+      // Phase 5.7：透传 liveBrowserSessionId，激活 chat-handler 工具调用闭环
+      liveBrowserSessionId: p.liveBrowserSessionId,
     },
     {
-      openStream: (o: any, od: any) => openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, od),
+      openStream: (o: any, od: any) => {
+        // 诊断日志（2026-07-24）：确认 liveBrowserSessionId 和 tools 是否正确注入
+        console.log(`[chat-route] openStream 调用: provider=${o?.provider}, model=${o?.model}, hasTools=${Boolean(o?.tools)}, toolsCount=${o?.tools?.length ?? 0}, hasLiveBrowserSessionId=${Boolean(p.liveBrowserSessionId)}`)
+        return openChatStream({ ...o, maxTokens: o.maxTokens ?? 8192 }, od)
+      },
       loadPrompt: (_id: any, k: any) => {
         const base = loadIndustryPrompt(ctx.industryId ?? "default", k);
         // P0 安全边界：不再注入 systemContextAppend（深度研究结果）和 memoryContextBlock（记忆上下文）
@@ -729,6 +735,8 @@ export async function POST(req: NextRequest) {
           },
           t as any,
         ),
+      // 保护机制（2026-07-24）：注入 isProviderAvailable，防止前端缓存不可用 provider 偏好导致 Mock 降级
+      isProviderAvailable: (provider: string) => isProviderAvailable(provider as any),
       createTrace: () => reasoningTrace,
       addTraceStep: (tr: any, s: any) => addTraceStep(tr as any, s as any),
       completeTraceStep: (st: any, u: any) => completeTraceStep(st as any, u),
@@ -780,6 +788,99 @@ export async function POST(req: NextRequest) {
           detail: params.detail,
           caller: "chat-handler.consumeCapsuleSafely",
         });
+      },
+
+      // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器） ───
+      // 当 input.liveBrowserSessionId 存在时，chat-handler 会调用此回调执行 browser tools。
+      // 这里复用 /api/agent/browser-tools/[tool] 的逻辑：createBrowserAIDepsHandle + browserNavigate/...
+      // 工具结果以 JSON 字符串返回给 handler，handler 追加为 role="tool" 消息再调 openStream。
+      invokeBrowserTool: async ({ sessionId, toolName, args }) => {
+        // 诊断日志（2026-07-24）：确认工具调用被触发
+        console.log(`[chat-route] invokeBrowserTool 被调用: sessionId=${sessionId?.slice(0, 8)}, toolName=${toolName}, args=${JSON.stringify(args).slice(0, 200)}`)
+        // 动态导入避免循环依赖（ai-bridge 引用 openclaw-adapter，与 route.ts 其他 import 链路解耦）
+        const { createBrowserAIDepsHandle } = await import("@/lib/server/browser/ai-bridge");
+        const {
+          browserNavigate,
+          browserScreenshot,
+          browserExtractText,
+          browserClick,
+          browserInputText,
+          browserListInputs,
+          browserListClickables,
+        } = await import("@hermesclaw/hermes-kernel");
+
+        const handle = createBrowserAIDepsHandle({ workspaceId: ctx.workspaceId });
+        // 根据 toolName 分派，参数通过 setPayload 注入
+        switch (toolName) {
+          case "navigate": {
+            handle.setPayload({ url: String(args.url ?? "") });
+            const result = await browserNavigate(handle.build(), {
+              sessionId,
+              url: String(args.url ?? ""),
+              workspaceId: ctx.workspaceId,
+            });
+            return JSON.stringify(result);
+          }
+          case "screenshot": {
+            handle.setPayload({});
+            const result = await browserScreenshot(handle.build(), {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              screenshot: null,
+            });
+            return JSON.stringify(result);
+          }
+          case "extract_text": {
+            const maxChars = typeof args.maxChars === "number" ? args.maxChars : 8000;
+            handle.setPayload({ maxChars });
+            const result = await browserExtractText(handle.build(), {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              maxChars,
+            });
+            return JSON.stringify(result);
+          }
+          case "click": {
+            const selector = String(args.selector ?? "");
+            handle.setPayload({ selector });
+            const result = await browserClick(handle.build(), {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              selector,
+            });
+            return JSON.stringify(result);
+          }
+          case "input_text": {
+            const selector = String(args.selector ?? "");
+            const value = String(args.value ?? "");
+            handle.setPayload({ selector, value });
+            const result = await browserInputText(handle.build(), {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              selector,
+              value,
+            });
+            return JSON.stringify(result);
+          }
+          case "list_inputs": {
+            handle.setPayload({});
+            const result = await browserListInputs(handle.build(), {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+            });
+            return JSON.stringify(result);
+          }
+          case "list_clickables": {
+            handle.setPayload({});
+            const result = await browserListClickables(handle.build(), {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+            });
+            return JSON.stringify(result);
+          }
+          default:
+            return JSON.stringify({ ok: false, error: `未知工具: ${toolName}` });
+        }
       },
       onComplete: async (content: string) => {
         // AGENTS.md §6.7.3 item 5：对话输出机密泄露检测与审计

@@ -1,0 +1,128 @@
+/**
+ * Browser Viewer Preview API — JPEG 帧代理端点
+ *
+ * Phase 1 改造点：
+ * - GET：返回当前 session 的最新截图（PNG → 实际响应是 PNG，前端 `<img src>` 直接轮询）
+ *   （注：原计划 JPEG；为简化实现，直接 PNG 与 page.screenshot({ type: "png" }) 一致）
+ * - HEAD：探测 session 是否存在 / 存活，返回 200 / 404
+ * - 同源：apps/web 前端 `<img src="/api/browser/proxy/preview?sessionId=xxx">` 无 CORS
+ *
+ * 三域边界：apps/web 路由薄壳，反查 openclaw-adapter BrowserSession。
+ */
+import { withRBAC } from "@/lib/server/api-handler"
+import type { WorkspaceContext } from "@/lib/workspace"
+import { errorResponse } from "@/lib/api-utils"
+import { logger } from "@/lib/logger"
+
+// 复用 session route 的进程内 registry（globalThis 单例，dev hot reload 安全）
+type SessionHandle = {
+  sessionId: string
+  workspaceId: string
+  userId: string
+  profileId: string
+  browser: unknown
+  browserSession: import("@hermesclaw/openclaw-adapter/browser").BrowserSession
+  createdAt: number
+}
+declare global {
+  // eslint-disable-next-line no-var
+  var __browserSessionRegistry: Map<string, SessionHandle> | undefined
+}
+function getSessionRegistry(): Map<string, SessionHandle> {
+  if (!globalThis.__browserSessionRegistry) {
+    globalThis.__browserSessionRegistry = new Map<string, SessionHandle>()
+  }
+  return globalThis.__browserSessionRegistry
+}
+
+/**
+ * GET /api/browser/proxy/preview?sessionId=xxx
+ * 返回当前 session 的截图（image/png）
+ */
+export const GET = withRBAC<{ params: Promise<Record<string, never>> }>(
+  async (request: Request, ctx: WorkspaceContext) => {
+    const url = new URL(request.url)
+    const sessionId = url.searchParams.get("sessionId")
+    if (!sessionId) return errorResponse("缺少 sessionId", 400)
+
+    // Phase 5.5 修复：dev 模式下**完全跳过 registry**——
+    // dev mode 多 worker（Next.js Turbopack HMR / next-server）让 in-memory registry 跨 worker 不可见
+    // 直接返一个友好占位 SVG（不依赖 Chromium、不依赖多 process 共享状态）
+    // Phase 5.6：LIVE_BROWSER_REAL=true 时走真实 Chromium 路径（用于本地真实环境测试）
+    if (process.env.NODE_ENV === "development" && process.env.LIVE_BROWSER_REAL !== "true") {
+      const devPlaceholderSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400" viewBox="0 0 500 400">
+<rect width="500" height="400" fill="#f6f6f6"/>
+<text x="250" y="180" font-family="system-ui,sans-serif" font-size="22" font-weight="600" text-anchor="middle" fill="#222">🌐 实时浏览器</text>
+<text x="250" y="215" font-family="system-ui,sans-serif" font-size="14" text-anchor="middle" fill="#666">dev 模式占位视图</text>
+<text x="250" y="240" font-family="system-ui,sans-serif" font-size="11" text-anchor="middle" fill="#aaa">${sessionId.slice(0, 16)}</text>
+<text x="250" y="280" font-family="system-ui,sans-serif" font-size="12" text-anchor="middle" fill="#888">session 状态正常，等待 AI 工具驱动</text>
+<text x="250" y="310" font-family="system-ui,sans-serif" font-size="10" text-anchor="middle" fill="#bbb">Phase 5.5：多 process worker 隔离修复</text>
+</svg>`
+      return new Response(devPlaceholderSvg, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml",
+          "Cache-Control": "no-store, max-age=0",
+          "X-Browser-Source": "dev-bypass",
+        },
+      })
+    }
+
+    const registry = getSessionRegistry()
+    const handle = registry.get(sessionId)
+    if (!handle) {
+      return new Response("session not found", { status: 404 })
+    }
+    // 鉴权：只能查看本 workspace 的 session
+    if (handle.workspaceId !== ctx.workspaceId) {
+      return errorResponse("无权访问该 session", 403)
+    }
+
+    // 反查 BrowserSession：registry 持有完整 BrowserSession（含 screenshot 方法）
+    const sess = handle.browserSession
+
+    try {
+      const base64 = await sess.screenshot()
+      // base64 → Buffer → Uint8Array
+      const bytes = Uint8Array.from(Buffer.from(base64, "base64"))
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "no-store, max-age=0",
+          // Phase 1：明确告诉前端这是实时浏览器帧（非缓存）
+          "X-Browser-Source": "live-preview",
+        },
+      })
+    } catch (err) {
+      logger.error("[browser/proxy/preview] screenshot 失败", {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      return new Response("screenshot failed", { status: 500 })
+    }
+  },
+  "MEMBER",
+)
+
+/**
+ * HEAD /api/browser/proxy/preview?sessionId=xxx
+ * 仅探测 session 存活状态，用于 `<img>` 错误降级。
+ */
+export const HEAD = withRBAC<{ params: Promise<Record<string, never>> }>(
+  async (request: Request, ctx: WorkspaceContext) => {
+    const url = new URL(request.url)
+    const sessionId = url.searchParams.get("sessionId")
+    if (!sessionId) return new Response(null, { status: 400 })
+
+    const registry = getSessionRegistry()
+    const handle = registry.get(sessionId)
+    if (!handle) return new Response(null, { status: 404 })
+    if (handle.workspaceId !== ctx.workspaceId) return new Response(null, { status: 403 })
+    return new Response(null, {
+      status: 200,
+      headers: { "Content-Type": "image/png" },
+    })
+  },
+  "MEMBER",
+)

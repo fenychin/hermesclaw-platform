@@ -62,6 +62,8 @@ interface CommandBoxProps {
   onModelChange?: (modelId: string) => void;
   /** 底部面包屑（如 `本地 >> 项目名称 >>`，渲染于输入框下边沿） */
   footerBreadcrumb?: React.ReactNode;
+  /** 点击「+ → 动态浏览器」时回调（由 page-client / project-chat 透传，调 openLiveSession + openViewer） */
+  onOpenLiveBrowser?: () => void;
 }
 
 /**
@@ -83,6 +85,7 @@ export function CommandBox({
   selectedModelId,
   onModelChange,
   footerBreadcrumb,
+  onOpenLiveBrowser,
 }: CommandBoxProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -431,6 +434,9 @@ export function CommandBox({
                   onClose={() => setAddMenuOpen(false)}
                   selectedConnectorIds={selectedConnectorIds}
                   onToggleConnector={handleToggleConnector}
+                  onOpenLiveBrowser={() => {
+                    onOpenLiveBrowser?.();
+                  }}
                 />
               )}
             </AnimatePresence>

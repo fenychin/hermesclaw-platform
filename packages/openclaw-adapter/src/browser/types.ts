@@ -32,6 +32,56 @@ export interface BrowserPageContent {
   headers: Record<string, string>
 }
 
+/**
+ * Phase 5.8：页面 input/textarea 元素描述符。
+ * 由 BrowserSession.listInputs() 返回，供前端下拉选择。
+ */
+export interface BrowserInputDescriptor {
+  /** 推荐的 CSS selector（优先 #id > [name] > [aria-label] > tag） */
+  selector: string
+  /** 元素标签名（input / textarea） */
+  tag: "input" | "textarea"
+  /** input 类型（text/email/password/search/url/tel/number/...；textarea 固定 "textarea"） */
+  type: string
+  /** name 属性（可能为空） */
+  name: string
+  /** id 属性（可能为空） */
+  id: string
+  /** placeholder（可能为空） */
+  placeholder: string
+  /** aria-label（可能为空） */
+  ariaLabel: string
+  /** 当前值（仅可读；用于让用户识别已有内容） */
+  value: string
+  /** 用户可读的标签（取 placeholder > aria-label > associated label > name > id） */
+  label: string
+}
+
+/**
+ * Phase 5.8：页面可点击元素描述符。
+ * 由 BrowserSession.listClickables() 返回，供前端下拉选择并调用 click 工具。
+ */
+export interface BrowserClickableDescriptor {
+  /** 推荐的 CSS selector（优先 #id > [name] > [aria-label] > [href] > tag） */
+  selector: string
+  /** 元素标签名（a / button / input[type=submit] / 其他 [role=button]） */
+  tag: "a" | "button" | "input" | "other"
+  /** 元素类型（input 时为 type；其他为空） */
+  type: string
+  /** id 属性（可能为空） */
+  id: string
+  /** name 属性（可能为空） */
+  name: string
+  /** aria-label（可能为空） */
+  ariaLabel: string
+  /** href（仅 a 标签有；可能为空） */
+  href: string
+  /** role 属性（可能为空） */
+  role: string
+  /** 用户可读的标签（取 textContent > aria-label > title > href > id） */
+  label: string
+}
+
 /** 单条搜索结果条目（去行业化）。 */
 export interface SearchResultItem {
   url: string
@@ -82,6 +132,20 @@ export interface BrowserSession {
   click(selector: string): Promise<void>
   /** 填充输入 */
   fill(selector: string, value: string): Promise<void>
+  /**
+   * Phase 5.8：扫描当前页面所有可见 input/textarea 元素，返回结构化清单。
+   *
+   * 用于人工介入模式下让用户从下拉框选择目标输入框（避免手输 CSS 选择器）。
+   * 返回数组按 DOM 顺序；不返回 type=hidden / display:none 的元素。
+   */
+  listInputs(): Promise<BrowserInputDescriptor[]>
+  /**
+   * Phase 5.8：扫描当前页面所有可见可点击元素（a/button/[role=button]/[onclick]）。
+   *
+   * 用于人工介入模式下让用户从下拉框选择目标按钮/链接并点击。
+   * 返回数组按 DOM 顺序；不返回 display:none / visibility:hidden 的元素。
+   */
+  listClickables(): Promise<BrowserClickableDescriptor[]>
   /** 等待选择器出现 */
   waitForSelector(selector: string, options?: { timeoutMs?: number }): Promise<void>
 }

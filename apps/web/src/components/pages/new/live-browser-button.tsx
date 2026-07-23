@@ -20,6 +20,12 @@ import { cn } from "@/lib/utils"
 import { Globe, ExternalLink, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import type { SearchRunSnapshot } from "@/hooks/use-search-run"
+// Phase 3：把 toast 替换为打开右栏面板（不再用 SEARCH-P3 todo）
+import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel"
+// Phase 3 复盘修复：抽 service 层去重两个入口的 profile/session 创建逻辑
+import { openLiveSession } from "@/lib/browser/open-live-session"
+// Phase 4 闭环修复：把 session 元数据写入 LiveBrowserSession store（让 handoff API / useSearchRun 都能感知）
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store"
 
 export interface LiveBrowserButtonProps {
   snapshot: SearchRunSnapshot
@@ -36,6 +42,8 @@ export function LiveBrowserButton({
   disabled = false,
 }: LiveBrowserButtonProps) {
   const [pendingOpen, setPendingOpen] = useState(false)
+  // Phase 3：从 zustand store 拿 openViewer（拿到 viewer URL 后挂到右栏）
+  const { openViewer } = useLiveBrowserPanel()
 
   const state: ButtonState = (() => {
     if (!snapshot.taskId) return "idle"
@@ -69,56 +77,47 @@ export function LiveBrowserButton({
 
     setPendingOpen(true)
     try {
-      // SEARCH-P2-#101：先 GET 当前用户 active BrowserProfile 列表，选第一个 active 的
-      //   之前错误地调 /api/browser/profiles/default/session（该 URL 不存在）
-      let profileId = "default"  // 后端 404 时兜底引导用户去创建
-      try {
-        const profileRes = await fetch("/api/browser/profiles", {
-          method: "GET",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-        })
-        const profileJson = await profileRes.json().catch(() => ({}))
-        const profiles = (profileJson.data?.profiles ?? []) as Array<{
-          profileId: string
-          status: string
-        }>
-        const active = profiles.find((p) => p.status === "active")
-        if (active) profileId = active.profileId
-      } catch {
-        // 列出 profile 失败 → 用 default 让后端兜底
-      }
-
-      const res = await fetch(
-        `/api/browser/profiles/${encodeURIComponent(profileId)}/session`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            taskId: snapshot.taskId,
-            workflowRunId: snapshot.taskId,
-            ttlMs: 30 * 60 * 1000,
-          }),
-        },
-      )
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok || !json.success || !json.data) {
-        toast.error("创建实时浏览器 session 失败", {
-          description:
-            json.error ??
-            (res.status === 404
-              ? "未找到可用 BrowserProfile，请先在『浏览器画像』中创建"
-              : `HTTP ${res.status}`),
-        })
-        setPendingOpen(false)
+      // Phase 3 复盘修复：service 层统一处理 profile 列表 + session 创建
+      const result = await openLiveSession({
+        taskId: snapshot.taskId ?? undefined,
+        workflowRunId: snapshot.taskId ?? undefined,
+      })
+      if (!result.ok) {
+        // Phase 5.5 修复：按错误码分类提示
+        toast.error(
+          result.code === "NO_PROFILE"
+            ? "尚无 BrowserProfile"
+            : "创建实时浏览器 session 失败",
+          {
+            description:
+              result.code === "NO_PROFILE"
+                ? "请前往「浏览器画像」创建一个 BrowserProfile"
+                : result.error,
+          },
+        )
         return
       }
-      const sessionId = json.data.sessionId as string | undefined
-      toast.success("实时浏览器接管会话已创建", {
-        description: sessionId
-          ? `sessionId=${sessionId}，请在会话中心确认状态`
-          : "请在会话中心查看会话状态",
+      // Phase 3：把 viewer URL 推到右栏面板（zustand store 跨组件共享）
+      openViewer({
+        viewerUrl: result.liveViewerUrl,
+        sessionId: result.sessionId,
+        profileId: result.profileId,
+        cookiesInjected: result.cookiesInjected,
+      })
+      // Phase 4 闭环修复：同步写入 LiveBrowserSession store（让 handoff API / useSearchRun 都能感知）
+      useLiveBrowserSessionStore.getState().setLiveViewerUrl(
+        result.sessionId,
+        result.liveViewerUrl,
+        {
+          profileId: result.profileId,
+          cookiesInjected: result.cookiesInjected,
+          source: "live_browser_button",
+        },
+      )
+      toast.success("实时浏览器面板已打开", {
+        description: result.sessionId
+          ? `sessionId=${result.sessionId.slice(0, 8)}…（会话保留 30 分钟）`
+          : "会话保留 30 分钟",
       })
     } catch (err) {
       toast.error("实时浏览器不可用", {
@@ -127,7 +126,7 @@ export function LiveBrowserButton({
     } finally {
       setPendingOpen(false)
     }
-  }, [snapshot.taskId, snapshot.phase, onRequestHandoff])
+  }, [snapshot.taskId, snapshot.phase, onRequestHandoff, openViewer])
 
   const visibleLabel =
     state === "idle"

@@ -72,8 +72,8 @@ export function resetLlmUsageStats(): void {
 
 // ---- 类型 ----
 
-/** LLM Provider 标识（M11.2 #11 扩展 openai/gemini 占位） */
-export type LlmProvider = "anthropic" | "deepseek" | "openai" | "gemini"
+/** LLM Provider 标识（M11.2 #11 扩展 openai/gemini 占位；MiniMax 已接入） */
+export type LlmProvider = "anthropic" | "deepseek" | "openai" | "gemini" | "minimax"
 
 // 校验 LlmProvider 必须可被赋值给 ModelProvider (Assignable)
 const _assert: LlmProvider extends ModelProvider ? true : never = true
@@ -123,9 +123,13 @@ export interface AnthropicTextOptions {
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"
+export const DEFAULT_MINIMAX_MODEL = "abab6.5s-chat"
 
 /** DeepSeek Chat API 端点（OpenAI 兼容） */
 const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
+
+/** MiniMax Chat API 端点（OpenAI 兼容） */
+const MINIMAX_CHAT_URL = "https://api.minimax.chat/v1/chat/completions"
 
 /**
  * 某个 Provider 的 API Key 是否已配置。
@@ -135,6 +139,7 @@ const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
 export function isProviderAvailable(provider: LlmProvider): boolean {
   if (provider === "anthropic") return Boolean(process.env.ANTHROPIC_API_KEY?.trim())
   if (provider === "deepseek") return Boolean(process.env.DEEPSEEK_API_KEY?.trim())
+  if (provider === "minimax") return Boolean(process.env.MINIMAX_API_KEY?.trim())
   // M11.2 #11: openai / gemini 占位——返回 env 配置状态即可，实际调用路径尚未接入。
   if (provider === "openai") return Boolean(process.env.OPENAI_API_KEY?.trim())
   if (provider === "gemini") return Boolean(process.env.GEMINI_API_KEY?.trim())
@@ -145,6 +150,7 @@ export function isProviderAvailable(provider: LlmProvider): boolean {
 const DEFAULT_MODEL: Record<LlmProvider, string> = {
   anthropic: DEFAULT_ANTHROPIC_MODEL,
   deepseek: DEFAULT_DEEPSEEK_MODEL,
+  minimax: DEFAULT_MINIMAX_MODEL,
   openai: "gpt-4o-mini",
   gemini: "gemini-1.5-flash",
 }
@@ -153,6 +159,7 @@ const DEFAULT_MODEL: Record<LlmProvider, string> = {
 const MAX_CONTEXT: Record<LlmProvider, number> = {
   anthropic: 200_000,
   deepseek: 64_000,
+  minimax: 245_760,
   openai: 128_000,
   gemini: 1_000_000,
 }
@@ -163,17 +170,18 @@ const MAX_CONTEXT: Record<LlmProvider, number> = {
  * 不抛异常；openai/gemini 标记为 stub（status="stub"），调用方应据此降级。
  */
 export function listLlmProviders(): LlmProviderMeta[] {
-  return (["anthropic", "deepseek", "openai", "gemini"] as LlmProvider[]).map((id) => ({
+  return (["anthropic", "deepseek", "minimax", "openai", "gemini"] as LlmProvider[]).map((id) => ({
     id,
     displayName:
       id === "anthropic" ? "Anthropic Claude"
       : id === "deepseek" ? "DeepSeek"
+      : id === "minimax" ? "MiniMax"
       : id === "openai" ? "OpenAI"
       : "Google Gemini",
     available: isProviderAvailable(id),
     maxContextWindow: MAX_CONTEXT[id],
     defaultModel: DEFAULT_MODEL[id],
-    status: id === "anthropic" || id === "deepseek" ? "active" : "stub",
+    status: id === "anthropic" || id === "deepseek" || id === "minimax" ? "active" : "stub",
   }))
 }
 
@@ -182,14 +190,16 @@ export function listLlmProviders(): LlmProviderMeta[] {
  *
  * 优先级：
  *   1. HARNESS_LLM_PROVIDER 环境变量显式覆盖
- *   2. ANTHROPIC_API_KEY 已配置 → Anthropic
- *   3. DEEPSEEK_API_KEY 已配置 → DeepSeek 回退
- *   4. 都未配置 → 抛出错误
+ *   2. MINIMAX_API_KEY 已配置 → MiniMax（用户首选）
+ *   3. ANTHROPIC_API_KEY 已配置 → Anthropic
+ *   4. DEEPSEEK_API_KEY 已配置 → DeepSeek 回退
+ *   5. 都未配置 → 抛出错误
  */
 export function resolveLlmProvider(
   preferredModel?: string,
 ): LlmProviderSelection {
   const override = process.env.HARNESS_LLM_PROVIDER?.toLowerCase().trim()
+  const hasMiniMax = isProviderAvailable("minimax")
   const hasAnthropic = isProviderAvailable("anthropic")
   const hasDeepSeek = isProviderAvailable("deepseek")
 
@@ -205,7 +215,17 @@ export function resolveLlmProvider(
     }
     return { provider: "anthropic", model: preferredModel ?? DEFAULT_ANTHROPIC_MODEL }
   }
+  if (override === "minimax") {
+    if (!hasMiniMax) {
+      throw new Error("HARNESS_LLM_PROVIDER=minimax 但未配置 MINIMAX_API_KEY")
+    }
+    return { provider: "minimax", model: preferredModel ?? DEFAULT_MINIMAX_MODEL }
+  }
 
+  // 用户首选 MiniMax
+  if (hasMiniMax) {
+    return { provider: "minimax", model: preferredModel ?? DEFAULT_MINIMAX_MODEL }
+  }
   if (hasAnthropic) {
     return { provider: "anthropic", model: preferredModel ?? DEFAULT_ANTHROPIC_MODEL }
   }
@@ -214,7 +234,7 @@ export function resolveLlmProvider(
   }
 
   throw new Error(
-    "未配置 ANTHROPIC_API_KEY 或 DEEPSEEK_API_KEY，无法调用 LLM",
+    "未配置 MINIMAX_API_KEY、ANTHROPIC_API_KEY 或 DEEPSEEK_API_KEY，无法调用 LLM",
   )
 }
 
@@ -248,6 +268,8 @@ export async function callLlmText(options: CallLlmTextOptions): Promise<string> 
     result = await callAnthropicText({ systemPrompt, userPrompt, model, maxTokens })
   } else if (provider === "deepseek") {
     result = await callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  } else if (provider === "minimax") {
+    result = await callMiniMaxText({ systemPrompt, userPrompt, model, maxTokens, signal })
   } else {
     // M11.2 stub providers
     throw new Error(
@@ -329,6 +351,58 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
   if (data.usage) {
     recordLlmUsage(
       "deepseek",
+      model,
+      data.usage.prompt_tokens ?? 0,
+      data.usage.completion_tokens ?? 0,
+    )
+  }
+
+  return content
+}
+
+/**
+ * 调用 MiniMax Chat API（纯文本，OpenAI 兼容协议）。
+ * 逻辑与 callDeepSeekText 一致，仅 endpoint / apiKey / model 不同。
+ */
+export async function callMiniMaxText(options: CallDeepSeekTextOptions): Promise<string> {
+  const { systemPrompt, userPrompt, model = DEFAULT_MINIMAX_MODEL, maxTokens = 2048, signal } = options
+  const apiKey = process.env.MINIMAX_API_KEY
+  if (!apiKey) throw new Error("MINIMAX_API_KEY 未配置")
+
+  const res = await fetch(MINIMAX_CHAT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      temperature: 0.4,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+    signal,
+  })
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "")
+    const classified = classifyUpstreamError(res.status)
+    throw Object.assign(
+      new Error(`MiniMax 请求失败 (${res.status})：${errBody.slice(0, 200)}`),
+      { upstreamStatus: res.status, classified },
+    )
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+  }
+  const content = data.choices?.[0]?.message?.content
+  if (!content) throw new Error("MiniMax 未返回文本内容")
+
+  if (data.usage) {
+    recordLlmUsage(
+      "minimax",
       model,
       data.usage.prompt_tokens ?? 0,
       data.usage.completion_tokens ?? 0,
@@ -532,10 +606,56 @@ export function classifyUpstreamError(httpStatus: number): UpstreamErrorInfo {
 
 // ---- 共享流式调用 ----
 
-/** 流式对话消息 */
+/**
+ * 流式对话消息。
+ *
+ * role 除标准 user/assistant/system 外，还支持 "tool"（OpenAI tool_calls 结果回传）。
+ * content 在 tool 角色下承载工具结果 JSON 字符串。
+ */
 export interface StreamMessage {
   role: string
   content: string
+  /** OpenAI 兼容：assistant 消息上承载 tool_calls 数组（回传给 LLM 时用） */
+  tool_calls?: Array<{
+    id: string
+    type: "function"
+    function: { name: string; arguments: string }
+  }>
+  /** OpenAI 兼容：tool 角色消息上必填，关联的 tool_call_id */
+  tool_call_id?: string
+  /** Anthropic 兼容：assistant 消息上承载 tool_use blocks */
+  content_blocks?: Array<
+    | { type: "text"; text: string }
+    | { type: "tool_use"; id: string; name: string; input: unknown }
+  >
+}
+
+/**
+ * OpenAI 兼容 tool 定义（DeepSeek 使用此格式）。
+ */
+export interface ChatToolDefinition {
+  type: "function"
+  function: {
+    name: string
+    description: string
+    parameters: Record<string, unknown>
+  }
+}
+
+/**
+ * LLM 返回的 tool_call（已累计 arguments 字符串）。
+ *
+ * provider=deepseek 时 id/type/function 字段对齐 OpenAI 格式；
+ * provider=anthropic 时 name=input 对齐 Anthropic tool_use block。
+ */
+export interface ChatToolCall {
+  id: string
+  /** 工具名（navigate / screenshot / extract_text / click） */
+  name: string
+  /** 已解析的工具参数对象（JSON.parse 后） */
+  arguments: Record<string, unknown>
+  /** 原始 arguments 字符串（用于回传给 LLM） */
+  rawArguments: string
 }
 
 /** 流式调用参数 */
@@ -550,6 +670,18 @@ export interface OpenChatStreamOptions {
   messages: StreamMessage[]
   /** 最大生成 token 数，默认 2048 */
   maxTokens?: number
+  /** 可选：注入 tools 定义，启用 function calling */
+  tools?: ChatToolDefinition[]
+  /**
+   * 可选：tool_calls 完成回调。
+   *
+   * 当 LLM 返回 tool_calls（DeepSeek/OpenAI）或 tool_use（Anthropic）时触发。
+   * 调用方应在回调内执行工具，把结果作为 role="tool" 消息追加到 messages，
+   * 然后再次调用 openChatStream 形成闭环。
+   *
+   * 返回值：调用方返回工具执行结果字符串（用于内部审计/日志），可不返回。
+   */
+  onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
 }
 
 /** 文本增量回调：每收到一个 text delta 即调用 */
@@ -599,13 +731,20 @@ async function streamMockShared({
  * —— 将 DeepSeek SSE 透传与 Anthropic messages.stream 收敛为同一接口，
  *    供 chat / workflow-generator / 后续流式端点复用，避免重复绕过共享层。
  *
+ * tools 闭环（Phase 5.7）：
+ *  - 当 options.tools 非空且 LLM 返回 tool_calls 时，本函数不直接执行工具，
+ *    而是通过 options.onToolCall 回调把 tool_calls 推给调用方。
+ *  - 调用方（chat-handler）在回调内执行工具，把结果作为 role="tool" 消息追加，
+ *    然后再次调用 openChatStream 形成闭环（最多 5 次由调用方控制）。
+ *  - 本函数单次调用只处理一轮 LLM 响应（纯文本 或 tool_calls）。
+ *
  * @throws 上游错误时抛出（包含 UpstreamErrorInfo 的 detail）
  */
 export async function openChatStream(
   options: OpenChatStreamOptions,
   onDelta: TextDeltaCallback,
 ): Promise<void> {
-  const { provider, model, system, messages, maxTokens = 2048 } = options
+  const { provider, model, system, messages, maxTokens = 2048, tools, onToolCall } = options
 
   // 检查对应的 API Key 是否存在，若不可用则进行打字机形式 Mock 回显，防止报错导致 Failed to fetch
   if (!isProviderAvailable(provider)) {
@@ -615,65 +754,193 @@ export async function openChatStream(
 
   try {
     if (provider === "anthropic") {
-      await streamAnthropicShared({ model, system, messages, maxTokens, onDelta })
+      await streamAnthropicShared({ model, system, messages, maxTokens, onDelta, tools, onToolCall })
       return
     }
 
-    await streamDeepSeekShared({ model, system, messages, maxTokens, onDelta })
+    if (provider === "minimax") {
+      const minimaxKey = process.env.MINIMAX_API_KEY
+      if (!minimaxKey) {
+        throw new Error("MINIMAX_API_KEY 未配置")
+      }
+      await streamOpenAICompatShared({
+        endpoint: MINIMAX_CHAT_URL,
+        apiKey: minimaxKey,
+        providerName: "MiniMax",
+        model,
+        system,
+        messages,
+        maxTokens,
+        onDelta,
+        tools,
+        onToolCall,
+      })
+      return
+    }
+
+    // 默认 DeepSeek（OpenAI 兼容）
+    const deepseekKey = process.env.DEEPSEEK_API_KEY
+    if (!deepseekKey) {
+      throw new Error("DEEPSEEK_API_KEY 未配置")
+    }
+    await streamOpenAICompatShared({
+      endpoint: DEEPSEEK_CHAT_URL,
+      apiKey: deepseekKey,
+      providerName: "DeepSeek",
+      model,
+      system,
+      messages,
+      maxTokens,
+      onDelta,
+      tools,
+      onToolCall,
+    })
   } catch (err) {
+    // 诊断（2026-07-23）：记录真实错误到日志，避免 Mock 降级消息误导调试
+    // 关键修复（2026-07-24）：
+    //   1. 改用字符串拼接，避免 Next.js 日志序列化把对象输出为 {}
+    //   2. dev 模式下不再 Mock 降级（Mock 降级会掩盖真实错误，导致反复出现），
+    //      而是把真实错误通过 onDelta 推给前端，让用户和开发者看到实际错误
+    //   3. 只有在 isProviderAvailable 返回 false 时才走 Mock（第 750 行的检查）
+    const errMsg = err instanceof Error ? err.message : String(err)
+    const errStack = err instanceof Error ? err.stack?.split("\n").slice(0, 5).join(" | ") : undefined
+    console.error(`[openChatStream] LLM 调用失败: provider=${provider}, model=${model}, error=${errMsg}` + (errStack ? `, stack=${errStack}` : ""))
     if (process.env.NODE_ENV !== "production") {
-      console.warn(`[openChatStream] 开发环境下上游调用失败，正在降级为 Mock 回显:`, err)
-      await streamMockShared({ provider, model, messages, onDelta })
+      // dev 模式：把真实错误推给前端，不再 Mock 降级
+      const errorText = `⚠️ **[LLM 调用失败]** \n\nProvider: ${provider}\nModel: ${model}\nError: ${errMsg}\n\n请检查：\n1. API Key 是否正确（非 placeholder 值）\n2. 网络是否可达\n3. 模型名是否支持\n\n查看 dev server 日志获取完整错误信息。`
+      await onDelta(errorText)
     } else {
       throw err
     }
   }
 }
 
-// ---- DeepSeek 共享流式（SSE 透传） ----
+// ---- OpenAI 兼容流式（SSE 透传，DeepSeek / MiniMax 共用） ----
 
-interface DeepSeekStreamArgs {
+interface OpenAICompatStreamArgs {
+  /** API 端点（如 https://api.deepseek.com/v1/chat/completions） */
+  endpoint: string
+  /** API Key */
+  apiKey: string
+  /** Provider 名称（用于错误消息） */
+  providerName: string
   model: string
   system: string
   messages: StreamMessage[]
   maxTokens: number
   onDelta: TextDeltaCallback
+  tools?: ChatToolDefinition[]
+  onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
 }
 
-async function streamDeepSeekShared({
+/**
+ * OpenAI 兼容 tool_calls delta 累积器。
+ *
+ * DeepSeek 流式返回 tool_calls 时，arguments 字符串会跨多个 chunk 分片到达。
+ * 用 index 主键累积，流结束后统一回调 onToolCall。
+ */
+function accumulateDeepSeekToolCalls(
+  acc: Map<number, { id: string; name: string; argumentsStr: string }>,
+  deltaToolCalls: Array<{
+    index: number
+    id?: string
+    function?: { name?: string; arguments?: string }
+  }>,
+): void {
+  for (const tc of deltaToolCalls) {
+    const idx = tc.index
+    const existing = acc.get(idx) ?? { id: "", name: "", argumentsStr: "" }
+    if (tc.id) existing.id = tc.id
+    if (tc.function?.name) existing.name = tc.function.name
+    if (tc.function?.arguments) existing.argumentsStr += tc.function.arguments
+    acc.set(idx, existing)
+  }
+}
+
+/**
+ * 把累积后的 tool_calls 转换为 ChatToolCall[] 并触发回调。
+ * 解析失败的 arguments 会保留 rawArguments，arguments 为空对象。
+ */
+async function flushDeepSeekToolCalls(
+  acc: Map<number, { id: string; name: string; argumentsStr: string }>,
+  onToolCall: (toolCalls: ChatToolCall[]) => void | Promise<void | string>,
+): Promise<void> {
+  if (acc.size === 0) return
+  const toolCalls: ChatToolCall[] = []
+  for (const item of Array.from(acc.entries()).sort((a, b) => a[0] - b[0])) {
+    const { id, name, argumentsStr } = item[1]
+    if (!id || !name) continue
+    let parsedArgs: Record<string, unknown> = {}
+    try {
+      parsedArgs = argumentsStr ? JSON.parse(argumentsStr) : {}
+    } catch {
+      // arguments 不完整或非法时保留 raw，调用方决定是否容错
+    }
+    toolCalls.push({
+      id,
+      name,
+      arguments: parsedArgs,
+      rawArguments: argumentsStr,
+    })
+  }
+  if (toolCalls.length > 0) {
+    await onToolCall(toolCalls)
+  }
+}
+
+async function streamOpenAICompatShared({
+  endpoint,
+  apiKey,
+  providerName,
   model,
   system,
   messages,
   maxTokens,
   onDelta,
-}: DeepSeekStreamArgs): Promise<void> {
-  const apiKey = process.env.DEEPSEEK_API_KEY
-  if (!apiKey) {
-    throw new Error("DEEPSEEK_API_KEY 未配置")
+  tools,
+  onToolCall,
+}: OpenAICompatStreamArgs): Promise<void> {
+  // 构造请求体：tools 存在时附加 tools + tool_choice=auto，
+  // 并把 messages 中的 tool_calls / tool_call_id / role="tool" 透传（回传给 LLM）
+  const body: Record<string, unknown> = {
+    model,
+    max_tokens: maxTokens,
+    temperature: 0.7,
+    stream: true,
+    messages: [
+      { role: "system", content: system },
+      ...messages.map((m) => {
+        // role="tool" 的消息需要带 tool_call_id，content 是工具结果
+        if (m.role === "tool" && m.tool_call_id) {
+          return { role: "tool", content: m.content, tool_call_id: m.tool_call_id }
+        }
+        // assistant 消息可能携带 tool_calls（上一轮 LLM 返回的，回传给 LLM 维持上下文）
+        if (m.role === "assistant" && m.tool_calls && m.tool_calls.length > 0) {
+          return { role: "assistant", content: m.content || null, tool_calls: m.tool_calls }
+        }
+        // 普通消息
+        return { role: m.role, content: m.content }
+      }),
+    ],
+  }
+  if (tools && tools.length > 0) {
+    body.tools = tools
+    body.tool_choice = "auto"
   }
 
-  const res = await fetch(DEEPSEEK_CHAT_URL, {
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      temperature: 0.7,
-      stream: true,
-      messages: [
-        { role: "system", content: system },
-        ...messages.map((m) => ({ role: m.role, content: m.content })),
-      ],
-    }),
+    body: JSON.stringify(body),
   })
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "")
     const classified = classifyUpstreamError(res.status)
-    throw Object.assign(new Error(`${classified.message} (${res.status})`), {
+    throw Object.assign(new Error(`${providerName}: ${classified.message} (${res.status})`), {
       upstreamStatus: res.status,
       upstreamBody: errBody.slice(0, 500),
       classified,
@@ -681,7 +948,7 @@ async function streamDeepSeekShared({
   }
 
   if (!res.body) {
-    throw new Error("DeepSeek 响应流为空")
+    throw new Error(`${providerName} 响应流为空`)
   }
 
   const reader = res.body.getReader()
@@ -690,6 +957,8 @@ async function streamDeepSeekShared({
   // 修复前：chunk.split("\n") 无缓冲，切包时 data: {...} 行被拆成两半，两半都 JSON.parse 失败被静默丢弃
   // 修复后：与 sse-parser.ts 一致，buffer += chunk; lines = buffer.split("\n"); buffer = lines.pop()
   let lineBuffer = ""
+  // tool_calls 累积器：流式 delta 分片到达，结束后统一 flush
+  const toolCallAcc = new Map<number, { id: string; name: string; argumentsStr: string }>()
 
   try {
     while (true) {
@@ -706,7 +975,13 @@ async function streamDeepSeekShared({
         if (!trimmed || !trimmed.startsWith("data: ")) continue
 
         const data = trimmed.slice(6)
-        if (data === "[DONE]") return
+        if (data === "[DONE]") {
+          // 流结束前 flush tool_calls
+          if (onToolCall && toolCallAcc.size > 0) {
+            await flushDeepSeekToolCalls(toolCallAcc, onToolCall)
+          }
+          return
+        }
 
         try {
           const parsed = JSON.parse(data)
@@ -717,6 +992,10 @@ async function streamDeepSeekShared({
             }
             if (delta.content) {
               await onDelta(delta.content, false)
+            }
+            // 累积 tool_calls 分片（不立即回调，等流结束统一 flush）
+            if (delta.tool_calls && onToolCall) {
+              accumulateDeepSeekToolCalls(toolCallAcc, delta.tool_calls)
             }
           }
         } catch {
@@ -740,10 +1019,18 @@ async function streamDeepSeekShared({
             if (delta.content) {
               await onDelta(delta.content, false)
             }
+            // 处理最后一帧中的 tool_calls 分片
+            if (delta.tool_calls && onToolCall) {
+              accumulateDeepSeekToolCalls(toolCallAcc, delta.tool_calls)
+            }
           }
         } catch {
           // 跳过解析失败的最后一帧
         }
+      }
+      // 缓冲区处理完毕后 flush tool_calls
+      if (onToolCall && toolCallAcc.size > 0) {
+        await flushDeepSeekToolCalls(toolCallAcc, onToolCall)
       }
     }
   } finally {
@@ -759,6 +1046,8 @@ interface AnthropicStreamArgs {
   messages: StreamMessage[]
   maxTokens: number
   onDelta: TextDeltaCallback
+  tools?: ChatToolDefinition[]
+  onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
 }
 
 async function streamAnthropicShared({
@@ -767,27 +1056,67 @@ async function streamAnthropicShared({
   messages,
   maxTokens,
   onDelta,
+  tools,
+  onToolCall,
 }: AnthropicStreamArgs): Promise<void> {
   if (!isProviderAvailable("anthropic")) {
     throw new Error("ANTHROPIC_API_KEY 未配置")
   }
 
-  // Anthropic 仅接受 user / assistant 角色，system 单独传参
+  // Anthropic 消息构造：支持 text + tool_use + tool_result 多块内容
+  // - role="user"/"assistant" 普通消息：转 text block
+  // - role="assistant" + content_blocks（上一轮 tool_use）：透传 blocks
+  // - role="tool"（工具结果）：转 user 角色的 tool_result block
   const anthropicMessages = messages
-    .filter((m) => m.role === "user" || m.role === "assistant")
-    .map((m) => ({
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    }))
+    .filter((m) => m.role !== "system")
+    .map((m) => {
+      // 工具结果消息 → user 角色的 tool_result block
+      if (m.role === "tool" && m.tool_call_id) {
+        return {
+          role: "user" as const,
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: m.tool_call_id,
+              content: m.content,
+            },
+          ],
+        }
+      }
+      // 上一轮 assistant 携带 tool_use blocks
+      if (m.role === "assistant" && m.content_blocks && m.content_blocks.length > 0) {
+        return {
+          role: "assistant" as const,
+          content: m.content_blocks,
+        }
+      }
+      // 普通文本消息
+      return {
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      }
+    })
 
-  const stream = anthropic.messages.stream({
+  // 构造 stream 参数
+  const streamParams: Record<string, unknown> = {
     model,
     max_tokens: maxTokens,
     system,
     messages: anthropicMessages,
-    // Note: To enable thinking block in streaming for Anthropic, we would need to pass thinking options here.
-    // Assuming standard stream for now, but listening for thinking blocks if enabled.
-  })
+  }
+  // 注入 tools（Anthropic 格式：[{ name, description, input_schema }]）
+  if (tools && tools.length > 0) {
+    streamParams.tools = tools.map((t) => ({
+      name: t.function.name,
+      description: t.function.description,
+      input_schema: t.function.parameters,
+    }))
+  }
+
+  const stream = anthropic.messages.stream(streamParams as Parameters<typeof anthropic.messages.stream>[0])
+
+  // 累积 tool_use blocks（Anthropic 在 content_block_stop 事件给出完整 tool_use）
+  const pendingToolCalls: ChatToolCall[] = []
 
   for await (const event of stream) {
     if (event.type === "content_block_delta" && event.delta) {
@@ -796,6 +1125,22 @@ async function streamAnthropicShared({
       } else if (event.delta.type === "thinking_delta" && (event.delta as any).thinking) {
         await onDelta((event.delta as any).thinking, true)
       }
+    } else if (event.type === "content_block_stop" && onToolCall) {
+      // content_block_stop 时 block 已完整，检查是否为 tool_use
+      const block = (event as { content_block?: { type: string; id?: string; name?: string; input?: unknown } }).content_block
+      if (block?.type === "tool_use" && block.id && block.name) {
+        pendingToolCalls.push({
+          id: block.id,
+          name: block.name,
+          arguments: (block.input as Record<string, unknown>) ?? {},
+          rawArguments: JSON.stringify(block.input ?? {}),
+        })
+      }
     }
+  }
+
+  // 流结束后 flush tool_calls
+  if (onToolCall && pendingToolCalls.length > 0) {
+    await onToolCall(pendingToolCalls)
   }
 }

@@ -7,6 +7,7 @@
  * - 触发器：command-box 工具栏内的 `+` 圆形按钮
  * - 一级菜单（position: fixed 锚定到 + 按钮正下方）：
  *     · 上传文件或照片  → 触发 onPickFile 回调
+ *     · 动态浏览器      → 触发 onOpenLiveBrowser 回调（独立浏览器入口）
  *     · 连接器          → hover 展开二级子菜单（右侧）
  * - 二级子菜单（连接器多选 → 注入本轮对话上下文）：
  *     · 顶部搜索框：实时按 name 过滤
@@ -34,15 +35,16 @@ import {
   Search as SearchIcon,
   Check,
   CloudUpload,
+  Globe,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Connector } from "@/types/connector";
 import { useSmartPosition } from "@/hooks/use-smart-position";
 
-// 一级菜单预估高度：2 项 × ~30px + padding ≈ 80px
+// 一级菜单预估高度：3 项 × ~30px + padding ≈ 110px
 // 留余量避免实际渲染时反向闪烁
-const ESTIMATED_MENU_HEIGHT = 80;
+const ESTIMATED_MENU_HEIGHT = 110;
 
 // ============================================================================
 // 契约类型
@@ -59,6 +61,8 @@ interface AddMenuDropdownProps {
   selectedConnectorIds: string[];
   /** 切换某个连接器勾选状态（受控回调，command-box 持有真实 state） */
   onToggleConnector: (id: string) => void;
+  /** 点击"动态浏览器"时回调（由 command-box 透传，调 openLiveSession + openViewer） */
+  onOpenLiveBrowser: () => void;
 }
 
 // ============================================================================
@@ -94,6 +98,7 @@ export function AddMenuDropdown({
   onClose,
   selectedConnectorIds,
   onToggleConnector,
+  onOpenLiveBrowser,
 }: AddMenuDropdownProps) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -242,6 +247,10 @@ export function AddMenuDropdown({
     onPickFile();
     onClose();
   };
+  const handleOpenLiveBrowser = () => {
+    onOpenLiveBrowser();
+    onClose();
+  };
   const handleManageConnectors = () => {
     onClose();
     router.push("/brain/connectors");
@@ -295,7 +304,22 @@ export function AddMenuDropdown({
           <span className="flex-1 text-left">上传文件或照片</span>
         </button>
 
-        {/* 2. 连接器（hover 展开子菜单） */}
+        {/* 2. 动态浏览器（独立入口，不依赖搜索流程） */}
+        <button
+          type="button"
+          onClick={handleOpenLiveBrowser}
+          className={cn(
+            "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
+            "text-foreground/80 hover:bg-accent hover:text-foreground",
+          )}
+          role="menuitem"
+          data-testid="add-menu-dynamic-browser"
+        >
+          <Globe className="size-3.5 text-foreground/60 shrink-0" />
+          <span className="flex-1 text-left">动态浏览器</span>
+        </button>
+
+        {/* 3. 连接器（hover 展开子菜单） */}
         <button
           ref={connectorsItemRef}
           type="button"

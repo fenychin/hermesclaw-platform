@@ -1,0 +1,63 @@
+# =============================================================================
+# Browser VNC Container —— 完整可交互浏览器环境
+#
+# 提供 Xvfb（虚拟显示）+ Chromium（非 headless）+ x11vnc + websockify，
+# 让前端通过 noVNC 实时显示并完整操作浏览器（支持人工登录、验证码等）。
+#
+# 暴露端口：
+#   - 6080：websockify（VNC over WebSocket，前端 noVNC 连接此端口）
+#   - 9222：Chrome DevTools Protocol（Node app 通过 chromium.connectOverCDP 控制）
+#
+# 使用：
+#   docker compose up -d
+#   # 前端连 ws://localhost:6080，Node app 连 http://localhost:9222
+# =============================================================================
+
+FROM debian:bookworm-slim
+
+# 安装系统依赖：
+# - xvfb：虚拟帧缓冲（提供 X11 显示）
+# - x11vnc：VNC 服务器（绑定 Xvfb 显示）
+# - websockify：VNC → WebSocket 桥接（让浏览器能通过 WS 连 VNC）
+# - chromium：开源 Chrome 浏览器（非 headless 模式运行）
+# - fluxbox：轻量级窗口管理器（让 Chromium 窗口能正常渲染）
+# - supervisor：进程管理（守护多个服务）
+# - fonts-noto-cjk：中日韩字体（否则中文网站显示方块）
+# - dbus-x11：Chromium 运行依赖
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    xvfb \
+    x11vnc \
+    websockify \
+    chromium \
+    fluxbox \
+    supervisor \
+    fonts-noto-cjk \
+    fonts-noto-color-emoji \
+    dbus-x11 \
+    curl \
+    procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# 创建工作目录
+WORKDIR /app
+
+# 拷贝配置文件
+COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY start.sh /app/start.sh
+RUN chmod +x /app/start.sh
+
+# 暴露端口
+# 6080：websockify（noVNC WebSocket）
+# 9222：Chromium CDP（Node app 控制）
+EXPOSE 6080 9222
+
+# 默认环境变量（可被 docker-compose 覆盖）
+ENV DISPLAY=:99
+ENV SCREEN_WIDTH=1920
+ENV SCREEN_HEIGHT=1080
+ENV SCREEN_DEPTH=24
+ENV VNC_PASSWORD=hermesclaw
+ENV CHROMIUM_ARGS="--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --start-maximized"
+
+CMD ["/app/start.sh"]

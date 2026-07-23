@@ -280,7 +280,6 @@ AGGREGATOR_PROMPT = """你是一位资深研究分析师。请基于以下多轮
    - 争议、局限与未明事实
    - 结论与行动建议
 4. 引用具体数据时，在句末用 [来源N] 标注，对应来源列表的编号
-   **严格使用半角方括号 [来源N]，禁止使用全角括号 【来源N】、（来源N） 或带句号变体 [来源N。】**
 5. 用与用户主题相同的语言输出
 6. 不要编造未在资料中出现的数据，如数据缺失，明确标注"数据缺失"
 
@@ -343,34 +342,20 @@ async def aggregator_synthesize(
     text = response.content if hasattr(response, "content") else str(response)
     report = text.strip()
 
-    # ── 后处理：把所有来源标注变体统一替换为可点击的 Markdown 链接 [来源N](url) ──
-    # LLM 输出的来源标注格式不可控，常见变体：
-    #   [来源N]    半角方括号（prompt 要求的标准格式）
-    #   【来源N】  全角方括号（LLM 偶尔"创造性"使用，会渲染成紫色影响阅读）
-    #   【来源N。】 全角方括号 + 句号
-    #   【来源N、】 全角方括号 + 顿号
-    #   [来源N。]  半角方括号 + 句号
-    #   （来源N）  全角圆括号
-    #   (来源N)    半角圆括号
-    # 这里用统一正则匹配所有变体，替换为标准 Markdown 链接 [来源N](url)，
-    # 既保证可点击溯源，又消除紫色高亮（因为渲染为标准 <a> 标签而非特殊文本）。
-    source_ref_pattern = re.compile(
-        r"(?:\[|【|\(|（)"               # 左括号（半角方/全角方/半角圆/全角圆）
-        r"来源(\d+)"                      # 编号
-        r"(?:[。、.,])?"                  # 可选的句号/顿号/逗号后缀
-        r"(?:\]|】|\)|）)"                # 右括号
-    )
-
+    # ── 后处理：把 [来源N] 替换为可点击的 Markdown 链接 [来源N](url) ──
+    # LLM 输出纯文本 [来源N] 标注，不可点击溯源。
+    # 这里根据编号映射表把每个 [来源N] 替换为标准 Markdown 链接 [来源N](url)，
+    # 渲染后变成可点击的超链接，符合深度研究的数据溯源验证本质。
     def _replace_source_ref(match: re.Match) -> str:
         num = int(match.group(1))
         url = index_to_url.get(num)
         if not url:
-            # 编号不存在（LLM 可能编造），降级为统一的纯文本标注（不带括号变体）
-            return f"[来源{num}]"
+            # 编号不存在（LLM 可能编造），保留原始文本
+            return match.group(0)
         # 使用标准 Markdown 链接格式，显示文本为 [来源N]，链接目标为真实 URL
         return f"[来源{num}]({url})"
 
-    report = source_ref_pattern.sub(_replace_source_ref, report)
+    report = re.sub(r"\[来源(\d+)\]", _replace_source_ref, report)
 
     return report, all_urls
 

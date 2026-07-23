@@ -1,0 +1,22 @@
+#!/bin/bash
+# =============================================================================
+# Browser VNC Container 启动脚本
+#
+# 启动顺序：
+#   1. Xvfb（虚拟显示 :99，分辨率由环境变量控制）
+#   2. fluxbox（窗口管理器，让 Chromium 窗口能正常渲染）
+#   3. x11vnc（VNC 服务器，绑定 :99）
+#   4. websockify（VNC → WebSocket 桥接，监听 6080）
+#   5. Chromium（非 headless，DISPLAY=:99，CDP 监听 9222）
+#
+# 所有进程由 supervisor 守护，容器不会自动退出。
+# =============================================================================
+
+set -e
+
+echo "[start.sh] 启动 Browser VNC 容器..."
+echo "[start.sh] DISPLAY=${DISPLAY}"
+echo "[start.sh] 分辨率: ${SCREEN_WIDTH}x${SCREEN_HEIGHT}x${SCREEN_DEPTH}"
+
+# 启动 supervisor（它会按配置启动 Xvfb/fluxbox/x11vnc/websockify/chromium）
+exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf

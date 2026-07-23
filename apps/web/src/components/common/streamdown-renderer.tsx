@@ -159,6 +159,18 @@ function StreamdownRendererImpl({ content, isStreaming = false }: { content: str
           a: ({ href, children, ...props }) => {
             const url = href || "";
             const isExternal = url.startsWith("http://") || url.startsWith("https://");
+            // 检测是否为来源标注链接（如 [来源1]、[来源59]）
+            // 这类链接在深度研究报告中密集出现，若用主题色（紫色）渲染会过于刺眼影响阅读
+            // 改用柔和的 muted-foreground 灰色，保持可点击但不干扰正文阅读
+            const childText = typeof children === "string"
+              ? children
+              : Array.isArray(children)
+                ? children.map((c) => (typeof c === "string" ? c : "")).join("")
+                : "";
+            const isSourceRef = /^\[来源\d+\]$/.test(childText.trim());
+            const linkClassName = isSourceRef
+              ? "text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              : "text-brand-primary underline underline-offset-2 hover:text-brand-primary/80";
             if (isExternal) {
               return (
                 <a
@@ -166,7 +178,7 @@ function StreamdownRendererImpl({ content, isStreaming = false }: { content: str
                   onClick={(e) => handleLinkClick(url, e)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-brand-primary underline underline-offset-2 hover:text-brand-primary/80"
+                  className={linkClassName}
                   {...props}
                 >
                   {children}
@@ -176,7 +188,7 @@ function StreamdownRendererImpl({ content, isStreaming = false }: { content: str
             return (
               <a
                 href={url}
-                className="text-brand-primary underline underline-offset-2 hover:text-brand-primary/80"
+                className={linkClassName}
                 {...props}
               >
                 {children}
