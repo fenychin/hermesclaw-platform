@@ -1,0 +1,832 @@
+"use client";
+
+/**
+ * LiveBrowserPanel —— 【新对话】右栏独立浏览器面板
+ *
+ * 三域边界（CLAUDE.md §2.2）：纯 UI 组件 + 通过 zustand store 与后端解耦。
+ *
+ * 行为：
+ * - 条件渲染（isOpen=true 才显示）；由 page-client.tsx 在左栏平级挂载
+ * - 内容区：<img src={viewerUrl}> 每 1s 轮询一帧 JPEG/PNG（Phase 1 后端代理）
+ * - 头部：标题"实时浏览器" + 当前 sessionId 短码 + 关闭按钮
+ * - 底部：操作按钮组（"刷新" / "停止接管"）
+ * - 状态徽标：cookiesInjected 时显示"已用你的账户登录"
+ * - 错误降级：错误时显示重试/关闭按钮
+ *
+ * 借鉴 BrowserClaw `browser-tabs/{tabId}/preview` 的 JPEG 流协议
+ * （apps/web 已通过 /api/browser/proxy/preview 同源代理暴露）。
+ *
+ * 设计要点（CLAUDE.md §11.7 反模式 1）：
+ * - 不在面板组件内创建 SSE/WS 连接；每 1s 轮询 <img> 即可（Phase 1 简化）
+ * - visibility API 暂停轮询（用户切到其他 tab 时停止请求）
+ * - 卸载时 abort in-flight fetch + 清理 interval
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  X, RefreshCw, Square, Globe, AlertCircle, Loader2,
+  ArrowLeft, ArrowRight, Hand, Bot, ScanSearch,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+
+/** 帧轮询间隔（ms）；与后端 preview 路由 no-store 配合 */
+const POLL_INTERVAL_MS = 1000
+/** 心跳间隔（ms）；与后端 heartbeat 路由配合 */
+const HEARTBEAT_INTERVAL_MS = 30_000;
+
+/** Phase 5.8：扫描到的输入框描述符（与后端 BrowserInputInfo 对齐） */
+interface DiscoveredInput {
+  selector: string
+  tag: "input" | "textarea"
+  type: string
+  name: string
+  id: string
+  placeholder: string
+  ariaLabel: string
+  value: string
+  label: string
+}
+
+/** Phase 5.8：扫描到的可点击元素描述符（与后端 BrowserClickableInfo 对齐） */
+interface DiscoveredClickable {
+  selector: string
+  tag: "a" | "button" | "input" | "other"
+  type: string
+  id: string
+  name: string
+  ariaLabel: string
+  href: string
+  role: string
+  label: string
+}
+
+interface PreviewFrame {
+  /** 时间戳（用于 <img> 缓存破坏） */
+  ts: number;
+  /** 加载状态（用于显示 spinner） */
+  status: "loading" | "ready" | "error";
+}
+
+export function LiveBrowserPanel({ className }: { className?: string }) {
+  const {
+    isOpen,
+    viewerUrl,
+    sessionId,
+    profileId,
+    cookiesInjected,
+    errorMessage,
+    closeViewer,
+    setError,
+  } = useLiveBrowserPanel();
+
+  // Phase 5.8：订阅 LLM 工具调用状态 + 控制权模式 + URL 历史
+  const aiControlling = useLiveBrowserSessionStore((s) => s.aiControlling);
+  const lastToolCall = useLiveBrowserSessionStore((s) => s.lastToolCall);
+  const controlMode = useLiveBrowserSessionStore((s) => s.controlMode);
+  const setControlMode = useLiveBrowserSessionStore((s) => s.setControlMode);
+  const urlHistory = useLiveBrowserSessionStore((s) => s.urlHistory);
+  const urlHistoryCursor = useLiveBrowserSessionStore((s) => s.urlHistoryCursor);
+  const pushUrlHistory = useLiveBrowserSessionStore((s) => s.pushUrlHistory);
+  const goBackUrl = useLiveBrowserSessionStore((s) => s.goBackUrl);
+  const goForwardUrl = useLiveBrowserSessionStore((s) => s.goForwardUrl);
+
+  // URL 输入框状态
+  const [urlInput, setUrlInput] = useState("");
+  const [navigating, setNavigating] = useState(false);
+
+  // Phase 5.8：手动输入表单状态（selector + value）
+  const [showInputForm, setShowInputForm] = useState(false);
+  const [inputSelector, setInputSelector] = useState("");
+  const [inputValue, setInputValue] = useState("");
+  const [inputSubmitting, setInputSubmitting] = useState(false);
+  // Phase 5.8：扫描输入框状态
+  const [discoveredInputs, setDiscoveredInputs] = useState<DiscoveredInput[]>([]);
+  const [scanningInputs, setScanningInputs] = useState(false);
+  // Phase 5.8：扫描可点击元素状态
+  const [discoveredClickables, setDiscoveredClickables] = useState<DiscoveredClickable[]>([]);
+  const [scanningClickables, setScanningClickables] = useState(false);
+  const [clickableSelector, setClickableSelector] = useState("");
+  const [clicking, setClicking] = useState(false);
+
+  const [frame, setFrame] = useState<PreviewFrame>({ ts: Date.now(), status: "ready" });
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [stopping, setStopping] = useState(false);
+  // Phase 5：错误降级 —— session 过期时显示 "请重新打开"
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  // 轮询：当 isOpen && viewerUrl 时，每 POLL_INTERVAL_MS 刷新一次 <img>
+  // Phase 5.5 修复：dev 模式下**只 fetch 一次**——避免 SVG placeholder 反复卸载/挂载导致"闪屏"
+  // 生产模式（真实 Chromium）每 1s 轮询才能捕捉到页面变化
+  // Phase 5.6：LIVE_BROWSER_REAL=true 时 dev 模式也走真实轮询（用于本地真实环境测试）
+  const startPolling = useCallback(() => {
+    if (intervalRef.current) return;
+    if (process.env.NODE_ENV === "development" && process.env.LIVE_BROWSER_REAL !== "true") {
+      // dev 模式（bypass）：仅触发一次 frame.ts 变化让 <img> 加载 placeholder，之后不再轮询
+      setFrame({ ts: Date.now(), status: "loading" });
+      return;
+    }
+    intervalRef.current = setInterval(() => {
+      // visibility 暂停（用户切到其他 tab 时不再请求）
+      if (document.visibilityState === "visible") {
+        setFrame({ ts: Date.now(), status: "loading" });
+      }
+    }, POLL_INTERVAL_MS);
+  }, []);
+
+  const stopPolling = useCallback(() => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current)
+      intervalRef.current = null
+    }
+  }, [])
+
+  // Phase 5：心跳续期（每 30s 一次，visibility=hidden 时暂停）
+  const startHeartbeat = useCallback(() => {
+    if (heartbeatRef.current) return
+    heartbeatRef.current = setInterval(() => {
+      if (document.visibilityState !== "visible" || !sessionId) return
+      fetch(`/api/browser/sessions/${encodeURIComponent(sessionId)}/heartbeat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({}),
+      })
+        .then(async (res) => {
+          if (res.status === 410 || res.status === 404) {
+            // session 已 expired / stopped —— 触发错误降级
+            setSessionExpired(true)
+            setError("实时浏览器会话已过期，请重新打开")
+            stopHeartbeat()
+          } else if (!res.ok) {
+            // 其他错误不阻塞主流程，仅记日志
+            // （避免心跳瞬时失败关闭整个面板）
+            console.warn("[LiveBrowserPanel] heartbeat 非 OK:", res.status)
+          }
+        })
+        .catch(() => {
+          // 网络异常忽略：下一轮心跳会重试
+        })
+    }, HEARTBEAT_INTERVAL_MS)
+  }, [sessionId, setError])
+
+  const stopHeartbeat = useCallback(() => {
+    if (heartbeatRef.current) {
+      clearInterval(heartbeatRef.current)
+      heartbeatRef.current = null
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && viewerUrl) {
+      startPolling()
+      startHeartbeat()
+    } else {
+      stopPolling()
+      stopHeartbeat()
+    }
+    return () => {
+      stopPolling()
+      stopHeartbeat()
+    }
+  }, [isOpen, viewerUrl, startPolling, stopPolling, startHeartbeat, stopHeartbeat])
+
+  const handleRefresh = useCallback(() => {
+    setFrame({ ts: Date.now(), status: "loading" })
+  }, [])
+
+  const handleStop = useCallback(async () => {
+    if (!sessionId) {
+      closeViewer()
+      return
+    }
+    setStopping(true)
+    stopHeartbeat()
+    try {
+      // Phase 5：使用 DELETE /api/browser/sessions/[sessionId]（不需要 profileId）
+      const res = await fetch(
+        `/api/browser/sessions/${encodeURIComponent(sessionId)}`,
+        { method: "DELETE", credentials: "include" },
+      )
+      // 不论成功失败都关闭面板（避免悬挂）
+      closeViewer()
+      if (res.ok) {
+        toast.success("实时浏览器已关闭")
+      } else if (res.status === 409) {
+        toast.info("实时浏览器已停止（重复停止）")
+      } else {
+        toast.warning("实时浏览器已从面板移除", {
+          description: "后端 stop API 返回非 200，可能存在孤儿 session",
+        })
+      }
+    } catch (err) {
+      closeViewer()
+      toast.error("停止实时浏览器失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setStopping(false)
+    }
+  }, [sessionId, closeViewer, stopHeartbeat])
+
+  const handleRetry = useCallback(() => {
+    if (sessionExpired) {
+      // Phase 5：session 已过期 → 让用户重新走 "动态浏览器" 入口
+      setSessionExpired(false)
+      closeViewer()
+      // toast 引导用户重新打开
+      toast.info("会话已过期，请重新打开动态浏览器", {
+        description: "点击【+ → 动态浏览器】重新建立实时浏览器会话",
+      })
+      return
+    }
+    setError(null)
+    setFrame({ ts: Date.now(), status: "loading" })
+  }, [sessionExpired, closeViewer, setError])
+
+  // 关闭按钮：关闭面板 + 后端 session（防止 Chrome 进程泄漏）
+  // 关键修复（2026-07-23）：之前仅 closeViewer() 不调 DELETE，导致：
+  //   1) 后端 Chrome 进程持续运行（spawn 模式下 taskkill /T /F 才能清理整个进程树）
+  //   2) user-data-dir 被占用 → 下次 spawn 启动的 Chrome 立即退出 → CDP 不就绪 → 500
+  //   3) dev server 长跑累积数十个孤儿 Chrome 进程，耗尽系统资源
+  // 现在改为 best-effort 调 DELETE，无论成功失败都关闭面板（避免悬挂）
+  const handleClose = useCallback(async () => {
+    if (sessionId) {
+      stopHeartbeat()
+      try {
+        await fetch(
+          `/api/browser/sessions/${encodeURIComponent(sessionId)}`,
+          { method: "DELETE", credentials: "include" },
+        )
+      } catch {
+        // best-effort：网络错误不阻塞面板关闭
+      }
+    }
+    closeViewer()
+  }, [sessionId, closeViewer, stopHeartbeat])
+
+  // Phase 5.8：URL 导航栏 —— 回车提交 URL，调用 navigate 工具
+  const handleUrlSubmit = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!urlInput.trim() || !sessionId) return
+    let targetUrl = urlInput.trim()
+    // 自动补全协议
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      targetUrl = `https://${targetUrl}`
+    }
+    setNavigating(true)
+    try {
+      const res = await fetch(`/api/agent/browser-tools/navigate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ sessionId, url: targetUrl }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        toast.error("导航失败", { description: err.error || `HTTP ${res.status}` })
+      } else {
+        pushUrlHistory(targetUrl)
+        setUrlInput(targetUrl)
+        // 触发画面刷新
+        setFrame({ ts: Date.now(), status: "loading" })
+      }
+    } catch (err) {
+      toast.error("导航失败", { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setNavigating(false)
+    }
+  }, [urlInput, sessionId, pushUrlHistory])
+
+  // 后退/前进
+  const handleBack = useCallback(() => {
+    const url = goBackUrl()
+    if (url) {
+      setUrlInput(url)
+      // 触发导航（不调用 API，仅刷新画面；假设后端浏览器自身有历史栈）
+      setFrame({ ts: Date.now(), status: "loading" })
+    }
+  }, [goBackUrl])
+
+  const handleForward = useCallback(() => {
+    const url = goForwardUrl()
+    if (url) {
+      setUrlInput(url)
+      setFrame({ ts: Date.now(), status: "loading" })
+    }
+  }, [goForwardUrl])
+
+  // Phase 5.8：人工介入 / 交还 AI
+  const handleToggleControlMode = useCallback(() => {
+    if (controlMode === "ai") {
+      setControlMode("human")
+      toast.info("已切换为人工介入模式", {
+        description: "LLM 工具调用已暂停，您可以通过 URL 栏手动导航",
+      })
+    } else {
+      setControlMode("ai")
+      toast.success("已交还 AI 控制", {
+        description: "LLM 工具调用闭环已恢复",
+      })
+    }
+  }, [controlMode, setControlMode])
+
+  // Phase 5.8：手动输入表单提交 —— 调用 input_text 工具
+  const handleInputTextSubmit = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!inputSelector.trim() || !inputValue || !sessionId) return
+    setInputSubmitting(true)
+    try {
+      const res = await fetch(`/api/agent/browser-tools/input_text`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ sessionId, selector: inputSelector.trim(), value: inputValue }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        toast.error("输入失败", { description: err.error || `HTTP ${res.status}` })
+      } else {
+        toast.success("已输入")
+        // 触发画面刷新
+        setFrame({ ts: Date.now(), status: "loading" })
+        // 清空 value 但保留 selector（方便连续输入不同值到同一框）
+        setInputValue("")
+      }
+    } catch (err) {
+      toast.error("输入失败", { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setInputSubmitting(false)
+    }
+  }, [inputSelector, inputValue, sessionId])
+
+  // Phase 5.8：扫描当前页面所有可见输入框 —— 调用 list_inputs 工具
+  const handleScanInputs = useCallback(async () => {
+    if (!sessionId) return
+    setScanningInputs(true)
+    try {
+      const res = await fetch(`/api/agent/browser-tools/list_inputs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ sessionId }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        toast.error("扫描失败", { description: err.error || `HTTP ${res.status}` })
+        return
+      }
+      const json = await res.json()
+      const inputs: DiscoveredInput[] = json?.data?.inputs ?? []
+      setDiscoveredInputs(inputs)
+      if (inputs.length === 0) {
+        toast.info("当前页面未发现可见的输入框", {
+          description: "可能是 SPA 动态渲染，等页面加载完再扫描；或目标在 iframe 内（暂不支持）",
+        })
+      } else {
+        toast.success(`扫描到 ${inputs.length} 个输入框`, {
+          description: "请在下方下拉选择目标输入框",
+        })
+        // 默认选中第一个
+        if (!inputSelector && inputs[0]) {
+          setInputSelector(inputs[0].selector)
+        }
+      }
+    } catch (err) {
+      toast.error("扫描失败", { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setScanningInputs(false)
+    }
+  }, [sessionId, inputSelector])
+
+  // Phase 5.8：扫描当前页面所有可见可点击元素 —— 调用 list_clickables 工具
+  const handleScanClickables = useCallback(async () => {
+    if (!sessionId) return
+    setScanningClickables(true)
+    try {
+      const res = await fetch(`/api/agent/browser-tools/list_clickables`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ sessionId }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        toast.error("扫描失败", { description: err.error || `HTTP ${res.status}` })
+        return
+      }
+      const json = await res.json()
+      const clickables: DiscoveredClickable[] = json?.data?.clickables ?? []
+      setDiscoveredClickables(clickables)
+      if (clickables.length === 0) {
+        toast.info("当前页面未发现可见可点击元素", {
+          description: "可能是 SPA 动态渲染，等页面加载完再扫描；或目标在 iframe 内（暂不支持）",
+        })
+      } else {
+        toast.success(`扫描到 ${clickables.length} 个可点击元素`, {
+          description: "请在下方下拉选择目标并点击",
+        })
+        // 默认选中第一个
+        if (!clickableSelector && clickables[0]) {
+          setClickableSelector(clickables[0].selector)
+        }
+      }
+    } catch (err) {
+      toast.error("扫描失败", { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setScanningClickables(false)
+    }
+  }, [sessionId, clickableSelector])
+
+  // Phase 5.8：点击选中的可点击元素 —— 调用 click 工具
+  const handleClickElement = useCallback(async () => {
+    if (!clickableSelector.trim() || !sessionId) return
+    setClicking(true)
+    try {
+      const res = await fetch(`/api/agent/browser-tools/click`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ sessionId, selector: clickableSelector.trim() }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        toast.error("点击失败", { description: err.error || `HTTP ${res.status}` })
+      } else {
+        toast.success("已点击")
+        // 触发画面刷新
+        setFrame({ ts: Date.now(), status: "loading" })
+      }
+    } catch (err) {
+      toast.error("点击失败", { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setClicking(false)
+    }
+  }, [clickableSelector, sessionId])
+
+  if (!isOpen) return null
+
+  // Phase 5.8：边框样式
+  // - aiControlling=true → primary 蓝色呼吸边框（animate-pulse）
+  // - controlMode="human" → 橙色实线边框（人工模式提示）
+  // - 默认 → 普通边框
+  const borderClass = aiControlling
+    ? "border-2 border-primary shadow-[0_0_12px_rgba(59,130,246,0.5)] animate-pulse"
+    : controlMode === "human"
+      ? "border-2 border-warning shadow-[0_0_8px_rgba(245,158,11,0.4)]"
+      : "border-l border-border"
+
+  return (
+    <aside
+      data-testid="live-browser-panel"
+      aria-label="实时浏览器面板"
+      className={cn(
+        "h-full bg-background flex flex-col min-h-0 min-w-0",
+        borderClass,
+        className,
+      )}
+    >
+      {/* 头部 */}
+      <header className="flex items-center justify-between px-3 py-2 border-b border-border/60 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Globe className="size-4 text-primary shrink-0" />
+          <span className="text-sm font-medium truncate">实时浏览器</span>
+          {cookiesInjected && (
+            <span
+              data-testid="live-browser-cookies-badge"
+              className="text-[10px] px-1.5 py-0.5 rounded bg-success/10 text-success border border-success/30 shrink-0"
+            >
+              已用你的账户登录
+            </span>
+          )}
+          {sessionId && (
+            <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+              {sessionId.slice(0, 12)}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={handleClose}
+          aria-label="关闭面板"
+          className="size-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+        >
+          <X className="size-4" />
+        </button>
+      </header>
+
+      {/* Phase 5.8：AI 控制状态提示条（呼吸边框开启时显示当前工具名） */}
+      {aiControlling && lastToolCall && (
+        <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 border-b border-primary/20 text-xs text-primary shrink-0">
+          <Bot className="size-3 animate-pulse" />
+          <span>AI 正在操作：{lastToolCall.name}</span>
+        </div>
+      )}
+
+      {/* Phase 5.8：人工模式提示条 */}
+      {controlMode === "human" && (
+        <div className="flex items-center gap-1.5 px-3 py-1 bg-warning/10 border-b border-warning/20 text-xs text-warning shrink-0">
+          <Hand className="size-3" />
+          <span>人工介入模式 — LLM 工具调用已暂停</span>
+        </div>
+      )}
+
+      {/* Phase 5.8：URL 导航栏 —— 后退/前进/刷新 + URL 输入框 */}
+      <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border/60 shrink-0 bg-muted/20">
+        <button
+          type="button"
+          onClick={handleBack}
+          disabled={urlHistoryCursor <= 0}
+          aria-label="后退"
+          className="size-6 rounded flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+        >
+          <ArrowLeft className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleForward}
+          disabled={urlHistoryCursor >= urlHistory.length - 1}
+          aria-label="前进"
+          className="size-6 rounded flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+        >
+          <ArrowRight className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleRefresh}
+          aria-label="刷新画面"
+          className="size-6 rounded flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+        >
+          {navigating ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+        </button>
+        <form onSubmit={handleUrlSubmit} className="flex-1 min-w-0">
+          <input
+            type="text"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            placeholder="输入 URL 并回车导航..."
+            className="w-full h-6 px-2 text-xs rounded border border-border/60 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40"
+          />
+        </form>
+        {/* Phase 5.8：手动输入折叠按钮（在 URL 栏右侧） */}
+        <button
+          type="button"
+          onClick={() => setShowInputForm((v) => !v)}
+          aria-label="手动输入"
+          title="手动输入文本到页面输入框"
+          className={cn(
+            "size-6 rounded flex items-center justify-center transition-colors shrink-0",
+            showInputForm
+              ? "bg-primary/15 text-primary"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground",
+          )}
+        >
+          <Hand className="size-3.5" />
+        </button>
+      </div>
+
+      {/* Phase 5.8：手动输入表单（折叠式，点击手柄按钮展开） */}
+      {showInputForm && (
+        <div className="border-b border-border/60 shrink-0 bg-muted/10">
+          {/* 第一行：扫描按钮 + selector 下拉/输入 */}
+          <div className="flex items-center gap-1.5 px-2 py-1.5">
+            <button
+              type="button"
+              onClick={handleScanInputs}
+              disabled={scanningInputs || !sessionId}
+              aria-label="扫描输入框"
+              title="扫描当前页面所有可见输入框"
+              className="h-6 px-2 text-xs rounded bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0 flex items-center gap-1"
+            >
+              {scanningInputs ? <Loader2 className="size-3 animate-spin" /> : <ScanSearch className="size-3" />}
+              扫描
+            </button>
+            {discoveredInputs.length > 0 ? (
+              <select
+                value={inputSelector}
+                onChange={(e) => setInputSelector(e.target.value)}
+                className="flex-1 min-w-0 h-6 px-1 text-xs rounded border border-border/60 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40"
+                title="选择目标输入框"
+              >
+                <option value="">— 选择输入框 —</option>
+                {discoveredInputs.map((inp, idx) => (
+                  <option key={`${inp.selector}-${idx}`} value={inp.selector}>
+                    {inp.label} [{inp.tag}/{inp.type}] → {inp.selector}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={inputSelector}
+                onChange={(e) => setInputSelector(e.target.value)}
+                placeholder="CSS selector（点扫描自动发现，或手动输入）"
+                className="flex-1 min-w-0 h-6 px-2 text-xs rounded border border-border/60 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40"
+              />
+            )}
+          </div>
+          {/* 第二行：value 输入 + 提交按钮 */}
+          <form onSubmit={handleInputTextSubmit} className="flex items-center gap-1.5 px-2 pb-1.5">
+            <input
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder="要输入的文本"
+              className="flex-1 min-w-0 h-6 px-2 text-xs rounded border border-border/60 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40"
+            />
+            <button
+              type="submit"
+              disabled={inputSubmitting || !inputSelector.trim() || !inputValue}
+              aria-label="提交输入"
+              className="h-6 px-2 text-xs rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            >
+              {inputSubmitting ? <Loader2 className="size-3.5 animate-spin" /> : "输入"}
+            </button>
+          </form>
+          {discoveredInputs.length > 0 && (
+            <div className="px-2 pb-1.5 text-[10px] text-muted-foreground">
+              共 {discoveredInputs.length} 个输入框；切换选择或手动修改 selector 后点"输入"
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Phase 5.8：点击元素表单（折叠式，与输入表单平级；扫描按钮/链接 + 下拉选择 + 点击） */}
+      {showInputForm && (
+        <div className="border-b border-border/60 shrink-0 bg-muted/10">
+          <div className="flex items-center gap-1.5 px-2 py-1.5">
+            <button
+              type="button"
+              onClick={handleScanClickables}
+              disabled={scanningClickables || !sessionId}
+              aria-label="扫描按钮/链接"
+              title="扫描当前页面所有可见按钮/链接"
+              className="h-6 px-2 text-xs rounded bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0 flex items-center gap-1"
+            >
+              {scanningClickables ? <Loader2 className="size-3 animate-spin" /> : <ScanSearch className="size-3" />}
+              扫描按钮
+            </button>
+            {discoveredClickables.length > 0 ? (
+              <select
+                value={clickableSelector}
+                onChange={(e) => setClickableSelector(e.target.value)}
+                className="flex-1 min-w-0 h-6 px-1 text-xs rounded border border-border/60 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40"
+                title="选择目标按钮/链接"
+              >
+                <option value="">— 选择按钮/链接 —</option>
+                {discoveredClickables.map((c, idx) => (
+                  <option key={`${c.selector}-${idx}`} value={c.selector}>
+                    {c.label} [{c.tag}{c.type ? `/${c.type}` : ""}] → {c.selector}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={clickableSelector}
+                onChange={(e) => setClickableSelector(e.target.value)}
+                placeholder="CSS selector（点扫描自动发现，或手动输入）"
+                className="flex-1 min-w-0 h-6 px-2 text-xs rounded border border-border/60 bg-background focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40"
+              />
+            )}
+            <button
+              type="button"
+              onClick={handleClickElement}
+              disabled={clicking || !clickableSelector.trim()}
+              aria-label="点击元素"
+              className="h-6 px-2 text-xs rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            >
+              {clicking ? <Loader2 className="size-3.5 animate-spin" /> : "点击"}
+            </button>
+          </div>
+          {discoveredClickables.length > 0 && (
+            <div className="px-2 pb-1.5 text-[10px] text-muted-foreground">
+              共 {discoveredClickables.length} 个可点击元素；切换选择后点"点击"
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 内容区：viewer 帧轮询 + 错误降级 */}
+      <div className="flex-1 min-h-0 relative bg-muted/30">
+        {sessionExpired ? (
+          // Phase 5：session 已过期专用 UI（区别于普通 error）
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+            <AlertCircle className="size-8 text-warning" />
+            <p className="text-sm text-foreground/80">实时浏览器会话已过期</p>
+            <p className="text-xs text-muted-foreground">
+              点击下方按钮关闭后，请通过【+ → 动态浏览器】重新打开
+            </p>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="text-xs px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              关闭面板
+            </button>
+          </div>
+        ) : errorMessage ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+            <AlertCircle className="size-8 text-warning" />
+            <p className="text-sm text-foreground/80">{errorMessage}</p>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="text-xs px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              重试
+            </button>
+          </div>
+        ) : viewerUrl ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              ref={imgRef}
+              key={frame.ts}
+              src={`${viewerUrl}${viewerUrl.includes("?") ? "&" : "?"}t=${frame.ts}`}
+              alt="实时浏览器当前画面"
+              data-testid="live-browser-frame"
+              onLoad={() => setFrame((f) => ({ ...f, status: "ready" }))}
+              onError={() => {
+                setFrame((f) => ({ ...f, status: "error" }))
+                // 一次错误不立即关面板；保留让用户手动重试或关闭
+              }}
+              className={cn(
+                "absolute inset-0 w-full h-full object-contain bg-background",
+                frame.status === "loading" && "opacity-70",
+                frame.status === "error" && "opacity-40",
+              )}
+            />
+            {frame.status === "loading" && (
+              <div className="absolute top-2 right-2 flex items-center gap-1 text-[10px] text-muted-foreground bg-background/80 px-2 py-1 rounded">
+                <Loader2 className="size-3 animate-spin" />
+                加载中
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+            未配置 viewer URL
+          </div>
+        )}
+      </div>
+
+      {/* 底部操作栏 */}
+      <footer className="flex items-center justify-between px-3 py-2 border-t border-border/60 shrink-0">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            aria-label="刷新画面"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-2 py-1.5 rounded-md hover:bg-accent transition-colors"
+          >
+            <RefreshCw className="size-3.5" />
+            刷新
+          </button>
+          {/* Phase 5.8：人工介入 / 交还 AI 按钮 */}
+          <button
+            type="button"
+            onClick={handleToggleControlMode}
+            aria-label={controlMode === "ai" ? "人工介入" : "交还 AI"}
+            className={cn(
+              "flex items-center gap-1.5 text-xs px-2 py-1.5 rounded-md transition-colors",
+              controlMode === "ai"
+                ? "text-warning hover:bg-warning/10"
+                : "text-primary hover:bg-primary/10",
+            )}
+          >
+            {controlMode === "ai" ? (
+              <>
+                <Hand className="size-3.5" />
+                人工介入
+              </>
+            ) : (
+              <>
+                <Bot className="size-3.5" />
+                交还 AI
+              </>
+            )}
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={handleStop}
+          disabled={stopping}
+          aria-label="停止接管"
+          className="flex items-center gap-1.5 text-xs text-destructive hover:text-destructive/80 px-2 py-1.5 rounded-md hover:bg-destructive/10 transition-colors disabled:opacity-60"
+        >
+          {stopping ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Square className="size-3.5" />
+          )}
+          停止接管
+        </button>
+      </footer>
+    </aside>
+  )
+}

@@ -128,4 +128,14 @@ export async function register() {
       });
     }, 2000);
   }
+
+  // Phase 5.8.1：启动 Screencast WebSocket 服务器（CDP screencast 双向转发）
+  // 在独立端口（默认 7001）启动，前端 ScreencastBrowserPanel 连接此端口
+  // 用 globalThis 单例避免 dev hot reload 重复启动
+  try {
+    const { startScreencastServer } = await import("@/lib/server/browser-screencast-server");
+    await startScreencastServer();
+  } catch (err) {
+    console.error("[instrumentation] Screencast WS 服务器启动失败（不阻塞主流程）", err);
+  }
 }

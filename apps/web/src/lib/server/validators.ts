@@ -282,6 +282,14 @@ export const ChatMessageSchema = z.object({
   tenantId: z.string().max(100).optional(),
   /** Phase 1: 端到端 traceId（与 AuditLog/ConversationMessage.traceId 对齐） */
   traceId: z.string().max(120).nullish(),
+  /**
+   * Phase 5.7：当前活跃的 LiveBrowserSession ID（可选）。
+   *
+   * 前端从 useLiveBrowserSessionStore 读取并通过 sendMessage 传入。
+   * 后端 route.ts 把它注入 ChatInput.liveBrowserSessionId，激活 chat-handler 工具调用闭环。
+   * 缺失时走纯文本对话（向后兼容）。
+   */
+  liveBrowserSessionId: z.string().max(200).optional(),
 });
 
 export const TaskExecuteSchema = z.object({

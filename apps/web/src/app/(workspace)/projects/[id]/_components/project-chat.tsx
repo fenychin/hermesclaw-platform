@@ -11,6 +11,8 @@ import { useUiStore } from "@/stores/ui-store";
 import { ModelSelectorInline } from "@/components/workspace/ModelSelectorInline";
 import { useModelPreference } from "@/hooks/use-model-preference";
 import { useProjectContext } from "@/hooks/use-project-context";
+import { useOpenLiveBrowser } from "@/hooks/use-open-live-browser";
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 import { cn } from "@/lib/utils";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { toast } from "sonner";
@@ -82,6 +84,9 @@ function ProjectChatInner({
     currentTrace,
     addAssistantMessage,
   } = useChat();
+
+  // 动态浏览器入口 hook（与 /new 主页面同构，独立调用 openLiveSession + openViewer）
+  const { handleOpenLiveBrowser } = useOpenLiveBrowser();
 
   // Phase E：持有 handleUpgradeToDeepResearch 的稳定引用，
   // 让 handleSearchSend 在 searchMode.primary === "deep_research" 时能直接委托，
@@ -183,7 +188,10 @@ function ProjectChatInner({
     }
 
     // P1-8：调用 useChat sendMessage 时不再传 projectContext（后端已显式丢弃该字段）
-    sendMessage(finalUserPrompt, enhancedSystemPrompt || undefined, apiModelId, undefined, undefined, projectId);
+    // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
+    // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
+    const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
+    sendMessage(finalUserPrompt, enhancedSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, undefined, liveBrowserSessionId);
     clearNewTopicInput();
   }, [
     input,
@@ -242,6 +250,8 @@ function ProjectChatInner({
           // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
           // P1-8：移除 searchProjectContext 构造与截断逻辑（后端已显式丢弃 projectContext 字段）
           // 项目上下文经 Context Broker 受控路径注入，搜索路径同样适用
+          // Phase 5.7：搜索路径同样透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+          const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
           sendMessage(
             content,
             systemPrompt,
@@ -250,6 +260,8 @@ function ProjectChatInner({
             workflowRunId,
             projectId,
             frontendPrimary,
+            undefined,
+            liveBrowserSessionId,
           );
         },
       });
@@ -520,6 +532,7 @@ function ProjectChatInner({
             onStop={stopStreaming}
             isStreaming={isStreaming}
             error={error}
+            onOpenLiveBrowser={handleOpenLiveBrowser}
           />
         </div>
       </div>

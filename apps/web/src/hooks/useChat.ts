@@ -5,6 +5,8 @@ import { apiClient } from "@/lib/api-client";
 import { parseSSEStream } from "@/lib/sse-parser";
 import { truncateTitle } from "@/lib/utils";
 import { toast } from "sonner";
+// Phase 5.8：LLM 工具调用状态反馈 — 监听 browser_tool_start/end SSE 帧更新呼吸边框状态
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 import {
   queuePendingConversation,
   getPendingCount,
@@ -352,7 +354,7 @@ export function useChat() {
      *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
      *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
      */
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", traceId?: string) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", traceId?: string, liveBrowserSessionId?: string) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -420,6 +422,8 @@ export function useChat() {
             // 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
             // Phase 1: 端到端 traceId
             traceId,
+            // Phase 5.7：透传 liveBrowserSessionId，激活 LLM 工具调用闭环
+            liveBrowserSessionId,
           }),
           signal: abortControllerRef.current!.signal,
         });
@@ -605,6 +609,13 @@ export function useChat() {
               if (typeof console !== "undefined") {
                 console.warn("[useChat] 部分项目资源因安全策略未进入模型上下文", denied);
               }
+            } else if (parsed.type === "browser_tool_start") {
+              // Phase 5.8：LLM 工具调用开始 → 触发呼吸边框
+              const { tool, args } = parsed as { tool: string; args: Record<string, unknown> };
+              useLiveBrowserSessionStore.getState().setAiToolStart({ name: tool, args });
+            } else if (parsed.type === "browser_tool_end") {
+              // Phase 5.8：LLM 工具调用结束 → 关闭呼吸边框
+              useLiveBrowserSessionStore.getState().setAiToolEnd();
             } else if (parsed.error) {
               // 服务端通过 SSE error 事件主动下发错误：标记后 abort，区别于用户主动中断，不触发重连
               const errMsg = typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);

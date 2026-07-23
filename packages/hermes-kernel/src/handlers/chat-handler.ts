@@ -116,6 +116,13 @@ export interface ChatHandlerDeps {
     reason: string;
   }>;
 
+  /**
+   * 检查某个 LLM Provider 的 API Key 是否已配置（用于客户端模型覆写时的可用性降级保护）
+   * 保护机制（2026-07-24）：防止前端 localStorage 缓存了不可用的 provider 偏好，
+   * 导致反复 Mock 降级。可选依赖，未注入时视为始终可用（保持向后兼容）
+   */
+  isProviderAvailable?: (provider: string) => boolean;
+
   /** 运行日志写入（fire-and-forget，失败不抛异常） */
   writeLog: (input: {
     source: string;
@@ -239,6 +246,31 @@ export interface ChatHandlerDeps {
     reason: string;
     detail?: string;
   }) => void;
+
+  // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器） ───
+
+  /**
+   * 执行浏览器工具调用（可选，由 apps/web route.ts 注入）。
+   *
+   * 当 input.liveBrowserSessionId 存在且此回调被注入时，handler 启用工具调用闭环：
+   *   - LLM 返回 tool_calls 时，handler 逐个调用此回调执行对应工具
+   *   - 回调返回工具结果字符串（JSON 格式），handler 把它作为 role="tool" 消息追加
+   *   - 然后再次调用 openStream，让 LLM 基于工具结果继续生成
+   *
+   * 回调参数：
+   *   - sessionId: LiveBrowserSession ID（来自 input.liveBrowserSessionId）
+   *   - toolName: "navigate" | "screenshot" | "extract_text" | "click"
+   *   - args: LLM 返回的工具参数对象
+   *
+   * 返回：工具结果字符串（通常是 JSON），失败时抛出异常（handler 会捕获并降级）。
+   *
+   * 未注入（undefined）时即使 input.liveBrowserSessionId 存在也不启用工具调用（向后兼容）。
+   */
+  invokeBrowserTool?: (params: {
+    sessionId: string;
+    toolName: string;
+    args: Record<string, unknown>;
+  }) => Promise<string>;
 }
 
 // ==============================
@@ -276,6 +308,22 @@ export interface ChatInput {
 
   /** 项目 ID（capsule 消费时用于隔离校验；缺失时使用 workspaceId 兜底） */
   projectId?: string;
+
+  // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器） ───
+
+  /**
+   * 当前活跃的 LiveBrowserSession ID（可选）。
+   *
+   * 当此字段与 deps.invokeBrowserTool 同时存在时，handler 会：
+   *   1. 在 system prompt 追加 browser tools 使用说明
+   *   2. 向 LLM 注入 tools 定义（navigate/screenshot/extract_text/click）
+   *   3. LLM 返回 tool_calls 时调用 deps.invokeBrowserTool 执行
+   *   4. 把工具结果作为 role="tool" 消息追加，再次调用 openStream 形成闭环
+   *   5. 最多循环 5 次，超过则强制结束并推送提示
+   *
+   * 缺失/未注入 invokeBrowserTool 时按"无工具"模式处理（向后兼容）。
+   */
+  liveBrowserSessionId?: string;
 }
 
 // ==============================
@@ -291,7 +339,17 @@ const SSE_HEADERS = {
 /**
  * 将客户端模型 ID 映射为 provider + model。
  * 支持 Anthropic 模型（claude-*）→ anthropic Provider，
+ * 支持 MiniMax 模型（abab-* / minimax-*）→ minimax Provider，
+ * 支持 DeepSeek 模型（*deepseek*）→ deepseek Provider，
  * 未识别的 ID 返回 null（由策略路由兜底）。
+ *
+ * 关键修复（2026-07-23）：前端 config/models.ts 中的 modelId 是展示名
+ *（如 "deepseek-v4-pro"、"minimax-m3"），不是 API 实际模型名。
+ * 直接传给 API 会返回 404/400，触发 openChatStream catch 块的 Mock 降级。
+ * 现在在映射时统一转换为 API 实际模型名：
+ *   - deepseek-v4-pro / deepseek-v4-flash → deepseek-chat（DeepSeek API 实际名）
+ *   - minimax-m3 → abab6.5s-chat（MiniMax API 实际名）
+ *   - claude-* → 保持原样（Anthropic API 接受这些名称）
  */
 function resolveClientModelId(
   modelId: string,
@@ -303,9 +361,18 @@ function resolveClientModelId(
     return { provider: "anthropic", model: modelId };
   }
 
+  // MiniMax 系列
+  if (lower.startsWith("abab") || lower.includes("minimax")) {
+    // 前端展示名 minimax-m3 → API 实际名 abab6.5s-chat
+    const apiModel = lower === "minimax-m3" ? "abab6.5s-chat" : modelId;
+    return { provider: "minimax", model: apiModel };
+  }
+
   // DeepSeek 系列
   if (lower.includes("deepseek")) {
-    return { provider: "deepseek", model: modelId };
+    // 前端展示名 deepseek-v4-pro / deepseek-v4-flash → API 实际名 deepseek-chat
+    const apiModel = lower.startsWith("deepseek-v4") ? "deepseek-chat" : modelId;
+    return { provider: "deepseek", model: apiModel };
   }
 
   return null;
@@ -454,6 +521,163 @@ function maskSourceRef(sourceRef: string): string {
 }
 
 // ==============================
+// Phase 5.7：Browser Tools 定义（LLM function calling）
+// ==============================
+
+/**
+ * Browser tools 工具定义（OpenAI 兼容格式，DeepSeek 使用）。
+ *
+ * 4 个工具对齐 /api/agent/browser-tools/[tool] 端点：
+ *   - navigate: 导航到 URL
+ *   - screenshot: 截图当前页面
+ *   - extract_text: 提取页面文本内容
+ *   - click: 点击元素
+ *
+ * 注意：这是 hermes-kernel 包内的纯数据定义，不依赖 apps/web 的 ChatToolDefinition 类型。
+ * apps/web route.ts 注入 openStream 时会把这些定义透传给 llm-provider.ts。
+ */
+export const BROWSER_TOOLS_DEFINITION = [
+  {
+    type: "function" as const,
+    function: {
+      name: "navigate",
+      description: "在右侧动态浏览器中导航到指定 URL。当用户要求打开网页、访问网站时使用此工具。",
+      parameters: {
+        type: "object",
+        properties: {
+          url: {
+            type: "string",
+            description: "要导航到的完整 URL，必须包含 http:// 或 https:// 协议前缀",
+          },
+        },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "screenshot",
+      description: "对右侧动态浏览器当前页面截图，返回 base64 图片。当需要查看页面视觉内容时使用。",
+      parameters: {
+        type: "object",
+        properties: {},
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "extract_text",
+      description: "提取右侧动态浏览器当前页面的文本内容。当需要获取页面文字信息进行分析时使用。",
+      parameters: {
+        type: "object",
+        properties: {
+          maxChars: {
+            type: "number",
+            description: "最多提取的字符数，默认 8000",
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "click",
+      description: "点击右侧动态浏览器当前页面的元素。当需要交互（如点击按钮、链接）时使用。",
+      parameters: {
+        type: "object",
+        properties: {
+          selector: {
+            type: "string",
+            description: "CSS 选择器，定位要点击的元素",
+          },
+        },
+        required: ["selector"],
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "input_text",
+      description: "在右侧动态浏览器当前页面的指定输入框中填入文本。用于填写搜索框、表单字段等。注意：账号密码等敏感信息应由用户在人工介入模式下手动输入，不要通过 LLM 传递。",
+      parameters: {
+        type: "object",
+        properties: {
+          selector: {
+            type: "string",
+            description: "CSS 选择器，定位目标输入框（input/textarea）",
+          },
+          value: {
+            type: "string",
+            description: "要输入的文本内容",
+          },
+        },
+        required: ["selector", "value"],
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "list_inputs",
+      description: "扫描右侧动态浏览器当前页面所有可见的 input/textarea 元素，返回结构化清单（含 selector、type、placeholder、aria-label、当前值）。当需要填写表单但不知道选择器时，先调用此工具发现页面上的输入框，再决定向哪个 selector 输入文本。",
+      parameters: {
+        type: "object",
+        properties: {},
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "list_clickables",
+      description: "扫描右侧动态浏览器当前页面所有可见可点击元素（a/button/[role=button]/[onclick]），返回结构化清单（含 selector、tag、href、aria-label、textContent）。当需要点击按钮或链接但不知道选择器时，先调用此工具发现页面上的可点击元素，再决定点击哪个 selector。",
+      parameters: {
+        type: "object",
+        properties: {},
+      },
+    },
+  },
+];
+
+/**
+ * Browser tools 使用说明 system prompt 片段。
+ *
+ * 追加到 system prompt 末尾，告知 LLM：
+ *   - 当前有右侧动态浏览器可用
+ *   - 4 个工具的使用场景
+ *   - 工具调用后基于结果继续回答用户
+ */
+export const BROWSER_TOOLS_SYSTEM_PROMPT = `
+
+== 右侧动态浏览器工具（可用）==
+当前对话右侧已打开一个真实的 Chromium 浏览器会话，您可以通过以下工具控制它：
+1. navigate(url): 导航到指定 URL。当用户说"打开xxx网页"、"访问xxx网站"、"在右边浏览器打开xxx"时使用。
+2. screenshot(): 截图当前页面，返回 base64 图片。需要查看页面视觉内容时使用。
+3. extract_text(maxChars?): 提取当前页面的文本内容。需要获取页面文字信息时使用。
+4. click(selector): 点击页面元素。需要与页面交互时使用。
+5. input_text(selector, value): 在指定输入框中填入文本（用于搜索词、表单字段等）。注意：账号密码等敏感信息不要通过 LLM 传递，应由用户在人工介入模式下手动输入。
+6. list_inputs(): 扫描当前页面所有可见 input/textarea，返回结构化清单（含 selector、type、placeholder、当前值）。当需要填写表单但不知道选择器时，先调用此工具发现输入框。
+7. list_clickables(): 扫描当前页面所有可见可点击元素（a/button/[role=button]），返回结构化清单。当需要点击按钮或链接但不知道选择器时，先调用此工具发现可点击元素。
+
+使用规则：
+- 当用户要求打开网页时，必须调用 navigate 工具，不要回复"无法打开网页"或尝试用 web_fetch。
+- 工具调用后，系统会执行并把结果返回给您，您应基于结果继续回答用户（如"已为您打开 apple.com，页面标题是..."）。
+- 不要编造工具结果，必须等待工具执行后的真实结果再回答。
+- 一次可以调用多个工具，但建议按顺序执行（如先 navigate 再 extract_text）。
+- 填写表单前优先调 list_inputs 发现可用输入框，避免猜测 selector。
+- 点击按钮/链接前优先调 list_clickables 发现可点击元素，避免猜测 selector。
+`;
+
+/** 工具调用循环上限（防止 LLM 无限调用工具）
+ *  浏览器自动化场景需要多轮（导航→等待→截图→分析→点击→再截图…），15 轮足够完成复杂任务
+ */
+const MAX_TOOL_CALL_ROUNDS = 15;
+
+// ==============================
 // 主函数
 // ==============================
 
@@ -561,13 +785,24 @@ export async function executeChatStream(
     trace,
   );
 
-  // 10. 客户端模型覆写
+  // 10. 客户端模型覆写（含 provider 可用性降级保护）
+  // 保护机制（2026-07-24）：客户端 localStorage 可能缓存了旧的模型偏好（如 deepseek），
+  // 当对应 provider 不可用或 API 调用失败时，不应走 Mock 降级（会反复出现误导用户），
+  // 而应自动降级到可用 provider（MiniMax 优先，符合用户首选配置）
   if (modelId) {
     const resolved = resolveClientModelId(modelId);
     if (resolved) {
-      routing.provider = resolved.provider;
-      routing.model = resolved.model;
-      routing.reason += `；客户端指定模型: ${modelId}`;
+      // 检查客户端指定的 provider 是否可用
+      const isAvailable = deps.isProviderAvailable?.(resolved.provider as any) ?? true;
+      if (isAvailable) {
+        routing.provider = resolved.provider as any;
+        routing.model = resolved.model;
+        routing.reason += `；客户端指定模型: ${modelId}`;
+      } else {
+        // provider 不可用 → 降级到可用 provider（保持 selectModel 的路由结果不变）
+        console.warn(`[chat-handler] 客户端指定 provider=${resolved.provider} 不可用，保持路由默认: provider=${routing.provider}, model=${routing.model}`)
+        routing.reason += `；客户端指定 ${modelId} 但 provider 不可用，使用默认路由: ${routing.provider}/${routing.model}`;
+      }
     }
   }
 
@@ -600,40 +835,145 @@ export async function executeChatStream(
   // 流式守卫拦截标记：一旦命中，后续所有 delta 不再转发
   let streamBlocked = false;
 
+  // ─── Phase 5.7：LLM 工具调用闭环（动态浏览器） ───
+  // 当 sessionId + invokeBrowserTool 同时存在时启用工具调用循环
+  const enableBrowserTools = Boolean(
+    input.liveBrowserSessionId && deps.invokeBrowserTool,
+  );
+  // 诊断日志（2026-07-24）：确认 enableBrowserTools 状态
+  console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
+
+  // 启用工具时追加 browser tools system prompt
+  const effectiveSystem = enableBrowserTools
+    ? fullSystem + BROWSER_TOOLS_SYSTEM_PROMPT
+    : fullSystem;
+
+  // 工具循环状态：每轮 LLM 响应可能是纯文本（结束）或 tool_calls（继续）
+  // messages 数组在循环中会被追加 assistant(tool_calls) + tool(结果) 消息
+  const loopMessages = [...messages];
+  // 记录本轮 LLM 返回的 tool_calls（由 openStream onToolCall 回调填充）
+  let pendingToolCalls: Array<{
+    id: string;
+    name: string;
+    arguments: Record<string, unknown>;
+    rawArguments: string;
+  }> = [];
+
   try {
-    await deps.openStream(
-      {
-        provider: routing.provider,
-        model: routing.model,
-        system: fullSystem,
-        messages,
-        maxTokens: 8192,
-      },
-      (text, isReasoning) => {
-        if (isReasoning) {
-          // reasoning 不经过守卫（reasoning 本身是内部数据，由前端 reasoning panel 控制）
-          enqueue(
-            `data: ${JSON.stringify({ reasoning: text })}\n\n`,
-          );
-        } else {
-          // 流式守卫：检测到敏感内容后停止转发
-          if (streamBlocked) return;
+    // 工具循环：最多 MAX_TOOL_CALL_ROUNDS 轮
+    for (let round = 0; round <= MAX_TOOL_CALL_ROUNDS; round++) {
+      pendingToolCalls = [];
 
-          if (deps.onStreamDelta) {
-            const guardResult = deps.onStreamDelta(text, false);
-            if (guardResult.blocked) {
-              streamBlocked = true;
-              // 推送安全占位符替代剩余内容
-              enqueue(`data: ${JSON.stringify({ text: "\n\n---\n[内容已安全拦截：检测到内部数据泄露，请联系管理员]" })}\n\n`);
-              return;
+      await deps.openStream(
+        {
+          provider: routing.provider,
+          model: routing.model,
+          system: effectiveSystem,
+          messages: loopMessages,
+          maxTokens: 8192,
+          // 启用工具时注入 tools 定义和 onToolCall 回调
+          ...(enableBrowserTools
+            ? {
+                tools: BROWSER_TOOLS_DEFINITION,
+                onToolCall: async (toolCalls: Array<{
+                  id: string;
+                  name: string;
+                  arguments: Record<string, unknown>;
+                  rawArguments: string;
+                }>) => {
+                  pendingToolCalls = toolCalls;
+                },
+              }
+            : {}),
+        } as Parameters<typeof deps.openStream>[0],
+        (text, isReasoning) => {
+          if (isReasoning) {
+            // reasoning 不经过守卫（reasoning 本身是内部数据，由前端 reasoning panel 控制）
+            enqueue(
+              `data: ${JSON.stringify({ reasoning: text })}\n\n`,
+            );
+          } else {
+            // 流式守卫：检测到敏感内容后停止转发
+            if (streamBlocked) return;
+
+            if (deps.onStreamDelta) {
+              const guardResult = deps.onStreamDelta(text, false);
+              if (guardResult.blocked) {
+                streamBlocked = true;
+                // 推送安全占位符替代剩余内容
+                enqueue(`data: ${JSON.stringify({ text: "\n\n---\n[内容已安全拦截：检测到内部数据泄露，请联系管理员]" })}\n\n`);
+                return;
+              }
             }
-          }
 
-          fullContent += text;
-          enqueue(`data: ${JSON.stringify({ text })}\n\n`);
+            fullContent += text;
+            enqueue(`data: ${JSON.stringify({ text })}\n\n`);
+          }
+        },
+      );
+
+      // 无工具调用或未启用工具 → 流程结束
+      if (!enableBrowserTools || pendingToolCalls.length === 0) {
+        console.log(`[chat-handler] 第 ${round} 轮结束: enableBrowserTools=${enableBrowserTools}, pendingToolCalls=${pendingToolCalls.length}, 流程结束（无工具调用）`)
+        break;
+      }
+      // 诊断日志：LLM 返回了 tool_calls
+      console.log(`[chat-handler] 第 ${round} 轮: LLM 返回 ${pendingToolCalls.length} 个 tool_calls: ${pendingToolCalls.map(tc => tc.name).join(",")}`)
+
+      // 达到循环上限 → 推送提示并结束
+      if (round === MAX_TOOL_CALL_ROUNDS) {
+        enqueue(
+          `data: ${JSON.stringify({ text: "\n\n[已达到工具调用上限，停止工具循环]" })}\n\n`,
+        );
+        fullContent += "\n\n[已达到工具调用上限，停止工具循环]";
+        break;
+      }
+
+      // 执行工具调用：把 assistant(tool_calls) + tool(结果) 消息追加到 loopMessages
+      // 1. 追加 assistant 消息（携带 tool_calls，供 LLM 维持上下文）
+      loopMessages.push({
+        role: "assistant",
+        content: "",
+        tool_calls: pendingToolCalls.map((tc) => ({
+          id: tc.id,
+          type: "function" as const,
+          function: { name: tc.name, arguments: tc.rawArguments },
+        })),
+      } as (typeof loopMessages)[number]);
+
+      // 2. 逐个执行工具并追加 tool 结果消息
+      for (const tc of pendingToolCalls) {
+        // Phase 5.8：推送 browser_tool_start 帧（前端据此开启呼吸边框）
+        enqueue(`data: ${JSON.stringify({
+          type: "browser_tool_start",
+          tool: tc.name,
+          args: tc.arguments,
+        })}\n\n`);
+        try {
+          const result = await deps.invokeBrowserTool!({
+            sessionId: input.liveBrowserSessionId!,
+            toolName: tc.name,
+            args: tc.arguments,
+          });
+          loopMessages.push({
+            role: "tool",
+            content: result,
+            tool_call_id: tc.id,
+          } as (typeof loopMessages)[number]);
+        } catch (toolErr) {
+          // 工具执行失败 → 追加错误结果，让 LLM 知道并降级回答
+          const errMsg = toolErr instanceof Error ? toolErr.message : String(toolErr);
+          loopMessages.push({
+            role: "tool",
+            content: JSON.stringify({ ok: false, error: errMsg }),
+            tool_call_id: tc.id,
+          } as (typeof loopMessages)[number]);
         }
-      },
-    );
+        // Phase 5.8：推送 browser_tool_end 帧（前端据此关闭呼吸边框）
+        enqueue(`data: ${JSON.stringify({ type: "browser_tool_end" })}\n\n`);
+      }
+      // 继续下一轮 openStream，让 LLM 基于工具结果生成回复
+    }
 
     // 8. 完成流 → 更新 trace + 检测内容类型 + DONE + 成功日志
     deps.completeTraceStep(genStep, { status: "passed" });

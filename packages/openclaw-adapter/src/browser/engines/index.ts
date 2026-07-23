@@ -111,3 +111,15 @@ export function installBrowserEngines(deps: {
 export function hasFullBrowserStack(installed: InstalledEngines): boolean {
   return installed.primary !== null && installed.fallback !== null
 }
+
+// Phase 2：导出社交平台 anti-bot 指纹识别 + stealth 验证工具
+// 上层可在 execute 前调用 verifyStealth / detectTimezoneLocaleMismatch
+export {
+  classifyAntiBot,
+  verifyStealth,
+  detectTimezoneLocaleMismatch,
+} from "./playwright-stealth-engine"
+export type {
+  AntiBotClassification,
+  AntiBotPlatform,
+} from "./playwright-stealth-engine"

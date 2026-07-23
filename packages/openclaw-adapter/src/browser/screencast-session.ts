@@ -1,0 +1,1409 @@
+/**
+ * Screencast Browser Session —— CDP Screencast 双向转发
+ *
+ * Phase 5.8.1：不依赖 Docker/VNC 的完整浏览器交互方案。
+ *
+ * 原理：
+ *   - 后端启动 Chromium（headless=false），通过 CDP `Page.startScreencast` 持续抓帧
+ *   - 帧数据（base64 JPEG）通过 WebSocket 推送给前端
+ *   - 前端在 canvas 上渲染帧，捕获鼠标/键盘事件通过 WebSocket 回传
+ *   - 后端用 CDP `Input.dispatchMouseEvent` / `Input.dispatchKeyEvent` 转发事件到浏览器
+ *
+ * 弹窗处理（Phase 5.8.3）：
+ *   - 不拦截弹窗（关闭弹窗会破坏 Google OAuth 的 window.opener 回调）
+ *   - 弹窗创建时，screencast 自动切换到弹窗 page，右栏跟随显示弹窗内容
+ *   - 弹窗关闭后，screencast 自动切回主 page
+ *   - 所有输入事件也转发到当前活跃 page
+ *
+ * 交互协议（JSON over WebSocket）：
+ *   后端 → 前端：
+ *     { type: "frame", data: "<base64 JPEG>", width, height, sessionId }
+ *     { type: "url", url }
+ *     { type: "title", title }
+ *     { type: "ready" }
+ *     { type: "error", message }
+ *
+ *   前端 → 后端：
+ *     { type: "mouse", action: "move|down|up|wheel", x, y, button?, deltaX?, deltaY?, clickCount? }
+ *     { type: "key", action: "down|up", key, code, keyCode, modifiers? }
+ *     { type: "text", text }  // 输入文本（处理输入法/粘贴）
+ *     { type: "focus" }
+ *     { type: "resize", width, height }
+ */
+
+import type { Browser, BrowserContext, Page, CDPSession, Response } from "playwright-core"
+import { chromium } from "playwright-core"
+import path from "node:path"
+import os from "node:os"
+import fs from "node:fs"
+import net from "node:net"
+import { spawn, type ChildProcess } from "node:child_process"
+import type {
+  BrowserSession,
+  BrowserPageContent,
+  BrowserInputDescriptor,
+  BrowserClickableDescriptor,
+} from "./types"
+
+/**
+ * 支持的 Chromium 内核浏览器类型。
+ *
+ * 设计说明（2026-07-24）：
+ *   动态浏览器仅支持 Chromium 内核浏览器，因为 CDP Screencast 架构依赖 Chromium 特有的
+ *   Page.startScreencast 协议。Firefox 不支持 CDP（用 Juggler 协议），不在支持范围内。
+ *
+ *   优先级：Chrome > Edge > Brave > Chromium
+ *   - Chrome：Google 自家产品，登录 Google 账号最可信
+ *   - Edge：Microsoft 出品，Chromium 内核，Google 信任
+ *   - Brave：Chromium 内核，隐私增强，Google 可能对部分登录流程有额外校验但仍可用
+ *   - Chromium：开源版本，无数字签名，Google 可能更严格校验
+ */
+export type SupportedBrowserType = "chrome" | "edge" | "brave" | "chromium"
+
+interface BrowserPathResult {
+  /** 可执行文件绝对路径 */
+  path: string
+  /** 浏览器类型 */
+  type: SupportedBrowserType
+  /** 友好显示名（用于日志） */
+  displayName: string
+}
+
+/**
+ * 查找系统安装的 Chromium 内核浏览器路径（Windows/macOS/Linux）
+ *
+ * 检测顺序（按 Google 登录信任度从高到低）：
+ *   1. Google Chrome（最可信）
+ *   2. Microsoft Edge（Chromium 内核，Google 信任）
+ *   3. Brave Browser（Chromium 内核，隐私增强）
+ *   4. Chromium（开源版本，最后回退）
+ *
+ * 返回 null 表示系统未安装任何受支持的 Chromium 内核浏览器。
+ */
+function findBrowserPath(): BrowserPathResult | null {
+  const platform = process.platform
+  // 候选项按优先级排序：Chrome → Edge → Brave → Chromium
+  const candidates: Array<{ path: string; type: SupportedBrowserType; displayName: string }> = []
+
+  if (platform === "win32") {
+    const programFiles = process.env["PROGRAMFILES"] ?? "C:\\Program Files"
+    const programFilesX86 = process.env["PROGRAMFILES(X86)"] ?? "C:\\Program Files (x86)"
+    const localAppData = process.env["LOCALAPPDATA"] ?? ""
+
+    // 1. Google Chrome（多个可能位置）
+    candidates.push(
+      { path: path.join(programFiles, "Google", "Chrome", "Application", "chrome.exe"), type: "chrome", displayName: "Google Chrome" },
+      { path: path.join(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"), type: "chrome", displayName: "Google Chrome" },
+      { path: path.join(localAppData, "Google", "Chrome", "Application", "chrome.exe"), type: "chrome", displayName: "Google Chrome" },
+    )
+    // 2. Microsoft Edge（Windows 默认预装）
+    candidates.push(
+      { path: path.join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"), type: "edge", displayName: "Microsoft Edge" },
+      { path: path.join(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"), type: "edge", displayName: "Microsoft Edge" },
+    )
+    // 3. Brave Browser
+    candidates.push(
+      { path: path.join(localAppData, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), type: "brave", displayName: "Brave Browser" },
+      { path: path.join(programFiles, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), type: "brave", displayName: "Brave Browser" },
+      { path: path.join(programFilesX86, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), type: "brave", displayName: "Brave Browser" },
+    )
+    // 4. Chromium（开源版本）
+    candidates.push(
+      { path: path.join(programFiles, "Chromium", "Application", "chrome.exe"), type: "chromium", displayName: "Chromium" },
+      { path: path.join(programFilesX86, "Chromium", "Application", "chrome.exe"), type: "chromium", displayName: "Chromium" },
+      { path: path.join(localAppData, "Chromium", "Application", "chrome.exe"), type: "chromium", displayName: "Chromium" },
+    )
+  } else if (platform === "darwin") {
+    candidates.push(
+      { path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", type: "chrome", displayName: "Google Chrome" },
+      { path: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", type: "edge", displayName: "Microsoft Edge" },
+      { path: "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser", type: "brave", displayName: "Brave Browser" },
+      { path: "/Applications/Chromium.app/Contents/MacOS/Chromium", type: "chromium", displayName: "Chromium" },
+    )
+  } else {
+    // Linux：各发行版二进制名可能不同，列全所有常见名称
+    candidates.push(
+      { path: "/usr/bin/google-chrome", type: "chrome", displayName: "Google Chrome" },
+      { path: "/usr/bin/google-chrome-stable", type: "chrome", displayName: "Google Chrome" },
+      { path: "/usr/bin/microsoft-edge", type: "edge", displayName: "Microsoft Edge" },
+      { path: "/usr/bin/brave", type: "brave", displayName: "Brave Browser" },
+      { path: "/usr/bin/brave-browser", type: "brave", displayName: "Brave Browser" },
+      { path: "/usr/bin/chromium", type: "chromium", displayName: "Chromium" },
+      { path: "/usr/bin/chromium-browser", type: "chromium", displayName: "Chromium" },
+    )
+  }
+
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate.path)) {
+        return candidate
+      }
+    } catch {}
+  }
+  return null
+}
+
+/**
+ * 分配一个空闲端口（动态分配，避免多 session 冲突）
+ */
+function allocatePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.unref()
+    server.on("error", reject)
+    server.listen(0, "127.0.0.1", () => {
+      const port = server.address()
+      if (typeof port === "object" && port !== null) {
+        const portNum = port.port
+        server.close(() => resolve(portNum))
+      } else {
+        server.close()
+        reject(new Error("无法分配端口"))
+      }
+    })
+  })
+}
+
+/**
+ * 等待 CDP endpoint 可达（轮询 http://127.0.0.1:port/json/version）
+ *
+ * 改进（防止 Chrome 启动后立即退出导致 15 秒空等）：
+ *   - 同时监听 childProcess exit 事件，Chrome 提前退出立即 resolve(false)
+ *   - 解决"Chrome 单实例机制"场景：user-data-dir 被占用时新 Chrome 立即退出
+ *
+ * 诊断增强（2026-07-23）：
+ *   - 通过 exitInfo 回传 exit code + signal，让调用方知道 Chrome 如何退出
+ */
+async function waitForCdpReady(
+  port: number,
+  timeoutMs = 15000,
+  childProcess?: ChildProcess | null,
+  exitInfo?: { code: number | null; signal: NodeJS.Signals | null },
+): Promise<boolean> {
+  const url = `http://127.0.0.1:${port}/json/version`
+  const deadline = Date.now() + timeoutMs
+  // Chrome 提前退出 → 立即失败
+  let exited = false
+  let exitHandler: ((code: number | null, signal: NodeJS.Signals | null) => void) | null = null
+  if (childProcess) {
+    exitHandler = (code, signal) => {
+      exited = true
+      if (exitInfo) {
+        exitInfo.code = code
+        exitInfo.signal = signal
+      }
+    }
+    childProcess.once("exit", exitHandler)
+  }
+  try {
+    while (Date.now() < deadline) {
+      if (exited) return false
+      try {
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 2000)
+        const res = await fetch(url, { signal: controller.signal })
+        clearTimeout(timeout)
+        if (res.ok) return true
+      } catch {}
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    return false
+  } finally {
+    if (childProcess && exitHandler) {
+      try { childProcess.removeListener("exit", exitHandler) } catch {}
+    }
+  }
+}
+
+/**
+ * 杀掉 spawn 启动的浏览器整个进程树（跨平台）。
+ *
+ * 关键修复（2026-07-23）：
+ *   - Node.js child_process.kill() 在 Windows 上等价于 TerminateProcess，
+ *     只杀单个进程，不递归杀子进程
+ *   - Chromium 内核浏览器多进程架构（main + renderer + GPU + utility + crashpad），
+ *     只 kill 父进程会留下 6~13 个孤儿进程继续运行，导致：
+ *     1) user-data-dir 被占用 → 下次 spawn 启动的浏览器立即退出
+ *     2) CDP 端口未释放 → waitForCdpReady 超时
+ *     3) 长时间运行 dev server 累积数百个孤儿进程，耗尽系统资源
+ *   - 修复：Windows 用 taskkill /T /F /PID 递归杀整个进程树；
+ *     POSIX 用 process.kill(-pid, SIGKILL)（进程组 kill）
+ *
+ *   适用于所有 Chromium 内核浏览器（Chrome/Edge/Brave/Chromium），均采用相同多进程架构。
+ */
+function killChromeProcessTree(childProcess: ChildProcess): void {
+  const pid = childProcess.pid
+  if (!pid) return
+  try {
+    if (process.platform === "win32") {
+      // Windows: taskkill /T (递归) /F (强制) /PID
+      // 同步执行，避免在 close() 路径中遗漏
+      require("node:child_process").spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], {
+        stdio: "ignore",
+        windowsHide: true,
+      })
+    } else {
+      // POSIX: 进程组 kill（假设 spawn 时未 setsid，仍 fallback 单进程 kill）
+      try {
+        process.kill(-pid, "SIGKILL")
+      } catch {
+        try { process.kill(pid, "SIGKILL") } catch {}
+      }
+    }
+  } catch {
+    // 兜底：尝试 Node.js 原生 kill
+    try { childProcess.kill("SIGKILL") } catch {}
+  }
+}
+
+/**
+ * 清理浏览器 user-data-dir 中的 lockfile/SingletonLock/SingletonSocket
+ *
+ * 关键修复（2026-07-24）：Chromium 内核浏览器单实例机制会在 user-data-dir 中创建 lockfile，
+ * 即使进程已退出，lockfile 可能残留，导致下次 spawn 的浏览器立即退出
+ * （"已有另一个会话正在打开"）
+ *
+ * 适用于所有 Chromium 内核浏览器（Chrome/Edge/Brave/Chromium），均使用相同的 lockfile 机制。
+ *
+ * 本函数在 killChromeProcessTree 之后调用，确保 lockfile 被清理
+ */
+function cleanupChromeLockfiles(userDataDir: string): void {
+  const lockFiles = ["lockfile", "SingletonLock", "SingletonSocket", "SingletonCookie"]
+  for (const name of lockFiles) {
+    const lockPath = path.join(userDataDir, name)
+    try {
+      if (fs.existsSync(lockPath)) {
+        fs.unlinkSync(lockPath)
+      }
+    } catch {
+      // ignore：lockfile 可能被 OS 持有，删除失败不影响主流程
+    }
+  }
+}
+
+/**
+ * spawn 启动真实 Chromium 内核浏览器（不通过 Playwright，不带 --enable-automation）
+ *
+ * 这是解决 Google "浏览器不安全" 检测的核心方案：
+ * - 浏览器以"正常"方式启动（无 --enable-automation）→ navigator.webdriver = false
+ * - 使用持久化用户数据目录 → 保存登录状态、历史记录、扩展
+ * --remote-debugging-port 让 Playwright 通过 CDP 接管
+ *
+ * 支持的浏览器（按优先级自动检测，见 findBrowserPath）：
+ *   Chrome / Edge / Brave / Chromium（均为 Chromium 内核，支持 CDP）
+ *
+ * 对比 Playwright launch()：
+ * - launch() 会加 --enable-automation → navigator.webdriver = true → Google 检测到
+ * - spawn() 启动的浏览器和用户手动启动的完全一样 → Google 信任
+ */
+async function spawnChrome(
+  userDataDir: string,
+  port: number,
+): Promise<{ childProcess: ChildProcess; port: number }> {
+  const browserInfo = findBrowserPath()
+  if (!browserInfo) {
+    throw new Error(
+      "未找到任何受支持的 Chromium 内核浏览器（Chrome / Edge / Brave / Chromium）。" +
+      "请安装其中任意一个：https://www.google.com/chrome/ 或 https://www.microsoft.com/edge",
+    )
+  }
+
+  console.log(`[screencast-session] spawn 启动 ${browserInfo.displayName}: ${browserInfo.path}`)
+  // Phase 8.7 阶段2：原生窗口贴附模式
+  //   浏览器窗口初始位置不重要（前端连接后会通过 set_window_bounds 精准贴附到右栏）
+  //   保留 --force-device-scale-factor=1 避免 DPI 缩放导致坐标偏移
+  const args = [
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${userDataDir}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-background-networking",
+    "--disable-sync",
+    // Phase 8.7：固定 DPI 缩放为 1，确保前端计算的屏幕坐标与浏览器窗口坐标一致
+    "--force-device-scale-factor=1",
+    // 注意：不加 --enable-automation（这是 Google 检测的关键）
+    // 注意：不加 --headless（Google 拒绝 headless 浏览器登录）
+    // 注意：不加 --disable-extensions（保留扩展，让指纹更真实）
+  ]
+
+  // 诊断（2026-07-23）：捕获浏览器 stderr/stdout，
+  //   当浏览器立即退出时（如 user-data-dir 锁定/端口冲突/profile 损坏），
+  //   浏览器会把错误信息写到 stderr。之前 stdio:"ignore" 丢失了这些信息，
+  //   导致无法定位真实根因。
+  const childProcess = spawn(browserInfo.path, args, {
+    detached: false,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: false, // 显示窗口（用户可以在桌面或网页右栏操作）
+  })
+
+  // 累积浏览器 stderr/stdout（限制大小防止内存泄漏）
+  const MAX_CAPTURE = 8192
+  let stderrBuf = ""
+  let stdoutBuf = ""
+  childProcess.stderr?.on("data", (chunk: Buffer) => {
+    if (stderrBuf.length < MAX_CAPTURE) {
+      stderrBuf += chunk.toString("utf8").slice(0, MAX_CAPTURE - stderrBuf.length)
+    }
+  })
+  childProcess.stdout?.on("data", (chunk: Buffer) => {
+    if (stdoutBuf.length < MAX_CAPTURE) {
+      stdoutBuf += chunk.toString("utf8").slice(0, MAX_CAPTURE - stdoutBuf.length)
+    }
+  })
+
+  childProcess.on("error", (err) => {
+    console.error(`[screencast-session] ${browserInfo.displayName} 进程错误:`, err)
+  })
+
+  // 等待 CDP 就绪（同时监听 childProcess exit，浏览器提前退出立即失败）
+  const exitInfo = { code: null as number | null, signal: null as NodeJS.Signals | null }
+  const ready = await waitForCdpReady(port, 15000, childProcess, exitInfo)
+  if (!ready) {
+    // 杀整个进程树（Windows: taskkill /T /F；POSIX: 进程组 kill）
+    // 关键：Node.js childProcess.kill() 在 Windows 上不递归杀子进程，
+    // 会导致 renderer/GPU 孤儿进程残留，占用 user-data-dir
+    killChromeProcessTree(childProcess)
+    // 清理 lockfile（防止下次 spawn 因单实例冲突失败）
+    cleanupChromeLockfiles(userDataDir)
+    // 打印浏览器退出诊断信息（帮助定位真实根因）
+    console.error(`[screencast-session] ${browserInfo.displayName} 退出诊断:`)
+    console.error(`  exit code: ${exitInfo.code}, signal: ${exitInfo.signal}`)
+    console.error(`  stderr (前 ${MAX_CAPTURE} 字符): ${stderrBuf || "(空)"}`)
+    console.error(`  stdout (前 ${MAX_CAPTURE} 字符): ${stdoutBuf || "(空)"}`)
+    throw new Error(
+      `${browserInfo.displayName} 启动后 CDP 未就绪 (port=${port}, exitCode=${exitInfo.code}, signal=${exitInfo.signal})` +
+      (stderrBuf ? `\n  ${browserInfo.displayName} stderr: ${stderrBuf.slice(0, 2000)}` : ""),
+    )
+  }
+
+  console.log(`[screencast-session] ${browserInfo.displayName} CDP 就绪 (port=${port})`)
+  return { childProcess, port }
+}
+
+/** Screencast session 创建依赖 */
+export interface ScreencastSessionDeps {
+  /** 会话 ID（由调用方注入） */
+  sessionId: string
+  /**
+   * BrowserProfile ID（用于持久化 user-data-dir，保留 Cookie/登录状态）。
+   *
+   * 关键设计（2026-07-24）：user-data-dir 按 profileId 隔离，同一 profile 的多次 session 共享同一目录，
+   * 实现 Cookie 记忆功能。
+   * - 必填（Cookie 记忆依赖此字段）
+   * - 进程冲突保护：close 时通过 killChromeProcessTree 杀整个进程树 + cleanupChromeLockfiles 清理 lockfile，
+   *   确保下次同 profile 创建 session 时不会因 Chrome 单实例机制失败
+   * - 不删除目录本身：只清理 lockfile/SingletonLock/SingletonSocket/SingletonCookie，
+   *   保留 Cookies/Login Data/History 等用户数据
+   */
+  profileId: string
+  /**
+   * 是否 headless（仅 fallback launch 模式有效）。
+   * - true：headless=new
+   * - false（默认）：非 headless
+   * 注意：spawn + connectOverCDP 模式忽略此参数（始终非 headless）
+   */
+  headless?: boolean
+  /**
+   * CDP endpoint（可选）。
+   * - 设置且可达：用 chromium.connectOverCDP(endpoint) 连接用户已启动的 Chromium 内核浏览器
+   * - 未设置（默认）：自动 spawn 启动真实浏览器 + connectOverCDP（推荐）
+   *   这是解决 Google "浏览器不安全" 检测的核心方案：
+   *   spawn 启动的浏览器不带 --enable-automation → navigator.webdriver = false → Google 信任
+   *
+   * 自动检测顺序（见 findBrowserPath）：Chrome → Edge → Brave → Chromium
+   */
+  cdpEndpoint?: string
+}
+
+/**
+ * Viewer 抽象（前端 WS 连接的抽象接口）。
+ * WS 服务器在连接建立时调用 attachViewer，把 viewer 注入 session。
+ */
+export interface ScreencastViewer {
+  /** 发送消息给前端（JSON 字符串） */
+  send: (data: string) => void
+  /** 关闭连接 */
+  close: () => void
+  /** 注册消息处理器（前端 → 后端事件） */
+  onMessage: (handler: (data: string) => void) => void
+  /** 注册关闭处理器 */
+  onClose: (handler: () => void) => void
+}
+
+/** 前端 → 后端事件消息类型 */
+type ClientMessage =
+  | { type: "mouse"; action: "move" | "down" | "up" | "wheel"; x: number; y: number; button?: "left" | "right" | "middle"; deltaX?: number; deltaY?: number; clickCount?: number }
+  | { type: "key"; action: "down" | "up"; key: string; code: string; keyCode: number; modifiers?: number }
+  | { type: "text"; text: string }
+  | { type: "focus" }
+  | { type: "resize"; width: number; height: number }
+  | { type: "navigate"; url: string }
+  | { type: "set_window_bounds"; x: number; y: number; width: number; height: number }
+
+/** 后端 → 前端事件消息类型 */
+type ServerMessage =
+  | { type: "frame"; data: string; width: number; height: number; sessionId: string }
+  | { type: "url"; url: string }
+  | { type: "title"; title: string }
+  | { type: "ready" }
+  | { type: "navigate_result"; success: boolean; url?: string; error?: string }
+  | { type: "error"; message: string }
+
+interface ResponseMeta {
+  statusCode: number
+  headers: Record<string, string>
+}
+
+/** Stealth init script：抹除自动化指纹（仅 launch 模式注入，connect 模式不需要） */
+async function injectStealthScript(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "webdriver", { get: () => undefined })
+    // @ts-expect-error — window.chrome 在非 chrome 环境不存在，强制注入
+    window.chrome = { runtime: {} }
+    const originalQuery = window.navigator.permissions?.query
+    if (originalQuery) {
+      window.navigator.permissions.query = (parameters: PermissionDescriptor) =>
+        parameters.name === "notifications"
+          ? Promise.resolve({ state: "prompt" } as PermissionStatus)
+          : originalQuery(parameters)
+    }
+    Object.defineProperty(navigator, "plugins", {
+      get: () => [
+        { name: "Chrome PDF Plugin" },
+        { name: "Chrome PDF Viewer" },
+        { name: "Native Client" },
+      ],
+    })
+    Object.defineProperty(navigator, "languages", {
+      get: () => ["en-US", "en"],
+    })
+  })
+}
+
+/**
+ * 创建 Screencast BrowserSession —— 启动 Chromium + CDP screencast
+ *
+ * 用法：
+ *   const session = await createScreencastBrowserSession({
+ *     sessionId: "sess-xxx",
+ *     profileId: "bp-xxx",  // 必填：用于持久化 user-data-dir，保留 Cookie
+ *   })
+ *   await session.goto("https://www.youtube.com")
+ *   // WS 服务器在连接时：
+ *   session.attachViewer(viewer)
+ */
+export async function createScreencastBrowserSession(
+  deps: ScreencastSessionDeps,
+): Promise<BrowserSession & { attachViewer: (viewer: ScreencastViewer) => void; detachViewer: () => void }> {
+  const { sessionId, profileId, headless = false, cdpEndpoint } = deps
+
+  // === 浏览器启动策略（三阶段，从优到劣）===
+  //
+  // 阶段 1（推荐）：spawn Chromium 内核浏览器 + connectOverCDP
+  //   自动用 child_process.spawn 启动真实浏览器（不带 --enable-automation）
+  //   → navigator.webdriver = false → Google 信任，无"不安全"检测
+  //   用户无需手动启动浏览器，体验最好
+  //   自动检测顺序（见 findBrowserPath）：Chrome → Edge → Brave → Chromium
+  //
+  // 阶段 2：连接外部 CDP endpoint（用户手动启动的 Chromium 内核浏览器）
+  //   仅当 cdpEndpoint 配置且可达时
+  //
+  // 阶段 3（最后回退）：launchPersistentContext
+  //   Playwright 启动 Chromium 内核浏览器（带 --enable-automation）→ Google 可能检测到
+  //   仅在 spawn 失败（如未安装任何 Chromium 内核浏览器）时使用
+
+  let context: BrowserContext | undefined
+  let connectedBrowser: Browser | null = null
+  let isConnectMode = false
+  let chromeChildProcess: ChildProcess | null = null
+
+  // 持久化用户数据目录（保存登录状态、cookies、扩展）
+  //
+  // 设计演进（2026-07-24）：user-data-dir 按 profileId 隔离，而非 sessionId。
+  //
+  // ❌ 历史 Bug：之前按 sessionId 隔离（每个 session 一个新目录）
+  //    → 每次创建新会话都是"全新"Chrome，Cookie/登录状态全部丢失
+  //    → 用户报告"输入的账号没有 Cookie 记忆功能"
+  //
+  // ✅ 修复：按 profileId 隔离
+  //    → 同一 BrowserProfile 的所有 session 共享同一个 user-data-dir
+  //    → Cookie/登录状态/扩展/历史记录跨 session 保留
+  //    → 不同 profile 完全隔离（不同账号、不同指纹）
+  //
+  // ❗ 进程冲突保护（替代 sessionId 隔离的方案）：
+  //    历史上 sessionId 隔离是为了规避 Chrome 单实例机制（lockfile 冲突）。
+  //    现在通过以下机制确保同 profile 复用目录时不会冲突：
+  //    1. close 路径调用 killChromeProcessTree（Windows taskkill /T /F 递归杀进程树）
+  //       确保 Chrome 主进程+renderer+GPU+utility 全部退出
+  //    2. close 路径调用 cleanupChromeLockfiles（清理 lockfile/SingletonLock/SingletonSocket/SingletonCookie）
+  //       确保下次 spawn 不会因残留 lockfile 立即退出
+  //    3. 启动失败路径同样调用上述两个清理函数（见 spawnChrome catch 块）
+  //
+  // ❗ 保护机制（防止回归）：禁止再用 sessionId 构建 userDataDir。
+  //    如需新增临时会话隔离需求，应使用 BrowserProfile 机制（创建临时 profile），而非破坏 cookie 持久化。
+  if (!profileId || typeof profileId !== "string" || profileId.trim() === "") {
+    // 防御性校验：profileId 必填，缺失则报错而非静默降级到 sessionId（避免悄悄丢 Cookie）
+    throw new Error(
+      `[screencast-session] createScreencastBrowserSession 必须传入 profileId（用于持久化 user-data-dir 保留 Cookie）。` +
+      ` 收到 profileId=${JSON.stringify(profileId)}。请检查调用方是否正确传递 profileId。`,
+    )
+  }
+  const userDataDir = path.join(os.tmpdir(), "hermesclaw-browser-profile", profileId)
+  try { fs.mkdirSync(userDataDir, { recursive: true }) } catch {}
+  console.log(`[screencast-session] user-data-dir (按 profileId 隔离): ${userDataDir}`)
+
+  // === 阶段 1：spawn Chrome + connectOverCDP（推荐）===
+  if (!cdpEndpoint) {
+    try {
+      const port = await allocatePort()
+      console.log(`[screencast-session] 阶段1：spawn Chrome (port=${port})`)
+      const { childProcess } = await spawnChrome(userDataDir, port)
+      chromeChildProcess = childProcess
+      const endpoint = `http://127.0.0.1:${port}`
+      connectedBrowser = await chromium.connectOverCDP(endpoint)
+      isConnectMode = true
+      const contexts = connectedBrowser.contexts()
+      if (contexts.length > 0) {
+        context = contexts[0]
+        console.log(`[screencast-session] spawn+connect 成功，使用已有 context`)
+      } else {
+        context = await connectedBrowser.newContext()
+      }
+      // spawn 模式不注入 stealth 脚本（真实 Chrome 已有真实指纹）
+    } catch (err) {
+      console.warn(`[screencast-session] 阶段1 spawn 失败:`, err instanceof Error ? err.message : err)
+      // 清理可能残留的子进程树（Windows taskkill /T /F 递归杀整个进程树）
+      // 关键：childProcess.kill() 在 Windows 上不杀子进程，会留下 Chrome 孤儿进程
+      if (chromeChildProcess) {
+        killChromeProcessTree(chromeChildProcess)
+        chromeChildProcess = null
+      }
+      // 清理 lockfile（防止阶段3 launchPersistentContext 因单实例冲突失败）
+      cleanupChromeLockfiles(userDataDir)
+    }
+  }
+
+  // === 阶段 2：连接外部 CDP endpoint ===
+  if (!isConnectMode && cdpEndpoint) {
+    let cdpReachable = false
+    try {
+      const versionUrl = cdpEndpoint.replace(/\/$/, "") + "/json/version"
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 3000)
+      const res = await fetch(versionUrl, { signal: controller.signal })
+      clearTimeout(timeout)
+      cdpReachable = res.ok
+    } catch {
+      cdpReachable = false
+    }
+
+    if (cdpReachable) {
+      console.log(`[screencast-session] 阶段2：连接外部 CDP ${cdpEndpoint}`)
+      try {
+        connectedBrowser = await chromium.connectOverCDP(cdpEndpoint)
+        isConnectMode = true
+        const contexts = connectedBrowser.contexts()
+        context = contexts.length > 0 ? contexts[0] : await connectedBrowser.newContext()
+      } catch (err) {
+        console.warn(`[screencast-session] 阶段2 connectOverCDP 失败:`, err)
+      }
+    } else {
+      console.warn(`[screencast-session] 阶段2：CDP ${cdpEndpoint} 不可达`)
+    }
+  }
+
+  // === 阶段 3：launchPersistentContext（最后回退）===
+  if (!context) {
+    console.log("[screencast-session] 阶段3：launchPersistentContext（回退）")
+    const launchArgs = [
+      "--no-sandbox",
+      "--disable-blink-features=AutomationControlled",
+      "--disable-dev-shm-usage",
+      "--start-maximized",
+    ]
+    if (headless) {
+      launchArgs.push("--headless=new")
+    }
+    const fallbackOptions = {
+      headless,
+      args: launchArgs,
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+      locale: "en-US",
+      timezoneId: "America/New_York",
+      extraHTTPHeaders: { "Accept-Language": "en-US,en;q=0.9" },
+    }
+    try {
+      context = await chromium.launchPersistentContext(userDataDir, { ...fallbackOptions, channel: "chrome" })
+    } catch {
+      context = await chromium.launchPersistentContext(userDataDir, fallbackOptions)
+    }
+    await injectStealthScript(context)
+  }
+
+  // 确保 context 已赋值
+  if (!context) {
+    throw new Error("BrowserContext 初始化失败")
+  }
+  const ctx: BrowserContext = context
+
+  // 创建 browser-level CDP session（用于 Browser.setWindowBounds 等浏览器级命令）
+  // 注意：Browser.* 命令必须在 browser-level session 上调用，page-level session 不支持
+  let browserCdp: CDPSession | null = null
+  try {
+    if (connectedBrowser) {
+      browserCdp = await connectedBrowser.newBrowserCDPSession()
+      console.log("[screencast-session] browser-level CDP session 创建成功")
+    } else {
+      // launch 模式：尝试从 context 获取 browser
+      const browser = ctx.browser()
+      if (browser) {
+        browserCdp = await browser.newBrowserCDPSession()
+        console.log("[screencast-session] browser-level CDP session 创建成功（launch 模式）")
+      }
+    }
+  } catch (err) {
+    console.warn("[screencast-session] 创建 browser-level CDP session 失败:", err)
+  }
+
+  // 获取或创建 mainPage
+  let mainPage: Page
+  if (isConnectMode) {
+    // connect 模式：优先用已有 page（用户可能已打开 YouTube）
+    const pages = ctx.pages()
+    mainPage = pages.length > 0 ? pages[0] : await ctx.newPage()
+  } else {
+    mainPage = await ctx.newPage()
+  }
+
+  // 加载友好占位页（仅 launch 模式，connect 模式不打扰用户已打开的页面）
+  if (!isConnectMode) {
+    await mainPage
+      .setContent(
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
+          `<style>body{font-family:system-ui,sans-serif;padding:48px;background:#f6f6f6;color:#222;text-align:center}` +
+          `h1{font-weight:600;margin:0 0 12px;font-size:20px}` +
+          `p{margin:0;color:#666;font-size:14px}</style></head>` +
+          `<body><h1>🌐 实时浏览器已就绪</h1>` +
+          `<p>请在对话框输入目标网址，或等待 AI 工具驱动浏览器。</p></body></html>`,
+        { waitUntil: "domcontentloaded" },
+      )
+      .catch(() => {})
+  }
+
+  // 4. 活跃 page / CDP session 管理（可切换：弹窗创建时切到弹窗，弹窗关闭后切回主 page）
+  let activePage: Page = mainPage
+  let activeCdp: CDPSession = await ctx.newCDPSession(mainPage)
+
+  // Phase 8.7 阶段2：记录主 page 的 targetId（用于 Browser.getWindowForTarget 移动窗口）
+  // 必须固定这个 targetId，不能用 Target.getTargets 动态查找（会找到新建的 newtab，导致 windowId 漂移）
+  let mainPageTargetId: string | null = null
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const targetInfo = await (activeCdp as any).send("Target.getTargetInfo") as { targetInfo: { targetId: string } }
+    mainPageTargetId = targetInfo.targetInfo.targetId
+    console.log(`[screencast-session] 主 page targetId: ${mainPageTargetId}`)
+  } catch (err) {
+    console.warn("[screencast-session] 获取主 page targetId 失败:", err)
+  }
+
+  // 5. 跟踪 HTTP 状态
+  let lastResponseMeta: ResponseMeta | null = null
+  activePage.on("response", (response: Response) => {
+    if (response.request().resourceType() === "document") {
+      lastResponseMeta = {
+        statusCode: response.status(),
+        headers: response.headers(),
+      }
+    }
+  })
+
+  // 6. Viewer 管理（单 viewer：一个 session 对应一个前端面板）
+  let viewer: ScreencastViewer | null = null
+  let viewerMessageHandler: ((data: string) => void) | null = null
+  let viewerCloseHandler: (() => void) | null = null
+
+  // 7. Screencast 状态
+  let screencastActive = false
+  // 当前 screencast 帧尺寸（由 resize 消息动态更新，匹配前端 canvas 比例）
+  let screencastWidth = 1600
+  let screencastHeight = 900
+
+  /**
+   * 绑定 CDP 监听 + URL/title 变化通知。
+   * 在 switchToPage 中调用：移除旧 CDP 监听 → 创建新 CDP session → 绑定新监听。
+   *
+   * Phase 8.7 阶段3（混合模式）：恢复 Page.screencastFrame 抓帧。
+   *   右栏 canvas 显示 Chrome 画面（真正嵌入），AI 通过 CDP 操作，
+   *   用户需要登录时点"人工介入"切换到桌面 Chrome 窗口。
+   */
+  // 帧计数器（诊断用）：每 2 秒输出一次帧数，确认 screencast 在工作
+  let frameCount = 0
+  let frameStatsTimer: ReturnType<typeof setInterval> | null = setInterval(() => {
+    if (frameCount > 0) {
+      console.log(`[screencast-session] screencast 帧统计: ${frameCount} 帧/2s, 尺寸=${screencastWidth}x${screencastHeight}, active=${screencastActive}, url=${activePage.url().slice(0, 60)}`)
+      frameCount = 0
+    }
+  }, 2000)
+
+  function bindCdpListeners(cdp: CDPSession, page: Page) {
+    // Phase 8.7 阶段3：恢复 Page.screencastFrame 抓帧
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    cdp.on("Page.screencastFrame", (payload: any) => {
+      const frameData: string = payload.data
+      const frameSessionId: string = payload.sessionId
+      const deviceWidth: number = payload.metadata?.deviceWidth ?? 1600
+      const deviceHeight: number = payload.metadata?.deviceHeight ?? 900
+      frameCount++
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        cdp.send("Page.screencastFrameAck", { sessionId: frameSessionId } as any)
+      } catch {}
+      if (viewer) {
+        const msg: ServerMessage = {
+          type: "frame",
+          data: frameData,
+          width: deviceWidth,
+          height: deviceHeight,
+          sessionId: frameSessionId,
+        }
+        try { viewer.send(JSON.stringify(msg)) } catch {}
+      }
+    })
+
+    // URL 变化通知 viewer（保留：前端控制面板需要显示当前 URL）
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) {
+        const url = page.url()
+        session.currentUrl = url
+        if (viewer) {
+          try { viewer.send(JSON.stringify({ type: "url", url } as ServerMessage)) } catch {}
+        }
+      }
+    })
+  }
+
+  /**
+   * 切换 active page 到新 page（弹窗创建时调用）。
+   * 1. 停止旧 page 的 screencast（如启用）
+   * 2. 创建新 page 的 CDP session
+   * 3. 绑定 URL/title 通知
+   * 4. Phase 8.7 阶段1：不再启动新 page 的 screencast（原生窗口模式）
+   */
+  async function switchToPage(newPage: Page) {
+    // 停止旧 screencast（Phase 8.7 阶段1：通常不会启用，保留兼容）
+    if (screencastActive) {
+      screencastActive = false
+      try { await activeCdp.send("Page.stopScreencast") } catch {}
+    }
+    // 分离旧 CDP session（不 detach，因为可能还要切回来）
+    // 创建新 CDP session
+    try {
+      const newCdp = await ctx.newCDPSession(newPage)
+      activeCdp = newCdp
+      activePage = newPage
+      bindCdpListeners(newCdp, newPage)
+      // 通知前端 URL 变化
+      if (viewer) {
+        try { viewer.send(JSON.stringify({ type: "url", url: newPage.url() } as ServerMessage)) } catch {}
+        newPage.title().then((title) => {
+          try { viewer?.send(JSON.stringify({ type: "title", title } as ServerMessage)) } catch {}
+        }).catch(() => {})
+      }
+      // Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
+      // 使用当前 screencastWidth/Height（可能已被 resize 消息更新，匹配前端 canvas 比例）
+      screencastActive = true
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await newCdp.send("Page.startScreencast", {
+        format: "jpeg",
+        quality: 85,
+        maxWidth: screencastWidth,
+        maxHeight: screencastHeight,
+        everyNthFrame: 1,
+      } as any)
+    } catch (err) {
+      console.error("[screencast-session] switchToPage 失败:", err)
+      // 切换失败，尝试切回主 page
+      await switchToPage(mainPage).catch(() => {})
+    }
+  }
+
+  // 8. 弹窗处理：screencast 跟随弹窗，不关闭弹窗（保留 OAuth window.opener 回调）
+  // 关键改进（2026-07-23）：
+  //   - 过滤广告/跟踪弹窗（googlesyndication, doubleclick 等），不跟随
+  //   - 等待弹窗导航完成再切换 screencast，避免 about:blank 空白画面
+  //   - 不再把桌面弹窗移到屏幕外（会导致用户看不到弹窗，且 setWindowBounds 可能失败）
+  //   - 只对 OAuth/登录类弹窗切换 screencast（about:blank → 真实 URL），
+  //     其他弹窗（YouTube 广告、分享等）不切换，避免 activePage 指向已关闭的弹窗
+
+  /** 判断弹窗 URL 是否是广告/跟踪中间页（不应跟随 screencast） */
+  function isAdPopup(url: string): boolean {
+    const adDomains = [
+      "googlesyndication.com",
+      "doubleclick.net",
+      "googleadservices.com",
+      "googletagservices.com",
+      "google-analytics.com",
+      "facebook.com/tr",
+      "ads.yahoo.com",
+      "adservice.google.com",
+    ]
+    return adDomains.some((d) => url.includes(d))
+  }
+
+  /** 判断弹窗是否是 OAuth/登录类（应该跟随 screencast） */
+  function isOAuthPopup(url: string): boolean {
+    // 关键修复（2026-07-24）：收紧判断，只匹配明确的 OAuth 登录域名
+    //   之前用 "login"/"auth"/"oauth" 等模糊子串匹配，会误判 YouTube 等 SPA 的弹窗
+    //   （例如 YouTube 分享/嵌入弹窗 URL 可能恰好包含这些子串）
+    //   现在只对明确的 OAuth 提供商域名切换 screencast
+    const oauthDomains = [
+      "accounts.google.com",
+      "login.microsoftonline.com",
+      "login.live.com",
+      "login.github.com",
+      "github.com/login/oauth",
+      "api.twitter.com/oauth",
+      "twitter.com/i/oauth2",
+      "www.facebook.com/login.php",
+      "www.facebook.com/v",
+      "www.facebook.com/dialog/oauth",
+      "api.linkedin.com/uas/oauth",
+      "www.linkedin.com/oauth",
+      "appleid.apple.com",
+    ]
+    const lower = url.toLowerCase()
+    return oauthDomains.some((d) => lower.includes(d))
+  }
+
+  mainPage.on("popup", async (popup) => {
+    try {
+      // 等待弹窗导航到目标 URL（超时 5s，不阻塞主流程）
+      await popup.waitForLoadState("domcontentloaded", { timeout: 5000 }).catch(() => {})
+
+      const popupUrl = popup.url()
+
+      // 过滤广告/跟踪弹窗：不跟随 screencast，让它在后台运行
+      if (isAdPopup(popupUrl)) {
+        console.log(`[screencast-session] 忽略广告弹窗: ${popupUrl}`)
+        popup.on("close", () => {})
+        return
+      }
+
+      // 只对 OAuth/登录类弹窗切换 screencast
+      // 其他弹窗（YouTube 广告、分享、embed 等）不切换，避免 activePage 指向已关闭的弹窗
+      if (!isOAuthPopup(popupUrl)) {
+        console.log(`[screencast-session] 非登录类弹窗，不切换 screencast: ${popupUrl}`)
+        popup.on("close", () => {})
+        return
+      }
+
+      console.log(`[screencast-session] 登录类弹窗，切换 screencast: ${popupUrl}`)
+      // 切换 screencast 到弹窗（弹窗已加载，screencast 会显示弹窗内容）
+      await switchToPage(popup)
+    } catch (err) {
+      console.warn("[screencast-session] 弹窗处理失败:", err)
+      // 失败不阻塞，screencast 保持在 mainPage
+    }
+
+    // 弹窗关闭后切回主 page（OAuth 完成后弹窗自动关闭，mainPage 会刷新登录状态）
+    popup.on("close", () => {
+      if (activePage === popup) {
+        console.log("[screencast-session] 弹窗关闭，切回 mainPage")
+        switchToPage(mainPage).catch(() => {})
+      }
+    })
+  })
+
+  // 9. 初始绑定主 page 的 CDP 监听
+  bindCdpListeners(activeCdp, activePage)
+
+  // 10. 启动 / 停止 screencast
+  //   Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
+  async function startScreencast() {
+    if (screencastActive) return
+    screencastActive = true
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await activeCdp.send("Page.startScreencast", {
+        format: "jpeg",
+        quality: 85,
+        maxWidth: screencastWidth,
+        maxHeight: screencastHeight,
+        everyNthFrame: 1,
+      } as any)
+    } catch (err) {
+      console.error("[screencast-session] startScreencast 失败:", err)
+    }
+  }
+
+  async function stopScreencast() {
+    if (!screencastActive) return
+    screencastActive = false
+    try {
+      await activeCdp.send("Page.stopScreencast")
+    } catch {
+      // best-effort
+    }
+  }
+
+  // resize 节流定时器
+  let resizeTimer: ReturnType<typeof setTimeout> | null = null
+
+  // 11. 前端事件 → CDP Input 转发（转发到当前活跃 page 的 CDP session）
+  async function handleClientMessage(raw: string) {
+    let msg: ClientMessage
+    try {
+      msg = JSON.parse(raw) as ClientMessage
+    } catch {
+      return // 忽略无效 JSON
+    }
+
+    console.log(`[screencast-session] 收到前端消息: type=${msg.type}`)
+
+    try {
+      switch (msg.type) {
+        case "mouse": {
+          const cdpType =
+            msg.action === "down" ? "mousePressed" :
+            msg.action === "up" ? "mouseReleased" :
+            msg.action === "wheel" ? "mouseWheel" :
+            "mouseMoved"
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          await activeCdp.send("Input.dispatchMouseEvent", {
+            type: cdpType,
+            x: msg.x,
+            y: msg.y,
+            button: msg.button ?? "left",
+            buttons: msg.action === "down" ? 1 : 0,
+            clickCount: msg.clickCount ?? 1,
+            deltaX: msg.deltaX ?? 0,
+            deltaY: msg.deltaY ?? 0,
+          } as any)
+          break
+        }
+        case "key": {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          await activeCdp.send("Input.dispatchKeyEvent", {
+            type: msg.action === "down" ? "keyDown" : "keyUp",
+            key: msg.key,
+            code: msg.code,
+            windowsVirtualKeyCode: msg.keyCode,
+            modifiers: msg.modifiers ?? 0,
+          } as any)
+          // 可打印字符：额外发送 char 事件产生文字输入
+          // CDP keyDown 不会自动产生字符，必须用 char 事件或 insertText
+          // 判断条件：key 是单字符（长度 1）+ keyCode >= 32（排除控制键如 Tab=9, Enter=13, Shift=16 等）
+          if (msg.action === "down" && msg.key.length === 1 && msg.keyCode >= 32) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await activeCdp.send("Input.dispatchKeyEvent", {
+              type: "char",
+              text: msg.key,
+              key: msg.key,
+              code: msg.code,
+              windowsVirtualKeyCode: msg.keyCode,
+              modifiers: msg.modifiers ?? 0,
+            } as any)
+          }
+          break
+        }
+        case "text": {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          await activeCdp.send("Input.insertText", { text: msg.text } as any)
+          break
+        }
+        case "focus": {
+          break
+        }
+        case "resize": {
+          // 前端 canvas 尺寸变化 → 只调整 screencast 抓帧尺寸，不改变 Chrome viewport
+          // 关键修复（2026-07-24）：
+          //   - 移除 Page.setDeviceMetricsOverride：强制设 439x1072 极窄竖屏会导致
+          //     YouTube 等 SPA 渲染异常 + Chrome 窗口内容变形 + 可能中断 screencast
+          //   - Chrome 保持桌面尺寸，screencast 按 maxWidth/maxHeight 抓帧，
+          //     前端 canvas 做 contain 等比缩放即可
+          // 节流 300ms，防止拖动分割线时频繁 resize
+          if (resizeTimer) clearTimeout(resizeTimer)
+          const targetW = Math.max(320, Math.min(1920, Math.round(msg.width)))
+          const targetH = Math.max(240, Math.min(1080, Math.round(msg.height)))
+          resizeTimer = setTimeout(async () => {
+            try {
+              screencastWidth = targetW
+              screencastHeight = targetH
+              await stopScreencast()
+              await startScreencast()
+              console.log(`[screencast-session] resize 成功: ${targetW}x${targetH}`)
+            } catch (err) {
+              console.warn("[screencast-session] resize 失败:", err instanceof Error ? err.message : err)
+            }
+          }, 300)
+          break
+        }
+        case "set_window_bounds": {
+          // Phase 8.7 阶段2：前端计算右栏在屏幕上的绝对坐标，后端用 CDP 移动 Chrome 窗口贴附
+          // 必须用 browser-level CDP session（Browser.* 命令在 page-level session 上不工作）
+          // 必须用固定的 mainPageTargetId（动态查找会找到新建 newtab，导致 windowId 漂移）
+          if (!browserCdp) {
+            console.warn("[screencast-session] set_window_bounds 失败: browserCdp 不可用")
+            break
+          }
+          if (!mainPageTargetId) {
+            console.warn("[screencast-session] set_window_bounds 失败: mainPageTargetId 不可用")
+            break
+          }
+          try {
+            console.log(`[screencast-session] set_window_bounds 开始: targetId=${mainPageTargetId}, x=${msg.x}, y=${msg.y}, w=${msg.width}, h=${msg.height}`)
+            // 用固定的 targetId 获取 windowId（同一个窗口的 windowId 是稳定的）
+            // 加 5s 超时，防止 CDP 命令 hang 住
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const winInfo = await Promise.race([
+              (browserCdp as any).send("Browser.getWindowForTarget", { targetId: mainPageTargetId }) as Promise<{ windowId: number; bounds: any }>,
+              new Promise<never>((_, reject) => setTimeout(() => reject(new Error("getWindowForTarget 超时")), 5000)),
+            ])
+            console.log(`[screencast-session] getWindowForTarget 成功: windowId=${winInfo.windowId}`)
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await Promise.race([
+              (browserCdp as any).send("Browser.setWindowBounds", {
+                windowId: winInfo.windowId,
+                bounds: {
+                  left: Math.round(msg.x),
+                  top: Math.round(msg.y),
+                  width: Math.round(msg.width),
+                  height: Math.round(msg.height),
+                  windowState: "normal",
+                },
+              }),
+              new Promise<never>((_, reject) => setTimeout(() => reject(new Error("setWindowBounds 超时")), 5000)),
+            ])
+            console.log(`[screencast-session] setWindowBounds 成功`)
+          } catch (err) {
+            console.warn("[screencast-session] setWindowBounds 失败:", err instanceof Error ? err.message : err)
+          }
+          break
+        }
+        case "navigate": {
+          // 前端 URL 导航栏输入 → 后端 activePage.goto
+          console.log(`[screencast-session] navigate 开始: url=${msg.url}, activePage.url=${activePage.url()}`)
+          try {
+            await activePage.goto(msg.url, { timeout: 30_000, waitUntil: "domcontentloaded" })
+            session.currentUrl = activePage.url()
+            console.log(`[screencast-session] navigate 成功: finalUrl=${activePage.url()}`)
+            // 关键修复（2026-07-24）：navigate 后确保 screencast 活跃
+            //   导航过程中页面可能重新加载，导致 screencast 暂停或 CDP session 状态不一致
+            //   如果 screencast 不活跃，重新启动
+            if (!screencastActive) {
+              console.log("[screencast-session] navigate 后 screencast 不活跃，重新启动")
+              await startScreencast()
+            }
+            if (viewer) {
+              try {
+                viewer.send(JSON.stringify({
+                  type: "navigate_result",
+                  success: true,
+                  url: activePage.url(),
+                } as ServerMessage))
+              } catch {}
+            }
+          } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err)
+            console.warn(`[screencast-session] navigate 失败: url=${msg.url}, error=${errMsg}`)
+            if (viewer) {
+              try {
+                viewer.send(JSON.stringify({
+                  type: "navigate_result",
+                  success: false,
+                  error: errMsg,
+                } as ServerMessage))
+              } catch {}
+            }
+          }
+          break
+        }
+      }
+    } catch (err) {
+      console.warn("[screencast-session] Input 事件转发失败:", err)
+    }
+  }
+
+  // 12. 构建 BrowserSession 接口
+  const session: BrowserSession & { attachViewer: (viewer: ScreencastViewer) => void; detachViewer: () => void } = {
+    sessionId,
+    currentUrl: mainPage.url(),
+    liveViewerUrl: undefined,
+    viewerWsUrl: undefined,
+
+    async goto(url, options) {
+      lastResponseMeta = null
+      const timeout = options?.timeoutMs ?? 30_000
+      const waitUntil = options?.waitUntil ?? "domcontentloaded"
+      try {
+        await activePage.goto(url, { timeout, waitUntil })
+        session.currentUrl = activePage.url()
+      } catch (err) {
+        // Frame detached / 浏览器崩溃：尝试切回 mainPage 重试一次
+        if (String(err).includes("detached") || String(err).includes("Target closed") || String(err).includes("Connection closed")) {
+          console.warn("[screencast-session] goto 检测到 page 失效，切回 mainPage 重试")
+          try {
+            await switchToPage(mainPage)
+            await mainPage.goto(url, { timeout, waitUntil })
+            session.currentUrl = mainPage.url()
+            return
+          } catch (retryErr) {
+            throw new Error(`浏览器会话已中断，请重新打开动态浏览器。原始错误: ${retryErr}`)
+          }
+        }
+        throw err
+      }
+    },
+
+    async getContent(): Promise<BrowserPageContent> {
+      try {
+        const url = activePage.url()
+        const title = await activePage.title()
+        const html = await activePage.content()
+        let screenshot: string | undefined
+        try {
+          const buf = await activePage.screenshot({ type: "png" })
+          screenshot = Buffer.from(buf).toString("base64")
+        } catch {
+          screenshot = undefined
+        }
+        return {
+          url,
+          title,
+          html,
+          screenshot,
+          statusCode: lastResponseMeta?.statusCode ?? 200,
+          headers: lastResponseMeta?.headers ?? {},
+        }
+      } catch (err) {
+        // page 失效：返回错误信息而非崩溃
+        if (String(err).includes("detached") || String(err).includes("Target closed") || String(err).includes("Connection closed")) {
+          console.warn("[screencast-session] getContent 检测到 page 失效")
+          return {
+            url: "about:blank",
+            title: "浏览器会话已中断",
+            html: "<html><body><h1>浏览器会话已中断</h1><p>请重新打开动态浏览器</p></body></html>",
+            screenshot: undefined,
+            statusCode: 500,
+            headers: {},
+          }
+        }
+        throw err
+      }
+    },
+
+    async click(selector) {
+      await activePage.click(selector)
+    },
+
+    async fill(selector, value) {
+      await activePage.fill(selector, value)
+    },
+
+    async listInputs(): Promise<BrowserInputDescriptor[]> {
+      const items = await activePage.evaluate<BrowserInputDescriptor[]>(() => {
+        const nodes = Array.from(
+          document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
+        )
+        const result: BrowserInputDescriptor[] = []
+        for (const el of nodes) {
+          const tag = el.tagName.toLowerCase() as "input" | "textarea"
+          if (tag === "input") {
+            const t = (el as HTMLInputElement).type.toLowerCase()
+            if (["hidden", "submit", "button", "image", "file", "range", "checkbox", "radio"].includes(t)) {
+              continue
+            }
+          }
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const style = window.getComputedStyle(el)
+          if (style.display === "none" || style.visibility === "hidden") continue
+
+          const inputEl = tag === "input" ? (el as HTMLInputElement) : null
+          const type = inputEl ? inputEl.type.toLowerCase() : "textarea"
+          const id = el.id ?? ""
+          const name = (el as HTMLInputElement).name ?? ""
+          const placeholder = (el as HTMLInputElement).placeholder ?? ""
+          const ariaLabel = el.getAttribute("aria-label") ?? ""
+          const value = (el as HTMLInputElement).value ?? ""
+          let selector: string = tag
+          if (id) selector = `#${id}`
+          else if (name) selector = `${tag}[name="${name}"]`
+          else if (ariaLabel) selector = `${tag}[aria-label="${ariaLabel}"]`
+          else if (placeholder) selector = `${tag}[placeholder="${placeholder}"]`
+          let label = placeholder || ariaLabel || ""
+          if (!label) {
+            if (id) {
+              const assoc = document.querySelector<HTMLLabelElement>(`label[for="${id}"]`)
+              if (assoc && assoc.textContent) label = assoc.textContent.trim()
+            }
+          }
+          if (!label) label = name || id || type
+          result.push({
+            selector,
+            tag,
+            type,
+            name,
+            id,
+            placeholder,
+            ariaLabel,
+            value,
+            label: label.slice(0, 120),
+          })
+        }
+        return result
+      })
+      return items
+    },
+
+    async listClickables(): Promise<BrowserClickableDescriptor[]> {
+      const items = await activePage.evaluate<BrowserClickableDescriptor[]>(() => {
+        const selector = "a, button, input[type=submit], input[type=button], [role=button], [onclick]"
+        const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
+        const result: BrowserClickableDescriptor[] = []
+        for (const el of nodes) {
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const style = window.getComputedStyle(el)
+          if (style.display === "none" || style.visibility === "hidden") continue
+          if ((el as HTMLButtonElement).disabled) continue
+
+          const tagName = el.tagName.toLowerCase()
+          let tag: BrowserClickableDescriptor["tag"] = "other"
+          if (tagName === "a") tag = "a"
+          else if (tagName === "button") tag = "button"
+          else if (tagName === "input") tag = "input"
+
+          const id = el.id ?? ""
+          const name = (el as HTMLInputElement).name ?? ""
+          const ariaLabel = el.getAttribute("aria-label") ?? ""
+          const role = el.getAttribute("role") ?? ""
+          const href = tagName === "a" ? (el as HTMLAnchorElement).getAttribute("href") ?? "" : ""
+          const type = tagName === "input" ? (el as HTMLInputElement).type.toLowerCase() : ""
+          let sel: string = tagName
+          if (id) sel = `#${id}`
+          else if (name) sel = `${tagName}[name="${name}"]`
+          else if (ariaLabel) sel = `${tagName}[aria-label="${ariaLabel}"]`
+          else if (href && tag === "a") sel = `a[href="${href}"]`
+          let label = (el.textContent ?? "").trim()
+          if (!label) label = ariaLabel
+          if (!label) label = el.getAttribute("title") ?? ""
+          if (!label && href) label = href
+          if (!label) label = id || name || type || tagName
+          result.push({
+            selector: sel,
+            tag,
+            type,
+            id,
+            name,
+            ariaLabel,
+            href,
+            role,
+            label: label.slice(0, 120),
+          })
+        }
+        return result
+      })
+      return items
+    },
+
+    async waitForSelector(selector, options) {
+      await activePage.waitForSelector(selector, { timeout: options?.timeoutMs ?? 30_000 })
+    },
+
+    async screenshot(): Promise<string> {
+      const buf = await activePage.screenshot({ type: "png" })
+      return Buffer.from(buf).toString("base64")
+    },
+
+    async close(): Promise<{ storageState?: string }> {
+      if (frameStatsTimer) {
+        clearInterval(frameStatsTimer)
+        frameStatsTimer = null
+      }
+      await stopScreencast()
+      if (viewer) {
+        try { viewer.close() } catch {}
+        viewer = null
+      }
+      let storageState: string | undefined
+      try {
+        const state = await ctx.storageState()
+        storageState = JSON.stringify(state)
+      } catch {}
+      try { await activeCdp.detach() } catch {}
+      if (browserCdp) {
+        try { await browserCdp.detach() } catch {}
+        browserCdp = null
+      }
+      if (isConnectMode) {
+        // connect_over_cdp 模式：只断开 CDP 连接，不关闭用户的浏览器（保留登录状态）
+        try { await connectedBrowser?.close() } catch {}
+        // spawn 模式：终止 spawn 启动的浏览器整个进程树
+        // 关键修复（2026-07-23）：Node.js childProcess.kill() 在 Windows 上
+        // 只杀单个进程不递归杀子进程，导致 Chromium 多进程架构下残留 renderer/GPU 孤儿
+        // 累积数百进程，最终 user-data-dir 被占用导致后续 spawn 立即失败
+        if (chromeChildProcess) {
+          killChromeProcessTree(chromeChildProcess)
+          chromeChildProcess = null
+        }
+        // 清理 lockfile（防止下次 spawn 因单实例冲突失败）
+        cleanupChromeLockfiles(userDataDir)
+      } else {
+        // launch 模式：关闭 context（会关闭整个浏览器），持久化目录保留
+        try { await mainPage.close() } catch {}
+        try { await ctx.close() } catch {}
+      }
+      return { storageState }
+    },
+
+    // === Screencast 专属方法 ===
+
+    attachViewer(v: ScreencastViewer) {
+      if (viewer) {
+        try { viewer.close() } catch {}
+        viewer = null
+      }
+      viewer = v
+
+      viewerMessageHandler = (data: string) => {
+        handleClientMessage(data).catch(() => {})
+      }
+      viewerCloseHandler = () => {
+        viewer = null
+        viewerMessageHandler = null
+        viewerCloseHandler = null
+        stopScreencast().catch(() => {})
+      }
+      v.onMessage(viewerMessageHandler)
+      v.onClose(viewerCloseHandler)
+
+      try {
+        v.send(JSON.stringify({ type: "ready" } as ServerMessage))
+        v.send(JSON.stringify({ type: "url", url: activePage.url() } as ServerMessage))
+        activePage.title().then((title) => {
+          try {
+            v.send(JSON.stringify({ type: "title", title } as ServerMessage))
+          } catch {}
+        }).catch(() => {})
+      } catch {}
+
+      startScreencast().catch((err) => {
+        try {
+          v.send(JSON.stringify({ type: "error", message: `screencast 启动失败: ${err instanceof Error ? err.message : String(err)}` } as ServerMessage))
+        } catch {}
+      })
+    },
+
+    detachViewer() {
+      if (viewer) {
+        try { viewer.close() } catch {}
+        viewer = null
+      }
+      stopScreencast().catch(() => {})
+    },
+  }
+
+  return session
+}

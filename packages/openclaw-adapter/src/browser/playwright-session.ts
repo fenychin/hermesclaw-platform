@@ -13,13 +13,34 @@
 import type { Browser, Response } from "playwright-core"
 import { chromium } from "playwright-core"
 import type { BrowserSessionProfile } from "@hermesclaw/event-contracts"
-import type { BrowserSession, BrowserPageContent } from "./types"
+import type {
+  BrowserSession,
+  BrowserPageContent,
+  BrowserInputDescriptor,
+  BrowserClickableDescriptor,
+} from "./types"
 
 export interface PlaywrightSessionDeps {
   /** 浏览器实例（由上层管理生命周期） */
   browser: Browser
   /** 会话配置 */
-  profile: BrowserSessionProfile
+  profile: BrowserSessionProfile & {
+    /**
+     * 已解密的 Playwright Cookie 数组（来自 BrowserProfile.encryptedCookies，
+     * 由 apps/web 层解密后注入；保持纯逻辑层零依赖）。
+     * 若提供，会在 BrowserContext 创建后调 `context.addCookies`。
+     */
+    decryptedCookies?: Array<{
+      name: string
+      value: string
+      domain: string
+      path: string
+      expires?: number
+      httpOnly?: boolean
+      secure?: boolean
+      sameSite?: "Strict" | "Lax" | "None"
+    }>
+  }
   /** 代理 URL（可选，由 ProxyRouter 运行时注入） */
   proxyUrl?: string
 }
@@ -42,16 +63,73 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
   const { browser, profile, proxyUrl } = deps
 
   // 1. 构建 BrowserContext 配置
+  // Phase 5.8：增强 stealth —— 设置 locale/timezone/viewport/headers 绕过基础反自动化检测
   const contextOptions: Parameters<Browser["newContext"]>[0] = {
     javaScriptEnabled: profile.javaScriptEnabled ?? true,
     userAgent: profile.userAgent,
     proxy: proxyUrl ? { server: proxyUrl } : undefined,
-    viewport: profile.viewport,
+    viewport: profile.viewport ?? { width: 1920, height: 1080 },
+    locale: "en-US",
+    timezoneId: "America/New_York",
+    extraHTTPHeaders: {
+      "Accept-Language": "en-US,en;q=0.9",
+    },
   }
 
   // 2. 创建 Context + Page
   const context = await browser.newContext(contextOptions)
+
+  // Phase 5.8：stealth —— 注入 init script 抹除自动化指纹
+  // YouTube/Google 等网站通过 navigator.webdriver / chrome runtime / permissions API 检测自动化浏览器
+  await context.addInitScript(() => {
+    // 1. 删除 navigator.webdriver 标志
+    Object.defineProperty(navigator, "webdriver", { get: () => undefined })
+    // 2. 伪造 window.chrome runtime（headless chromium 缺失此对象）
+    // @ts-expect-error — window.chrome 在非 chrome 环境不存在，强制注入
+    window.chrome = { runtime: {} }
+    // 3. 伪造 permissions API（headless 默认 notification permission 为 "denied"，真实浏览器为 "prompt"）
+    const originalQuery = window.navigator.permissions?.query
+    if (originalQuery) {
+      window.navigator.permissions.query = (parameters: PermissionDescriptor) =>
+        parameters.name === "notifications"
+          ? Promise.resolve({ state: "prompt" } as PermissionStatus)
+          : originalQuery(parameters)
+    }
+    // 4. 伪造 plugins（headless 默认为空数组，真实浏览器有插件）
+    Object.defineProperty(navigator, "plugins", {
+      get: () => [
+        { name: "Chrome PDF Plugin" },
+        { name: "Chrome PDF Viewer" },
+        { name: "Native Client" },
+      ],
+    })
+    // 5. 伪造 languages（headless 默认只有 ["en-US"]，真实浏览器有多个）
+    Object.defineProperty(navigator, "languages", {
+      get: () => ["en-US", "en"],
+    })
+  })
   const page = await context.newPage()
+
+  // Phase 5.5 修复：page 默认 about:blank → screenshot 纯白（用户看到"白屏/闪屏"误以为浏览器不可用）
+  // 加载一个友好占位 HTML，让 panel 截图非空白；不影响后续 navigate 真实 URL
+  await page
+    .setContent(
+      `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
+        `<style>body{font-family:system-ui,sans-serif;padding:48px;background:#f6f6f6;color:#222;text-align:center}` +
+        `h1{font-weight:600;margin:0 0 12px;font-size:20px}` +
+        `p{margin:0;color:#666;font-size:14px}</style></head>` +
+        `<body><h1>🌐 实时浏览器已就绪</h1>` +
+        `<p>请在对话框输入目标网址，或等待 AI 工具驱动浏览器。</p></body></html>`,
+      { waitUntil: "domcontentloaded" },
+    )
+    .catch(() => {
+      // setContent 失败 best-effort（不影响 session 创建）
+    })
+
+  // 2.5 注入已解密的 Cookie（实现登录态复用；解密由 apps/web 层负责）
+  if (profile.decryptedCookies && profile.decryptedCookies.length > 0) {
+    await context.addCookies(profile.decryptedCookies)
+  }
 
   // 3. 注册 response 监听器，捕获最后一次导航的 HTTP 状态
   let lastResponseMeta: ResponseMeta | null = null
@@ -82,11 +160,23 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
       const url = page.url()
       const title = await page.title()
       const html = await page.content()
+      // Phase 1 改造点 C3：填充 screenshot（base64 PNG），供 viewer 帧 / 证据包使用
+      // 不抛错：截图失败不应阻塞内容抓取
+      // 注：playwright-core 的 PageScreenshotOptions 不支持 encoding（仅 playwright 支持），
+      // 这里用 Buffer 路径转 base64，保持与上游 API 兼容
+      let screenshot: string | undefined
+      try {
+        const buf = await page.screenshot({ type: "png" })
+        screenshot = Buffer.from(buf).toString("base64")
+      } catch {
+        screenshot = undefined
+      }
 
       return {
         url,
         title,
         html,
+        screenshot,
         statusCode: lastResponseMeta?.statusCode ?? 200,
         headers: lastResponseMeta?.headers ?? {},
       }
@@ -100,11 +190,147 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
       await page.fill(selector, value)
     },
 
+    // Phase 5.8：扫描当前页面所有可见 input/textarea，返回结构化清单
+    // 用 page.evaluate 在浏览器上下文执行 DOM 查询（含 shadow tree 不穿透；iframe 不穿透）
+    async listInputs(): Promise<BrowserInputDescriptor[]> {
+      const items = await page.evaluate<BrowserInputDescriptor[]>(() => {
+        const nodes = Array.from(
+          document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
+        )
+        const result: BrowserInputDescriptor[] = []
+        for (const el of nodes) {
+          const tag = el.tagName.toLowerCase() as "input" | "textarea"
+          // 过滤 hidden / submit / button / image / file / range / checkbox / radio
+          if (tag === "input") {
+            const t = (el as HTMLInputElement).type.toLowerCase()
+            if (["hidden", "submit", "button", "image", "file", "range", "checkbox", "radio"].includes(t)) {
+              continue
+            }
+          }
+          // 过滤不可见元素
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const style = window.getComputedStyle(el)
+          if (style.display === "none" || style.visibility === "hidden") continue
+
+          const inputEl = tag === "input" ? (el as HTMLInputElement) : null
+          const type = inputEl ? inputEl.type.toLowerCase() : "textarea"
+          const id = el.id ?? ""
+          const name = (el as HTMLInputElement).name ?? ""
+          const placeholder = (el as HTMLInputElement).placeholder ?? ""
+          const ariaLabel = el.getAttribute("aria-label") ?? ""
+          const value = (el as HTMLInputElement).value ?? ""
+          // 推荐 selector：优先 #id > [name] > [aria-label] > [placeholder] > tag
+          let selector: string = tag
+          if (id) selector = `#${id}`
+          else if (name) selector = `${tag}[name="${name}"]`
+          else if (ariaLabel) selector = `${tag}[aria-label="${ariaLabel}"]`
+          else if (placeholder) selector = `${tag}[placeholder="${placeholder}"]`
+          // 用户可读 label：placeholder > aria-label > associated <label> > name > id > type
+          let label = placeholder || ariaLabel || ""
+          if (!label) {
+            // 查找关联的 <label for=id>
+            if (id) {
+              const assoc = document.querySelector<HTMLLabelElement>(`label[for="${id}"]`)
+              if (assoc && assoc.textContent) label = assoc.textContent.trim()
+            }
+          }
+          if (!label) label = name || id || type
+          result.push({
+            selector,
+            tag,
+            type,
+            name,
+            id,
+            placeholder,
+            ariaLabel,
+            value,
+            label: label.slice(0, 120),
+          })
+        }
+        return result
+      })
+      return items
+    },
+
+    // Phase 5.8：扫描当前页面所有可见可点击元素，返回结构化清单
+    async listClickables(): Promise<BrowserClickableDescriptor[]> {
+      const items = await page.evaluate<BrowserClickableDescriptor[]>(() => {
+        const selector = "a, button, input[type=submit], input[type=button], [role=button], [onclick]"
+        const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
+        const result: BrowserClickableDescriptor[] = []
+        for (const el of nodes) {
+          // 过滤不可见元素
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const style = window.getComputedStyle(el)
+          if (style.display === "none" || style.visibility === "hidden") continue
+          // 过滤 disabled
+          if ((el as HTMLButtonElement).disabled) continue
+
+          const tagName = el.tagName.toLowerCase()
+          let tag: BrowserClickableDescriptor["tag"] = "other"
+          if (tagName === "a") tag = "a"
+          else if (tagName === "button") tag = "button"
+          else if (tagName === "input") tag = "input"
+
+          const id = el.id ?? ""
+          const name = (el as HTMLInputElement).name ?? ""
+          const ariaLabel = el.getAttribute("aria-label") ?? ""
+          const role = el.getAttribute("role") ?? ""
+          const href = tagName === "a" ? (el as HTMLAnchorElement).getAttribute("href") ?? "" : ""
+          const type = tagName === "input" ? (el as HTMLInputElement).type.toLowerCase() : ""
+          // 推荐 selector：优先 #id > [name] > [aria-label] > [href] > tag
+          let sel: string = tagName
+          if (id) sel = `#${id}`
+          else if (name) sel = `${tagName}[name="${name}"]`
+          else if (ariaLabel) sel = `${tagName}[aria-label="${ariaLabel}"]`
+          else if (href && tag === "a") sel = `a[href="${href}"]`
+          // 用户可读 label：textContent > aria-label > title > href > id > type
+          let label = (el.textContent ?? "").trim()
+          if (!label) label = ariaLabel
+          if (!label) label = el.getAttribute("title") ?? ""
+          if (!label && href) label = href
+          if (!label) label = id || name || type || tagName
+          result.push({
+            selector: sel,
+            tag,
+            type,
+            id,
+            name,
+            ariaLabel,
+            href,
+            role,
+            label: label.slice(0, 120),
+          })
+        }
+        return result
+      })
+      return items
+    },
+
     async waitForSelector(selector, options) {
       await page.waitForSelector(selector, { timeout: options?.timeoutMs ?? 30_000 })
     },
 
-    async close() {
+    // Phase 1 改造点：主动截图（viewer JPEG 流依赖此方法）
+    // 注：playwright-core 的 PageScreenshotOptions 不支持 encoding；
+    // 用 Buffer 路径转 base64
+    async screenshot(): Promise<string> {
+      const buf = await page.screenshot({ type: "png" })
+      return Buffer.from(buf).toString("base64")
+    },
+
+    // Phase 1 改造点 C4：close() 返回 storageState，让上层决定是否回写 BrowserProfile
+    async close(): Promise<{ storageState?: string }> {
+      // 在销毁前导出 storageState（含 cookies + origins），供回写 BrowserProfile.encryptedCookies
+      let storageState: string | undefined
+      try {
+        const state = await context.storageState()
+        storageState = JSON.stringify(state)
+      } catch {
+        // storageState 导出失败不应阻塞关闭
+      }
       try {
         await page.close()
       } catch {
@@ -115,6 +341,7 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
       } catch {
         // context 可能已销毁
       }
+      return { storageState }
     },
   }
 
@@ -124,8 +351,11 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
 /**
  * 创建 Playwright Browser 实例（Chromium）。
  *
+ * Phase 1 改造点 C5：扩签名 + 加 `--remote-debugging-port` + 返回 viewer 接入信息，
+ * 让上层能 attach CDP（viewer / DevTools）。
+ *
  * 调用方负责管理浏览器生命周期（启动/关闭）。
- * 建议：应用启动时创建一次，应用关闭时 browser.close()。
+ * 建议：单 session 用法（API route 一次性 launch + close）。
  *
  * Serverless 环境注意事项：
  * - headless: true（无显示器环境）
@@ -133,15 +363,51 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
  * - --disable-dev-shm-usage（避免 /dev/shm 空间不足）
  * - --single-process（Serverless 单进程模式）
  */
-export async function createPlaywrightBrowser(): Promise<Browser> {
-  return chromium.launch({
-    headless: true,
+export interface CreatePlaywrightBrowserOptions {
+  /** 远程调试端口；0 = 由 Chromium 自行分配（推荐；Phase 1 不依赖固定端口） */
+  port?: number
+  /** 是否 headless；默认 true */
+  headless?: boolean
+}
+
+export interface PlaywrightBrowserHandle {
+  browser: Browser
+  /** 实际绑定的远程调试端口（Chromium 启动后从 args 解析得到；Phase 1 用请求端口） */
+  port: number
+  /**
+   * CDP 接入 URL：构造为 `http://127.0.0.1:<port>/json/version`
+   * 客户端拿到后调一次 GET 即可拿真正的 ws URL（Playwright 的 wsEndpoint() 在
+   * 纯 chromium.launch() 模式下不可用，本接口用 HTTP 端点代替）。
+   */
+  cdpHttpEndpoint: string
+}
+
+export async function createPlaywrightBrowser(
+  opts: CreatePlaywrightBrowserOptions = {},
+): Promise<PlaywrightBrowserHandle> {
+  const port = opts.port ?? 0
+  const headless = opts.headless ?? true
+  const browser = await chromium.launch({
+    headless,
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
       "--disable-dev-shm-usage",
       "--disable-gpu",
       "--single-process",
+      // Phase 1：暴露 CDP，便于 viewer 与外部 devtools 接管
+      `--remote-debugging-port=${port}`,
+      "--remote-allow-origins=*",
+      // Phase 5.8：stealth —— 移除自动化检测标志
+      "--disable-blink-features=AutomationControlled",
+      "--disable-features=IsolateOrigins,site-per-process",
+      "--disable-infobars",
+      "--window-size=1920,1080",
     ],
   })
+  return {
+    browser,
+    port,
+    cdpHttpEndpoint: `http://127.0.0.1:${port}/json/version`,
+  }
 }

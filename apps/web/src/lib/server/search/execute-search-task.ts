@@ -429,10 +429,13 @@ function createStubSession(sessionId: string, profile?: unknown): BrowserSession
     }),
     click: async () => {},
     fill: async () => {},
+    listInputs: async () => [],
+    listClickables: async () => [],
     waitForSelector: async () => {},
+    screenshot: async () => "",
     // profile 引用保留供真实生产 BrowserContext 工厂读取
     ...(profile ? { _profile: profile as never } : {}),
-  } as BrowserSession
+  } as unknown as BrowserSession
 }
 
 /**

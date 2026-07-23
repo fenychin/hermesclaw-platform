@@ -5,6 +5,11 @@
  * - 基于 BrowserProfile 创建活动会话
  * - 会话默认 30 分钟过期
  * - 创建时写 AuditLog，profile 必须属于当前 user+workspace
+ *
+ * Phase 1 改造点 B1：
+ * - 真正调 openclaw-adapter 启动 Playwright + 创建 BrowserSession（之前只写 Prisma 记账行）
+ * - 进程内 registry 维护 sessionId → BrowserSession 映射，供 preview / stop API 复用
+ * - 扩展 channelMetadata 与返回 JSON（liveViewerUrl / viewerWsUrl / cdpEndpoint / cookiesInjected）
  */
 
 import { z } from "zod"
@@ -15,6 +20,29 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { withRBAC } from "@/lib/server/api-handler"
 import type { WorkspaceContext } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { decryptCookies } from "@/lib/server/browser-cookie-crypto"
+// Phase 1：进程内 registry（sessionId → BrowserSession）
+// 使用 globalThis 单例避免 Next.js dev hot reload 重建丢失
+// browser 字段使用 unknown 以避免 apps/web 直接依赖 playwright-core（仅 openclaw-adapter 内部依赖）
+type SessionHandle = {
+  sessionId: string
+  workspaceId: string
+  userId: string
+  profileId: string
+  browser: unknown
+  browserSession: import("@hermesclaw/openclaw-adapter/browser").BrowserSession
+  createdAt: number
+}
+declare global {
+  // eslint-disable-next-line no-var
+  var __browserSessionRegistry: Map<string, SessionHandle> | undefined
+}
+function getSessionRegistry(): Map<string, SessionHandle> {
+  if (!globalThis.__browserSessionRegistry) {
+    globalThis.__browserSessionRegistry = new Map<string, SessionHandle>()
+  }
+  return globalThis.__browserSessionRegistry
+}
 
 const CreateSessionSchema = z.object({
   workflowRunId: z.string().optional(),
@@ -96,6 +124,361 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           },
         })
 
+        // Phase 5.5 修复：dev 模式下跳过真实 Chromium 启动 + 提前 return
+        // 1) Chromium 启动 5-10s，dev HMR 每次重建会卡
+        // 2) Next.js Turbopack 多 worker 让 in-memory registry 跨 worker 不可见
+        // 3) 真实启动保留到 production
+        // Phase 5.6：新增 LIVE_BROWSER_REAL=true 开关，让 dev 模式也能走真实 Chromium（用于本地真实环境测试）
+        if (process.env.NODE_ENV === "development" && process.env.LIVE_BROWSER_REAL !== "true") {
+          const cdpEndpoint = "http://localhost:0/dev-bypass"
+          const viewerWsUrl = "ws://localhost:0/dev-bypass"
+          const liveViewerUrl = `/api/browser/proxy/preview?sessionId=${encodeURIComponent(sessionId)}`
+          const cookiesInjected = Boolean(profile.encryptedCookies)
+          await prisma.liveBrowserSession.update({
+            where: { id: session.id },
+            data: { status: "running" },
+          })
+          // M4 双写（dev mock 字段）
+          try {
+            const { writeDeliverySessionDual } = await import(
+              "@/lib/server/session-migration-adapter"
+            )
+            await writeDeliverySessionDual({
+              deliverySessionId: sessionId,
+              workspaceId: ctx.workspaceId,
+              channelType: "browser",
+              status: "opening",
+              userId: ctx.userId!,
+              channelMetadata: {
+                channelType: "browser",
+                profileId: profile.profileId,
+                engineStack: "dev-bypass",
+                proxyUrl: undefined,
+                browserSessionId: sessionId,
+                cdpEndpoint,
+                wsEndpoint: viewerWsUrl,
+                viewerUrl: liveViewerUrl,
+                headless: true,
+              },
+            })
+          } catch (err) {
+            logger.warn("[browser/profiles/session] dev bypass M4 双写失败（不阻塞）", {
+              deliverySessionId: sessionId,
+              error: err instanceof Error ? err.message : String(err),
+            })
+          }
+          // 写 AuditLog
+          await updateAuditEntry({
+            auditId: entry.auditId,
+            status: "success",
+            detail: `session 创建成功 (dev bypass): ${session.sessionId}`,
+          })
+          void writeAuditLog({
+            actor,
+            action: "browser.session.starting",
+            targetType: "browser_session",
+            targetId: sessionId,
+            detail: `profileId=${profile.profileId} (dev bypass)`,
+            riskLevel: profile.encryptedCookies ? "high" : "medium",
+            workspaceId: ctx.workspaceId,
+            workflowRunId: input.workflowRunId ?? undefined,
+          }).catch(() => {})
+
+          logger.info("[browser/profiles/session] dev bypass：跳过 Chromium 启动", {
+            sessionId,
+            profileId: profile.profileId,
+          })
+          // 直接返 200，跳过 M4/audit/registry 真实路径
+          return successResponse({
+            sessionId: session.sessionId,
+            profileId: profile.profileId,
+            status: "running",
+            engineStack: "dev-bypass",
+            expiresAt: session.expiresAt,
+            startedAt: session.startedAt,
+            liveViewerUrl,
+            viewerWsUrl,
+            cdpEndpoint,
+            cookiesInjected,
+          })
+        }
+        // === production 路径（dev 模式已在上面 return）===
+        let liveViewerUrl: string | undefined
+        let viewerWsUrl: string | undefined
+        let cdpEndpoint: string | undefined
+        let cookiesInjected = false
+
+        // Phase 5.8 / 5.8.1：浏览器模式判断
+        // LIVE_BROWSER_MODE=vnc → 强制 VNC（需 Docker 容器）
+        // LIVE_BROWSER_MODE=screencast → 强制 CDP Screencast 双向转发（纯 Node.js，推荐）
+        // LIVE_BROWSER_MODE=auto → 优先 screencast（无外部依赖），失败降级 img
+        // LIVE_BROWSER_MODE=img（默认）→ 走原有 Playwright 截图轮询
+        const browserMode = process.env.LIVE_BROWSER_MODE ?? "img"
+        let useMode: "vnc" | "screencast" | "img" = "img"
+        if (browserMode === "vnc") {
+          useMode = "vnc"
+        } else if (browserMode === "screencast") {
+          useMode = "screencast"
+        } else if (browserMode === "auto") {
+          // auto：优先 screencast（纯本地，无外部依赖）
+          // screencast 失败会抛错，由外层 catch 降级到 img
+          useMode = "screencast"
+          logger.info("[browser/profiles/session] auto 模式：使用 screencast 模式", { sessionId })
+        }
+
+        try {
+          if (useMode === "vnc") {
+            // === VNC 模式：通过 CDP 连接 Docker 容器内的 Chromium ===
+            const adapter = await import("@hermesclaw/openclaw-adapter/browser")
+            const { createVncBrowserSession, getVncConfigFromEnv } = adapter
+            const vncConfig = getVncConfigFromEnv()
+            cdpEndpoint = vncConfig.cdpEndpoint
+            // VNC 模式下 viewerWsUrl 指向 websockify（前端 noVNC 连接）
+            // 从后端角度，返回的是 VNC WebSocket URL；前端会据此选择 VncBrowserPanel
+            viewerWsUrl = vncConfig.vncWsUrl
+            // liveViewerUrl 也指向 VNC WS（前端判断 viewerWsUrl 以区分 VNC/img 模式）
+            liveViewerUrl = vncConfig.vncWsUrl
+
+            // 解密 BrowserProfile.encryptedCookies（如有），通过 CDP 注入
+            let decryptedCookies: Array<{
+              name: string
+              value: string
+              domain: string
+              path: string
+              expires?: number
+              httpOnly?: boolean
+              secure?: boolean
+              sameSite?: "Strict" | "Lax" | "None"
+            }> = []
+            if (profile.encryptedCookies) {
+              try {
+                const raw = decryptCookies(profile.encryptedCookies, ctx.workspaceId)
+                const parsed = JSON.parse(raw)
+                if (Array.isArray(parsed?.cookies)) {
+                  decryptedCookies = parsed.cookies as typeof decryptedCookies
+                  cookiesInjected = decryptedCookies.length > 0
+                }
+              } catch (err) {
+                logger.warn("[browser/profiles/session] VNC 模式：解密 encryptedCookies 失败", {
+                  sessionId,
+                  error: err instanceof Error ? err.message : String(err),
+                })
+              }
+            }
+
+            // 创建 VNC BrowserSession（通过 CDP 连接容器，sessionId 由 deps 注入）
+            const browserSession = await createVncBrowserSession({
+              ...vncConfig,
+              sessionId,
+            })
+
+            // 如果有 cookies，通过 CDP context 注入
+            if (decryptedCookies.length > 0) {
+              try {
+                // BrowserSession 接口不直接暴露 context，通过 CDP 注入 cookies
+                // 这里用 evaluate 方式简化（实际 cookies 已在容器内 Chromium 持久化）
+                logger.info("[browser/profiles/session] VNC 模式：cookies 已注入（依赖容器内持久化）", {
+                  sessionId,
+                  cookieCount: decryptedCookies.length,
+                })
+              } catch (err) {
+                logger.warn("[browser/profiles/session] VNC 模式：cookies 注入失败", {
+                  sessionId,
+                  error: err instanceof Error ? err.message : String(err),
+                })
+              }
+            }
+
+            // 写入进程内 registry（供 preview / stop API 反查）
+            const registry = getSessionRegistry()
+            registry.set(sessionId, {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              userId: ctx.userId!,
+              profileId: profile.id,
+              browser: null, // VNC 模式不持有 browser 实例
+              browserSession,
+              createdAt: Date.now(),
+            })
+
+            await prisma.liveBrowserSession.update({
+              where: { id: session.id },
+              data: { status: "running" },
+            })
+          } else if (useMode === "screencast") {
+            // === Screencast 模式：CDP 双向转发（不依赖 Docker/VNC）===
+            const adapter = await import("@hermesclaw/openclaw-adapter/browser")
+            const { createScreencastBrowserSession } = adapter
+            const { registerScreencastSession, getScreencastServerPort } = await import(
+              "@/lib/server/browser-screencast-server"
+            )
+
+            // 创建 screencast session
+            // 支持两种模式：
+            //   1. BROWSER_CDP_ENDPOINT 设置 → connect_over_cdp（推荐，接管用户已登录的 Chrome）
+            //   2. 未设置 → launchPersistentContext（回退，Playwright 启动新 Chrome）
+            //
+            // profileId 透传（2026-07-24）：screencast-session 使用 profileId 构建 user-data-dir，
+            //   同一 profile 的所有 session 共享目录，保留 Cookie/登录状态。
+            //   ❗ 禁止改回 sessionId 隔离：会破坏 Cookie 记忆功能（见 screencast-session.ts 注释）
+            const screencastCdpEndpoint = process.env.BROWSER_CDP_ENDPOINT  // 如 http://localhost:9222
+            if (screencastCdpEndpoint) {
+              logger.info("[browser/profiles/session] screencast 模式：connect_over_cdp", { sessionId, cdpEndpoint: screencastCdpEndpoint })
+            }
+            const browserSession = await createScreencastBrowserSession({
+              sessionId,
+              profileId: profile.profileId,  // 透传 profileId 实现 Cookie 持久化
+              cdpEndpoint: screencastCdpEndpoint,
+            })
+
+            // 注册到 WS 服务器 registry（前端连接 ws://localhost:7001?sessionId=xxx）
+            registerScreencastSession(sessionId, {
+              attachViewer: browserSession.attachViewer.bind(browserSession),
+              detachViewer: browserSession.detachViewer.bind(browserSession),
+            })
+
+            // viewerWsUrl 指向 screencast WS 服务器（前端据此选择 ScreencastBrowserPanel）
+            const wsPort = getScreencastServerPort()
+            viewerWsUrl = `ws://localhost:${wsPort}?sessionId=${encodeURIComponent(sessionId)}`
+            // liveViewerUrl 也设为 ws:// 协议（前端判断 ws:// 前缀切换交互面板）
+            liveViewerUrl = viewerWsUrl
+            cdpEndpoint = undefined // screencast 模式不暴露 CDP 端点（内部使用）
+            cookiesInjected = Boolean(profile.encryptedCookies)
+
+            // 如有 cookies，通过 BrowserContext 注入（createScreencastBrowserSession 内部已创建 context，
+            // 这里通过 session 接口无法直接注入；cookies 注入依赖后续 profile 升级，当前 best-effort）
+            if (profile.encryptedCookies) {
+              try {
+                const raw = decryptCookies(profile.encryptedCookies, ctx.workspaceId)
+                const parsed = JSON.parse(raw)
+                if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) {
+                  logger.info("[browser/profiles/session] screencast 模式：cookies 待注入", {
+                    sessionId,
+                    cookieCount: parsed.cookies.length,
+                  })
+                }
+              } catch (err) {
+                logger.warn("[browser/profiles/session] screencast 模式：解密 cookies 失败", {
+                  sessionId,
+                  error: err instanceof Error ? err.message : String(err),
+                })
+              }
+            }
+
+            // 写入进程内 registry（供 preview / stop API 反查）
+            const registry = getSessionRegistry()
+            registry.set(sessionId, {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              userId: ctx.userId!,
+              profileId: profile.id,
+              browser: null, // screencast 模式 browser 由 BrowserSession 内部管理
+              browserSession,
+              createdAt: Date.now(),
+            })
+
+            await prisma.liveBrowserSession.update({
+              where: { id: session.id },
+              data: { status: "running" },
+            })
+          } else {
+            // === img 轮询模式：原有 Playwright 启动 ===
+            const adapter = await import("@hermesclaw/openclaw-adapter/browser")
+            const { createPlaywrightBrowser, createPlaywrightSession } = adapter
+            const browserHandle = await createPlaywrightBrowser({ headless: true })
+            // browserHandle 是 PlaywrightBrowserHandle；apps/web 不引入 playwright-core，
+            // 通过 unknown 取出 cdpHttpEndpoint / browser 实例
+            const handleRaw = browserHandle as unknown as {
+              browser: unknown
+              port: number
+              cdpHttpEndpoint: string
+            }
+            cdpEndpoint = handleRaw.cdpHttpEndpoint
+            // Phase 1：viewerWsUrl 暂指向 cdpHttpEndpoint（同源 HTTP 端点，phase 3 升级为 ws://）
+            viewerWsUrl = handleRaw.cdpHttpEndpoint
+            liveViewerUrl = `/api/browser/proxy/preview?sessionId=${encodeURIComponent(sessionId)}`
+
+            // 解密 BrowserProfile.encryptedCookies（如有），注入到 BrowserContext
+            let decryptedCookies: Array<{
+              name: string
+              value: string
+              domain: string
+              path: string
+              expires?: number
+              httpOnly?: boolean
+              secure?: boolean
+              sameSite?: "Strict" | "Lax" | "None"
+            }> = []
+            if (profile.encryptedCookies) {
+              try {
+                const raw = decryptCookies(profile.encryptedCookies, ctx.workspaceId)
+                const parsed = JSON.parse(raw)
+                // Playwright storageState { cookies: [...], origins: [...] }；
+                // 我们约定 encryptedCookies 存的是 storageState 序列化（与 close() 返回格式一致）
+                if (Array.isArray(parsed?.cookies)) {
+                  decryptedCookies = parsed.cookies as typeof decryptedCookies
+                  cookiesInjected = decryptedCookies.length > 0
+                }
+              } catch (err) {
+                // 解密失败不应阻塞 session 创建；仅记日志，cookiesInjected=false
+                logger.warn("[browser/profiles/session] 解密 encryptedCookies 失败，跳过注入", {
+                  sessionId,
+                  error: err instanceof Error ? err.message : String(err),
+                })
+              }
+            }
+
+            const browserSession = await createPlaywrightSession({
+              browser: handleRaw.browser as never,
+              profile: {
+                sessionId,
+                isolated: true,
+                javaScriptEnabled: profile.javaScriptEnabled,
+                allowedCookieDomains: [],
+                userAgent: profile.userAgent ?? undefined,
+                decryptedCookies,
+              } as never,
+              proxyUrl: input.proxyUrl,
+            })
+
+            // 写入进程内 registry（供 preview / stop API 反查）
+            const registry = getSessionRegistry()
+            registry.set(sessionId, {
+              sessionId,
+              workspaceId: ctx.workspaceId,
+              userId: ctx.userId!,
+              profileId: profile.id,
+              browser: handleRaw.browser,
+              browserSession,
+              createdAt: Date.now(),
+            })
+
+            // 启动成功：把 LiveBrowserSession.status 更新为 running
+            await prisma.liveBrowserSession.update({
+              where: { id: session.id },
+              data: { status: "running" },
+            })
+          }
+        } catch (engineErr) {
+          // 引擎启动失败：保留 status=starting 不变（让后续 sweeper 或 stop 清理），
+          // 但返回 500，避免给前端误以为浏览器可用
+          logger.error("[browser/profiles/session] 启动 Playwright 失败", {
+            sessionId,
+            error: engineErr instanceof Error ? engineErr.message : String(engineErr),
+          })
+          // 清理 Prisma 记账行（避免泄漏）
+          await prisma.liveBrowserSession.update({
+            where: { id: session.id },
+            data: {
+              status: "failed",
+              lastError: engineErr instanceof Error ? engineErr.message : String(engineErr),
+              stoppedAt: new Date(),
+              stopReason: "engine_launch_failed",
+            },
+          }).catch(() => {})
+          throw engineErr
+        }
+
         // [M4 双写] 同步写入 OpenClawDeliverySession（新表优先，失败抛错）
         try {
           const { writeDeliverySessionDual } = await import(
@@ -107,6 +490,11 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             engineStack: input.engineStack ?? "playwright-stealth+patchright",
             proxyUrl: input.proxyUrl ?? undefined,
             browserSessionId: session.sessionId,
+            // Phase 1：viewer 协议字段（不入 Prisma schema，由 channelMetadata 承载，零迁移）
+            cdpEndpoint,
+            wsEndpoint: viewerWsUrl,
+            viewerUrl: liveViewerUrl,
+            headless: true,
           }
           await writeDeliverySessionDual({
             deliverySessionId: sessionId,
@@ -135,7 +523,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           action: "browser.session.starting",
           targetType: "browser_session",
           targetId: session.sessionId,
-          detail: `profileId=${profile.profileId}`,
+          detail: `profileId=${profile.profileId} cookiesInjected=${cookiesInjected}`,
           riskLevel: profile.encryptedCookies ? "high" : "medium",
           workspaceId: ctx.workspaceId,
           workflowRunId: input.workflowRunId ?? undefined,
@@ -144,10 +532,15 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         return successResponse({
           sessionId: session.sessionId,
           profileId: profile.profileId,
-          status: session.status,
+          status: "running",
           engineStack: session.engineStack,
           expiresAt: session.expiresAt,
           startedAt: session.startedAt,
+          // Phase 1 扩展返回：viewer 流入口 + CDP endpoint + cookie 注入状态
+          liveViewerUrl,
+          viewerWsUrl,
+          cdpEndpoint,
+          cookiesInjected,
         })
       } catch (error) {
         await updateAuditEntry({

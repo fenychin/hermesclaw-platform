@@ -1,0 +1,48 @@
+# =============================================================================
+# Browser VNC Docker Compose
+#
+# 独立的 VNC 浏览器容器，提供完整可交互的 Chromium 环境。
+# Node.js app（Next.js）通过 CDP 连接此容器控制浏览器；
+# 前端通过 noVNC 连接此容器实时显示+交互。
+#
+# 启动：
+#   cd docker/browser-vnc
+#   docker compose up -d
+#
+# 端口映射：
+#   - 6080：noVNC WebSocket（前端 RFB 连接）
+#   - 9222：CDP（Node app chromium.connectOverCDP）
+#
+# 环境变量（可在此处或 .env 覆盖）：
+#   - VNC_PASSWORD：VNC 连接密码（默认 hermesclaw）
+#   - SCREEN_WIDTH / SCREEN_HEIGHT：分辨率（默认 1920x1080）
+# =============================================================================
+
+services:
+  browser-vnc:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hermesclaw-browser-vnc
+    restart: unless-stopped
+    ports:
+      # noVNC WebSocket（前端连接）
+      - "6080:6080"
+      # Chrome DevTools Protocol（Node app 控制）
+      - "9222:9222"
+    environment:
+      - DISPLAY=:99
+      - SCREEN_WIDTH=1920
+      - SCREEN_HEIGHT=1080
+      - SCREEN_DEPTH=24
+      - VNC_PASSWORD=hermesclaw
+      - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized
+    # 健康检查：CDP 端口可访问则认为容器就绪
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9222/json/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    # 安全配置（Chromium 需要 --no-sandbox，不能加 security-opt no-new-privileges）
+    shm_size: "2g"

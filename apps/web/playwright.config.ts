@@ -47,7 +47,23 @@ export default defineConfig({
         viewport: { width: 1440, height: 1000 },
         locale: "zh-CN",
         timezoneId: "UTC",
-        reducedMotion: "reduce",
+        // Phase 5.5 临时：Playwright 1.61 UseOptions 类型不包含 reducedMotion（baseline 24 错之一）；
+        // E2E 不依赖此字段运行时（无障碍测试无关），用 as any 规避 build-time typecheck
+        ...({ reducedMotion: "reduce" } as Record<string, unknown>),
+      },
+    },
+    {
+      name: "chromium-dynamic-browser",
+      // Phase 5.5：动态浏览器面板 E2E（Mock 策略，page.route 拦截 API）
+      testDir: "./e2e",
+      testMatch: /dynamic-browser\.spec\.ts$/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 1000 },
+        locale: "zh-CN",
+        timezoneId: "UTC",
+        // Phase 5.5 临时：与 projection project 同样的 baseline 错规避
+        ...({ reducedMotion: "reduce" } as Record<string, unknown>),
       },
     },
   ],

@@ -25,6 +25,7 @@ describe("streamDeepSeekShared 跨 chunk 行缓冲", () => {
     delete process.env.ANTHROPIC_API_KEY
     delete process.env.OPENAI_API_KEY
     delete process.env.GEMINI_API_KEY
+    delete process.env.MINIMAX_API_KEY
   })
 
   afterEach(() => {

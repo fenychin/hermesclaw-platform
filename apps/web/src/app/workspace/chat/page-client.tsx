@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Bot } from "lucide-react";
@@ -18,6 +19,25 @@ import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner"
 import { DeliveryCard } from "@/components/pages/new/delivery-card";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
+import { LiveBrowserPanel } from "@/components/browser/live-browser-panel";
+// Phase 5.8：VncBrowserPanel 使用 noVNC（纯客户端库，依赖 DOM/WebSocket），
+// 用 next/dynamic ssr:false 避免服务端解析 @novnc/novnc 模块
+const VncBrowserPanel = dynamic(
+  () => import("@/components/browser/vnc-browser-panel").then((m) => m.VncBrowserPanel),
+  { ssr: false },
+);
+// Phase 5.8.1：ScreencastBrowserPanel 使用原生 WebSocket + canvas（无外部依赖），
+// 用 next/dynamic ssr:false 避免服务端渲染
+const ScreencastBrowserPanel = dynamic(
+  () => import("@/components/browser/screencast-browser-panel").then((m) => m.ScreencastBrowserPanel),
+  { ssr: false },
+);
+import { useOpenLiveBrowser } from "@/hooks/use-open-live-browser";
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+// Phase 5.8：可拖动分割线组件
+import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
+// Phase 5.8：查询浏览器面板 isOpen 状态（用于决定是否渲染 ResizablePanelGroup）
+import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { useChat } from "@/hooks/useChat";
 import { useConversationAnswerRuntime } from "@/hooks/use-conversation-answer-runtime";
 import { useUiStore } from "@/stores/ui-store";
@@ -133,6 +153,23 @@ function NewTopicPageInner() {
     currentTrace,
     addAssistantMessage,
   } = useChat();
+
+  // 动态浏览器入口 hook（独立调用 openLiveSession + openViewer，不依赖搜索流程）
+  const { handleOpenLiveBrowser } = useOpenLiveBrowser();
+  // Phase 5.8 / 5.8.1：查询浏览器面板 isOpen 状态（用于决定渲染 ResizablePanelGroup 还是单栏）
+  // 同时获取 viewerUrl 用于区分 VNC / Screencast / img 轮询模式
+  const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl } = useLiveBrowserPanel();
+  // Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 判断模式
+  // ws:// 或 wss:// 开头 → 交互模式（VNC 或 Screencast）
+  //   - 带 ?sessionId= query → Screencast 模式（CDP 双向转发）
+  //   - 不带 query → VNC 模式（noVNC RFB）
+  // 其他 → img 轮询模式（原有 Playwright 截图）
+  const isWsMode =
+    isLiveBrowserOpen &&
+    !!liveViewerUrl &&
+    (liveViewerUrl.startsWith("ws://") || liveViewerUrl.startsWith("wss://"));
+  const isScreencastMode = isWsMode && liveViewerUrl.includes("sessionId=");
+  const isVncMode = isWsMode && !isScreencastMode;
 
   // ─── 第 3 批：新 Answer Runtime Hook（feature flag 受控） ───
   // 当 isEnabled=true 且 conversationId 存在时，发送走 /api/conversations/respond
@@ -386,7 +423,13 @@ function NewTopicPageInner() {
 请直接以极度专业的商务外贸数字员工身份回复，文字流式输出，格式为 Markdown。`;
 
     const apiModelId = getApiModelId();
-    sendMessage(prompt, systemPrompt, apiModelId);
+    // Phase 5.7：透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+    const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
+    // Phase 5.8：人工介入模式下不传 liveBrowserSessionId，暂停 LLM 工具调用
+    const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
+      ? (liveBrowserSessionIdState.sessionId ?? undefined)
+      : undefined;
+    sendMessage(prompt, systemPrompt, apiModelId, undefined, undefined, undefined, undefined, undefined, liveBrowserSessionId);
   }, [sendMessage, getApiModelId]);
 
   // 点击卡片时触发工作流表单
@@ -406,7 +449,13 @@ function NewTopicPageInner() {
 
       setActiveWorkflowKey(null);
       // 不传 taskId/workflowRunId，/api/chat 视作普通对话
-      sendMessage(trimmedInput, systemPrompt, apiModelId);
+      // Phase 5.7：透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+      const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
+    // Phase 5.8：人工介入模式下不传 liveBrowserSessionId，暂停 LLM 工具调用
+    const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
+      ? (liveBrowserSessionIdState.sessionId ?? undefined)
+      : undefined;
+      sendMessage(trimmedInput, systemPrompt, apiModelId, undefined, undefined, undefined, undefined, undefined, liveBrowserSessionId);
     },
     [sendMessage, getApiModelId, combinedIsStreaming],
   );
@@ -563,7 +612,14 @@ function NewTopicPageInner() {
     // ═══ 阶段 2: 发送对话消息（answer 无 taskId；deliverable 带 taskId/workflowRunId/traceId） ═══
     // P1-9：移除 projectContext 参数（filesContext），后端已显式丢弃该字段
     // 临时上传文件内容由后端 Context Broker 受控路径注入
-    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId);
+    // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
+    // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
+    const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
+    // Phase 5.8：人工介入模式下不传 liveBrowserSessionId，暂停 LLM 工具调用
+    const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
+      ? (liveBrowserSessionIdState.sessionId ?? undefined)
+      : undefined;
+    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId, liveBrowserSessionId);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
@@ -601,6 +657,12 @@ function NewTopicPageInner() {
         navigateToApproval: (checkpointId) => router.push(`/approvals/${checkpointId}`),
         sendChat: ({ content, systemPrompt, taskId, workflowRunId, frontendPrimary }) => {
           // G1 修复：taskId/workflowRunId 为 dispatch 返回的真实值（不再是 search-task-<random>）
+          // Phase 5.7：搜索路径同样透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+          const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
+    // Phase 5.8：人工介入模式下不传 liveBrowserSessionId，暂停 LLM 工具调用
+    const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
+      ? (liveBrowserSessionIdState.sessionId ?? undefined)
+      : undefined;
           sendMessage(
             content,
             systemPrompt,
@@ -609,6 +671,8 @@ function NewTopicPageInner() {
             workflowRunId,
             undefined, // projectId
             frontendPrimary,
+            undefined,
+            liveBrowserSessionId,
           );
         },
       });
@@ -829,7 +893,13 @@ function NewTopicPageInner() {
     }
 
     // P1-9：移除 projectContext 参数（pendingFilesContext），后端已显式丢弃该字段
-    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined);
+    // Phase 5.7：透传 liveBrowserSessionId 激活 LLM 工具调用闭环
+    const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
+    // Phase 5.8：人工介入模式下不传 liveBrowserSessionId，暂停 LLM 工具调用
+    const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
+      ? (liveBrowserSessionIdState.sessionId ?? undefined)
+      : undefined;
+    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined, undefined, liveBrowserSessionId);
     clearNewTopicInput();
   }, [confirmationDialog, sendMessage, clearNewTopicInput]);
 
@@ -914,14 +984,25 @@ function NewTopicPageInner() {
 
   return (
     <PageTransition>
-      <div className="h-full flex bg-background">
-        {/* 左栏：整个中栏设为可滚动 */}
-        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
-          {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
-              backdrop-blur，避免 sticky 元素 + backdrop-filter 合成层
-              hit-test 错位 bug。修复 v3.44.05-dev：移除 border-b
-              （用户反馈线框干扰视觉），视觉分层仅靠 bg-background/90
-              半透明背景。 */}
+      {/* Phase 5.8：可拖动分割线布局
+          - 始终用 ResizablePanelGroup，浏览器面板关闭时只渲染左栏（独占 100%）
+          - 浏览器面板打开时渲染左栏 + 手柄 + 右栏（65/35 比例，可拖动调整）
+          - key 随 isLiveBrowserOpen 变化 → PanelGroup 重新挂载，重新计算布局
+          - 宽度比例持久化到 localStorage（autoSaveId） */}
+      <ResizablePanelGroup
+        key={isLiveBrowserOpen ? "dual" : "single"}
+        direction="horizontal"
+        className="h-full bg-background"
+        storageKey="live-browser-panel-size"
+      >
+        <ResizablePanel defaultSize={isLiveBrowserOpen ? "65" : "100"} minSize="30" className="min-w-0">
+          {/* 左栏：整个中栏设为可滚动 */}
+          <div className="h-full min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
+              {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
+                  backdrop-blur，避免 sticky 元素 + backdrop-filter 合成层
+                  hit-test 错位 bug。修复 v3.44.05-dev：移除 border-b
+                  （用户反馈线框干扰视觉），视觉分层仅靠 bg-background/90
+                  半透明背景。 */}
           <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
             {/* 左侧：轻量状态提示（默认推断，不再暴露选择器） */}
             <div className="flex items-center gap-2">
@@ -1154,6 +1235,7 @@ function NewTopicPageInner() {
                   error={combinedError}
                   selectedModelId={selectedModelId}
                   onModelChange={handleModelChange}
+                  onOpenLiveBrowser={handleOpenLiveBrowser}
                 />
               </div>
 
@@ -1195,8 +1277,25 @@ function NewTopicPageInner() {
             </>
           </div>
         </div>
+          </ResizablePanel>
 
-      </div>
+          {/* 可拖动手柄 + 右栏：仅浏览器面板打开时渲染 */}
+          {isLiveBrowserOpen && (
+            <>
+              <ResizableHandle withHandle />
+              <ResizablePanel defaultSize="35" minSize="20" className="min-w-0">
+                {/* Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 切换 Screencast / VNC / img */}
+                {isScreencastMode ? (
+                  <ScreencastBrowserPanel className="w-full" />
+                ) : isVncMode ? (
+                  <VncBrowserPanel className="w-full" />
+                ) : (
+                  <LiveBrowserPanel className="w-full" />
+                )}
+              </ResizablePanel>
+            </>
+          )}
+        </ResizablePanelGroup>
 
       {/* 修复 v2：RiskConfirmDialog 在 chat 内不再渲染。
           L3 高风险统一走 toast → /approvals 流程（AGENTS.md §6.5）。

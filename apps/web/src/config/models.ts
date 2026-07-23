@@ -174,5 +174,5 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
   },
 ];
 
-/** 默认选中的模型 */
-export const DEFAULT_MODEL_ID = "deepseek-v4-pro";
+/** 默认选中的模型 —— MiniMax 优先（用户首选，2026-07-23） */
+export const DEFAULT_MODEL_ID = "minimax-m3";

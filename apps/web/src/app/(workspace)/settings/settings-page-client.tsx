@@ -320,6 +320,7 @@ const TASK_TYPE_ITEMS: { key: TaskType; label: string; hint: string }[] = [
 // Provider 下拉选项（空值 = 跟随默认模型自动推断）
 const PROVIDER_OPTIONS: { value: "" | LlmProvider; label: string }[] = [
   { value: "", label: "自动（跟随默认模型）" },
+  { value: "minimax", label: "MiniMax" },
   { value: "anthropic", label: "Anthropic" },
   { value: "deepseek", label: "DeepSeek" },
 ];

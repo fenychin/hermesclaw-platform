@@ -1,0 +1,414 @@
+"use client";
+
+/**
+ * VncBrowserPanel —— noVNC 完整可交互浏览器面板
+ *
+ * Phase 5.8：完整浏览器功能方案。
+ *
+ * 与 LiveBrowserPanel（img 轮询）的区别：
+ * - 通过 noVNC RFB 协议连接 websockify，实时显示容器内 Chromium 画面
+ * - 用户可直接在浏览器面板中点击、输入、拖拽（完整交互）
+ * - 支持 YouTube/抖音/淘宝/小红书等需要人工验证的网站
+ * - AI 工具调用通过 CDP 后台控制（navigate/click/fill 等）
+ *
+ * 连接流程：
+ *   1. 从 useLiveBrowserPanel 获取 vncWsUrl
+ *   2. 用 RFB 类连接 WebSocket
+ *   3. 渲染到 <div> 容器（RFB.attachTo）
+ *   4. 处理连接状态（connecting/connected/disconnected/error）
+ *
+ * 降级机制：
+ *   - 连接失败 3 次 → 回退到 LiveBrowserPanel（img 轮询）
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  X, Globe, AlertCircle, Loader2, Hand, Bot,
+  RefreshCw, ScanSearch,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
+import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
+
+// noVNC RFB 动态导入（避免 SSR 问题）
+type RFBInstance = {
+  disconnect: () => void;
+  sendCredentials: (creds: { password: string }) => void;
+  sendKey: (keysym: number, code: number, down?: boolean) => void;
+  focus: () => void;
+  blur: () => void;
+  get_capabilities: () => { power?: boolean };
+  scaleViewport: boolean;
+  resizeSession: boolean;
+  showDotCursor: boolean;
+  touchKeyboard: boolean;
+  set_scaleViewport: (v: boolean) => void;
+  set_resizeSession: (v: boolean) => void;
+  set_showDotCursor: (v: boolean) => void;
+  set_touchKeyboard: (v: boolean) => void;
+};
+
+type RFBConstructor = new (target: HTMLElement, url: string, options: {
+  shared?: boolean;
+  credentials?: { password: string };
+  repeaterID?: string;
+  wsProtocols?: string[];
+}) => RFBInstance;
+
+let RFB: RFBConstructor | null = null;
+
+/** 动态加载 noVNC RFB 模块（仅在客户端） */
+async function loadRFB(): Promise<RFBConstructor> {
+  if (RFB) return RFB;
+  // @novnc/novnc 的 package.json exports 字段只暴露主入口（core/rfb.js），
+  // 必须用裸包名导入，不能用子路径 @novnc/novnc/core/rfb
+  const mod = await import("@novnc/novnc");
+  RFB = mod.default as unknown as RFBConstructor;
+  return RFB;
+}
+
+type ConnectionState = "idle" | "connecting" | "connected" | "disconnected" | "error";
+
+export function VncBrowserPanel({ className }: { className?: string }) {
+  const {
+    isOpen,
+    viewerUrl,
+    sessionId,
+    profileId,
+    cookiesInjected,
+    errorMessage,
+    closeViewer,
+    setError,
+  } = useLiveBrowserPanel();
+
+  // AI 工具调用状态（呼吸边框）
+  const aiControlling = useLiveBrowserSessionStore((s) => s.aiControlling);
+  const lastToolCall = useLiveBrowserSessionStore((s) => s.lastToolCall);
+  const controlMode = useLiveBrowserSessionStore((s) => s.controlMode);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const rfbRef = useRef<RFBInstance | null>(null);
+  const [connState, setConnState] = useState<ConnectionState>("idle");
+  const [retryCount, setRetryCount] = useState(0);
+  const [requirePassword, setRequirePassword] = useState(false);
+  const [passwordInput, setPasswordInput] = useState("");
+  const maxRetries = 3;
+
+  /** 连接 noVNC */
+  const connect = useCallback(async () => {
+    if (!viewerUrl || !containerRef.current) return;
+
+    setConnState("connecting");
+    setRequirePassword(false);
+
+    try {
+      const RFBClass = await loadRFB();
+
+      // 断开旧连接
+      if (rfbRef.current) {
+        try { rfbRef.current.disconnect(); } catch {}
+        rfbRef.current = null;
+      }
+
+      const rfb = new RFBClass(containerRef.current, viewerUrl, {
+        shared: true,
+        credentials: { password: "hermesclaw" },
+      });
+
+      rfb.set_scaleViewport(true);
+      rfb.set_resizeSession(false);
+      rfb.set_showDotCursor(true);
+
+      rfbRef.current = rfb;
+
+      // 监听连接事件（noVNC 用自定义事件名）
+      // 由于 TS 类型不完整，用 any 处理事件监听
+      const rfbAny = rfb as unknown as {
+        addEventListener: (event: string, handler: (e: { detail: unknown }) => void) => void;
+      };
+
+      rfbAny.addEventListener("connect", () => {
+        setConnState("connected");
+        setRetryCount(0);
+        toast.success("VNC 浏览器已连接", {
+          description: "可在此面板中直接操作浏览器（登录、验证码等）",
+        });
+      });
+
+      rfbAny.addEventListener("disconnect", (e) => {
+        const detail = e.detail as { clean?: string };
+        if (detail?.clean === "auth") {
+          setRequirePassword(true);
+          setConnState("error");
+        } else {
+          setConnState("disconnected");
+        }
+      });
+
+      rfbAny.addEventListener("securityfailure", (e) => {
+        const detail = e.detail as { reason?: string };
+        setRequirePassword(true);
+        setConnState("error");
+        toast.error("VNC 认证失败", {
+          description: detail?.reason ?? "请输入正确的 VNC 密码",
+        });
+      });
+
+      rfbAny.addEventListener("capabilities", () => {
+        // 连接成功后的能力协商
+      });
+    } catch (err) {
+      console.error("[VncBrowserPanel] 连接失败:", err);
+      setConnState("error");
+      if (retryCount < maxRetries) {
+        setRetryCount((c) => c + 1);
+        toast.warning(`VNC 连接失败，正在重试 (${retryCount + 1}/${maxRetries})`);
+        setTimeout(() => connect(), 2000);
+      } else {
+        toast.error("VNC 连接失败，已超过最大重试次数", {
+          description: "请检查 VNC 容器是否运行，或降级到截图模式",
+        });
+        // 通知父组件降级
+        setError("VNC 连接失败，已降级到截图模式");
+      }
+    }
+  }, [viewerUrl, retryCount, setError]);
+
+  /** 断开连接 */
+  const disconnect = useCallback(() => {
+    if (rfbRef.current) {
+      try { rfbRef.current.disconnect(); } catch {}
+      rfbRef.current = null;
+    }
+    setConnState("idle");
+  }, []);
+
+  /** 提交 VNC 密码 */
+  const handlePasswordSubmit = useCallback((e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordInput.trim() || !rfbRef.current) return;
+    rfbRef.current.sendCredentials({ password: passwordInput.trim() });
+    setPasswordInput("");
+    setRequirePassword(false);
+    setConnState("connecting");
+  }, [passwordInput]);
+
+  // 自动连接：当 viewerUrl 就绪时
+  useEffect(() => {
+    if (isOpen && viewerUrl && connState === "idle") {
+      connect();
+    }
+    return () => {
+      // 组件卸载时断开
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, viewerUrl]);
+
+  // 组件卸载时清理
+  useEffect(() => {
+    return () => {
+      disconnect();
+    };
+  }, [disconnect]);
+
+  // 页面隐藏时断开（节省资源）
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden" && rfbRef.current) {
+        disconnect();
+      } else if (document.visibilityState === "visible" && isOpen && viewerUrl && connState === "disconnected") {
+        connect();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, viewerUrl, connState]);
+
+  const handleClose = useCallback(() => {
+    disconnect();
+    closeViewer();
+  }, [disconnect, closeViewer]);
+
+  const handleReconnect = useCallback(() => {
+    disconnect();
+    setRetryCount(0);
+    setTimeout(() => connect(), 500);
+  }, [disconnect, connect]);
+
+  if (!isOpen) return null;
+
+  // 边框样式（与 LiveBrowserPanel 一致）
+  const borderClass = aiControlling
+    ? "border-2 border-primary shadow-[0_0_12px_rgba(59,130,246,0.5)] animate-pulse"
+    : controlMode === "human"
+      ? "border-2 border-warning shadow-[0_0_8px_rgba(245,158,11,0.4)]"
+      : "border-l border-border";
+
+  return (
+    <aside
+      data-testid="vnc-browser-panel"
+      aria-label="VNC 浏览器面板"
+      className={cn(
+        "h-full bg-background flex flex-col min-h-0 min-w-0",
+        borderClass,
+        className,
+      )}
+    >
+      {/* 头部 */}
+      <header className="flex items-center justify-between px-3 py-2 border-b border-border/60 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Globe className="size-4 text-primary shrink-0" />
+          <span className="text-sm font-medium truncate">实时浏览器（完整交互）</span>
+          {cookiesInjected && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/10 text-success border border-success/30 shrink-0">
+              已用你的账户登录
+            </span>
+          )}
+          {sessionId && (
+            <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+              {sessionId.slice(0, 12)}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          {/* 连接状态指示器 */}
+          <span
+            className={cn(
+              "size-2 rounded-full shrink-0",
+              connState === "connected" && "bg-success",
+              connState === "connecting" && "bg-warning animate-pulse",
+              (connState === "disconnected" || connState === "error") && "bg-destructive",
+              connState === "idle" && "bg-muted-foreground",
+            )}
+            title={`VNC: ${connState}`}
+          />
+          <button
+            type="button"
+            onClick={handleReconnect}
+            aria-label="重新连接"
+            className="size-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          >
+            <RefreshCw className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="关闭面板"
+            className="size-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* AI 控制状态提示条 */}
+      {aiControlling && lastToolCall && (
+        <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 border-b border-primary/20 text-xs text-primary shrink-0">
+          <Bot className="size-3 animate-pulse" />
+          <span>AI 正在操作：{lastToolCall.name}</span>
+        </div>
+      )}
+
+      {/* 人工模式提示条 */}
+      {controlMode === "human" && (
+        <div className="flex items-center gap-1.5 px-3 py-1 bg-warning/10 border-b border-warning/20 text-xs text-warning shrink-0">
+          <Hand className="size-3" />
+          <span>人工模式 — 可直接在此面板中操作浏览器</span>
+        </div>
+      )}
+
+      {/* VNC 画面容器 */}
+      <div className="flex-1 min-h-0 relative bg-black">
+        {/* noVNC 渲染目标 */}
+        <div
+          ref={containerRef}
+          className="absolute inset-0 w-full h-full"
+          data-testid="vnc-canvas-container"
+        />
+
+        {/* 连接中遮罩 */}
+        {connState === "connecting" && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-white">
+            <div className="flex flex-col items-center gap-2">
+              <Loader2 className="size-8 animate-spin" />
+              <span className="text-sm">正在连接 VNC 浏览器...</span>
+            </div>
+          </div>
+        )}
+
+        {/* 断开连接遮罩 */}
+        {connState === "disconnected" && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-white">
+            <div className="flex flex-col items-center gap-3">
+              <AlertCircle className="size-8 text-warning" />
+              <span className="text-sm">VNC 连接已断开</span>
+              <button
+                type="button"
+                onClick={handleReconnect}
+                className="px-3 py-1.5 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90"
+              >
+                重新连接
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 错误遮罩 */}
+        {connState === "error" && !requirePassword && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-white">
+            <div className="flex flex-col items-center gap-3">
+              <AlertCircle className="size-8 text-destructive" />
+              <span className="text-sm">VNC 连接失败</span>
+              <span className="text-xs text-muted-foreground">
+                请确认 VNC 容器正在运行（端口 6080）
+              </span>
+              <button
+                type="button"
+                onClick={handleReconnect}
+                className="px-3 py-1.5 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90"
+              >
+                重试
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 密码输入遮罩 */}
+        {requirePassword && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-white">
+            <form onSubmit={handlePasswordSubmit} className="flex flex-col items-center gap-3">
+              <span className="text-sm">请输入 VNC 密码</span>
+              <input
+                type="password"
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                autoFocus
+                className="px-2 py-1 rounded border border-border bg-background text-foreground text-sm w-48"
+                placeholder="VNC 密码"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90"
+              >
+                连接
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+
+      {/* 底部状态栏 */}
+      <footer className="flex items-center justify-between px-3 py-1.5 border-t border-border/60 shrink-0 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2">
+          <ScanSearch className="size-3" />
+          <span>VNC 模式 — 完整可交互浏览器</span>
+        </div>
+        <span className="font-mono">
+          {connState === "connected" ? "● 已连接" : connState === "connecting" ? "○ 连接中" : "○ 未连接"}
+        </span>
+      </footer>
+    </aside>
+  );
+}
