@@ -8,6 +8,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // Zod 字段校验规则
 const preferencesSchema = z.object({
@@ -84,8 +85,8 @@ export default function PreferencesSettingsPage() {
     async function initData() {
       try {
         const [prefRes, wsRes] = await Promise.all([
-          fetch("/api/settings/preferences"),
-          fetch("/api/workspace"),
+          fetchWithWorkspace("/api/settings/preferences"),
+          fetchWithWorkspace("/api/workspace"),
         ]);
 
         if (prefRes.ok && wsRes.ok) {
@@ -106,7 +107,7 @@ export default function PreferencesSettingsPage() {
   const onSubmit = async (data: PreferencesFormValues) => {
     setSaving(true);
     try {
-      const res = await fetch("/api/settings/preferences", {
+      const res = await fetchWithWorkspace("/api/settings/preferences", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),

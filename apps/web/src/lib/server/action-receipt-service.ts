@@ -11,6 +11,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import type { AuditRiskLevel } from "@/types"
 
 // ==============================
@@ -241,7 +242,7 @@ export class ActionReceiptService {
           workspaceId: input.workspaceId,
           taskId: newTaskId,
           workflowRunId: newWorkflowRunId,
-          triggerReason: "risk.level.high",
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
           riskLevel,
           automationLevel,
           actionSummary: `Retry receipt ${receipt.receiptId} (原失败: ${receipt.failureReason ?? "unknown"})`,

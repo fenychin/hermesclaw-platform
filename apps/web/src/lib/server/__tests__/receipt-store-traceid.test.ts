@@ -16,6 +16,8 @@ import type { ActionReceipt } from "@hermesclaw/event-contracts"
 
 // === Mock Prisma ===
 const mockRows = new Map<string, Record<string, unknown>>()
+// P0-C1 修复：writeAuditLog 内部调用 prisma.auditLog.create，需补全 mock 以支持 hash mismatch 路径测试
+const mockAuditLogCreate = vi.fn()
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     actionReceipt: {
@@ -33,6 +35,9 @@ vi.mock("@/lib/prisma", () => ({
       }),
       create: vi.fn(),
       deleteMany: vi.fn(),
+    },
+    auditLog: {
+      create: mockAuditLogCreate,
     },
   },
 }))
@@ -211,5 +216,124 @@ describe("receipt-store mapRow.traceId（M11.2 #1）", () => {
     // 类型上 traceId 是 string | undefined（optional）
     const _t: string | undefined = receipt!.traceId
     expect(_t).toBeUndefined()
+  })
+})
+
+// ============================================================
+// P0-C1 修复验证：hash mismatch 时走 writeAuditLog 统一入口
+// 边界修复前：直接 prisma.auditLog.create（绕过 workspaceId 防御 / traceId 透传 / logger.error 告警）
+// 边界修复后：经 writeAuditLog 统一入口，riskLevel critical → high 映射
+// ============================================================
+describe("receipt-store P0-C1: hash mismatch 走 writeAuditLog 统一入口", () => {
+  beforeEach(() => {
+    mockRows.clear()
+    vi.clearAllMocks()
+  })
+
+  it("hash 不匹配时，getReceiptById 返回 hashValid=false，并通过 writeAuditLog 写审计（非直写 prisma）", async () => {
+    const traceId = "trace-p0c1-mismatch-001"
+    const receiptId = "rcpt-p0c1-mismatch-001"
+    // 构造一个 row，receiptHash 为错误值，与 payload 重算不一致
+    mockRows.set(receiptId, {
+      receiptId,
+      receiptHash: "wronghash00000", // 故意错误的 hash
+      taskId: "task-p0c1-mm",
+      workflowRunId: "run-p0c1-mm",
+      connectorId: "github-connector",
+      idempotencyKey: "idem-p0c1-mm",
+      outcome: "success",
+      executedAt: new Date("2026-07-06T10:00:00Z"),
+      response: { content: "tampered" },
+      errorCode: null,
+      failureReason: null,
+      retryable: false,
+      durationMs: null,
+      compensationStrategy: null,
+      version: "1.0.0",
+      workspaceId: "ws-p0c1-mm",
+      traceId,
+      createdAt: new Date("2026-07-06T10:00:00Z"),
+    })
+
+    const { getReceiptById } = await importStoreFunctions()
+    const receipt = await getReceiptById(receiptId)
+
+    // 1. 返回值标记 hashValid=false
+    expect(receipt).not.toBeNull()
+    expect(receipt!.hashValid).toBe(false)
+
+    // 2. writeAuditLog 内部调用 prisma.auditLog.create，等待异步执行
+    await vi.waitFor(() => {
+      expect(mockAuditLogCreate).toHaveBeenCalledTimes(1)
+    })
+
+    // 3. 验证审计参数符合 P0-C1 修复契约
+    const createCall = mockAuditLogCreate.mock.calls[0][0]
+    expect(createCall.data).toMatchObject({
+      actor: "system",
+      action: "receipt.hash.mismatch",
+      targetType: "ActionReceipt",
+      targetId: receiptId,
+      // critical → high 映射（AuditRiskLevel 仅接受 low|medium|high）
+      riskLevel: "high",
+      workspaceId: "ws-p0c1-mm",
+      // M11.1：traceId 透传到顶层字段
+      traceId,
+      // AGENTS.md §v3.28：workflowRunId 作为顶层字段
+      workflowRunId: "run-p0c1-mm",
+    })
+
+    // 4. contextSnapshot 保留原始 critical 语义 + storedHash/computedHash/connectorId
+    expect(createCall.data.contextSnapshot).toMatchObject({
+      storedHash: "wronghash00000",
+      connectorId: "github-connector",
+      originalRiskLevel: "critical",
+    })
+    expect(createCall.data.contextSnapshot.computedHash).toBeTypeOf("string")
+    expect(createCall.data.contextSnapshot.computedHash).not.toBe("wronghash00000")
+  })
+
+  it("hash 匹配时，不写审计日志（正常路径不触发 writeAuditLog）", async () => {
+    const { getReceiptById, generateReceiptHash } = await importStoreFunctions()
+    const receiptId = "rcpt-p0c1-valid-001"
+    const traceId = "trace-p0c1-valid-001"
+
+    // 用真实 generateReceiptHash 生成正确 hash
+    const correctHash = generateReceiptHash({
+      receiptId,
+      taskId: "task-p0c1-valid",
+      workflowRunId: "run-p0c1-valid",
+      connectorId: "github-connector",
+      outcome: "success",
+      executedAt: new Date("2026-07-06T10:00:00Z"),
+      response: { content: "ok" },
+    })
+
+    mockRows.set(receiptId, {
+      receiptId,
+      receiptHash: correctHash,
+      taskId: "task-p0c1-valid",
+      workflowRunId: "run-p0c1-valid",
+      connectorId: "github-connector",
+      idempotencyKey: "idem-p0c1-valid",
+      outcome: "success",
+      executedAt: new Date("2026-07-06T10:00:00Z"),
+      response: { content: "ok" },
+      errorCode: null,
+      failureReason: null,
+      retryable: false,
+      durationMs: null,
+      compensationStrategy: null,
+      version: "1.0.0",
+      workspaceId: "ws-p0c1-valid",
+      traceId,
+      createdAt: new Date("2026-07-06T10:00:00Z"),
+    })
+
+    const receipt = await getReceiptById(receiptId)
+    expect(receipt).not.toBeNull()
+    expect(receipt!.hashValid).toBe(true)
+    // 正常路径不应触发审计写入
+    expect(mockAuditLogCreate).not.toHaveBeenCalled()
   })
 })

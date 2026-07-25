@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import {
   Timer,
   Plus,
@@ -100,7 +101,7 @@ export function SchedulesPageClient() {
   } = useQuery({
     queryKey: ["schedules"],
     queryFn: async (): Promise<UserSchedule[]> => {
-      const res = await fetch("/api/schedules");
+      const res = await fetchWithWorkspace("/api/schedules");
       if (!res.ok) throw new Error("获取定时任务列表失败");
       const body = await res.json();
       return body.data ?? body;
@@ -111,7 +112,7 @@ export function SchedulesPageClient() {
   // 创建定时任务
   const createMutation = useMutation({
     mutationFn: async (data: ScheduleFormData) => {
-      const res = await fetch("/api/schedules", {
+      const res = await fetchWithWorkspace("/api/schedules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...data, confirm: true }),
@@ -137,7 +138,7 @@ export function SchedulesPageClient() {
   // 切换启用/停用
   const toggleMutation = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const res = await fetch(`/api/schedules/${id}`, {
+      const res = await fetchWithWorkspace(`/api/schedules/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled, confirm: true }),

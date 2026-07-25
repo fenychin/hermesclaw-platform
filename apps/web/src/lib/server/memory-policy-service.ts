@@ -243,7 +243,7 @@ export class MemoryPolicyService {
           taskId: null,
           workflowRunId: input.workflowRunId ?? null,
           proposalId: null,
-          triggerReason: "memory_policy_topk_change",
+          triggerReason: ApprovalTriggerReason.MEMORY_POLICY_CHANGE,
           riskLevel: "medium",
           automationLevel: "L2",
           actionSummary: `MemoryPolicy topK 变更审批：${previousPolicy.topK} → ${newTopK}`,

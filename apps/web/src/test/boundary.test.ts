@@ -162,7 +162,7 @@ describe("assertWithinBoundary 边界与红线运行时校验", () => {
   // -------------------------------------------------------------
   // 3. 安全防爆降级
   // -------------------------------------------------------------
-  it("若大模型服务抛出异常，应该记录警告日志并安全降级（放行一级匹配通过的动作）", async () => {
+  it("若大模型服务抛出异常，应该记录警告日志并 Fail-Closed 拒绝（p0-2-6 阶段 C）", async () => {
     mockPrisma.agent.findUnique.mockResolvedValue({
       cannotDo: JSON.stringify(["禁止报价"]),
     })
@@ -175,7 +175,7 @@ describe("assertWithinBoundary 边界与红线运行时校验", () => {
       throw new Error("API Key Missing")
     })
 
-    const loggerWarnSpy = vi.spyOn(logger, "warn")
+    const loggerWarnSpy = vi.spyOn(logger, "error")
 
     const result = await assertWithinBoundary(
       "agent-123",
@@ -183,10 +183,10 @@ describe("assertWithinBoundary 边界与红线运行时校验", () => {
       "default",
       { prisma: mockPrisma }
     )
-    
-    // 降级后应允许执行
-    expect(result.allowed).toBe(true)
-    expect(result.violation).toBeUndefined()
+
+    // Fail-Closed：LLM 异常时应拒绝执行
+    expect(result.allowed).toBe(false)
+    expect(result.violation).toContain("Fail-Closed")
     expect(loggerWarnSpy).toHaveBeenCalledWith(
       expect.stringContaining("二级 LLM 语义判定失败"),
       expect.any(Object)

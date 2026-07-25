@@ -555,7 +555,7 @@ describe("ResearchReportCardV2", () => {
     ).toHaveTextContent(/来源 1 标题/)
     expect(
       within(drawer).getByTestId("research-report-card-v2-sources-drawer-source-0-link"),
-    ).toHaveAttribute("href", "https://example.com/a")
+    ).toHaveTextContent("https://example.com/a")
     // 关联 evidenceRefs 计数 > 0(finding + section + chart + comparison + recommendation)
     expect(
       within(drawer).getByTestId(

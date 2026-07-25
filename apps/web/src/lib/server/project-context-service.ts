@@ -283,7 +283,7 @@ export async function addProjectSkillBinding(
         taskId: null,
         workflowRunId: null,
         proposalId: null,
-        triggerReason: "project_skill_binding_l4_approval",
+        triggerReason: ApprovalTriggerReason.SKILL_BINDING_L4_APPROVAL,
         riskLevel: "high",
         automationLevel: "L2",
         actionSummary: `L4 Skill 绑定审批（项目）：${skill.name} → Project ${project.name}`,

@@ -70,12 +70,26 @@ vi.mock("@/lib/server/audit", () => ({
   actorFromSession: () => Promise.resolve("system"),
 }))
 
+// F-2 修复（2026-07-24）：mock workflow-run-resolver 避免 resolveWorkflowRunId 访问空 prisma
+const mockResolveWorkflowRunId = vi.fn()
+vi.mock("@/lib/server/workflow-run-resolver", () => ({
+  resolveWorkflowRunId: (...args: unknown[]) => mockResolveWorkflowRunId(...args),
+  WorkflowRunRequiredError: class WorkflowRunRequiredError extends Error {
+    constructor(public readonly workspaceId: string, public readonly context: string) {
+      super(`WORKFLOW_RUN_REQUIRED: ${context}`)
+      this.name = "WorkflowRunRequiredError"
+    }
+  },
+}))
+
 describe("Harness Snapshot Service Tests", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     // 默认 transaction mock 设置
     const mockPrisma = (prisma as any)
     mockPrisma.$transaction.mockImplementation((cb: any) => cb(mockPrisma))
+    // F-2：默认返回固定 governance runId，避免 fail-closed
+    mockResolveWorkflowRunId.mockResolvedValue("run-gov-test-stub")
   })
 
   describe("captureSnapshot", () => {

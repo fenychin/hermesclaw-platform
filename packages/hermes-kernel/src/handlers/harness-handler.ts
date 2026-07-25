@@ -15,6 +15,25 @@ import {
 
 export interface HarnessHandlerDeps {
   prisma: any;
+  /**
+   * P0-I3 修复：审计写入 DI（生产调用方必须传入，测试可不传走降级）。
+   *
+   * hermes-kernel 是独立包，不能直接 import `@/lib/server/audit`（违反三域边界）。
+   * 通过 DI 注入 writeAudit 函数，由 apps/web 调用方传入 writeAuditLog。
+   * 当未提供时降级到 prisma.auditLog.create（向后兼容，仅用于测试；
+   * 生产调用方必须传入 writeAudit，否则审计字段不完整）。
+   */
+  writeAudit?: (input: {
+    workspaceId: string;
+    actor: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+    detail: string;
+    riskLevel?: "low" | "medium" | "high" | "critical";
+    triggeredBy?: "user" | "system";
+    contextSnapshot?: Record<string, unknown>;
+  }) => Promise<void>;
 }
 
 // 重新导出新版评估引擎和提案写入器，保持 root index.ts 的兼容性。
@@ -28,7 +47,9 @@ export type {
   RunHarnessEvaluationInput as HarnessEvaluateInput,
   RunHarnessEvaluationDeps,
   WriteProposalsParams,
+  WriteAuditFn,
 } from "../harness";
+import { ProposalTriggerReason } from "@hermesclaw/event-contracts";
 
 // ==============================
 // Harness Status
@@ -215,9 +236,42 @@ interface AuditPayload {
 }
 
 async function writeProposalAudit(
-  prisma: any,
+  deps: { prisma: any; writeAudit?: HarnessHandlerDeps["writeAudit"] },
   payload: AuditPayload,
 ): Promise<void> {
+  const { prisma, writeAudit } = deps;
+  // P0-I3 修复：优先使用 DI 注入的 writeAudit；降级路径仅用于测试向后兼容
+  const detail = JSON.stringify({
+    before: payload.before,
+    after: payload.after,
+    ...(payload.extra ?? {}),
+  });
+  const triggeredBy = payload.actor === "cron" || payload.actor === "system" ? "system" : "user";
+
+  if (writeAudit) {
+    try {
+      await writeAudit({
+        workspaceId: payload.workspaceId,
+        actor: payload.actor,
+        action: payload.action,
+        targetType: "HarnessProposal",
+        targetId: payload.targetId,
+        detail,
+        riskLevel: payload.riskLevel,
+        triggeredBy,
+        contextSnapshot: {
+          before: payload.before,
+          after: payload.after,
+          ...(payload.extra ?? {}),
+        },
+      });
+    } catch {
+      // 审计写入失败不阻塞业务
+    }
+    return;
+  }
+
+  // 降级路径：直接 prisma.auditLog.create（仅测试使用，生产调用方必须传入 writeAudit）
   if (!prisma?.auditLog?.create) return;
   try {
     await prisma.auditLog.create({
@@ -225,21 +279,17 @@ async function writeProposalAudit(
         workspaceId: payload.workspaceId,
         action: payload.action,
         actor: payload.actor,
-        targetType: "proposal",
+        targetType: "HarnessProposal",
         targetId: payload.targetId,
-        detail: JSON.stringify({
-          before: payload.before,
-          after: payload.after,
-          ...(payload.extra ?? {}),
-        }),
+        detail,
         riskLevel: payload.riskLevel ?? null,
-        triggeredBy: payload.actor === "cron" || payload.actor === "system" ? "system" : "user",
+        triggeredBy,
         status: "success",
         createdAt: new Date(),
       },
     });
   } catch {
-    // AuditLog 写失败不应反向阻塞业务，记录到 proposal 的 detail 字段已足够
+    // AuditLog 写失败不应反向阻塞业务
   }
 }
 
@@ -274,7 +324,7 @@ export async function approveHarnessProposal(
     },
   });
 
-  await writeProposalAudit(p, {
+  await writeProposalAudit(deps, {
     workspaceId: input.workspaceId,
     action: "proposal.approve",
     actor: input.actor,
@@ -315,7 +365,7 @@ export async function rejectHarnessProposal(
     },
   });
 
-  await writeProposalAudit(p, {
+  await writeProposalAudit(deps, {
     workspaceId: input.workspaceId,
     action: "proposal.reject",
     actor: input.actor,
@@ -394,7 +444,7 @@ export async function rollbackHarnessProposal(
     },
   });
 
-  await writeProposalAudit(p, {
+  await writeProposalAudit(deps, {
     workspaceId: input.workspaceId,
     action: "proposal.rollback",
     actor: input.actor,
@@ -449,7 +499,7 @@ export async function startCanary(
     },
   });
 
-  await writeProposalAudit(p, {
+  await writeProposalAudit(deps, {
     workspaceId: input.workspaceId,
     action: "harness.canary.started",
     actor: input.actor,
@@ -539,7 +589,7 @@ export async function activateProposal(
     /* best-effort */
   }
 
-  await writeProposalAudit(p, {
+  await writeProposalAudit(deps, {
     workspaceId: input.workspaceId,
     action: "harness.canary.activated",
     actor: input.actor,
@@ -712,7 +762,7 @@ export async function promoteCanaryToActive(
         activatedAt: now,
       },
     });
-    await writeProposalAudit(p, {
+    await writeProposalAudit(deps, {
       workspaceId: input.workspaceId,
       action: "proposal.promote",
       actor,
@@ -751,7 +801,7 @@ export async function promoteCanaryToActive(
       canaryRollbackReason: rollbackReason,
     },
   });
-  await writeProposalAudit(p, {
+  await writeProposalAudit(deps, {
     workspaceId: input.workspaceId,
     action: "proposal.rollback",
     actor,
@@ -795,6 +845,8 @@ export interface GenerateHarnessProposalsInput {
 export interface GenerateHarnessProposalsDeps {
   prisma: any;
   callLlm: (systemPrompt: string, userPrompt: string) => Promise<string>;
+  /** P0-I3 修复：审计写入 DI（生产调用方必须传入） */
+  writeAudit?: HarnessHandlerDeps["writeAudit"];
 }
 
 export interface GenerateHarnessProposalsResult {
@@ -917,7 +969,7 @@ export async function generateHarnessProposals(
           proposalId,
           workspaceId: input.workspaceId,
           triggeredBy: "auto",
-          triggerReason: `harness-evaluation-engine: ${result.signal.type}`,
+          triggerReason: ProposalTriggerReason.EVAL_ENGINE_SIGNAL,
           problemStatement: `[AI生成] ${result.signal.type} 优化提案`,
           evidence,
           proposedChange,

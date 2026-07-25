@@ -15,7 +15,8 @@
  *   3) decide/route.ts 的 triggerCanary 闭包对 startCanary 抛错（ProposalNotApprovedError /
  *      CanaryAlreadyExistsError / Snapshot not found）有兜底审计，不再 500
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
 
 // ─── Mocks ──────────────────────────────────────────────────────────────
 
@@ -248,7 +249,7 @@ describe("Approvals ↔ HarnessProposal ↔ Canary 数据链", () => {
       signedList: JSON.stringify([]),
       inputSnapshot: {},
       expiresAt: new Date(Date.now() + 100000),
-      triggerReason: "risk.level.high",
+      triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
       riskLevel: "high",
       automationLevel: "L3",
       actionSummary: "High risk action",

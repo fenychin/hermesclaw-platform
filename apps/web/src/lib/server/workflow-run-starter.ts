@@ -5,6 +5,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { dispatchEnvelope, executeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
 import { parseIntentToTaskEnvelope } from "@/lib/server/intent-service"
 import { validateTaskAutomationLevel } from "@/lib/server/guardrail"
@@ -93,7 +94,7 @@ export async function startAgentWorkflowRun(opts: {
       } else {
         // P1-6 修复：移除 catch{} 吞错（AGENTS.md §3.5 禁止静默执行）；创建失败必须抛错，禁止返回伪造 checkpointId
         try {
-          const created = await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: 'risk.level.high', riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion, expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' })
+          const created = await createApprovalCheckpoint({ taskId: envelope.taskId, workflowRunId: envelope.workflowRunId, workspaceId: envelope.workspaceId, triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH, riskLevel: envelope.riskLevel, automationLevel: envelope.automationLevel ?? 'L3', actionSummary: `高危动作等待审批：${envelope.actionType}`, inputSnapshot: envelope.input ?? {}, policySnapshotVersion, expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS), creator: opts.userId || 'system' })
           checkpointId = created.checkpointId
         } catch (e) {
           throw new StartWorkflowRunError(500, `创建审批检查点失败: ${e instanceof Error ? e.message : String(e)}`, "CHECKPOINT_CREATE_FAILED")

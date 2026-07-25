@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { AuditAction } from "@hermesclaw/event-contracts";
 import { checkConfirmValue, checkAutomationGate } from "@/lib/server/guardrail";
 import { logger } from "@/lib/logger";
 import { selectModel } from "@/lib/server/model-router";
@@ -106,7 +107,7 @@ export const POST = withRBAC(
       // 审计：开始手动触发
       await writeAuditLog({
         actor,
-        action: "schedule.execution.triggered",
+        action: AuditAction.SCHEDULE_EXECUTION_TRIGGERED,
         targetType: "userSchedule",
         targetId: schedule.id,
         detail: `手动触发定时任务 "${schedule.name}"`,
@@ -314,7 +315,7 @@ export const POST = withRBAC(
 
       await writeAuditLog({
         actor,
-        action: "schedule.execution.completed",
+        action: AuditAction.SCHEDULE_EXECUTION_COMPLETED,
         targetType: "userSchedule",
         targetId: schedule.id,
         detail: `手动触发定时任务 "${schedule.name}" 执行完成${workflowRunId ? `（WorkflowRun: ${workflowRunId}）` : ""}`,

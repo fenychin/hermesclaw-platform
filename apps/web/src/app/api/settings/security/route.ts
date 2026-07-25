@@ -104,20 +104,46 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "请指定设备" }, { status: 400 });
       }
       // 删除指定 session
-      await prisma.session.deleteMany({
+      const deleted = await prisma.session.deleteMany({
         where: { id: deviceId, userId: session.user.id },
       });
+      // P0-H3 修复：强制登出他人 session 是安全敏感写操作，必须写审计
+      if (deleted.count > 0) {
+        await writeAuditLog({
+          actor: session.user.email || session.user.id,
+          action: "user.session.logout_device",
+          targetType: "Session",
+          targetId: deviceId,
+          detail: `强制登出设备: ${deviceId}`,
+          workspaceId: ctx.workspaceId,
+          riskLevel: "medium",
+          contextSnapshot: { deviceId, deletedCount: deleted.count },
+        });
+      }
       return NextResponse.json({ success: true, message: "设备已被成功强制登出" });
     }
 
     if (action === "logout-all-others") {
       // 删除除当前外的所有 session
-      await prisma.session.deleteMany({
+      const deleted = await prisma.session.deleteMany({
         where: {
           userId: session.user.id,
           NOT: { id: body.currentDeviceId || undefined },
         },
       });
+      // P0-H3 修复：批量强制登出是安全敏感写操作，必须写审计
+      if (deleted.count > 0) {
+        await writeAuditLog({
+          actor: session.user.email || session.user.id,
+          action: "user.session.logout_all_others",
+          targetType: "Session",
+          targetId: session.user.id,
+          detail: `强制登出所有其他设备: ${deleted.count} 个 session`,
+          workspaceId: ctx.workspaceId,
+          riskLevel: "high",
+          contextSnapshot: { deletedCount: deleted.count, currentDeviceId: body.currentDeviceId },
+        });
+      }
       return NextResponse.json({ success: true, message: "已成功登出所有其他设备" });
     }
 

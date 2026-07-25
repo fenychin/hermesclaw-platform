@@ -38,6 +38,82 @@ vi.mock("@/lib/server/adapters/openclaw/gateway-client", () => {
   }
 })
 
+// Mock workspace for RBAC（OWNER 角色通过所有权限校验）
+vi.mock("@/lib/workspace", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/workspace-roles")>("@/lib/workspace-roles")
+  return {
+    ...actual,
+    buildWorkspaceContext: vi.fn(() =>
+      Promise.resolve({
+        workspaceId: "ws-test",
+        role: "OWNER",
+        userId: "u-test",
+      })
+    ),
+    ForbiddenError: class extends Error {},
+  }
+})
+
+// Mock logger（api-handler 与路由均依赖）
+vi.mock("@/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}))
+
+// Mock audit（api-handler RBAC 拒绝日志 + send 路由审计）
+vi.mock("@/lib/server/audit", () => ({
+  actorFromSession: vi.fn(() => Promise.resolve("test-user@hermesclaw.ai")),
+  writeAuditLog: vi.fn(() => Promise.resolve({})),
+  createAuditEntry: vi.fn(() => Promise.resolve({ ok: true, auditId: "audit-1" })),
+  updateAuditEntry: vi.fn(() => Promise.resolve({})),
+}))
+
+// Mock guardrail（send 路由自动化门禁）
+vi.mock("@/lib/server/guardrail", () => ({
+  checkAutomationGate: vi.fn(() => Promise.resolve({ ok: true, response: null })),
+}))
+
+// Mock receipt-store（send 路由 ActionReceipt 写入）
+vi.mock("@/lib/server/receipt-store", () => ({
+  storeReceipt: vi.fn(() => Promise.resolve(undefined)),
+}))
+
+// Mock prisma（send 路由 ExecutionEvent 写入 + webhook 路由审计写入）
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    executionEvent: { create: vi.fn(() => Promise.resolve({})) },
+    auditLog: { create: vi.fn(() => Promise.resolve({})) },
+  },
+}))
+
+// Mock channel-config adapter（绕过真实适配器的 gateway.health() 探测与 CLI 解析）
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  createChannelConfigAdapter: vi.fn(() => ({
+    listChannels: vi.fn(async () => [
+      { channel: "telegram", name: "b1", health: "healthy" },
+    ]),
+    addChannel: vi.fn(async () => ({ ok: true })),
+    removeChannel: vi.fn(async () => ({ ok: true })),
+    sendMessage: vi.fn(async () => ({
+      ok: true,
+      messageId: "m-1",
+      channel: "telegram",
+      sentAt: new Date().toISOString(),
+    })),
+    getChannelHealth: vi.fn(async (channel: string) => ({
+      channel,
+      health: "healthy",
+    })),
+  })),
+  registerChannelConfig: vi.fn(async () => ({
+    status: "active",
+    channelId: "test",
+    channelType: "http",
+  })),
+  validateChannelConfig: vi.fn(async () => true),
+  validateLeaseToken: vi.fn(async () => undefined),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}))
+
 import { GET as listChannelsGet, POST as listChannelsPost } from "../route"
 import { POST as sendMessagePost } from "../send/route"
 import {
@@ -117,7 +193,7 @@ describe("POST /api/openclaw/channels", () => {
 
 describe("POST /api/openclaw/channels/send", () => {
   it("happy path", async () => {
-    const req = makeJsonRequest({ channel: "telegram", target: "@u", body: "hi" }) as unknown as Request & { headers: Headers }
+    const req = makeJsonRequest({ channel: "telegram", target: "@u", body: "hi", taskId: "task-1", workflowRunId: "run-1" }) as unknown as Request & { headers: Headers }
     const res = await sendMessagePost(req as never)
     expect(res.status).toBe(200)
     const json = await res.json()

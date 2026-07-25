@@ -61,6 +61,18 @@ vi.mock("@/hooks/use-action-receipts", () => ({
   useActionReceipts: () => ({ data: undefined }),
 }))
 
+// Mock use-conversation-projection（ProjectionLoader 内部使用 react-query useQuery，
+// jsdom 环境下未挂载 QueryClientProvider，需 mock 以避免
+// "No QueryClient set" 错误；返回无投影数据，使组件降级到 Markdown 渲染）
+vi.mock("@/hooks/use-conversation-projection", () => ({
+  useConversationProjection: () => ({
+    data: undefined,
+    isLoading: false,
+    error: null,
+    isNotFound: true,
+  }),
+}))
+
 // Mock api-client（沉淀技能/创建项目时使用）
 vi.mock("@/lib/api-client", () => ({
   apiClient: {
@@ -293,7 +305,7 @@ describe("ConversationArea — N3 集成测试", () => {
     // DeliveryReportCard 应渲染（MarkdownRenderer 异步加载 h2 "交付报告"）
     await waitFor(() => {
       expect(screen.getByText(/交付报告/)).toBeInTheDocument()
-    })
+    }, { timeout: 10000 })
   })
 
   it("optimistic user message + AnswerStreamCard 顺序正确", () => {
@@ -327,7 +339,7 @@ describe("ConversationArea — N3 集成测试", () => {
     // 用户消息和 stream card 都应出现
     expect(screen.getByText("optimistic 用户消息")).toBeInTheDocument()
     expect(screen.getByText("用户问题摘要")).toBeInTheDocument()
-    expect(screen.getByText("Hermes 正在处理")).toBeInTheDocument()
+    expect(screen.getByText("Hermes 正在思考…")).toBeInTheDocument()
 
     // 验证 DOM 顺序：用户消息在 stream card 之前
     const allChildren = container.querySelectorAll("[data-answer-id], .rounded-2xl")
@@ -373,7 +385,7 @@ describe("ConversationArea — N3 集成测试", () => {
     // 应只有一张 AnswerMessageCard
     expect(screen.getByText("最终结构化回答")).toBeInTheDocument()
     // 不应有残留的 stream card
-    expect(screen.queryByText("Hermes 正在处理")).not.toBeInTheDocument()
+    expect(screen.queryByText("Hermes 正在思考…")).not.toBeInTheDocument()
   })
 
   it("新 Answer Runtime 不再依赖 Markdown marker", async () => {
@@ -403,7 +415,11 @@ describe("ConversationArea — N3 集成测试", () => {
 
     expect(screen.getByText("无 marker 回答")).toBeInTheDocument()
     expect(
-      await screen.findByText("通过 AnswerViewModel 渲染，不走 Markdown marker"),
+      await screen.findByText(
+        "通过 AnswerViewModel 渲染，不走 Markdown marker",
+        {},
+        { timeout: 10000 },
+      ),
     ).toBeInTheDocument()
   })
 

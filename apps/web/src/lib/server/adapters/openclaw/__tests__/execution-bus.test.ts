@@ -17,6 +17,24 @@ vi.mock("@/lib/server/audit", () => ({
   updateAuditEntry: vi.fn().mockResolvedValue(undefined),
 }));
 
+// ---- Mock channel-config（http-connector 内部调用的租约/渠道校验，避免依赖 openclaw CLI）----
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn(() => Promise.resolve(true)),
+  validateLeaseToken: vi.fn(() => Promise.resolve(undefined)),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}));
+
+// ---- Mock guardrail（validateTaskAutomationLevel 编排校验）----
+vi.mock("@/lib/server/guardrail", () => ({
+  validateTaskAutomationLevel: vi.fn(() => Promise.resolve(undefined)),
+  checkAutomationGate: vi.fn(() => Promise.resolve({ ok: true, response: null })),
+}));
+
+// ---- Mock receipt-store（避免真实 DB 写入 ActionReceipt，聚焦总线编排逻辑）----
+vi.mock("@/lib/server/connectors/receipt-store", () => ({
+  storeReceipt: vi.fn(() => Promise.resolve(undefined)),
+}));
+
 // ---- Mock fetch 防止测试中产生跨网物理调用 ----
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);

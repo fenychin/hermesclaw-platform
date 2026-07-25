@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { HarnessProposal } from "@hermesclaw/event-contracts"
 import type { EvaluationReport } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import type { Prisma } from "@/generated/prisma-v3/client"
 import crypto from "crypto"
 
@@ -138,7 +139,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     proposalId,
     workspaceId,
     triggeredBy: "auto",
-    triggerReason: "评估窗口指标触发自适应优化规则",
+    triggerReason: ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE,
     problemStatement,
     evidence: JSON.stringify(evidence),
     proposedChange: proposedChange as unknown as Prisma.InputJsonValue,
@@ -199,7 +200,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     await createApprovalCheckpoint({
       proposalId: proposal.id,
       workspaceId: proposal.workspaceId,
-      triggerReason: 'eval.proposal.generated',
+      triggerReason: ApprovalTriggerReason.EVAL_PROPOSAL_GENERATED,
       riskLevel: proposal.proposedChange.riskLevel,
       automationLevel: 'L3',
       actionSummary: `自动进化提案待审批：${proposal.proposedChange.description ?? proposal.id}`,

@@ -24,6 +24,7 @@ import {
   useEventStreamStatus,
   EvidenceBadges,
 } from "@/components/common/evidence-badges";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface WorkflowRunItem {
   id: string;
@@ -49,7 +50,7 @@ export default function RunsPage() {
   const { data, isLoading, refetch, isRefetching } = useQuery<{ runs: WorkflowRunItem[] }>({
     queryKey: ["workflow-runs"],
     queryFn: async () => {
-      const res = await fetch("/api/workflow-runs/list");
+      const res = await fetchWithWorkspace("/api/workflow-runs/list");
       const json = await res.json();
       return json.data;
     },

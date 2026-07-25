@@ -6,6 +6,7 @@ import { PageTransition } from "@/components/common/PageTransition";
 import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface FeedbackItem {
   feedbackId: string;
@@ -60,7 +61,7 @@ export default function FeedbackAdminClient() {
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (intentFilter !== "all") params.set("intent", intentFilter);
 
-      const res = await fetch(`/api/feedback?${params}`);
+      const res = await fetchWithWorkspace(`/api/feedback?${params}`);
       const json = await res.json();
       if (!json.success) throw new Error(json.error || json.message || "查询失败");
       setData(json.data);
@@ -78,7 +79,7 @@ export default function FeedbackAdminClient() {
   const handleStatusUpdate = useCallback(
     async (feedbackId: string, status: string) => {
       try {
-        const res = await fetch("/api/feedback", {
+        const res = await fetchWithWorkspace("/api/feedback", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ feedbackId, status }),

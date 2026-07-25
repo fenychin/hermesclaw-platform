@@ -32,6 +32,7 @@ import {
   Webhook,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { useWorkspaceData } from "@/hooks/use-workspace"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
@@ -106,7 +107,7 @@ export default function IncidentsPage() {
       if (statusFilter === "open") params.set("status", "open")
       else if (statusFilter === "resolved")
         params.set("status", "auto_resolved")
-      const resp = await fetch(`/api/runtime/incidents?${params.toString()}`)
+      const resp = await fetchWithWorkspace(`/api/runtime/incidents?${params.toString()}`)
       if (!resp.ok) throw new Error("加载失败")
       const json = await resp.json()
       return json.data as { incidents: IncidentRecord[]; total: number }

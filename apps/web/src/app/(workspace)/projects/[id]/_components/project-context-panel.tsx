@@ -20,6 +20,7 @@ import {
 import { cn, formatFileSize } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useProjectContext } from "@/hooks/use-project-context";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface ProjectContextPanelProps {
   className?: string;
@@ -80,7 +81,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
   const loadAvailableSkills = async () => {
     setLoadingSkills(true);
     try {
-      const res = await fetch("/api/skills?page=1&pageSize=50");
+      const res = await fetchWithWorkspace("/api/skills?page=1&pageSize=50");
       const json = await res.json();
       if (json.success && json.data?.skills) {
         const boundSkillIds = new Set(skills.map((s) => s.skillId || s.id));
@@ -98,7 +99,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
   const loadAvailableConnectors = async () => {
     setLoadingConnectors(true);
     try {
-      const res = await fetch("/api/connectors");
+      const res = await fetchWithWorkspace("/api/connectors");
       const json = await res.json();
       if (json.success && json.data?.connectors) {
         // 项目连接（ProjectConnection）是网站连接，与系统连接器（Connector）是独立概念
@@ -151,7 +152,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("projectId", projectId);
-      const uploadRes = await fetch("/api/files/upload", { method: "POST", body: formData });
+      const uploadRes = await fetchWithWorkspace("/api/files/upload", { method: "POST", body: formData });
       const uploadJson = await uploadRes.json();
       if (!uploadRes.ok || !uploadJson.success) {
         alert(uploadJson.error || "文件上传失败");

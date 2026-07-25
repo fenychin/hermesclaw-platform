@@ -23,6 +23,7 @@ import {
   EventStreamStatusBadge,
   useEventStreamStatus,
 } from "@/components/common/evidence-badges";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface SessionItem {
   sessionId: string;
@@ -107,7 +108,7 @@ export default function SessionsPage() {
   }>({
     queryKey: ["workspace-sessions"],
     queryFn: async () => {
-      const res = await fetch("/api/sessions/list");
+      const res = await fetchWithWorkspace("/api/sessions/list");
       if (!res.ok) throw new Error("获取会话列表失败");
       const json = await res.json();
       return json.data;

@@ -27,6 +27,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // API 密钥表单 Zod 校验
 const apiKeySchema = z.object({
@@ -81,7 +82,7 @@ export default function ApiKeysSettingsPage() {
   useEffect(() => {
     async function fetchKeys() {
       try {
-        const res = await fetch("/api/settings/api-keys");
+        const res = await fetchWithWorkspace("/api/settings/api-keys");
         if (res.ok) {
           const data = await res.json();
           setApiKeys(data);
@@ -99,7 +100,7 @@ export default function ApiKeysSettingsPage() {
   const onSubmit = async (data: ApiKeyFormValues) => {
     setSubmitting(true);
     try {
-      const res = await fetch("/api/settings/api-keys", {
+      const res = await fetchWithWorkspace("/api/settings/api-keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -132,7 +133,7 @@ export default function ApiKeysSettingsPage() {
     if (!targetKey) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/settings/api-keys?id=${targetKey.id}`, {
+      const res = await fetchWithWorkspace(`/api/settings/api-keys?id=${targetKey.id}`, {
         method: "DELETE",
       });
       if (res.ok) {

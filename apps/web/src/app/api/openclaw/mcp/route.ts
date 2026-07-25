@@ -26,7 +26,7 @@ import {
   type MCPTransport,
 } from "@/lib/server/adapters/openclaw/mcp-registry"
 import { withRBAC } from "@/lib/server/api-handler"
-import { actorFromSession } from "@/lib/server/audit"
+import { actorFromSession, writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 
@@ -96,8 +96,9 @@ async function writeMcpObservability(input: {
 }): Promise<void> {
   const eventTs = new Date()
   try {
-    await prisma.auditLog.create({
-      data: {
+    // P0-E.4 修复：按 status 分支 — success → writeAuditLog；failed → createAuditEntry+updateAuditEntry
+    if (input.status === "success") {
+      await writeAuditLog({
         workspaceId: input.workspaceId,
         actor: input.actor,
         action: input.action,
@@ -105,15 +106,41 @@ async function writeMcpObservability(input: {
         targetId: input.targetId,
         detail: input.detail,
         riskLevel: input.riskLevel,
-        status: input.status,
+        triggeredBy: "system",
+        traceId: input.traceId,
+        workflowRunId: input.workflowRunId,
         contextSnapshot: {
           traceId: input.traceId,
           taskId: input.taskId,
           workflowRunId: input.workflowRunId,
           ...input.payloadContext,
         },
-      },
-    })
+      })
+    } else {
+      // failed 路径：预记录模式
+      const _entry = await createAuditEntry({
+        workspaceId: input.workspaceId,
+        actor: input.actor,
+        action: input.action,
+        targetType: input.targetType,
+        targetId: input.targetId,
+        detail: input.detail,
+        riskLevel: input.riskLevel,
+        triggeredBy: "system",
+        traceId: input.traceId,
+        workflowRunId: input.workflowRunId,
+        contextSnapshot: {
+          traceId: input.traceId,
+          taskId: input.taskId,
+          workflowRunId: input.workflowRunId,
+          ...input.payloadContext,
+        },
+      })
+      await updateAuditEntry({
+        auditId: _entry.auditId,
+        status: "failed",
+      })
+    }
   } catch {
     // 审计失败不阻塞
   }

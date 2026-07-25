@@ -325,6 +325,32 @@ export const AuditAction = {
   // 场景放弃
   SCENARIO_ABANDONED: "scenario.abandoned",
 
+  // ─── 用户级定时任务（schedule.* 事件族）───────────────────────────────
+  // 治理域：USER_SCHEDULE
+  // 每条审计 targetType="userSchedule"，targetId=schedule.id，
+  // 至少包含 workspaceId/contextSnapshot:{executionId?,cronExpression?,triggerType?}
+  // 实现：apps/web/src/app/api/schedules/* + apps/web/src/lib/server/scheduler/user-cron-runner.ts
+  /** 定时任务已创建（POST /api/schedules 或对话中创建） */
+  SCHEDULE_CREATED: "schedule.created",
+  /** 定时任务元数据已更新（PATCH /api/schedules/[id] 非 enabled 字段） */
+  SCHEDULE_UPDATED: "schedule.updated",
+  /** 定时任务已启用（PATCH /api/schedules/[id] enabled=true） */
+  SCHEDULE_ENABLED: "schedule.enabled",
+  /** 定时任务已停用（PATCH /api/schedules/[id] enabled=false） */
+  SCHEDULE_DISABLED: "schedule.disabled",
+  /** 定时任务已删除（DELETE /api/schedules/[id]） */
+  SCHEDULE_DELETED: "schedule.deleted",
+  /** cron tick 触发执行开始（user-cron-runner.ts） */
+  SCHEDULE_EXECUTION_STARTED: "schedule.execution.started",
+  /** 定时任务执行完成（cron tick 或手动触发） */
+  SCHEDULE_EXECUTION_COMPLETED: "schedule.execution.completed",
+  /** 定时任务执行失败 */
+  SCHEDULE_EXECUTION_FAILED: "schedule.execution.failed",
+  /** 定时任务被跳过（如 cron 表达式无效） */
+  SCHEDULE_EXECUTION_SKIPPED: "schedule.execution.skipped",
+  /** 定时任务被手动触发（POST /api/schedules/[id]/trigger，triggerType=manual） */
+  SCHEDULE_EXECUTION_TRIGGERED: "schedule.execution.triggered",
+
   // ─── 性能优化（v3.45 性能基线与批次治理新增）───────────────
   // 与 packages/event-contracts/src/perf-event.ts 配合使用。
   // AuditLog.action 字段本就是 String（schema.prisma 744-771 行），

@@ -15,6 +15,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 
@@ -124,7 +125,7 @@ describe("P1-6: Policy Snapshot 全对象传播", () => {
     // 创建 ApprovalCheckpoint
     const checkpoint = await createApprovalCheckpoint({
       taskId, workspaceId: TEST_WS, workflowRunId: runId,
-      triggerReason: "risk.level.high", riskLevel: "high", automationLevel: "L3",
+      triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH, riskLevel: "high", automationLevel: "L3",
       actionSummary: "P1-6 propagation test",
       inputSnapshot: { test: true },
       policySnapshotVersion: version,
@@ -369,7 +370,7 @@ describe("P1-4: Connector Setup 审批后恢复执行闭环", () => {
         checkpointId, workspaceId: TEST_WS,
         taskId: `connector-setup-${connectorId}`,
         decision: "approved",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high", automationLevel: "L3",
         actionSummary: "P1-4 test setup",
         inputSnapshot: { connectorId, authType: "api_key", configuredEnvVars: ["API_KEY"], configuredBy: "test" },
@@ -455,7 +456,7 @@ describe("P1-4: Connector Setup 审批后恢复执行闭环", () => {
         checkpointId, workspaceId: TEST_WS,
         taskId: `connector-setup-${connectorId}`,
         decision: "rejected",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high", automationLevel: "L3",
         actionSummary: "P1-4 rejected test",
         inputSnapshot: { connectorId },

@@ -7,6 +7,11 @@
  * ★ Mock 层只负责：广播 ExecutionEvent SSE 事件 + 返回结构化 OpenClawTaskResult
  * ★ AgentLog 写入由 dag-runner 在 skill 节点执行完成后统一处理
  * ★ 禁止在 Mock 中调用任何 prisma 写操作或业务服务
+ *
+ * P1-W3 修复（2026-07-25）：
+ * - 2.3 生产硬断言：handle 入口加 NODE_ENV=production 运行时检查
+ *   模块顶层不加 throw（避免 Next.js 构建时模块加载失败），
+ *   改为在 handle 调用时检查，确保生产环境即使误 import 也不会执行 mock 逻辑
  */
 import type {
   OpenClawTaskResult,
@@ -241,6 +246,14 @@ export const openclawMock = {
    * @returns 模拟响应数据（支持 Promise）
    */
   async handle(path: string, body: unknown): Promise<unknown> {
+    // P1-2.3 修复：生产环境硬断言，防止 mock 逻辑误执行
+    // 放在 handle 入口而非模块顶层，避免 Next.js 构建时模块加载失败
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        '[OpenClaw Mock] 生产环境禁止调用 mock handle。' +
+        '请检查 ADAPTER_CONFIG.openclaw.useMock 配置或 client.ts 的 useMock getter 是否失效。',
+      )
+    }
     const handler = mockHandlers[path]
     if (!handler) {
       throw new Error(

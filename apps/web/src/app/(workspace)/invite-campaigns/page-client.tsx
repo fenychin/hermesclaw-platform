@@ -57,6 +57,7 @@ import {
   ArchiveRestore,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface CampaignSummary {
   campaignId: string;
@@ -652,7 +653,7 @@ function CreateCampaignDialog({
   const { data: budgetPolicies } = useQuery<{ policies: BudgetPolicyOption[] }>({
     queryKey: ["budget-policies"],
     queryFn: async () => {
-      const res = await fetch("/api/governance/budget-policies");
+      const res = await fetchWithWorkspace("/api/governance/budget-policies");
       if (!res.ok) throw new Error("加载预算策略失败");
       return res.json();
     },
@@ -693,7 +694,7 @@ function CreateCampaignDialog({
       const expiresAt = new Date();
       expiresAt.setDate(expiresAt.getDate() + parseInt(expiresInDays || "30", 10));
 
-      const res = await fetch("/api/governance/invite-campaigns", {
+      const res = await fetchWithWorkspace("/api/governance/invite-campaigns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

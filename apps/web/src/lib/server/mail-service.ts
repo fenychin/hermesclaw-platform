@@ -19,7 +19,25 @@ export interface SendMailParams {
   taskId?: string;
 }
 
-export async function sendMail(params: SendMailParams): Promise<{ success: boolean }> {
+/**
+ * 发送邮件结果。
+ * - 生产环境真实发送：`{ success: true, mode: "live" }` 或 `{ success: false, mode: "live" }`
+ * - 开发环境模拟发送：`{ success: true, mode: "dev-simulated" }`
+ *
+ * P1-2.4 修复：dev 分支显式标记 mode，避免下游误判邮件已真实发送。
+ * mode 字段可选（向后兼容），下游仅读 success 仍可正常工作。
+ */
+export interface SendMailResult {
+  success: boolean;
+  /**
+   * 发送模式：
+   * - "live": 生产环境真实发送（Resend API）
+   * - "dev-simulated": 开发环境模拟发送（仅 console.log，未真实投递）
+   */
+  mode?: "live" | "dev-simulated";
+}
+
+export async function sendMail(params: SendMailParams): Promise<SendMailResult> {
   const { to, subject, html, workspaceId, traceId, taskId } = params;
 
   // 生产环境：通过 Email Connector 发送
@@ -90,7 +108,8 @@ export async function sendMail(params: SendMailParams): Promise<{ success: boole
             },
           }).catch(() => {})
         }
-        return { success: true };
+        // P1-2.4 修复：生产真实发送成功，显式标记 mode
+        return { success: true, mode: "live" as const };
       } catch (error) {
         logger.error("Failed to send email via Resend", { error: error instanceof Error ? error.message : String(error) });
         // P0-10 修复：失败路径也补写失败 Receipt
@@ -111,13 +130,13 @@ export async function sendMail(params: SendMailParams): Promise<{ success: boole
             compensationStrategy: "retry",
           }).catch(() => {})
         }
-        return { success: false };
+        return { success: false, mode: "live" as const };
       }
     }
 
     // 暂无邮件服务
     logger.error("[MAIL] Production mode but no email provider configured");
-    return { success: false };
+    return { success: false, mode: "live" as const };
   }
 
   // 开发环境：打印到控制台（带颜色高亮）
@@ -127,7 +146,8 @@ export async function sendMail(params: SendMailParams): Promise<{ success: boole
   console.log(`  主题:   ${subject}`);
   console.log(`  内容:   ${html.substring(0, 200)}${html.length > 200 ? "..." : ""}`);
   console.log("=".repeat(60) + "\n");
-  return { success: true };
+  // P1-2.4 修复：dev 分支显式标记 mode，避免下游误判邮件已真实发送
+  return { success: true, mode: "dev-simulated" as const };
 }
 
 /** 发送密码重置邮件 */

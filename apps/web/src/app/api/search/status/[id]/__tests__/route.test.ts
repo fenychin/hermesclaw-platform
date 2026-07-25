@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { GET } from "../route"
 
 // mock auth
@@ -130,7 +131,7 @@ describe("GET /api/search/status/[id]", () => {
     mockApprovalFindFirst.mockResolvedValue({
       checkpointId: "cp-001",
       decision: "approved",
-      triggerReason: "L3_high 风险",
+      triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
       expiresAt: new Date("2026-07-02T00:00:00Z"),
       decidedAt: new Date("2026-07-01T01:00:00Z"),
       decidedBy: "admin@hermesclaw.ai",
@@ -144,7 +145,7 @@ describe("GET /api/search/status/[id]", () => {
     expect(body.data.approvals).toMatchObject({
       checkpointId: "cp-001",
       decision: "approved",
-      triggerReason: "L3_high 风险",
+      triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
     })
   })
 

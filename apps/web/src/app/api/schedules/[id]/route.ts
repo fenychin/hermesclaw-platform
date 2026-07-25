@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { AuditAction } from "@hermesclaw/event-contracts";
 import { checkConfirmValue } from "@/lib/server/guardrail";
 import { logger } from "@/lib/logger";
 
@@ -172,7 +173,7 @@ export const DELETE = withRBAC(
       // 先审计再删除（AGENTS.md §3.5.1 二阶段审计约定）
       await writeAuditLog({
         actor,
-        action: "schedule.deleted",
+        action: AuditAction.SCHEDULE_DELETED,
         targetType: "userSchedule",
         targetId: existing.id,
         detail: `删除定时任务 "${existing.name}"`,

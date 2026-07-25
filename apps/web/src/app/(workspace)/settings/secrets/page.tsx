@@ -32,6 +32,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // 密钥 Zod 表单校验
 const secretSchema = z.object({
@@ -89,7 +90,7 @@ export default function SecretsSettingsPage() {
   useEffect(() => {
     async function fetchSecrets() {
       try {
-        const res = await fetch("/api/settings/secrets");
+        const res = await fetchWithWorkspace("/api/settings/secrets");
         if (res.ok) {
           const data = await res.json();
           setSecrets(data);
@@ -107,7 +108,7 @@ export default function SecretsSettingsPage() {
   const onSubmit = async (data: SecretFormValues) => {
     setSubmitting(true);
     try {
-      const res = await fetch("/api/settings/secrets", {
+      const res = await fetchWithWorkspace("/api/settings/secrets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -140,7 +141,7 @@ export default function SecretsSettingsPage() {
     if (!targetSecret) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/settings/secrets?id=${targetSecret.id}`, {
+      const res = await fetchWithWorkspace(`/api/settings/secrets?id=${targetSecret.id}`, {
         method: "DELETE",
       });
       if (res.ok) {

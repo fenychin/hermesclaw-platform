@@ -43,6 +43,7 @@ import type {
   BrowserPageContent,
   BrowserInputDescriptor,
   BrowserClickableDescriptor,
+  ScreenshotOptions,
 } from "./types"
 
 /**
@@ -278,6 +279,62 @@ function cleanupChromeLockfiles(userDataDir: string): void {
     } catch {
       // ignore：lockfile 可能被 OS 持有，删除失败不影响主流程
     }
+  }
+}
+
+/**
+ * 预清理：终止使用同一 profileId 的泄漏 Chrome 进程
+ *
+ * 场景（2026-07-24 P0 修复）：dev server 异常重启（如 kill 进程 / HMR 崩溃 / .next 清理）时，
+ *   close() 路径不触发 → 旧 Chrome 进程泄漏 → 下次创建 session 时 user-data-dir 被占用
+ *   → spawnChrome 启动的新 Chrome 立即退出 → HTTP 500。
+ *
+ * 本函数在 createScreencastBrowserSession 开头（spawnChrome 之前）调用，
+ * 通过命令行参数匹配 profileId 精准定位泄漏进程并终止，避免误杀用户常规 Chrome。
+ *
+ * best-effort：失败不阻塞主流程（spawnChrome 有自己的错误处理和阶段3回退）。
+ *
+ * @param profileId  BrowserProfile ID（格式 bp-uuid，唯一且安全）
+ */
+function killStaleChromeProcesses(profileId: string): void {
+  // 防注入校验：profileId 应为 bp-uuid 格式（字母数字+连字符）
+  if (!/^[\w-]+$/.test(profileId)) {
+    console.warn(`[screencast-session] killStaleChromeProcesses: profileId 格式异常，跳过预清理: ${profileId}`)
+    return
+  }
+  try {
+    const { spawnSync } = require("node:child_process")
+    let pids: number[] = []
+    if (process.platform === "win32") {
+      // PowerShell 查找命令行包含 profileId 的 chrome.exe 进程
+      const result = spawnSync("powershell", [
+        "-NoProfile", "-Command",
+        `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${profileId}*' } | Select-Object -ExpandProperty ProcessId`,
+      ], { encoding: "utf8", windowsHide: true, timeout: 8000 })
+      pids = (result.stdout || "").trim().split(/\s+/).filter(Boolean).map(Number).filter((n: number) => n > 0)
+      for (const pid of pids) {
+        try {
+          spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true })
+        } catch {}
+      }
+    } else {
+      // POSIX: pgrep -f <profileId> 查找 chrome 进程
+      const result = spawnSync("pgrep", ["-f", profileId], { encoding: "utf8", timeout: 5000 })
+      pids = (result.stdout || "").trim().split(/\s+/).filter(Boolean).map(Number).filter((n: number) => n > 0)
+      for (const pid of pids) {
+        try { process.kill(pid, "SIGKILL") } catch {}
+      }
+    }
+    if (pids.length > 0) {
+      console.log(`[screencast-session] 预清理：终止 ${pids.length} 个泄漏 Chrome 进程 (profileId=${profileId})`)
+      // P0 修复（2026-07-24）：taskkill 后同步等待 800ms，
+      //   确保 Windows 进程树完全退出 + user-data-dir 锁文件释放。
+      //   不等待会导致：新 spawn 的 Chrome 检测到旧实例仍持有锁 → 立即退出 (exitCode=0)
+      //   → CDP 未就绪 → 阶段1 失败 → 阶段3 launchPersistentContext 也失败 → 500。
+      spawnSync("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 800"], { stdio: "ignore", windowsHide: true, timeout: 3000 })
+    }
+  } catch {
+    // best-effort，失败不阻塞
   }
 }
 
@@ -552,6 +609,12 @@ export async function createScreencastBrowserSession(
   try { fs.mkdirSync(userDataDir, { recursive: true }) } catch {}
   console.log(`[screencast-session] user-data-dir (按 profileId 隔离): ${userDataDir}`)
 
+  // P0 修复（2026-07-24）：预清理同 profileId 的泄漏 Chrome 进程 + 锁文件
+  //   场景：dev server 异常重启时 close() 不触发，旧 Chrome 占用 user-data-dir
+  //   → spawnChrome 新 Chrome 立即退出 → 500。预清理确保 spawn 前环境干净。
+  killStaleChromeProcesses(profileId)
+  cleanupChromeLockfiles(userDataDir)
+
   // === 阶段 1：spawn Chrome + connectOverCDP（推荐）===
   if (!cdpEndpoint) {
     try {
@@ -578,6 +641,10 @@ export async function createScreencastBrowserSession(
         killChromeProcessTree(chromeChildProcess)
         chromeChildProcess = null
       }
+      // P0 修复（2026-07-24）：kill 后等待 800ms 确保 Windows 进程树退出 + 锁文件释放，
+      //   否则阶段3 launchPersistentContext 会因 user-data-dir 仍被占用而失败。
+      const { spawnSync } = require("node:child_process")
+      spawnSync("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 800"], { stdio: "ignore", windowsHide: true, timeout: 3000 })
       // 清理 lockfile（防止阶段3 launchPersistentContext 因单实例冲突失败）
       cleanupChromeLockfiles(userDataDir)
     }
@@ -615,6 +682,10 @@ export async function createScreencastBrowserSession(
   // === 阶段 3：launchPersistentContext（最后回退）===
   if (!context) {
     console.log("[screencast-session] 阶段3：launchPersistentContext（回退）")
+    // P0 修复（2026-07-24）：阶段3 前再次预清理 + 等待，
+    //   防止阶段1 kill 的 Chrome 进程树未完全退出导致 launchPersistentContext 失败。
+    killStaleChromeProcesses(profileId)
+    cleanupChromeLockfiles(userDataDir)
     const launchArgs = [
       "--no-sandbox",
       "--disable-blink-features=AutomationControlled",
@@ -1312,8 +1383,18 @@ export async function createScreencastBrowserSession(
       await activePage.waitForSelector(selector, { timeout: options?.timeoutMs ?? 30_000 })
     },
 
-    async screenshot(): Promise<string> {
-      const buf = await activePage.screenshot({ type: "png" })
+    async screenshot(options?: ScreenshotOptions): Promise<string> {
+      // P0 修复（2026-07-24）：支持 JPEG 压缩，解决多模态 API 图片过大导致 400 错误。
+      //   PNG 截图 base64 通常 1-3MB，MiniMax-M3 等 OpenAI 兼容 API 请求体超限返回 400。
+      //   JPEG quality=80 压缩后约 100-300KB，满足 API 限制。
+      //   注意：playwright 在 type="png" 时传 quality 会报错，需条件处理。
+      const shotOpts: { type: "png" | "jpeg"; quality?: number } = {
+        type: options?.type ?? "png",
+      }
+      if (shotOpts.type === "jpeg" && options?.quality !== undefined) {
+        shotOpts.quality = options.quality
+      }
+      const buf = await activePage.screenshot(shotOpts)
       return Buffer.from(buf).toString("base64")
     },
 

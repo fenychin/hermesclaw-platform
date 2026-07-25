@@ -34,6 +34,8 @@ import {
 import { prisma } from "@/lib/prisma"
 import { decryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import { AuditAction } from "@hermesclaw/event-contracts"
+// P0-E.6 修复：统一审计入口（替代 prisma.auditLog.create 直写）
+import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 
 function getBaseUrl(req: NextRequest): string {
   if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL
@@ -223,9 +225,16 @@ async function writeResurfaceAudit(args: {
   campaignId: string
   reason: string
 }) {
+  // P0-E.6 修复：按 reason 分支 — resurface_success → writeAuditLog；其他 → createAuditEntry+updateAuditEntry
+  const isSuccess = args.reason === "resurface_success"
+  const contextSnapshot = {
+    campaignId: args.campaignId,
+    reason: args.reason,
+    op: "resurface_redeem_url",
+  }
   try {
-    await prisma.auditLog.create({
-      data: {
+    if (isSuccess) {
+      await writeAuditLog({
         workspaceId: args.workspaceId,
         actor: args.actor,
         action: AuditAction.INVITE_TOKEN_RESURFACE,
@@ -233,14 +242,26 @@ async function writeResurfaceAudit(args: {
         targetId: args.tokenId,
         detail: `重新取回 redeemUrl: reason=${args.reason}`,
         riskLevel: "medium",
-        status: args.reason === "resurface_success" ? "success" : "failed",
-        contextSnapshot: {
-          campaignId: args.campaignId,
-          reason: args.reason,
-          op: "resurface_redeem_url",
-        },
-      },
-    })
+        triggeredBy: "user",
+        contextSnapshot,
+      })
+    } else {
+      const _entry = await createAuditEntry({
+        workspaceId: args.workspaceId,
+        actor: args.actor,
+        action: AuditAction.INVITE_TOKEN_RESURFACE,
+        targetType: "InviteToken",
+        targetId: args.tokenId,
+        detail: `重新取回 redeemUrl: reason=${args.reason}`,
+        riskLevel: "medium",
+        triggeredBy: "user",
+        contextSnapshot,
+      })
+      await updateAuditEntry({
+        auditId: _entry.auditId,
+        status: "failed",
+      })
+    }
   } catch (err) {
     // 审计失败不阻断主流程，但需日志告警
     console.error("[resurface-redeem-url] audit write failed", err)

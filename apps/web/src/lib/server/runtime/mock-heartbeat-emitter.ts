@@ -21,6 +21,10 @@
  * - MVP 阶段直接 emit RuntimeEvent，由前端 SSE 通道消费
  * - 审计串联（writeAuditLog 注入 auditLogWriter）由后续 P1 工作完成
  *
+ * P1-W1 修复（2026-07-25）：
+ * - 2.1 生产硬断言：模块顶层加 NODE_ENV=production 守卫，防止误加载
+ * - 3.3 ExecutionEvent：emitHeartbeat 内补 prisma.executionEvent.create，与 lease 事件对齐
+ *
  * @module apps/web
  */
 
@@ -28,6 +32,17 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { emitRuntimeEvent } from "./runtime-events-emitter"
 import { collectProcessMetrics, deriveStatusFromMetrics } from "./process-metrics" // K-10+K-11 修复（用户批 K10-A + B1）：补缺失的 process-metrics 全部 imports
+
+// P1-2.1 修复：生产环境硬断言，防止 mock 模块误加载到生产 bundle
+// 调用方（leases/route.ts、disconnect/route.ts）已在调用点做 NODE_ENV 门禁，
+// 此处为防御性二次保护：即使调用方漏检，模块加载时也会立即抛错暴露问题
+// 必须放在 import 之后（ES 模块 import 必须在顶层）
+if (process.env.NODE_ENV === "production") {
+  throw new Error(
+    "[mock-heartbeat-emitter] 此模块为 dev-only，禁止在生产环境加载。" +
+    "请检查调用方是否漏了 NODE_ENV 门禁，或改用真实心跳采集器。",
+  )
+}
 
 // ============================================================
 // 顶层常量（禁止函数内硬编码）
@@ -208,6 +223,42 @@ async function emitHeartbeat(
       timestamp: recordedAt.toISOString(),
       version: "1.0",
     })
+
+    // P1-3.3 修复：补写 ExecutionEvent（runtime.heartbeat 落库）
+    // 此前仅通过 emitRuntimeEvent 推 SSE，未落库，构成"假事件"
+    // AGENTS.md §3.6 要求 runtime.heartbeat 事件必须落入 AuditLog/ExecutionEvent
+    try {
+      await prisma.executionEvent.create({
+        data: {
+          eventId: `evt_heartbeat_${heartbeatId}_${Date.now()}`,
+          taskId: `heartbeat-${runtimeId}`,
+          workflowRunId: `runtime-heartbeat-${workspaceId}`,
+          runtimeId,
+          eventType: "runtime.heartbeat",
+          status: status === "blocked" ? "failed" : "completed",
+          timestamp: recordedAt,
+          payload: {
+            heartbeatId,
+            status,
+            cpuPct: realMetrics.cpuPct,
+            memoryMb: realMetrics.memoryMb,
+            fdCount: realMetrics.fdCount,
+            queueDepth: realMetrics.queueDepth,
+            source: "process-metrics",
+          },
+          version: "1.0",
+          workspaceId,
+        },
+      })
+    } catch (eventErr) {
+      // Fail-safe：ExecutionEvent 写入失败不阻断心跳循环
+      logger.error("[mock-heartbeat] Failed to write ExecutionEvent", {
+        action: "heartbeat.execution_event.write_failed",
+        runtimeId,
+        heartbeatId,
+        errorMessage: eventErr instanceof Error ? eventErr.message : String(eventErr),
+      })
+    }
   } catch (err) {
     // Fail-safe：定时器循环必须继续
     logger.error("[mock-heartbeat] emitHeartbeat 异常", {

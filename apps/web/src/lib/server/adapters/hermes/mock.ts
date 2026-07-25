@@ -3,6 +3,11 @@
  *
  * 开发阶段使用，模拟 Hermes API 的响应行为。
  * 当 ADAPTER_CONFIG.hermes.useMock 为 true 时自动启用。
+ *
+ * P1-W3 修复（2026-07-25）：
+ * - 2.2 生产硬断言：handle 入口加 NODE_ENV=production 运行时检查
+ *   模块顶层不加 throw（避免 Next.js 构建时模块加载失败），
+ *   改为在 handle 调用时检查，确保生产环境即使误 import 也不会执行 mock 逻辑
  */
 
 import type {
@@ -110,6 +115,14 @@ export const hermesMock = {
    * @returns 模拟响应数据
    */
   handle(path: string, body: unknown): unknown {
+    // P1-2.2 修复：生产环境硬断言，防止 mock 逻辑误执行
+    // 放在 handle 入口而非模块顶层，避免 Next.js 构建时模块加载失败
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        '[Hermes Mock] 生产环境禁止调用 mock handle。' +
+        '请检查 ADAPTER_CONFIG.hermes.useMock 配置或 client.ts 的 useMock getter 是否失效。',
+      )
+    }
     const handler = mockHandlers[path]
     if (!handler) {
       throw new Error(

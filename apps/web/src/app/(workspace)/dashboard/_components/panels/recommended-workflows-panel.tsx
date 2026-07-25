@@ -15,6 +15,7 @@ import {
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { PanelContainer } from "./panel-container"
+import { fetchWithWorkspace } from "@/lib/api-client"
 
 // ============================================================
 // Panel 数据投影类型
@@ -132,7 +133,7 @@ export function RecommendedWorkflowsPanel({
       const params = new URLSearchParams()
       if (industryId) params.set("industryId", industryId)
       params.set("limit", "5")
-      const res = await fetch(`/api/dashboard/workflows?${params.toString()}`)
+      const res = await fetchWithWorkspace(`/api/dashboard/workflows?${params.toString()}`)
       if (!res.ok) {
         const text = await res.text().catch(() => "未知错误")
         throw new Error(`获取工作流失败 (${res.status}): ${text.slice(0, 100)}`)
@@ -153,7 +154,7 @@ export function RecommendedWorkflowsPanel({
   // ── 运行 mutation ──
   const runMutation = useMutation({
     mutationFn: async (workflowId: string) => {
-      const res = await fetch("/api/workflows/run", {
+      const res = await fetchWithWorkspace("/api/workflows/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workflowId, inputs: {} }),

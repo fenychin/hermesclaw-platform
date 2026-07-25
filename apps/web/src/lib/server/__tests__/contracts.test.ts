@@ -1,3 +1,4 @@
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { expect, describe, it } from 'vitest';
 import {
   createTaskEnvelope,
@@ -67,7 +68,7 @@ describe('Contracts Layer Tests', () => {
       checkpointId: 'cp-123',
       workspaceId: 'ws-123',
       decision: 'pending',
-      triggerReason: 'risk.level.high',
+      triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
       requestedAt: now,
       expiresAt: pastDate,
       riskLevel: 'high',
@@ -172,7 +173,7 @@ describe('Contracts Layer Tests', () => {
       checkpointId: 'checkpointId',
       workspaceId: 'workspaceId',
       decision: 'pending',
-      triggerReason: 'risk.level.high',
+      triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
       requestedAt: new Date(),
       expiresAt: new Date(),
       riskLevel: 'high',

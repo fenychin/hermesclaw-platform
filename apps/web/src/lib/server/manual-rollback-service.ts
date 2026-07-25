@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
 import {
   createApprovalCheckpoint,
   HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS,
@@ -186,7 +187,7 @@ export async function triggerManualRollback(
     taskId: `rollback-${canaryId}`,
     workspaceId,
     workflowRunId,
-    triggerReason: "manual.escalation",
+    triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
     riskLevel: "high",
     automationLevel: "L3",
     actionSummary: `手动回滚 Canary: ${canaryId}，原因: ${reason}`,

@@ -19,6 +19,18 @@ const mockWorkflowRunFindFirst = vi.fn()
 const mockApprovalCheckpointFindFirst = vi.fn()
 const mockExecutionSummaryFindFirst = vi.fn()
 const mockActionReceiptFindMany = vi.fn()
+const mockStepRunFindMany = vi.fn().mockResolvedValue([])
+const mockStepRunCount = vi.fn().mockResolvedValue(0)
+const mockOrchestrationSessionFindMany = vi.fn().mockResolvedValue([])
+const mockEvaluationReportFindMany = vi.fn().mockResolvedValue([])
+const mockApprovalCheckpointFindMany = vi.fn().mockResolvedValue([])
+const mockHarnessProposalFindMany = vi.fn().mockResolvedValue([])
+const mockRollbackRecordFindMany = vi.fn().mockResolvedValue([])
+const mockArtifactRecordFindMany = vi.fn().mockResolvedValue([])
+const mockSkillFindFirst = vi.fn().mockResolvedValue(null)
+const mockAgentFindFirst = vi.fn().mockResolvedValue(null)
+const mockAgentTaskEvaluationFindFirst = vi.fn().mockResolvedValue(null)
+const mockExecutionEventCount = vi.fn().mockResolvedValue(0)
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -27,12 +39,44 @@ vi.mock("@/lib/prisma", () => ({
     },
     approvalCheckpoint: {
       findFirst: (args: unknown) => mockApprovalCheckpointFindFirst(args),
+      findMany: (args: unknown) => mockApprovalCheckpointFindMany(args),
     },
     executionSummary: {
       findFirst: (args: unknown) => mockExecutionSummaryFindFirst(args),
     },
     actionReceipt: {
       findMany: (args: unknown) => mockActionReceiptFindMany(args),
+    },
+    stepRun: {
+      findMany: (args: unknown) => mockStepRunFindMany(args),
+      count: (args: unknown) => mockStepRunCount(args),
+    },
+    orchestrationSession: {
+      findMany: (args: unknown) => mockOrchestrationSessionFindMany(args),
+    },
+    evaluationReport: {
+      findMany: (args: unknown) => mockEvaluationReportFindMany(args),
+    },
+    harnessProposal: {
+      findMany: (args: unknown) => mockHarnessProposalFindMany(args),
+    },
+    rollbackRecord: {
+      findMany: (args: unknown) => mockRollbackRecordFindMany(args),
+    },
+    artifactRecord: {
+      findMany: (args: unknown) => mockArtifactRecordFindMany(args),
+    },
+    skill: {
+      findFirst: (args: unknown) => mockSkillFindFirst(args),
+    },
+    agent: {
+      findFirst: (args: unknown) => mockAgentFindFirst(args),
+    },
+    agentTaskEvaluation: {
+      findFirst: (args: unknown) => mockAgentTaskEvaluationFindFirst(args),
+    },
+    executionEvent: {
+      count: (args: unknown) => mockExecutionEventCount(args),
     },
   },
 }))

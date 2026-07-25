@@ -934,7 +934,7 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
         taskId: null,
         workflowRunId: sourceWorkflowRunId ?? null,
         proposalId: null,
-        triggerReason: "skill_draft_review",
+        triggerReason: ApprovalTriggerReason.SKILL_DRAFT_REVIEW,
         riskLevel: "medium",
         automationLevel: "L2", // 自学习产物默认 L2，需人工审批
         actionSummary: `Skill 自学习草稿审批：${trigger.slice(0, 60)}`,

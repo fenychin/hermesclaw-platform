@@ -25,6 +25,7 @@ import type {
   BrowserPageContent,
   BrowserInputDescriptor,
   BrowserClickableDescriptor,
+  ScreenshotOptions,
 } from "./types"
 
 /** VNC session 创建依赖 */
@@ -215,8 +216,15 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
       })
     },
 
-    async screenshot(): Promise<string> {
-      const buf = await page.screenshot({ type: "png" })
+    async screenshot(options?: ScreenshotOptions): Promise<string> {
+      // P0 修复（2026-07-24）：支持 JPEG 压缩，解决多模态 API 图片过大导致 400 错误。
+      const shotOpts: { type: "png" | "jpeg"; quality?: number } = {
+        type: options?.type ?? "png",
+      }
+      if (shotOpts.type === "jpeg" && options?.quality !== undefined) {
+        shotOpts.quality = options.quality
+      }
+      const buf = await page.screenshot(shotOpts)
       return Buffer.from(buf).toString("base64")
     },
   }

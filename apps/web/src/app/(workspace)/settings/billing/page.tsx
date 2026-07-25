@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // 自动重试的动态导入包装函数，解决 HMR 编译或网络瞬时抖动导致的 ChunkLoadError
 const loadComponentWithRetry = <T,>(importFn: () => Promise<T>, retries = 3, interval = 1000): Promise<T> => {
@@ -159,8 +160,8 @@ export default function BillingSettingsPage() {
     async function fetchData() {
       try {
         const [overviewRes, usageRes] = await Promise.all([
-          fetch("/api/billing/overview"),
-          fetch("/api/billing/usage?range=current_cycle")
+          fetchWithWorkspace("/api/billing/overview"),
+          fetchWithWorkspace("/api/billing/usage?range=current_cycle")
         ]);
 
         if (overviewRes.ok && usageRes.ok) {
@@ -181,7 +182,7 @@ export default function BillingSettingsPage() {
   const handleManagePayment = async () => {
     setRedirectingPortal(true);
     try {
-      const res = await fetch("/api/billing/portal");
+      const res = await fetchWithWorkspace("/api/billing/portal");
       const data = await res.json();
       if (res.ok) {
         if (data.url) {
@@ -221,7 +222,7 @@ export default function BillingSettingsPage() {
     setPurchasing(true);
     try {
       const idempotencyKey = `idemp_credits_purchase_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-      const res = await fetch("/api/billing/credits/purchase", {
+      const res = await fetchWithWorkspace("/api/billing/credits/purchase", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credits: purchaseAmount, idempotencyKey })
@@ -253,7 +254,7 @@ export default function BillingSettingsPage() {
   const handleDownloadInvoice = async (invoiceId: string) => {
     setDownloadingInvoiceId(invoiceId);
     try {
-      const res = await fetch(`/api/billing/invoices/${invoiceId}/download`);
+      const res = await fetchWithWorkspace(`/api/billing/invoices/${invoiceId}/download`);
       if (res.ok) {
         const blob = await res.blob();
         const url = window.URL.createObjectURL(blob);

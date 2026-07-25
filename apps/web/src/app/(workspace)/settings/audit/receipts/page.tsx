@@ -27,6 +27,7 @@ import { SkeletonCard } from "@/components/common/skeleton-card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 
 interface EnrichedReceipt {
@@ -58,7 +59,7 @@ export default function ReceiptsAuditPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/receipts?limit=100")
+      const res = await fetchWithWorkspace("/api/receipts?limit=100")
       const json = await res.json()
       if (!res.ok || !json.ok) {
         throw new Error(json.error?.message ?? json.message ?? "加载失败")

@@ -35,6 +35,7 @@
 
 import { spawn, type ChildProcess } from "child_process"
 import crypto from "crypto"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import type { GatewayClient } from "./gateway-client"
 
 // ============================================================
@@ -551,7 +552,7 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
           workspaceId: spec.workspaceId,
           taskId,
           workflowRunId,
-          triggerReason: "risk.level.high",
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
           riskLevel,
           automationLevel,
           actionSummary: `Register MCP Server ${spec.serverId} (maxInstances=${spec.maxInstances}, 需人工审批)`,

@@ -70,10 +70,7 @@ export type { StaticEngineDeps } from "./engines/static-engine"
 // Phase 2：anti-bot 指纹识别 + stealth 验证工具（供上层 BrowserRuntime / API route 调用）
 export {
   classifyAntiBot,
-  verifyStealth,
-  detectTimezoneLocaleMismatch,
 } from "./engines/playwright-stealth-engine"
 export type {
   AntiBotClassification,
-  AntiBotPlatform,
 } from "./engines/playwright-stealth-engine"

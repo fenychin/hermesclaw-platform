@@ -18,7 +18,7 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { resumeWorkflowRun } from "@/lib/server/workflow/runtime-engine"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, AuditAction } from "@hermesclaw/event-contracts"
 import type { AutomationLevel, RiskLevel } from "@hermesclaw/event-contracts"
 
 // ============================================================
@@ -175,7 +175,7 @@ export async function createDeliveryPlan(
       const checkpoint = await createApprovalCheckpoint({
         taskId: input.taskId,
         workflowRunId: input.workflowRunId ?? undefined,
-        triggerReason: "plan.delivery.proposed",
+        triggerReason: ApprovalTriggerReason.PLAN_DELIVERY_PROPOSED,
         riskLevel: input.riskLevel,
         automationLevel: input.automationLevel,
         actionSummary: `交付计划审批: ${input.goal.slice(0, 100)}`,

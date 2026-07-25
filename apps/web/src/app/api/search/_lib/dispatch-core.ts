@@ -17,7 +17,21 @@ import { Prisma } from "@/generated/prisma-v3/client"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+// P0-F.4 修复：统一审批入口（替代 prisma.approvalCheckpoint.create 直写）
+import { createApprovalCheckpoint } from "@/lib/server/approval"
+import type { RiskLevel, ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { executeSearchTask } from "@/lib/server/search/execute-search-task"
+
+/**
+ * P0-F.4 修复：SearchRiskLevel (L1_low/L2_medium/L3_high/L4_critical) → RiskLevel (low/medium/high/critical)
+ * 去掉 L\d_ 前缀，使 SearchTaskEnvelope.riskLevel 对齐 HumanApprovalCheckpoint.riskLevel 契约类型。
+ */
+const SEARCH_RISK_TO_APPROVAL_RISK: Record<string, RiskLevel> = {
+  L1_low: "low",
+  L2_medium: "medium",
+  L3_high: "high",
+  L4_critical: "critical",
+}
 import {
   createSearchIntentRouter,
   createSearchPolicy,
@@ -304,28 +318,32 @@ export async function dispatchSearchCore(
       if (existingApproved) {
         approvalCheckpointId = existingApproved.checkpointId
       } else {
-        const checkpointId = `cp-${crypto.randomUUID()}`
-        await prisma.approvalCheckpoint.create({
-          data: {
-            checkpointId,
-            workspaceId: ctx.workspaceId,
-            taskId,
-            workflowRunId,
-            decision: "pending",
-            triggerReason: `搜索任务风险等级 ${policyResult.riskLevel}（意图: ${intent.type}）`,
-            riskLevel: policyResult.riskLevel,
-            automationLevel: workspaceAutomation ?? "L3",
-            actionSummary: `search.dispatch：${intent.query.slice(0, 60)}`,
-            inputSnapshot: cleanJsonValue({
-              intent,
-              policy: policyResult,
-              plan,
-            }),
-            policySnapshotVersion: "1.0.0",
-            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        // P0-F.4 修复：经 createApprovalCheckpoint 统一入口（补全 APPROVAL_REQUESTED 审计 + 幂等查重）
+        //   - triggerReason 用 ApprovalTriggerReason 枚举（risk.level.high / risk.level.critical / manual.escalation）
+        //   - riskLevel 需从 SearchRiskLevel (L1_low..L4_critical) 映射为 RiskLevel (low..critical)
+        const mappedRiskLevel: RiskLevel = SEARCH_RISK_TO_APPROVAL_RISK[policyResult.riskLevel] ?? "high"
+        const triggerReason: ApprovalTriggerReason =
+          policyResult.riskLevel === "L4_critical" ? "risk.level.critical"
+          : policyResult.riskLevel === "L3_high" ? "risk.level.high"
+          : "manual.escalation"
+        const checkpoint = await createApprovalCheckpoint({
+          workspaceId: ctx.workspaceId,
+          taskId,
+          workflowRunId: workflowRunId ?? undefined,
+          triggerReason,
+          riskLevel: mappedRiskLevel,
+          automationLevel: workspaceAutomation ?? "L3",
+          actionSummary: `search.dispatch：${intent.query.slice(0, 60)}`.slice(0, 200),
+          inputSnapshot: {
+            intent,
+            policy: policyResult,
+            plan,
           },
+          policySnapshotVersion: "1.0.0",
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          creator: ctx.userId ?? "system",
         })
-        approvalCheckpointId = checkpointId
+        approvalCheckpointId = checkpoint.checkpointId
       }
     }
 

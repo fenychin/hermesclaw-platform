@@ -657,6 +657,41 @@ export async function executeRollback(
       workflowRunId: completedRunId
     })
 
+    // P0-G6 修复：补写 ExecutionEvent，与 manual-rollback-service.ts 对齐
+    // 自动回滚路径此前仅写 AuditLog + ExecutionSummary，缺 ExecutionEvent 导致"假执行"
+    // 必须在 ExecutionSummary.count 之前创建，保证 eventCount >= 1
+    try {
+      await prisma.executionEvent.create({
+        data: {
+          eventId: `evt_rollback_${rollbackId}_${Date.now()}`,
+          taskId: `rollback-${canaryId}`,
+          workflowRunId: completedRunId,
+          runtimeId: 'hermes-rollback',
+          eventType: 'run.rollback',
+          status: 'completed',
+          timestamp: new Date(),
+          payload: {
+            canaryId,
+            rollbackId,
+            reason,
+            triggerType,
+            restoredFieldsCount: restoredFields.length,
+          },
+          version: '1.0',
+          workspaceId,
+        },
+      })
+    } catch (eventErr) {
+      logger.error('[executeRollback] Failed to write ExecutionEvent', {
+        service: 'rollback',
+        action: 'rollback.execution_event.write_failed',
+        traceId: rollbackId,
+        workspaceId,
+        errorCode: 'EXECUTION_EVENT_WRITE_FAILED',
+        errorMessage: eventErr instanceof Error ? eventErr.message : String(eventErr),
+      })
+    }
+
     // P1-3 补齐：生成 ExecutionSummary（成功路径）
     const rollbackSummaryId = `sum-rollback-${rollbackId}-${Date.now()}`
     try {

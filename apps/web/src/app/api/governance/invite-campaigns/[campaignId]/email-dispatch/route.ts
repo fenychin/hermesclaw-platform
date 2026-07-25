@@ -27,6 +27,8 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { fingerprintEmail } from "@/lib/server/invite/token-hash"
 import { encryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import { emailConsumerTick } from "@/lib/server/invite/email-consumer"
+// P0-E.8 修复：统一审计入口（替代 prisma.auditLog.create 直写）
+import { writeAuditLog } from "@/lib/server/audit"
 
 function resolveBaseUrl(req: NextRequest | Request): string {
   if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL
@@ -124,21 +126,20 @@ export const POST = withRBAC(
     })
 
     // 写审计：手动触发
-    await prisma.auditLog.create({
-      data: {
-        workspaceId,
-        actor,
-        action: "invite.email.dispatch.requested" as any,
-        targetType: "InviteCampaign",
-        targetId: campaignId,
-        detail: `手动触发邮件投递: campaignId=${campaignId}, name=${campaign.name}, 新创建 PENDING outbox=${outboxData.length}, 已存在 COMPLETED=${completedOutboxTokenIds.size}`,
-        riskLevel: "medium",
-        status: "success",
-        contextSnapshot: {
-          campaignId,
-          newOutboxesCreated: outboxData.length,
-          completedOutboxes: completedOutboxTokenIds.size,
-        },
+    // P0-E.8 修复：success 路径 → writeAuditLog
+    await writeAuditLog({
+      workspaceId,
+      actor,
+      action: "invite.email.dispatch.requested",
+      targetType: "InviteCampaign",
+      targetId: campaignId,
+      detail: `手动触发邮件投递: campaignId=${campaignId}, name=${campaign.name}, 新创建 PENDING outbox=${outboxData.length}, 已存在 COMPLETED=${completedOutboxTokenIds.size}`,
+      riskLevel: "medium",
+      triggeredBy: "user",
+      contextSnapshot: {
+        campaignId,
+        newOutboxesCreated: outboxData.length,
+        completedOutboxes: completedOutboxTokenIds.size,
       },
     })
 

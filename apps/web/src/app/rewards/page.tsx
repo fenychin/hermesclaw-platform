@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 const TwitterIcon = ({ className }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -78,7 +79,7 @@ export default function RewardsPage() {
   // 1. React Query 拉取任务状态
   const { data: tasks, isLoading: tasksLoading } = useQuery<RewardTask[]>({
     queryKey: ["rewardTasks"],
-    queryFn: () => fetch("/api/rewards/tasks").then((res) => res.json()),
+    queryFn: () => fetchWithWorkspace("/api/rewards/tasks").then((res) => res.json()),
     // 防御：API 可能返回非数组，确保始终为数组
     select: (data) => (Array.isArray(data) ? data : []),
   });
@@ -86,14 +87,14 @@ export default function RewardsPage() {
   // 2. React Query 拉取邀请链接
   const { data: inviteLinkData } = useQuery<{ url: string }>({
     queryKey: ["inviteLink"],
-    queryFn: () => fetch("/api/rewards/invite-link").then((res) => res.json()),
+    queryFn: () => fetchWithWorkspace("/api/rewards/invite-link").then((res) => res.json()),
     enabled: activeTab === "invites"
   });
 
   // 3. React Query 拉取邀请记录 (带分页与缓存管理)
   const { data: invitesData, isLoading: invitesLoading } = useQuery<InvitesResponse>({
     queryKey: ["invitesList", invitePage],
-    queryFn: () => fetch(`/api/rewards/invites?page=${invitePage}&limit=4`).then((res) => res.json()),
+    queryFn: () => fetchWithWorkspace(`/api/rewards/invites?page=${invitePage}&limit=4`).then((res) => res.json()),
     enabled: activeTab === "invites"
   });
 
@@ -102,7 +103,7 @@ export default function RewardsPage() {
     setLoadingTaskId(taskId);
     try {
       const idempotencyKey = `idemp_task_claim_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-      const res = await fetch("/api/rewards/tasks", {
+      const res = await fetchWithWorkspace("/api/rewards/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ taskId, idempotencyKey })

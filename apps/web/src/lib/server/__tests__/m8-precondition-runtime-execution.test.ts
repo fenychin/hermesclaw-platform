@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 
 describe("M8 前置任务 — RuntimeApprovalExecution 表与 enum 已持久化", () => {
@@ -41,7 +42,7 @@ describe("M8 前置任务 — RuntimeApprovalExecution 表与 enum 已持久化"
         checkpointId: `m8-test-${Date.now()}`,
         workspaceId: ws.id,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "M8 schema test approval checkpoint",
@@ -88,7 +89,7 @@ describe("M8 前置任务 — RuntimeApprovalExecution 表与 enum 已持久化"
         checkpointId: `m8-invalid-${Date.now()}`,
         workspaceId: ws.id,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Invalid enum test",
@@ -129,7 +130,7 @@ describe("M8 前置任务 — RuntimeApprovalExecution 表与 enum 已持久化"
         checkpointId: `m8-cascade-${Date.now()}`,
         workspaceId: ws.id,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Cascade test",

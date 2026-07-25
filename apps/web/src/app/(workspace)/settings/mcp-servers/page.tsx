@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 
@@ -196,7 +197,7 @@ export default function McpServersPage() {
     setGatewayDown(false);
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/openclaw/mcp");
+      const res = await fetchWithWorkspace("/api/openclaw/mcp");
       const json = await res.json();
       if (!res.ok || !json.ok) {
         const errMsg = json.error?.message ?? "获取 MCP Server 列表失败";
@@ -228,7 +229,7 @@ export default function McpServersPage() {
   const handleProbe = async (name: string) => {
     setProbing(name);
     try {
-      const res = await fetch(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
+      const res = await fetchWithWorkspace(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
         method: "POST",
       });
       const json = await res.json();
@@ -249,7 +250,7 @@ export default function McpServersPage() {
     if (!confirm(`确定删除 MCP Server「${name}」？关联的进程实例也将停止。此操作不可撤销。`)) return;
     setDeleting(name);
     try {
-      const res = await fetch(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
+      const res = await fetchWithWorkspace(`/api/openclaw/mcp/${encodeURIComponent(name)}`, {
         method: "DELETE",
       });
       const json = await res.json();
@@ -694,7 +695,7 @@ function AddMcpServerDialog({
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/openclaw/mcp", {
+      const res = await fetchWithWorkspace("/api/openclaw/mcp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

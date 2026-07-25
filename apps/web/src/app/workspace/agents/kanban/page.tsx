@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
 import KanbanPageClient from "./page-client";
 
 export interface OrchestrationSessionItem {
@@ -12,11 +13,22 @@ export interface OrchestrationSessionItem {
 }
 
 export default async function KanbanPage() {
+  // P2-1A 修复：移除硬编码 workspaceId: "default"，改用 auth() + workspaceMember 解析
+  const session = await auth();
+  let workspaceId = "default";
+  if (session?.user?.id) {
+    const member = await prisma.workspaceMember.findFirst({
+      where: { userId: session.user.id },
+      select: { workspaceId: true },
+    });
+    if (member) workspaceId = member.workspaceId;
+  }
+
   let sessions: OrchestrationSessionItem[] = [];
 
   try {
     const rows = await prisma.orchestrationSession.findMany({
-      where: { workspaceId: "default" },
+      where: { workspaceId },
       orderBy: { createdAt: "desc" },
       take: 20,
       select: {
@@ -33,7 +45,7 @@ export default async function KanbanPage() {
     const sessionIds = rows.map((r) => r.sessionId);
     const taskCounts = await prisma.subAgentTask.groupBy({
       by: ["sessionId"],
-      where: { sessionId: { in: sessionIds }, workspaceId: "default" },
+      where: { sessionId: { in: sessionIds }, workspaceId },
       _count: { id: true },
     });
     const taskCountMap = new Map(taskCounts.map((t) => [t.sessionId, t._count.id]));

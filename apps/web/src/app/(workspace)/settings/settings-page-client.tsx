@@ -27,6 +27,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { ConnectorsSettings } from "./_components/connectors-settings";
 import { AuditSettings } from "./_components/audit-settings";
 import { EmptyState } from "@/components/common/empty-state";
@@ -325,7 +326,9 @@ const PROVIDER_OPTIONS: { value: "" | LlmProvider; label: string }[] = [
   { value: "deepseek", label: "DeepSeek" },
 ];
 
-function ModelRoutingSettings() {
+// P0-4（2026-07-24）：导出 ModelRoutingSettings 供 /settings/models 页面合并渲染
+//   原 /settings/system?section=model-routing 已合并至 /settings/models 统一入口
+export function ModelRoutingSettings() {
   const { data: session } = useSession();
   const { members } = useWorkspaceData();
   const { settings, isLoading } = useModelRouting();
@@ -502,7 +505,7 @@ function BrowserProfilesSettings() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/browser/profiles", {
+      const res = await fetchWithWorkspace("/api/browser/profiles", {
         method: "GET",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -537,7 +540,7 @@ function BrowserProfilesSettings() {
         .split(/[,，\s]+/)
         .map((s) => s.trim())
         .filter(Boolean)
-      const res = await fetch("/api/browser/profiles", {
+      const res = await fetchWithWorkspace("/api/browser/profiles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -719,8 +722,7 @@ function SettingsPageContent() {
     switch (section) {
       case "connectors":
         return <ConnectorsSettings />;
-      case "model-routing":
-        return <ModelRoutingSettings />;
+      // P0-4（2026-07-24）：model-routing 已合并至 /settings/models 独立页面
       case "company":
         return <CompanySettings />;
       case "audit":

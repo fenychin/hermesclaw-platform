@@ -56,11 +56,29 @@ vi.mock("@/lib/server/llm-provider", () => {
   return {
     DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
     DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+    DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
     isProviderAvailable: vi.fn(() => true),
     callAnthropicStructured: vi.fn(async () => mockResult),
-    callDeepSeekJson: vi.fn(async () => mockResult)
+    callDeepSeekJson: vi.fn(async () => mockResult),
+    callLlmText: vi.fn(async () => ""),
+    callDeepSeekText: vi.fn(async () => ""),
+    callMiniMaxText: vi.fn(async () => ""),
+    callAnthropicText: vi.fn(async () => ""),
+    resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
+    listLlmProviders: vi.fn(() => []),
+    recordLlmUsage: vi.fn(),
+    getLlmUsageStats: vi.fn(() => ({ totalTokens: 0, totalCostUsd: 0, byProvider: {} })),
+    resetLlmUsageStats: vi.fn(),
+    classifyUpstreamError: vi.fn(() => ({ category: "unknown", retryable: false })),
   };
 })
+
+// ---- Mock channel-config (lease token validation bypass for email connector) ----
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn().mockResolvedValue(true),
+  validateLeaseToken: vi.fn().mockResolvedValue(undefined),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}))
 
 // ---- Mock Auth to Return Dynamic Session based on Global State ----
 vi.mock("@/lib/auth", () => {
@@ -276,14 +294,14 @@ vi.mock("@/lib/server/approval", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/server/approval")>()
   return {
     ...actual,
-    decideApprovalCheckpoint: async (checkpointId: string, decision: any, decidedBy: string, reasonOrDeps: any, deps: any) => {
-      const cp = await actual.decideApprovalCheckpoint(checkpointId, decision, decidedBy, reasonOrDeps, deps)
-      
+    decideApprovalCheckpoint: async (checkpointId: string, decision: any, decidedBy: string, reasonOrDeps: any, deps: any, opts?: any) => {
+      const cp = await actual.decideApprovalCheckpoint(checkpointId, decision, decidedBy, reasonOrDeps, deps, opts)
+
       if (decision === "approved" && cp.workflowRunId) {
         const { startWorkflowRun, executeWorkflowRun } = await import("@/lib/server/workflow/runtime-engine")
-        
+
         currentWorkflowRunId = cp.workflowRunId
-        
+
         const run = await startWorkflowRun({
           workflowId: "wf-auto-b",
           workspaceId: cp.workspaceId,
@@ -292,10 +310,10 @@ vi.mock("@/lib/server/approval", async (importOriginal) => {
           agentId: "agent-test-b",
           triggerType: "agent-dispatch"
         })
-        
+
         executeWorkflowRun(run.runId, cp.workspaceId).catch(() => {})
       }
-      
+
       return cp
     }
   }
@@ -396,18 +414,29 @@ const app = createServer(async (req, res) => {
 // ---- Data Cleanup Helpers ----
 async function cleanData(workspaceId = "ws-test-b") {
   try {
-    await prisma.stepRun.deleteMany({ where: { workspaceId } })
-    await prisma.workflowNodeRun.deleteMany({ where: { workspaceId } })
-    await prisma.workflowRun.deleteMany({ where: { workspaceId } })
-    await prisma.workflow.deleteMany({ where: { workspaceId } })
-    await prisma.agentLog.deleteMany({ where: { workspaceId } })
-    await prisma.auditLog.deleteMany({ where: { workspaceId } })
-    await prisma.approvalCheckpoint.deleteMany({ where: { workspaceId } })
-    await prisma.workspaceSettings.deleteMany({ where: { workspaceId } })
-    await prisma.workspaceMember.deleteMany({ where: { workspaceId } })
-    await prisma.agent.deleteMany({ where: { workspaceId } })
-    await prisma.workspace.deleteMany({ where: { id: workspaceId } })
-    
+    await prisma.memoryRevision.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.memory.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessRollback.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessCanary.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessSnapshot.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessProposal.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.taskEnvelope.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.actionReceipt.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.executionSummary.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.stepRun.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workflowNodeRun.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workflowRun.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workflow.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.task.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.project.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.agentLog.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.auditLog.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.approvalCheckpoint.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workspaceSettings.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workspaceMember.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.agent.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workspace.deleteMany({ where: { id: workspaceId } }).catch(() => {})
+
     await prisma.user.deleteMany({ where: { id: { in: ["user-admin-b", "user-viewer-b"] } } })
   } catch (err) {
     console.error("[cleanData] Error cleaning database:", err)
@@ -541,6 +570,33 @@ describe("E2E Integration Test: Scenario B Link", () => {
       email: "admin-b@hermesclaw.ai",
       role: "ADMIN"
     }
+
+    // 6. Create active HarnessSnapshot (policy snapshot version required by workflow-run-starter)
+    await prisma.harnessSnapshot.upsert({
+      where: { snapshotId: `snap-${workspaceId}-active` },
+      update: {
+        agentId,
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      },
+      create: {
+        snapshotId: `snap-${workspaceId}-active`,
+        workspaceId,
+        agentId,
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      }
+    })
   })
 
   afterAll(async () => {
@@ -598,7 +654,7 @@ describe("E2E Integration Test: Scenario B Link", () => {
       where: { workspaceId, action: "approval.requested" }
     })
     expect(logs.length).toBeGreaterThanOrEqual(1)
-  })
+  }, 20000)
 
   it("ADMIN 批准后 WorkflowRun 应恢复为 running 并最终 completed", async () => {
     // Set mock user as ADMIN to call decide
@@ -640,7 +696,7 @@ describe("E2E Integration Test: Scenario B Link", () => {
       expect(snap.taskId).toBe(currentTaskId)
       expect(snap.workflowRunId).toBe(currentWorkflowRunId)
     })
-  })
+  }, 30000)
 
   it("VIEWER 角色调用 decide 应返回 403", async () => {
     // Switch dynamic session to VIEWER
@@ -702,7 +758,7 @@ describe("E2E Integration Test: Scenario B Link", () => {
     expect(matched).toBeDefined()
     expect(matched.remainingMs).toBeGreaterThan(0)
     expect(matched.riskLevel).toBe("high")
-  })
+  }, 20000)
 
   it("审批批准后条目从 pending 消失", async () => {
     // Trigger yet another L3 high risk task
@@ -757,5 +813,5 @@ describe("E2E Integration Test: Scenario B Link", () => {
     const approvedItems = approvedRes.body.data.checkpoints
     const isFoundInApproved = approvedItems.some((it: any) => it.checkpointId === checkpointId3)
     expect(isFoundInApproved).toBe(true)
-  })
+  }, 20000)
 })

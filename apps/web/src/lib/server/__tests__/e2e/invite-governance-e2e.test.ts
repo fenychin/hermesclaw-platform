@@ -14,6 +14,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 import crypto from "node:crypto"
 import {
@@ -439,7 +440,7 @@ describe("E2E Link: Invite Governance full closed-loop", () => {
       data: {
         checkpointId: `acp-test-${crypto.randomUUID()}`,
         workspaceId,
-        triggerReason: "manual.escalation",
+        triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
         riskLevel: "medium",
         automationLevel: "L2",
         actionSummary: `审批 ${campaign.name}`,

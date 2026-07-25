@@ -34,6 +34,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // ============================================================
 // 类型定义（与 /api/schedules 返回对齐，系统边界字段允许 null）
@@ -173,7 +174,7 @@ function CreateScheduleDialog({
   const [availableTemplates, setAvailableTemplates] = useState<AutomationTemplate[]>([]);
   useEffect(() => {
     if (!state.open) return;
-    fetch("/api/schedules/templates")
+    fetchWithWorkspace("/api/schedules/templates")
       .then((r) => r.json())
       .then((body) => setAvailableTemplates(body.data?.templates ?? []))
       .catch(() => setAvailableTemplates([]));
@@ -232,14 +233,14 @@ function CreateScheduleDialog({
       let res: Response;
       if (isEditMode) {
         // 编辑模式 → PATCH
-        res = await fetch(`/api/schedules/${state.scheduleId}`, {
+        res = await fetchWithWorkspace(`/api/schedules/${state.scheduleId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
       } else {
         // 创建模式 → POST
-        res = await fetch("/api/schedules", {
+        res = await fetchWithWorkspace("/api/schedules", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -452,7 +453,7 @@ export function AutomationsPageClient() {
   const handleConfirmAiTemplate = async (tpl: AutomationTemplate) => {
     if (!tpl.scheduleId) return;
     try {
-      const res = await fetch(`/api/schedules/${tpl.scheduleId}`, {
+      const res = await fetchWithWorkspace(`/api/schedules/${tpl.scheduleId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: true, confirm: true }),
@@ -594,7 +595,7 @@ function TemplatesTab({
   }>({
     queryKey: ["schedules", "templates"],
     queryFn: async () => {
-      const res = await fetch("/api/schedules/templates");
+      const res = await fetchWithWorkspace("/api/schedules/templates");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.json();
       return { templates: body.data?.templates ?? [] };
@@ -800,7 +801,7 @@ function ConfiguredTab({ onEdit }: { onEdit: (task: UserSchedule) => void }) {
   const { data, isLoading, isError, error, refetch } = useQuery<UserSchedule[]>({
     queryKey: ["schedules", "configured"],
     queryFn: async () => {
-      const res = await fetch("/api/schedules");
+      const res = await fetchWithWorkspace("/api/schedules");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.json();
       return body.data ?? [];
@@ -812,7 +813,7 @@ function ConfiguredTab({ onEdit }: { onEdit: (task: UserSchedule) => void }) {
 
   const toggleMutation = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
-      const res = await fetch(`/api/schedules/${id}`, {
+      const res = await fetchWithWorkspace(`/api/schedules/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled, confirm: true }),
@@ -830,7 +831,7 @@ function ConfiguredTab({ onEdit }: { onEdit: (task: UserSchedule) => void }) {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/schedules/${id}`, {
+      const res = await fetchWithWorkspace(`/api/schedules/${id}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: true }),
@@ -849,7 +850,7 @@ function ConfiguredTab({ onEdit }: { onEdit: (task: UserSchedule) => void }) {
   // Trigger 立即运行 mutation（增强反馈）
   const triggerMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/schedules/${id}/trigger`, {
+      const res = await fetchWithWorkspace(`/api/schedules/${id}/trigger`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: true }),
@@ -1125,7 +1126,7 @@ function HistoryTab() {
   }>({
     queryKey: ["schedules", "executions"],
     queryFn: async () => {
-      const res = await fetch("/api/schedules");
+      const res = await fetchWithWorkspace("/api/schedules");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.json();
       const schedules: UserSchedule[] = body.data ?? [];
@@ -1136,7 +1137,7 @@ function HistoryTab() {
         const batch = schedules.slice(i, i + batchSize);
         const results = await Promise.all(
           batch.map(async (s) => {
-            const r = await fetch(`/api/schedules/${s.id}/executions?limit=5`);
+            const r = await fetchWithWorkspace(`/api/schedules/${s.id}/executions?limit=5`);
             if (!r.ok) return [];
             const b = await r.json();
             const execs = (b.data?.executions ?? []) as ScheduleExecutionSummary[];

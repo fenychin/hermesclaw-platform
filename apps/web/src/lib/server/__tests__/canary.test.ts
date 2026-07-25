@@ -64,11 +64,27 @@ vi.mock("@/lib/server/audit", () => ({
   writeAuditLog: (...args: unknown[]) => mockWriteAuditLog(...args),
 }))
 
+// F-2 修复（2026-07-24）：mock workflow-run-resolver 避免 resolveWorkflowRunId 访问空 prisma
+//   canary.ts 通过动态 import("@/lib/server/workflow-run-resolver") 调用 resolveWorkflowRunId，
+//   未 mock 时会访问 mock prisma 的空 model 并抛 WorkflowRunRequiredError。
+const mockResolveWorkflowRunId = vi.fn()
+vi.mock("@/lib/server/workflow-run-resolver", () => ({
+  resolveWorkflowRunId: (...args: unknown[]) => mockResolveWorkflowRunId(...args),
+  WorkflowRunRequiredError: class WorkflowRunRequiredError extends Error {
+    constructor(public readonly workspaceId: string, public readonly context: string) {
+      super(`WORKFLOW_RUN_REQUIRED: ${context}`)
+      this.name = "WorkflowRunRequiredError"
+    }
+  },
+}))
+
 describe("Harness Canary State Machine Tests", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     const mockPrisma = (prisma as any)
     mockPrisma.$transaction.mockImplementation((cb: any) => cb(mockPrisma))
+    // F-2：默认返回固定 governance runId，避免 fail-closed
+    mockResolveWorkflowRunId.mockResolvedValue("run-gov-test-stub")
   })
 
   describe("startCanary", () => {

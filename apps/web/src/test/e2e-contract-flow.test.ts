@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
 import {
   TaskEnvelopeSchema,
   ExecutionEventSchema,
@@ -50,7 +51,7 @@ const fixtures = {
     workspaceId: "test-workspace",
     proposalId: "HEP-20260613120000",
     triggeredBy: "auto" as const,
-    triggerReason: "测试原因",
+    triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
     problemStatement: "Agent 上下文窗口频繁溢出导致任务失败率上升",
     evidence: ["日志 #1：context overflow at step 3"],
     proposedChange: {

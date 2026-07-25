@@ -10,6 +10,7 @@ import type {
   Workflow,
   WorkflowRunStatus,
 } from "@/types/workflow";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // ============================================================
 // 类型定义
@@ -249,7 +250,7 @@ export function WorkflowExecutor({
 
     const poll = async () => {
       try {
-        const res = await fetch(`/api/workflow-runs/${runId}/status`)
+        const res = await fetchWithWorkspace(`/api/workflow-runs/${runId}/status`)
         if (!res.ok) throw new Error("获取运行状态失败")
         const json = await res.json()
         if (json.success) {
@@ -363,7 +364,7 @@ export function WorkflowExecutor({
     try {
       const input = buildWorkflowInput()
       // 修复 404 URL 问题，改用正统 /api/workflows/run 端点
-      const res = await fetch("/api/workflows/run", {
+      const res = await fetchWithWorkspace("/api/workflows/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -546,7 +547,7 @@ export function WorkflowExecutor({
                 onClick={async () => {
                   const toastId = toast.loading("正在提交拒绝决策...")
                   try {
-                    const res = await fetch(`/api/approvals/${checkpointId}/decide`, {
+                    const res = await fetchWithWorkspace(`/api/approvals/${checkpointId}/decide`, {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({ decision: "rejected", comment: "普通工作流节点拒绝" }),
@@ -568,7 +569,7 @@ export function WorkflowExecutor({
                 onClick={async () => {
                   const toastId = toast.loading("正在提交批准决策...")
                   try {
-                    const res = await fetch(`/api/approvals/${checkpointId}/decide`, {
+                    const res = await fetchWithWorkspace(`/api/approvals/${checkpointId}/decide`, {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({ decision: "approved", comment: "普通工作流节点批准" }),
@@ -753,7 +754,7 @@ export function WorkflowExecutor({
                   setGrantSubmitting(true)
                   setGrantError(null)
                   try {
-                    const res = await fetch("/api/tools/grant", {
+                    const res = await fetchWithWorkspace("/api/tools/grant", {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({

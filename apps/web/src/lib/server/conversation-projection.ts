@@ -586,7 +586,7 @@ async function projectSkillActivity(input: {
     durationMs: input.durationMs ?? undefined,
     evidence: {
       eventCount,
-      receiptCompleteness,
+      receiptCompleteness: receiptCompleteness ?? 'none',
       executionSummaryId: summary?.summaryId,
     },
     auditTraceId: input.traceId ?? "",
@@ -705,7 +705,7 @@ async function projectAgentActivity(input: {
     evidence: {
       completedStepCount,
       totalStepCount,
-      receiptCompleteness,
+      receiptCompleteness: receiptCompleteness ?? 'none',
       evaluationStatus,
     },
     auditTraceId: input.traceId ?? "",

@@ -48,6 +48,18 @@ vi.mock("@/hooks/use-action-receipts", () => ({
   useActionReceipts: () => ({ data: undefined }),
 }))
 
+// Mock use-conversation-projection（ProjectionLoader 内部使用 react-query useQuery，
+// jsdom 环境下未挂载 QueryClientProvider，需 mock 以避免
+// "No QueryClient set" 错误；返回无投影数据，使组件降级到 Markdown 渲染）
+vi.mock("@/hooks/use-conversation-projection", () => ({
+  useConversationProjection: () => ({
+    data: undefined,
+    isLoading: false,
+    error: null,
+    isNotFound: true,
+  }),
+}))
+
 vi.mock("@/lib/api-client", () => ({
   apiClient: {
     createSkill: vi.fn(),

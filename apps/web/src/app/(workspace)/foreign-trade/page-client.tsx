@@ -42,6 +42,7 @@ import { useIntelligence, filterRiskItems } from "@/hooks/use-intelligence";
 import { RecommendedResourcesCard } from "./_components/trade-resource-cards";
 import type { MarketIntelligence } from "@/types/trade";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { useUser } from "@/hooks/use-user";
 import dynamic from "next/dynamic";
 
@@ -145,7 +146,7 @@ function IndustryDynamicsCard() {
   const { data: rawData } = useQuery<any>({
     queryKey: ["dashboard-overview-summary"],
     queryFn: async () => {
-      const res = await fetch("/api/dashboard?period=7d");
+      const res = await fetchWithWorkspace("/api/dashboard?period=7d");
       if (!res.ok) throw new Error("获取指标失败");
       return res.json();
     },
@@ -355,7 +356,7 @@ export default function ForeignTradePage() {
   const loadQuotationHistory = async (inquiryId: string) => {
     setHistoryLoading(true);
     try {
-      const res = await fetch(`/api/quotations?inquiryId=${inquiryId}`);
+      const res = await fetchWithWorkspace(`/api/quotations?inquiryId=${inquiryId}`);
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data?.quotations) {
@@ -372,7 +373,7 @@ export default function ForeignTradePage() {
   const loadExchangeRates = async () => {
     setExchangeRatesLoading(true);
     try {
-      const res = await fetch("/api/exchange-rates");
+      const res = await fetchWithWorkspace("/api/exchange-rates");
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data?.rates) {
@@ -398,7 +399,7 @@ export default function ForeignTradePage() {
   const loadFunnel = async () => {
     setFunnelLoading(true);
     try {
-      const res = await fetch("/api/foreign-trade/funnel");
+      const res = await fetchWithWorkspace("/api/foreign-trade/funnel");
       if (res.ok) {
         const json = await res.json();
         if (json.success) {
@@ -416,7 +417,7 @@ export default function ForeignTradePage() {
 
   const loadReminders = async () => {
     try {
-      const res = await fetch("/api/foreign-trade/follow-up-reminders");
+      const res = await fetchWithWorkspace("/api/foreign-trade/follow-up-reminders");
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
@@ -433,7 +434,7 @@ export default function ForeignTradePage() {
     if (!selectedInquiry) return;
     setIsGeneratingEmail(true);
     try {
-      const res = await fetch(`/api/inquiries/${selectedInquiry.id}/generate-email`, {
+      const res = await fetchWithWorkspace(`/api/inquiries/${selectedInquiry.id}/generate-email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ style: emailStyle, language: emailLanguage }),
@@ -455,30 +456,40 @@ export default function ForeignTradePage() {
 
   const sendEmailAction = async () => {
     if (!selectedInquiry || !emailBody) return;
+
+    // P2-2-3 修复：对外发信增加 confirm（合规风险，需展示收件人/主题/正文摘要）
+    // 提取收件邮箱（先解析，供 confirm 展示）
+    const emailConnector = tradeConnectors.find(
+      (c) =>
+        c.id.includes("email") ||
+        c.name.toLowerCase().includes("email") ||
+        c.category === "email"
+    ) || tradeConnectors[0];
+
+    if (!emailConnector) {
+      showToast("未检测到可用的邮件连接器，无法发信", "error");
+      return;
+    }
+
+    const emailMatch = selectedInquiry.product.match(
+      /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/
+    );
+    const recipientAddress = emailMatch ? emailMatch[0] : "buyer@client-example.com";
+    const bodyPreview = emailBody.length > 100 ? emailBody.slice(0, 100) + "..." : emailBody;
+
+    const confirmed = confirm(
+      `确认发送开发信？\n\n` +
+      `收件人：${recipientAddress}（${selectedInquiry.customerName}）\n` +
+      `主题：${emailSubject}\n` +
+      `正文摘要：\n${bodyPreview}\n\n` +
+      `发送后无法撤回，请确认内容无误。`
+    );
+    if (!confirmed) return;
+
     setIsSendingEmail(true);
 
     try {
-      // 找出邮件连接器
-      const emailConnector = tradeConnectors.find(
-        (c) =>
-          c.id.includes("email") ||
-          c.name.toLowerCase().includes("email") ||
-          c.category === "email"
-      ) || tradeConnectors[0];
-
-      if (!emailConnector) {
-        showToast("未检测到可用的邮件连接器，无法发信", "error");
-        setIsSendingEmail(false);
-        return;
-      }
-
-      // 提取询盘内容中的收件邮箱
-      const emailMatch = selectedInquiry.product.match(
-        /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/
-      );
-      const recipientAddress = emailMatch ? emailMatch[0] : "buyer@client-example.com";
-
-      const res = await fetch("/api/connectors/email/send", {
+      const res = await fetchWithWorkspace("/api/connectors/email/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -507,8 +518,26 @@ export default function ForeignTradePage() {
   };
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    showToast("已复制到剪贴板");
+    // P2-2-5 修复：clipboard 调用包裹 try/catch，降级 execCommand
+    try {
+      navigator.clipboard.writeText(text);
+      showToast("已复制到剪贴板");
+    } catch {
+      // 降级：不支持 Clipboard API 的环境（如非 HTTPS / 旧浏览器）
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        showToast("已复制到剪贴板");
+      } catch {
+        showToast("复制失败，请手动选择文本复制", "error");
+      }
+    }
   };
 
   const addQuoteItem = () => {
@@ -538,7 +567,7 @@ export default function ForeignTradePage() {
 
     setIsSubmittingQuote(true);
     try {
-      const res = await fetch("/api/quotations", {
+      const res = await fetchWithWorkspace("/api/quotations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

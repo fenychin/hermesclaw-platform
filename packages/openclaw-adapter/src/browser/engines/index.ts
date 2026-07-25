@@ -116,10 +116,7 @@ export function hasFullBrowserStack(installed: InstalledEngines): boolean {
 // 上层可在 execute 前调用 verifyStealth / detectTimezoneLocaleMismatch
 export {
   classifyAntiBot,
-  verifyStealth,
-  detectTimezoneLocaleMismatch,
 } from "./playwright-stealth-engine"
 export type {
   AntiBotClassification,
-  AntiBotPlatform,
 } from "./playwright-stealth-engine"

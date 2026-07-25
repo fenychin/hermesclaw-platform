@@ -14,7 +14,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { parseJsonField, successResponse, errorResponse } from "@/lib/api-utils"
-import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable, guardRole } from "@/lib/workspace"
 import { ToolUpdateSchema, validateBody } from "@/lib/server/validators"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 
@@ -140,7 +140,11 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
 export async function DELETE(request: Request, { params }: RouteCtx) {
   try {
     const ctx = await buildWorkspaceContext(request)
+    // P1-1.4 修复：DELETE 与文件头注释声明一致，需 ADMIN 角色（原 requireWritable 仅排除 VIEWER）
+    // requireWritable 仍保留以防御性校验可写权限，guardRole 进一步收紧到 ADMIN
     requireWritable(ctx.role)
+    const guardResp = guardRole(ctx.role, "ADMIN", "删除工具需要 ADMIN 权限")
+    if (guardResp) return guardResp
     const { id } = await params
 
     const existing = await prisma.toolRegistry.findFirst({

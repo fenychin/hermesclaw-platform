@@ -24,6 +24,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // ============================================================
 // 类型定义
@@ -304,7 +305,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
   useEffect(() => {
     if (!needsFallback || !packId) return
     let active = true
-    fetch(`/api/industry-packs/${packId}/capabilities`)
+    fetchWithWorkspace(`/api/industry-packs/${packId}/capabilities`)
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (active && data) setSdkData(data) })
       .catch(() => {})
@@ -849,8 +850,8 @@ export default function IndustryPacksPage() {
   const fetchAll = useCallback(async () => {
     try {
       const [instRes, availRes] = await Promise.all([
-        fetch("/api/industry-packs?pageSize=50"),
-        fetch("/api/industry-packs/available"),
+        fetchWithWorkspace("/api/industry-packs?pageSize=50"),
+        fetchWithWorkspace("/api/industry-packs/available"),
       ]);
 
       // P3-2：HTTP 错误也需设置 fetchError（原实现仅 catch 网络错误）
@@ -906,7 +907,7 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch("/api/industry-packs", {
+          const res = await fetchWithWorkspace("/api/industry-packs", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ packId, confirm: true }),
@@ -928,23 +929,34 @@ export default function IndustryPacksPage() {
   };
 
   const handleActivate = async (packId: string) => {
-    setOperatingPackId(packId);
-    try {
-      const res = await fetch(`/api/industry-packs/${packId}/activate`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "激活失败");
-      showToast("success", `行业包 ${packId} 已启用`);
-      await fetchAll();
-    } catch (err: unknown) {
-      showToast(
-        "error",
-        `激活失败：${err instanceof Error ? err.message : "未知错误"}`
-      );
-    } finally {
-      setOperatingPackId(null);
-    }
+    // P2-2-1 修复：activate 增加 confirm modal（与 deactivate 对称）
+    // 行业包激活会改写能力注册表，影响在线智能体行为
+    setConfirmModal({
+      title: "确认激活",
+      message: `确认激活「${packId}」行业包？激活后将注册其能力组件，可能影响在线智能体行为。`,
+      confirmLabel: "确认激活",
+      danger: false,
+      onConfirm: async () => {
+        setConfirmModal(null);
+        setOperatingPackId(packId);
+        try {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/activate`, {
+            method: "POST",
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error || "激活失败");
+          showToast("success", `行业包 ${packId} 已启用`);
+          await fetchAll();
+        } catch (err: unknown) {
+          showToast(
+            "error",
+            `激活失败：${err instanceof Error ? err.message : "未知错误"}`
+          );
+        } finally {
+          setOperatingPackId(null);
+        }
+      },
+    });
   };
 
   const handleDeactivate = async (packId: string) => {
@@ -957,7 +969,7 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch(`/api/industry-packs/${packId}/deactivate`, {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/deactivate`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ confirm: true }),
@@ -1001,7 +1013,7 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch(`/api/industry-packs/${packId}/rollback`, {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/rollback`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             // P2-3：移除硬编码 token，改用 confirm 信号；后端从 env 读取真实 token 自行校验
@@ -1039,7 +1051,7 @@ export default function IndustryPacksPage() {
         setConfirmModal(null);
         setOperatingPackId(packId);
         try {
-          const res = await fetch(`/api/industry-packs/${packId}/${version}`, {
+          const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/${version}`, {
             method: "DELETE",
           });
           const data = await res.json();

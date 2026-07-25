@@ -11,7 +11,7 @@ import { createTrace, withTraceStep, finalizeTrace } from "@/lib/server/reasonin
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { storeReceipt } from "@/lib/server/receipt-store"
 import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service"
-import { AuditAction } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, AuditAction } from "@hermesclaw/event-contracts"
 import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
 import type { AuditRiskLevel } from "@/types/harness"
 import { TASK_ENVELOPE_CONTRACT_VERSION } from "@/lib/server/contract-versions"
@@ -186,7 +186,7 @@ export async function createAgentFromWizard(
       workspaceId,
       taskId,
       creator: input.requestedBy,
-      triggerReason: "automation.level.l3_l4",
+      triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
       riskLevel: taskEnvelope.riskLevel,
       automationLevel: (gateResult.level ?? "L3") as AutomationLevel,
       actionSummary: `智能体 ${agentId} 创建申请 ${gateResult.level ?? "L3"} 自动化授权`,

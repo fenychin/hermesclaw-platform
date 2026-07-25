@@ -4,6 +4,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+
+// CTASection 内部使用 next/navigation 的 useRouter（成功提交后跳转注册页），
+// jsdom 环境下未挂载 App Router context，需 mock 以避免
+// "invariant expected app router to be mounted" 错误。
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    back: vi.fn(),
+  }),
+}))
+
 import { CTASection } from "@/components/marketing/CTASection"
 
 describe("CTASection", () => {

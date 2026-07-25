@@ -15,16 +15,21 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
-// mock buildWorkspaceContext
-vi.mock("@/lib/workspace", () => ({
-  buildWorkspaceContext: vi.fn(() =>
-    Promise.resolve({
-      workspaceId: "ws-test-123",
-      role: "ADMIN",
-      userId: "u-test-123",
-    })
-  ),
-}));
+// mock buildWorkspaceContext + 保留 hasMinRole 真实实现（api-handler 依赖）
+vi.mock("@/lib/workspace", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/workspace-roles")>("@/lib/workspace-roles");
+  return {
+    ...actual,
+    buildWorkspaceContext: vi.fn(() =>
+      Promise.resolve({
+        workspaceId: "ws-test-123",
+        role: "ADMIN",
+        userId: "u-test-123",
+      })
+    ),
+    ForbiddenError: class extends Error {},
+  };
+});
 
 const mockFindMany = vi.fn();
 const mockCount = vi.fn();

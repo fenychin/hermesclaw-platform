@@ -20,6 +20,7 @@ vi.mock('next-auth/providers/credentials', () => ({ default: vi.fn() }))
 vi.mock("@/lib/server/llm-provider", () => ({
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
   DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+  DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
   isProviderAvailable: vi.fn(() => true),
   callAnthropicStructured: vi.fn(),
   callDeepSeekJson: vi.fn(async () => ({
@@ -30,8 +31,25 @@ vi.mock("@/lib/server/llm-provider", () => ({
       content: "请跟进这些询盘"
     },
     callbackTarget: "workflow-callback"
-  }))
+  })),
+  callLlmText: vi.fn(async () => ""),
+  callDeepSeekText: vi.fn(async () => ""),
+  callMiniMaxText: vi.fn(async () => ""),
+  callAnthropicText: vi.fn(async () => ""),
+  resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
+  listLlmProviders: vi.fn(() => []),
+  recordLlmUsage: vi.fn(),
+  getLlmUsageStats: vi.fn(() => ({ totalTokens: 0, totalCostUsd: 0, byProvider: {} })),
+  resetLlmUsageStats: vi.fn(),
+  classifyUpstreamError: vi.fn(() => ({ category: "unknown", retryable: false })),
 }));
+
+// ---- Mock channel-config (lease token validation bypass for email connector) ----
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn().mockResolvedValue(true),
+  validateLeaseToken: vi.fn().mockResolvedValue(undefined),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}))
 
 // ---- Mock Session Actor ----
 vi.mock("@/lib/server/audit", async (importOriginal) => {
@@ -62,6 +80,33 @@ describe("E2E Integration Link 1: Happy Path Complete Closed-Loop", () => {
       workflowEdges: [
         { from: "node-1", to: "node-2" }
       ]
+    })
+
+    // Create active HarnessSnapshot (policy snapshot version required by workflow-run-starter)
+    await prisma.harnessSnapshot.upsert({
+      where: { snapshotId: `snap-${workspaceId}-active` },
+      update: {
+        agentId,
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      },
+      create: {
+        snapshotId: `snap-${workspaceId}-active`,
+        workspaceId,
+        agentId,
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      }
     })
   })
 

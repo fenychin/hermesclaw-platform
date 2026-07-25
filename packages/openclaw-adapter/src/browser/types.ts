@@ -122,8 +122,28 @@ export interface BrowserSession {
   /** 代理 URL（P1 #5：由 BrowserRuntime 通过 ProxyRouter.selectProxy 注入；
    *  session factory 读取后用于创建 BrowserContext 时的 proxy server 配置） */
   proxyUrl?: string
-  /** 关闭会话 */
-  close(): Promise<void>
+  /**
+   * Phase 5.8：人工查看实时画面的 URL（VNC/noVNC 等）。
+   * 仅 VNC/screencast 等具备真实 viewer 的实现需要返回；其他实现可省略。
+   */
+  liveViewerUrl?: string
+  /**
+   * Phase 5.8：Viewer WebSocket URL（前端通过 WS 接入实时帧）。
+   * 仅 screencast 等基于 WS 转发的实现需要返回；其他实现可省略。
+   */
+  viewerWsUrl?: string
+  /**
+   * Phase 5.8：CDP 远程调试端点（供外部 DevTools / AI attach）。
+   * 仅 VNC/screencast 等基于 CDP 的实现需要返回；其他实现可省略。
+   */
+  cdpEndpoint?: string
+  /**
+   * 关闭会话。
+   *
+   * Phase 1 改造点 C4：部分实现（playwright-session）会在关闭前导出 storageState
+   * （含 cookies + origins）供上层回写 BrowserProfile。其他实现可仅返回 void。
+   */
+  close(): Promise<void | { storageState?: string }>
   /** 导航到 URL */
   goto(url: string, options?: { timeoutMs?: number; waitUntil?: "load" | "domcontentloaded" | "networkidle" }): Promise<void>
   /** 获取当前页面内容 */
@@ -148,6 +168,32 @@ export interface BrowserSession {
   listClickables(): Promise<BrowserClickableDescriptor[]>
   /** 等待选择器出现 */
   waitForSelector(selector: string, options?: { timeoutMs?: number }): Promise<void>
+
+  /**
+   * 截图当前页面，返回 base64 编码字符串（不含 data: 前缀）。
+   *
+   * P0 修复（2026-07-24）：正式在接口中声明 screenshot() 方法。
+   *   之前实现侧（screencast/playwright/vnc-session）已提供此方法，
+   *   但接口未声明，导致 ai-bridge.ts 通过 BrowserSession 类型调用时
+   *   缺失类型安全。现补齐声明。
+   *
+   * @param options 可选截图参数。默认 type="png"。
+   *   动态浏览器 AI 工具调用场景应传 { type: "jpeg", quality: 80 }，
+   *   PNG 截图 base64 过大（1-3MB）会导致 MiniMax-M3 等 OpenAI 兼容 API 返回 400，
+   *   JPEG quality=80 压缩后约 100-300KB，满足 API 请求体限制。
+   */
+  screenshot(options?: ScreenshotOptions): Promise<string>
+}
+
+/**
+ * 截图选项（透传给底层 playwright page.screenshot）。
+ * 仅暴露 AI/上层需要的子集，不直接依赖 playwright 类型。
+ */
+export interface ScreenshotOptions {
+  /** 图片格式：png（无损，体积大）或 jpeg（有损压缩，体积小）。默认 png。 */
+  type?: "png" | "jpeg"
+  /** JPEG 质量 0-100；仅 type="jpeg" 时生效。推荐 80。 */
+  quality?: number
 }
 
 /** 浏览器运行时依赖注入（便于测试与上层配置）。 */

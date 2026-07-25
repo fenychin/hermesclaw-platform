@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 const TIER_LABEL: Record<MemoryType, string> = {
   short: "短期记忆",
@@ -253,7 +254,7 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
   const { data: memoriesData, isLoading: loading, error, refetch: loadMemories } = useQuery({
     queryKey: ["brain-memories", activeTab],
     queryFn: async () => {
-      const res = await fetch(`/api/brain/memory?type=${activeTab}`);
+      const res = await fetchWithWorkspace(`/api/brain/memory?type=${activeTab}`);
       if (!res.ok) throw new Error("加载记忆列表失败");
       return res.json();
     }
@@ -263,7 +264,7 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/brain/memory?id=${id}`, { method: "DELETE" });
+      const res = await fetchWithWorkspace(`/api/brain/memory?id=${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("删除失败");
       return res.json();
     },
@@ -274,7 +275,7 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
 
   const upgradeMutation = useMutation({
     mutationFn: async ({ id, type }: { id: string; type: "mid" | "long" }) => {
-      const res = await fetch(`/api/brain/memory?id=${id}`, {
+      const res = await fetchWithWorkspace(`/api/brain/memory?id=${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type })
@@ -289,7 +290,7 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
 
   const freezeMutation = useMutation({
     mutationFn: async ({ id, frozen }: { id: string; frozen: boolean }) => {
-      const res = await fetch(`/api/brain/memory?id=${id}`, {
+      const res = await fetchWithWorkspace(`/api/brain/memory?id=${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ frozen })
@@ -304,7 +305,7 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
 
   const editMutation = useMutation({
     mutationFn: async ({ id, summary, content, tags }: { id: string; summary: string; content: string; tags: string[] }) => {
-      const res = await fetch(`/api/brain/memory?id=${id}`, {
+      const res = await fetchWithWorkspace(`/api/brain/memory?id=${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ summary, content, tags, reason: "用户在控制台手动编辑" })
@@ -368,7 +369,7 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
     if (!confirm(`确认清理全部短期记忆？此操作不可撤销。`)) return;
     const shortMemories = memories.filter((m: any) => m.type === "short");
     try {
-      await Promise.all(shortMemories.map((m: any) => fetch(`/api/brain/memory?id=${m.id}`, { method: "DELETE" })));
+      await Promise.all(shortMemories.map((m: any) => fetchWithWorkspace(`/api/brain/memory?id=${m.id}`, { method: "DELETE" })));
       queryClient.invalidateQueries({ queryKey: ["brain-memories", "short"] });
     } catch {
       alert("批量清理中存在部分错误");

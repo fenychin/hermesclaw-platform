@@ -15,6 +15,7 @@ import {
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { PanelContainer } from "./panel-container"
+import { fetchWithWorkspace } from "@/lib/api-client"
 
 // ============================================================
 // Panel 数据投影类型（从 HarnessProposal API 返回中提取）
@@ -152,7 +153,7 @@ export function AiSuggestionsPanel() {
   } = useQuery<ProposalItem[]>({
     queryKey: ["dashboard-proposals"],
     queryFn: async () => {
-      const res = await fetch("/api/harness/proposals?status=draft")
+      const res = await fetchWithWorkspace("/api/harness/proposals?status=draft")
       if (!res.ok) {
         const text = await res.text().catch(() => "未知错误")
         throw new Error(`获取提案失败 (${res.status}): ${text.slice(0, 100)}`)
@@ -172,7 +173,7 @@ export function AiSuggestionsPanel() {
   // ── 采纳 mutation ──
   const approveMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/harness/proposals/${id}/approve`, {
+      const res = await fetchWithWorkspace(`/api/harness/proposals/${id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       })
@@ -190,7 +191,7 @@ export function AiSuggestionsPanel() {
   // ── 驳回 mutation ──
   const rejectMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/harness/proposals/${id}/reject`, {
+      const res = await fetchWithWorkspace(`/api/harness/proposals/${id}/reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       })

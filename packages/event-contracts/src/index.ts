@@ -127,6 +127,7 @@ export {
   HumanApprovalCheckpointSchema,
   ApprovalStatusSchema,
   ApprovalDecisionSchema,
+  ApprovalTriggerReason,
   ApprovalTriggerReasonSchema,
   HUMAN_APPROVAL_CHECKPOINT_VERSION,
   isCheckpointExpired,
@@ -135,7 +136,6 @@ export type {
   HumanApprovalCheckpoint,
   ApprovalStatus,
   ApprovalDecision,
-  ApprovalTriggerReason,
 } from "./human-approval-checkpoint"
 
 // HarnessProposal
@@ -148,6 +148,8 @@ export {
   HarnessProposalCreateSchema,
   HarnessProposalUpdateSchema,
   HarnessSpecGenerateSchema,
+  ProposalTriggerReason,
+  ProposalTriggerReasonSchema,
 } from "./harness-proposal"
 export type {
   HarnessProposal,

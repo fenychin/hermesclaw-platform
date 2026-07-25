@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 import { ApiResponse } from "@/lib/server/api-response"
+import { ApprovalTriggerReason, ProposalTriggerReason } from "@hermesclaw/event-contracts"
 import crypto from "crypto"
 
 export interface SkillBindingPatch {
@@ -146,7 +147,7 @@ export async function createSkillBindingProposal(
         severity: "medium",
         proposalType: "skill_binding",
         triggeredBy: "manual",
-        triggerReason: "用户手动调整技能绑定",
+        triggerReason: ProposalTriggerReason.SKILL_BINDING_MANUAL,
         problemStatement: `智能体 ${agent.name} 需要重新绑定技能`,
         evidence: JSON.stringify(["用户在智能体编辑器中手动提交变更"]),
         proposedChange: {
@@ -185,7 +186,7 @@ export async function createSkillBindingProposal(
       checkpointId,
       proposalId: proposal.id,
       workspaceId: proposal.workspaceId,
-      triggerReason: "manual.escalation",
+      triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
       riskLevel: "medium",
       automationLevel: "L3",
       actionSummary: `修改智能体技能绑定待审批：${proposal.title}`,

@@ -165,7 +165,7 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     provider: "minimax",
     label: "Minimax",
     version: "M3",
-    feature: "平台底座模型（Hermes 默认）",
+    feature: "多模态底座模型，支持图片/视频理解（动态浏览器场景自动启用）",
     color: "bg-foreground",
     modelId: "minimax-m3",
     available: true,

@@ -194,7 +194,7 @@ describe("#54 P1-10: 八页面运行时渲染", () => {
 
     // 降级状态
     expect(content).toContain('有待审批请求') // pending approval
-    expect(content).toContain('执行证据不完整') // receipt incomplete / event disconnected
+    expect(content).toContain('无执行事件') // receipt incomplete / event disconnected
     expect(content).toContain('跨 workspace') // cross-workspace error
 
     // auditTraceId 展示

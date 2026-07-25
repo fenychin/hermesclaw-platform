@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 
+// Mock server-only 以避免 Cannot find package 'server-only' 错误
+// （brain/skills/connectors 等模块间接 import @/lib/env → server-only）
+vi.mock("server-only", () => ({}));
+
 // Mock harness-eval 避免导入大模型 SDK 以及 next-auth
 vi.mock("@/lib/server/harness-eval", () => ({
   isErrorStatus: (status: string) =>

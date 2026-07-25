@@ -9,7 +9,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 /** 任务类型（与 model-router.ts TaskType 对齐） */
 export type TaskType = "chat" | "workflow" | "analysis" | "generation";
 /** Provider 标识 */
-export type LlmProvider = "anthropic" | "deepseek";
+export type LlmProvider = "anthropic" | "deepseek" | "minimax";
 
 /** 模型路由配置 */
 export interface ModelRoutingSettings {

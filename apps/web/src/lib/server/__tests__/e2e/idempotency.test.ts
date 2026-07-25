@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { startWorkflowRun, executeStep } from "@/lib/server/workflow/runtime-engine"
 import { createApprovalCheckpoint, decideApprovalCheckpoint, ApprovalAlreadyDecidedError } from "@/lib/server/approval"
@@ -69,7 +70,7 @@ describe("E2E Integration Link 4: Idempotency Protection Path", () => {
       checkpointId: "acp-idem-B",
       taskId: "task-idem-B",
       workspaceId,
-      triggerReason: "risk.level.high" as any,
+      triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
       riskLevel: "high" as const,
       automationLevel: "L3" as const,
       actionSummary: "High-risk checkpoint B",
@@ -145,7 +146,7 @@ describe("E2E Integration Link 4: Idempotency Protection Path", () => {
     const checkpoint = await createApprovalCheckpoint({
       taskId: "task-idem-D",
       workspaceId,
-      triggerReason: "risk.level.high",
+      triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
       riskLevel: "high" as const,
       automationLevel: "L3" as const,
       actionSummary: "High-risk checkpoint D",

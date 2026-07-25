@@ -71,9 +71,9 @@ describe("Phase 2 — ID 前缀统一契约 I2/I3/I4/I7", () => {
     })
 
     it("traceId 必须使用 `trace-` 前缀", () => {
-      // UX-3 后 traceId 在 createTrace({ traceId: `trace-${randomUUID()}` }) 中声明，
+      // UX-7.4 后 traceId 在 createTrace 中优先用前端传入的 p.traceId，否则生成 `trace-${randomUUID()}`，
       // 再读取为 const traceId = reasoningTrace.traceId
-      expect(src).toMatch(/traceId:\s*`trace-\$\{randomUUID\(\)\}`/)
+      expect(src).toMatch(/traceId:\s*p\.traceId\s*\|\|\s*`trace-\$\{randomUUID\(\)\}`/)
     })
   })
 
@@ -155,8 +155,8 @@ describe("Phase 2 — I6 agent-wizard-service.ts callbackTarget 保守修复", (
   })
 
   it("callbackTarget 必须有注释说明已知 gap（保守修复标记）", () => {
-    // 验证 I6 修复注释存在
-    expect(src).toMatch(/I6 保守修复[\s\S]*?callbackTarget/)
-    expect(src).toMatch(/尚未实现/)
+    // B20 修复后 callbackTarget 指向的路由已实际建立（原 I6 保守修复已被 B20 覆盖）
+    expect(src).toMatch(/B20 修复[\s\S]*?callbackTarget/)
+    expect(src).toMatch(/路由已建立/)
   })
 })

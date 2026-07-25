@@ -113,7 +113,8 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
       // 从代理池获取当前任务的代理 URL
       const proxyUrl = proxyRouter.selectProxy(envelope)
       return createPlaywrightSession({
-        browser: browserInstance,
+        // PlaywrightBrowserHandle 缺少 Browser 的事件方法；运行时为同一对象
+        browser: browserInstance as any,
         profile,
         proxyUrl,
       })

@@ -29,9 +29,13 @@ describe("resolveAuthSecret", () => {
     expect(resolveAuthSecret()).toBe("a".repeat(32));
   });
 
-  it("非生产环境缺失 AUTH_SECRET 时应返回开发 fallback", () => {
+  it("非生产环境缺失 AUTH_SECRET 时应返回临时随机密钥（P0 安全边界：硬编码 fallback 已移除）", () => {
     process.env.NODE_ENV = "development";
-    expect(resolveAuthSecret()).toBe("hermesclaw-dev-secret-do-not-use-in-production");
+    const secret = resolveAuthSecret();
+    // P0 安全边界：不再使用硬编码 dev fallback，改为生成临时随机密钥
+    expect(typeof secret).toBe("string");
+    expect(secret.length).toBeGreaterThanOrEqual(32);
+    expect(secret).not.toBe("hermesclaw-dev-secret-do-not-use-in-production");
   });
 
   it("非生产环境短 AUTH_SECRET 不应抛错（仅生产校验强度）", () => {

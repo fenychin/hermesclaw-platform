@@ -61,6 +61,8 @@ const DEV_BYPASS_ROUTES = [
   // 动态浏览器：允许开发环境免认证测试 BrowserProfile 创建 + session 启动
   // 安全边界由 withRBAC + buildWorkspaceContext（dev-bypass 返回 OWNER 角色）控制
   "/api/browser",
+  // 项目空间 CRUD：允许开发环境免认证测试
+  "/api/projects",
 ];
 
 function isDevAuthBypassEnabled(): boolean {

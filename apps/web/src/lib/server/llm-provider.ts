@@ -123,7 +123,9 @@ export interface AnthropicTextOptions {
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"
-export const DEFAULT_MINIMAX_MODEL = "abab6.5s-chat"
+// MiniMax-M3：多模态模型，支持图片/视频理解。
+// 动态浏览器场景下 AI 需要真正"看见"页面截图，必须使用多模态模型。
+export const DEFAULT_MINIMAX_MODEL = "MiniMax-M3"
 
 /** DeepSeek Chat API 端点（OpenAI 兼容） */
 const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
@@ -611,10 +613,20 @@ export function classifyUpstreamError(httpStatus: number): UpstreamErrorInfo {
  *
  * role 除标准 user/assistant/system 外，还支持 "tool"（OpenAI tool_calls 结果回传）。
  * content 在 tool 角色下承载工具结果 JSON 字符串。
+ *
+ * P0 扩展（2026-07-24）：content 支持多模态数组（OpenAI 兼容格式），
+ * 用于向多模态模型（如 MiniMax-M3）传递图片。动态浏览器 screenshot 工具
+ * 返回的截图通过此机制传递给 AI，使其能真正"看见"页面视觉内容。
  */
+/** 多模态 content 部分（OpenAI 兼容格式） */
+export type StreamMessageContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail?: "auto" | "low" | "high" } };
+
 export interface StreamMessage {
   role: string
-  content: string
+  /** 纯文本（string）或多模态数组（图片+文本）。tool 角色下只能是 string。 */
+  content: string | StreamMessageContentPart[]
   /** OpenAI 兼容：assistant 消息上承载 tool_calls 数组（回传给 LLM 时用） */
   tool_calls?: Array<{
     id: string
@@ -902,24 +914,46 @@ async function streamOpenAICompatShared({
 }: OpenAICompatStreamArgs): Promise<void> {
   // 构造请求体：tools 存在时附加 tools + tool_choice=auto，
   // 并把 messages 中的 tool_calls / tool_call_id / role="tool" 透传（回传给 LLM）
+  //
+  // P0 防护（2026-07-24）：全面修复空 content 导致 API 校验失败问题。
+  //   错误现象："messages.N.content Too small: expected string to have >=1 characters"
+  //   根因：某些 OpenAI 兼容 API（MiniMax/DeepSeek）的 Zod 校验要求
+  //         content 必须是 string 类型且 >=1 字符，空字符串 "" 或 null 均被拒绝。
+  //   防护策略：在发送前对所有消息的 content 做非空兜底，确保永不为空。
+  //
+  // P0 多模态扩展（2026-07-24）：content 支持多模态数组（StreamMessageContentPart[]）。
+  //   当 content 是数组时，直接透传给 API（OpenAI 兼容多模态格式），
+  //   用于向 MiniMax-M3 等多模态模型传递图片（如浏览器截图）。
+  //   当 content 是字符串时，做非空兜底。
+  const ensureNonEmptyContent = (c: unknown): string => {
+    if (typeof c === "string" && c.length > 0) return c
+    // 空 content 占位符（不用空格 " "，避免被某些 API 的 trim 逻辑过滤）
+    return "."
+  }
+
   const body: Record<string, unknown> = {
     model,
     max_tokens: maxTokens,
     temperature: 0.7,
     stream: true,
     messages: [
-      { role: "system", content: system },
+      { role: "system", content: ensureNonEmptyContent(system) },
       ...messages.map((m) => {
-        // role="tool" 的消息需要带 tool_call_id，content 是工具结果
+        // role="tool" 的消息需要带 tool_call_id，content 是工具结果（string）
         if (m.role === "tool" && m.tool_call_id) {
-          return { role: "tool", content: m.content, tool_call_id: m.tool_call_id }
+          return { role: "tool", content: ensureNonEmptyContent(m.content), tool_call_id: m.tool_call_id }
         }
         // assistant 消息可能携带 tool_calls（上一轮 LLM 返回的，回传给 LLM 维持上下文）
+        // 注意：content 不能为 null，某些 API 要求必须是 string 类型且 >=1 字符
         if (m.role === "assistant" && m.tool_calls && m.tool_calls.length > 0) {
-          return { role: "assistant", content: m.content || null, tool_calls: m.tool_calls }
+          return { role: "assistant", content: ensureNonEmptyContent(m.content), tool_calls: m.tool_calls }
         }
-        // 普通消息
-        return { role: m.role, content: m.content }
+        // 多模态消息：content 是数组（含 image_url），直接透传给多模态模型
+        if (Array.isArray(m.content)) {
+          return { role: m.role, content: m.content }
+        }
+        // 普通文本消息
+        return { role: m.role, content: ensureNonEmptyContent(m.content) }
       }),
     ],
   }
@@ -939,6 +973,8 @@ async function streamOpenAICompatShared({
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "")
+    console.error(`[streamOpenAICompat] ${providerName} API 错误 ${res.status}:`, errBody.slice(0, 1000))
+    console.error(`[streamOpenAICompat] 请求消息概要:`, JSON.stringify((body.messages as any[])?.map((m: any) => ({ role: m.role, contentType: Array.isArray(m.content) ? `array[${m.content.length}]` : typeof m.content, hasToolCalls: !!m.tool_calls, toolCallId: m.tool_call_id }))))
     const classified = classifyUpstreamError(res.status)
     throw Object.assign(new Error(`${providerName}: ${classified.message} (${res.status})`), {
       upstreamStatus: res.status,
@@ -985,7 +1021,8 @@ async function streamOpenAICompatShared({
 
         try {
           const parsed = JSON.parse(data)
-          const delta = parsed.choices?.[0]?.delta
+          const choice = parsed.choices?.[0]
+          const delta = choice?.delta
           if (delta) {
             if (delta.reasoning_content) {
               await onDelta(delta.reasoning_content, true)
@@ -995,7 +1032,17 @@ async function streamOpenAICompatShared({
             }
             // 累积 tool_calls 分片（不立即回调，等流结束统一 flush）
             if (delta.tool_calls && onToolCall) {
+              console.log(`[streamOpenAICompat] 收到 tool_calls 分片: ${JSON.stringify(delta.tool_calls).slice(0, 200)}`)
               accumulateDeepSeekToolCalls(toolCallAcc, delta.tool_calls)
+            }
+          }
+          // 捕获 finish_reason（MiniMax-M3 可能通过 finish_reason=tool_calls 结束，
+          // 此时 delta 可能为空，必须在 if(delta) 块外检查）
+          const fr = choice?.finish_reason
+          if (fr === "tool_calls") {
+            console.log(`[streamOpenAICompat] 收到 finish_reason=tool_calls，立即 flush（acc.size=${toolCallAcc.size}）`)
+            if (onToolCall && toolCallAcc.size > 0) {
+              await flushDeepSeekToolCalls(toolCallAcc, onToolCall)
             }
           }
         } catch {

@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { toast } from "sonner";
 import type { Memory, MemoryType, MemoryStats, KnowledgeGap, MemoryRevision } from "@/types";
 
@@ -75,7 +76,7 @@ export default function KnowledgePageClient() {
   } = useQuery({
     queryKey: ["workspace-memories", activeTab],
     queryFn: async () => {
-      const res = await fetch(`/api/brain/memory?type=${activeTab}&pageSize=50`);
+      const res = await fetchWithWorkspace(`/api/brain/memory?type=${activeTab}&pageSize=50`);
       if (!res.ok) throw new Error("加载记忆列表失败");
       const json = await res.json();
       return (json?.data?.memories || []) as Memory[];
@@ -91,7 +92,7 @@ export default function KnowledgePageClient() {
   } = useQuery<MemoryStats & { memoryCounts: Record<string, number>; frozenCount: number }>({
     queryKey: ["memory-stats"],
     queryFn: async () => {
-      const res = await fetch("/api/memory/stats");
+      const res = await fetchWithWorkspace("/api/memory/stats");
       if (!res.ok) throw new Error("加载统计失败");
       const json = await res.json();
       return json?.data;
@@ -106,7 +107,7 @@ export default function KnowledgePageClient() {
   } = useQuery({
     queryKey: ["knowledge-gaps"],
     queryFn: async () => {
-      const res = await fetch("/api/memory/gaps?status=open");
+      const res = await fetchWithWorkspace("/api/memory/gaps?status=open");
       if (!res.ok) throw new Error("加载知识缺口失败");
       const json = await res.json();
       return (json?.data?.gaps || []) as KnowledgeGap[];
@@ -123,7 +124,7 @@ export default function KnowledgePageClient() {
     queryKey: ["memory-revisions", revisionMemory?.id],
     queryFn: async () => {
       if (!revisionMemory) return [];
-      const res = await fetch(`/api/memory/${revisionMemory.id}/revisions`);
+      const res = await fetchWithWorkspace(`/api/memory/${revisionMemory.id}/revisions`);
       if (!res.ok) throw new Error("加载版本历史失败");
       const json = await res.json();
       return (json?.data?.revisions || json?.revisions || []) as MemoryRevision[];
@@ -134,7 +135,7 @@ export default function KnowledgePageClient() {
   // ----- Mutation：冻结/解冻 -----
   const freezeMutation = useMutation({
     mutationFn: async ({ id, frozen, reason }: { id: string; frozen: boolean; reason?: string }) => {
-      const res = await fetch(`/api/memory/${id}/freeze`, {
+      const res = await fetchWithWorkspace(`/api/memory/${id}/freeze`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ frozen, reason }),
@@ -159,7 +160,7 @@ export default function KnowledgePageClient() {
   // ----- Mutation：删除 -----
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/brain/memory?id=${id}`, { method: "DELETE" });
+      const res = await fetchWithWorkspace(`/api/brain/memory?id=${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("删除失败");
       return res.json();
     },
@@ -181,7 +182,7 @@ export default function KnowledgePageClient() {
       useful: boolean;
       reason?: string;
     }) => {
-      const res = await fetch("/api/brain/memory/feedback", {
+      const res = await fetchWithWorkspace("/api/brain/memory/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ memoryId: id, useful, reason }),

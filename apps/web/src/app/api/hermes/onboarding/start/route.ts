@@ -31,6 +31,8 @@ import { AuditAction } from "@hermesclaw/event-contracts"
 import { ensureOnboardingWorkflow } from "@/lib/server/invite/onboarding-workflow"
 import { validateScenarioInput } from "@/lib/server/invite/scenario-validator"
 import { budgetGuard } from "@/lib/server/invite/budget-guard"
+// P0-E.2 修复：统一审计入口（替代 2 处 prisma.auditLog.create 直写）
+import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 
 const StartOnboardingRequestSchema = z.object({
   campaignId: z.string().min(1),
@@ -152,32 +154,36 @@ export const POST = withRBAC(
       resolution.scenario.inputSchema,
     )
     if (!inputValidation.valid) {
-      await prisma.auditLog
-        .create({
-          data: {
-            workspaceId: binding.workspace.id,
-            actor,
-            action: AuditAction.INVITE_ONBOARDING_SCENARIO_FAILED,
-            targetType: "TesterWorkspaceBinding",
-            targetId: binding.bindingId,
-            detail: `Scenario input 校验失败: ${inputValidation.errors
-              .map((e) => `${e.field}(${e.code})`)
-              .join(", ")}`,
-            riskLevel: "low",
-            status: "failed",
-            contextSnapshot: {
-              campaignId: input.campaignId,
-              scenarioId: input.scenarioId,
-              errors: inputValidation.errors as unknown as Record<
-                string,
-                string
-              >[],
-            },
+      // P0-G1 修复：status=failed 路径用 createAuditEntry + updateAuditEntry 预记录模式
+      //   （P0-E.2 修复时遗漏的分支；与 scenario-token-guard.ts / email-consumer.ts 同模式）
+      try {
+        const _entry = await createAuditEntry({
+          workspaceId: binding.workspace.id,
+          actor,
+          action: AuditAction.INVITE_ONBOARDING_SCENARIO_FAILED,
+          targetType: "TesterWorkspaceBinding",
+          targetId: binding.bindingId,
+          detail: `Scenario input 校验失败: ${inputValidation.errors
+            .map((e) => `${e.field}(${e.code})`)
+            .join(", ")}`,
+          riskLevel: "low",
+          triggeredBy: "user",
+          contextSnapshot: {
+            campaignId: input.campaignId,
+            scenarioId: input.scenarioId,
+            errors: inputValidation.errors as unknown as Record<
+              string,
+              string
+            >[],
           },
         })
-        .catch(() => {
-          // 审计写入失败不阻塞校验拒绝响应
+        await updateAuditEntry({
+          auditId: _entry.auditId,
+          status: "failed",
         })
+      } catch {
+        // 审计写入失败不阻塞校验拒绝响应
+      }
       return NextResponse.json(
         {
           success: false,
@@ -199,30 +205,29 @@ export const POST = withRBAC(
 
     if (!budgetResult.allowed) {
       // 预算耗尽，fast-fail 拦截
-      await prisma.auditLog.create({
-        data: {
-          workspaceId: binding.workspace.id,
-          actor,
-          action: AuditAction.INVITE_ONBOARDING_BUDGET_BLOCKED,
-          targetType: "TesterWorkspaceBinding",
-          targetId: binding.bindingId,
-          detail: `onboarding 被预算拦截: campaign=${input.campaignId}, reason=${budgetResult.reason}`,
-          riskLevel: "high",
-          status: "success",
-          contextSnapshot: {
-            campaignId: input.campaignId,
-            scenarioId: input.scenarioId,
-            budgetReason: budgetResult.reason,
-            budgetDecision: budgetResult.decision ? {
-              allowed: budgetResult.decision.allowed,
-              degraded: budgetResult.decision.degraded,
-              reason: budgetResult.decision.reason,
-              currentUsage: budgetResult.decision.currentUsage,
-              quota: Number.isFinite(budgetResult.decision.quota)
-                ? budgetResult.decision.quota
-                : "Infinity",
-            } : undefined,
-          },
+      // P0-E.2 #1 修复：success 路径 → writeAuditLog（事实记录，status=success）
+      await writeAuditLog({
+        workspaceId: binding.workspace.id,
+        actor,
+        action: AuditAction.INVITE_ONBOARDING_BUDGET_BLOCKED,
+        targetType: "TesterWorkspaceBinding",
+        targetId: binding.bindingId,
+        detail: `onboarding 被预算拦截: campaign=${input.campaignId}, reason=${budgetResult.reason}`,
+        riskLevel: "high",
+        triggeredBy: "user",
+        contextSnapshot: {
+          campaignId: input.campaignId,
+          scenarioId: input.scenarioId,
+          budgetReason: budgetResult.reason,
+          budgetDecision: budgetResult.decision ? {
+            allowed: budgetResult.decision.allowed,
+            degraded: budgetResult.decision.degraded,
+            reason: budgetResult.decision.reason,
+            currentUsage: budgetResult.decision.currentUsage,
+            quota: Number.isFinite(budgetResult.decision.quota)
+              ? budgetResult.decision.quota
+              : "Infinity",
+          } : undefined,
         },
       })
 
@@ -244,26 +249,26 @@ export const POST = withRBAC(
     )
 
     // 7. 写 AuditLog
-    await prisma.auditLog.create({
-      data: {
-        workspaceId: binding.workspace.id,
-        actor,
-        action: AuditAction.INVITE_ONBOARDING_SCENARIO_STARTED,
-        targetType: "TesterWorkspaceBinding",
-        targetId: binding.bindingId,
-        detail: `启动 onboarding: campaign=${input.campaignId}, scenario=${input.scenarioId}, workflowId=${ensured.workflowId}`,
-        riskLevel: resolution.scenario.riskLevel,
-        automationLevel: resolution.scenario.automationLevel,
-        status: "success",
-        contextSnapshot: {
-          campaignId: input.campaignId,
-          scenarioId: input.scenarioId,
-          packId: resolution.scenario.packId,
-          packVersion: resolution.scenario.version,
-          scenarioVersion: resolution.scenario.version,
-          workflowId: ensured.workflowId,
-          isScenarioBased: ensured.isScenarioBased,
-        },
+    // P0-E.2 #2 修复：success 路径 → writeAuditLog（critical → high 降级，与 P0-D 组同模式）
+    await writeAuditLog({
+      workspaceId: binding.workspace.id,
+      actor,
+      action: AuditAction.INVITE_ONBOARDING_SCENARIO_STARTED,
+      targetType: "TesterWorkspaceBinding",
+      targetId: binding.bindingId,
+      detail: `启动 onboarding: campaign=${input.campaignId}, scenario=${input.scenarioId}, workflowId=${ensured.workflowId}`,
+      // AuditRiskLevel 不含 critical；scenario.riskLevel 含 critical → 降级为 high
+      riskLevel: resolution.scenario.riskLevel === "critical" ? "high" : resolution.scenario.riskLevel,
+      automationLevel: resolution.scenario.automationLevel as "L1" | "L2" | "L3" | "L4",
+      triggeredBy: "user",
+      contextSnapshot: {
+        campaignId: input.campaignId,
+        scenarioId: input.scenarioId,
+        packId: resolution.scenario.packId,
+        packVersion: resolution.scenario.version,
+        scenarioVersion: resolution.scenario.version,
+        workflowId: ensured.workflowId,
+        isScenarioBased: ensured.isScenarioBased,
       },
     })
 

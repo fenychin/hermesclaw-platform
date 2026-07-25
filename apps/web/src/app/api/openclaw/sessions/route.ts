@@ -35,7 +35,7 @@ import {
 } from "@/lib/server/sessions/sessions-service"
 import { ForbiddenError } from "@/lib/workspace"
 import { prisma } from "@/lib/prisma"
-import { actorFromSession } from "@/lib/server/audit"
+import { actorFromSession, writeAuditLog } from "@/lib/server/audit"
 
 export const dynamic = "force-dynamic"
 
@@ -162,21 +162,21 @@ async function writeSessionCreatedObservability(input: {
 }): Promise<void> {
   const eventTs = new Date()
   try {
-    await prisma.auditLog.create({
-      data: {
-        workspaceId: input.workspaceId,
-        actor: input.actor,
-        action: `session.${input.sessionKind}.created`,
-        targetType: "OpenClawSession",
-        targetId: input.sessionId,
-        detail: input.detail,
-        riskLevel: "low",
-        status: "success",
-        contextSnapshot: {
-          traceId: input.traceId,
-          sessionKind: input.sessionKind,
-          ...input.payloadContext,
-        },
+    // P0-E.3 修复：success 路径 → writeAuditLog
+    await writeAuditLog({
+      workspaceId: input.workspaceId,
+      actor: input.actor,
+      action: `session.${input.sessionKind}.created`,
+      targetType: "OpenClawSession",
+      targetId: input.sessionId,
+      detail: input.detail,
+      riskLevel: "low",
+      triggeredBy: "system",
+      traceId: input.traceId,
+      contextSnapshot: {
+        traceId: input.traceId,
+        sessionKind: input.sessionKind,
+        ...input.payloadContext,
       },
     })
   } catch {

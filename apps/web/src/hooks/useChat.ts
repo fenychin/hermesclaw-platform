@@ -388,10 +388,16 @@ export function useChat() {
 
       // P1-16: 在 setMessages 触发 ref 同步前，先快照请求体 messages，保证重连重发时上下文一致
       // （messagesRef.current 在 setMessages 后会经 useEffect 更新，包含本次 user 消息，会导致重连重发时重复）
+      //
+      // P0 修复（2026-07-24）：assistant 消息 content 可能为空（工具调用场景下只返回 tool_calls 无文本），
+      //   给空 content 填充占位符 "."，避免后端 ChatMessageSchema min(1) 校验失败导致后续对话全部 400。
       const requestMessages = [
         ...messagesRef.current,
         { role: "user", content: finalContent },
-      ].map((m) => ({ role: m.role, content: m.content }));
+      ].map((m) => ({
+        role: m.role,
+        content: m.content && m.content.length > 0 ? m.content : ".",
+      }));
 
       /** P1-16: SSE 单次流尝试（fetch + parseSSEStream），成功时返回 true */
       // 修正 v3.44.x-dev：识别 /api/chat 的 deliverable JSON 响应（HTTP 200 + Content-Type: application/json）。

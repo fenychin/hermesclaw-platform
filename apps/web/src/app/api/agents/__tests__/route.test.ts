@@ -1,6 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET } from "../route";
 
+// mock server-only（Next.js 包，Vite 无法直接解析；env.ts 依赖它）
+vi.mock("server-only", () => ({}));
+
+// mock agent-wizard-service（POST 专用，GET 不使用；mock 以断开 env.ts → server-only 导入链）
+vi.mock("@/lib/server/agent-wizard-service", () => ({
+  createAgentFromWizard: vi.fn(),
+  AgentWizardServiceError: class extends Error {},
+}));
+
 // mock auth
 vi.mock("@/lib/auth", () => ({
   auth: vi.fn(() => Promise.resolve({ user: { email: "admin@hermesclaw.ai" } })),

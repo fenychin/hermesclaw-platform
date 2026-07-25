@@ -13,129 +13,167 @@
  *
  * 薄门卫原则：业务逻辑委托 lib/server/* 服务。
  *
+ * P1-W1 修复（2026-07-25）：
+ * - 1.2 RBAC：改用 withRBAC(handler, "MEMBER")，workspaceId 从 ctx 取，不再信任 body
+ * - 2.1 Mock 门禁：stopMockHeartbeatEmitter 调用前加 NODE_ENV 门禁
+ * - 3.2 ExecutionEvent：补 runtime.lease.reclaimed 事件落库
+ *
  * @module apps/web
  */
 
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import { withRBAC } from "@/lib/server/api-handler"
 import {
   stopMockHeartbeatEmitter,
   emitLeaseEvent,
 } from "@/lib/server/runtime/mock-heartbeat-emitter"
 
 const BodySchema = z.object({
-  workspaceId: z.string().min(1),
   reason: z.string().optional(),
 })
 
-export async function POST(
+/**
+ * dev 模式下的会话兜底（与 leases/route.ts 一致）
+ */
+function getDevActor(): string {
+  if (process.env.NODE_ENV !== "production") {
+    return "dev@hermesclaw.local"
+  }
+  return "unknown"
+}
+
+export const POST = withRBAC(async (
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const session = await auth()
-    // §L.14：dev 模式免登录
-    if (!session?.user && process.env.NODE_ENV === "production") {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
-    }
+  ctx: any,
+  routeContext: { params: Promise<{ id: string }> },
+) => {
+  const workspaceId = ctx.workspaceId
 
-    const { id: leaseId } = await params
-    if (!leaseId) {
-      return NextResponse.json({ success: false, error: "Missing leaseId" }, { status: 400 })
-    }
+  const { id: leaseId } = await routeContext.params
+  if (!leaseId) {
+    return NextResponse.json({ success: false, error: "Missing leaseId" }, { status: 400 })
+  }
 
-    const body = await request.json().catch(() => ({}))
-    const parsed = BodySchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json({ success: false, error: "Invalid body" }, { status: 400 })
-    }
-    const { workspaceId, reason } = parsed.data
+  const body = await request.json().catch(() => ({}))
+  const parsed = BodySchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ success: false, error: "Invalid body" }, { status: 400 })
+  }
+  const { reason } = parsed.data
 
-    // 1. 查 lease
-    const lease = await prisma.runtimeLease.findUnique({ where: { leaseId } })
-    if (!lease) {
-      return NextResponse.json(
-        { success: false, error: `Lease ${leaseId} not found` },
-        { status: 404 },
-      )
-    }
+  // 1. 查 lease
+  const lease = await prisma.runtimeLease.findUnique({ where: { leaseId } })
+  if (!lease) {
+    return NextResponse.json(
+      { success: false, error: `Lease ${leaseId} not found` },
+      { status: 404 },
+    )
+  }
 
-    // §6.5 跨租户防御：校验 workspace 归属
-    if (lease.workspaceId !== workspaceId) {
-      return NextResponse.json(
-        { success: false, error: "Lease does not belong to this workspace" },
-        { status: 403 },
-      )
-    }
+  // §6.5 跨租户防御：校验 workspace 归属
+  // P1-1.2 修复：workspaceId 来自 ctx（经 RBAC 校验），不再信任 body
+  if (lease.workspaceId !== workspaceId) {
+    return NextResponse.json(
+      { success: false, error: "Lease does not belong to this workspace" },
+      { status: 403 },
+    )
+  }
 
-    // 2. 幂等短路：已 expired/rejected 状态直接返回
-    if (lease.status === "expired" || lease.status === "rejected") {
-      return NextResponse.json({
-        success: true,
-        data: {
-          leaseId,
-          status: lease.status,
-          idempotency: "reused",
-        },
-      })
-    }
-
-    // 3. 更新 lease 状态为 expired
-    await prisma.runtimeLease.update({
-      where: { leaseId },
-      data: {
-        status: "expired",
-        reason: reason ?? "manual disconnect (L3)",
-      },
-    })
-
-    // 4. 同步更新 RuntimeInstance 状态为 draining（区别于 dead）
-    await prisma.runtimeInstance.updateMany({
-      where: { runtimeId: lease.runtimeId },
-      data: { status: "draining" },
-    })
-
-    // 5. 停止该 runtime 的 mock heartbeat emitter
-    stopMockHeartbeatEmitter(lease.runtimeId)
-
-    // 6. emit reclaimed 事件
-    emitLeaseEvent("runtime.lease.reclaimed", lease.runtimeId, workspaceId, {
-      leaseId,
-      reason: reason ?? "manual disconnect",
-      reclaimedAt: new Date().toISOString(),
-    })
-
-    // 7. 写 AuditLog
-    await writeAuditLog({
-      actor: session?.user?.email ?? session?.user?.id ?? "dev@hermesclaw.local",
-      action: "runtime.lease.reclaimed",
-      targetType: "runtime-lease",
-      targetId: leaseId,
-      detail: `租约断开: runtimeId=${lease.runtimeId}, capability=${lease.capabilityKey ?? "unknown"}, reason=${reason ?? "manual disconnect (L3)"}`,
-      workspaceId,
-      riskLevel: "medium",
-    })
-
+  // 2. 幂等短路：已 expired/rejected 状态直接返回
+  if (lease.status === "expired" || lease.status === "rejected") {
     return NextResponse.json({
       success: true,
       data: {
         leaseId,
-        runtimeId: lease.runtimeId,
-        status: "expired",
-        idempotency: "fresh",
+        status: lease.status,
+        idempotency: "reused",
       },
     })
-  } catch (err: any) {
-    logger.error("[POST /api/runtime/leases/[id]/disconnect] 异常", {
-      error: err?.message ?? String(err),
-    })
-    return NextResponse.json(
-      { success: false, error: err?.message ?? "Internal error" },
-      { status: 500 },
-    )
   }
-}
+
+  // 3. 更新 lease 状态为 expired
+  await prisma.runtimeLease.update({
+    where: { leaseId },
+    data: {
+      status: "expired",
+      reason: reason ?? "manual disconnect (L3)",
+    },
+  })
+
+  // 4. 同步更新 RuntimeInstance 状态为 draining（区别于 dead）
+  await prisma.runtimeInstance.updateMany({
+    where: { runtimeId: lease.runtimeId },
+    data: { status: "draining" },
+  })
+
+  // 5. 停止该 runtime 的 mock heartbeat emitter
+  // P1-2.1 修复：仅 dev 环境操作（生产环境根本不会启动 emitter）
+  if (process.env.NODE_ENV !== "production") {
+    stopMockHeartbeatEmitter(lease.runtimeId)
+  }
+
+  const reclaimedAt = new Date()
+
+  // 6. emit reclaimed 事件
+  emitLeaseEvent("runtime.lease.reclaimed", lease.runtimeId, workspaceId, {
+    leaseId,
+    reason: reason ?? "manual disconnect",
+    reclaimedAt: reclaimedAt.toISOString(),
+  })
+
+  // P1-3.2 修复：补写 ExecutionEvent（runtime.lease.reclaimed 落库）
+  // 此前仅通过 emitLeaseEvent 推 SSE，未落库，构成"假事件"
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt_lease_reclaimed_${leaseId}_${Date.now()}`,
+        taskId: `lease-${leaseId}`,
+        workflowRunId: `runtime-lease-${workspaceId}`,
+        runtimeId: lease.runtimeId,
+        eventType: "runtime.lease.reclaimed",
+        status: "completed",
+        timestamp: reclaimedAt,
+        payload: {
+          leaseId,
+          runtimeId: lease.runtimeId,
+          reason: reason ?? "manual disconnect (L3)",
+          reclaimedAt: reclaimedAt.toISOString(),
+        },
+        version: "1.0",
+        workspaceId,
+      },
+    })
+  } catch (eventErr) {
+    logger.error("[POST /api/runtime/leases/[id]/disconnect] Failed to write ExecutionEvent", {
+      action: "lease.reclaimed.execution_event.write_failed",
+      leaseId,
+      workspaceId,
+      errorMessage: eventErr instanceof Error ? eventErr.message : String(eventErr),
+    })
+  }
+
+  // 7. 写 AuditLog
+  await writeAuditLog({
+    actor: ctx.userId ?? getDevActor(),
+    action: "runtime.lease.reclaimed",
+    targetType: "runtime-lease",
+    targetId: leaseId,
+    detail: `租约断开: runtimeId=${lease.runtimeId}, capability=${lease.capabilityKey ?? "unknown"}, reason=${reason ?? "manual disconnect (L3)"}`,
+    workspaceId,
+    riskLevel: "medium",
+  })
+
+  return NextResponse.json({
+    success: true,
+    data: {
+      leaseId,
+      runtimeId: lease.runtimeId,
+      status: "expired",
+      idempotency: "fresh",
+    },
+  })
+}, "MEMBER")

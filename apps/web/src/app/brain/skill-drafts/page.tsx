@@ -25,6 +25,7 @@ import { useEffect, useState, useCallback } from "react"
 import { Sparkles, CheckCircle2, XCircle, AlertCircle, RefreshCw, Clock, User, Bot, Server, Loader2, ChevronDown } from "lucide-react"
 import { useSession } from "next-auth/react"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
@@ -121,7 +122,7 @@ export default function SkillDraftsPage() {
     if (!confirm(`确认批准此草稿升级到 Skill 资产库？\n\n${draft.skillDraftId}\n触发：${draft.trigger}`)) return
     setActionPending(draft.skillDraftId)
     try {
-      const res = await fetch(`/api/skill-drafts/${encodeURIComponent(draft.skillDraftId)}/approve`, {
+      const res = await fetchWithWorkspace(`/api/skill-drafts/${encodeURIComponent(draft.skillDraftId)}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // P0-1 修复：不再传 approvedBy，后端强制从会话提取 ctx.userId
@@ -149,7 +150,7 @@ export default function SkillDraftsPage() {
     if (!reason) return
     setActionPending(draft.skillDraftId)
     try {
-      const res = await fetch(`/api/skill-drafts/${encodeURIComponent(draft.skillDraftId)}/reject`, {
+      const res = await fetchWithWorkspace(`/api/skill-drafts/${encodeURIComponent(draft.skillDraftId)}/reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // P0-1 修复：不再传 rejectedBy，后端强制从会话提取 ctx.userId
