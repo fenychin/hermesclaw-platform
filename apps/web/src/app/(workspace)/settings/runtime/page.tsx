@@ -47,6 +47,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { fetchWithWorkspace } from "@/lib/api-client"
 
 const HEALTH_META: Record<
   "healthy" | "degraded" | "unavailable" | "unknown",
@@ -95,11 +96,15 @@ export default function RuntimePage() {
   const handleCreateLease = async () => {
     setCreatingLease(true)
     try {
-      const res = await fetch("/api/runtime/leases", {
+      const res = await fetchWithWorkspace("/api/runtime/leases", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // P1-W1 适配：workspaceId 改用 header 传递（后端 withRBAC + buildWorkspaceContext 解析）
+        // body 中不再传 workspaceId，避免越权风险
+        headers: {
+          "Content-Type": "application/json",
+          "x-workspace-id": workspaceId,
+        },
         body: JSON.stringify({
-          workspaceId,
           capabilityKey: "default-hermes",
           leaseMode: "sticky",
           ttlSec: 3600,
@@ -141,8 +146,12 @@ export default function RuntimePage() {
         `/api/runtime/leases/${encodeURIComponent(instance.leaseId)}/disconnect`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ workspaceId, reason: "manual disconnect from /settings/runtime" }),
+          // P1-W1 适配：workspaceId 改用 header 传递（后端 withRBAC + buildWorkspaceContext 解析）
+          headers: {
+            "Content-Type": "application/json",
+            "x-workspace-id": workspaceId,
+          },
+          body: JSON.stringify({ reason: "manual disconnect from /settings/runtime" }),
         },
       )
       const body = await res.json().catch(() => ({}))

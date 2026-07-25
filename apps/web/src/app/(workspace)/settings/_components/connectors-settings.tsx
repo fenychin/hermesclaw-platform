@@ -16,7 +16,7 @@ import {
   Plug,
 } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Connector } from "@/types";
@@ -109,7 +109,7 @@ export function ConnectorsSettings() {
   const handleHealthCheck = async (id: string) => {
     setHealthChecking(id);
     try {
-      const res = await fetch(`/api/connectors/${encodeURIComponent(id)}/health`);
+      const res = await fetchWithWorkspace(`/api/connectors/${encodeURIComponent(id)}/health`);
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(body.error ?? body.error?.message ?? `HTTP ${res.status}`);

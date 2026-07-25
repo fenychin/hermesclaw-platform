@@ -11,7 +11,7 @@ import {
 import { PageTransition } from "@/components/common/PageTransition";
 import { ProjectTabs } from "./_components/project-tabs";
 import { Button } from "@/components/ui/button";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, fetchWithWorkspace } from "@/lib/api-client";
 import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
 import { useEventStreamStatus } from "@/components/common/evidence-badges";
 import { useActionReceipts } from "@/hooks/use-action-receipts";
@@ -48,7 +48,7 @@ export default function ProjectDetailPage() {
     queryKey: ["project-workflow-runs", id],
     queryFn: async () => {
       if (!id) return [] as WorkflowRunGovernance[];
-      const res = await fetch(`/api/projects/${id}/workflow-runs`);
+      const res = await fetchWithWorkspace(`/api/projects/${id}/workflow-runs`);
       const json = await res.json();
       if (!json.ok) return [];
       const runs = (json.data?.workflowRuns ?? []) as Array<Record<string, unknown>>;

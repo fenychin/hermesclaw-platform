@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 
@@ -473,7 +474,7 @@ describe("P1-4: Connector Setup L3/L4 审批门禁", () => {
         workspaceId: TEST_WS_A,
         taskId: `connector-setup-${TEST_CONNECTOR_ID}`,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "test connector setup",
@@ -512,7 +513,7 @@ describe("P1-4: Connector Setup L3/L4 审批门禁", () => {
         workspaceId: TEST_WS_A,
         taskId: `connector-setup-${TEST_CONNECTOR_ID}-approved`,
         decision: "approved",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "test connector setup approved",

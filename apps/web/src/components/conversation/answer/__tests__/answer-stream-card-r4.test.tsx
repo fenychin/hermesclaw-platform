@@ -58,18 +58,18 @@ describe("R4 — AnswerStreamCard delta 预览视觉一致性（MarkdownRenderer
     })
     const { container } = render(<AnswerStreamCard state={state} />)
 
-    // 等待 MarkdownRenderer 加载 + Streamdown 渲染
+    // 等待 MarkdownRenderer 加载 + 渲染
     await waitFor(() => {
-      expect(container.querySelector("[data-streamdown]")).toBeTruthy()
+      expect(container.querySelector(".markdown-renderer")).toBeTruthy()
     }, WAIT_TIMEOUT)
 
     // 关键 R4 断言：
-    // 1. Streamdown 根容器存在（证明走 MarkdownRenderer，非旧 <p>）
-    expect(container.querySelector("[data-streamdown]")).toBeTruthy()
+    // 1. MarkdownRenderer 根容器存在（证明走 MarkdownRenderer，非旧 <p>）
+    expect(container.querySelector(".markdown-renderer")).toBeTruthy()
     // 2. 旧实现的 <p whitespace-pre-wrap> 不应出现（class 中含 whitespace-pre-wrap + line-clamp-4）
     const oldPlainPara = container.querySelector("p.whitespace-pre-wrap.line-clamp-4")
     expect(oldPlainPara).toBeNull()
-    // 3. delta 内容渲染出来（Streamdown streaming 模式可能拆分为多个 span，用 textContent 验证）
+    // 3. delta 内容渲染出来（加粗文本应渲染为 <strong>，用 textContent 验证）
     expect(container.textContent).toContain("bold text")
   }, 30000)
 
@@ -83,14 +83,14 @@ describe("R4 — AnswerStreamCard delta 预览视觉一致性（MarkdownRenderer
     const { container } = render(<AnswerStreamCard state={state} />)
 
     await waitFor(() => {
-      expect(container.querySelector("pre")).toBeTruthy()
+      expect(container.querySelector(".markdown-code-pre")).toBeTruthy()
     }, WAIT_TIMEOUT)
 
-    // 代码块应渲染为 <pre>，不是纯文本
-    const pre = container.querySelector("pre")
-    expect(pre).toBeTruthy()
-    expect(pre?.textContent).toContain("print('hello')")
-  })
+    // 代码块应渲染为 CodeBlock（div.markdown-code-pre），不是纯文本
+    const codeBlock = container.querySelector(".markdown-code-pre")
+    expect(codeBlock).toBeTruthy()
+    expect(codeBlock?.textContent).toContain("print('hello')")
+  }, 30000)
 
   it("delta 中的列表渲染为 <ul>/<li> 结构（非纯文本）", async () => {
     const state = makeStreamState({
@@ -110,7 +110,7 @@ describe("R4 — AnswerStreamCard delta 预览视觉一致性（MarkdownRenderer
     expect(ul).toBeTruthy()
     const lis = ul?.querySelectorAll("li")
     expect(lis?.length).toBeGreaterThanOrEqual(3)
-  })
+  }, 30000)
 
   it("「临时预览」提示文案保留 + delta 内容渲染出来", async () => {
     const state = makeStreamState({
@@ -132,7 +132,7 @@ describe("R4 — AnswerStreamCard delta 预览视觉一致性（MarkdownRenderer
     }, WAIT_TIMEOUT)
   }, 30000)
 
-  it("delta 通过 Streamdown 渲染（带 data-streamdown 属性）", async () => {
+  it("delta 通过 MarkdownRenderer 渲染（带 markdown-renderer class）", async () => {
     const state = makeStreamState({
       phase: "composing",
       deltaBySection: {
@@ -141,12 +141,12 @@ describe("R4 — AnswerStreamCard delta 预览视觉一致性（MarkdownRenderer
     })
     const { container } = render(<AnswerStreamCard state={state} />)
 
-    // 等待 Streamdown 渲染（带 data-streamdown 属性）
+    // 等待 MarkdownRenderer 渲染（带 markdown-renderer class）
     await waitFor(() => {
-      const streamdownRoot = container.querySelector("[data-streamdown]")
-      expect(streamdownRoot).toBeTruthy()
+      const renderer = container.querySelector(".markdown-renderer")
+      expect(renderer).toBeTruthy()
     }, WAIT_TIMEOUT)
-  })
+  }, 30000)
 
   it("completed 终状态不显示 delta 预览（即使 deltaBySection 有内容）", () => {
     const state = makeStreamState({

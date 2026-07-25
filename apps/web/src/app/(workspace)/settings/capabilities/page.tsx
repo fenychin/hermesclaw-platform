@@ -26,6 +26,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 
@@ -90,7 +91,7 @@ export default function CapabilitiesPage() {
       setError(null)
     }
     try {
-      const res = await fetch("/api/capabilities?pageSize=100")
+      const res = await fetchWithWorkspace("/api/capabilities?pageSize=100")
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = await res.json()
       const caps: CapabilityItem[] = body.data?.capabilities ?? body.capabilities ?? []

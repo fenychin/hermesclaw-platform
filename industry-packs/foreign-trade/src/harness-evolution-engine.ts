@@ -1,20 +1,22 @@
 /**
  * HarnessEvolutionEngine — 外贸行业 Agent 自进化引擎
- * 
+ *
  * 职责：
  * 1. 接收每次任务的 AgentTaskEvaluation
  * 2. 执行 KPI 偏差检测
  * 3. 自动写入短期/中期记忆补丁
  * 4. 检测是否触发 HarnessProposal（需人工审批）
- * 
+ *
  * 三域约束：
  * - 只修改 industry-pack 层的 agent配置
  * - 不直接修改 Hermes 调度逻辑
  * - 所有 longTerm 记忆写入必须经 Proposal 审批
+ *
+ * P0-I1 修复：
+ * - 移除越界 import（@/lib/prisma、@/lib/server/audit）
+ * - 通过 DI 注入 prisma 与 writeAudit，由调用方（apps/web 层）传入实现
+ * - Industry Pack 不得直连 Hermes 核心审计服务
  */
-
-import { prisma } from "@/lib/prisma"
-import { writeAuditLog } from "@/lib/server/audit"
 
 // ── 类型定义（对应 agent-evolution.schema.yaml）──────────────────
 
@@ -69,10 +71,42 @@ export interface HarnessEvolutionTrigger {
   evidenceSampleIds: string[]
 }
 
+// ── P0-I1 修复：DI 依赖契约 ──────────────────────────────────────
+
+/**
+ * Industry Pack 进化引擎的依赖契约。
+ *
+ * - prisma: 由 apps/web 注入，避免直连 @/lib/prisma
+ * - writeAudit: 由 apps/web 注入（包装 writeAuditLog），避免直连 @/lib/server/audit
+ *
+ * 三域边界：Industry Pack 不得 import Hermes 核心服务，所有 IO 经 DI 注入。
+ */
+export interface HarnessEvolutionEngineDeps {
+  prisma: any
+  writeAudit: (input: {
+    workspaceId: string
+    actor: string | { type: string; id: string }
+    action: string
+    targetType: string
+    targetId: string
+    detail: string
+    riskLevel?: "low" | "medium" | "high" | "critical"
+    triggeredBy?: "user" | "system"
+    contextSnapshot?: Record<string, unknown>
+  }) => Promise<void>
+}
+
 // ── 进化引擎主类 ─────────────────────────────────────────────────
 
 export class HarnessEvolutionEngine {
-  
+  private prisma: any
+  private writeAudit: HarnessEvolutionEngineDeps["writeAudit"]
+
+  constructor(deps: HarnessEvolutionEngineDeps) {
+    this.prisma = deps.prisma
+    this.writeAudit = deps.writeAudit
+  }
+
   /**
    * 主入口：处理一次任务执行评估
    * 由 Hermes EvaluationReport 完成后调用
@@ -100,8 +134,8 @@ export class HarnessEvolutionEngine {
       const proposal = await this.createHarnessProposal(trigger, evaluation)
       results.proposalCreated = proposal.proposalId
 
-      // 4. 审计日志
-      await writeAuditLog({
+      // 4. 审计日志（P0-I1：经 DI 注入的 writeAudit，不再直连 @/lib/server/audit）
+      await this.writeAudit({
         actor: { type: "agent", id: evaluation.agentId },
         action: "HARNESS_PROPOSAL_CREATED",
         targetType: "agent",
@@ -132,7 +166,7 @@ export class HarnessEvolutionEngine {
     // shortTerm 补丁：每次执行后自动更新
     for (const update of memoryPatchSuggestion.shortTermUpdates) {
       const patchId = `mp-${agentId}-${taskId}-st-${Date.now()}`
-      await prisma.agentMemoryEntry.upsert({
+      await this.prisma.agentMemoryEntry.upsert({
         where: { patchId },
         create: {
           patchId,
@@ -155,7 +189,7 @@ export class HarnessEvolutionEngine {
     if (outcomeLabel === "success" || outcomeLabel === "partial_success") {
       for (const update of memoryPatchSuggestion.midTermUpdates) {
         const patchId = `mp-${agentId}-${taskId}-mt-${Date.now()}`
-        await prisma.agentMemoryEntry.upsert({
+        await this.prisma.agentMemoryEntry.upsert({
           where: { patchId },
           create: {
             patchId,
@@ -187,7 +221,7 @@ export class HarnessEvolutionEngine {
   ): Promise<HarnessEvolutionTrigger | null> {
 
     // 查询该 agent 最近20次评估记录
-    const recentEvals = await prisma.agentTaskEvaluation.findMany({
+    const recentEvals = await this.prisma.agentTaskEvaluation.findMany({
       where: { agentId: evaluation.agentId },
       orderBy: { executedAt: "desc" },
       take: 20
@@ -220,7 +254,7 @@ export class HarnessEvolutionEngine {
       const deviationPct = (currentValue - baseline) / baseline
 
       // 查找此 KPI 在近20次任务中的平均值
-      const avgValue = recentEvals.reduce((sum, e) => {
+      const avgValue = recentEvals.reduce((sum: number, e: any) => {
         const kpiData = e.kpiSnapshot as Record<string, number>
         return sum + (kpiData[kpiName] ?? baseline)
       }, 0) / recentEvals.length
@@ -238,7 +272,7 @@ export class HarnessEvolutionEngine {
           baselineValue: baseline,
           deviationPct: avgDeviation,
           windowTaskCount: recentEvals.length,
-          evidenceSampleIds: recentEvals.slice(0, 5).map(e => e.taskId)
+          evidenceSampleIds: recentEvals.slice(0, 5).map((e: any) => e.taskId)
         }
       }
 
@@ -253,7 +287,7 @@ export class HarnessEvolutionEngine {
           baselineValue: baseline,
           deviationPct: avgDeviation,
           windowTaskCount: recentEvals.length,
-          evidenceSampleIds: recentEvals.slice(0, 5).map(e => e.taskId)
+          evidenceSampleIds: recentEvals.slice(0, 5).map((e: any) => e.taskId)
         }
       }
     }
@@ -280,7 +314,7 @@ export class HarnessEvolutionEngine {
 
     const proposedChanges = this.generateProposedChanges(trigger, proposalType)
 
-    await prisma.harnessProposal.create({
+    await this.prisma.harnessProposal.create({
       data: {
         proposalId,
         agentId: trigger.agentId,
@@ -343,7 +377,7 @@ export class HarnessEvolutionEngine {
   }
 
   private async persistEvaluation(evaluation: AgentTaskEvaluation): Promise<void> {
-    await prisma.agentTaskEvaluation.create({
+    await this.prisma.agentTaskEvaluation.create({
       data: {
         agentId: evaluation.agentId,
         taskId: evaluation.taskId,
@@ -361,4 +395,35 @@ export class HarnessEvolutionEngine {
   }
 }
 
-export const harnessEvolutionEngine = new HarnessEvolutionEngine()
+/**
+ * P0-I1 修复：工厂函数替代原单例导出。
+ *
+ * 原代码 `export const harnessEvolutionEngine = new HarnessEvolutionEngine()`
+ * 在无依赖时无法实例化（prisma / writeAudit 必须由调用方注入）。
+ * 改为工厂函数，强制调用方显式传入 deps。
+ *
+ * 调用方示例（apps/web 层）：
+ * ```ts
+ * import { prisma } from "@/lib/prisma"
+ * import { writeAuditLog } from "@/lib/server/audit"
+ * const engine = createHarnessEvolutionEngine({
+ *   prisma,
+ *   writeAudit: async (input) => {
+ *     await writeAuditLog({
+ *       workspaceId: input.workspaceId,
+ *       actor: typeof input.actor === "string" ? input.actor : input.actor.id,
+ *       action: input.action,
+ *       targetType: input.targetType,
+ *       targetId: input.targetId,
+ *       detail: input.detail,
+ *       riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+ *       triggeredBy: input.triggeredBy ?? "system",
+ *       contextSnapshot: input.contextSnapshot,
+ *     })
+ *   },
+ * })
+ * ```
+ */
+export function createHarnessEvolutionEngine(deps: HarnessEvolutionEngineDeps): HarnessEvolutionEngine {
+  return new HarnessEvolutionEngine(deps)
+}

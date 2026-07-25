@@ -18,6 +18,7 @@ import type {
   BrowserPageContent,
   BrowserInputDescriptor,
   BrowserClickableDescriptor,
+  ScreenshotOptions,
 } from "./types"
 
 export interface PlaywrightSessionDeps {
@@ -316,8 +317,15 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
     // Phase 1 改造点：主动截图（viewer JPEG 流依赖此方法）
     // 注：playwright-core 的 PageScreenshotOptions 不支持 encoding；
     // 用 Buffer 路径转 base64
-    async screenshot(): Promise<string> {
-      const buf = await page.screenshot({ type: "png" })
+    async screenshot(options?: ScreenshotOptions): Promise<string> {
+      // P0 修复（2026-07-24）：支持 JPEG 压缩，解决多模态 API 图片过大导致 400 错误。
+      const shotOpts: { type: "png" | "jpeg"; quality?: number } = {
+        type: options?.type ?? "png",
+      }
+      if (shotOpts.type === "jpeg" && options?.quality !== undefined) {
+        shotOpts.quality = options.quality
+      }
+      const buf = await page.screenshot(shotOpts)
       return Buffer.from(buf).toString("base64")
     },
 

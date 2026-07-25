@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
 import { prisma } from "@/lib/prisma"
 import { assertWithinBoundary } from "@/lib/server/boundary"
@@ -20,10 +21,20 @@ vi.mock('next-auth/providers/credentials', () => ({ default: vi.fn() }))
 vi.mock("@/lib/server/llm-provider", () => ({
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
   DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+  DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
   isProviderAvailable: vi.fn(() => true),
   resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
-  callAnthropicStructured: vi.fn(),
-  callDeepSeekJson: vi.fn(),
+  callAnthropicStructured: vi.fn(async () => ({ allowed: true, violation: null })),
+  callDeepSeekJson: vi.fn(async () => ({ allowed: true, violation: null })),
+  callLlmText: vi.fn(async () => ""),
+  callDeepSeekText: vi.fn(async () => ""),
+  callMiniMaxText: vi.fn(async () => ""),
+  callAnthropicText: vi.fn(async () => ""),
+  listLlmProviders: vi.fn(() => []),
+  recordLlmUsage: vi.fn(),
+  getLlmUsageStats: vi.fn(() => ({ totalTokens: 0, totalCostUsd: 0, byProvider: {} })),
+  resetLlmUsageStats: vi.fn(),
+  classifyUpstreamError: vi.fn(() => ({ category: "unknown", retryable: false })),
 }))
 
 vi.mock("@/lib/server/audit", async (importOriginal) => {
@@ -77,7 +88,7 @@ describe("Sprint D E2E: 跨租户越权隔离验证 (Cross-Tenant Rejection)", (
         proposalId,
         workspaceId: WS_A,
         triggeredBy: "auto",
-        triggerReason: "E2E cross-tenant test",
+        triggerReason: ProposalTriggerReason.EVAL_ENGINE_SIGNAL,
         problemStatement: "Test proposal for cross-tenant rejection",
         evidence: [],
         proposedChange: {

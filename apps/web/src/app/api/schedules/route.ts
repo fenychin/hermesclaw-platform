@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { AuditAction } from "@hermesclaw/event-contracts";
 import { checkConfirmValue } from "@/lib/server/guardrail";
 import { logger } from "@/lib/logger";
 
@@ -114,7 +115,7 @@ export const POST = withRBAC(async (req, ctx) => {
 
     await writeAuditLog({
       actor,
-      action: "schedule.created",
+      action: AuditAction.SCHEDULE_CREATED,
       targetType: "userSchedule",
       targetId: result.id,
       detail: `创建定时任务 "${result.name}"，cron: ${result.cronExpression}，来源: ${result.source}${templateId ? `，模板: ${templateId}` : ""}`,
@@ -137,6 +138,42 @@ export const POST = withRBAC(async (req, ctx) => {
       source: result.source,
       templateId: templateId ?? null,
     });
+
+    // P1-3.4 修复：补写 ExecutionEvent（schedule.created 落库）
+    // schedule 直接驱动任务执行（cron 触发 → workflow run），属于执行证据链一部分
+    // 与 schedules/[id]/trigger/route.ts:290 的 trigger 场景对齐
+    try {
+      await prisma.executionEvent.create({
+        data: {
+          eventId: `evt_schedule_created_${result.id}_${Date.now()}`,
+          taskId: `schedule-${result.id}`,
+          workflowRunId: `schedule-create-${ctx.workspaceId}`,
+          runtimeId: result.source === "openclaw" ? "openclaw-cron" : "scheduler",
+          eventType: "schedule.created",
+          status: "completed",
+          timestamp: new Date(),
+          payload: {
+            scheduleId: result.id,
+            name: result.name,
+            cronExpression: result.cronExpression,
+            source: result.source,
+            openclawJobId: result.openclawJobId,
+            templateId: templateId ?? null,
+            targetWorkflowTemplateId: resolvedWorkflowTemplateId,
+            actor,
+          },
+          version: "1.0",
+          workspaceId: ctx.workspaceId,
+        },
+      });
+    } catch (eventErr) {
+      logger.error("[POST /api/schedules] Failed to write ExecutionEvent", {
+        action: "schedule.created.execution_event.write_failed",
+        scheduleId: result.id,
+        workspaceId: ctx.workspaceId,
+        errorMessage: eventErr instanceof Error ? eventErr.message : String(eventErr),
+      });
+    }
 
     return ApiResponse.ok({
       id: result.id,

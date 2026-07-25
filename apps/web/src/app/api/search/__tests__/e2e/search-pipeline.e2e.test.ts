@@ -423,7 +423,7 @@ describe("Search B+ 端到端链路", () => {
     const dispatchBody = await dispatchRes.json()
     expect(dispatchBody.success).toBe(true)
     const taskId: string = dispatchBody.data.taskId
-    expect(taskId).toMatch(/^search-/)
+    expect(taskId).toMatch(/^task-/)
 
     // Step 2: dispatch 已 fire-and-forget 调用 executeSearchTask —— 等待它完成
     // 由于 mock 立即返回 promise，我们需要等待 microtask 链

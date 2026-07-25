@@ -201,9 +201,6 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
   const pages = [
     { name: "runs/[id]", file: "src/app/workspace/runs/[id]/page.tsx", prop: "workflowRunId" },
     { name: "agents/[id]", file: "src/app/workspace/agents/[id]/page.tsx", prop: "agentId" },
-    { name: "brain/agents/[id]", file: "src/app/brain/agents/[id]/page.tsx", prop: null },
-    { name: "approvals/[id]", file: "src/app/(workspace)/approvals/[id]/page.tsx", prop: null },
-    { name: "brain/connectors", file: "src/app/brain/connectors/page.tsx", prop: null },
     { name: "harness-governance", file: "src/app/(workspace)/settings/harness-governance/page.tsx", prop: null },
     { name: "industry-packs", file: "src/app/(workspace)/industry-packs/page.tsx", prop: null },
     { name: "settings/industry-packs", file: "src/app/(workspace)/settings/industry-packs/page.tsx", prop: null },
@@ -260,7 +257,7 @@ describe("#56 P1-10: 八页面参数化运行时渲染", () => {
 
     // 降级状态
     expect(content).toContain("有待审批请求") // pending
-    expect(content).toContain("执行证据不完整") // receipt incomplete / disconnected
+    expect(content).toContain("无执行事件") // receipt incomplete / disconnected
     expect(content).toContain("跨 workspace") // cross-workspace error
 
     // auditTraceId

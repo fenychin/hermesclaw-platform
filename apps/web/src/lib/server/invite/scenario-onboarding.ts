@@ -19,6 +19,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { AuditAction } from "@hermesclaw/event-contracts"
+import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import {
   resolveScenarioRef,
   loadIndustryWorkflowDag,
@@ -57,24 +58,26 @@ export async function startScenarioOnboarding(
   const resolution = resolveScenarioRef(primaryScenarioRef)
 
   if (!resolution.resolved || !resolution.scenario) {
-    // 写审计
+    // 写审计（P0-D 修复：status=failed 路径用 createAuditEntry + updateAuditEntry 预记录模式）
     try {
-      await prisma.auditLog.create({
-        data: {
-          workspaceId,
-          actor: userId,
-          action: AuditAction.SCENARIO_PACK_VALIDATION_FAILED,
-          targetType: "ScenarioPack",
-          targetId: primaryScenarioRef,
-          detail: `ScenarioPack 解析失败: ${resolution.errors.join("; ")}`,
-          riskLevel: "medium",
-          status: "failed",
-          contextSnapshot: {
-            campaignId,
-            scenarioRef: primaryScenarioRef,
-            errors: resolution.errors,
-          },
+      const _entry = await createAuditEntry({
+        workspaceId,
+        actor: userId,
+        action: AuditAction.SCENARIO_PACK_VALIDATION_FAILED,
+        targetType: "ScenarioPack",
+        targetId: primaryScenarioRef,
+        detail: `ScenarioPack 解析失败: ${resolution.errors.join("; ")}`,
+        riskLevel: "medium",
+        triggeredBy: "user",
+        contextSnapshot: {
+          campaignId,
+          scenarioRef: primaryScenarioRef,
+          errors: resolution.errors,
         },
+      })
+      await updateAuditEntry({
+        auditId: _entry.auditId,
+        status: "failed",
       })
     } catch {
       // 审计写入失败不阻塞主流程
@@ -168,27 +171,27 @@ export async function startScenarioOnboarding(
   }
 
   // 6. 写审计 — ScenarioPack 解析成功
+  // P0-D 修复：经 writeAuditLog 统一入口（status=success 由 writeAuditLog 内部设置）
   try {
-    await prisma.auditLog.create({
-      data: {
-        workspaceId,
-        actor: userId,
-        action: AuditAction.SCENARIO_PACK_RESOLVED,
-        targetType: "ScenarioPack",
-        targetId: primaryScenarioRef,
-        detail: `ScenarioPack 解析成功: scenario=${primaryScenarioRef}, workflow=${workflowName}, nodeCount=${dag ? dag.nodes.length : 0}`,
-        riskLevel: scenario.riskLevel,
-        automationLevel: scenario.automationLevel as "L1" | "L2" | "L3" | "L4",
-        status: "success",
-        contextSnapshot: {
-          campaignId,
-          scenarioId: primaryScenarioRef,
-          packId: scenario.packId,
-          packVersion: scenario.version,
-          scenarioVersion: scenario.version,
-          workflowTemplateId: resolution.resolvedWorkflowId,
-          nodeCount: dag ? dag.nodes.length : 0,
-        },
+    await writeAuditLog({
+      workspaceId,
+      actor: userId,
+      action: AuditAction.SCENARIO_PACK_RESOLVED,
+      targetType: "ScenarioPack",
+      targetId: primaryScenarioRef,
+      detail: `ScenarioPack 解析成功: scenario=${primaryScenarioRef}, workflow=${workflowName}, nodeCount=${dag ? dag.nodes.length : 0}`,
+      // AuditRiskLevel 不含 critical；scenario.riskLevel 含 critical → 降级为 high（与 P0-C1 同模式）
+      riskLevel: scenario.riskLevel === "critical" ? "high" : scenario.riskLevel,
+      automationLevel: scenario.automationLevel as "L1" | "L2" | "L3" | "L4",
+      triggeredBy: "user",
+      contextSnapshot: {
+        campaignId,
+        scenarioId: primaryScenarioRef,
+        packId: scenario.packId,
+        packVersion: scenario.version,
+        scenarioVersion: scenario.version,
+        workflowTemplateId: resolution.resolvedWorkflowId,
+        nodeCount: dag ? dag.nodes.length : 0,
       },
     })
   } catch {
@@ -196,25 +199,25 @@ export async function startScenarioOnboarding(
   }
 
   // 7. 写审计 — Onboarding Scenario 启动
+  // P0-D 修复：经 writeAuditLog 统一入口（status=success 由 writeAuditLog 内部设置）
   try {
-    await prisma.auditLog.create({
-      data: {
-        workspaceId,
-        actor: userId,
-        action: AuditAction.INVITE_ONBOARDING_SCENARIO_STARTED,
-        targetType: "Workflow",
-        targetId: workflowId,
-        detail: `基于 ScenarioPack 的 onboarding 已启动: scenario=${primaryScenarioRef}, workflowName=${workflowName}`,
-        riskLevel: scenario.riskLevel,
-        automationLevel: scenario.automationLevel,
-        status: "success",
-        contextSnapshot: {
-          campaignId,
-          scenarioId: primaryScenarioRef,
-          workflowId,
-          workflowName,
-          nodeCount: dag ? dag.nodes.length : 0,
-        },
+    await writeAuditLog({
+      workspaceId,
+      actor: userId,
+      action: AuditAction.INVITE_ONBOARDING_SCENARIO_STARTED,
+      targetType: "Workflow",
+      targetId: workflowId,
+      detail: `基于 ScenarioPack 的 onboarding 已启动: scenario=${primaryScenarioRef}, workflowName=${workflowName}`,
+      // AuditRiskLevel 不含 critical；scenario.riskLevel 含 critical → 降级为 high（与 P0-C1 同模式）
+      riskLevel: scenario.riskLevel === "critical" ? "high" : scenario.riskLevel,
+      automationLevel: scenario.automationLevel as "L1" | "L2" | "L3" | "L4",
+      triggeredBy: "user",
+      contextSnapshot: {
+        campaignId,
+        scenarioId: primaryScenarioRef,
+        workflowId,
+        workflowName,
+        nodeCount: dag ? dag.nodes.length : 0,
       },
     })
   } catch {

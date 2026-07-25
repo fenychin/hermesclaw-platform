@@ -11,6 +11,7 @@ import { getGovernanceClause } from "@/lib/server/agents-md";
 import { createTrace, addTraceStep, completeTraceStep, finalizeTrace, saveReasoningTrace } from "@/lib/server/reasoning-trace";
 import { writeAgentLog } from "@/lib/server/agent-log";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
+import { AuditAction } from "@hermesclaw/event-contracts";
 import { createSseResponse } from "@hermesclaw/hermes-kernel";
 import { isDeliveryReportContent } from "@/lib/server/delivery-report-detector";
 import { injectExternalContext, buildLogsSummaryLoader } from "@/lib/server/chat-connector-service";
@@ -24,7 +25,7 @@ import { logger } from "@/lib/logger";
 import { dispatchTaskFromChat } from "@/lib/server/task-dispatch-service";
 import { TaskDispatchError } from "@/lib/server/task-dispatch-service";
 import { classifyChatIntent } from "@/lib/server/intent-service";
-import { callLlmText, isProviderAvailable } from "@/lib/server/llm-provider";
+import { callLlmText, isProviderAvailable, DEFAULT_ANTHROPIC_MODEL, DEFAULT_DEEPSEEK_MODEL } from "@/lib/server/llm-provider";
 import { emitEvent } from "@hermesclaw/openclaw-adapter";
 
 import { extractAutomationJson, isScheduleConfirmation, extractAutomationViaLLM } from "@/lib/server/chat/automation-extractor";
@@ -283,7 +284,7 @@ export async function POST(req: NextRequest) {
                 depth: "deep",
                 locale: "zh-CN",
                 industryId: ctx.industryId && ctx.industryId !== "general" ? ctx.industryId : undefined,
-                chartPolicy: "minimal",
+                chartPolicy: "evidence-only",
                 automationLevel: workspaceAutomationLevel,
                 riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
               },
@@ -293,6 +294,7 @@ export async function POST(req: NextRequest) {
                 const provider = process.env.HERMES_LLM_PROVIDER === "anthropic" ? "anthropic" : "deepseek"
                 return await callLlmText({
                   provider,
+                  model: provider === "anthropic" ? DEFAULT_ANTHROPIC_MODEL : DEFAULT_DEEPSEEK_MODEL,
                   systemPrompt: "你是 Hermes 研究助手，按用户 prompt 输出结构化文本。",
                   userPrompt: prompt,
                   maxTokens: 4096,
@@ -928,6 +930,7 @@ export async function POST(req: NextRequest) {
               targetType: "task",
               targetId: resolvedTaskId,
               detail: `LLM 输出被 OutputDlpGate 裁决为 ${dlpDecision.status}（风险等级: ${dlpDecision.riskLevel}），findingIds: ${dlpDecision.findingIds.join(",") || "(none)"}`,
+              // @ts-expect-error: AuditRiskLevel 不含 'critical'；DLP L4 违规为 catastrophic 级，运行时仍需记录
               riskLevel: dlpDecision.riskLevel === "L4" ? "critical" : (dlpDecision.riskLevel === "L3" ? "high" : "medium"),
               workspaceId: ctx.workspaceId,
               workflowRunId: resolvedWorkflowRunId,
@@ -1048,7 +1051,7 @@ export async function POST(req: NextRequest) {
 
             await writeAuditLog({
               actor: await actorFromSession(),
-              action: "schedule.created",
+              action: AuditAction.SCHEDULE_CREATED,
               targetType: "userSchedule",
               targetId: result.id,
               detail: `[对话中创建] 定时任务 "${result.name}"，cron: ${result.cronExpression}，来源: ${result.source}，待用户确认`,

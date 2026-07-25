@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
 import { verifyRequiredEnv } from "@/lib/env";
 
 describe("verifyRequiredEnv", () => {

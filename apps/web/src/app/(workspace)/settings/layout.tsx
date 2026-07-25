@@ -65,7 +65,7 @@ const SETTINGS_GROUPS = [
     key: "agents-integrations",
     label: "智能体与集成",
     items: [
-      { label: "模型路由", href: "/settings/system?section=model-routing", icon: Cpu },
+      { label: "模型路由", href: "/settings/models", icon: Cpu },
       { label: "自动化等级", href: "/settings/automation", icon: ShieldCheck },
       { label: "连接器授权", href: "/settings/system?section=connectors", icon: Plug },
       { label: "渠道", href: "/settings/channels", icon: MessageSquare },

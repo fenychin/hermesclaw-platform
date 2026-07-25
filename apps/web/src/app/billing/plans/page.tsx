@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { PLANS, Plan } from "@/constants/plans";
 
 // 功能勾标志组件 (品牌紫)
@@ -57,7 +58,7 @@ export default function PlansPage() {
   useEffect(() => {
     async function fetchSub() {
       try {
-        const res = await fetch("/api/billing/subscription");
+        const res = await fetchWithWorkspace("/api/billing/subscription");
         if (res.ok) {
           const data = await res.json();
           setSubscription(data);
@@ -76,7 +77,7 @@ export default function PlansPage() {
     setLoadingPlanId(planId);
     try {
       const idempotencyKey = `idemp_checkout_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-      const res = await fetch("/api/billing/checkout", {
+      const res = await fetchWithWorkspace("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planId, interval: billingCycle, idempotencyKey })
@@ -122,7 +123,7 @@ export default function PlansPage() {
     setPurchasing(true);
     try {
       const idempotencyKey = `idemp_credits_purchase_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-      const res = await fetch("/api/billing/credits/purchase", {
+      const res = await fetchWithWorkspace("/api/billing/credits/purchase", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credits: purchaseAmount, idempotencyKey })
@@ -144,7 +145,7 @@ export default function PlansPage() {
     setPurchasingBulk(true);
     try {
       const idempotencyKey = `idemp_credits_purchase_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-      const res = await fetch("/api/billing/credits/purchase", {
+      const res = await fetchWithWorkspace("/api/billing/credits/purchase", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credits: 4000, idempotencyKey })

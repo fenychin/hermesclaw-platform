@@ -1,5 +1,6 @@
 import { getDashboardOverview } from "@hermesclaw/hermes-kernel";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
 import { expireStaleCheckpoints } from "@/lib/server/approval";
 import DashboardClient from "./dashboard-client";
 import type { DashboardData } from "./dashboard-client";
@@ -12,13 +13,24 @@ export default async function DashboardPage(props: PageProps) {
   const searchParams = await props.searchParams;
   const period = searchParams.period || "7d";
 
+  // P2-1A 修复：移除硬编码 workspaceId: "default"，改用 auth() + workspaceMember 解析
+  const session = await auth();
+  let workspaceId = "default";
+  if (session?.user?.id) {
+    const member = await prisma.workspaceMember.findFirst({
+      where: { userId: session.user.id },
+      select: { workspaceId: true },
+    });
+    if (member) workspaceId = member.workspaceId;
+  }
+
   let initialData: DashboardData | null = null;
   try {
     // 先检查 Workspace 是否存在，避免在空 DB 上执行大量聚合查询导致超时
-    const ws = await prisma.workspace.findUnique({ where: { id: "default" } });
+    const ws = await prisma.workspace.findUnique({ where: { id: workspaceId } });
     if (ws) {
       const raw = await getDashboardOverview(
-        { workspaceId: "default", period },
+        { workspaceId, period },
         { prisma } as any,
       );
       initialData = raw as DashboardData;
@@ -30,9 +42,9 @@ export default async function DashboardPage(props: PageProps) {
   // 服务端获取待审批计数：先清理过期，再查 pending 总数
   let pendingApprovalCount = 0;
   try {
-    await expireStaleCheckpoints("default");
+    await expireStaleCheckpoints(workspaceId);
     pendingApprovalCount = await prisma.approvalCheckpoint.count({
-      where: { workspaceId: "default", decision: "pending" },
+      where: { workspaceId, decision: "pending" },
     });
   } catch {
     // 降级，计数为 0

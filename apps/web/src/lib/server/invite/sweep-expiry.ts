@@ -23,6 +23,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { AuditAction } from "@hermesclaw/event-contracts"
+import { writeAuditLog } from "@/lib/server/audit"
 
 export interface SweepResult {
   expiredTokens: number
@@ -82,22 +83,21 @@ export async function sweepExpiredInviteAssets(
       result.expiredTokens++
       const workspaceId =
         workspaceIdByCampaign.get(row.campaignId) ?? "default"
-      await prisma.auditLog.create({
-        data: {
-          workspaceId,
-          actor: "system",
-          action: AuditAction.INVITE_TOKEN_EXPIRED,
-          targetType: "InviteToken",
-          targetId: row.tokenId,
-          detail: `InviteToken 自动过期`,
-          riskLevel: "low",
-          status: "success",
-          contextSnapshot: {
-            campaignId: row.campaignId,
-            emailFingerprint: row.emailFingerprint,
-            expiredAt: now.toISOString(),
-            trigger: "sweep-stale",
-          },
+      // P0-D 修复：经 writeAuditLog 统一入口（status=success 由 writeAuditLog 内部设置）
+      await writeAuditLog({
+        workspaceId,
+        actor: "system",
+        action: AuditAction.INVITE_TOKEN_EXPIRED,
+        targetType: "InviteToken",
+        targetId: row.tokenId,
+        detail: `InviteToken 自动过期`,
+        riskLevel: "low",
+        triggeredBy: "system",
+        contextSnapshot: {
+          campaignId: row.campaignId,
+          emailFingerprint: row.emailFingerprint,
+          expiredAt: now.toISOString(),
+          trigger: "sweep-stale",
         },
       })
     }
@@ -127,21 +127,19 @@ export async function sweepExpiredInviteAssets(
     })
     if (u.count > 0) {
       result.expiredCampaigns++
-      await prisma.auditLog.create({
-        data: {
-          workspaceId: row.workspaceId,
-          actor: "system",
-          action: AuditAction.INVITE_CAMPAIGN_CLOSE,
-          targetType: "InviteCampaign",
-          targetId: row.campaignId,
-          detail: `Campaign 自动过期`,
-          riskLevel: "low",
-          status: "success",
-          contextSnapshot: {
-            previousStatus: "ACTIVE",
-            expiredAt: now.toISOString(),
-            reason: "auto-expired-by-cron",
-          },
+      await writeAuditLog({
+        workspaceId: row.workspaceId,
+        actor: "system",
+        action: AuditAction.INVITE_CAMPAIGN_CLOSE,
+        targetType: "InviteCampaign",
+        targetId: row.campaignId,
+        detail: `Campaign 自动过期`,
+        riskLevel: "low",
+        triggeredBy: "system",
+        contextSnapshot: {
+          previousStatus: "ACTIVE",
+          expiredAt: now.toISOString(),
+          reason: "auto-expired-by-cron",
         },
       })
       // 联动 1：该 Campaign 下所有 ISSUED token 一并 EXPIRED
@@ -169,21 +167,19 @@ export async function sweepExpiredInviteAssets(
         },
       })
       if (emailCancelResult.count > 0) {
-        await prisma.auditLog.create({
-          data: {
-            workspaceId: row.workspaceId,
-            actor: "system",
-            action: AuditAction.INVITE_EMAIL_OUTBOX_CANCELLED,
-            targetType: "InviteEmailOutbox",
-            targetId: row.campaignId,
-            detail: `Campaign 过期，取消 ${emailCancelResult.count} 个未发送邮件 outbox`,
-            riskLevel: "low",
-            status: "success",
-            contextSnapshot: {
-              campaignId: row.campaignId,
-              cancelledCount: emailCancelResult.count,
-              reason: "campaign_expired",
-            },
+        await writeAuditLog({
+          workspaceId: row.workspaceId,
+          actor: "system",
+          action: AuditAction.INVITE_EMAIL_OUTBOX_CANCELLED,
+          targetType: "InviteEmailOutbox",
+          targetId: row.campaignId,
+          detail: `Campaign 过期，取消 ${emailCancelResult.count} 个未发送邮件 outbox`,
+          riskLevel: "low",
+          triggeredBy: "system",
+          contextSnapshot: {
+            campaignId: row.campaignId,
+            cancelledCount: emailCancelResult.count,
+            reason: "campaign_expired",
           },
         })
       }

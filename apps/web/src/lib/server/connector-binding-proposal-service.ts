@@ -11,6 +11,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import {
   createApprovalCheckpoint,
   PROPOSAL_APPROVAL_EXPIRY_MS,
@@ -122,7 +123,7 @@ export async function createConnectorBindingProposal(
         severity: "medium",
         proposalType: "connector_policy",
         triggeredBy: "manual",
-        triggerReason: "用户手动调整连接器绑定",
+        triggerReason: ProposalTriggerReason.CONNECTOR_BINDING_MANUAL,
         problemStatement: `智能体 ${agent.name} 需要重新绑定连接器`,
         evidence: JSON.stringify([
           "用户在智能体编辑器中手动提交连接器变更",
@@ -156,7 +157,7 @@ export async function createConnectorBindingProposal(
       checkpointId,
       proposalId: proposal.id,
       workspaceId: proposal.workspaceId,
-      triggerReason: "manual.escalation",
+      triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
       riskLevel: "medium",
       automationLevel: "L3",
       actionSummary: `修改智能体连接器绑定待审批：${proposal.title}`,

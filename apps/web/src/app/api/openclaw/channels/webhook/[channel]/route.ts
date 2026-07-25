@@ -33,6 +33,8 @@ import { z } from "zod"
 import type { MessageChannel } from "@hermesclaw/openclaw-adapter"
 import { FeishuChannelAdapter, WecomChannelAdapter } from "@hermesclaw/openclaw-adapter"
 import { prisma } from "@/lib/prisma"
+// P0-E.5 修复：统一审计入口（替代 prisma.auditLog.create 直写）
+import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 
 export const dynamic = "force-dynamic"
 
@@ -128,25 +130,46 @@ async function writeWebhookObservability(input: {
 }): Promise<void> {
   const eventTs = new Date()
   try {
-    await prisma.auditLog.create({
-      data: {
+    // P0-E.5 修复：按 status 分支 — success → writeAuditLog；failed → createAuditEntry+updateAuditEntry
+    const auditRiskLevel = input.phase === "failed" ? "high" : "low"
+    const auditContext = {
+      traceId: input.traceId,
+      channel: input.channel,
+      phase: input.phase,
+      errorCode: input.errorCode ?? null,
+      ...input.payloadContext,
+    }
+    if (input.status === "success") {
+      await writeAuditLog({
         workspaceId: input.workspaceId,
         actor: "system:webhook",
         action: `webhook.${input.phase}`,
         targetType: "WebhookInbound",
         targetId: `${input.channel}:${input.traceId}`,
         detail: input.detail,
-        riskLevel: input.phase === "failed" ? "high" : "low",
-        status: input.status,
-        contextSnapshot: {
-          traceId: input.traceId,
-          channel: input.channel,
-          phase: input.phase,
-          errorCode: input.errorCode ?? null,
-          ...input.payloadContext,
-        },
-      },
-    })
+        riskLevel: auditRiskLevel,
+        triggeredBy: "system",
+        traceId: input.traceId,
+        contextSnapshot: auditContext,
+      })
+    } else {
+      const _entry = await createAuditEntry({
+        workspaceId: input.workspaceId,
+        actor: "system:webhook",
+        action: `webhook.${input.phase}`,
+        targetType: "WebhookInbound",
+        targetId: `${input.channel}:${input.traceId}`,
+        detail: input.detail,
+        riskLevel: auditRiskLevel,
+        triggeredBy: "system",
+        traceId: input.traceId,
+        contextSnapshot: auditContext,
+      })
+      await updateAuditEntry({
+        auditId: _entry.auditId,
+        status: "failed",
+      })
+    }
   } catch {
     // 审计失败不阻塞
   }

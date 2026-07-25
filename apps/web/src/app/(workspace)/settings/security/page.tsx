@@ -18,6 +18,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // 密码表单验证规则
 const passwordSchema = z.object({
@@ -78,7 +79,7 @@ export default function SecuritySettingsPage() {
   useEffect(() => {
     async function initSecurity() {
       try {
-        const res = await fetch("/api/settings/security");
+        const res = await fetchWithWorkspace("/api/settings/security");
         if (res.ok) {
           const data = await res.json();
           setTwoFactorEnabled(data.twoFactorEnabled);
@@ -97,7 +98,7 @@ export default function SecuritySettingsPage() {
   const onPasswordSubmit = async (data: PasswordFormValues) => {
     setUpdatingPassword(true);
     try {
-      const res = await fetch("/api/settings/security", {
+      const res = await fetchWithWorkspace("/api/settings/security", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "change-password", ...data }),
@@ -120,7 +121,7 @@ export default function SecuritySettingsPage() {
   const handleEnable2faClick = async () => {
     setVerifying2fa(true);
     try {
-      const res = await fetch("/api/settings/security", {
+      const res = await fetchWithWorkspace("/api/settings/security", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "enable-2fa" }),
@@ -145,7 +146,7 @@ export default function SecuritySettingsPage() {
     }
     setVerifying2fa(true);
     try {
-      const res = await fetch("/api/settings/security", {
+      const res = await fetchWithWorkspace("/api/settings/security", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "confirm-2fa", code: verificationCode }),
@@ -170,7 +171,7 @@ export default function SecuritySettingsPage() {
     }
     setVerifying2fa(true);
     try {
-      const res = await fetch("/api/settings/security", {
+      const res = await fetchWithWorkspace("/api/settings/security", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "disable-2fa", password: confirmPasswordFor2fa }),
@@ -198,7 +199,7 @@ export default function SecuritySettingsPage() {
     if (!targetDevice) return;
     setDeviceProcessing(true);
     try {
-      const res = await fetch("/api/settings/security", {
+      const res = await fetchWithWorkspace("/api/settings/security", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "logout-device", deviceId: targetDevice.id }),
@@ -219,7 +220,7 @@ export default function SecuritySettingsPage() {
   const handleLogoutAllOthers = async () => {
     setDeviceProcessing(true);
     try {
-      const res = await fetch("/api/settings/security", {
+      const res = await fetchWithWorkspace("/api/settings/security", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "logout-all-others" }),

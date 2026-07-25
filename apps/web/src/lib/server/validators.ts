@@ -249,8 +249,16 @@ export const ChatMessageSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(100000),
-      }),
+        // P0 修复（2026-07-24）：assistant 消息 content 允许空字符串。
+        //   工具调用场景下 assistant 可能只返回 tool_calls 无文本内容，
+        //   前端消息历史中这类 assistant 消息 content 为空，
+        //   如果强制 min(1) 会导致后续对话全部 400 校验失败。
+        //   user 消息仍要求 min(1)，assistant 放宽为允许空。
+        content: z.string().max(100000),
+      }).refine(
+        (m) => m.role !== "user" || m.content.length >= 1,
+        { message: "Too small: expected string to have >=1 characters", path: ["content"] },
+      ),
     )
     .min(1)
     .max(50),

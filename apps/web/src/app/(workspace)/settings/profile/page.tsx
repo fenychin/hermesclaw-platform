@@ -25,6 +25,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface ConnectedAccount {
   connected: boolean;
@@ -58,7 +59,7 @@ export default function ProfileSettingsPage() {
   useEffect(() => {
     async function fetchProfile() {
       try {
-        const res = await fetch("/api/settings/profile");
+        const res = await fetchWithWorkspace("/api/settings/profile");
         if (res.ok) {
           const data = await res.json();
           if (data && data.connections) {
@@ -98,7 +99,7 @@ export default function ProfileSettingsPage() {
     if (!targetDisconnect) return;
     setDisconnecting(true);
     try {
-      const res = await fetch("/api/settings/profile", {
+      const res = await fetchWithWorkspace("/api/settings/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "disconnect", platform: targetDisconnect }),

@@ -38,6 +38,8 @@ import { startResearchWorkflow, HermesWorkflowError } from "@hermesclaw/hermes-k
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { writeAuditLog } from "@/lib/server/audit"
+// P0-F.5 修复：统一审批入口（替代 prisma.approvalCheckpoint.create 直写）
+import { createApprovalCheckpoint } from "@/lib/server/approval"
 import { logger } from "@/lib/logger"
 import { auditedWrite } from "@/lib/server/audited-write"
 import { actorFromSession } from "@/lib/server/audit"
@@ -46,8 +48,7 @@ import { recordEvaluationReport } from "@/lib/server/workflow/evaluation-report-
 import { saveSearchReportV2 } from "@/lib/server/workflow/research-report-persist"
 import { createOpenClawAdapter, type ExecutionAdapter } from "@hermesclaw/openclaw-adapter"
 import type { TaskEnvelope } from "@hermesclaw/event-contracts"
-
-import { AuditAction, type ResearchProfileResolution } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, AuditAction, ProposalTriggerReason, type ResearchProfileResolution } from "@hermesclaw/event-contracts"
 import {
   resolveResearchReportProfile,
   type PackProfileSource,
@@ -455,7 +456,13 @@ export async function runResearchOrchestrator(
           proposalType: "eval_rule",
           workspaceId: input.workspaceId,
           triggeredBy: "research.evaluator",
-          triggerReason: `workflowRunId=${input.workflowRunId} taskId=${input.taskId}`,
+          triggerReason: ProposalTriggerReason.RESEARCH_EVALUATOR,
+          // P2-4 修复：triggerReason 改为枚举值，原拼入的 workflowRunId/taskId
+          // 保留到 signalSnapshot（JSON），避免顶层关联信息丢失
+          signalSnapshot: JSON.stringify({
+            workflowRunId: input.workflowRunId,
+            taskId: input.taskId,
+          }),
           problemStatement: input.problemStatement,
           evidence: input.evidence as unknown as Parameters<typeof prisma.harnessProposal.create>[0]['data']['evidence'],
           proposedChange: input.proposedChange as unknown as Parameters<typeof prisma.harnessProposal.create>[0]['data']['proposedChange'],
@@ -473,21 +480,21 @@ export async function runResearchOrchestrator(
       actionSummary: string
       triggerReason: string
     }) => {
-      const cp = await prisma.approvalCheckpoint.create({
-        data: {
-          checkpointId: `acp-${crypto.randomUUID()}`,
-          workspaceId: input.workspaceId,
-          taskId: input.taskId,
-          workflowRunId: input.workflowRunId,
-          decision: "pending",
-          triggerReason: input.triggerReason,
-          riskLevel: input.riskLevel,
-          automationLevel: input.automationLevel,
-          actionSummary: input.actionSummary,
-          inputSnapshot: { traceId, workflowRunId: input.workflowRunId, taskId: input.taskId },
-          policySnapshotVersion: "v3.44-research",
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        },
+      // P0-F.5 修复：经 createApprovalCheckpoint 统一入口（补全 APPROVAL_REQUESTED 审计 + 幂等查重）
+      //   - triggerReason 固定为 eval.proposal.generated（research 上下文：eval 提案生成）
+      //   - riskLevel/automationLevel 从 string cast 为契约类型
+      const cp = await createApprovalCheckpoint({
+        workspaceId: input.workspaceId,
+        taskId: input.taskId,
+        workflowRunId: input.workflowRunId,
+        triggerReason: ApprovalTriggerReason.EVAL_PROPOSAL_GENERATED,
+        riskLevel: input.riskLevel as "low" | "medium" | "high" | "critical",
+        automationLevel: input.automationLevel as "L1" | "L2" | "L3" | "L4",
+        actionSummary: input.actionSummary.slice(0, 200),
+        inputSnapshot: { traceId, workflowRunId: input.workflowRunId, taskId: input.taskId },
+        policySnapshotVersion: "v3.44-research",
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        creator: "research.evaluator",
       })
       return { checkpointId: cp.checkpointId }
     },

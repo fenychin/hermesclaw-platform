@@ -187,7 +187,7 @@ describe("POST /api/search/dispatch — traceId 必填校验", () => {
       envelope: { taskId: string; approvalStatus: string }
       workspaceId: string
     }
-    expect(args.taskId).toMatch(/^search-/)
+    expect(args.taskId).toMatch(/^task-/)
     expect(args.envelope.taskId).toBe(args.taskId)
     expect(args.workspaceId).toBe("ws-test-123")
   })

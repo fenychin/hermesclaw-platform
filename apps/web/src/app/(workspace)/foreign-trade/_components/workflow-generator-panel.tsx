@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { WorkflowNode, WorkflowEdge } from "@/lib/server/workflow/dag-types";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // ---- 类型定义 ----
 
@@ -53,7 +54,7 @@ async function generateWorkflowApi(
   intent: string,
   industryContext: string,
 ): Promise<GenerateResult> {
-  const res = await fetch("/api/workflows/generate", {
+  const res = await fetchWithWorkspace("/api/workflows/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ intent, industryContext }),

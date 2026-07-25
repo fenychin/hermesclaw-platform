@@ -22,6 +22,7 @@ import { prisma } from "@/lib/prisma"
 import {
   AuditAction,
 } from "@hermesclaw/event-contracts"
+import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import {
   resolveScenarioRef,
 } from "@hermesclaw/industry-pack-sdk"
@@ -115,25 +116,28 @@ async function writeAbandonedAudit(
   errors: string[],
 ): Promise<void> {
   try {
-    await prisma.auditLog.create({
-      data: {
-        workspaceId: ctx.workspaceId,
-        actor: "system",
-        action: AuditAction.SCENARIO_ABANDONED,
-        targetType: "TesterWorkspaceBinding",
-        targetId: ctx.bindingId,
-        detail: `Scenario LLM 调用被拦截: node=${nodeType}, reason=${reason}`,
-        riskLevel: "high",
-        status: "failed",
-        contextSnapshot: {
-          campaignId: ctx.campaignId,
-          scenarioId: ctx.scenarioId,
-          bindingId: ctx.bindingId,
-          nodeType,
-          reason,
-          errors,
-        },
+    // P0-D 修复：status=failed 路径用 createAuditEntry + updateAuditEntry 预记录模式
+    const _entry = await createAuditEntry({
+      workspaceId: ctx.workspaceId,
+      actor: "system",
+      action: AuditAction.SCENARIO_ABANDONED,
+      targetType: "TesterWorkspaceBinding",
+      targetId: ctx.bindingId,
+      detail: `Scenario LLM 调用被拦截: node=${nodeType}, reason=${reason}`,
+      riskLevel: "high",
+      triggeredBy: "system",
+      contextSnapshot: {
+        campaignId: ctx.campaignId,
+        scenarioId: ctx.scenarioId,
+        bindingId: ctx.bindingId,
+        nodeType,
+        reason,
+        errors,
       },
+    })
+    await updateAuditEntry({
+      auditId: _entry.auditId,
+      status: "failed",
     })
   } catch {
     // 审计写入失败不阻塞守卫决策

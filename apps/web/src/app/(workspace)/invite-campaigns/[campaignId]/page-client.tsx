@@ -60,6 +60,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface ScenarioStatus {
   scenarioRef: string;
@@ -170,7 +171,7 @@ export default function CampaignDetailClient({
   } = useQuery<CampaignDetail>({
     queryKey: ["invite-campaign", campaignId, "detail"],
     queryFn: async () => {
-      const res = await fetch("/api/governance/invite-campaigns");
+      const res = await fetchWithWorkspace("/api/governance/invite-campaigns");
       if (!res.ok) throw new Error("加载邀约详情失败");
       const json = await res.json();
       const found = json.campaigns?.find(
@@ -227,7 +228,7 @@ export default function CampaignDetailClient({
     if (!confirm("确定要关闭此邀约吗？所有未兑换的凭证将被撤销，未发送的邮件将被取消。此操作不可恢复。")) return;
     setRevoking(true);
     try {
-      const res = await fetch(`/api/governance/invite-campaigns/${campaignId}/revoke`, { method: "POST" });
+      const res = await fetchWithWorkspace(`/api/governance/invite-campaigns/${campaignId}/revoke`, { method: "POST" });
       if (!res.ok) throw new Error("关闭失败");
       queryClient.invalidateQueries({ queryKey: ["invite-campaigns", "list"] });
       refetchDetail();
@@ -1264,7 +1265,7 @@ function ExtendDialog({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/governance/invite-campaigns/${campaignId}/extend`, {
+      const res = await fetchWithWorkspace(`/api/governance/invite-campaigns/${campaignId}/extend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ extendDays: parseInt(extendDays || "0", 10) }),
@@ -1350,7 +1351,7 @@ function QuotaDialog({
   }>({
     queryKey: ["budget-usage", budgetPolicyId],
     queryFn: async () => {
-      const res = await fetch(`/api/governance/budget-policies/${budgetPolicyId}/usage`);
+      const res = await fetchWithWorkspace(`/api/governance/budget-policies/${budgetPolicyId}/usage`);
       if (!res.ok) throw new Error("加载策略失败");
       return res.json();
     },
@@ -1374,7 +1375,7 @@ function QuotaDialog({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/governance/budget-policies", {
+      const res = await fetchWithWorkspace("/api/governance/budget-policies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

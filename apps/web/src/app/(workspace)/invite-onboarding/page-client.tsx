@@ -36,6 +36,7 @@ import {
   ChevronRight,
   ExternalLink,
 } from "lucide-react";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface Binding {
   bindingId: string;
@@ -74,7 +75,7 @@ export default function OnboardingIndexClient() {
   const { data, isLoading, error, refetch } = useQuery<{ bindings: Binding[] }>({
     queryKey: ["my-onboarding-bindings"],
     queryFn: async () => {
-      const res = await fetch("/api/hermes/onboarding/my-bindings");
+      const res = await fetchWithWorkspace("/api/hermes/onboarding/my-bindings");
       if (!res.ok) throw new Error("加载测试绑定列表失败");
       return res.json();
     },

@@ -135,34 +135,38 @@ describe("ChannelConfigAdapter", () => {
   })
 
   describe("listChannels", () => {
-    it("JSON 行数组解析为 ChannelStatus[]", async () => {
+    it("JSON {chat: {...}} 格式解析为 ChannelStatus[]", async () => {
       stub.listChannels.mockResolvedValue(
-        [
-          '{"channel":"telegram","name":"bot1","health":"healthy","lastHeartbeat":"2026-07-01T00:00:00Z"}',
-          '{"channel":"feishu","name":"f1","health":"degraded"}',
-        ].join("\n")
+        JSON.stringify({
+          chat: {
+            telegram: { name: "bot1", health: "healthy", lastHeartbeat: "2026-07-01T00:00:00Z" },
+            feishu: { name: "f1", health: "degraded" },
+          },
+        })
       )
       const list = await adapter.listChannels()
       expect(list).toHaveLength(2)
-      expect(list[0].channel).toBe("telegram")
-      expect(list[0].health).toBe("healthy")
-      expect(list[0].lastHeartbeat).toBe("2026-07-01T00:00:00Z")
-      expect(list[1].channel).toBe("feishu")
+      const tg = list.find((c) => c.channel === "telegram")!
+      expect(tg.channel).toBe("telegram")
+      expect(tg.health).toBe("healthy")
+      expect(tg.lastHeartbeat).toBe("2026-07-01T00:00:00Z")
+      const fs = list.find((c) => c.channel === "feishu")!
+      expect(fs.channel).toBe("feishu")
     })
 
-    it("空格分隔行：channel name health", async () => {
-      stub.listChannels.mockResolvedValue("telegram bot1 healthy\nslack bot2 down")
-      const list = await adapter.listChannels()
-      expect(list).toHaveLength(2)
-      expect(list[0]).toEqual({ channel: "telegram", name: "bot1", health: "healthy" })
-      expect(list[1].channel).toBe("slack")
-      expect(list[1].health).toBe("down")
-    })
-
-    it("空输出 → 空数组", async () => {
-      stub.listChannels.mockResolvedValue("")
+    it("chat 为空对象 → 空数组", async () => {
+      stub.listChannels.mockResolvedValue(JSON.stringify({ chat: {} }))
       const list = await adapter.listChannels()
       expect(list).toEqual([])
+    })
+
+    it("空输出 → 无法解析占位（实现：无 JSON 匹配返回 error 占位）", async () => {
+      stub.listChannels.mockResolvedValue("")
+      const list = await adapter.listChannels()
+      expect(list).toHaveLength(1)
+      expect(list[0].channel).toBe("all")
+      expect(list[0].health).toBe("unknown")
+      expect(list[0].error).toMatch(/无法解析/)
     })
 
     it("CLI 抛错 → 返回带 error 的单条占位", async () => {
@@ -175,11 +179,11 @@ describe("ChannelConfigAdapter", () => {
     })
 
     it("无法解析的非空输出 → 带 error 占位", async () => {
-      // 输入故意是 JSONL 单引号格式（不符合 JSON.parse 语法），触发解析失败
+      // 输入故意是单引号格式（不符合 JSON.parse 语法），触发解析失败
       stub.listChannels.mockResolvedValue("{'not':'json'}")
       const list = await adapter.listChannels()
       expect(list).toHaveLength(1)
-      expect(list[0].error).toMatch(/无法解析/)
+      expect(list[0].error).toMatch(/无法解析|JSON 解析失败/)
     })
 
     // ─── 快速 health 探测降级（避免 CLI 不可达时 spawnSync 阻塞 30s）───
@@ -213,7 +217,7 @@ describe("ChannelConfigAdapter", () => {
   describe("getChannelHealth", () => {
     it("找到时返回 health", async () => {
       stub.listChannels.mockResolvedValue(
-        '{"channel":"telegram","name":"bot1","health":"healthy"}'
+        JSON.stringify({ chat: { telegram: { name: "bot1", health: "healthy" } } })
       )
       const status = await adapter.getChannelHealth("telegram")
       expect(status.channel).toBe("telegram")
@@ -221,7 +225,9 @@ describe("ChannelConfigAdapter", () => {
     })
 
     it("未找到 → unconfigured", async () => {
-      stub.listChannels.mockResolvedValue('{"channel":"telegram","name":"b","health":"healthy"}')
+      stub.listChannels.mockResolvedValue(
+        JSON.stringify({ chat: { telegram: { name: "b", health: "healthy" } } })
+      )
       const status = await adapter.getChannelHealth("wecom")
       expect(status.channel).toBe("wecom")
       expect(status.health).toBe("unconfigured")

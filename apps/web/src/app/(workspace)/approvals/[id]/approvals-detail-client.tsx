@@ -19,7 +19,7 @@ import {
 import { toast } from "sonner";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
-import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError, fetchWithWorkspace } from "@/lib/api-client";
 import type { HarnessProposal } from "@hermesclaw/event-contracts";
 
 interface SnapshotDetail {
@@ -81,7 +81,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
         if (!canaryId) {
           throw new Error("未找到关联的 Canary，无法执行回滚");
         }
-        const res = await fetch("/api/rollbacks", {
+        const res = await fetchWithWorkspace("/api/rollbacks", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

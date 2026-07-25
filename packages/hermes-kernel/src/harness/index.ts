@@ -557,4 +557,4 @@ export async function getHarnessStatus(
 
 // Proposal Writer
 export { writeProposalsFromEvaluation } from './proposal-writer'
-export type { WriteProposalsParams } from './proposal-writer'
+export type { WriteProposalsParams, WriteAuditFn } from './proposal-writer'

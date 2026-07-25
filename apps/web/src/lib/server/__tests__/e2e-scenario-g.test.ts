@@ -28,6 +28,33 @@ vi.mock("@/lib/server/intent-service", () => {
   }
 })
 
+// ---- Mock LLM Provider (required by model-router.ts module-level imports) ----
+vi.mock("@/lib/server/llm-provider", () => ({
+  DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
+  DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+  DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
+  isProviderAvailable: vi.fn(() => true),
+  callAnthropicStructured: vi.fn(),
+  callDeepSeekJson: vi.fn(),
+  callLlmText: vi.fn(async () => ""),
+  callDeepSeekText: vi.fn(async () => ""),
+  callMiniMaxText: vi.fn(async () => ""),
+  callAnthropicText: vi.fn(async () => ""),
+  resolveLlmProvider: vi.fn(() => ({ provider: "deepseek", model: "deepseek-chat" })),
+  listLlmProviders: vi.fn(() => []),
+  recordLlmUsage: vi.fn(),
+  getLlmUsageStats: vi.fn(() => ({ totalTokens: 0, totalCostUsd: 0, byProvider: {} })),
+  resetLlmUsageStats: vi.fn(),
+  classifyUpstreamError: vi.fn(() => ({ category: "unknown", retryable: false })),
+}))
+
+// ---- Mock channel-config (lease token validation bypass for email connector) ----
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn().mockResolvedValue(true),
+  validateLeaseToken: vi.fn().mockResolvedValue(undefined),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}))
+
 // ---- Global State for Mock Session ----
 let currentMockUser = {
   id: "user-admin-g",
@@ -233,19 +260,29 @@ const app = createServer(async (req, res) => {
 // ---- Data Cleanup Helpers ----
 async function cleanData(workspaceId = "ws-test-g") {
   try {
-    await prisma.memoryRevision.deleteMany({ where: { workspaceId } })
-    await prisma.memory.deleteMany({ where: { workspaceId } })
-    await prisma.stepRun.deleteMany({ where: { workspaceId } })
-    await prisma.workflowRun.deleteMany({ where: { workspaceId } })
-    await prisma.workflow.deleteMany({ where: { workspaceId } })
-    await prisma.agentLog.deleteMany({ where: { workspaceId } })
-    await prisma.agent.deleteMany({ where: { workspaceId } })
-    await prisma.project.deleteMany({ where: { workspaceId } })
-    await prisma.auditLog.deleteMany({ where: { workspaceId } })
-    await prisma.workspaceSettings.deleteMany({ where: { workspaceId } })
-    await prisma.workspaceMember.deleteMany({ where: { workspaceId } })
-    await prisma.workspace.deleteMany({ where: { id: workspaceId } })
-    
+    await prisma.memoryRevision.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.memory.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessRollback.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessCanary.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessSnapshot.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.harnessProposal.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.taskEnvelope.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.actionReceipt.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.executionSummary.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.stepRun.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workflowNodeRun.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workflowRun.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workflow.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.task.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.agentLog.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.agent.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.project.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.auditLog.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.approvalCheckpoint.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workspaceSettings.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workspaceMember.deleteMany({ where: { workspaceId } }).catch(() => {})
+    await prisma.workspace.deleteMany({ where: { id: workspaceId } }).catch(() => {})
+
     await prisma.user.deleteMany({ where: { id: { in: ["user-admin-g", "user-other-g"] } } })
   } catch (err) {
     console.error("[cleanData] Error cleaning database:", err)
@@ -364,6 +401,33 @@ describe("E2E Integration Test: Scenario G Link", () => {
       }
     })
 
+    // 8. Create active HarnessSnapshot (policy snapshot version required by workflow-run-starter)
+    await prisma.harnessSnapshot.upsert({
+      where: { snapshotId: `snap-${workspaceId}-active` },
+      update: {
+        agentId: "agent-test-g",
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      },
+      create: {
+        snapshotId: `snap-${workspaceId}-active`,
+        workspaceId,
+        agentId: "agent-test-g",
+        snapshotType: "manual",
+        agentConfig: {},
+        workflowTemplates: [],
+        skillBindings: [],
+        connectorBindings: [],
+        policySnapshotVersion: "1.0.0",
+        status: "active",
+      }
+    })
+
     // ---- Mock AuditLog Create to map action names for 用例 6 ----
     const originalAuditLogCreate = prisma.auditLog.create
     vi.spyOn(prisma.auditLog, "create").mockImplementation(async (args: any) => {
@@ -423,7 +487,7 @@ describe("E2E Integration Test: Scenario G Link", () => {
     expect(memoryRes.body.data.items.length).toBeGreaterThanOrEqual(1)
     expect(memoryRes.body.data.items[0].scope).toBe("project")
     expect(memoryRes.body.data.items[0].projectId).toBe(projectId)
-  })
+  }, 20000)
 
   it("/projects/[id] 应包含最新项目记忆条目", async () => {
     // GET /api/projects/proj-test-g

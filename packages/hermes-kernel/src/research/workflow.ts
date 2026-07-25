@@ -1119,7 +1119,10 @@ async function persistEvaluatedReport(
       riskLevel: args.input.request.riskLevel,
       automationLevel: args.input.request.automationLevel,
       actionSummary: `V2 研究报告 ${reportId} (rev=${metadata.reportRevision}) 通过质量评估 ${status},需要人工审批`,
-      triggerReason: `riskLevel=${args.input.request.riskLevel} & automationLevel=${args.input.request.automationLevel}`,
+      // P2-3-1 修复：triggerReason 必须用 ApprovalTriggerReason 枚举值
+      // （原自由字符串 "riskLevel=... & automationLevel=..." 违反 HumanApprovalCheckpoint 契约）
+      // 风险/自动化等级已通过 riskLevel/automationLevel 字段传递，triggerReason 仅记触发来源
+      triggerReason: "eval.proposal.generated",
     })
     approvalCheckpointId = checkpointId
   }

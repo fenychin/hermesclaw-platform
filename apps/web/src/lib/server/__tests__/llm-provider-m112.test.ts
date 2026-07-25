@@ -28,10 +28,12 @@ import {
 
 describe("LlmProvider M11.2 #11 扩展", () => {
   beforeEach(() => {
-    delete process.env.ANTHROPIC_API_KEY
-    delete process.env.DEEPSEEK_API_KEY
-    delete process.env.OPENAI_API_KEY
-    delete process.env.GEMINI_API_KEY
+    // 使用空字符串覆盖，避免 .env.local 注入的 key 导致 delete 无效
+    process.env.ANTHROPIC_API_KEY = ""
+    process.env.DEEPSEEK_API_KEY = ""
+    process.env.OPENAI_API_KEY = ""
+    process.env.GEMINI_API_KEY = ""
+    process.env.MINIMAX_API_KEY = ""
   })
 
   afterEach(() => {

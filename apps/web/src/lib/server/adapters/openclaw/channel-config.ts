@@ -28,6 +28,7 @@
  */
 
 import crypto from "crypto"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import type { GatewayClient } from "./gateway-client"
 import { createExecutionEvent } from "@hermesclaw/openclaw-adapter"
 
@@ -640,7 +641,7 @@ export async function registerChannelConfig(
           workspaceId: input.workspaceId,
           taskId,
           workflowRunId,
-          triggerReason: "risk.level.high",
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
           riskLevel,
           automationLevel,
           actionSummary: `Register ${input.channelType} channel ${input.channelId} (需人工审批)`,

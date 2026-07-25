@@ -402,7 +402,7 @@ describe("#52 P1-10: GovernanceEvidencePanel 渲染验证", () => {
 
     // 验证降级状态显示
     expect(content).toContain("pending")
-    expect(content).toContain("执行证据不完整")
+    expect(content).toContain("无执行事件")
     expect(content).toContain("有待审批请求")
 
     // 验证不显示敏感字段

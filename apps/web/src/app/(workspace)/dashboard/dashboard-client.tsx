@@ -26,6 +26,7 @@ import dynamic from "next/dynamic";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { PackUpgradeModal } from "@/components/common/pack-upgrade-modal";
 import { TodoPanel } from "./_components/todo-panel";
 import { useRuntimeInstances } from "@/hooks/use-runtime-approvals";
@@ -223,7 +224,7 @@ export default function DashboardClient({
   const { data: installedPacksData } = useQuery<InstalledPack[]>({
     queryKey: ["installed-packs"],
     queryFn: async () => {
-      const res = await fetch("/api/industry-packs");
+      const res = await fetchWithWorkspace("/api/industry-packs");
       const json = (await res.json()) as {
         packs?: InstalledPack[];
         data?: { packs?: InstalledPack[] };
@@ -250,7 +251,7 @@ export default function DashboardClient({
   } = useQuery<DashboardData>({
     queryKey: ["dashboard", period],
     queryFn: async () => {
-      const res = await fetch(`/api/dashboard?period=${period}`);
+      const res = await fetchWithWorkspace(`/api/dashboard?period=${period}`);
       if (!res.ok) throw new Error("获取指标失败");
       return res.json();
     },

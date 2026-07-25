@@ -8,7 +8,7 @@
  */
 import { prisma } from "@/lib/prisma";
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
-import { actorFromSession } from "@/lib/server/audit";
+import { actorFromSession, writeAuditLog } from "@/lib/server/audit";
 import type { WorkspaceContext } from "@/lib/workspace";
 import { ApiResponse } from "@/lib/server/api-response";
 import { approveHarnessProposal } from "@hermesclaw/hermes-kernel";
@@ -54,7 +54,22 @@ export const POST = withRBAC(
         actor,
         reason: body.confirmText,
       },
-      { prisma },
+      {
+        prisma,
+        writeAudit: async (input) => {
+          await writeAuditLog({
+            workspaceId: input.workspaceId,
+            actor: input.actor,
+            action: input.action,
+            targetType: input.targetType,
+            targetId: input.targetId,
+            detail: input.detail,
+            riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+            triggeredBy: input.triggeredBy ?? "system",
+            contextSnapshot: input.contextSnapshot,
+          });
+        },
+      },
     );
 
     if (!result.ok) {

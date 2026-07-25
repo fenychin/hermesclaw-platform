@@ -52,7 +52,8 @@ vi.mock("@/lib/prisma", () => {
       findUnique: vi.fn(),
     },
     connectorLease: {
-      findUnique: vi.fn()
+      findUnique: vi.fn(),
+      count: vi.fn().mockResolvedValue(1)
     },
     approvalCheckpoint: {
       findUnique: (...args: any[]) => mockApprovalFindUnique(...args)

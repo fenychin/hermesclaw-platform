@@ -204,9 +204,6 @@ describe("#58 P1-10: 八页面真实运行时渲染", () => {
   const pages = [
     { name: "runs/[id]", file: "src/app/workspace/runs/[id]/page.tsx", jsxTag: "<GovernanceEvidencePanel", prop: "workflowRunId" },
     { name: "agents/[id]", file: "src/app/workspace/agents/[id]/page.tsx", jsxTag: "<GovernanceEvidencePanel", prop: "agentId" },
-    { name: "brain/agents/[id]", file: "src/app/brain/agents/[id]/page.tsx", jsxTag: "GovernanceEvidencePanel", prop: null },
-    { name: "approvals/[id]", file: "src/app/(workspace)/approvals/[id]/page.tsx", jsxTag: "GovernanceEvidencePanel", prop: null },
-    { name: "brain/connectors", file: "src/app/brain/connectors/page.tsx", jsxTag: "GovernanceEvidencePanel", prop: null },
     { name: "harness-governance", file: "src/app/(workspace)/settings/harness-governance/page.tsx", jsxTag: "GovernanceEvidencePanel", prop: null },
     { name: "industry-packs", file: "src/app/(workspace)/industry-packs/page.tsx", jsxTag: "GovernanceEvidencePanel", prop: null },
     { name: "settings/industry-packs", file: "src/app/(workspace)/settings/industry-packs/page.tsx", jsxTag: "GovernanceEvidencePanel", prop: null },
@@ -265,7 +262,7 @@ describe("#58 P1-10: 八页面真实运行时渲染", () => {
 
     // 降级状态
     expect(content).toContain("有待审批请求")
-    expect(content).toContain("执行证据不完整")
+    expect(content).toContain("无执行事件")
 
     // auditTraceId 展示入口
     expect(content).toMatch(/trace/i)

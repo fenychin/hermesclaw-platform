@@ -21,9 +21,12 @@
 import { useEffect, useState } from "react"
 import { Cpu, CheckCircle2, AlertCircle, ExternalLink, RefreshCw, KeyRound, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
+// P0-4（2026-07-24）：合并原 /settings/system?section=model-routing 的可写配置
+import { ModelRoutingSettings } from "@/app/(workspace)/settings/settings-page-client"
 
 interface LlmProviderMeta {
   id: "anthropic" | "deepseek" | "openai" | "gemini"
@@ -76,7 +79,7 @@ export default function ModelsPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/models", { cache: "no-store" })
+      const res = await fetchWithWorkspace("/api/models", { cache: "no-store" })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = (await res.json()) as ModelsResponse
       setData(body)
@@ -185,6 +188,11 @@ export default function ModelsPage() {
         数据源：<code className="px-1 bg-card rounded">listLlmProviders()</code>（apps/web/src/lib/server/llm-provider.ts L105-118）通过
         isProviderAvailable() 判定 env 是否配置。
         契约版本：{data?.data.contractVersion ?? "—"}（生成于 {data ? new Date(data.data.generatedAt).toLocaleString("zh-CN") : "—"}）。
+      </div>
+
+      {/* P0-4（2026-07-24）：合并原 /settings/system?section=model-routing 的可写路由配置 */}
+      <div className="pt-6 border-t border-border/40">
+        <ModelRoutingSettings />
       </div>
       </div>
     </PageTransition>

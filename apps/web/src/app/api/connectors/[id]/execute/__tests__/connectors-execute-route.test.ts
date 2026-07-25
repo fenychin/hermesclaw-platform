@@ -58,6 +58,13 @@ vi.mock("@/lib/server/connectors/receipt-store", () => ({
   storeReceipt: vi.fn().mockResolvedValue(undefined),
 }))
 
+// === Mock channel-config（http-connector 内部调用的租约/渠道校验，避免依赖 openclaw CLI）===
+vi.mock("@/lib/server/adapters/openclaw/channel-config", () => ({
+  validateChannelConfig: vi.fn().mockResolvedValue(true),
+  validateLeaseToken: vi.fn().mockResolvedValue(undefined),
+  LeaseTokenValidationError: class LeaseTokenValidationError extends Error {},
+}))
+
 // === Mock withRBAC：直接执行 handler，注入 workspace 上下文 ===
 vi.mock("@/lib/server/api-handler", () => ({
   withRBAC: (handler: (req: Request, ctx: unknown) => Promise<Response>) => {
@@ -187,12 +194,26 @@ describe("/api/connectors/[id]/execute — 路由层 zod 校验", () => {
     expect(res.status).toBe(400)
   })
 
-  it("request body 为非法 JSON → 400（P0-5 修复：workflowRunId 必填）", async () => {
-    // req.json() 失败时 body 会兜底为 {}，workflowRunId 缺失 → 400 WORKFLOW_RUN_ID_REQUIRED
+  it("request body 为非法 JSON → 400 INVALID_CONNECTOR_INPUT（zod 先于 workflowRunId 校验）", async () => {
+    // req.json() 失败时 body 兜底为 {}，nestedInput 为 {}，缺少 url → zod 校验先抛 400
     const req = new Request("http://localhost:3000/api/connectors/conn_http_001/execute", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "not-json",
+    })
+
+    const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as { success: boolean; error: { code: string } }
+    expect(body.error.code).toBe("INVALID_CONNECTOR_INPUT")
+  })
+
+  it("workflowRunId 缺失（input 合法）→ 400 WORKFLOW_RUN_ID_REQUIRED（P0-5 修复）", async () => {
+    // input 合法（含 url），但 workflowRunId 缺失 → 路由层 zod 校验通过后命中必填校验
+    const req = buildReq({
+      input: { url: "https://api.example.com/v1/hook" },
+      taskId: "task-001",
+      // workflowRunId 故意缺失
     })
 
     const res = await POST(req, { params: Promise.resolve({ id: "conn_http_001" }) })

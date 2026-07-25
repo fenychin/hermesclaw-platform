@@ -15,6 +15,7 @@
  */
 
 import type { BrowserSession } from "@hermesclaw/openclaw-adapter/browser"
+import { extractMainContent } from "@hermesclaw/openclaw-adapter/browser"
 import type { BrowserHandlerDeps, BrowserAction } from "@hermesclaw/hermes-kernel"
 
 /** 进程内 registry 类型（与 session/route.ts / preview/route.ts 共用） */
@@ -83,34 +84,66 @@ async function invokeBrowserSessionImpl<T>(
       if (!url) throw new Error("navigate 需要 url")
       await session.goto(url, { timeoutMs: 30_000, waitUntil: "domcontentloaded" })
       const content = await session.getContent()
+      // P0 修复（2026-07-24）：navigate 后自动附带页面文本摘要，让 AI 立即"看到"页面内容。
+      //   之前 navigate 只返回 URL/title，AI 无法知道页面实际内容，导致反复追问用户。
+      const extracted = extractMainContent(content.html ?? "")
       return {
         ok: true,
         statusCode: content.statusCode,
         finalUrl: content.url,
         title: content.title,
+        textSummary: extracted.text.slice(0, 4000),
+        isLoginPage: extracted.isLoginPage,
+        isCaptchaPage: extracted.isCaptchaPage,
+        isCloudflarePage: extracted.isCloudflarePage,
+        isPaywallPage: extracted.isPaywallPage,
       } as unknown as T
     }
     case "screenshot": {
-      const data = await session.screenshot()
+      // P0 修复（2026-07-24）：
+      //   1) 默认 AI 模型（MiniMax/DeepSeek）不支持视觉输入 → 返回 textSummary 让 AI 基于文本分析
+      //   2) 动态浏览器场景强制使用 MiniMax-M3 多模态模型 → 需要返回截图让 AI 真正"看见"页面
+      //   3) PNG 截图 base64 过大（1-3MB）导致 MiniMax-M3 API 返回 400 → 改用 JPEG quality=80 压缩
+      //      压缩后约 100-300KB，满足 OpenAI 兼容 API 请求体限制。
+      //   chat-handler.ts 会把 screenshotBase64 拼成 data:image/jpeg;base64,... 的 image_url 传给 MiniMax-M3。
+      // dist BrowserSession 类型未更新 screenshot(options) 签名（源码 types.ts 已声明 ScreenshotOptions）
+      const data = await (session as { screenshot(options?: { type?: "png" | "jpeg"; quality?: number }): Promise<string> }).screenshot({ type: "jpeg", quality: 80 })
+      const content = await session.getContent()
+      const extracted = extractMainContent(content.html ?? "")
       return {
         ok: true,
-        mimeType: "image/png",
-        data,
+        url: content.url,
+        title: content.title,
+        textSummary: extracted.text.slice(0, 6000),
+        isLoginPage: extracted.isLoginPage,
+        isCaptchaPage: extracted.isCaptchaPage,
+        isCloudflarePage: extracted.isCloudflarePage,
+        isPaywallPage: extracted.isPaywallPage,
+        // JPEG 压缩截图：供 MiniMax-M3 多模态识别（image_url）+ 前端展示
+        screenshotBase64: data,
+        screenshotMimeType: "image/jpeg",
       } as unknown as T
     }
     case "extract_text": {
       const content = await session.getContent()
       const maxChars = payload?.maxChars ?? 8000
-      // Phase 4 简化：BrowserPageContent 无 text 字段，把 html 作为 text 返回
-      // （AI 端自行去标签；Phase 5 可调 openclaw-adapter 的 extractMainContent）
-      const html = content.html ?? ""
-      const truncated = html.length > maxChars
+      // P0 修复（2026-07-24）：调用 extractMainContent 剥离 HTML 标签，
+      //   返回纯文本而非原始 HTML。之前返回原始 HTML 导致 YouTube 等 SPA 页面
+      //   的有效信息被 <script>/<style>/JSON 噪声淹没，AI 无法解析。
+      const extracted = extractMainContent(content.html ?? "")
+      const text = extracted.text
+      const truncated = text.length > maxChars
       return {
         ok: true,
         url: content.url,
         title: content.title,
-        text: html.slice(0, maxChars),
+        text: text.slice(0, maxChars),
         truncated,
+        fullTextLength: text.length,
+        isLoginPage: extracted.isLoginPage,
+        isCaptchaPage: extracted.isCaptchaPage,
+        isCloudflarePage: extracted.isCloudflarePage,
+        isPaywallPage: extracted.isPaywallPage,
       } as unknown as T
     }
     case "click": {

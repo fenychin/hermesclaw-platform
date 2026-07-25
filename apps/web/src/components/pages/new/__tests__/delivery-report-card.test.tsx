@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import { render, screen, fireEvent, cleanup, within, waitFor } from "@testing-library/react";
 
 import { DeliveryReportCard } from "../delivery-report-card";
+
+// 预加载 streamdown-renderer 模块，避免首个测试因首次 import 延迟导致 waitFor 超时
+// （MarkdownRenderer 内部通过 next/dynamic 懒加载 streamdown-renderer）
+beforeAll(async () => {
+  await import("@/components/common/streamdown-renderer")
+})
 
 afterEach(() => cleanup());
 
@@ -54,7 +60,7 @@ describe("DeliveryReportCard", () => {
     // 等待懒加载 MarkdownRenderer 渲染完成（占位 "渲染中…" 消失）
     await waitFor(() => {
       expect(screen.getByText("A. 本次变更目标")).toBeTruthy();
-    });
+    }, { timeout: 15000 });
 
     // 应渲染 A/B/C/D 4 个分节标题（h2）
     expect(screen.getByText("A. 本次变更目标")).toBeTruthy();
@@ -69,7 +75,7 @@ describe("DeliveryReportCard", () => {
     // 应渲染 1 个代码卡片（markdown-renderer 的 code block 顶部栏含 "plaintext" 语言标签）
     await waitFor(() => {
       expect(screen.getByText("plaintext")).toBeTruthy();
-    });
+    }, { timeout: 15000 });
   });
 
   it("传入不含 diff 统计信息的报告内容，不渲染文件变更统计卡片", () => {
@@ -100,7 +106,7 @@ describe("DeliveryReportCard", () => {
     render(<DeliveryReportCard content={REPORT_WITH_TABLE_CODE_DIFF} />);
 
     // Streamdown 代码块复制按钮：title="Copy Code"（英文，由库内置）
-    const copyBtn = await screen.findByTitle("Copy Code");
+    const copyBtn = await screen.findByTitle("Copy Code", {}, { timeout: 15000 });
     expect(copyBtn).toBeTruthy();
 
     fireEvent.click(copyBtn);

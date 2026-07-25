@@ -8,6 +8,7 @@
  */
 
 import type { HarnessStatus, HarnessEvaluateResult, HermesSuggestionsResult } from "@/types"
+import { useUser } from "@/hooks/use-user"
 // 注：不从 @hermesclaw/openclaw-adapter 主入口导入，因其打包了 playwright-core（Node.js 专属，依赖 async_hooks），
 // 会导致 Turbopack 客户端构建失败。getConnectors/updateConnector 是纯 HTTP 函数，内联即可。
 
@@ -40,10 +41,15 @@ async function apiFetch<T>(
   const isFormData = options?.body instanceof FormData
   const defaultHeaders = isFormData ? {} : { "Content-Type": "application/json" }
 
+  // P2-1C 修复：自动注入 x-workspace-id header（从 Zustand store 读取，非 hook 调用）
+  // workspaceId 由 WorkspaceProvider 在客户端 mount 后同步到 store
+  const workspaceId = useUser.getState().workspaceId
+
   const res = await fetch(path, {
     ...options,
     headers: {
       ...defaultHeaders,
+      "x-workspace-id": workspaceId,
       ...(options?.headers || {}),
     } as any,
   })
@@ -108,6 +114,26 @@ async function apiFetch<T>(
   return json.data as T
 }
 
+/**
+ * P2-1C 修复：带 workspaceId header 的 fetch 封装。
+ *
+ * 用于不适用 apiClient 的场景（如 SSE 流式请求、文件上传、自定义响应处理）。
+ * 自动从 Zustand store 读取 workspaceId 并注入 `x-workspace-id` header。
+ *
+ * 用法：将 `fetch(url, options)` 替换为 `fetchWithWorkspace(url, options)`
+ */
+export async function fetchWithWorkspace(
+  input: string | URL | globalThis.Request,
+  init?: RequestInit,
+): Promise<Response> {
+  const workspaceId = useUser.getState().workspaceId
+  const headers = new Headers(init?.headers)
+  if (workspaceId && !headers.has("x-workspace-id")) {
+    headers.set("x-workspace-id", workspaceId)
+  }
+  return fetch(input, { ...init, headers })
+}
+
 // ============================================================
 // API 方法
 // ============================================================
@@ -122,17 +148,21 @@ export const apiClient = {
   // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 agent 列表
   //   替代 SkillsCatalog 中的 N+1 查询（按 agent 调 /api/agents/${id}/skill-bindings）
   //   数据源：SkillBinding 表 JOIN Agent 表，单一真源
+  // P0-2（2026-07-24）：统一走 /api/brain/skills/* 管道（§8.2）
   batchSkillBindings: (skillIds: string[]) =>
     apiFetch<{ bindingsBySkill: Record<string, Array<{ agentId: string; agentName: string; approvalStatus: string }>> }>(
-      "/api/skills/batch-bindings",
+      "/api/brain/skills/batch-bindings",
       {
         method: "POST",
         body: JSON.stringify({ skillIds }),
       },
     ),
 
+  // P0-3 修复（2026-07-24）：统一走 /api/brain/agents/* 管道（§8.2 脑中枢边界）
+  //   /api/brain/agents/[id] 已存在且复用相同服务层（serializeAgent + getAgentEvidence），
+  //   全局切换后 brain 与 workspace 页面均通过 brain 管道，消除边界违规。
   getAgent: (id: string) =>
-    apiFetch<{ agent: unknown }>(`/api/agents/${id}`),
+    apiFetch<{ agent: unknown }>(`/api/brain/agents/${id}`),
 
   getAgentLogs: (id: string) =>
     apiFetch<{ logs: unknown[] }>(`/api/agents/${id}/logs`),
@@ -325,14 +355,17 @@ export const apiClient = {
     ),
 
   // ---- 技能 ----
+  // P0-2 修复（2026-07-24）：全部统一走 /api/brain/skills/* 管道（§8.2 脑中枢边界）
+  //   原 /api/skills/* 路由已用 withRBAC 强制工作空间隔离，
+  //   /api/brain/skills/* 作为薄门卫 re-export，行为一致，仅满足 §8.2 路径合规。
   getSkills: () =>
-    apiFetch<{ skills: unknown[] }>("/api/skills"),
+    apiFetch<{ skills: unknown[] }>("/api/brain/skills"),
 
   getSkill: (id: string) =>
-    apiFetch<{ skill: unknown }>(`/api/skills/${id}`),
+    apiFetch<{ skill: unknown }>(`/api/brain/skills/${id}`),
 
   getSkillFileContent: (id: string, filePath: string) =>
-    apiFetch<{ content: string }>(`/api/skills/${id}/file-content?path=${encodeURIComponent(filePath)}`),
+    apiFetch<{ content: string }>(`/api/brain/skills/${id}/file-content?path=${encodeURIComponent(filePath)}`),
 
   createSkill: (data: {
     name: string
@@ -342,24 +375,24 @@ export const apiClient = {
     outputSchema?: string
     scenarios?: string
   }) =>
-    apiFetch<{ skill: unknown }>("/api/skills", {
+    apiFetch<{ skill: unknown }>("/api/brain/skills", {
       method: "POST",
       body: JSON.stringify(data),
     }),
 
   updateSkill: (id: string, data: Record<string, unknown>) =>
-    apiFetch<{ skill: unknown }>(`/api/skills/${id}`, {
+    apiFetch<{ skill: unknown }>(`/api/brain/skills/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }),
 
   deleteSkill: (id: string, force = false) =>
-    apiFetch<{ message: string }>(`/api/skills/${id}${force ? "?force=true" : ""}`, {
+    apiFetch<{ message: string }>(`/api/brain/skills/${id}${force ? "?force=true" : ""}`, {
       method: "DELETE",
     }),
 
   installSkill: (formData: FormData) =>
-    apiFetch<{ skill: unknown }>("/api/skills/install", {
+    apiFetch<{ skill: unknown }>("/api/brain/skills/install", {
       method: "POST",
       body: formData,
     }),
@@ -367,13 +400,13 @@ export const apiClient = {
   // P1-3 修复（2026-07-19）：批量查询多个 skillId 已绑定的 Agent 列表
   // 替代 SkillsCatalog 中按 skill.usedByAgents JSON 字段读取的旧路径
   getBatchSkillBindings: (skillIds: string[]) =>
-    apiFetch<{ bindingsBySkill: Record<string, Array<{ agentId: string; agentName: string; approvalStatus: string }>> }>("/api/skills/batch-bindings", {
+    apiFetch<{ bindingsBySkill: Record<string, Array<{ agentId: string; agentName: string; approvalStatus: string }>> }>("/api/brain/skills/batch-bindings", {
       method: "POST",
       body: JSON.stringify({ skillIds }),
     }),
 
   testSkill: (id: string, confirm = false) =>
-    apiFetch<{ success?: boolean; message?: string }>(`/api/skills/${id}/test${confirm ? '?confirm=true' : ''}`, {
+    apiFetch<{ success?: boolean; message?: string }>(`/api/brain/skills/${id}/test${confirm ? '?confirm=true' : ''}`, {
       method: "POST",
     }),
 
@@ -391,7 +424,7 @@ export const apiClient = {
         lastUsedAt?: string | null
       }>
       summary: { total: number; active: number; expired: number; notConfigured: number }
-    }>(`/api/skills/${skillId}/connectors`),
+    }>(`/api/brain/skills/${skillId}/connectors`),
 
   // ---- 连接器 ----
   /** 获取连接器列表 */

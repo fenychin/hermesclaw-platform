@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // API 返回数据契约接口
 interface HealthData {
@@ -88,7 +89,7 @@ export function WorkflowHealthMonitor() {
   const { data, isLoading, isError, error, refetch } = useQuery<HealthData>({
     queryKey: ["foreign-trade-health"],
     queryFn: async () => {
-      const res = await fetch("/api/foreign-trade/health");
+      const res = await fetchWithWorkspace("/api/foreign-trade/health");
       if (!res.ok) throw new Error("获取外贸健康度失败");
       const json = await res.json();
       if (!json.success) throw new Error(json.error ?? "未知错误");

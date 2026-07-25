@@ -32,6 +32,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
+import { AuditAction } from "@hermesclaw/event-contracts";
 import { logger } from "@/lib/logger";
 import { callDeepSeekText } from "@/lib/server/llm-provider";
 import { findTemplate } from "@/lib/server/scheduler/automation-templates";
@@ -232,7 +233,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
         // 审计：开始执行
         void writeAuditLog({
           actor: "system",
-          action: "schedule.execution.started",
+          action: AuditAction.SCHEDULE_EXECUTION_STARTED,
           targetType: "userSchedule",
           targetId: task.id,
           detail: `定时任务 "${task.name}" 被 cron 触发`,
@@ -266,7 +267,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
 
           void writeAuditLog({
             actor: "system",
-            action: "schedule.execution.skipped",
+            action: AuditAction.SCHEDULE_EXECUTION_SKIPPED,
             targetType: "userSchedule",
             targetId: task.id,
             detail: `定时任务 "${task.name}" 被跳过：cron 表达式无效`,
@@ -436,7 +437,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
 
         void writeAuditLog({
           actor: "system",
-          action: "schedule.execution.completed",
+          action: AuditAction.SCHEDULE_EXECUTION_COMPLETED,
           targetType: "userSchedule",
           targetId: task.id,
           detail: `定时任务 "${task.name}" 执行完成${workflowRunId ? `（WorkflowRun: ${workflowRunId}）` : ""}`,
@@ -457,7 +458,7 @@ export async function tickUserCronSchedules(now: Date = new Date()): Promise<Tic
 
         void writeAuditLog({
           actor: "system",
-          action: "schedule.execution.failed",
+          action: AuditAction.SCHEDULE_EXECUTION_FAILED,
           targetType: "userSchedule",
           targetId: task.id,
           detail: `定时任务 "${task.name}" 执行失败：${err?.message ?? "未知错误"}`,

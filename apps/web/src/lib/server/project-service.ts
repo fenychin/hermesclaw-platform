@@ -2,6 +2,7 @@
  * Project Service — 项目列表与创建
  */
 import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
 import { stringifyJsonField } from "@/lib/api-utils"
 import { auditedWrite } from "@/lib/server/audited-write"
 
@@ -161,7 +162,9 @@ export async function getProjectWorkflowRunIds(workspaceId: string, projectId: s
 
 export async function createProject(workspaceId: string, body: any, actor: string) {
   const projectId = crypto.randomUUID()
+  logger.info("[project-service] createProject 开始", { workspaceId, name: body.name, type: body.type, actor })
   const project = await auditedWrite({ actor, action: "project.created", targetType: "project", targetId: projectId, detail: `创建项目空间: ${body.name}`, riskLevel: "low", workspaceId, automationLevel: "L2", triggeredBy: "user" }, () => prisma.project.create({ data: { id: projectId, workspaceId, name: body.name, type: body.type, status: body.status, owner: body.owner, relatedClient: body.relatedClient, country: body.country, productLine: body.productLine, activeAgents: stringifyJsonField(body.activeAgents), riskPoints: stringifyJsonField(body.riskPoints), nextActions: stringifyJsonField(body.nextActions), tags: stringifyJsonField(body.tags) } }))
   try { await prisma.memory.create({ data: { id: crypto.randomUUID(), workspaceId, type: "mid", content: `项目空间「${body.name}」创建于 ${new Date().toISOString()}`, summary: `项目 ${body.name} 初始化`, source: "project.create", projectId, confidence: 1.0, tags: stringifyJsonField(["project-init", body.type]) } }) } catch {}
+  logger.info("[project-service] createProject 成功", { projectId, name: body.name })
   return project
 }

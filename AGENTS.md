@@ -1,9 +1,9 @@
 # AGENTS.md — HermesClaw-v3 项目最高规则文档
 
-> 版本: V3.44.04-dev  
-> 项目: HermesClaw  
-> 状态: 生效中  
-> 最后更新: 2026-07-12
+> 版本: V3.44.07-dev
+> 项目: HermesClaw
+> 状态: 生效中
+> 最后更新: 2026-07-25
 
 ---
 
@@ -255,6 +255,42 @@ Hermes 与 OpenClaw 必须通过标准契约通信，不得以内联函数或私
   - **连接器预执行审计约定（2026-06-25 v3.28.00-dev）**：所有物理写操作连接器（如 HTTP Connector、Gateway、Email Connector 等）在实际发起 IO 发送前，必须预先向系统注册 `connector.execute` 预审计事件，且该审计的顶层字段必须强制关联 `workflowRunId`。
   - **配置与边界变更两阶段审计（2026-06-25 v3.28.00-dev）**：凡是更改系统级治理边界的操作（包括自动化等级变更 `automation.level.change`、行业包生命周期安装激活卸载 `pack.install.*` 等），必须严格采用二阶段审计模式：操作前以 `pending` 状态通过 `createAuditEntry` 预记录审计条目；操作结束（成功或失败拦截）后通过 `updateAuditEntry` 填入操作结果，更新审计为 `success` 或 `failed`，使整个生命周期全轨迹可追溯。
   - **Canary 评估唯一阈值源（2026-06-25 v3.28.00-dev）**：Canary 升级与回滚评估所需的全部指标阈值（如成功率/错误率），必须全部统一继承或推导自 `@hermesclaw/hermes-kernel` 导出的 `DEFAULT_CANARY_THRESHOLDS` 对象，严禁在 apps 业务侧或定时任务 Cron 中私自硬编码。
+  - **ApprovalTriggerReason 枚举强契约（2026-07-25 v3.44.07-dev）**：`HumanApprovalCheckpoint.triggerReason` 字段必须使用 `ApprovalTriggerReason` 枚举常量（定义于 `packages/event-contracts/src/human-approval-checkpoint.ts`，含 const object + zod enum schema），禁止以自由字符串、模板字符串拼接、`riskLevel=... & automationLevel=...` / `skill_binding_l4_approval` / `用户手动调整...` 等形式写入。风险/自动化等级已通过 `riskLevel` / `automationLevel` 顶层字段传递，`triggerReason` 仅记录触发来源类别。合法枚举值共 12 个：
+
+    | 枚举常量 | 字面量 | 触发场景 | 典型调用方 |
+    |--------|---------|---------|-----------|
+    | `RISK_LEVEL_HIGH` | `risk.level.high` | high 风险动作触发审批 | `connector-automation.ts` / `mcp-registry.ts` / `dispatch-core.ts` |
+    | `RISK_LEVEL_CRITICAL` | `risk.level.critical` | critical 风险动作触发审批 | `connector-automation.ts` (L4) / `dispatch-core.ts` (L4_critical) |
+    | `AUTOMATION_LEVEL_L3_L4` | `automation.level.l3_l4` | L3/L4 自动化等级触发审批 | `agent-wizard-service.ts` |
+    | `IRREVERSIBLE_ACTION` | `irreversible.action` | 不可逆动作触发审批 | （预留） |
+    | `EVAL_PROPOSAL_GENERATED` | `eval.proposal.generated` | 评估提案生成触发审批 | `research/workflow.ts` / `research-orchestrator.ts` |
+    | `CANARY_ACTIVATION` | `canary.activation` | Canary 灰度激活触发审批 | （预留） |
+    | `MANUAL_ESCALATION` | `manual.escalation` | 人工升级接管触发审批 | `runtime-approval-binding.ts` / `captcha-handoff-impl.ts` / `connector-binding-proposal-service.ts` |
+    | `PLAN_DELIVERY_PROPOSED` | `plan.delivery.proposed` | 交付计划提案触发审批 | `delivery-plan-service.ts` |
+    | `SKILL_BINDING_L4_APPROVAL` | `skill.binding.l4_approval` | L4 Skill 绑定审批（agent 级 + project 级统一） | `skill-binding-service.ts` / `project-context-service.ts` |
+    | `SKILL_DRAFT_REVIEW` | `skill.draft.review` | Skill 自学习草稿评审 | `memory-service.ts` |
+    | `MEMORY_POLICY_CHANGE` | `memory.policy.change` | MemoryPolicy topK 变更审批 | `memory-policy-service.ts` |
+    | `EVAL_WINDOW_ADAPTIVE` | `eval.window.adaptive` | 评估窗口指标触发自适应优化规则审批 | （预留，对应 HarnessProposal 侧 `ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE`） |
+
+    违反此契约的 PR 不允许合并（P2-3 波修复 1 处模板字符串，P2-5 波修复 4 处自由字符串）。
+  - **ProposalTriggerReason 枚举强契约（2026-07-25 v3.44.07-dev）**：`HarnessProposal.triggerReason` 字段必须使用 `ProposalTriggerReason` 枚举常量（定义于 `packages/event-contracts/src/harness-proposal.ts`，与 `ApprovalTriggerReason` 对称设计），禁止以自由字符串、模板字符串拼接、`Auto-generated from signal: ${...}` / `harness-evaluation-engine: ${...}` / `workflowRunId=${...} taskId=${...}` / `用户手动调整...` / `评估窗口指标触发自适应优化规则` 等形式写入。动态上下文信息（如 `workflowRunId` / `taskId` / `signal.type`）应保留到 `signalSnapshot` JSON 字段，不得拼入 `triggerReason`。合法枚举值共 8 个：
+
+    | 枚举常量 | 字面量 | 触发场景 | 典型调用方 | triggeredBy |
+    |--------|---------|---------|-----------|-------------|
+    | `ProposalTriggerReason.CRON_EVALUATION` | `cron.evaluation` | cron tick 触发评估引擎生成 | `proposal-writer.ts` | `cron.evaluation` |
+    | `ProposalTriggerReason.EVAL_ENGINE_SIGNAL` | `eval.engine.signal` | 评估引擎基于信号生成 | `harness-handler.ts` | `auto` |
+    | `ProposalTriggerReason.RESEARCH_EVALUATOR` | `research.evaluator` | 研究编排器评估生成 | `research-orchestrator.ts` | `research.evaluator` |
+    | `ProposalTriggerReason.MANUAL_SUBMIT` | `manual.submit` | 人工提交（预留） | （预留） | `manual` |
+    | `ProposalTriggerReason.API_EXPLICIT` | `api.explicit` | API 显式创建（预留，外部系统集成） | （预留） | `auto` |
+    | `ProposalTriggerReason.SKILL_BINDING_MANUAL` | `skill.binding.manual` | 用户手动调整技能绑定 | `skill-binding-proposal-service.ts` / `skill-bindings/route.ts` | `manual` |
+    | `ProposalTriggerReason.CONNECTOR_BINDING_MANUAL` | `connector.binding.manual` | 用户手动调整连接器绑定 | `connector-binding-proposal-service.ts` | `manual` |
+    | `ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE` | `eval.window.adaptive` | 评估窗口指标触发自适应优化规则 | `proposal-engine.ts` | `auto` |
+
+    **实现说明**：
+    - `ProposalTriggerReason` 为 `as const` 对象，同时导出 `ProposalTriggerReasonSchema`（zod enum）用于显式校验场景。
+    - `HarnessProposalSchema.triggerReason` 保持 `z.string()` 以兼容历史数据，但代码层面禁止字面量，由本契约 + CR review 兜底。
+    - `HarnessProposalSchema.triggeredBy` 已扩展为 `z.enum(["auto", "manual", "cron.evaluation", "research.evaluator", "system"])`，与 Prisma schema 注释一致（P2-5 波）。
+    - 违反此契约的 PR 不允许合并（P2-4 波修复 3 处模板字符串，P2-5 波修复 4 处自由字符串）。
 
 ---
 ### Runtime Contracts - 3.6 Hermes Runtime Pool（2026-07-05 v3.43.00-dev）
@@ -496,6 +532,30 @@ Harness Runtime 至少由以下对象组成：
 3. **软删除治理**：`project.soft_deleted` 必须与 `project.delete` 物理删除路径互斥（参见 §11.2 R-03 软删除方案），同一项目只能走其一。
 4. **ContextBroker 拒绝留痕**：当 `project.context.injected` 因 §B RestrictedBlocklist 拒绝部分资源时，必须额外写入 `project.context.denied` 子动作（默认 riskLevel=medium，detail 中枚举被拒资源类与 reasonCode）—— 本条作为 P0-3 测试覆盖项的契约来源。
 5. **历史并行实现收口**：代码中存在的 `project.skill.binding.approved` / `project.skill.binding.rejected`（带 `project.` 前缀）应统一收口到本表第 13/14 项的命名，避免双轨命名造成审计检索断链。
+
+#### 6.2.2 用户级定时任务审计动作清单（2026-07-25 v3.44.06-dev）
+
+> **背景**：用户级定时任务（UserSchedule）全生命周期事件（创建/更新/启用/停用/删除/cron 触发/手动触发/执行成功/失败/跳过）必须落入 AuditLog，以满足 §6.1 RBAC 与租户边界、§3.5 四层日志链顶层关联约定。以下 10 类动作已注册到 `AuditAction` 枚举（`packages/event-contracts/src/audit-action.ts`），禁止以自由字符串形式调用 `writeAuditLog`。
+
+| # | AuditAction 枚举 | 字面量 | 风险等级 | 触发场景 | 实现位置 |
+|---|---------|---------|---------|---------|---------|
+| 1 | `SCHEDULE_CREATED` | `schedule.created` | low | 创建定时任务（POST /api/schedules 或对话中创建） | `app/api/schedules/route.ts:117` / `app/api/chat/route.ts:1053` |
+| 2 | `SCHEDULE_UPDATED` | `schedule.updated` | low | 更新定时任务元数据（非 enabled 字段） | `app/api/schedules/[id]/route.ts:64` |
+| 3 | `SCHEDULE_ENABLED` | `schedule.enabled` | low | 启用定时任务 | `app/api/schedules/[id]/route.ts:71` |
+| 4 | `SCHEDULE_DISABLED` | `schedule.disabled` | medium | 停用定时任务 | `app/api/schedules/[id]/route.ts:74` |
+| 5 | `SCHEDULE_DELETED` | `schedule.deleted` | high | 删除定时任务 | `app/api/schedules/[id]/route.ts:175` |
+| 6 | `SCHEDULE_EXECUTION_STARTED` | `schedule.execution.started` | low | cron tick 触发执行开始 | `lib/server/scheduler/user-cron-runner.ts:235` |
+| 7 | `SCHEDULE_EXECUTION_COMPLETED` | `schedule.execution.completed` | low | 执行完成（cron 或手动触发） | `lib/server/scheduler/user-cron-runner.ts:439` / `app/api/schedules/[id]/trigger/route.ts:317` |
+| 8 | `SCHEDULE_EXECUTION_FAILED` | `schedule.execution.failed` | medium | 执行失败 | `lib/server/scheduler/user-cron-runner.ts:460` |
+| 9 | `SCHEDULE_EXECUTION_SKIPPED` | `schedule.execution.skipped` | low | 跳过（如 cron 表达式无效） | `lib/server/scheduler/user-cron-runner.ts:269` |
+| 10 | `SCHEDULE_EXECUTION_TRIGGERED` | `schedule.execution.triggered` | medium | 手动触发（triggerType=manual） | `app/api/schedules/[id]/trigger/route.ts:109` |
+
+**约束**：
+
+1. **未注册即禁止调用**：上述 10 类之外的 `schedule.*` 审计动作必须在 §6.2.2 补登注册后方可使用，且必须同步补入 `AuditAction` 枚举。
+2. **顶层字段强关联**：所有 10 类动作的 `writeAuditLog` 调用必须显式传入 `workspaceId` / `targetType="userSchedule"` / `targetId=schedule.id` 顶层字段，`contextSnapshot` 至少包含 `executionId`（执行类动作）或 `cronExpression`（创建/更新类动作）。
+3. **禁止自由字符串**：禁止在业务代码中以 `action: "schedule.xxx"` 字面量形式调用 `writeAuditLog`，必须引用 `AuditAction.SCHEDULE_*` 枚举常量。
+4. **二阶段审计**：`SCHEDULE_DELETED` 等 high 风险动作遵循 §3.5 二阶段审计约定（操作前 pending + 操作后 success/failed）。
 
 ### 6.3 主会话与 Sandbox
 

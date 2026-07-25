@@ -9,7 +9,10 @@ export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request); const sp = new URL(request.url).searchParams
     return successResponse(await listProjects(ctx.workspaceId, sp.get("status") || "active", parseInt(sp.get("page") || "1", 10), parseInt(sp.get("limit") || "20", 10)))
-  } catch { return errorResponse("服务器内部错误") }
+  } catch (e) {
+    logger.error("[projects/route] GET 获取项目列表失败", { error: e instanceof Error ? e.message : String(e) });
+    return errorResponse("服务器内部错误")
+  }
 }
 
 export async function POST(request: Request) {
@@ -34,5 +37,13 @@ export async function POST(request: Request) {
     });
 
     return successResponse({ project: { id: project.id, name: project.name, status: project.status, createdAt: project.createdAt.toISOString(), updatedAt: project.updatedAt.toISOString() } }, 201)
-  } catch (e) { if (e instanceof ForbiddenError) return errorResponse(e.message, 403); return errorResponse("服务器内部错误") }
+  } catch (e) {
+    if (e instanceof ForbiddenError) return errorResponse(e.message, 403);
+    logger.error("[projects/route] POST 创建项目失败", {
+      error: e instanceof Error ? e.message : String(e),
+      stack: e instanceof Error ? e.stack : undefined,
+      cause: e instanceof Error && (e as any).cause ? String((e as any).cause) : undefined,
+    });
+    return errorResponse("服务器内部错误")
+  }
 }

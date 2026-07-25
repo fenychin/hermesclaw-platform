@@ -130,17 +130,17 @@ export default function RegisterPage() {
     <div className="space-y-6">
       {/* 标题 */}
       <div className="text-center lg:text-left select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold tracking-tight">
+        <div className="text-foreground text-2xl font-bold tracking-tight">
           创建账户
         </div>
-        <div className="text-[#B3B3B3] text-xs mt-1">
+        <div className="text-muted-foreground text-xs mt-1">
           填写您的基本信息以建立新账户
         </div>
       </div>
 
       {/* 错误展示 */}
       {submitError && (
-        <div className="bg-[#ff6b6b]/10 border border-[#ff6b6b]/20 text-[#ff6b6b] rounded-[12px] p-3 text-xs leading-relaxed">
+        <div className="bg-destructive/10 border border-destructive/20 text-destructive rounded-lg p-3 text-xs leading-relaxed">
           {submitError}
         </div>
       )}
@@ -149,7 +149,7 @@ export default function RegisterPage() {
       <button
         type="button"
         onClick={handleGoogleLogin}
-        className="w-full flex items-center justify-center bg-[#1F1F1F] text-white hover:bg-[#2A2A2A] transition-colors border border-[#333333] rounded-[12px] py-2.5 text-sm font-medium cursor-pointer"
+        className="w-full flex items-center justify-center bg-secondary text-secondary-foreground hover:bg-accent transition-colors border border-border rounded-lg py-2.5 text-sm font-medium cursor-pointer"
       >
         <svg className="mr-2.5 size-4" viewBox="0 0 24 24">
           <path
@@ -174,32 +174,32 @@ export default function RegisterPage() {
 
       {/* 分割线 */}
       <div className="flex items-center gap-2 select-none">
-        <div className="flex-1 h-px bg-[#262626]" />
-        <span className="text-[#B3B3B3] text-[11px] uppercase tracking-wider">或</span>
-        <div className="flex-1 h-px bg-[#262626]" />
+        <div className="flex-1 h-px bg-border" />
+        <span className="text-muted-foreground text-[11px] uppercase tracking-wider">或</span>
+        <div className="flex-1 h-px bg-border" />
       </div>
 
       {/* 注册表单 */}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {/* 邮箱 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[#F5F5F5] text-xs font-semibold select-none">
+          <label className="text-foreground text-xs font-semibold select-none">
             邮箱地址
           </label>
           <input
             type="email"
             placeholder="username@email.com"
             {...register("email")}
-            className="w-full h-10 px-3 text-sm bg-transparent border border-[#262626] rounded-[12px] text-[#F5F5F5] placeholder:text-[#B3B3B3]/40 outline-none transition-all focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+            className="w-full h-10 px-3 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none transition-all focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
           />
           {errors.email && (
-            <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">{errors.email.message}</span>
+            <span className="text-destructive text-xs leading-none mt-0.5">{errors.email.message}</span>
           )}
         </div>
 
         {/* 密码 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[#F5F5F5] text-xs font-semibold select-none">
+          <label className="text-foreground text-xs font-semibold select-none">
             设置密码
           </label>
           <div className="relative">
@@ -207,24 +207,24 @@ export default function RegisterPage() {
               type={showPassword ? "text" : "password"}
               placeholder="最少 6 位密码"
               {...register("password")}
-              className="w-full h-10 pl-3 pr-10 text-sm bg-transparent border border-[#262626] rounded-[12px] text-[#F5F5F5] placeholder:text-[#B3B3B3]/40 outline-none transition-all focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+              className="w-full h-10 pl-3 pr-10 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none transition-all focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B3B3B3] hover:text-[#F5F5F5] transition-colors"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             >
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
           {errors.password && (
-            <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">{errors.password.message}</span>
+            <span className="text-destructive text-xs leading-none mt-0.5">{errors.password.message}</span>
           )}
         </div>
 
         {/* 确认密码 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[#F5F5F5] text-xs font-semibold select-none">
+          <label className="text-foreground text-xs font-semibold select-none">
             确认密码
           </label>
           <div className="relative">
@@ -232,23 +232,23 @@ export default function RegisterPage() {
               type={showConfirmPassword ? "text" : "password"}
               placeholder="请再次输入密码"
               {...register("confirmPassword")}
-              className="w-full h-10 pl-3 pr-10 text-sm bg-transparent border border-[#262626] rounded-[12px] text-[#F5F5F5] placeholder:text-[#B3B3B3]/40 outline-none transition-all focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+              className="w-full h-10 pl-3 pr-10 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none transition-all focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             />
             <button
               type="button"
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B3B3B3] hover:text-[#F5F5F5] transition-colors"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             >
               {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
           {errors.confirmPassword && (
-            <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">{errors.confirmPassword.message}</span>
+            <span className="text-destructive text-xs leading-none mt-0.5">{errors.confirmPassword.message}</span>
           )}
         </div>
 
         {/* Turnstile 验证框 */}
-        <div className="bg-[#1F1F1F] p-3 border border-[#262626] rounded-[12px] flex flex-col items-center justify-center gap-1.5 min-h-[74px]">
+        <div className="bg-card p-3 border border-border rounded-lg flex flex-col items-center justify-center gap-1.5 min-h-[74px]">
           {mounted && (
             <Turnstile
               siteKey={siteKey}
@@ -259,7 +259,7 @@ export default function RegisterPage() {
             />
           )}
           {process.env.NODE_ENV === "development" && (
-            <div className="text-[10px] text-[#B3B3B3]/40 text-center leading-normal select-none">
+            <div className="text-[10px] text-muted-foreground/40 text-center leading-normal select-none">
               本地开发环境下，若验证码加载失败将自动启用免检绕过
             </div>
           )}
@@ -269,7 +269,7 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full h-11 bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 disabled:bg-[#6D5EF9]/50 text-white rounded-[12px] flex items-center justify-center font-semibold text-sm transition-all select-none cursor-pointer"
+          className="w-full h-11 bg-brand text-brand-foreground hover:bg-brand-muted disabled:bg-brand/50 rounded-lg flex items-center justify-center font-semibold text-sm transition-all select-none cursor-pointer"
         >
           {isSubmitting ? (
             <>
@@ -284,19 +284,19 @@ export default function RegisterPage() {
 
       {/* 底部跳转 */}
       <div className="text-center text-xs select-none">
-        <span className="text-[#B3B3B3]">已有账号？</span>
-        <Link href="/login" className="text-[#6D5EF9] hover:underline font-semibold ml-1">
+        <span className="text-muted-foreground">已有账号？</span>
+        <Link href="/login" className="text-brand hover:underline font-semibold ml-1">
           登录
         </Link>
       </div>
 
       {/* 服务条款 & 隐私政策 */}
-      <div className="text-center text-[10px] text-[#B3B3B3]/40 leading-normal pt-2 select-none">
+      <div className="text-center text-[10px] text-muted-foreground/40 leading-normal pt-2 select-none">
         注册即表示您同意我们的
         <br />
-        <Link href="/terms" className="text-[#6D5EF9]/60 hover:text-[#6D5EF9] transition-colors">服务条款</Link>
+        <Link href="/terms" className="text-brand/60 hover:text-brand transition-colors">服务条款</Link>
         与
-        <Link href="/privacy" className="text-[#6D5EF9]/60 hover:text-[#6D5EF9] transition-colors ml-1">隐私政策</Link>
+        <Link href="/privacy" className="text-brand/60 hover:text-brand transition-colors ml-1">隐私政策</Link>
       </div>
     </div>
   );

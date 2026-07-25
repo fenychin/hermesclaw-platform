@@ -7,8 +7,8 @@
  *
  * 合同约束：
  * - 通过 EventSource 订阅 /api/execution-proposals/:id/stream
- * - 断线自动重连（3s 退避，最多 5 次）
- * - 超过 5 次重连后变为 disconnected
+ * - 断线自动重连（3s 退避，最多 6 次；MAX_RECONNECT_ATTEMPTS 由 streaming-constants 统一）
+ * - 超过 6 次重连后变为 disconnected
  * - events 最多保留 100 条
  * - 不使用 setInterval 模拟进度
  * - 清理时关闭 EventSource
@@ -176,13 +176,15 @@ describe("useExecutionProposalStream — SSE 订阅", () => {
     expect(MockEventSource.instances.length).toBe(2)
   })
 
-  it("超过 5 次重连后变为 disconnected", async () => {
+  it("超过 6 次重连后变为 disconnected", async () => {
     const { result } = renderHook(() =>
       useExecutionProposalStream({ proposalId: "prop-001" }),
     )
 
-    // 触发 6 次错误（5 次重连 + 第 6 次超出上限）
-    for (let i = 0; i < 6; i++) {
+    // MAX_RECONNECT_ATTEMPTS=6（streaming-constants）。
+    // 每次错误先检查 count >= 6 再自增；因此前 6 次错误会各触发一次重连，
+    // 第 7 次错误时 count 已达 6，命中上限，状态变为 disconnected。
+    for (let i = 0; i < 7; i++) {
       const es = MockEventSource.last()!
       await act(async () => {
         es.emitError()

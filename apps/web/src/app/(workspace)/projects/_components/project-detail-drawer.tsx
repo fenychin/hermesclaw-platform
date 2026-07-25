@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ProjectSettingsDialog } from "./project-settings-dialog";
 import type { ProjectListItem } from "../_data/types";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 /** 后端 ActionReceipt 字段子集（对齐 GET /api/connectors/[id]/receipts） */
 interface Receipt {
@@ -109,7 +110,7 @@ export function ProjectDetailDrawer({
   const { data: receiptsData, isLoading: receiptsLoading, isError: receiptsError } = useQuery({
     queryKey: ["project-receipts", projectId],
     queryFn: async (): Promise<Receipt[]> => {
-      const res = await fetch(`/api/projects/${projectId}/receipts?limit=20`);
+      const res = await fetchWithWorkspace(`/api/projects/${projectId}/receipts?limit=20`);
       if (!res.ok) throw new Error("加载执行回执失败");
       const json = await res.json();
       return (json.data?.receipts || []) as Receipt[];
@@ -130,7 +131,7 @@ export function ProjectDetailDrawer({
       workflowRunCount: number;
       hasStandardEvents: boolean;
     }> => {
-      const res = await fetch(`/api/projects/${projectId}/events?limit=50`);
+      const res = await fetchWithWorkspace(`/api/projects/${projectId}/events?limit=50`);
       if (!res.ok) throw new Error("加载事件流失败");
       const body = await res.json();
       return body.data ?? body;

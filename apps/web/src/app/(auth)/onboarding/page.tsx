@@ -76,17 +76,17 @@ export default function OnboardingPage() {
     <div className="space-y-6">
       {/* 标题 */}
       <div className="text-center lg:text-left select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold tracking-tight">
+        <div className="text-foreground text-2xl font-bold tracking-tight">
           个性化您的体验
         </div>
-        <div className="text-[#B3B3B3] text-xs mt-1">
+        <div className="text-muted-foreground text-xs mt-1">
           最后一步！填写基本信息以完成初始化
         </div>
       </div>
 
       {/* 错误展示 */}
       {submitError && (
-        <div className="bg-[#ff6b6b]/10 border border-[#ff6b6b]/20 text-[#ff6b6b] rounded-[12px] p-3 text-xs leading-relaxed">
+        <div className="bg-destructive/10 border border-destructive/20 text-destructive rounded-lg p-3 text-xs leading-relaxed">
           {submitError}
         </div>
       )}
@@ -95,17 +95,17 @@ export default function OnboardingPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* 姓名 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[#F5F5F5] text-xs font-semibold select-none">
+          <label className="text-foreground text-xs font-semibold select-none">
             您的真实姓名 / 昵称
           </label>
           <input
             type="text"
             placeholder="例如：张经理"
             {...register("name")}
-            className="w-full h-10 px-3 text-sm bg-transparent border border-[#262626] rounded-[12px] text-[#F5F5F5] placeholder:text-[#B3B3B3]/40 outline-none transition-all focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+            className="w-full h-10 px-3 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none transition-all focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
           />
           {errors.name && (
-            <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">
+            <span className="text-destructive text-xs leading-none mt-0.5">
               {errors.name.message}
             </span>
           )}
@@ -113,7 +113,7 @@ export default function OnboardingPage() {
 
         {/* 业务场景选择 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[#F5F5F5] text-xs font-semibold select-none">
+          <label className="text-foreground text-xs font-semibold select-none">
             主营业务场景（预装数字员工）
           </label>
           <div className="grid grid-cols-2 gap-3 mt-1 select-none">
@@ -121,13 +121,13 @@ export default function OnboardingPage() {
             <div
               onClick={() => setValue("industry", "foreign-trade")}
               className={cn(
-                "border rounded-[12px] p-3 cursor-pointer text-center flex flex-col items-center justify-center gap-1.5 transition-all",
+                "border rounded-lg p-3 cursor-pointer text-center flex flex-col items-center justify-center gap-1.5 transition-all",
                 selectedIndustry === "foreign-trade"
-                  ? "border-[#6D5EF9] bg-[#6D5EF9]/10 text-white"
-                  : "border-[#262626] bg-[#111111]/30 text-[#B3B3B3] hover:border-[#333333] hover:bg-[#111111]/50"
+                  ? "border-brand bg-brand/10 text-foreground"
+                  : "border-border bg-muted/30 text-muted-foreground hover:border-input hover:bg-muted/50"
               )}
             >
-              <Ship className={cn("size-5", selectedIndustry === "foreign-trade" ? "text-[#6D5EF9]" : "text-[#B3B3B3]")} />
+              <Ship className={cn("size-5", selectedIndustry === "foreign-trade" ? "text-brand" : "text-muted-foreground")} />
               <div>
                 <span className="text-xs font-bold block">跨境贸易 / 外贸</span>
                 <span className="text-[9px] opacity-60 block mt-0.5 leading-normal">
@@ -140,13 +140,13 @@ export default function OnboardingPage() {
             <div
               onClick={() => setValue("industry", "general")}
               className={cn(
-                "border rounded-[12px] p-3 cursor-pointer text-center flex flex-col items-center justify-center gap-1.5 transition-all",
+                "border rounded-lg p-3 cursor-pointer text-center flex flex-col items-center justify-center gap-1.5 transition-all",
                 selectedIndustry === "general"
-                  ? "border-[#6D5EF9] bg-[#6D5EF9]/10 text-white"
-                  : "border-[#262626] bg-[#111111]/30 text-[#B3B3B3] hover:border-[#333333] hover:bg-[#111111]/50"
+                  ? "border-brand bg-brand/10 text-foreground"
+                  : "border-border bg-muted/30 text-muted-foreground hover:border-input hover:bg-muted/50"
               )}
             >
-              <Globe className={cn("size-5", selectedIndustry === "general" ? "text-[#6D5EF9]" : "text-[#B3B3B3]")} />
+              <Globe className={cn("size-5", selectedIndustry === "general" ? "text-brand" : "text-muted-foreground")} />
               <div>
                 <span className="text-xs font-bold block">通用办公 / 效能</span>
                 <span className="text-[9px] opacity-60 block mt-0.5 leading-normal">
@@ -159,7 +159,7 @@ export default function OnboardingPage() {
 
         {/* 工作空间名称 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[#F5F5F5] text-xs font-semibold select-none">
+          <label className="text-foreground text-xs font-semibold select-none">
             首个工作空间名称
           </label>
           <input
@@ -168,14 +168,14 @@ export default function OnboardingPage() {
             {...register("workspaceName", {
               onChange: () => setIsWritedWorkspace(true),
             })}
-            className="w-full h-10 px-3 text-sm bg-transparent border border-[#262626] rounded-[12px] text-[#F5F5F5] placeholder:text-[#B3B3B3]/40 outline-none transition-all focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+            className="w-full h-10 px-3 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none transition-all focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
           />
           {errors.workspaceName && (
-            <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">
+            <span className="text-destructive text-xs leading-none mt-0.5">
               {errors.workspaceName.message}
             </span>
           )}
-          <span className="text-[#B3B3B3]/40 text-[10px] select-none leading-normal">
+          <span className="text-muted-foreground/40 text-[10px] select-none leading-normal">
             工作空间是团队与智能体协作的数据边界，稍后可随时修改
           </span>
         </div>
@@ -184,7 +184,7 @@ export default function OnboardingPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full h-11 mt-2 bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 disabled:bg-[#6D5EF9]/50 text-white rounded-[12px] flex items-center justify-center font-semibold text-sm transition-all select-none cursor-pointer"
+          className="w-full h-11 mt-2 bg-brand text-brand-foreground hover:bg-brand-muted disabled:bg-brand/50 rounded-lg flex items-center justify-center font-semibold text-sm transition-all select-none cursor-pointer"
         >
           {isSubmitting ? (
             <>

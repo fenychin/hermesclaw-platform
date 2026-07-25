@@ -27,6 +27,8 @@ export interface LiveBrowserViewerState {
   /** 加载状态（用于按钮 spinner / 错误展示） */
   isLoading: boolean;
   errorMessage: string | null;
+  /** AI 是否正在控制浏览器（canvas 模式 vs 人工介入模式） */
+  aiControlling: boolean;
 }
 
 export interface LiveBrowserViewerActions {
@@ -51,6 +53,7 @@ const INITIAL_STATE: LiveBrowserViewerState = {
   cookiesInjected: false,
   isLoading: false,
   errorMessage: null,
+  aiControlling: false,
 };
 
 export const useLiveBrowserViewerStore = create<LiveBrowserViewerStore>((set) => ({
@@ -95,6 +98,7 @@ export function useLiveBrowserPanel() {
   const cookiesInjected = useLiveBrowserViewerStore((s) => s.cookiesInjected)
   const isLoading = useLiveBrowserViewerStore((s) => s.isLoading)
   const errorMessage = useLiveBrowserViewerStore((s) => s.errorMessage)
+  const aiControlling = useLiveBrowserViewerStore((s) => s.aiControlling)
 
   const openViewer = useLiveBrowserViewerStore((s) => s.openViewer)
   const setLoading = useLiveBrowserViewerStore((s) => s.setLoading)
@@ -109,6 +113,7 @@ export function useLiveBrowserPanel() {
     cookiesInjected,
     isLoading,
     errorMessage,
+    aiControlling,
     openViewer,
     setLoading,
     setError,

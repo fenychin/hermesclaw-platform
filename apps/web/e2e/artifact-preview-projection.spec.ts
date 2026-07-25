@@ -343,7 +343,8 @@ test.describe("PR-4C: Artifact Preview Projection UI E2E", () => {
 
     // 验证 grant 响应（通过 listener 捕获，如果未捕获到则通过 API 直接验证）
     if (grantStatusCode !== null) {
-      expect(grantStatusCode).toBe(200)
+      // TS 在闭包赋值后窄化为 never，使用类型断言保留运行时行为
+      expect(grantStatusCode as number).toBe(200)
       const payload = grantResponseBody?.data ?? grantResponseBody
       expect(payload?.allowed).toBe(true)
       expect(payload?.grant?.grantId).toBeTruthy()

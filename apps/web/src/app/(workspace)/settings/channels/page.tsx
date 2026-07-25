@@ -17,6 +17,7 @@ import {
   Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/common/page-header";
 
@@ -362,7 +363,7 @@ export default function ChannelsPage() {
   const { data, isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey: ["openclaw-channels"],
     queryFn: async (): Promise<ChannelStatus[]> => {
-      const res = await fetch("/api/openclaw/channels");
+      const res = await fetchWithWorkspace("/api/openclaw/channels");
       if (!res.ok) throw new Error("获取渠道列表失败");
       const json = await res.json();
       if (!json.ok) throw new Error(json.error?.message ?? "获取渠道列表失败");
@@ -376,7 +377,7 @@ export default function ChannelsPage() {
   const { data: sessionsData } = useQuery({
     queryKey: ["openclaw-channels-sessions"],
     queryFn: async (): Promise<{ totalSessions: number; recentSessions: Array<{ channel?: string; status?: string; lastActivityAt?: string }> }> => {
-      const res = await fetch("/api/openclaw/channels/sessions");
+      const res = await fetchWithWorkspace("/api/openclaw/channels/sessions");
       if (!res.ok) throw new Error("获取会话统计失败");
       const json = await res.json();
       if (!json.ok) throw new Error(json.error?.message ?? "获取会话统计失败");
@@ -392,7 +393,7 @@ export default function ChannelsPage() {
   // 添加渠道：POST /api/openclaw/channels
   const addMutation = useMutation({
     mutationFn: async (body: { channel: ChannelType; name?: string; token?: string; accountId?: string }) => {
-      const res = await fetch("/api/openclaw/channels", {
+      const res = await fetchWithWorkspace("/api/openclaw/channels", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

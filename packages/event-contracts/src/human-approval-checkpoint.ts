@@ -14,17 +14,62 @@ export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>
 export const ApprovalStatusSchema = ApprovalDecisionSchema
 export type ApprovalStatus = ApprovalDecision
 
+/**
+ * ApprovalTriggerReason —— HumanApprovalCheckpoint.triggerReason 字段唯一真相源
+ *
+ * AGENTS.md §3.5 强契约：triggerReason 必须引用本常量，禁止自由字符串/模板字符串拼接。
+ *
+ * 使用方式：
+ *   import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+ *   await createApprovalCheckpoint({ triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH, ... })
+ *
+ * 与 zod enum schema 同源：本常量键值与 ApprovalTriggerReasonSchema 枚举值一一对应。
+ */
+export const ApprovalTriggerReason = {
+  /** high 风险动作触发审批 */
+  RISK_LEVEL_HIGH: 'risk.level.high',
+  /** critical 风险动作触发审批 */
+  RISK_LEVEL_CRITICAL: 'risk.level.critical',
+  /** L3/L4 自动化等级触发审批 */
+  AUTOMATION_LEVEL_L3_L4: 'automation.level.l3_l4',
+  /** 不可逆动作触发审批（预留） */
+  IRREVERSIBLE_ACTION: 'irreversible.action',
+  /** 评估提案生成触发审批 */
+  EVAL_PROPOSAL_GENERATED: 'eval.proposal.generated',
+  /** Canary 灰度激活触发审批（预留） */
+  CANARY_ACTIVATION: 'canary.activation',
+  /** 人工升级接管触发审批 */
+  MANUAL_ESCALATION: 'manual.escalation',
+  /** 交付计划提案触发审批 */
+  PLAN_DELIVERY_PROPOSED: 'plan.delivery.proposed',
+  // P2-5 波扩展（2026-07-25 v3.44.07-dev）
+  /** L4 Skill 绑定审批（agent 级 + project 级统一） */
+  SKILL_BINDING_L4_APPROVAL: 'skill.binding.l4_approval',
+  /** Skill 自学习草稿评审 */
+  SKILL_DRAFT_REVIEW: 'skill.draft.review',
+  /** MemoryPolicy topK 变更审批 */
+  MEMORY_POLICY_CHANGE: 'memory.policy.change',
+  /** 评估窗口指标触发自适应优化规则审批 */
+  EVAL_WINDOW_ADAPTIVE: 'eval.window.adaptive',
+} as const
+
+export type ApprovalTriggerReason = (typeof ApprovalTriggerReason)[keyof typeof ApprovalTriggerReason]
+
+/** Zod 校验 schema（与 ApprovalTriggerReason 常量同源） */
 export const ApprovalTriggerReasonSchema = z.enum([
-  'risk.level.high',
-  'risk.level.critical',
-  'automation.level.l3_l4',
-  'irreversible.action',
-  'eval.proposal.generated',
-  'canary.activation',
-  'manual.escalation',
-  'plan.delivery.proposed'
+  ApprovalTriggerReason.RISK_LEVEL_HIGH,
+  ApprovalTriggerReason.RISK_LEVEL_CRITICAL,
+  ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
+  ApprovalTriggerReason.IRREVERSIBLE_ACTION,
+  ApprovalTriggerReason.EVAL_PROPOSAL_GENERATED,
+  ApprovalTriggerReason.CANARY_ACTIVATION,
+  ApprovalTriggerReason.MANUAL_ESCALATION,
+  ApprovalTriggerReason.PLAN_DELIVERY_PROPOSED,
+  ApprovalTriggerReason.SKILL_BINDING_L4_APPROVAL,
+  ApprovalTriggerReason.SKILL_DRAFT_REVIEW,
+  ApprovalTriggerReason.MEMORY_POLICY_CHANGE,
+  ApprovalTriggerReason.EVAL_WINDOW_ADAPTIVE,
 ])
-export type ApprovalTriggerReason = z.infer<typeof ApprovalTriggerReasonSchema>
 
 /**
  * HumanApprovalCheckpoint —— 人工审批检查点。

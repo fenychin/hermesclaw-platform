@@ -51,6 +51,17 @@ vi.mock("@/lib/logger", () => ({
 }))
 
 // ============================================================
+// Mock：openclaw-dispatch-adapter（dispatchExecutionProposal 依赖）
+// dispatchApprovedTaskEnvelope 涉及 lease 获取 + executeApprovedProposal，
+// 属于 OpenClaw 执行边界，在 dispatch 单测中应隔离
+// ============================================================
+const mockDispatchApprovedTaskEnvelope = vi.fn()
+vi.mock("@/lib/server/openclaw-dispatch-adapter", () => ({
+  dispatchApprovedTaskEnvelope: (args: unknown) =>
+    mockDispatchApprovedTaskEnvelope(args),
+}))
+
+// ============================================================
 // Mock：prisma — ExecutionProposal / Event / AnswerSnapshot / ApprovalCheckpoint
 // ============================================================
 const mockProposalCreate = vi.fn()
@@ -258,6 +269,13 @@ beforeEach(() => {
   mockProposalUpdateMany.mockResolvedValue({ count: 1 })
   mockEventCreate.mockResolvedValue({})
   mockApprovalFindFirst.mockResolvedValue(null)
+  // dispatchApprovedTaskEnvelope 默认返回 accepted=true
+  mockDispatchApprovedTaskEnvelope.mockResolvedValue({
+    accepted: true,
+    rejectionReason: undefined,
+    eventCount: 1,
+    receiptCount: 1,
+  })
 })
 
 // ============================================================

@@ -11,7 +11,7 @@
 import { actorFromSession } from "@/lib/server/audit"
 import { resolveAutomationLevel } from "@/types"
 import type { RiskLevel, AutomationLevel } from "@/types"
-import type { TaskEnvelope } from "@hermesclaw/event-contracts"
+import { ApprovalTriggerReason, type TaskEnvelope } from "@hermesclaw/event-contracts"
 import { withTraceStep } from "./reasoning-trace"
 import { logger } from "@/lib/logger"
 import type { ReasoningTrace } from "@hermesclaw/event-contracts"
@@ -211,7 +211,7 @@ export async function validateTaskAutomationLevel(
           taskId: envelope.taskId,
           workflowRunId: envelope.workflowRunId,
           workspaceId: envelope.workspaceId,
-          triggerReason: 'risk.level.high',
+          triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
           riskLevel: envelope.riskLevel,
           automationLevel: envelope.automationLevel ?? 'L3',
           actionSummary: `高危动作被护栏拦截，等待人工审批：${envelope.actionType}`,

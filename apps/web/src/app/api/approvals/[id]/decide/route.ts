@@ -4,6 +4,8 @@ import type { RouteContext } from "@/lib/server/api-handler";
 import { prisma } from "@/lib/prisma";
 import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE } from "@hermesclaw/event-contracts";
 import { checkAutomationGate } from "@/lib/server/guardrail";
+// P0-E.1 修复：统一审计入口（替代 7 处 prisma.auditLog.create 直写）
+import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 
 export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params;
@@ -216,20 +218,18 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   }
 
   if (checkpoint.riskLevel === "high" || checkpoint.riskLevel === "critical") {
-    await prisma.auditLog.create({
-      data: {
-        workspaceId: ctx.workspaceId,
-        actor: ctx.userId || decidedBy || "system",
-        action: AuditAction.APPROVAL_DECISION,
-        targetType: "approval",
-        targetId: checkpoint.checkpointId,
-        detail: `管理员决策高危审批点 (${checkpoint.riskLevel}) -> [${decision}]. 审批摘要: ${checkpoint.actionSummary}`,
-        riskLevel: checkpoint.riskLevel === "critical" ? "high" : (checkpoint.riskLevel as any),
-        automationLevel: checkpoint.automationLevel,
-        triggeredBy: "user",
-        status: "success",
-        workflowRunId: checkpoint.workflowRunId || undefined
-      }
+    // P0-E.1 #1 修复：success 路径 → writeAuditLog（critical → high 降级保留）
+    await writeAuditLog({
+      workspaceId: ctx.workspaceId,
+      actor: ctx.userId || decidedBy || "system",
+      action: AuditAction.APPROVAL_DECISION,
+      targetType: "approval",
+      targetId: checkpoint.checkpointId,
+      detail: `管理员决策高危审批点 (${checkpoint.riskLevel}) -> [${decision}]. 审批摘要: ${checkpoint.actionSummary}`,
+      riskLevel: checkpoint.riskLevel === "critical" ? "high" : (checkpoint.riskLevel as "low" | "medium" | "high"),
+      automationLevel: checkpoint.automationLevel as "L1" | "L2" | "L3" | "L4",
+      triggeredBy: "user",
+      workflowRunId: checkpoint.workflowRunId || undefined,
     });
   }
 
@@ -252,17 +252,17 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         "[decide] WorkflowRun resume failed after approval:",
         resumeErr
       );
-      await prisma.auditLog.create({
-        data: {
-          workspaceId: ctx.workspaceId,
-          actor: decidedBy,
-          action: AuditAction.WORKFLOW_RESUME_FAILED,
-          targetType: "workflow_run",
-          targetId: checkpoint.workflowRunId,
-          detail: `审批通过但 WorkflowRun 恢复失败：${String(resumeErr)}`,
-          riskLevel: "medium",
-          workflowRunId: checkpoint.workflowRunId,
-        },
+      // P0-E.1 #2 修复：resume 失败降级日志 → writeAuditLog（事实记录，status=success）
+      await writeAuditLog({
+        workspaceId: ctx.workspaceId,
+        actor: decidedBy,
+        action: AuditAction.WORKFLOW_RESUME_FAILED,
+        targetType: "workflow_run",
+        targetId: checkpoint.workflowRunId,
+        detail: `审批通过但 WorkflowRun 恢复失败：${String(resumeErr)}`,
+        riskLevel: "medium",
+        triggeredBy: "user",
+        workflowRunId: checkpoint.workflowRunId || undefined,
       });
     }
   }
@@ -304,57 +304,62 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
 
       if (result.kind === "already-active") {
         // 幂等返回：append 一条 audit 记录决策事实
-        await prisma.auditLog.create({
-          data: {
-            workspaceId: ctx.workspaceId,
-            actor: decidedBy,
-            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_NOOP,
-            targetType: "InviteCampaign",
-            targetId: campaignIdFromSnapshot,
-            detail: `InviteCampaign 已是 ACTIVE 状态，本次审批已为幂等 noop`,
-            riskLevel: "low",
-            status: "success",
-            contextSnapshot: {
-              approvalCheckpointId: id,
-              previousDecision: "already-active",
-            },
+        // P0-E.1 #3 修复：success 路径 → writeAuditLog
+        await writeAuditLog({
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_NOOP,
+          targetType: "InviteCampaign",
+          targetId: campaignIdFromSnapshot,
+          detail: `InviteCampaign 已是 ACTIVE 状态，本次审批已为幂等 noop`,
+          riskLevel: "low",
+          triggeredBy: "user",
+          contextSnapshot: {
+            approvalCheckpointId: id,
+            previousDecision: "already-active",
           },
-        })
+        });
       } else if (result.kind === "rejected-or-closed") {
-        await prisma.auditLog.create({
-          data: {
-            workspaceId: ctx.workspaceId,
-            actor: decidedBy,
-            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
-            targetType: "InviteCampaign",
-            targetId: campaignIdFromSnapshot,
-            detail: `InviteCampaign 状态为 ${result.status}，跳过激活`,
-            riskLevel: "medium",
-            status: "failed",
-            contextSnapshot: {
-              approvalCheckpointId: id,
-              currentStatus: result.status,
-            },
+        // P0-E.1 #4 修复：failed 路径 → createAuditEntry + updateAuditEntry 预记录模式
+        const _entry = await createAuditEntry({
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
+          targetType: "InviteCampaign",
+          targetId: campaignIdFromSnapshot,
+          detail: `InviteCampaign 状态为 ${result.status}，跳过激活`,
+          riskLevel: "medium",
+          triggeredBy: "user",
+          contextSnapshot: {
+            approvalCheckpointId: id,
+            currentStatus: result.status,
           },
-        })
+        });
+        await updateAuditEntry({
+          auditId: _entry.auditId,
+          status: "failed",
+        });
       }
       // result.kind === "not-found" 也写一条失败审计（防御性）
       else if (result.kind === "not-found") {
-        await prisma.auditLog.create({
-          data: {
-            workspaceId: ctx.workspaceId,
-            actor: decidedBy,
-            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
-            targetType: "InviteCampaign",
-            targetId: campaignIdFromSnapshot,
-            detail: `InviteCampaign 不存在`,
-            riskLevel: "medium",
-            status: "failed",
-            contextSnapshot: {
-              approvalCheckpointId: id,
-            },
+        // P0-E.1 #5 修复：failed 路径 → createAuditEntry + updateAuditEntry 预记录模式
+        const _entry = await createAuditEntry({
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
+          targetType: "InviteCampaign",
+          targetId: campaignIdFromSnapshot,
+          detail: `InviteCampaign 不存在`,
+          riskLevel: "medium",
+          triggeredBy: "user",
+          contextSnapshot: {
+            approvalCheckpointId: id,
           },
-        })
+        });
+        await updateAuditEntry({
+          auditId: _entry.auditId,
+          status: "failed",
+        });
       }
     } catch (activateErr) {
       // 激活失败不阻断审批响应本身，但写降级审计
@@ -362,21 +367,24 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         "[decide] InviteCampaign activation failed:",
         activateErr,
       )
-      await prisma.auditLog.create({
-        data: {
-          workspaceId: ctx.workspaceId,
-          actor: decidedBy,
-          action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_FAILED,
-          targetType: "InviteCampaign",
-          targetId: campaignIdFromSnapshot ?? "unknown",
-          detail: `审批通过但 InviteCampaign 激活失败：${String(activateErr)}`,
-          riskLevel: "high",
-          status: "failed",
-          contextSnapshot: {
-            approvalCheckpointId: id,
-            error: String(activateErr),
-          },
+      // P0-E.1 #6 修复：failed 路径 → createAuditEntry + updateAuditEntry 预记录模式
+      const _entry = await createAuditEntry({
+        workspaceId: ctx.workspaceId,
+        actor: decidedBy,
+        action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_FAILED,
+        targetType: "InviteCampaign",
+        targetId: campaignIdFromSnapshot ?? "unknown",
+        detail: `审批通过但 InviteCampaign 激活失败：${String(activateErr)}`,
+        riskLevel: "high",
+        triggeredBy: "user",
+        contextSnapshot: {
+          approvalCheckpointId: id,
+          error: String(activateErr),
         },
+      })
+      await updateAuditEntry({
+        auditId: _entry.auditId,
+        status: "failed",
       })
     }
   }
@@ -403,21 +411,24 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         rejectErr,
       )
       // 拒绝失败写降级审计
-      await prisma.auditLog.create({
-        data: {
-          workspaceId: ctx.workspaceId,
-          actor: decidedBy,
-          action: AuditAction.INVITE_CAMPAIGN_REJECT_FAILED,
-          targetType: "InviteCampaign",
-          targetId: campaignIdFromSnapshot ?? "unknown",
-          detail: `审批拒绝但 InviteCampaign 状态写入失败：${String(rejectErr)}`,
-          riskLevel: "high",
-          status: "failed",
-          contextSnapshot: {
-            approvalCheckpointId: id,
-            error: String(rejectErr),
-          },
+      // P0-E.1 #7 修复：failed 路径 → createAuditEntry + updateAuditEntry 预记录模式
+      const _entry = await createAuditEntry({
+        workspaceId: ctx.workspaceId,
+        actor: decidedBy,
+        action: AuditAction.INVITE_CAMPAIGN_REJECT_FAILED,
+        targetType: "InviteCampaign",
+        targetId: campaignIdFromSnapshot ?? "unknown",
+        detail: `审批拒绝但 InviteCampaign 状态写入失败：${String(rejectErr)}`,
+        riskLevel: "high",
+        triggeredBy: "user",
+        contextSnapshot: {
+          approvalCheckpointId: id,
+          error: String(rejectErr),
         },
+      })
+      await updateAuditEntry({
+        auditId: _entry.auditId,
+        status: "failed",
       })
     }
   }

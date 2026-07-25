@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import {
   withRBAC,
 } from "@/lib/server/api-handler"
@@ -202,7 +203,7 @@ export const POST = withRBAC(
           const acp = await createApprovalCheckpoint(
             {
               workspaceId: ctx.workspaceId,
-              triggerReason: "manual.escalation",
+              triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
               riskLevel: "medium",
               automationLevel: "L2",
               actionSummary: `InviteCampaign 创建审批：${input.name}`,

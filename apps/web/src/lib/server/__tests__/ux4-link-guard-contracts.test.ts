@@ -16,11 +16,11 @@ function readSrc(relativePath: string): string {
 }
 
 describe("UX-4 Streamdown 链接安全契约", () => {
-  it("streamdown-renderer.tsx 必须启用 linkSafety 并传入 ExternalLinkGuardModal", () => {
+  it("streamdown-renderer.tsx 必须使用 ExternalLinkGuardModal 拦截外链点击", () => {
     const src = readSrc("src/components/common/streamdown-renderer.tsx")
-    expect(src).toMatch(/linkSafety\s*=\s*\{/)
-    expect(src).toMatch(/enabled:\s*true/)
-    expect(src).toMatch(/renderModal:\s*\(props\)\s*=>\s*<ExternalLinkGuardModal/)
+    expect(src).toMatch(/import\s*\{[^}]*ExternalLinkGuardModal[^}]*\}\s*from\s*["']@\/components\/common\/external-link-guard["']/)
+    expect(src).toMatch(/handleLinkClick/)
+    expect(src).toMatch(/<ExternalLinkGuardModal/)
   })
 })
 

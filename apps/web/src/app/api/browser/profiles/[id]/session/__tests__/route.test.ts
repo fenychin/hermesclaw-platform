@@ -19,11 +19,15 @@ vi.mock("@/lib/workspace", () => ({
 
 const mockProfileFindFirst = vi.fn()
 const mockSessionCreate = vi.fn()
+const mockSessionUpdate = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     browserProfile: { findFirst: (...args: unknown[]) => mockProfileFindFirst(...args) },
-    liveBrowserSession: { create: (...args: unknown[]) => mockSessionCreate(...args) },
+    liveBrowserSession: {
+      create: (...args: unknown[]) => mockSessionCreate(...args),
+      update: (...args: unknown[]) => mockSessionUpdate(...args),
+    },
   },
 }))
 
@@ -32,6 +36,52 @@ vi.mock("@/lib/server/audit", () => ({
   actorFromSession: vi.fn().mockResolvedValue("member@hermesclaw.ai"),
   createAuditEntry: vi.fn().mockResolvedValue({ auditId: "audit-stub" }),
   updateAuditEntry: vi.fn().mockResolvedValue({}),
+}))
+
+// Mock openclaw-adapter/browser（img 模式走 Playwright 路径，避免真实启动）
+vi.mock("@hermesclaw/openclaw-adapter/browser", () => ({
+  createPlaywrightBrowser: vi.fn().mockResolvedValue({
+    browser: {},
+    port: 0,
+    cdpHttpEndpoint: "http://localhost:0",
+  }),
+  createPlaywrightSession: vi.fn().mockResolvedValue({
+    close: vi.fn(),
+    attachViewer: vi.fn(),
+    detachViewer: vi.fn(),
+  }),
+  // screencast 模式（.env.local: LIVE_BROWSER_MODE=screencast）
+  createScreencastBrowserSession: vi.fn().mockResolvedValue({
+    close: vi.fn(),
+    attachViewer: vi.fn(),
+    detachViewer: vi.fn(),
+  }),
+  // VNC 模式
+  createVncBrowserSession: vi.fn().mockResolvedValue({
+    close: vi.fn(),
+    attachViewer: vi.fn(),
+    detachViewer: vi.fn(),
+  }),
+  getVncConfigFromEnv: vi.fn(() => ({
+    cdpEndpoint: "http://localhost:0",
+    vncWsUrl: "ws://localhost:0",
+  })),
+}))
+
+// Mock browser-screencast-server（screencast 模式依赖）
+vi.mock("@/lib/server/browser-screencast-server", () => ({
+  registerScreencastSession: vi.fn(),
+  getScreencastServerPort: vi.fn(() => 7001),
+}))
+
+// Mock session-migration-adapter（M4 双写，避免真实 DB 写入 OpenClawDeliverySession）
+vi.mock("@/lib/server/session-migration-adapter", () => ({
+  writeDeliverySessionDual: vi.fn().mockResolvedValue({}),
+}))
+
+// Mock browser-cookie-crypto（encryptedCookies 解密）
+vi.mock("@/lib/server/browser-cookie-crypto", () => ({
+  decryptCookies: vi.fn().mockReturnValue(JSON.stringify({ cookies: [] })),
 }))
 
 function makeRequest(profileId: string, body: unknown): Request {
@@ -50,6 +100,8 @@ function makeRequestNoBody(profileId: string): Request {
 describe("POST /api/browser/profiles/[id]/session", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // 默认让 update 成功（img/screencast 路径都会调用 update 改 status）
+    mockSessionUpdate.mockResolvedValue({})
   })
 
   it("profile 属于当前 user+workspace 且 status=active 时创建 session", async () => {
@@ -80,7 +132,8 @@ describe("POST /api/browser/profiles/[id]/session", () => {
     expect(body.success).toBe(true)
     expect(body.data.sessionId).toMatch(/^sess-/)
     expect(body.data.profileId).toBe("bp-uuid-1")
-    expect(body.data.status).toBe("starting")
+    // img 模式（test 环境）：status 在 update 后变更为 "running"
+    expect(body.data.status).toBe("running")
     expect(body.data.engineStack).toBe("playwright-stealth+patchright")
 
     // 验证默认 ttlMs = 30min：expiresAt 应在 startedAt 之后 ~30 分钟

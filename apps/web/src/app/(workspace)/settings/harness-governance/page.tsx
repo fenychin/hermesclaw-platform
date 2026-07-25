@@ -15,6 +15,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel"
@@ -99,8 +100,8 @@ export default function HarnessGovernancePage() {
     }
     try {
       const [proposalsRes, rollbacksRes] = await Promise.all([
-        fetch("/api/harness/proposals"),
-        fetch("/api/rollbacks"),
+        fetchWithWorkspace("/api/harness/proposals"),
+        fetchWithWorkspace("/api/rollbacks"),
       ])
       if (!proposalsRes.ok) throw new Error(`Proposals HTTP ${proposalsRes.status}`)
       if (!rollbacksRes.ok) throw new Error(`Rollbacks HTTP ${rollbacksRes.status}`)
@@ -139,7 +140,7 @@ export default function HarnessGovernancePage() {
     setOperatingId(proposalId)
     setActionResult(null)
     try {
-      const res = await fetch("/api/rollbacks", {
+      const res = await fetchWithWorkspace("/api/rollbacks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -169,7 +170,7 @@ export default function HarnessGovernancePage() {
     setOperatingId(rollbackId)
     setActionResult(null)
     try {
-      const res = await fetch(`/api/rollbacks/${rollbackId}/retry`, {
+      const res = await fetchWithWorkspace(`/api/rollbacks/${rollbackId}/retry`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: true }),

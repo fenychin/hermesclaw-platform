@@ -55,7 +55,7 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
 
       // 适配落地版 Wizard 期望的响应结构
       const suggestedName = body.currentName || userIntent.slice(0, 20)
-      const matchedSkillNames = parsed.matchedSkills.map((s) => s.displayName || s.id)
+      const matchedSkillNames = parsed.matchedSkills.map((s) => s.displayName || s.skillId)
 
       const agentDraft = {
         suggestedName,

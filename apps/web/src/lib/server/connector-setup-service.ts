@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval";
 import { getConnectorConfig, type ConnectorConfig } from "@/lib/server/connector-registry";
@@ -207,7 +208,7 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
       const checkpoint = await createApprovalCheckpoint({
         taskId: `connector-setup-${connectorId}`,
         workspaceId,
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: `高风险连接器 ${connectorId} 配置待审批（配置人: ${actor}）`,

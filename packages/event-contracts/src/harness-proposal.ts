@@ -42,6 +42,53 @@ export type TargetComponent = z.infer<typeof TargetComponentSchema>
  * 字段对齐 Prisma HarnessProposal 模型（单源），与 types/harness.ts 的 UI 兼容层
  * 通过 re-export 消费，禁止手写重复 interface。
  */
+/**
+ * ProposalTriggerReason —— HarnessProposal.triggerReason 字段唯一真相源
+ *
+ * AGENTS.md §3.5 ApprovalTriggerReason 枚举强契约对称约束：
+ * HarnessProposal.triggerReason 必须引用本枚举常量，禁止自由字符串/模板字符串拼接。
+ *
+ * 使用方式：
+ *   import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
+ *   await prisma.harnessProposal.create({ data: { triggerReason: ProposalTriggerReason.CRON_EVALUATION, ... } })
+ *
+ * 注：HarnessProposalSchema.triggerReason 保持 z.string() 以兼容历史数据，
+ * 但代码层面禁止字面量，由 AGENTS.md §3.5 契约约束 + CR review 兜底。
+ */
+export const ProposalTriggerReason = {
+  /** 定时评估生成（cron tick 触发评估引擎，triggeredBy="cron.evaluation"） */
+  CRON_EVALUATION: "cron.evaluation",
+  /** 评估引擎基于信号生成（triggeredBy="auto"） */
+  EVAL_ENGINE_SIGNAL: "eval.engine.signal",
+  /** 研究编排器评估生成（triggeredBy="research.evaluator"） */
+  RESEARCH_EVALUATOR: "research.evaluator",
+  /** 人工提交（预留，triggeredBy="manual"） */
+  MANUAL_SUBMIT: "manual.submit",
+  /** API 显式创建（预留，外部系统集成） */
+  API_EXPLICIT: "api.explicit",
+  // P2-5 波扩展（2026-07-25 v3.44.07-dev）
+  /** 用户手动调整技能绑定（triggeredBy="manual"） */
+  SKILL_BINDING_MANUAL: "skill.binding.manual",
+  /** 用户手动调整连接器绑定（triggeredBy="manual"） */
+  CONNECTOR_BINDING_MANUAL: "connector.binding.manual",
+  /** 评估窗口指标触发自适应优化规则（triggeredBy="auto"） */
+  EVAL_WINDOW_ADAPTIVE: "eval.window.adaptive",
+} as const
+
+export type ProposalTriggerReason = (typeof ProposalTriggerReason)[keyof typeof ProposalTriggerReason]
+
+/** Zod 校验 schema（用于显式校验场景，HarnessProposalSchema 不强制使用以兼容历史数据） */
+export const ProposalTriggerReasonSchema = z.enum([
+  ProposalTriggerReason.CRON_EVALUATION,
+  ProposalTriggerReason.EVAL_ENGINE_SIGNAL,
+  ProposalTriggerReason.RESEARCH_EVALUATOR,
+  ProposalTriggerReason.MANUAL_SUBMIT,
+  ProposalTriggerReason.API_EXPLICIT,
+  ProposalTriggerReason.SKILL_BINDING_MANUAL,
+  ProposalTriggerReason.CONNECTOR_BINDING_MANUAL,
+  ProposalTriggerReason.EVAL_WINDOW_ADAPTIVE,
+])
+
 export const HarnessProposalSchema = z.object({
   /** 提案唯一 ID (UUID/cuid) */
   id: IdSchema,
@@ -49,9 +96,16 @@ export const HarnessProposalSchema = z.object({
   workspaceId: IdSchema.default("default"),
   /** 人类可读提案编号（HEP-{timestamp}） */
   proposalId: IdSchema,
-  /** 触发方式：auto（评估引擎自动）/ manual（人工触发） */
-  triggeredBy: z.enum(["auto", "manual"]),
-  /** 触发原因 */
+  /**
+   * 触发方式（与 Prisma schema 注释一致，P2-5 波扩展）
+   * - auto：评估引擎自动生成
+   * - manual：人工触发
+   * - cron.evaluation：cron tick 触发评估引擎
+   * - research.evaluator：研究编排器评估生成
+   * - system：系统自动（审计降级路径）
+   */
+  triggeredBy: z.enum(["auto", "manual", "cron.evaluation", "research.evaluator", "system"]),
+  /** 触发原因（必须引用 ProposalTriggerReason 枚举常量，禁止自由字符串） */
   triggerReason: z.string().default(""),
   /** 问题描述（中文） */
   problemStatement: z.string().min(1),

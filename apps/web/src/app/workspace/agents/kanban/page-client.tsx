@@ -18,6 +18,7 @@ import {
   Cpu,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import type { OrchestrationSessionItem } from "./page";
 import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
 import { useEventStreamStatus } from "@/components/common/evidence-badges";
@@ -92,7 +93,7 @@ export default function KanbanPageClient({ sessions }: { sessions: Orchestration
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/orchestration/${sessionId}/kanban`);
+      const res = await fetchWithWorkspace(`/api/orchestration/${sessionId}/kanban`);
       const json = await res.json();
       if (json.success) {
         setKanbanData(json.data);

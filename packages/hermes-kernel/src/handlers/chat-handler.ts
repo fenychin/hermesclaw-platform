@@ -92,8 +92,31 @@ export interface ChatHandlerDeps {
       provider: string;
       model: string;
       system: string;
-      messages: Array<{ role: string; content: string }>;
+      /**
+       * 消息列表。content 支持纯文本（string）或多模态数组（含 image_url）。
+       * 多模态数组用于向 MiniMax-M3 等多模态模型传递浏览器截图。
+       */
+      messages: Array<{
+        role: string;
+        content: string | Array<
+          | { type: "text"; text: string }
+          | { type: "image_url"; image_url: { url: string; detail?: "auto" | "low" | "high" } }
+        >;
+        tool_calls?: Array<{
+          id: string;
+          type: "function";
+          function: { name: string; arguments: string };
+        }>;
+        tool_call_id?: string;
+      }>;
       maxTokens?: number;
+      tools?: Array<unknown>;
+      onToolCall?: (toolCalls: Array<{
+        id: string;
+        name: string;
+        arguments: Record<string, unknown>;
+        rawArguments: string;
+      }>) => void | Promise<void>;
     },
     onDelta: StreamDeltaCallback,
   ) => Promise<void>;
@@ -278,6 +301,7 @@ export interface ChatHandlerDeps {
 // ==============================
 
 export interface ChatInput {
+  /** 消息列表。content 支持纯文本（string）。多模态数组仅在工具循环内部生成。 */
   messages: Array<{ role: string; content: string }>;
   systemPrompt?: string;
   modelId?: string;
@@ -348,7 +372,7 @@ const SSE_HEADERS = {
  * 直接传给 API 会返回 404/400，触发 openChatStream catch 块的 Mock 降级。
  * 现在在映射时统一转换为 API 实际模型名：
  *   - deepseek-v4-pro / deepseek-v4-flash → deepseek-chat（DeepSeek API 实际名）
- *   - minimax-m3 → abab6.5s-chat（MiniMax API 实际名）
+ *   - minimax-m3 → MiniMax-M3（MiniMax 多模态模型，支持图片/视频理解）
  *   - claude-* → 保持原样（Anthropic API 接受这些名称）
  */
 function resolveClientModelId(
@@ -363,8 +387,8 @@ function resolveClientModelId(
 
   // MiniMax 系列
   if (lower.startsWith("abab") || lower.includes("minimax")) {
-    // 前端展示名 minimax-m3 → API 实际名 abab6.5s-chat
-    const apiModel = lower === "minimax-m3" ? "abab6.5s-chat" : modelId;
+    // 前端展示名 minimax-m3 → API 实际名 MiniMax-M3（多模态模型）
+    const apiModel = lower === "minimax-m3" ? "MiniMax-M3" : modelId;
     return { provider: "minimax", model: apiModel };
   }
 
@@ -558,7 +582,7 @@ export const BROWSER_TOOLS_DEFINITION = [
     type: "function" as const,
     function: {
       name: "screenshot",
-      description: "对右侧动态浏览器当前页面截图，返回 base64 图片。当需要查看页面视觉内容时使用。",
+      description: "获取右侧动态浏览器当前页面的文本快照。返回页面可见纯文本内容（textSummary 字段）和页面状态（是否登录墙/CAPTCHA/付费墙）。当需要查看页面当前内容、分析页面信息时使用此工具。",
       parameters: {
         type: "object",
         properties: {},
@@ -569,7 +593,7 @@ export const BROWSER_TOOLS_DEFINITION = [
     type: "function" as const,
     function: {
       name: "extract_text",
-      description: "提取右侧动态浏览器当前页面的文本内容。当需要获取页面文字信息进行分析时使用。",
+      description: "提取右侧动态浏览器当前页面的完整纯文本内容（已剥离 HTML 标签和 script/style 噪声）。当需要获取页面文字信息进行深入分析、screenshot 返回的 textSummary 不够时使用此工具。",
       parameters: {
         type: "object",
         properties: {
@@ -654,20 +678,25 @@ export const BROWSER_TOOLS_DEFINITION = [
 export const BROWSER_TOOLS_SYSTEM_PROMPT = `
 
 == 右侧动态浏览器工具（可用）==
-当前对话右侧已打开一个真实的 Chromium 浏览器会话，您可以通过以下工具控制它：
-1. navigate(url): 导航到指定 URL。当用户说"打开xxx网页"、"访问xxx网站"、"在右边浏览器打开xxx"时使用。
-2. screenshot(): 截图当前页面，返回 base64 图片。需要查看页面视觉内容时使用。
-3. extract_text(maxChars?): 提取当前页面的文本内容。需要获取页面文字信息时使用。
+当前对话右侧已打开一个真实的 Chromium 浏览器会话，您可以通过以下工具控制并查看它：
+1. navigate(url): 导航到指定 URL。导航成功后会自动返回页面文本摘要（textSummary 字段），您可以基于它立即了解页面内容。当用户说"打开xxx网页"、"访问xxx网站"、"在右边浏览器打开xxx"时使用。
+2. screenshot(): 获取当前页面的文本快照。返回 textSummary 字段（页面可见纯文本内容）和页面状态（是否登录墙/CAPTCHA/付费墙）。当需要查看页面当前内容时使用此工具。
+3. extract_text(maxChars?): 提取当前页面的完整纯文本内容（已剥离 HTML 标签、script/style 噪声）。需要获取更多页面文字信息进行深入分析时使用此工具，maxChars 默认 8000。
 4. click(selector): 点击页面元素。需要与页面交互时使用。
 5. input_text(selector, value): 在指定输入框中填入文本（用于搜索词、表单字段等）。注意：账号密码等敏感信息不要通过 LLM 传递，应由用户在人工介入模式下手动输入。
 6. list_inputs(): 扫描当前页面所有可见 input/textarea，返回结构化清单（含 selector、type、placeholder、当前值）。当需要填写表单但不知道选择器时，先调用此工具发现输入框。
 7. list_clickables(): 扫描当前页面所有可见可点击元素（a/button/[role=button]），返回结构化清单。当需要点击按钮或链接但不知道选择器时，先调用此工具发现可点击元素。
 
-使用规则：
-- 当用户要求打开网页时，必须调用 navigate 工具，不要回复"无法打开网页"或尝试用 web_fetch。
-- 工具调用后，系统会执行并把结果返回给您，您应基于结果继续回答用户（如"已为您打开 apple.com，页面标题是..."）。
+使用规则（重要）：
+- 您可以通过工具真实地查看右侧浏览器中的页面内容。当前使用 MiniMax-M3 多模态模型，支持图片理解。
+- screenshot 工具会返回页面截图（作为图片传递给您），您能真正"看见"页面的视觉内容（布局、图片、视频缩略图、颜色等），请基于截图进行视觉分析。
+- navigate 和 screenshot 都会返回 textSummary 字段（页面可见纯文本），extract_text 返回 text 字段（完整纯文本），这些文本与截图互补，请结合使用。
+- 当用户要求打开网页时，必须调用 navigate 工具，不要回复"无法打开网页"或"无法查看内容"。navigate 返回的 textSummary 就是页面内容。
+- 当用户要求您"看看浏览器里有什么"、"查看当前页面"、"分析博主内容"、"分析页面视觉布局"时，调用 screenshot 获取页面截图，然后基于真实看到的视觉内容回答，不要回复"无法查看"。
+- 工具调用后，系统会执行并把结果返回给您，您应基于截图和文本内容继续回答用户（如"已为您打开 YouTube，我从截图中看到页面显示..."）。
 - 不要编造工具结果，必须等待工具执行后的真实结果再回答。
-- 一次可以调用多个工具，但建议按顺序执行（如先 navigate 再 extract_text）。
+- 如果返回结果显示 isLoginPage/isCaptchaPage/isCloudflarePage 为 true，说明页面需要登录/验证，请告知用户切换到人工介入模式操作。
+- 一次可以调用多个工具，但建议按顺序执行（如先 navigate 再 screenshot 截图分析，或先 extract_text 获取更多文本）。
 - 填写表单前优先调 list_inputs 发现可用输入框，避免猜测 selector。
 - 点击按钮/链接前优先调 list_clickables 发现可点击元素，避免猜测 selector。
 `;
@@ -789,7 +818,25 @@ export async function executeChatStream(
   // 保护机制（2026-07-24）：客户端 localStorage 可能缓存了旧的模型偏好（如 deepseek），
   // 当对应 provider 不可用或 API 调用失败时，不应走 Mock 降级（会反复出现误导用户），
   // 而应自动降级到可用 provider（MiniMax 优先，符合用户首选配置）
-  if (modelId) {
+
+  // P0 修复（2026-07-24）：动态浏览器场景强制使用 MiniMax-M3 多模态模型。
+  //   原因：动态浏览器的 screenshot 工具会返回页面截图，AI 需要真正"看见"图片才能
+  //   分析页面视觉内容（布局、图片、视频缩略图等）。纯文本模型（abab6.5s-chat/
+  //   deepseek-chat）无法理解图片，导致 AI"看不见"浏览器内容。
+  //   MiniMax-M3 是多模态模型，支持 image_url 输入。
+  //   此覆写优先于客户端 modelId，确保动态浏览器场景一定使用多模态模型。
+  if (input.liveBrowserSessionId && deps.invokeBrowserTool) {
+    const minimaxAvailable = deps.isProviderAvailable?.("minimax" as any) ?? true;
+    if (minimaxAvailable) {
+      routing.provider = "minimax" as any;
+      routing.model = "MiniMax-M3";
+      routing.reason += `；动态浏览器场景强制使用 MiniMax-M3 多模态模型`;
+      console.log(`[chat-handler] 动态浏览器场景: 强制覆写 routing 为 minimax/MiniMax-M3`);
+    } else {
+      console.warn(`[chat-handler] 动态浏览器场景: MiniMax provider 不可用，保持默认路由 ${routing.provider}/${routing.model}（注意：非多模态模型无法识别截图）`);
+      routing.reason += `；动态浏览器场景建议使用 MiniMax-M3 但 provider 不可用，降级为 ${routing.provider}/${routing.model}`;
+    }
+  } else if (modelId) {
     const resolved = resolveClientModelId(modelId);
     if (resolved) {
       // 检查客户端指定的 provider 是否可用
@@ -931,9 +978,14 @@ export async function executeChatStream(
 
       // 执行工具调用：把 assistant(tool_calls) + tool(结果) 消息追加到 loopMessages
       // 1. 追加 assistant 消息（携带 tool_calls，供 LLM 维持上下文）
+      // P0 修复（2026-07-24）：content 不能为空字符串 ""。
+      //   某些 OpenAI 兼容 API（MiniMax/DeepSeek）的 Zod 校验要求
+      //   content 必须是 string 类型且 >=1 字符，空字符串会导致
+      //   "messages.N.content Too small: expected string to have >=1 characters" 错误，
+      //   使动态浏览器工具调用闭环中断。使用 "." 占位符确保非空。
       loopMessages.push({
         role: "assistant",
-        content: "",
+        content: ".",
         tool_calls: pendingToolCalls.map((tc) => ({
           id: tc.id,
           type: "function" as const,
@@ -960,6 +1012,38 @@ export async function executeChatStream(
             content: result,
             tool_call_id: tc.id,
           } as (typeof loopMessages)[number]);
+
+          // P0 多模态扩展（2026-07-24）：screenshot 工具执行后，追加一条多模态 user 消息
+          // 携带截图，让 MiniMax-M3 真正"看见"页面视觉内容。
+          // OpenAI 多模态格式要求图片必须放在 user 消息的 content 数组中（tool 消息 content 只能是 string）。
+          // tool 消息已携带 textSummary（文本摘要），user 消息补充视觉图片，两者配合让 AI 全面理解页面。
+          if (tc.name === "screenshot") {
+            try {
+              const parsed = JSON.parse(result) as {
+                ok?: boolean;
+                screenshotBase64?: string;
+                screenshotMimeType?: string;
+                textSummary?: string;
+                url?: string;
+                title?: string;
+              };
+              if (parsed.ok && parsed.screenshotBase64) {
+                const dataUrl = `data:${parsed.screenshotMimeType || "image/png"};base64,${parsed.screenshotBase64}`;
+                const textPart = `以下是右侧动态浏览器当前页面的截图（URL: ${parsed.url || "未知"}, 标题: ${parsed.title || "未知"}）。请基于截图和上方的 textSummary 文本摘要，分析页面视觉内容。`;
+                // 多模态消息 content 为数组，需经 unknown 中转以通过 TS 类型检查
+                (loopMessages as Array<{ role: string; content: unknown }>).push({
+                  role: "user",
+                  content: [
+                    { type: "text", text: textPart },
+                    { type: "image_url", image_url: { url: dataUrl, detail: "high" } },
+                  ],
+                });
+              }
+            } catch (parseErr) {
+              // screenshot 结果解析失败不影响主流程（tool 消息已包含 textSummary）
+              console.warn(`[chat-handler] screenshot 结果解析多模态失败:`, parseErr instanceof Error ? parseErr.message : String(parseErr));
+            }
+          }
         } catch (toolErr) {
           // 工具执行失败 → 追加错误结果，让 LLM 知道并降级回答
           const errMsg = toolErr instanceof Error ? toolErr.message : String(toolErr);

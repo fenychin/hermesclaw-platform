@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 import {
   RuntimeRiskyOperation,
@@ -368,7 +369,7 @@ describe("M8 前置任务 — 进程重启模拟", () => {
         checkpointId: legacyCheckpointId,
         workspaceId: TEST_WS,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L3",
         actionSummary: "Legacy approval without operationType in snapshot",

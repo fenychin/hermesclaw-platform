@@ -91,7 +91,8 @@ export function Sidebar() {
     const set = new Set<string>();
     [...visibleMainNav, ...visibleBottomNav].forEach((item) => {
       if (item.href === "/workspace/chat") {
-        if (pathname.startsWith("/workspace/") && !pathname.startsWith("/workspace/agents")) {
+        // P1-2 修复（2026-07-24）：收窄 active 判断，避免 /workspace/automations 等页面误高亮
+        if (pathname === "/workspace/chat" || pathname.startsWith("/workspace/chat/")) {
           set.add(item.href);
         }
       } else if (item.href === "/brain/agents") {

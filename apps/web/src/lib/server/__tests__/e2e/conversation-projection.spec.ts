@@ -21,6 +21,7 @@
  * - 对应 AuditLog 记录
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { projectConversation } from "@/lib/server/conversation-projection"
 import { setupWorkspace, cleanWorkspace } from "./e2e-helper"
@@ -300,7 +301,7 @@ describe("E2E Gate: ConversationProjection 四条链路真实闭环", () => {
         taskId,
         workflowRunId,
         decision: "pending",
-        triggerReason: "risk.level.high",
+        triggerReason: ApprovalTriggerReason.RISK_LEVEL_HIGH,
         riskLevel: "high",
         automationLevel: "L4",
         actionSummary: "高危操作：删除生产环境数据",
@@ -334,17 +335,21 @@ describe("E2E Gate: ConversationProjection 四条链路真实闭环", () => {
       workspaceId,
     })
 
-    // 断言：redacted_notice(approval_required)
-    expect(projection.blocks).toHaveLength(1)
+    // 断言：redacted_notice(approval_required) + approval_activity（PR-3C 治理动作投影）
+    expect(projection.blocks).toHaveLength(2)
     expect(projection.blocks[0].kind).toBe("redacted_notice")
     expect((projection.blocks[0] as { reasonCode: string }).reasonCode).toBe(
       "approval_required",
     )
+    expect(projection.blocks[1].kind).toBe("approval_activity")
 
-    // 绝不能看见：checkpoint ID、lease token、policy JSON
+    // redacted_notice block 绝不包含 checkpoint ID（仅作为引用 ID 出现在 approval_activity 中）
+    const redactedBlockStr = JSON.stringify(projection.blocks[0])
+    expect(redactedBlockStr).not.toContain(checkpointId)
+    expect(redactedBlockStr).not.toContain("acp-")
+
+    // 所有 block 绝不能看见：lease token、policy JSON、敏感输入快照
     const blockStr = JSON.stringify(projection.blocks)
-    expect(blockStr).not.toContain(checkpointId)
-    expect(blockStr).not.toContain("acp-")
     expect(blockStr).not.toContain("lease")
     expect(blockStr).not.toContain("token")
     expect(blockStr).not.toContain("policySnapshotVersion")

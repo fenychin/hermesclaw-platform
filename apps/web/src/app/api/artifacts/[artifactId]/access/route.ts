@@ -162,12 +162,12 @@ export async function POST(
   // 5. 通过 storage adapter 读取字节（不暴露 storageRef）
   // 注意：storage 读取失败不消费 grant（用户可稍后重试）
   const storageAdapter = createLocalFilesystemAdapter({
-    rootPath: DEFAULT_STORAGE_ROOT,
+    baseDir: DEFAULT_STORAGE_ROOT,
   })
 
   let bytes: Buffer
   try {
-    bytes = await storageAdapter.retrieve(record.storageRef)
+    bytes = await storageAdapter.read(record.storageRef, ctx.workspaceId)
   } catch {
     await writeAuditLog({
       actor: ctx.userId ?? "unknown",
@@ -287,5 +287,5 @@ export async function POST(
   headers.set("X-Artifact-Id", artifactId)
   headers.set("X-Sha256-Prefix", expectedSha256.slice(0, 12))
 
-  return new NextResponse(bytes, { status: 200, headers })
+  return new NextResponse(new Uint8Array(bytes), { status: 200, headers })
 }

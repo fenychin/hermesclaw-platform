@@ -5,69 +5,80 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
-  HermesClaw-v2 深色主题色板
+  HermesClaw 设计系统 token 地基（Vercel-aligned）
   —— 全站强制深色：:root 与 .dark 同值，避免首屏闪白与门户(portal)层脱离 .dark 作用域时丢色。
-  —— shadcn 语义 token 直接落品牌 hex；无对应 token 的弱提示/辅助蓝/成功/警告等作为自定义品牌变量补充。
-  —— 所有 --color-* 经下方 @theme inline 注册为 Tailwind 工具类（如 bg-sidebar / text-hint / text-success）。
+  —— 骨架配色对齐 Vercel 单色体系（近黑/近白/灰阶），通过明度对比而非色相建立层次。
+  —— 品牌紫 #7c5cff 降权为 --brand：仅用于 logo / 主 CTA / focus ring / active 指示，
+     不再作为 --primary 按钮背景，避免高饱和紫喧宾夺主。
+  —— 圆角基准 0.5rem（8px），更锐利精密，贴合 Vercel 风格。
+  —— 边框即分层：1px solid var(--border)，几乎不用阴影（shadow-opacity: 0）。
+  —— 所有 --color-* 经下方 @theme inline 注册为 Tailwind 工具类。
 */
 :root,
 .dark {
-  /* —— 基础语义色 —— */
-  --background: #0b0b0c;            /* 页面主背景 */
-  --foreground: #c4c4c6;           /* 一级文字 */
-  --card: #18181b;                 /* 卡片背景 */
-  --card-foreground: #c4c4c6;
-  --popover: #202024;              /* 浮层背景 */
-  --popover-foreground: #c4c4c6;
-  --primary: #7c5cff;              /* 品牌主色 */
-  --primary-foreground: #f5f5f7;
-  --secondary: #202024;            /* 次级按钮 */
-  --secondary-foreground: #c4c4c6;
-  --muted: #18181b;
-  --muted-foreground: #52525b;     /* 二级文字 */
-  --accent: #24242a;               /* hover 背景 */
-  --accent-foreground: #c4c4c6;
-  --destructive: #ff6b6b;          /* 风险色 */
-  --destructive-foreground: #f5f5f7;
-  --border: #2a2a31;               /* 分隔线 */
-  --input: #2a2a31;
-  --ring: #7c5cff;                 /* 焦点环 = 品牌主色 */
-  --radius: 0.875rem;              /* PRD 大圆角基准 */
+  /* —— 基础语义色（Vercel 单色骨架）—— */
+  --background: #0a0a0a;            /* 页面主背景 — Vercel 纯黑 */
+  --foreground: #fafafa;           /* 一级文字 — Vercel 近白，高对比 */
+  --card: #171717;                 /* 卡片背景 */
+  --card-foreground: #fafafa;
+  --popover: #262626;              /* 浮层背景 */
+  --popover-foreground: #fafafa;
+  --primary: #e5e5e5;              /* 主按钮色 — Vercel 单色近白 */
+  --primary-foreground: #171717;   /* 主按钮文字 — 深色 */
+  --secondary: #262626;            /* 次级按钮 */
+  --secondary-foreground: #fafafa;
+  --muted: #262626;
+  --muted-foreground: #a1a1a1;     /* 二级文字 — 提高可读性 */
+  --accent: #404040;               /* hover 背景 — 提亮 */
+  --accent-foreground: #fafafa;
+  --destructive: #ff6467;          /* 风险色 — Vercel error */
+  --destructive-foreground: #fafafa;
+  --border: #282828;               /* 分隔线 — Vercel 边框 */
+  --input: #343434;                /* 输入框边框 */
+  --ring: #7c5cff;                 /* 焦点环 = 品牌紫（保留品牌识别） */
+  --radius: 0.5rem;                /* Vercel 圆角基准 8px */
 
-  /* 新增/补充 */
-  --radius-card: 1.25rem;     /* 卡片标准圆角 20px */
-  --radius-input: 0.875rem;   /* 输入框圆角 */
-  --radius-badge: 0.5rem;     /* badge 圆角 */
-  --spacing-card-padding: 1.25rem; /* 卡片内边距 */
-  --panel-shadow: 0 0 0 1px hsl(0 0% 100% / 0.05); /* 卡片微光边 */
+  /* 圆角梯度（基于 --radius 0.5rem） */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) * 1.5);
+  --radius-xl: calc(var(--radius) * 2);
+  --radius-card: calc(var(--radius) * 1.5);   /* 卡片 12px */
+  --radius-input: var(--radius);              /* 输入框 8px */
+  --radius-badge: 0.5rem;                     /* badge 8px */
+  --spacing-card-padding: 1rem;               /* 卡片内边距 16px */
 
-  /* —— 图表色（Recharts，对应 chart-1..5）—— */
-  --chart-1: #7c5cff;              /* 主色 */
-  --chart-2: #4da3ff;              /* 辅助蓝 */
-  --chart-3: #37c99a;              /* 成功 */
-  --chart-4: #f0a43b;              /* 警告 */
-  --chart-5: #ff6b6b;              /* 风险 */
+  /* —— 图表色（Vercel 蓝色梯度）—— */
+  --chart-1: #91c5ff;              /* 最浅蓝 */
+  --chart-2: #3a81f6;
+  --chart-3: #2563ef;
+  --chart-4: #1a4eda;
+  --chart-5: #1f3fad;              /* 最深蓝 */
 
-  /* —— 侧边栏 —— */
-  --sidebar: #111112;              /* 侧边栏背景 */
-  --sidebar-foreground: #c4c4c6;
-  --sidebar-primary: #7c5cff;
-  --sidebar-primary-foreground: #f5f5f7;
-  --sidebar-accent: #24242a;       /* 侧栏 hover */
-  --sidebar-accent-foreground: #c4c4c6;
-  --sidebar-border: #2a2a31;
-  --sidebar-ring: #7c5cff;
+  /* —— 侧边栏（对齐卡片色）—— */
+  --sidebar: #171717;              /* 侧边栏背景 = 卡片色 */
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #e5e5e5;      /* active 项 — 单色 */
+  --sidebar-primary-foreground: #171717;
+  --sidebar-accent: #262626;       /* 侧栏 hover */
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #282828;
+  --sidebar-ring: #7c5cff;         /* 侧栏 focus = 品牌紫 */
 
-  /* —— HermesClaw 自定义品牌色（shadcn 无对应语义 token）—— */
-  --hint: #52525b;                 /* 弱提示文字 */
-  --brand: #7c5cff;                /* 品牌主色（别名） */
-  --brand-primary: #7c5cff;        /* 品牌主色（全局命令面板/Toast 引用） */
-  --brand-blue: #4da3ff;           /* 品牌辅助蓝 */
-  --success: #37c99a;              /* 成功色 */
-  --warning: #f0a43b;              /* 警告色 */
-  --danger: #ff6b6b;               /* 风险色（别名） */
-  --overlay: #202024;              /* 命令面板等浮层背景 */
-  --hover: #24242a;                /* 列表项 hover 背景 */
+  /* —— HermesClaw 品牌强调色（降权使用）—— */
+  --brand: #7c5cff;                /* 品牌主色 — logo / 主 CTA / active 指示 */
+  --brand-foreground: #ffffff;     /* 品牌色上的文字 */
+  --brand-muted: #6d28d9;          /* 品牌色 hover 态（更深） */
+  --brand-subtle: color-mix(in srgb, var(--brand) 14%, var(--background)); /* 品牌色 14% 底 */
+  --hint: #a1a1a1;                 /* 弱提示文字（对齐 muted-foreground） */
+  --brand-blue: #3a81f6;           /* 品牌辅助蓝（对齐 chart-2） */
+  --success: #62d178;              /* 成功色 — Vercel */
+  --success-foreground: #0a0a0a;
+  --warning: #f5a623;              /* 警告色 — 琥珀 */
+  --warning-foreground: #0a0a0a;
+  --danger: #ff6467;               /* 风险色（别名） */
+  --overlay: #262626;              /* 命令面板等浮层背景 */
+  --hover: #404040;                /* 列表项 hover 背景 */
 }
 
 @theme inline {
@@ -96,18 +107,15 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* 圆角梯度（基于 --radius） */
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-
+  /* 圆角梯度 */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
   --radius-card: var(--radius-card);
   --radius-input: var(--radius-input);
   --radius-badge: var(--radius-badge);
   --spacing-card-padding: var(--spacing-card-padding);
-  --shadow-panel: var(--panel-shadow);
 
   /* 图表 */
   --color-chart-1: var(--chart-1);
@@ -126,27 +134,20 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* HermesClaw 自定义品牌 token */
-  --color-hint: var(--hint);
+  /* HermesClaw 品牌强调 token */
   --color-brand: var(--brand);
-  --color-brand-primary: var(--brand-primary);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-muted: var(--brand-muted);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-hint: var(--hint);
   --color-brand-blue: var(--brand-blue);
   --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-danger: var(--danger);
   --color-overlay: var(--overlay);
   --color-hover: var(--hover);
-
-  /* 从底层重映射纯白和极亮色，防止 text-white, text-zinc-100 等编译为纯白 */
-  --color-white: #d4d4d8;
-  --color-zinc-50: #d4d4d8;
-  --color-zinc-100: #d4d4d8;
-  --color-slate-50: #d4d4d8;
-  --color-slate-100: #d4d4d8;
-  --color-neutral-50: #d4d4d8;
-  --color-neutral-100: #d4d4d8;
-  --color-gray-50: #d4d4d8;
-  --color-gray-100: #d4d4d8;
 }
 
 @layer base {
@@ -162,41 +163,35 @@
 }
 
 /* ============================================================
-   全局隐藏滚动条 —— 保留滚动能力，移除白色滚动条视觉
-   Firefox → scrollbar-width:none
-   Webkit → ::-webkit-scrollbar display:none
+   全局细滚动条 —— 替代原"全局隐藏滚动条"策略
+   保留滚动可见性，提供主题适配的 6px 细滚动条，平衡沉浸感与可用性
    ============================================================ */
 * {
-  scrollbar-width: none;           /* Firefox */
-  -ms-overflow-style: none;        /* IE/Edge Legacy */
+  scrollbar-width: thin;                /* Firefox: 细滚动条 */
+  scrollbar-color: var(--border) transparent;  /* 滑块=边框色，轨道透明 */
 }
 
 *::-webkit-scrollbar {
-  display: none;                   /* Chrome / Safari / Edge */
+  width: 6px;                           /* 竖向 6px */
+  height: 6px;                          /* 横向 6px */
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);            /* 滑块=边框色 */
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);  /* hover 提亮 */
 }
 
 /* ============================================================
-   代码块恢复可见滚动条 —— 仅 pre 元素，不影响全局隐藏策略
-   长代码行需要横向滚动，用户必须能看到滚动条位置
+   代码块滚动条 —— 与全局一致，无需特殊覆盖
    ============================================================ */
-.markdown-code-pre {
-  scrollbar-width: thin;           /* Firefox: 显示细滚动条 */
-  -ms-overflow-style: auto;        /* IE/Edge: 恢复默认 */
-}
-.markdown-code-pre::-webkit-scrollbar {
-  display: block;                  /* 恢复显示 */
-  height: 6px;
-}
-.markdown-code-pre::-webkit-scrollbar-track {
-  background: transparent;
-}
-.markdown-code-pre::-webkit-scrollbar-thumb {
-  background: #3a3a42;             /* 暗色主题适配 */
-  border-radius: 3px;
-}
-.markdown-code-pre::-webkit-scrollbar-thumb:hover {
-  background: #4a4a52;
-}
 
 /* ============================================================
    Streamdown 代码块样式覆盖
@@ -356,23 +351,6 @@
 }
 
 /* ============================================================
-   防刺眼视觉控制 (Anti-Glare / Eye-Care Styles)
-   深色背景下纯白色 (#fff) 的高对比度会导致眼睛疲劳。
-   通过降低高亮、粗体和标题的纯白明度来提供更温和的深色模式体验。
-   ============================================================ */
-strong, b, h1, h2, h3, h4, h5, h6 {
-  color: #d4d4d8 !important;       /* 粗体与标题：降噪至 84% 明度，避免高光眩光 */
-}
-
-.text-white,
-.text-zinc-50,
-.text-slate-50,
-.text-neutral-50,
-.text-sidebar-foreground {
-  color: #d4d4d8 !important;       /* 常用纯白文字类：降噪为一级标准文字色 (84% 明度) */
-}
-
-/* ============================================================
    行业情报中心 — CommandTicker 滚动动画
    ============================================================ */
 @keyframes marquee {
@@ -388,4 +366,3 @@ strong, b, h1, h2, h3, h4, h5, h6 {
   animation: marquee 30s linear infinite;
   width: max-content;
 }
-

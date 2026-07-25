@@ -265,5 +265,5 @@ export async function GET(
   // image_bytes / pdf_bytes / html_sandbox_payload → 字节流
   const payloadBytes = renderResult.payload as Buffer
   headers.set("Content-Length", String(payloadBytes.length))
-  return new NextResponse(payloadBytes, { status: 200, headers })
+  return new NextResponse(new Uint8Array(payloadBytes), { status: 200, headers })
 }

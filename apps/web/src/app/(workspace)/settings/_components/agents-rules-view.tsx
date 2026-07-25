@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { ShieldAlert } from "lucide-react";
 import { MarkdownRenderer } from "@/components/common/markdown-renderer";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 /**
  * AGENTS.md 只读视图
@@ -16,7 +17,7 @@ export function AgentsRulesView() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/agents-md")
+    fetchWithWorkspace("/api/agents-md")
       .then((r) => r.json())
       .then((data) => setContent(data?.data?.content ?? null))
       .catch((e) => setError(e instanceof Error ? e.message : "加载失败"))

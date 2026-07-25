@@ -28,7 +28,7 @@ function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        "flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs",
+        "flex h-9 w-full items-center justify-between gap-1.5 rounded-md border border-border bg-card px-3 text-sm",
         "hover:bg-accent/50 hover:border-border/80",
         "data-[popup-open]:border-ring data-[popup-open]:ring-2 data-[popup-open]:ring-ring/20",
         "transition-colors outline-none",
@@ -51,7 +51,7 @@ function SelectValue({
 }: React.ComponentProps<typeof SelectPrimitive.Value>) {
   return (
     <SelectPrimitive.Value
-      className={cn("text-xs text-foreground truncate", className)}
+      className={cn("text-sm text-foreground truncate", className)}
       {...props}
     >
       {children}
@@ -78,7 +78,7 @@ function SelectContent({
       >
         <SelectPrimitive.Popup
           className={cn(
-            "min-w-[var(--anchor-width)] bg-popover border border-border rounded-lg p-1 shadow-lg",
+            "min-w-[var(--anchor-width)] bg-popover border border-border rounded-md p-1 shadow-lg",
             "origin-[var(--transform-origin)] transition-[transform,opacity] duration-150",
             "data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
             "data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
@@ -116,7 +116,7 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       className={cn(
-        "relative flex w-full cursor-pointer select-none items-center rounded-md py-1.5 pl-2 pr-7 text-xs text-foreground outline-none",
+        "relative flex w-full cursor-pointer select-none items-center rounded-md py-1.5 pl-2 pr-7 text-sm text-foreground outline-none",
         "data-[highlighted]:bg-accent data-[highlighted]:text-foreground",
         "transition-colors",
         className,

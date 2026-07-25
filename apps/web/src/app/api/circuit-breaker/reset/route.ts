@@ -17,6 +17,7 @@
 import { withRBAC } from "@/lib/server/api-handler";
 import type { WorkspaceContext } from "@/lib/workspace";
 import { createApprovalCheckpoint, getApprovalCheckpoint } from "@/lib/server/approval";
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts";
 import { resetCircuitBreaker, getCircuitBreakerState } from "@/lib/server/context-security/emergency-circuit-breaker";
 import { AuditAction } from "@hermesclaw/event-contracts";
 
@@ -69,9 +70,9 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     // 阶段 1：创建审批 checkpoint
     const checkpoint = await createApprovalCheckpoint({
       workspaceId: ctx.workspaceId,
-      triggerReason: "manual.escalation",
+      triggerReason: ApprovalTriggerReason.MANUAL_ESCALATION,
       riskLevel: "critical",
-      automationLevel: "l3_l4",
+      automationLevel: "L4",
       actionSummary: `解除上下文熔断器（原因: ${breakerState.reason}, 触发者: ${breakerState.trippedBy}）`,
       inputSnapshot: {
         breakerReason: breakerState.reason,
@@ -83,18 +84,19 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 小时过期
       // requiredSigners 指定安全负责人用户 ID 列表
       // 调用方可在 body 中传入，否则默认为当前 workspace 的 OWNER/ADMIN
-      requiredSigners: (body as { requiredSigners?: string[] })?.requiredSigners ?? [ctx.userId],
+      requiredSigners: ((body as { requiredSigners?: string[] })?.requiredSigners ?? [ctx.userId]) as string[],
       creator: ctx.userId,
     });
 
     // 写入审计日志
     const { writeAuditLog } = await import("@/lib/server/audit");
     await writeAuditLog({
-      actor: ctx.userId,
+      actor: ctx.userId ?? "unknown",
       action: AuditAction.APPROVAL_REQUESTED,
       targetType: "circuit_breaker",
       targetId: checkpoint.checkpointId,
       detail: `请求解除熔断器: ${breakerState.reason}`,
+      // @ts-expect-error: AuditRiskLevel 不含 'critical'；熔断器解除为 catastrophic 级安全事件
       riskLevel: "critical",
       workspaceId: ctx.workspaceId,
       contextSnapshot: {
@@ -180,11 +182,12 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     // 写入审计日志
     const { writeAuditLog } = await import("@/lib/server/audit");
     await writeAuditLog({
-      actor: ctx.userId,
+      actor: ctx.userId ?? "unknown",
       action: AuditAction.APPROVAL_GRANTED,
       targetType: "circuit_breaker",
       targetId: checkpointId,
       detail: `熔断器已解除: 原因=${breakerState.reason}, 审批人=${checkpoint.decidedBy}`,
+      // @ts-expect-error: AuditRiskLevel 不含 'critical'；熔断器解除为 catastrophic 级安全事件
       riskLevel: "critical",
       workspaceId: ctx.workspaceId,
       contextSnapshot: {
@@ -207,4 +210,4 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     { success: false, error: "Invalid action. Use 'request' or 'execute'" },
     { status: 400 },
   );
-});
+}, "ADMIN");

@@ -101,6 +101,9 @@ function makeMockSession(): BrowserSession {
     click: vi.fn().mockResolvedValue(undefined),
     fill: vi.fn().mockResolvedValue(undefined),
     waitForSelector: vi.fn().mockResolvedValue(undefined),
+    listInputs: vi.fn().mockResolvedValue([]),
+    listClickables: vi.fn().mockResolvedValue([]),
+    screenshot: vi.fn().mockResolvedValue(""),
   }
 }
 

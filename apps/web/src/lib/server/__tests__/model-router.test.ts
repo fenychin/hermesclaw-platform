@@ -43,6 +43,7 @@ vi.mock("@/lib/server/llm-provider", () => ({
   isProviderAvailable: (provider: string) => mockIsAvailable(provider),
   DEFAULT_ANTHROPIC_MODEL: "claude-sonnet-4-6",
   DEFAULT_DEEPSEEK_MODEL: "deepseek-chat",
+  DEFAULT_MINIMAX_MODEL: "MiniMax-M3",
 }));
 
 import { selectModel } from "@/lib/server/model-router";
@@ -79,10 +80,10 @@ describe("selectModel — 基本路由决策", () => {
     expect(decision.reason).toContain("高风险");
   });
 
-  it("工作流任务路由至 DeepSeek 成本优化模型", async () => {
+  it("工作流任务路由至 MiniMax 成本优化模型", async () => {
     const decision = await selectModel(ctx({ taskType: "workflow", riskLevel: "low" }));
-    expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-chat");
+    expect(decision.provider).toBe("minimax");
+    expect(decision.model).toBe("MiniMax-M3");
     expect(decision.reason).toContain("工作流");
   });
 
@@ -95,9 +96,9 @@ describe("selectModel — 基本路由决策", () => {
 
   it("默认路由使用缺省工作空间配置", async () => {
     const decision = await selectModel(ctx());
-    // 无工作空间配置 → 默认 deepseek-chat
-    expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-chat");
+    // 无工作空间配置 → 默认 MiniMax-M3（FALLBACK_MODEL）
+    expect(decision.provider).toBe("minimax");
+    expect(decision.model).toBe("MiniMax-M3");
     expect(decision.reason).toContain("默认策略路由");
   });
 
@@ -109,7 +110,8 @@ describe("selectModel — 基本路由决策", () => {
     });
     const decision = await selectModel(ctx());
     expect(decision.model).toBe("gpt-5.6-luna");
-    expect(decision.provider).toBe("openai");
+    // providerOf 对未知模型回退至 deepseek
+    expect(decision.provider).toBe("deepseek");
   });
 
   it("工作空间配置了 taskType Provider 偏好", async () => {
@@ -130,17 +132,19 @@ describe("selectModel — 基本路由决策", () => {
 // ==========================================
 
 describe("selectModel — Provider 可用性降级", () => {
-  it("Anthropic 不可用时高风险任务降级至 DeepSeek", async () => {
+  it("Anthropic 不可用时高风险任务降级至 MiniMax", async () => {
     mockIsAvailable.mockImplementation((p: string) => p !== "anthropic");
     const decision = await selectModel(ctx({ riskLevel: "high" }));
-    expect(decision.provider).toBe("deepseek");
-    expect(decision.model).toBe("deepseek-chat");
+    // 降级链 ALL_PROVIDERS=["minimax","anthropic","deepseek"]，首个可用非 anthropic 为 minimax
+    expect(decision.provider).toBe("minimax");
+    expect(decision.model).toBe("MiniMax-M3");
     expect(decision.reason).toContain("降级");
   });
 
-  it("DeepSeek 不可用时工作流降级至 Anthropic", async () => {
-    mockIsAvailable.mockImplementation((p: string) => p !== "deepseek");
+  it("MiniMax 不可用时工作流降级至 Anthropic", async () => {
+    mockIsAvailable.mockImplementation((p: string) => p !== "minimax");
     const decision = await selectModel(ctx({ taskType: "workflow", riskLevel: "low" }));
+    // 工作流首选 minimax，不可用时降级链首个可用为 anthropic
     expect(decision.provider).toBe("anthropic");
     expect(decision.model).toBe("claude-sonnet-4-6");
     expect(decision.reason).toContain("降级");

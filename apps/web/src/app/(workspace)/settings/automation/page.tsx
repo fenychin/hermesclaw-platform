@@ -17,6 +17,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
 
@@ -96,7 +97,7 @@ export default function AutomationSettingsPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/settings/automation-level")
+    fetchWithWorkspace("/api/settings/automation-level")
       .then((res) => {
         if (!res.ok) throw new Error("加载自动化等级配置失败");
         return res.json();
@@ -145,7 +146,7 @@ export default function AutomationSettingsPage() {
     setIsUpdating(true);
     const toastId = toast.loading("正在更新 Workspace 自动化授权门禁...");
     try {
-      const res = await fetch("/api/settings/automation-level", {
+      const res = await fetchWithWorkspace("/api/settings/automation-level", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json"
@@ -169,7 +170,7 @@ export default function AutomationSettingsPage() {
 
       // 后台 refetch 确保与后端一致（捕获后端可能附加的副作用字段）
       try {
-        const verifyRes = await fetch("/api/settings/automation-level");
+        const verifyRes = await fetchWithWorkspace("/api/settings/automation-level");
         if (verifyRes.ok) {
           const verifyData = await verifyRes.json();
           if (verifyData.automationLevel) {

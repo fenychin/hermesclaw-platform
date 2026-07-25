@@ -28,6 +28,7 @@ import type {
   MarketIntelligence,
   Quotation,
 } from '@/types'
+import { ProposalTriggerReason } from '@hermesclaw/event-contracts'
 
 // ============================================================
 // 技能 Skills（12 个）
@@ -738,7 +739,7 @@ export const mockHarnessProposals: HarnessProposal[] = [
     id: 'hep-001',
     proposalId: 'HEP-20260601-001',
     triggeredBy: 'auto',
-    triggerReason: '假阳性率偏高',
+    triggerReason: ProposalTriggerReason.EVAL_ENGINE_SIGNAL,
     problemStatement: '询盘分拣员（agent-002）在过去 7 天中共处理 320 条询盘，其中 12 条被标记为虚假询盘但实际为真实客户（假阳性率 3.75%），高于 2% 的阈值。虚假询盘检测模型的置信度阈值需要微调。',
     evidence: [
       '6 月 1 日：尼日利亚客户 Lifemate 被误判为虚假询盘，实际为当地知名连锁',
@@ -764,7 +765,7 @@ export const mockHarnessProposals: HarnessProposal[] = [
     id: 'hep-002',
     proposalId: 'HEP-20260603-002',
     triggeredBy: 'auto',
-    triggerReason: '渠道跟进回复率下降',
+    triggerReason: ProposalTriggerReason.EVAL_ENGINE_SIGNAL,
     problemStatement: '客户跟进员（agent-003）在 Whatsapp 渠道的跟进成功率从 4 月的 68% 下降到 5 月的 51%。分析发现 agent-003 的跟进内容模板未适配即时通讯场景——内容过长、语气过于正式，与 WhatsApp 用户期望的简洁沟通风格不匹配。',
     evidence: [
       'WhatsApp 渠道跟进回复率：4 月 68% → 5 月 51%',
@@ -789,7 +790,7 @@ export const mockHarnessProposals: HarnessProposal[] = [
     id: 'hep-003',
     proposalId: 'HEP-20260605-003',
     triggeredBy: 'manual',
-    triggerReason: 'API 延迟导致损失风险',
+    triggerReason: ProposalTriggerReason.EVAL_ENGINE_SIGNAL,
     problemStatement: '报价代理（agent-004）目前使用的汇率数据来源为单一 API（conn-018 XE），近期发现该 API 在亚洲交易时段（UTC+8 上午）存在 5-15 分钟的延迟，导致报价与实际汇率产生偏差。在 6 月 4 日的一次报价中，因汇率延迟导致 CIF 报价比实际成本低了 0.8%，若成交将造成约 $1,200 的汇兑损失。',
     evidence: [
       '6 月 4 日 09:35 报价：XE 汇率 7.1823，实际银行间汇率 7.2410，偏差 0.81%',

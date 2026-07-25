@@ -232,7 +232,8 @@ describe("M7 Runtime 审批绑定", () => {
       )
 
       expect(request.status).toBe("pending")
-      expect(request.checkpointId).toMatch(/^racp-/)
+      // P0-F.1 修复后：checkpointId 由 createApprovalCheckpoint 统一入口生成（acp-{uuid}），不再使用 racp- 前缀
+      expect(request.checkpointId).toMatch(/^acp-/)
       expect(request.operationType).toBe(RuntimeRiskyOperation.FORCE_PREEMPT_EXCLUSIVE_LEASE)
       expect(request.domain).toBe("hermes")
       expect(request.workspaceId).toBe(TEST_WS)

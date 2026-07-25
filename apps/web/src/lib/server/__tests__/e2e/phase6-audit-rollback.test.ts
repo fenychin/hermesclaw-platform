@@ -26,6 +26,7 @@
  */
 // @vitest-environment node
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
+import { ProposalTriggerReason } from "@hermesclaw/event-contracts"
 import { prisma } from "@/lib/prisma"
 import { captureSnapshot } from "@/lib/server/harness-snapshot"
 import { startCanary, evaluateCanaryHealth } from "@/lib/server/canary"
@@ -118,7 +119,7 @@ describe("Phase 6 E2E — 审计与回滚证据链", () => {
         proposalId: "HEP-PHASE6-001",
         workspaceId,
         triggeredBy: "manual",
-        triggerReason: "E2E Audit Chain Test",
+        triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
         problemStatement: "雷达维度权重漂移超过阈值，需要优化",
         evidence: JSON.stringify(["agentlog: successRate=0.35"]),
         proposedChange: {
@@ -716,7 +717,7 @@ describe("Phase 6 E2E — 审计与回滚证据链", () => {
           proposalId: `HEP-SM-${Date.now()}`,
           workspaceId,
           triggeredBy: "manual",
-          triggerReason: "状态机测试",
+          triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
           problemStatement: "验证状态转换链",
           evidence: JSON.stringify([]),
           proposedChange: {} as any,
@@ -816,7 +817,7 @@ describe("Phase 6 E2E — 审计与回滚证据链", () => {
           proposalId: "HEP-DRAFT-GUARD",
           workspaceId,
           triggeredBy: "manual",
-          triggerReason: "Test draft guard",
+          triggerReason: ProposalTriggerReason.MANUAL_SUBMIT,
           problemStatement: "不应被激活",
           evidence: JSON.stringify([]),
           proposedChange: {} as any,

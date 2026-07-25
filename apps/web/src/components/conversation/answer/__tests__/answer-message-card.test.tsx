@@ -12,7 +12,7 @@
  * - 危险 evidence URI 不渲染为可点击链接
  * - markdown HTML 不被渲染为 DOM script/iframe
  */
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import React from "react"
 import { AnswerMessageCard } from "../answer-message-card"
@@ -108,6 +108,12 @@ beforeEach(() => {
   }
 })
 
+// 预加载 streamdown-renderer 模块，避免首个测试因首次 import 延迟超时
+// （MarkdownRenderer → next/dynamic → streamdown-renderer）
+beforeAll(async () => {
+  await import("@/components/common/streamdown-renderer")
+})
+
 // ─── N1: Component Tests ──────────────────────────────────────────
 
 describe("AnswerMessageCard — N1 组件测试", () => {
@@ -118,12 +124,12 @@ describe("AnswerMessageCard — N1 组件测试", () => {
     expect(screen.getByText("测试回答标题")).toBeInTheDocument()
     // summary 通过 MarkdownRenderer 异步加载（next/dynamic 需在 jsdom 中等待 import 解析）
     expect(
-      await screen.findByText("这是执行摘要。", {}, { timeout: 5000 }),
+      await screen.findByText("这是执行摘要。", {}, { timeout: 15000 }),
     ).toBeInTheDocument()
     expect(screen.getByText("主要章节")).toBeInTheDocument()
     // bodyMarkdown 通过 MarkdownRenderer 异步加载
     expect(
-      await screen.findByText("这是正文内容。", {}, { timeout: 5000 }),
+      await screen.findByText("这是正文内容。", {}, { timeout: 15000 }),
     ).toBeInTheDocument()
   })
 

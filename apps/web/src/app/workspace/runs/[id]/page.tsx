@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import { toast } from "sonner";
 import {
   EventStreamStatusBadge,
@@ -116,7 +117,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   const { data: runStatus, isLoading: statusLoading, refetch: refetchStatus } = useQuery<WorkflowRunStatus>({
     queryKey: ["workflow-run-status", runId],
     queryFn: async () => {
-      const res = await fetch(`/api/workflow-runs/${runId}/status`);
+      const res = await fetchWithWorkspace(`/api/workflow-runs/${runId}/status`);
       if (!res.ok) throw new Error("获取运行状态失败");
       const json = await res.json();
       return json.data;
@@ -136,7 +137,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
   }>({
     queryKey: ["reasoning-traces", runId],
     queryFn: async () => {
-      const res = await fetch(`/api/reasoning-traces?workflowRunId=${runId}`);
+      const res = await fetchWithWorkspace(`/api/reasoning-traces?workflowRunId=${runId}`);
       if (!res.ok) throw new Error("获取推理轨迹失败");
       const json = await res.json();
       return json.data;
@@ -157,7 +158,7 @@ export default function RunDetailPage({ params }: { params: Promise<{ id: string
     setDeciding(true);
     const toastId = toast.loading(decision === "approved" ? "正在批准物理执行..." : "正在拒绝并中断任务...");
     try {
-      const res = await fetch(`/api/approvals/${cpId}/decide`, {
+      const res = await fetchWithWorkspace(`/api/approvals/${cpId}/decide`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decision, confirm: true })

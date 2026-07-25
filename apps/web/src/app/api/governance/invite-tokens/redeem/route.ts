@@ -26,6 +26,8 @@ import {
   type RedeemInviteTokenResponse,
 } from "@hermesclaw/event-contracts"
 import { hashToken } from "@/lib/server/invite/token-hash"
+// P0-E.7 修复：统一审计入口（替代 prisma.auditLog.create 直写）
+import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 
 export async function POST(request: NextRequest) {
   // 1. 解析 body
@@ -320,24 +322,27 @@ async function writeRedeemRejectAudit(args: {
   tokenId: string | null
 }) {
   // 不阻断主流程；写入失败静默
+  // P0-E.7 修复：failed 路径 → createAuditEntry + updateAuditEntry 预记录模式
   try {
     const workspaceId = await resolveWorkspaceIdFromCtx(args.request)
     if (!workspaceId) return
-    await prisma.auditLog.create({
-      data: {
-        workspaceId,
-        actor: args.actor,
-        action: AuditAction.INVITE_TOKEN_REDEEM,
-        targetType: "InviteToken",
-        targetId: args.tokenId ?? "anonymous",
-        detail: `兑换拒绝: reason=${args.reason}`,
-        riskLevel: "low",
-        status: "failed",
-        contextSnapshot: {
-          emailFingerprint: args.emailFingerprint,
-          reason: args.reason,
-        },
+    const _entry = await createAuditEntry({
+      workspaceId,
+      actor: args.actor,
+      action: AuditAction.INVITE_TOKEN_REDEEM,
+      targetType: "InviteToken",
+      targetId: args.tokenId ?? "anonymous",
+      detail: `兑换拒绝: reason=${args.reason}`,
+      riskLevel: "low",
+      triggeredBy: "user",
+      contextSnapshot: {
+        emailFingerprint: args.emailFingerprint,
+        reason: args.reason,
       },
+    })
+    await updateAuditEntry({
+      auditId: _entry.auditId,
+      status: "failed",
     })
   } catch (err) {
     console.error("[redeem] audit write failed", err)

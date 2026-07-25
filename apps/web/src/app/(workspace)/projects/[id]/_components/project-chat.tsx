@@ -16,6 +16,7 @@ import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-sto
 import { cn } from "@/lib/utils";
 import { runSearchChatHandoff } from "@/lib/search-chat-handoff";
 import { toast } from "sonner";
+import { fetchWithWorkspace } from "@/lib/api-client";
 import {
   PanelLeftOpen,
   PanelLeftClose,
@@ -322,7 +323,7 @@ function ProjectChatInner({
       }, 5000);
 
       try {
-        const res = await fetch("/api/search/deep-research", {
+        const res = await fetchWithWorkspace("/api/search/deep-research", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

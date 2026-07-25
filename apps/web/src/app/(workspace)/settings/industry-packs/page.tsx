@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 /** 安装记录类型（对应后端 IndustryPackInstallation） */
 interface PackInstallation {
@@ -459,7 +460,7 @@ export default function IndustryPacksPage() {
   /** 拉取已安装列表 */
   const fetchInstallations = useCallback(async () => {
     try {
-      const res = await fetch("/api/industry-packs?status=&pageSize=50");
+      const res = await fetchWithWorkspace("/api/industry-packs?status=&pageSize=50");
       if (!res.ok) throw new Error("获取行业包列表失败");
       const data = await res.json();
       setInstallations(
@@ -490,7 +491,7 @@ export default function IndustryPacksPage() {
     if (!confirmed) return;
     setOperatingPackId(packId);
     try {
-      const res = await fetch("/api/industry-packs", {
+      const res = await fetchWithWorkspace("/api/industry-packs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ packId, confirm: true }),
@@ -511,9 +512,15 @@ export default function IndustryPacksPage() {
 
   /** 激活行业包 */
   const handleActivate = async (packId: string) => {
+    // P2-2-2 修复：activate 增加 confirm（与 deactivate 对称）
+    // 行业包激活会改写能力注册表，影响在线智能体行为
+    const confirmed = confirm(
+      `确认激活「${packId}」行业包？激活后将注册其能力组件，可能影响在线智能体行为。`
+    );
+    if (!confirmed) return;
     setOperatingPackId(packId);
     try {
-      const res = await fetch(`/api/industry-packs/${packId}/activate`, {
+      const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/activate`, {
         method: "POST",
       });
       const data = await res.json();
@@ -538,7 +545,7 @@ export default function IndustryPacksPage() {
     if (!confirmed) return;
     setOperatingPackId(packId);
     try {
-      const res = await fetch(`/api/industry-packs/${packId}/deactivate`, {
+      const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/deactivate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: true }),
@@ -583,7 +590,7 @@ export default function IndustryPacksPage() {
     setUninstallConfirm(null)
     setOperatingPackId(packId)
     try {
-      const res = await fetch(`/api/industry-packs/${packId}/${version}`, {
+      const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/${version}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: true }),

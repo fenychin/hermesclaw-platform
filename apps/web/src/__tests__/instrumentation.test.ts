@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+
+vi.mock("server-only", () => ({}))
+
 import { prewarmAuthEndpoints, DEV_AUTH_PREWARM_ENDPOINTS } from "../instrumentation"
 
 /**

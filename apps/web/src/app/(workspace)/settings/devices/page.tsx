@@ -19,9 +19,11 @@
 import { useEffect, useState, useCallback } from "react"
 import { Smartphone, Monitor, Tablet, Cpu, Plus, Copy, AlertCircle, RefreshCw, Loader2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
+import { useWorkspaceData } from "@/hooks/use-workspace"
 
 interface DeviceItem {
   runtimeId: string
@@ -68,13 +70,16 @@ export default function DevicesPage() {
   })
   const [revokingId, setRevokingId] = useState<string | null>(null)
 
-  const workspaceId = "default"
+  // P2-1A 修复：移除硬编码 workspaceId = "default"，改用 useWorkspaceData hook
+  const { workspace } = useWorkspaceData()
+  const workspaceId = workspace?.id ?? ""
 
   const fetchDevices = useCallback(async () => {
+    if (!workspaceId) return
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch(`/api/devices?workspaceId=${workspaceId}`, { cache: "no-store" })
+      const res = await fetchWithWorkspace(`/api/devices?workspaceId=${workspaceId}`, { cache: "no-store" })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = await res.json()
       setDevices(body.data?.devices ?? [])
@@ -97,7 +102,7 @@ export default function DevicesPage() {
     }
     setPairing(true)
     try {
-      const res = await fetch("/api/devices", {
+      const res = await fetchWithWorkspace("/api/devices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -118,10 +118,13 @@ describe("P0 生产环境 fail-fast 负向测试", () => {
     expect(errors.some((e) => e.includes("AUTH_SECRET"))).toBe(false);
   });
 
-  it("P0-005: development + 缺失 AUTH_SECRET → resolveAuthSecret 返回 dev fallback", () => {
+  it("P0-005: development + 缺失 AUTH_SECRET → resolveAuthSecret 返回临时随机密钥（非硬编码 fallback）", () => {
     process.env.NODE_ENV = "development";
     delete process.env.AUTH_SECRET;
-    expect(resolveAuthSecret()).toBe("hermesclaw-dev-secret-do-not-use-in-production");
+    const secret = resolveAuthSecret();
+    expect(typeof secret).toBe("string");
+    expect(secret.length).toBeGreaterThanOrEqual(32);
+    expect(secret).not.toBe("hermesclaw-dev-secret-do-not-use-in-production");
   });
 
   // ── 综合场景：instrumentation.ts register() 行为模拟 ──────────────

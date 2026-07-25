@@ -26,7 +26,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConfirmRequiredDialog } from "@/components/common/confirm-required-dialog";
 import { cn } from "@/lib/utils";
-import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError, fetchWithWorkspace } from "@/lib/api-client";
 import type { HarnessProposal } from "@hermesclaw/event-contracts";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import type { ApprovalCheckpoint } from "./page";
@@ -111,7 +111,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       setIsCheckpointsLoading(true);
       setHasFetchError(false);
     }
-    fetch(`/api/approvals?status=${status}&page=1&limit=50`)
+    fetchWithWorkspace(`/api/approvals?status=${status}&page=1&limit=50`)
       .then((res) => {
         if (!res.ok) throw new Error("加载任务拦截列表失败");
         return res.json();
@@ -171,6 +171,24 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
   // 决策审批接口对接与乐观更新
   const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected", comment?: string, confirm = false) => {
+    // P2-2-4 修复：critical 级别 checkpoint 增加前端二次确认（防误点）
+    // 后端 L3 校验仍保留（ConfirmationRequiredError），前端确认仅用于提升 UX
+    if (!confirm) {
+      const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
+      const riskLevel = (target as any)?.riskLevel;
+      if (riskLevel === "critical") {
+        const actionLabel = decision === "approved" ? "批准" : "拒绝";
+        const confirmed = window.confirm(
+          `⚠️ 高危操作确认\n\n` +
+          `该审批为 critical 级别，${actionLabel}后不可撤销。\n` +
+          `操作：${actionLabel}\n` +
+          `Checkpoint：${id}\n\n` +
+          `请确认是否继续？`
+        );
+        if (!confirmed) return;
+      }
+    }
+
     setIsDeciding(id);
     const toastId = toast.loading(confirm ? "正在执行二次确认..." : "正在提交审批决策...");
 

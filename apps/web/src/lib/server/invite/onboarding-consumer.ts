@@ -21,6 +21,7 @@
 
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
+import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import {
   OUTBOX_MAX_ATTEMPTS,
   OUTBOX_RETRY_BACKOFF_MS,
@@ -303,23 +304,27 @@ async function processOne(
           "本场景不涉及外部 connector / LLM 调用，receipt 不适用。",
       },
     })
-    await prisma.auditLog.create({
-      data: {
-        workspaceId: row.workspaceId,
-        actor: workerId,
-        action: "invite.onboarding.failed",
-        targetType: "InviteOnboardingOutbox",
-        targetId: row.outboxId,
-        detail: `Onboarding 工作流 ${finalStatus}: workflowRunId=${workflowRunId}`,
-        riskLevel: "medium",
-        status: "failed",
-        contextSnapshot: {
-          workflowRunId,
-          finalStatus,
-          attemptCount: row.attemptCount,
-          exceededMaxAttempts,
-        },
+    // P0-D 修复：status=failed 路径用 createAuditEntry + updateAuditEntry 预记录模式
+    const _entry = await createAuditEntry({
+      workspaceId: row.workspaceId,
+      actor: workerId,
+      action: "invite.onboarding.failed",
+      targetType: "InviteOnboardingOutbox",
+      targetId: row.outboxId,
+      detail: `Onboarding 工作流 ${finalStatus}: workflowRunId=${workflowRunId}`,
+      riskLevel: "medium",
+      triggeredBy: "system",
+      workflowRunId,
+      contextSnapshot: {
+        workflowRunId,
+        finalStatus,
+        attemptCount: row.attemptCount,
+        exceededMaxAttempts,
       },
+    })
+    await updateAuditEntry({
+      auditId: _entry.auditId,
+      status: "failed",
     })
     return {
       outboxId: row.outboxId,

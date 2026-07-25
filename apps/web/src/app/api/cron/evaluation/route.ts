@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { callLlmText } from '@/lib/server/llm-provider'
 import { runHarnessEvaluation, writeProposalsFromEvaluation } from '@hermesclaw/hermes-kernel'
+import { writeAuditLog } from '@/lib/server/audit'
 
 function makeCallLlmAdapter() {
   return async (systemPrompt: string, userPrompt: string): Promise<string> => {
@@ -51,10 +52,24 @@ export async function GET(request: Request) {
       totalAnomalies += anomalies
 
       if (results.length > 0) {
+        // P0-I2 修复：生产调用方传入 writeAuditLog（经 DI 注入统一审计入口）
         const { created } = await writeProposalsFromEvaluation({
           workspaceId: ws.id,
           results,
           prisma,
+          writeAudit: async (input) => {
+            await writeAuditLog({
+              workspaceId: input.workspaceId,
+              actor: input.actor,
+              action: input.action,
+              targetType: input.targetType,
+              targetId: input.targetId,
+              detail: input.detail,
+              riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+              triggeredBy: input.triggeredBy ?? "system",
+              contextSnapshot: input.contextSnapshot,
+            })
+          },
         })
         totalProposals += created
       }

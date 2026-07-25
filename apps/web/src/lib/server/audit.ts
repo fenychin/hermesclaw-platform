@@ -27,7 +27,7 @@ import type { AuditRiskLevel } from "@/types"
 // ==============================
 
 /** 触发来源 */
-export type TriggeredBy = "user" | "system" | "cron"
+export type TriggeredBy = "user" | "system" | "cron" | "ai_agent"
 
 /** 审计条目状态（预记录模式） */
 export type AuditStatus = "pending" | "success" | "failed"

@@ -15,7 +15,7 @@
  *     无需再创建 checkpoint（已通过提案审批）
  */
 import { prisma } from "@/lib/prisma"
-import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit"
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { HarnessProposalSchema, AuditAction } from "@hermesclaw/event-contracts"
@@ -97,7 +97,22 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
         actor: opts.reviewedBy,
         reason: "Canary 阶段人工手动终止并拒绝提案",
       },
-      { prisma }
+      {
+        prisma,
+        writeAudit: async (input) => {
+          await writeAuditLog({
+            workspaceId: input.workspaceId,
+            actor: input.actor,
+            action: input.action,
+            targetType: input.targetType,
+            targetId: input.targetId,
+            detail: input.detail,
+            riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+            triggeredBy: input.triggeredBy ?? "system",
+            contextSnapshot: input.contextSnapshot,
+          });
+        },
+      }
     );
     if (!rollbackResult.ok) {
       return { ok: false as const, response: Response.json({ success: false, error: rollbackResult.message }, { status: 400 }) };

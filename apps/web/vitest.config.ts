@@ -23,6 +23,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
     include: ['src/**/*.{test,spec}.{ts,tsx}', '../../tests/**/*.{test,spec}.{ts,tsx}'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'src/__tests__/perf/**'],
     // 防止 694 个测试集中运行时单个 worker 堆内存耗尽（默认 ~2GB）。
     // fork 池配合 --max-old-space-size，确保每个 worker 有充足内存且崩溃互不影响。
     pool: 'forks',
@@ -37,6 +38,7 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
       '@foreign-trade': path.resolve(__dirname, '../../industry-packs/foreign-trade/src'),
       'bcryptjs': path.resolve(__dirname, './node_modules/bcryptjs'),
+      'server-only': path.resolve(__dirname, './src/test/stubs/server-only.ts'),
     },
   },
   server: {

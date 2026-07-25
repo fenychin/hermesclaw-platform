@@ -51,6 +51,7 @@ import {
   CircleDot,
   ChevronRight,
 } from "lucide-react";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface ScenarioResolution {
   resolved: boolean;
@@ -140,7 +141,7 @@ export default function ScenarioStartClient({
   }>({
     queryKey: ["my-onboarding-bindings"],
     queryFn: async () => {
-      const res = await fetch("/api/hermes/onboarding/my-bindings");
+      const res = await fetchWithWorkspace("/api/hermes/onboarding/my-bindings");
       if (!res.ok) throw new Error("加载 Binding 列表失败");
       return res.json();
     },
@@ -201,7 +202,7 @@ export default function ScenarioStartClient({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const res = await fetch("/api/hermes/onboarding/start", {
+      const res = await fetchWithWorkspace("/api/hermes/onboarding/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

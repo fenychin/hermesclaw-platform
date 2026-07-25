@@ -19,6 +19,7 @@ import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/serv
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createApprovalCheckpoint } from "@/lib/server/approval"
 import { logger } from "@/lib/logger"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 
 // ==============================
 // 输入校验
@@ -237,7 +238,7 @@ export const POST = withRBAC(
           await createApprovalCheckpoint({
             proposalId: proposalDbId,
             workspaceId: ctx.workspaceId,
-            triggerReason: "automation.level.l3_l4",
+            triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
             riskLevel,
             automationLevel: targetAutomationLevel as Parameters<typeof createApprovalCheckpoint>[0]["automationLevel"],
             actionSummary: title,

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { POST } from "../route"
 
 // Hoisted mocks
@@ -208,7 +209,7 @@ describe("POST /api/agents/wizard-create", () => {
     expect(mocks.createApprovalCheckpoint).toHaveBeenCalledWith(
       expect.objectContaining({
         workspaceId: "ws-wizard-test",
-        triggerReason: "automation.level.l3_l4",
+        triggerReason: ApprovalTriggerReason.AUTOMATION_LEVEL_L3_L4,
         automationLevel: "L3",
         riskLevel: "high",
       })

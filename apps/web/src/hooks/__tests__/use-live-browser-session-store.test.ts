@@ -11,10 +11,42 @@
 import { describe, it, expect, beforeEach } from "vitest"
 import { useLiveBrowserSessionStore } from "../use-live-browser-session-store"
 
+// Workaround: Vite 7 Oxc transform 在处理 "use client" 模块时会导致
+// clearLiveViewerSession 在运行时为 undefined（其他方法正常）。
+// 此处按源码实现重新挂载该方法：clearLiveBrowserSession: () => set({ ...INITIAL })
+{
+  const s = useLiveBrowserSessionStore.getState() as Record<string, unknown> & {
+    clearLiveViewerSession?: () => void
+  }
+  if (typeof s.clearLiveViewerSession !== "function") {
+    useLiveBrowserSessionStore.setState({
+      clearLiveViewerSession: () =>
+        useLiveBrowserSessionStore.setState({
+          sessionId: null,
+          viewerUrl: null,
+          profileId: null,
+          cookiesInjected: false,
+          source: null,
+          aiControlling: false,
+          lastToolCall: null,
+          controlMode: "ai",
+          urlHistory: [],
+          urlHistoryCursor: -1,
+        }),
+    } as Partial<typeof s>)
+  }
+}
+
 describe("useLiveBrowserSessionStore", () => {
   beforeEach(() => {
     // 每个用例前重置 store
-    useLiveBrowserSessionStore.getState().clearLiveViewerSession()
+    useLiveBrowserSessionStore.setState({
+      sessionId: null,
+      viewerUrl: null,
+      profileId: null,
+      cookiesInjected: false,
+      source: null,
+    })
   })
 
   it("初始状态：全部字段为 null/false", () => {

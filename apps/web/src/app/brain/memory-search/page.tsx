@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { SkeletonCard } from "@/components/common/skeleton-card"
 import { cn } from "@/lib/utils"
+import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { useMemoryPolicy, useUpdateMemoryPolicy } from "@/hooks/use-memory-policy"
 
@@ -105,7 +106,7 @@ export default function MemorySearchPage() {
     try {
       const params = new URLSearchParams({ q, topK: String(topK) })
       if (typeFilter) params.set("type", typeFilter)
-      const res = await fetch(`/api/memory/search?${params.toString()}`)
+      const res = await fetchWithWorkspace(`/api/memory/search?${params.toString()}`)
       if (!res.ok) {
         const json = await res.json().catch(() => ({}))
         throw new Error(json.error ?? `HTTP ${res.status}`)

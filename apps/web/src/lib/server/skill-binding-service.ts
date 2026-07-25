@@ -11,6 +11,7 @@
 import { prisma } from "@/lib/prisma"
 import crypto from "crypto"
 import { writeAuditLog } from "./audit"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import { logger } from "@/lib/logger"
 
 // ==============================
@@ -175,7 +176,7 @@ export class SkillBindingService {
         taskId: null,
         workflowRunId: workflowRunId ?? null,
         proposalId: null,
-        triggerReason: "skill_binding_l4_approval",
+        triggerReason: ApprovalTriggerReason.SKILL_BINDING_L4_APPROVAL,
         riskLevel: "high",
         automationLevel: "L2",
         actionSummary: `L4 Skill 绑定审批：${skill.name} → Agent ${agent.name}`,

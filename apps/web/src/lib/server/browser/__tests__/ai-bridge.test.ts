@@ -175,11 +175,20 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
     })
   })
 
-  it("screenshot 成功 → 返回 base64 PNG", async () => {
+  it("screenshot 成功 → 返回 JPEG 压缩截图 + 文本摘要", async () => {
     const fakeSession = {
+      // P0 修复（2026-07-24）：screenshot 现在接受 ScreenshotOptions，返回 JPEG
       screenshot: vi
         .fn()
-        .mockResolvedValue("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
+        .mockResolvedValue("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP"),
+      // P0 修复（2026-07-24）：screenshot action 现在也会调用 getContent 提取文本摘要
+      getContent: vi.fn().mockResolvedValue({
+        url: "https://example.com",
+        title: "Example",
+        html: "<html><body><h1>Hello</h1></body></html>",
+        statusCode: 200,
+        headers: {},
+      }),
     }
     globalThis.__browserSessionRegistry!.set("sess-1", {
       sessionId: "sess-1",
@@ -194,7 +203,11 @@ describe("invokeBrowserSession —— 反查 registry + workspace 隔离", () =>
     handle.setPayload({})
     const deps = handle.build()
     const result = await deps.invokeBrowserSession("sess-1", "screenshot")
-    expect(result).toMatchObject({ ok: true, mimeType: "image/png" })
+    // 验证传给 screenshot 的 options 为 JPEG quality=80
+    expect(fakeSession.screenshot).toHaveBeenCalledWith({ type: "jpeg", quality: 80 })
+    expect(result).toMatchObject({ ok: true, screenshotMimeType: "image/jpeg" })
+    // 验证返回文本摘要（让 AI 能基于文本分析页面）
+    expect(result).toMatchObject({ textSummary: expect.any(String) })
   })
 
   it("click 成功 → 返回当前 URL", async () => {

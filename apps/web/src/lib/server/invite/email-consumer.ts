@@ -36,6 +36,7 @@
 
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
+import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import {
   EMAIL_OUTBOX_MAX_ATTEMPTS,
   EMAIL_OUTBOX_RETRY_BACKOFF_MS,
@@ -107,6 +108,8 @@ async function processEmailOne(
   baseUrl?: string,
   templateId?: string,
 ): Promise<EmailConsumerTickResult["details"][number]> {
+  // P0-D 修复：将 workflowRunId 提升到 try 外声明，使 catch 块可引用（错误可能发生在 workflowRunId 赋值前）
+  let workflowRunId: string | undefined
   try {
     // PII 整改：在执行瞬时 decrypt recipient email
     // 失败 → throw 进入 FAILED 分支（不再标记 COMPLETED）
@@ -166,7 +169,7 @@ async function processEmailOne(
     // 5. Hermes：创建 TaskEnvelope + dispatchEnvelope → WorkflowRun
     const traceId = `trace-email-${crypto.randomUUID()}`
     const emailTaskId = row.taskId || `task-email-${crypto.randomUUID()}`
-    const workflowRunId = `wfrun-email-${crypto.randomUUID()}`
+    workflowRunId = `wfrun-email-${crypto.randomUUID()}`
 
     // 确保 TaskEnvelope 存在
     const existingTask = await prisma.taskEnvelope.findUnique({
@@ -340,30 +343,29 @@ async function processEmailOne(
       )
     }
 
-    // AuditLog
-    await prisma.auditLog.create({
-      data: {
-        workspaceId: row.workspaceId,
-        actor: workerId,
-        action: AuditAction.INVITE_EMAIL_OUTBOX_COMPLETED,
-        targetType: "InviteEmailOutbox",
-        targetId: row.outboxId,
-        detail: `邀约邮件投递成功 (OpenClaw dispatchTask): taskId=${emailTaskId}, workflowRunId=${workflowRunId}, sendId=${emailSendId ?? "N/A"}, receiptId=${receiptId ?? "N/A"}, summaryId=${dispatchResult.summary.summaryId}`,
-        riskLevel: "medium",
-        status: "success",
+    // AuditLog（P0-D 修复：经 writeAuditLog 统一入口）
+    await writeAuditLog({
+      workspaceId: row.workspaceId,
+      actor: workerId,
+      action: AuditAction.INVITE_EMAIL_OUTBOX_COMPLETED,
+      targetType: "InviteEmailOutbox",
+      targetId: row.outboxId,
+      detail: `邀约邮件投递成功 (OpenClaw dispatchTask): taskId=${emailTaskId}, workflowRunId=${workflowRunId}, sendId=${emailSendId ?? "N/A"}, receiptId=${receiptId ?? "N/A"}, summaryId=${dispatchResult.summary.summaryId}`,
+      riskLevel: "medium",
+      triggeredBy: "system",
+      workflowRunId,
+      traceId,
+      contextSnapshot: {
+        campaignId: row.campaignId,
+        tokenId: row.tokenId,
+        recipientFingerprint: row.recipientFingerprint,
+        emailSendId,
+        receiptId,
+        traceId,
         workflowRunId,
-        contextSnapshot: {
-          campaignId: row.campaignId,
-          tokenId: row.tokenId,
-          recipientFingerprint: row.recipientFingerprint,
-          emailSendId,
-          receiptId,
-          traceId,
-          workflowRunId,
-          executionSummaryId: dispatchResult.summary.summaryId,
-          eventCount: dispatchResult.summary.eventCount,
-          attemptCount: row.attemptCount,
-        },
+        executionSummaryId: dispatchResult.summary.summaryId,
+        eventCount: dispatchResult.summary.eventCount,
+        attemptCount: row.attemptCount,
       },
     })
 
@@ -396,27 +398,31 @@ async function processEmailOne(
         },
       })
 
-      await prisma.auditLog.create({
-        data: {
-          workspaceId: row.workspaceId,
-          actor: workerId,
-          action: exceededMaxAttempts
-            ? AuditAction.INVITE_EMAIL_OUTBOX_FAILED
-            : AuditAction.INVITE_EMAIL_OUTBOX_RETRY_SCHEDULED,
-          targetType: "InviteEmailOutbox",
-          targetId: row.outboxId,
-          detail: `邀约邮件投递失败 (OpenClaw dispatchTask): ${errorMsg}`,
-          riskLevel: "medium",
-          status: "failed",
-          contextSnapshot: {
-            campaignId: row.campaignId,
-            tokenId: row.tokenId,
-            recipientFingerprint: row.recipientFingerprint,
-            failureReason: errorMsg,
-            attemptCount: row.attemptCount,
-            exceededMaxAttempts,
-          },
+      // P0-D 修复：status=failed 路径用 createAuditEntry + updateAuditEntry 预记录模式
+      const _entry = await createAuditEntry({
+        workspaceId: row.workspaceId,
+        actor: workerId,
+        action: exceededMaxAttempts
+          ? AuditAction.INVITE_EMAIL_OUTBOX_FAILED
+          : AuditAction.INVITE_EMAIL_OUTBOX_RETRY_SCHEDULED,
+        targetType: "InviteEmailOutbox",
+        targetId: row.outboxId,
+        detail: `邀约邮件投递失败 (OpenClaw dispatchTask): ${errorMsg}`,
+        riskLevel: "medium",
+        triggeredBy: "system",
+        workflowRunId,
+        contextSnapshot: {
+          campaignId: row.campaignId,
+          tokenId: row.tokenId,
+          recipientFingerprint: row.recipientFingerprint,
+          failureReason: errorMsg,
+          attemptCount: row.attemptCount,
+          exceededMaxAttempts,
         },
+      })
+      await updateAuditEntry({
+        auditId: _entry.auditId,
+        status: "failed",
       })
     } catch (updateErr) {
       console.error(

@@ -79,7 +79,22 @@ export async function rollbackHarnessProposalById(
       actor,
       reason: reason ?? operatorId,
     },
-    { prisma },
+    {
+      prisma,
+      writeAudit: async (input) => {
+        await writeAuditLog({
+          workspaceId: input.workspaceId,
+          actor: input.actor,
+          action: input.action,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          detail: input.detail,
+          riskLevel: input.riskLevel === "critical" ? "high" : input.riskLevel ?? "low",
+          triggeredBy: input.triggeredBy ?? "system",
+          contextSnapshot: input.contextSnapshot,
+        });
+      },
+    },
   );
 
   if (!result.ok) {

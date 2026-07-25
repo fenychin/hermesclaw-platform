@@ -23,6 +23,7 @@ import { LiveBrowserPanel } from "@/components/browser/live-browser-panel";
 import { useLiveBrowserViewerStore } from "@/hooks/use-live-browser-panel";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface ProjectTask {
   id: string;
@@ -82,7 +83,7 @@ function TasksTabContent({
   const { data, isLoading, error } = useQuery({
     queryKey: ["project-tasks", projectId],
     queryFn: async () => {
-      const res = await fetch(`/api/tasks?projectId=${projectId}`);
+      const res = await fetchWithWorkspace(`/api/tasks?projectId=${projectId}`);
       if (!res.ok) throw new Error("获取项目任务失败");
       const json = await res.json();
       return json.data?.tasks || json.tasks || [];
@@ -104,7 +105,7 @@ function TasksTabContent({
     if (!newTitle.trim()) return;
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/tasks", {
+      const res = await fetchWithWorkspace("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -135,7 +136,7 @@ function TasksTabContent({
   // 修改任务属性
   const handleUpdate = async (taskId: string, updates: { status?: string; priority?: string }) => {
     try {
-      const res = await fetch(`/api/tasks/${taskId}`, {
+      const res = await fetchWithWorkspace(`/api/tasks/${taskId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates),
@@ -156,7 +157,7 @@ function TasksTabContent({
   const handleDelete = async (taskId: string) => {
     if (!confirm("确定要取消并删除此任务吗？")) return;
     try {
-      const res = await fetch(`/api/tasks/${taskId}`, {
+      const res = await fetchWithWorkspace(`/api/tasks/${taskId}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("删除任务失败");
@@ -407,7 +408,7 @@ function ProjectConversationsSidebar({
   const { data: conversations, isLoading } = useQuery({
     queryKey: ["recent-conversations"],
     queryFn: async () => {
-      const res = await fetch("/api/conversations");
+      const res = await fetchWithWorkspace("/api/conversations");
       if (!res.ok) throw new Error("获取会话列表失败");
       const json = await res.json();
       return json.data?.conversations || json.conversations || [];

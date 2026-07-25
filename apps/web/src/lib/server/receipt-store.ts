@@ -276,31 +276,29 @@ export async function getReceiptById(
     receiptHash: row.receiptHash,
   })
   if (!verification.valid) {
-    // §5.4 P2：核验失败 → 异步写审计（不阻塞主返回路径）
-    void (async () => {
-      try {
-        await prisma.auditLog.create({
-          data: {
-            workspaceId: row.workspaceId,
-            actor: "system",
-            action: "receipt.hash.mismatch",
-            targetType: "ActionReceipt",
-            targetId: row.receiptId,
-            riskLevel: "critical",
-            detail: `receipt ${row.receiptId} 核验失败：${verification.reason}`,
-            contextSnapshot: {
-              storedHash: verification.stored,
-              computedHash: verification.computed,
-              connectorId: row.connectorId,
-            },
-          },
-        })
-      } catch (err) {
-        // 审计写入失败不应再次抛出（避免雪崩）
-        // eslint-disable-next-line no-console
-        console.error("[receipt-store] hash mismatch 审计写入失败", err)
-      }
-    })()
+    // §5.4 P2：核验失败 → 异步写审计（经 writeAuditLog 统一入口，不阻塞主返回路径）
+    // 边界修复 P0-C1：OpenClaw 层禁止直写 prisma.auditLog，必须经 Governance 入口
+    void writeAuditLog({
+      actor: "system",
+      action: "receipt.hash.mismatch",
+      targetType: "ActionReceipt",
+      targetId: row.receiptId,
+      detail: `receipt ${row.receiptId} 核验失败：${verification.reason}`,
+      // AuditRiskLevel 仅接受 low|medium|high，critical → high（与 approval.RISK_LEVEL_MAP 一致）
+      riskLevel: "high",
+      workspaceId: row.workspaceId,
+      traceId: row.traceId ?? undefined,
+      workflowRunId: row.workflowRunId,
+      contextSnapshot: {
+        storedHash: verification.stored,
+        computedHash: verification.computed,
+        connectorId: row.connectorId,
+        // 显式标注原始风险等级，保留 critical 语义用于合规追溯
+        originalRiskLevel: "critical",
+      },
+    }).catch(() => {
+      // writeAuditLog 内部已 logger.error 上报；此处 catch 仅防止 unhandled rejection
+    })
   }
   return { ...mapRow(row), hashValid: verification.valid }
 }

@@ -32,6 +32,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react"
+import { fetchWithWorkspace } from "@/lib/api-client"
 
 interface RedeemClientProps {
   token: string | null
@@ -99,7 +100,7 @@ export default function RedeemClient({ token, error }: RedeemClientProps) {
     const doRedeem = async () => {
       setStatus("redeeming")
       try {
-        const res = await fetch("/api/governance/invite-tokens/redeem", {
+        const res = await fetchWithWorkspace("/api/governance/invite-tokens/redeem", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token }),
