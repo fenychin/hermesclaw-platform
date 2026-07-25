@@ -79,7 +79,7 @@ export default function ResearchPage() {
 
   return (
     <PageTransition>
-      <div className="min-h-full bg-[#050505] text-[#F5F5F5] font-sans px-6 py-10 md:px-12 lg:px-20">
+      <div className="min-h-full bg-background text-foreground font-sans px-6 py-10 md:px-12 lg:px-20">
         <div className="max-w-[900px] mx-auto space-y-6">
           {/* 头部 */}
           <div className="flex items-center justify-between">
@@ -102,7 +102,7 @@ export default function ResearchPage() {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="搜索标题…"
-                className="w-60 bg-[#111111] border border-[#262626] rounded-lg pl-9 pr-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                className="w-60 bg-card border border-border rounded-lg pl-9 pr-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
               />
             </div>
           </div>
@@ -126,7 +126,7 @@ export default function ResearchPage() {
               {reports.map((r) => (
                 <div
                   key={r.id}
-                  className="flex items-start justify-between gap-4 bg-[#111111] border border-[#262626] rounded-xl px-4 py-3 hover:border-[#333333] transition-colors cursor-pointer"
+                  className="flex items-start justify-between gap-4 bg-card border border-border rounded-xl px-4 py-3 hover:border-input transition-colors cursor-pointer"
                   onClick={() => router.push(`/workspace/research/${r.id}`)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") router.push(`/workspace/research/${r.id}`);
@@ -151,7 +151,7 @@ export default function ResearchPage() {
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-[#1F1F1F] transition-colors"
+                      className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                       title="查看详情"
                       onClick={(e) => {
                         e.stopPropagation();

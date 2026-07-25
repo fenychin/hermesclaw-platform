@@ -34,7 +34,7 @@ export default function MarketingLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="bg-[#0A0A0F] text-white min-h-screen">
+    <div className="bg-background text-foreground min-h-screen">
       <MarketingNav />
       <main>{children}</main>
       <MarketingFooter />

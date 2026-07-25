@@ -147,7 +147,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
 
   if (!mounted) {
     return (
-      <div className="size-8 rounded-full bg-[#171717] border border-[#262626] animate-pulse" />
+      <div className="size-8 rounded-full bg-card border border-border animate-pulse" />
     );
   }
 
@@ -162,11 +162,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   const getPlanInfo = () => {
     switch (plan) {
       case "pro":
-        return { name: t.proPlan, badge: t.proBadge, color: "text-[#6D5EF9] bg-[#6D5EF9]/10 border-[#6D5EF9]/20" };
+        return { name: t.proPlan, badge: t.proBadge, color: "text-brand bg-brand/10 border-brand/20" };
       case "enterprise":
-        return { name: t.enterprisePlan, badge: t.enterpriseBadge, color: "text-amber-500 bg-amber-500/10 border-amber-500/20" };
+        return { name: t.enterprisePlan, badge: t.enterpriseBadge, color: "text-warning bg-warning/10 border-warning/20" };
       default:
-        return { name: t.freePlan, badge: t.freeBadge, color: "text-[#B3B3B3] bg-[#262626] border-[#333333]" };
+        return { name: t.freePlan, badge: t.freeBadge, color: "text-muted-foreground bg-muted border-border" };
     }
   };
 
@@ -180,12 +180,12 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
           {/* 返回头部 */}
           <button
             onClick={() => setActivePanel("main")}
-            className="flex items-center gap-1.5 text-xs text-[#B3B3B3] hover:text-[#F5F5F5] transition-colors"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="size-3.5" />
             {t.back}
           </button>
-          <div className="text-xs font-semibold text-[#B3B3B3] select-none pl-1">
+          <div className="text-xs font-semibold text-muted-foreground select-none pl-1">
             {t.language}
           </div>
           
@@ -195,13 +195,13 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               <button
                 key={langKey}
                 onClick={() => handleLangChange(langKey)}
-                className="w-full h-9 flex items-center justify-between px-2.5 rounded-lg text-sm transition-colors text-[#F5F5F5] hover:bg-[#1F1F1F] cursor-pointer"
+                className="w-full h-9 flex items-center justify-between px-2.5 rounded-lg text-sm transition-colors text-foreground hover:bg-accent cursor-pointer"
               >
                 <span>
                   {langKey === "zh-CN" ? "简体中文" : langKey === "en-US" ? "English" : "繁體中文"}
                 </span>
                 {currentLang === langKey && (
-                  <Check className="size-4 text-[#6D5EF9]" />
+                  <Check className="size-4 text-brand" />
                 )}
               </button>
             ))}
@@ -214,46 +214,46 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
       <div className="space-y-3.5">
         {/* 顶部用户信息区 */}
         <div className="flex flex-col gap-1 pl-1">
-          <div className="text-[#F5F5F5] text-sm font-semibold truncate select-all max-w-[210px]">
+          <div className="text-foreground text-sm font-semibold truncate select-all max-w-[210px]">
             {userEmail}
           </div>
           <div>
-            <span className={cn("inline-flex items-center px-1.5 py-0.5 rounded-[6px] text-[10px] font-semibold border leading-none select-none", planInfo.color)}>
+            <span className={cn("inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold border leading-none select-none", planInfo.color)}>
               {planInfo.badge}
             </span>
           </div>
         </div>
 
-        <div className="h-px bg-[#262626] -mx-4" />
+        <div className="h-px bg-muted -mx-4" />
 
         {/* 积分状态区 */}
         <div className="space-y-2.5 px-1">
           <div className="flex justify-between items-center text-xs">
-            <span className="flex items-center gap-1 text-[#F5F5F5] font-semibold">
-              <Sparkles className="size-3.5 text-[#6D5EF9] fill-[#6D5EF9]" />
+            <span className="flex items-center gap-1 text-foreground font-semibold">
+              <Sparkles className="size-3.5 text-brand fill-current" />
               {planInfo.name}
             </span>
-            <span className="text-[#B3B3B3]">
-              <strong className="text-[#F5F5F5] font-bold">{points}</strong> {t.pointsText}
+            <span className="text-muted-foreground">
+              <strong className="text-foreground font-bold">{points}</strong> {t.pointsText}
             </span>
           </div>
 
           {/* 积分进度条 */}
-          <div className="w-full h-1 bg-[#262626] rounded-full overflow-hidden">
+          <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
             <div 
-              className="h-full bg-[#6D5EF9] rounded-full transition-all duration-300"
+              className="h-full bg-brand rounded-full transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
 
           {/* 积分明细 */}
-          <div className="text-[11px] text-[#B3B3B3] leading-normal space-y-0.5 pl-0.5 select-none">
+          <div className="text-[11px] text-muted-foreground leading-normal space-y-0.5 pl-0.5 select-none">
             <div className="flex items-center gap-1.5">
-              <span className="size-1 bg-[#B3B3B3]/40 rounded-full" />
+              <span className="size-1 bg-muted-foreground/40 rounded-full" />
               <span>{t.subPoints}: {subscriptionPoints}</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="size-1 bg-[#B3B3B3]/40 rounded-full" />
+              <span className="size-1 bg-muted-foreground/40 rounded-full" />
               <span>{t.dailyPoints}: {dailyRewardPoints}/{maxDailyRewardPoints}</span>
             </div>
           </div>
@@ -264,13 +264,13 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               closeMenu();
               router.push("/billing/plans");
             }}
-            className="w-full h-9 mt-1 bg-[#1F1F1F] text-[#F5F5F5] border border-[#262626] hover:bg-[#2A2A2A] transition-colors rounded-[12px] text-xs font-semibold flex items-center justify-center cursor-pointer"
+            className="w-full h-9 mt-1 bg-muted text-foreground border border-border hover:bg-accent transition-colors rounded-lg text-xs font-semibold flex items-center justify-center cursor-pointer"
           >
             {t.upgradeBtn}
           </button>
         </div>
 
-        <div className="h-px bg-[#262626] -mx-4" />
+        <div className="h-px bg-muted -mx-4" />
 
         {/* 菜单项 */}
         <div className="space-y-0.5">
@@ -280,9 +280,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               closeMenu();
               router.push("/invite-onboarding");
             }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
-            <TestTube2 className="size-4 text-[#B3B3B3]" />
+            <TestTube2 className="size-4 text-muted-foreground" />
             <span className="flex-1 text-left">测试中心</span>
           </button>
 
@@ -293,9 +293,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
                 closeMenu();
                 router.push("/invite-campaigns");
               }}
-              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
             >
-              <Megaphone className="size-4 text-[#B3B3B3]" />
+              <Megaphone className="size-4 text-muted-foreground" />
               <span className="flex-1 text-left">邀约管理</span>
             </button>
           )}
@@ -307,9 +307,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
                 closeMenu();
                 router.push("/admin/feedback");
               }}
-              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
             >
-              <Inbox className="size-4 text-[#B3B3B3]" />
+              <Inbox className="size-4 text-muted-foreground" />
               <span className="flex-1 text-left">用户反馈</span>
             </button>
           )}
@@ -322,9 +322,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               closeMenu();
               router.push("/settings");
             }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
-            <Settings className="size-4 text-[#B3B3B3]" />
+            <Settings className="size-4 text-muted-foreground" />
             <span className="flex-1 text-left">{t.settings}</span>
           </button>
 
@@ -334,9 +334,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               closeMenu();
               router.push("/rewards");
             }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
-            <Gift className="size-4 text-[#B3B3B3]" />
+            <Gift className="size-4 text-muted-foreground" />
             <span className="flex-1 text-left">{t.rewards}</span>
           </button>
 
@@ -346,11 +346,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               // 切换至二级多语言面板，且不关闭弹窗
               setActivePanel("lang");
             }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
-            <Globe className="size-4 text-[#B3B3B3]" />
+            <Globe className="size-4 text-muted-foreground" />
             <span className="flex-1 text-left">{t.language}</span>
-            <ChevronRight className="size-3.5 text-[#B3B3B3]" />
+            <ChevronRight className="size-3.5 text-muted-foreground" />
           </button>
 
           {/* 文档 */}
@@ -359,15 +359,15 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             target="_blank"
             rel="noopener noreferrer"
             onClick={closeMenu}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
-            <BookOpen className="size-4 text-[#B3B3B3]" />
+            <BookOpen className="size-4 text-muted-foreground" />
             <span className="flex-1 text-left">{t.docs}</span>
-            <ExternalLink className="size-3 text-[#B3B3B3]" />
+            <ExternalLink className="size-3 text-muted-foreground" />
           </a>
         </div>
 
-        <div className="h-px bg-[#262626] -mx-4" />
+        <div className="h-px bg-muted -mx-4" />
 
         {/* 登录与登出 */}
         {session ? (
@@ -376,7 +376,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               closeMenu();
               await signOut({ callbackUrl: "/login" });
             }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#EF4444] hover:bg-[#EF4444]/10 transition-colors cursor-pointer"
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
           >
             <LogOut className="size-4" />
             <span className="flex-1 text-left font-semibold">{t.logout}</span>
@@ -387,17 +387,17 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               closeMenu();
               router.push("/login");
             }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#6D5EF9] hover:bg-[#6D5EF9]/10 transition-colors cursor-pointer"
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-brand hover:bg-brand/10 transition-colors cursor-pointer"
           >
             <LogIn className="size-4" />
             <span className="flex-1 text-left font-semibold">{t.login}</span>
           </button>
         )}
 
-        <div className="h-px bg-[#262626] -mx-4" />
+        <div className="h-px bg-muted -mx-4" />
 
         {/* 底部尾注当前账户信息 */}
-        <div className="text-center text-[10px] text-[#B3B3B3]/40 select-none py-0.5 leading-none">
+        <div className="text-center text-[10px] text-muted-foreground/40 select-none py-0.5 leading-none">
           {userEmail} ({planInfo.badge})
         </div>
       </div>
@@ -412,11 +412,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         {...props}
         title={collapsed ? (session?.user?.name || userEmail.split("@")[0] || "账户") : undefined}
         className={cn(
-          "flex items-center rounded-xl bg-[#111111] hover:bg-[#1F1F1F] transition-all duration-150 outline-none select-none cursor-pointer",
+          "flex items-center rounded-xl bg-card hover:bg-accent transition-all duration-150 outline-none select-none cursor-pointer",
           collapsed ? "w-9 h-9 gap-0 justify-center p-0" : "h-9 gap-2 pl-1.5 pr-2"
         )}
       >
-        <div className="flex size-7 items-center justify-center rounded-lg bg-[#6D5EF9]/10 text-[#6D5EF9] shrink-0">
+        <div className="flex size-7 items-center justify-center rounded-lg bg-brand/10 text-brand shrink-0">
           {session?.user?.image ? (
             <img 
               src={session.user.image} 
@@ -429,10 +429,10 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         </div>
         {!collapsed && (
           <div className="flex flex-row items-center gap-1.5 text-left min-w-0 select-none">
-            <span className="text-[#F5F5F5] text-xs font-semibold truncate">
+            <span className="text-foreground text-xs font-semibold truncate">
               {session?.user?.name || userEmail.split("@")[0]}
             </span>
-            <span className="text-[#B3B3B3] text-[10px] shrink-0 leading-none">
+            <span className="text-muted-foreground text-[10px] shrink-0 leading-none">
               {planInfo.name}
             </span>
           </div>
@@ -450,7 +450,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         if (!open) setActivePanel("main"); // 关闭时切回主视图
       }}>
         <SheetTrigger render={<MenuTriggerButton collapsed={collapsed} />} />
-        <SheetContent side="bottom" className="bg-[#111111] border-t border-[#262626] rounded-t-[16px] p-6 max-h-[90vh] overflow-y-auto">
+        <SheetContent side="bottom" className="bg-card border-t border-border rounded-t-lg p-6 max-h-[90vh] overflow-y-auto">
           <SheetHeader className="sr-only">
             <SheetTitle>{t.title}</SheetTitle>
           </SheetHeader>
@@ -472,7 +472,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         side={side} 
         align={align} 
         sideOffset={6} 
-        className="w-[240px] bg-[#111111] border border-[#262626] rounded-[16px] p-4 shadow-xl z-50 transition-transform"
+        className="w-[240px] bg-card border border-border rounded-lg p-4 shadow-xl z-50 transition-transform"
       >
         {renderMenuContent(() => setMenuOpen(false))}
       </PopoverContent>

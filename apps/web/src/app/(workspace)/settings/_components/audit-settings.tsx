@@ -116,7 +116,7 @@ export function AuditSettings() {
         <button
           type="button"
           onClick={() => refetch()}
-          className="bg-brand hover:bg-brand/90 mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium text-white transition-colors"
+          className="bg-brand hover:bg-brand/90 mt-4 inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-brand-foreground transition-colors"
         >
           <RefreshCw className="size-4" />
           重新加载
@@ -178,7 +178,7 @@ export function AuditSettings() {
       <div className="flex-1 overflow-y-auto min-h-0 space-y-2">
         {isLoading ? (
           <SkeletonList count={8}>
-            {(i) => <div key={i} className="h-14 bg-accent/40 rounded-xl animate-pulse" />}
+            {(i) => <div key={i} className="h-14 bg-accent/40 rounded-lg animate-pulse" />}
           </SkeletonList>
         ) : logs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -193,7 +193,7 @@ export function AuditSettings() {
               key={log.id}
               type="button"
               onClick={() => setExpandedId(expandedId === log.id ? null : log.id)}
-              className="w-full bg-card border border-border hover:border-brand/20 rounded-xl p-4 text-left transition-all"
+              className="w-full bg-card border border-border hover:border-brand/20 rounded-lg p-4 text-left transition-all"
             >
               {/* 主行 */}
               <div className="flex items-center gap-3">

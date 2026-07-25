@@ -150,7 +150,7 @@ export function ProposalDetailSheet({
               <p className="text-foreground text-sm leading-6 whitespace-pre-wrap mb-4">
                 {description}
               </p>
-              <div className="text-success text-sm flex items-start gap-2 bg-success/5 p-3 rounded-xl">
+              <div className="text-success text-sm flex items-start gap-2 bg-success/5 p-3 rounded-lg">
                 <span className="shrink-0 font-bold mt-0.5">✓</span>
                 <span className="whitespace-pre-wrap leading-relaxed">{proposal.estimatedImpact}</span>
               </div>
@@ -175,7 +175,7 @@ export function ProposalDetailSheet({
               )}
 
               {riskLevel === "high" && (
-                <div className="bg-danger/10 border border-danger/30 rounded-xl p-3 text-sm text-danger flex items-start gap-2">
+                <div className="bg-danger/10 border border-danger/30 rounded-lg p-3 text-sm text-danger flex items-start gap-2">
                   <span className="shrink-0 mt-0.5">⚠️</span>
                   <span>高风险变更：此修改可能影响核心业务逻辑，请务必确认是否需要同时调整相关的保护性边界规则。</span>
                 </div>

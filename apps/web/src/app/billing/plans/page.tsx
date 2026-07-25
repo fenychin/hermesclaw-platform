@@ -22,7 +22,7 @@ import { PLANS, Plan } from "@/constants/plans";
 // 功能勾标志组件 (品牌紫)
 const CheckIcon = ({ className }: { className?: string }) => (
   <svg 
-    className={className || "size-4 text-[#6D5EF9] shrink-0"} 
+    className={className || "size-4 text-brand shrink-0"} 
     fill="none" 
     viewBox="0 0 24 24" 
     stroke="currentColor" 
@@ -164,15 +164,15 @@ export default function PlansPage() {
   };
   if (loading || !subscription) {
     return (
-      <div className="min-h-screen bg-[#050505] text-[#F5F5F5] font-sans px-8 py-12 flex flex-col items-center justify-start select-none animate-pulse space-y-12">
+      <div className="min-h-screen bg-background text-foreground font-sans px-8 py-12 flex flex-col items-center justify-start select-none animate-pulse space-y-12">
         <div className="space-y-3.5 text-center">
-          <Skeleton className="h-8 w-44 bg-[#262626] mx-auto" />
-          <Skeleton className="h-4 w-96 bg-[#262626] mx-auto" />
+          <Skeleton className="h-8 w-44 bg-muted mx-auto" />
+          <Skeleton className="h-4 w-96 bg-muted mx-auto" />
         </div>
-        <Skeleton className="h-10 w-44 bg-[#111111] rounded-full mx-auto" />
+        <Skeleton className="h-10 w-44 bg-card rounded-full mx-auto" />
         <div className="grid grid-cols-3 gap-6 w-full max-w-6xl">
           {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-[480px] bg-[#111111] rounded-[16px] border border-[#262626]" />
+            <Skeleton key={i} className="h-[480px] bg-card rounded-xl border border-border" />
           ))}
         </div>
       </div>
@@ -180,12 +180,12 @@ export default function PlansPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#F5F5F5] font-sans px-6 py-12 md:px-12 lg:px-24 select-none relative overflow-x-hidden">
+    <div className="min-h-screen bg-background text-foreground font-sans px-6 py-12 md:px-12 lg:px-24 select-none relative overflow-x-hidden">
       {/* 返回按钮 (右上角/左上角) */}
       <div className="max-w-6xl mx-auto mb-6">
         <button
           onClick={() => router.push("/settings/billing")}
-          className="flex items-center gap-1.5 text-xs text-[#B3B3B3] hover:text-[#F5F5F5] transition-colors cursor-pointer bg-transparent border-none outline-none font-semibold"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer bg-transparent border-none outline-none font-semibold"
         >
           <ArrowLeft className="size-3.5" />
           返回账单设置
@@ -195,22 +195,22 @@ export default function PlansPage() {
       {/* 顶部标题区 */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
         <div className="text-3xl md:text-4xl font-extrabold tracking-tight">套餐与定价</div>
-        <p className="text-sm text-[#B3B3B3] leading-relaxed">
+        <p className="text-sm text-muted-foreground leading-relaxed">
           选择适合总工作流程的套餐，随时升级或降级
         </p>
       </div>
 
       {/* 计费周期切换器 */}
       <div className="flex justify-center mt-10">
-        <div className="flex bg-[#111111] border border-[#262626] p-1 rounded-full relative">
+        <div className="flex bg-card border border-border p-1 rounded-full relative">
           {/* 月付 Tab */}
           <button
             type="button"
             onClick={() => setBillingCycle("month")}
             className={`h-9 px-6 rounded-full text-xs font-semibold transition-all cursor-pointer ${
               billingCycle === "month"
-                ? "bg-[#6D5EF9] text-white"
-                : "text-[#B3B3B3] hover:text-[#F5F5F5]"
+                ? "bg-brand text-brand-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             月付
@@ -222,13 +222,13 @@ export default function PlansPage() {
             onClick={() => setBillingCycle("year")}
             className={`h-9 px-6 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 relative ${
               billingCycle === "year"
-                ? "bg-[#6D5EF9] text-white"
-                : "text-[#B3B3B3] hover:text-[#F5F5F5]"
+                ? "bg-brand text-brand-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             <span>年付</span>
             <span className={`inline-flex px-1 py-0.5 rounded-[4px] text-[8px] font-bold leading-none ${
-              billingCycle === "year" ? "bg-white/20 text-white" : "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+              billingCycle === "year" ? "bg-brand-foreground/20 text-brand-foreground" : "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
             }`}>
               节省20%
             </span>
@@ -248,15 +248,15 @@ export default function PlansPage() {
             return (
               <div
                 key={plan.id}
-                className={`rounded-[16px] p-5 flex flex-col justify-between relative transition-all duration-300 ${
+                className={`rounded-xl p-5 flex flex-col justify-between relative transition-all duration-300 ${
                   plan.premium
-                    ? "bg-gradient-to-br from-[#171717] via-[#201C3E] to-[#121024] border-[#6D5EF9]/40 text-white shadow-xl shadow-[#6D5EF9]/5"
-                    : "bg-[#111111] border border-[#262626] hover:border-[#333333]"
-                } ${plan.recommended ? "ring-1 ring-[#6D5EF9] border-[#6D5EF9]" : ""}`}
+                    ? "bg-card border border-brand/40 text-foreground shadow-xl"
+                    : "bg-card border border-border hover:border-input"
+                } ${plan.recommended ? "ring-1 ring-brand border-brand" : ""}`}
               >
                 {/* 各种角标 */}
                 {plan.recommended && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#6D5EF9] text-white shadow-md">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-brand text-brand-foreground shadow-md">
                     推荐
                   </div>
                 )}
@@ -271,7 +271,7 @@ export default function PlansPage() {
                   {/* 卡片头部 */}
                   <div className="space-y-1">
                     <span className={`text-[10px] font-extrabold uppercase tracking-widest ${
-                      plan.premium ? "text-amber-400" : "text-[#B3B3B3]/60"
+                      plan.premium ? "text-warning" : "text-muted-foreground/60"
                     }`}>
                       {plan.tag}
                     </span>
@@ -279,7 +279,7 @@ export default function PlansPage() {
                       <span className="text-3xl font-extrabold font-mono transition-all duration-200">
                         ${currentPrice}
                       </span>
-                      <span className="text-[10px] text-[#B3B3B3]/60 font-medium">
+                      <span className="text-[10px] text-muted-foreground/60 font-medium">
                         {billingCycle === "year" && plan.yearlyPrice > 0 
                           ? "/月，按年计费" 
                           : plan.monthlyPrice > 0 ? "/月" : ""}
@@ -288,11 +288,11 @@ export default function PlansPage() {
                   </div>
 
                   {/* 特征列表 */}
-                  <ul className="space-y-3.5 text-xs text-[#B3B3B3] border-t border-[#262626] pt-4">
+                  <ul className="space-y-3.5 text-xs text-muted-foreground border-t border-border pt-4">
                     {plan.features.map((feature, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <CheckIcon className={`size-3.5 shrink-0 mt-0.5 ${
-                          plan.premium ? "text-amber-400" : "text-[#6D5EF9]"
+                          plan.premium ? "text-warning" : "text-brand"
                         }`} />
                         <span className="leading-snug">{feature}</span>
                       </li>
@@ -305,7 +305,7 @@ export default function PlansPage() {
                   {isCurrent ? (
                     <Button
                       disabled
-                      className="w-full h-10 rounded-[12px] bg-[#262626] text-[#B3B3B3]/50 border-none font-semibold text-xs cursor-not-allowed"
+                      className="w-full h-10 rounded-lg bg-secondary text-muted-foreground/50 border-none font-semibold text-xs cursor-not-allowed"
                     >
                       当前套餐
                     </Button>
@@ -313,10 +313,10 @@ export default function PlansPage() {
                     <Button
                       onClick={() => handleUpgrade(plan.id)}
                       disabled={loadingPlanId !== null}
-                      className={`w-full h-10 rounded-[12px] font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                      className={`w-full h-10 rounded-lg font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition-all ${
                         plan.premium
-                          ? "bg-white hover:bg-white/90 text-[#050505]"
-                          : "bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white"
+                          ? "bg-white hover:bg-white/90 text-background"
+                          : "bg-brand hover:bg-brand/90 text-brand-foreground"
                       }`}
                     >
                       {loadingPlanId === plan.id && <Loader2 className="size-3.5 animate-spin" />}
@@ -333,23 +333,23 @@ export default function PlansPage() {
       {/* ==========================================
           积分包购买区
          ========================================== */}
-      <div className="max-w-6xl mx-auto mt-16 pt-10 border-t border-[#262626]/80 space-y-6">
+      <div className="max-w-6xl mx-auto mt-16 pt-10 border-t border-border/80 space-y-6">
         <div className="space-y-1">
           <div className="text-xl font-bold flex items-center gap-1.5">
-            <Gift className="size-5 text-[#6D5EF9]" />
+            <Gift className="size-5 text-brand" />
             购买积分
           </div>
-          <p className="text-xs text-[#B3B3B3] max-w-2xl leading-relaxed">
+          <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
             需要更多积分？以每积分 $0.15 的价格购买任意数量，购买 4,000+ 积分可享 30% 折扣！
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* 左卡：灵活购买 */}
-          <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col justify-between h-[230px] shadow-sm">
+          <div className="bg-card border border-border rounded-xl p-5 flex flex-col justify-between h-[230px] shadow-sm">
             <div className="space-y-4">
               <div className="flex justify-between items-center">
-                <span className="text-xs text-[#F5F5F5] font-semibold">灵活自主购买</span>
+                <span className="text-xs text-foreground font-semibold">灵活自主购买</span>
                 {isFlexibleDiscounted && (
                   <span className="inline-flex px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                     批量充值 7 折特惠
@@ -359,11 +359,11 @@ export default function PlansPage() {
 
               {/* 步进器及快选 */}
               <div className="flex gap-2">
-                <div className="flex items-center bg-[#171717] border border-[#262626] rounded-xl h-10 px-2 shrink-0">
+                <div className="flex items-center bg-card border border-border rounded-xl h-10 px-2 shrink-0">
                   <button
                     onClick={handleDecrement}
                     type="button"
-                    className="flex size-6 items-center justify-center rounded-lg text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#262626] transition-colors"
+                    className="flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                   >
                     <Minus className="size-3.5" />
                   </button>
@@ -371,12 +371,12 @@ export default function PlansPage() {
                     type="text"
                     value={purchaseAmount}
                     onChange={(e) => setPurchaseAmount(Math.max(10, parseInt(e.target.value.replace(/\D/g, "")) || 10))}
-                    className="w-12 text-center text-xs font-bold font-mono bg-transparent outline-none border-none text-[#F5F5F5]"
+                    className="w-12 text-center text-xs font-bold font-mono bg-transparent outline-none border-none text-foreground"
                   />
                   <button
                     onClick={handleIncrement}
                     type="button"
-                    className="flex size-6 items-center justify-center rounded-lg text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#262626] transition-colors"
+                    className="flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                   >
                     <Plus className="size-3.5" />
                   </button>
@@ -389,8 +389,8 @@ export default function PlansPage() {
                       onClick={() => handleQuickSelect(val)}
                       className={`flex-1 min-w-[40px] h-10 rounded-xl border text-xs font-semibold font-mono transition-all ${
                         purchaseAmount === val
-                          ? "bg-[#6D5EF9]/10 border-[#6D5EF9] text-[#F5F5F5]"
-                          : "bg-[#171717] border-[#262626] text-[#B3B3B3] hover:border-[#333333]"
+                          ? "bg-brand/10 border-brand text-foreground"
+                          : "bg-card border-border text-muted-foreground hover:border-input"
                       }`}
                     >
                       {val}
@@ -403,16 +403,16 @@ export default function PlansPage() {
               <div className="flex items-center justify-between text-xs pt-1.5 min-h-[22px]">
                 {isFlexibleDiscounted ? (
                   <div className="flex items-center gap-2">
-                    <span className="text-[#B3B3B3]/40 line-through font-mono">${flexibleOriginalPrice.toFixed(2)}</span>
+                    <span className="text-muted-foreground/40 line-through font-mono">${flexibleOriginalPrice.toFixed(2)}</span>
                     <span className="text-emerald-500 font-bold font-mono">${flexibleFinalPrice.toFixed(2)}</span>
                     <span className="text-[10px] px-1 bg-emerald-500/10 text-emerald-500 rounded border border-emerald-500/20 leading-none py-0.5 font-semibold">
                       每积分$0.105
                     </span>
                   </div>
                 ) : (
-                  <div className="text-[#B3B3B3]/60 flex items-center gap-1.5">
+                  <div className="text-muted-foreground/60 flex items-center gap-1.5">
                     <span className="font-mono">${flexibleFinalPrice.toFixed(2)}</span>
-                    <span className="text-[9px] text-[#B3B3B3]/40">单价: $0.15/积分 (满250打7折)</span>
+                    <span className="text-[9px] text-muted-foreground/40">单价: $0.15/积分 (满250打7折)</span>
                   </div>
                 )}
               </div>
@@ -421,7 +421,7 @@ export default function PlansPage() {
             <Button
               onClick={handlePurchaseFlexible}
               disabled={purchasing}
-              className="w-full h-10 rounded-[12px] bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
+              className="w-full h-10 rounded-lg bg-brand hover:bg-brand/90 text-brand-foreground font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
             >
               {purchasing && <Loader2 className="size-3.5 animate-spin" />}
               购买 {purchaseAmount} 积分
@@ -429,7 +429,7 @@ export default function PlansPage() {
           </div>
 
           {/* 右卡：固定 4000 积分批量大优惠 */}
-          <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col justify-between h-[230px] shadow-sm relative group hover:border-[#333333]/80 transition-all">
+          <div className="bg-card border border-border rounded-xl p-5 flex flex-col justify-between h-[230px] shadow-sm relative group hover:border-input/80 transition-all">
             <div className="absolute top-4 right-4">
               <span className="inline-flex px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 shadow-sm">
                 30%折扣
@@ -438,21 +438,21 @@ export default function PlansPage() {
 
             <div className="space-y-4">
               <div className="space-y-0.5">
-                <span className="text-xs text-[#B3B3B3] font-medium">企业级批量礼包</span>
-                <div className="text-[#F5F5F5] text-2xl font-bold font-mono">
+                <span className="text-xs text-muted-foreground font-medium">企业级批量礼包</span>
+                <div className="text-foreground text-2xl font-bold font-mono">
                   4,000 积分
                 </div>
               </div>
 
               {/* 折扣合计 */}
               <div className="flex items-center gap-2.5 pt-1.5 select-all">
-                <span className="text-[#B3B3B3]/40 line-through font-mono text-base font-bold">$600.00</span>
+                <span className="text-muted-foreground/40 line-through font-mono text-base font-bold">$600.00</span>
                 <span className="text-emerald-500 font-extrabold font-mono text-2xl">$420.00</span>
                 <span className="text-[10px] px-1 bg-emerald-500/10 text-emerald-500 rounded border border-emerald-500/20 leading-none py-0.5 font-semibold">
                   每积分 $0.105
                 </span>
               </div>
-              <p className="text-[10px] text-[#B3B3B3]/50 leading-relaxed">
+              <p className="text-[10px] text-muted-foreground/50 leading-relaxed">
                 购买一次性注入大量计算配额。适合执行高频次的复杂 Workflow 任务及大规模 Multi-Agent 编排。
               </p>
             </div>
@@ -460,7 +460,7 @@ export default function PlansPage() {
             <Button
               onClick={handlePurchaseBulk}
               disabled={purchasingBulk}
-              className="w-full h-10 rounded-[12px] bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
+              className="w-full h-10 rounded-lg bg-brand hover:bg-brand/90 text-brand-foreground font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
             >
               {purchasingBulk && <Loader2 className="size-3.5 animate-spin" />}
               购买 4000 积分

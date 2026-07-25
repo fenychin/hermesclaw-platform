@@ -164,13 +164,13 @@ export const AUTOMATION_LEVEL_META: Record<
   L1: {
     label: "全自动执行",
     short: "L1",
-    className: "bg-muted/50 text-white border-border",
+    className: "bg-muted/50 text-foreground border-border",
     desc: "无需审批，直接执行",
   },
   L2: {
     label: "建议执行",
     short: "L2",
-    className: "bg-muted/50 text-white border-border",
+    className: "bg-muted/50 text-foreground border-border",
     desc: "可自动执行，系统留痕可审查",
   },
   L3: {

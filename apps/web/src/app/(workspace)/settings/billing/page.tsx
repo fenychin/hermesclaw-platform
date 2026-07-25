@@ -43,7 +43,7 @@ const loadComponentWithRetry = <T,>(importFn: () => Promise<T>, retries = 3, int
 // 异步 SSR-safe 导入折线图组件，加载过程中渲染 Skeleton，包含重试容错与泛型类型保留
 const UsageChart = dynamic(() => loadComponentWithRetry(() => import("./_components/usage-chart")), {
   ssr: false,
-  loading: () => <Skeleton className="h-[300px] w-full bg-[#111111] border border-[#262626] rounded-[16px] animate-pulse" />
+  loading: () => <Skeleton className="h-[300px] w-full bg-card border border-border rounded-lg animate-pulse" />
 });
 
 // React 错误边界，防止图表渲染或加载崩溃导致整个账单主页面白屏
@@ -64,10 +64,10 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, 
   override render() {
     if (this.state.hasError) {
       return (
-        <div className="w-full h-[300px] bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col items-center justify-center text-center select-none">
-          <AlertCircle className="size-8 text-[#EF4444] mb-2" />
-          <div className="text-[#F5F5F5] text-sm font-semibold mb-1">使用量图表加载失败</div>
-          <p className="text-[#B3B3B3] text-xs max-w-xs mb-4">
+        <div className="w-full h-[300px] bg-card border border-border rounded-lg p-5 flex flex-col items-center justify-center text-center select-none">
+          <AlertCircle className="size-8 text-destructive mb-2" />
+          <div className="text-foreground text-sm font-semibold mb-1">使用量图表加载失败</div>
+          <p className="text-muted-foreground text-xs max-w-xs mb-4">
             可能是网络抖动或组件热重载所致，点击下方按钮尝试重新加载。
           </p>
           <Button 
@@ -75,7 +75,7 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, 
             onClick={() => {
               this.setState({ hasError: false });
             }}
-            className="h-8 rounded-lg bg-[#1F1F1F] text-[#F5F5F5] border border-[#262626] hover:bg-[#2A2A2A] text-xs cursor-pointer"
+            className="h-8 rounded-lg bg-card text-foreground border border-border hover:bg-accent text-xs cursor-pointer"
           >
             重试
           </Button>
@@ -132,12 +132,12 @@ const renderCardBrandIcon = (brand: string) => {
   const normalized = brand.toLowerCase();
   if (normalized === "visa") {
     return (
-      <svg className="size-6 text-[#1A1F71]" viewBox="0 0 24 24" fill="currentColor">
+      <svg className="size-6 text-chart-3" viewBox="0 0 24 24" fill="currentColor">
         <path d="M12 2A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2m5.2 12.8H15L16.2 9h2.2L17.2 14.8m-6-5.8 1 3.5.4-2.1c.1-.8-.4-1.4-1.2-1.4H8.8L8.7 9l2.1.2c.4 0 .4.2.4.6l-1.3 5h2.2L14.7 9h-3.5M6.2 9H4.1L4 9.2c1.7.4 2.8 1.1 3.2 2.2l.8-4H6.2m-1.2 5.8h.4l.6-2.9 2-2.9H6l-1 5.8z"/>
       </svg>
     );
   }
-  return <CreditCard className="size-4 text-[#B3B3B3]" />;
+  return <CreditCard className="size-4 text-muted-foreground" />;
 };
 
 export default function BillingSettingsPage() {
@@ -281,23 +281,23 @@ export default function BillingSettingsPage() {
     return (
       <div className="space-y-8 select-none font-sans animate-pulse">
         {/* 标题 */}
-        <div className="space-y-1.5 pb-5 border-b border-[#262626]">
-          <Skeleton className="h-7 w-28 bg-[#262626]" />
-          <Skeleton className="h-4 w-72 bg-[#262626]" />
+        <div className="space-y-1.5 pb-5 border-b border-border">
+          <Skeleton className="h-7 w-28 bg-muted" />
+          <Skeleton className="h-4 w-72 bg-muted" />
         </div>
         {/* 4格卡片骨架 */}
         <div className="grid grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-28 bg-[#111111] rounded-[16px] border border-[#262626]" />
+            <Skeleton key={i} className="h-28 bg-card rounded-lg border border-border" />
           ))}
         </div>
         {/* 积分详情双卡片骨架 */}
         <div className="grid grid-cols-2 gap-4">
-          <Skeleton className="h-48 bg-[#111111] rounded-[16px] border border-[#262626]" />
-          <Skeleton className="h-48 bg-[#111111] rounded-[16px] border border-[#262626]" />
+          <Skeleton className="h-48 bg-card rounded-lg border border-border" />
+          <Skeleton className="h-48 bg-card rounded-lg border border-border" />
         </div>
         {/* 图表骨架 */}
-        <Skeleton className="h-[300px] w-full bg-[#111111] rounded-[16px] border border-[#262626]" />
+        <Skeleton className="h-[300px] w-full bg-card rounded-lg border border-border" />
       </div>
     );
   }
@@ -307,17 +307,17 @@ export default function BillingSettingsPage() {
   const totalCredits = overview.credits.total;
   const usagePercentage = Math.min(100, parseFloat(((usedCredits / totalCredits) * 100).toFixed(1)));
   
-  // 超出 90% 变警告橙 #F59E0B，否则是品牌紫 #6D5EF9
+  // 超出 90% 变警告橙 var(--warning)，否则是品牌紫 var(--brand)
   const isExceededWarning = usagePercentage >= 90;
-  const progressColor = isExceededWarning ? "bg-[#F59E0B]" : "bg-[#6D5EF9]";
-  const progressTextColor = isExceededWarning ? "text-[#F59E0B]" : "text-[#6D5EF9]";
+  const progressColor = isExceededWarning ? "bg-warning" : "bg-brand";
+  const progressTextColor = isExceededWarning ? "text-warning" : "text-brand";
 
   return (
     <div className="space-y-8 font-sans">
       {/* 标题 */}
-      <div className="space-y-1.5 border-b border-[#262626] pb-5 select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold">账单管理</div>
-        <p className="text-[#B3B3B3] text-sm">
+      <div className="space-y-1.5 border-b border-border pb-5 select-none">
+        <div className="text-foreground text-2xl font-bold">账单管理</div>
+        <p className="text-muted-foreground text-sm">
           查看您的订阅套餐，充值账户积分，并管理支付方式与发票
         </p>
       </div>
@@ -327,26 +327,26 @@ export default function BillingSettingsPage() {
          ========================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 select-none">
         {/* 卡1：当前套餐 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm relative group hover:border-[#333333] transition-all">
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm relative group hover:border-border transition-all">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">当前套餐</span>
-              <div className="text-[#F5F5F5] text-base font-bold flex items-center gap-1.5">
+              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">当前套餐</span>
+              <div className="text-foreground text-base font-bold flex items-center gap-1.5">
                 {overview.plan.name}
                 {overview.plan.active && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 leading-none">
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-success/10 text-success border border-success/20 leading-none">
                     Active
                   </span>
                 )}
               </div>
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#6D5EF9]">
+            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-brand">
               <Sparkles className="size-4" />
             </div>
           </div>
           <button
             onClick={() => window.location.href = "/billing/plans"}
-            className="text-[11px] text-[#6D5EF9] font-semibold hover:text-[#6D5EF9]/90 text-left mt-2 flex items-center gap-0.5 group cursor-pointer"
+            className="text-[11px] text-brand font-semibold hover:text-brand/90 text-left mt-2 flex items-center gap-0.5 group cursor-pointer"
           >
             升级套餐
             <ExternalLink className="size-3 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -354,65 +354,65 @@ export default function BillingSettingsPage() {
         </div>
 
         {/* 卡2：下次续费 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-[#333333] transition-all">
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-border transition-all">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">下次续费</span>
-              <div className="text-[#F5F5F5] text-sm font-bold mt-0.5 leading-snug">
+              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">下次续费</span>
+              <div className="text-foreground text-sm font-bold mt-0.5 leading-snug">
                 {formatDateToChinese(overview.plan.nextBillingDate)}
               </div>
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#B3B3B3]">
+            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
               <Calendar className="size-4" />
             </div>
           </div>
-          <div className="text-[10px] text-[#B3B3B3]/50">
+          <div className="text-[10px] text-muted-foreground/50">
             自动按月结账
           </div>
         </div>
 
         {/* 卡3：金额 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-[#333333] transition-all">
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-border transition-all">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">下次账单金额</span>
-              <div className="text-[#F5F5F5] text-lg font-mono font-bold mt-0.5">
+              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">下次账单金额</span>
+              <div className="text-foreground text-lg font-mono font-bold mt-0.5">
                 ${overview.plan.amount.toFixed(2)}
               </div>
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#B3B3B3]">
+            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
               <Wallet className="size-4" />
             </div>
           </div>
-          <div className="text-[10px] text-[#B3B3B3]/50">
+          <div className="text-[10px] text-muted-foreground/50">
             含应纳税款金额
           </div>
         </div>
 
         {/* 卡4：支付方式 */}
-        <div className="bg-[#171717] border border-[#262626] rounded-[16px] p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-[#333333] transition-all">
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-border transition-all">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] text-[#B3B3B3]/60 font-semibold tracking-wider uppercase">支付方式</span>
+              <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">支付方式</span>
               {overview.plan.paymentMethod ? (
                 <div className="flex items-center gap-1.5 mt-0.5">
                   {renderCardBrandIcon(overview.plan.paymentMethod.brand)}
-                  <span className="text-[#F5F5F5] text-xs font-mono font-bold">
+                  <span className="text-foreground text-xs font-mono font-bold">
                     •••• {overview.plan.paymentMethod.last4}
                   </span>
                 </div>
               ) : (
-                <div className="text-[#B3B3B3]/50 text-xs mt-1">未设置支付方式</div>
+                <div className="text-muted-foreground/50 text-xs mt-1">未设置支付方式</div>
               )}
             </div>
-            <div className="size-8 rounded-full bg-[#262626] flex items-center justify-center text-[#B3B3B3]">
+            <div className="size-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
               <CreditCard className="size-4" />
             </div>
           </div>
           <button
             onClick={handleManagePayment}
             disabled={redirectingPortal}
-            className="text-[11px] text-[#B3B3B3] hover:text-[#F5F5F5] font-semibold text-left mt-2 flex items-center gap-1 cursor-pointer"
+            className="text-[11px] text-muted-foreground hover:text-foreground font-semibold text-left mt-2 flex items-center gap-1 cursor-pointer"
           >
             {redirectingPortal && <Loader2 className="size-3 animate-spin" />}
             管理支付方式
@@ -425,25 +425,25 @@ export default function BillingSettingsPage() {
          ========================================== */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* 左卡：套餐积分 */}
-        <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
+        <div className="bg-card border border-border rounded-lg p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
           <div className="space-y-3.5">
             <div className="flex justify-between items-end">
               <div className="space-y-0.5">
-                <span className="text-xs text-[#B3B3B3] font-medium">账户积分使用</span>
-                <div className="text-[#F5F5F5] text-2xl font-bold font-mono">
-                  {usedCredits} <span className="text-xs text-[#B3B3B3]/50 font-normal">/ {totalCredits}</span>
+                <span className="text-xs text-muted-foreground font-medium">账户积分使用</span>
+                <div className="text-foreground text-2xl font-bold font-mono">
+                  {usedCredits} <span className="text-xs text-muted-foreground/50 font-normal">/ {totalCredits}</span>
                 </div>
               </div>
               <div className="text-right">
                 <span className={`text-[10px] font-bold ${progressTextColor}`}>
                   已使用 {usagePercentage}%
                 </span>
-                <div className="text-[9px] text-[#B3B3B3]/40 mt-0.5">积分剩余</div>
+                <div className="text-[9px] text-muted-foreground/40 mt-0.5">积分剩余</div>
               </div>
             </div>
 
             {/* 横向进度条 (超出 90% 变橙色) */}
-            <div className="w-full h-2.5 bg-[#262626] rounded-full overflow-hidden border border-[#333333]/30">
+            <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden border border-border/30">
               <div 
                 className={`h-full transition-all duration-500 rounded-full ${progressColor}`}
                 style={{ width: `${usagePercentage}%` }}
@@ -452,30 +452,30 @@ export default function BillingSettingsPage() {
 
             {/* 积分构成明细 */}
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <div className="flex items-center gap-2 text-xs text-[#B3B3B3]">
-                <span className="size-2 rounded-full bg-[#6D5EF9]" />
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="size-2 rounded-full bg-brand" />
                 <span className="truncate">订阅积分: {overview.credits.subscription}</span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-[#B3B3B3]">
-                <span className="size-2 rounded-full bg-[#4da3ff]" />
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="size-2 rounded-full bg-chart-1" />
                 <span className="truncate">每日奖励积分: {overview.credits.dailyReward}</span>
               </div>
             </div>
           </div>
 
           {/* 底部重置时间 */}
-          <div className="border-t border-[#262626] pt-3 text-[10px] text-[#B3B3B3]/60 flex items-center gap-1">
+          <div className="border-t border-border pt-3 text-[10px] text-muted-foreground/60 flex items-center gap-1">
             <span>🔄 积分重置于 {formatDateToChinese(overview.credits.resetDate)}</span>
           </div>
         </div>
 
         {/* 右卡：积分包购买 */}
-        <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
+        <div className="bg-card border border-border rounded-lg p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <span className="text-xs text-[#F5F5F5] font-semibold">快速充值额外积分</span>
+              <span className="text-xs text-foreground font-semibold">快速充值额外积分</span>
               {isDiscounted && (
-                <span className="inline-flex px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                <span className="inline-flex px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-warning/10 text-warning border border-warning/20">
                   超值 7 折优惠已激活
                 </span>
               )}
@@ -483,11 +483,11 @@ export default function BillingSettingsPage() {
 
             {/* 步进器及快捷数值 */}
             <div className="flex gap-2">
-              <div className="flex items-center bg-[#171717] border border-[#262626] rounded-xl h-10 px-2 shrink-0">
+              <div className="flex items-center bg-card border border-border rounded-lg h-10 px-2 shrink-0">
                 <button
                   onClick={handleDecrement}
                   type="button"
-                  className="flex size-6 items-center justify-center rounded-lg text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#262626] transition-colors"
+                  className="flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                 >
                   <Minus className="size-3.5" />
                 </button>
@@ -495,12 +495,12 @@ export default function BillingSettingsPage() {
                   type="text"
                   value={purchaseAmount}
                   onChange={(e) => setPurchaseAmount(Math.max(10, parseInt(e.target.value.replace(/\D/g, "")) || 10))}
-                  className="w-12 text-center text-xs font-bold font-mono bg-transparent outline-none border-none text-[#F5F5F5]"
+                  className="w-12 text-center text-xs font-bold font-mono bg-transparent outline-none border-none text-foreground"
                 />
                 <button
                   onClick={handleIncrement}
                   type="button"
-                  className="flex size-6 items-center justify-center rounded-lg text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#262626] transition-colors"
+                  className="flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                 >
                   <Plus className="size-3.5" />
                 </button>
@@ -511,10 +511,10 @@ export default function BillingSettingsPage() {
                     key={val}
                     type="button"
                     onClick={() => handleQuickSelect(val)}
-                    className={`flex-1 min-w-[40px] h-10 rounded-xl border text-xs font-semibold font-mono transition-all ${
+                    className={`flex-1 min-w-[40px] h-10 rounded-lg border text-xs font-semibold font-mono transition-all ${
                       purchaseAmount === val
-                        ? "bg-[#6D5EF9]/10 border-[#6D5EF9] text-[#F5F5F5]"
-                        : "bg-[#171717] border-[#262626] text-[#B3B3B3] hover:border-[#333333]"
+                        ? "bg-brand/10 border-brand text-foreground"
+                        : "bg-card border-border text-muted-foreground hover:border-border"
                     }`}
                   >
                     {val}
@@ -527,16 +527,16 @@ export default function BillingSettingsPage() {
             <div className="flex items-center justify-between text-xs pt-1.5 min-h-[22px]">
               {isDiscounted ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-[#B3B3B3]/40 line-through font-mono">${originalPrice.toFixed(2)}</span>
-                  <span className="text-emerald-500 font-bold font-mono">${finalPrice.toFixed(2)}</span>
-                  <span className="text-[10px] px-1 bg-emerald-500/10 text-emerald-500 rounded border border-emerald-500/20 leading-none py-0.5 font-semibold">
+                  <span className="text-muted-foreground/40 line-through font-mono">${originalPrice.toFixed(2)}</span>
+                  <span className="text-success font-bold font-mono">${finalPrice.toFixed(2)}</span>
+                  <span className="text-[10px] px-1 bg-success/10 text-success rounded border border-success/20 leading-none py-0.5 font-semibold">
                     每积分$0.105
                   </span>
                 </div>
               ) : (
-                <div className="text-[#B3B3B3]/60 flex items-center gap-1.5">
+                <div className="text-muted-foreground/60 flex items-center gap-1.5">
                   <span className="font-mono">${finalPrice.toFixed(2)}</span>
-                  <span className="text-[9px] text-[#B3B3B3]/40">单价: $0.15/积分 (满250打7折)</span>
+                  <span className="text-[9px] text-muted-foreground/40">单价: $0.15/积分 (满250打7折)</span>
                 </div>
               )}
             </div>
@@ -546,7 +546,7 @@ export default function BillingSettingsPage() {
           <Button
             onClick={handlePurchase}
             disabled={purchasing}
-            className="w-full h-10 rounded-[12px] bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
+            className="w-full h-10 rounded-lg bg-brand hover:bg-brand-muted text-brand-foreground font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
           >
             {purchasing && <Loader2 className="size-3.5 animate-spin" />}
             购买 {purchaseAmount} 积分
@@ -564,29 +564,29 @@ export default function BillingSettingsPage() {
       {/* ==========================================
           区块4：发票记录
          ========================================== */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none flex items-center gap-1.5">
-          <FileText className="size-4 text-[#6D5EF9]" />
+      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="text-foreground text-sm font-semibold select-none flex items-center gap-1.5">
+          <FileText className="size-4 text-brand" />
           历史付款发票
         </div>
 
         {overview.invoices.length === 0 ? (
           /* 发票空态 */
-          <div className="p-10 border border-[#262626] border-dashed rounded-xl text-center flex flex-col items-center justify-center space-y-3.5 select-none">
-            <div className="size-10 rounded-full bg-[#171717] border border-[#262626] flex items-center justify-center text-[#B3B3B3]">
+          <div className="p-10 border border-border border-dashed rounded-lg text-center flex flex-col items-center justify-center space-y-3.5 select-none">
+            <div className="size-10 rounded-full bg-card border border-border flex items-center justify-center text-muted-foreground">
               <HelpCircle className="size-5" />
             </div>
             <div className="space-y-0.5">
-              <div className="text-xs text-[#F5F5F5] font-semibold">暂无发票</div>
-              <p className="text-[10px] text-[#B3B3B3]/50">您的发票将在首次付款后显示在此处</p>
+              <div className="text-xs text-foreground font-semibold">暂无发票</div>
+              <p className="text-[10px] text-muted-foreground/50">您的发票将在首次付款后显示在此处</p>
             </div>
           </div>
         ) : (
           /* 发票表格 */
-          <div className="overflow-x-auto border border-[#262626] rounded-xl select-none">
-            <table className="w-full text-left border-collapse text-xs text-[#B3B3B3]">
+          <div className="overflow-x-auto border border-border rounded-lg select-none">
+            <table className="w-full text-left border-collapse text-xs text-muted-foreground">
               <thead>
-                <tr className="bg-[#171717] border-b border-[#262626] text-[#F5F5F5] font-semibold">
+                <tr className="bg-card border-b border-border text-foreground font-semibold">
                   <th className="p-3">发票日期</th>
                   <th className="p-3">订阅套餐</th>
                   <th className="p-3">付款金额</th>
@@ -596,13 +596,13 @@ export default function BillingSettingsPage() {
               </thead>
               <tbody>
                 {overview.invoices.map((inv) => (
-                  <tr key={inv.id} className="border-b border-[#262626]/50 hover:bg-[#171717]/40 transition-colors">
+                  <tr key={inv.id} className="border-b border-border/50 hover:bg-card/40 transition-colors">
                     <td className="p-3">{inv.date}</td>
-                    <td className="p-3 text-[#F5F5F5] font-medium">{inv.planName}</td>
+                    <td className="p-3 text-foreground font-medium">{inv.planName}</td>
                     <td className="p-3 font-mono font-semibold">${inv.amount.toFixed(2)}</td>
                     <td className="p-3">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-500">
-                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-success">
+                        <span className="size-1.5 rounded-full bg-success" />
                         已付清
                       </span>
                     </td>
@@ -610,7 +610,7 @@ export default function BillingSettingsPage() {
                       <button
                         onClick={() => handleDownloadInvoice(inv.id)}
                         disabled={downloadingInvoiceId === inv.id}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#B3B3B3] hover:text-[#F5F5F5] cursor-pointer bg-transparent border-none outline-none"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer bg-transparent border-none outline-none"
                       >
                         {downloadingInvoiceId === inv.id ? (
                           <Loader2 className="size-3 animate-spin" />

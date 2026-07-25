@@ -48,10 +48,10 @@ interface ModelsResponse {
 
 /** Provider 卡片图标配色（与 settings runtime pill 风格统一） */
 const PROVIDER_ACCENT: Record<LlmProviderMeta["id"], string> = {
-  anthropic: "from-orange-500/20 to-orange-600/5 border-orange-500/30",
-  deepseek: "from-blue-500/20 to-blue-600/5 border-blue-500/30",
-  openai: "from-emerald-500/20 to-emerald-600/5 border-emerald-500/30",
-  gemini: "from-purple-500/20 to-purple-600/5 border-purple-500/30",
+  anthropic: "from-warning/20 to-warning/5 border-warning/30",
+  deepseek: "from-brand-blue/20 to-brand-blue/5 border-brand-blue/30",
+  openai: "from-success/20 to-success/5 border-success/30",
+  gemini: "from-brand/20 to-brand/5 border-brand/30",
 }
 
 /** Provider 文档/注册链接 */
@@ -146,7 +146,7 @@ export default function ModelsPage() {
 
       {/* Provider 卡片网格 */}
       {error ? (
-        <div className="border border-danger/20 bg-danger/5 rounded-xl p-4 text-xs text-danger flex items-start gap-2">
+        <div className="border border-danger/20 bg-danger/5 rounded-lg p-4 text-xs text-danger flex items-start gap-2">
           <AlertCircle className="size-4 shrink-0 mt-0.5" />
           <div>
             <div className="font-semibold">加载失败</div>
@@ -165,7 +165,7 @@ export default function ModelsPage() {
       )}
 
       {/* 配置说明卡 */}
-      <div className="border border-info/20 bg-info/5 rounded-xl p-4 text-[11px] text-muted-foreground space-y-2">
+      <div className="border border-info/20 bg-info/5 rounded-lg p-4 text-[11px] text-muted-foreground space-y-2">
         <div className="flex items-start gap-2">
           <KeyRound className="size-4 text-info shrink-0 mt-0.5" />
           <div>
@@ -219,7 +219,7 @@ function StatCard({
       ? "text-warning"
       : "text-info"
   return (
-    <div className="border border-border/50 rounded-xl p-3 bg-card">
+    <div className="border border-border/50 rounded-lg p-3 bg-card">
       <div className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</div>
       <div className={cn("text-2xl font-bold mt-1 font-mono", toneColor)}>{value}</div>
     </div>

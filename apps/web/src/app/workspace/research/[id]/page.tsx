@@ -52,7 +52,7 @@ export default function ResearchDetailPage() {
   };
 
   return (
-    <div className="min-h-full bg-[#050505] text-[#F5F5F5] font-sans px-6 py-10 md:px-12 lg:px-20">
+    <div className="min-h-full bg-background text-foreground font-sans px-6 py-10 md:px-12 lg:px-20">
       <div className="max-w-[900px] mx-auto space-y-4">
         {/* 面包屑 */}
         <div className="flex items-center justify-between">

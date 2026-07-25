@@ -202,7 +202,7 @@ export default function IncidentsPage() {
 
       {/* 内容 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{(error as Error).message}
         </div>
       )}
@@ -212,7 +212,7 @@ export default function IncidentsPage() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-32 bg-accent/30 rounded-xl animate-pulse border border-border/40"
+              className="h-32 bg-accent/30 rounded-lg animate-pulse border border-border/40"
             />
           ))}
         </div>
@@ -241,7 +241,7 @@ export default function IncidentsPage() {
                 key={i.incidentId}
                 data-testid={`incident-${i.incidentId}`}
                 className={cn(
-                  "bg-card border rounded-xl p-4 space-y-3 transition-all hover:border-primary/20",
+                  "bg-card border rounded-lg p-4 space-y-3 transition-all hover:border-primary/20",
                   i.severity === "critical"
                     ? "border-danger/40"
                     : i.severity === "high"
@@ -380,7 +380,7 @@ export default function IncidentsPage() {
       )}
 
       {/* 三类事件分类说明 */}
-      <div className="border border-info/20 bg-info/5 rounded-xl p-4 text-[11px] text-muted-foreground space-y-2">
+      <div className="border border-info/20 bg-info/5 rounded-lg p-4 text-[11px] text-muted-foreground space-y-2">
         <div className="flex items-start gap-2">
           <AlertTriangle className="size-4 text-info shrink-0 mt-0.5" />
           <div>
@@ -416,7 +416,7 @@ function SummaryCard({
   color: string
 }) {
   return (
-    <div className={cn("border rounded-xl p-3 space-y-1", color)}>
+    <div className={cn("border rounded-lg p-3 space-y-1", color)}>
       <div className="flex items-center justify-between">
         <span className="text-[11px] uppercase tracking-wide">{label}</span>
         <Icon className="size-4" />

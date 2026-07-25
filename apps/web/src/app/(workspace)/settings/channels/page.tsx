@@ -140,7 +140,7 @@ function AddChannelDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
       <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <h3 className="text-sm font-semibold text-foreground">添加渠道</h3>
@@ -238,7 +238,7 @@ function AddChannelDialog({
               type="submit"
               size="sm"
               disabled={submitting || !token.trim()}
-              className="h-8 text-xs bg-primary hover:bg-primary/90 text-white"
+              className="h-8 text-xs bg-primary hover:bg-primary/90 text-foreground"
             >
               {submitting ? (
                 <><Loader2 className="size-3.5 animate-spin mr-1" />提交中</>
@@ -263,7 +263,7 @@ function ChannelCard({ status }: { status: ChannelStatus }) {
   const isDomestic = DOMESTIC_CHANNELS.includes(channelType);
 
   return (
-    <div className="bg-card border border-border rounded-xl p-4 flex flex-col gap-2">
+    <div className="bg-card border border-border rounded-lg p-4 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
@@ -452,7 +452,7 @@ export default function ChannelsPage() {
             <Button
               onClick={() => setAddOpen(true)}
               size="sm"
-              className="h-9 text-xs bg-primary hover:bg-primary/90 text-white"
+              className="h-9 text-xs bg-primary hover:bg-primary/90 text-foreground"
             >
               <Plus className="size-3.5 mr-1" />
               添加渠道
@@ -463,7 +463,7 @@ export default function ChannelsPage() {
 
       {/* P3-2: 会话统计摘要（仅在有数据且非 Gateway 不可达时显示） */}
       {sessionsData && !isGatewayDown && sessionsData.totalSessions >= 0 && (
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-2.5">
+        <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5">
           <Activity className="size-4 text-primary shrink-0" />
           <div className="flex items-center gap-1">
             <span className="text-xs text-muted-foreground">总会话数</span>
@@ -507,14 +507,14 @@ export default function ChannelsPage() {
       {isLoading && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-24 bg-card border border-border rounded-xl animate-pulse" />
+            <div key={i} className="h-24 bg-card border border-border rounded-lg animate-pulse" />
           ))}
         </div>
       )}
 
       {/* 加载失败 */}
       {isError && !isLoading && (
-        <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
+        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-4">
           <AlertCircle className="size-4 text-danger shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-danger">渠道列表加载失败</p>
@@ -526,7 +526,7 @@ export default function ChannelsPage() {
       {/* Gateway 不可达：后端返回了 error 占位项（channel="all" + error 字段） */}
       {isGatewayDown && (
         <div className="flex flex-col gap-3">
-          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-4">
+          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-4">
             <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <p className="text-sm text-warning">OpenClaw Gateway 不可达</p>

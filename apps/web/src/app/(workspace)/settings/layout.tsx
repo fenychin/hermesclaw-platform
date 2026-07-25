@@ -164,12 +164,12 @@ function SettingsSidebarNav() {
               aria-expanded={isExpanded}
               className="w-full flex items-center justify-between px-3 mb-1.5 group cursor-pointer select-none"
             >
-              <span className="text-[10px] text-[#B3B3B3]/40 font-semibold uppercase tracking-wider group-hover:text-[#B3B3B3]/70 transition-colors">
+              <span className="text-[10px] text-muted-foreground/40 font-semibold uppercase tracking-wider group-hover:text-muted-foreground/70 transition-colors">
                 {group.label}
               </span>
               <ChevronDown
                 className={cn(
-                  "size-3 text-[#B3B3B3]/40 transition-transform duration-200 group-hover:text-[#B3B3B3]/70",
+                  "size-3 text-muted-foreground/40 transition-transform duration-200 group-hover:text-muted-foreground/70",
                   !isExpanded && "-rotate-90",
                 )}
               />
@@ -186,14 +186,14 @@ function SettingsSidebarNav() {
                     className={cn(
                       "flex items-center gap-2.5 px-3 h-9 rounded-lg text-xs transition-all relative cursor-pointer",
                       isActive
-                        ? "bg-[#1F1F1F] text-[#F5F5F5] font-semibold border-l-2 border-l-[#6D5EF9] rounded-l-none"
-                        : "text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#1F1F1F]/40",
+                        ? "bg-card text-foreground font-semibold border-l-2 border-l-brand rounded-l-none"
+                        : "text-muted-foreground hover:text-foreground hover:bg-card/40",
                     )}
                   >
                     <Icon
                       className={cn(
                         "size-3.5",
-                        isActive ? "text-[#6D5EF9]" : "text-[#B3B3B3]",
+                        isActive ? "text-brand" : "text-muted-foreground",
                       )}
                     />
                     <span>{item.label}</span>
@@ -227,9 +227,9 @@ export default function SettingsLayout({
   // 如果没有挂载，提供骨架屏避免 hydration mismatch
   if (!mounted) {
     return (
-      <div className="flex h-screen bg-[#050505] text-[#F5F5F5] font-sans animate-pulse">
-        <div className="w-[220px] bg-[#111111] border-r border-[#262626]" />
-        <div className="flex-1 bg-[#050505]" />
+      <div className="flex h-screen bg-background text-foreground font-sans animate-pulse">
+        <div className="w-[220px] bg-card border-r border-border" />
+        <div className="flex-1 bg-background" />
       </div>
     );
   }
@@ -244,27 +244,27 @@ export default function SettingsLayout({
   const getBadgeStyle = () => {
     switch (plan) {
       case "pro":
-        return { text: "专业", style: "text-[#6D5EF9] bg-[#6D5EF9]/10 border-[#6D5EF9]/20" };
+        return { text: "专业", style: "text-brand bg-brand/10 border-brand/20" };
       case "enterprise":
-        return { text: "企业", style: "text-amber-500 bg-amber-500/10 border-amber-500/20" };
+        return { text: "企业", style: "text-warning bg-warning/10 border-warning/20" };
       default:
-        return { text: "免费", style: "text-[#B3B3B3] bg-[#262626] border-[#333333]" };
+        return { text: "免费", style: "text-muted-foreground bg-muted border-border" };
     }
   };
 
   const badge = getBadgeStyle();
 
   return (
-    <div className="flex h-screen bg-[#050505] text-[#F5F5F5] font-sans select-none overflow-hidden relative">
-      {/* 左侧导航栏 (宽 220px, bg #111111, border-r #262626) */}
-      <div className="w-[220px] bg-[#111111] border-r border-[#262626] flex flex-col justify-between p-4 shrink-0 relative">
+    <div className="flex h-screen bg-background text-foreground font-sans select-none overflow-hidden relative">
+      {/* 左侧导航栏 (宽 220px, bg var(--card), border-r var(--border)) */}
+      <div className="w-[220px] bg-card border-r border-border flex flex-col justify-between p-4 shrink-0 relative">
         <div className="flex flex-col gap-6 flex-1 min-h-0">
           {/* 顶部 Logo 与区域标识 */}
           <div className="flex items-center justify-between px-1 select-none pt-2 shrink-0">
             <div className="flex items-center gap-2">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#6D5EF9] to-[#4da3ff] shadow-md shadow-[#6D5EF9]/10 shrink-0">
+              <div className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-chart-1 shadow-md shadow-brand/10 shrink-0">
                 <svg
-                  className="size-3.5 text-white"
+                  className="size-3.5 text-foreground"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -275,14 +275,14 @@ export default function SettingsLayout({
                   <path d="M2 12l10 5 10-5" />
                 </svg>
               </div>
-              <span className="text-[#F5F5F5] text-sm font-bold tracking-wide">
+              <span className="text-foreground text-sm font-bold tracking-wide">
                 设置中心
               </span>
             </div>
             {/* 关闭按钮 (X，右上角) */}
             <button
               onClick={() => router.push("/workspace/chat")}
-              className="flex size-6 items-center justify-center rounded-md border border-[#262626] bg-[#171717] text-[#B3B3B3] hover:text-[#F5F5F5] hover:border-[#333333] transition-all duration-200 shadow-sm cursor-pointer group"
+              className="flex size-6 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground hover:border-border transition-all duration-200 shadow-sm cursor-pointer group"
               title="关闭设置"
             >
               <X className="size-3 group-hover:rotate-90 transition-transform duration-300" />
@@ -296,23 +296,23 @@ export default function SettingsLayout({
         </div>
 
         {/* 底部展示用户邮箱 + 套餐徽章 */}
-        <div className="border-t border-[#262626] pt-3 pb-1 flex flex-col gap-1.5 px-1 min-w-0 shrink-0">
-          <div className="text-xs text-[#B3B3B3] truncate select-all" title={userEmail}>
+        <div className="border-t border-border pt-3 pb-1 flex flex-col gap-1.5 px-1 min-w-0 shrink-0">
+          <div className="text-xs text-muted-foreground truncate select-all" title={userEmail}>
             {userEmail}
           </div>
           <div className="flex items-center gap-1.5">
-            <span className={cn("inline-flex items-center px-1.5 py-0.5 rounded-[4px] text-[9px] font-semibold border leading-none select-none", badge.style)}>
+            <span className={cn("inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-semibold border leading-none select-none", badge.style)}>
               {badge.text}
             </span>
             {plan !== "free" && (
-              <Sparkles className="size-3 text-[#6D5EF9] fill-[#6D5EF9]" />
+              <Sparkles className="size-3 text-brand fill-brand" />
             )}
           </div>
         </div>
       </div>
 
-      {/* 右侧内容区 (bg #050505, flex-1) */}
-      <div className="flex-1 bg-[#050505] flex flex-col relative h-full">
+      {/* 右侧内容区 (bg-background, flex-1) */}
+      <div className="flex-1 bg-background flex flex-col relative h-full">
         {/* 主内容载体 (max-w 900px, 居中) */}
         <div className="flex-1 overflow-y-auto px-8 py-12 md:px-16 lg:px-24">
           <div className="max-w-[900px] w-full mx-auto min-h-full pb-12">

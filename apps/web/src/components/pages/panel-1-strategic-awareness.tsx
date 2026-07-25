@@ -95,6 +95,7 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
   const polyPoints = dataPoints.map(p => `${p.x},${p.y}`).join(" ")
 
   // 数据点圆
+  // 数据可视化配色：SVG presentation 属性不支持 CSS 变量，保留 hex（token: --chart-2）
   const dataDots = dataPoints.map((p, i) => (
     <circle key={`dot-${i}`} cx={p.x} cy={p.y} r="2" fill="#3b82f6" />
   ))
@@ -125,6 +126,7 @@ function PolarRadar({ dimensions }: { dimensions: RadarDimension[] }) {
     <svg viewBox="0 0 160 160" className="w-full h-40" aria-label="雷达图">
       {gridCircles}
       {gridLines}
+      {/* 数据可视化配色：SVG 不支持 CSS 变量，保留 hex/rgba（token: --chart-2） */}
       <polygon
         points={polyPoints}
         fill="rgba(59,130,246,0.12)"

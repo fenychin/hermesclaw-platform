@@ -28,7 +28,7 @@ export const AUTOMATION_LEVEL_META_V2: Record<
     label: "完全自动",
     short: "L1",
     className:
-      "bg-muted/50 text-white border-border",
+      "bg-muted/50 text-foreground border-border",
     desc: "AI 生成方案，人类手工执行",
     tooltip: "L1 · 仅建议级：AI 生成方案，人类手工执行。适用于无副作用的读操作与分类任务。",
   },
@@ -36,7 +36,7 @@ export const AUTOMATION_LEVEL_META_V2: Record<
     label: "建议确认",
     short: "L2",
     className:
-      "bg-muted/50 text-white border-border",
+      "bg-muted/50 text-foreground border-border",
     desc: "AI 生成，人工点按触发执行",
     tooltip: "L2 · 半自动：AI 生成方案，人工点按触发执行。适用于邮件撰写、客户分析等标准输出类任务。",
   },

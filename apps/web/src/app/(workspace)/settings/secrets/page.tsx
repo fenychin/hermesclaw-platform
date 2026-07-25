@@ -178,12 +178,12 @@ export default function SecretsSettingsPage() {
     return (
       <div className="space-y-8 select-none font-sans">
         <div className="space-y-1.5">
-          <Skeleton className="h-7 w-28 bg-[#262626]" />
-          <Skeleton className="h-4 w-72 bg-[#262626]" />
+          <Skeleton className="h-7 w-28 bg-muted" />
+          <Skeleton className="h-4 w-72 bg-muted" />
         </div>
         <div className="space-y-6">
-          <Skeleton className="h-10 w-full bg-[#111111] rounded-[12px]" />
-          <Skeleton className="h-44 w-full bg-[#111111] rounded-[16px]" />
+          <Skeleton className="h-10 w-full bg-card rounded-lg" />
+          <Skeleton className="h-44 w-full bg-card rounded-lg" />
         </div>
       </div>
     );
@@ -192,13 +192,13 @@ export default function SecretsSettingsPage() {
   return (
     <div className="space-y-8 font-sans">
       {/* 标题 */}
-      <div className="flex justify-between items-start border-b border-[#262626] pb-5 select-none">
+      <div className="flex justify-between items-start border-b border-border pb-5 select-none">
         <div className="space-y-1.5">
-          <div className="text-[#F5F5F5] text-2xl font-bold flex items-center gap-2">
-            <Shield className="size-6 text-[#6D5EF9]" />
+          <div className="text-foreground text-2xl font-bold flex items-center gap-2">
+            <Shield className="size-6 text-brand" />
             受保护密钥
           </div>
-          <p className="text-[#B3B3B3] text-sm max-w-lg">
+          <p className="text-muted-foreground text-sm max-w-lg">
             管理智能体使用的 API 密钥与其他凭证。您的密钥和令牌有专属的受保护位置，在需要时供智能体使用——不必在聊天中粘贴。
           </p>
         </div>
@@ -207,7 +207,7 @@ export default function SecretsSettingsPage() {
             setCreatedSecretValue(null); // 重置一次性视图
             setCreateOpen(true);
           }}
-          className="h-10 px-4 bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white rounded-[12px] font-semibold text-xs flex items-center gap-1 cursor-pointer"
+          className="h-10 px-4 bg-brand hover:bg-brand-muted text-brand-foreground rounded-lg font-semibold text-xs flex items-center gap-1 cursor-pointer"
         >
           <Plus className="size-4" />
           添加密钥
@@ -221,21 +221,21 @@ export default function SecretsSettingsPage() {
           placeholder="搜索密钥或类型..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full h-10 pl-10 pr-4 bg-[#111111] border-[#262626] text-[#F5F5F5] rounded-[12px] placeholder:text-[#B3B3B3]/40 focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+          className="w-full h-10 pl-10 pr-4 bg-card border-border text-foreground rounded-lg placeholder:text-muted-foreground/40 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
         />
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-[#B3B3B3]/60" />
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground/60" />
       </div>
 
       {/* 列表渲染 */}
       {filteredSecrets.length === 0 ? (
         /* 空态 */
-        <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-12 text-center flex flex-col items-center justify-center space-y-4 select-none">
-          <div className="flex size-14 items-center justify-center rounded-full bg-[#262626] border border-[#333333] text-[#B3B3B3]">
-            <ShieldAlert className="size-6 text-[#B3B3B3]/70" />
+        <div className="bg-card border border-border rounded-lg p-12 text-center flex flex-col items-center justify-center space-y-4 select-none">
+          <div className="flex size-14 items-center justify-center rounded-full bg-muted border border-border text-muted-foreground">
+            <ShieldAlert className="size-6 text-muted-foreground/70" />
           </div>
           <div className="space-y-1">
-            <div className="text-[#F5F5F5] text-sm font-semibold">暂无密钥</div>
-            <p className="text-[#B3B3B3] text-xs max-w-[280px] leading-relaxed mx-auto">
+            <div className="text-foreground text-sm font-semibold">暂无密钥</div>
+            <p className="text-muted-foreground text-xs max-w-[280px] leading-relaxed mx-auto">
               目前尚未配置任何外部集成密钥，添加你的第一个密钥以授权 AI 员工接入外部服务。
             </p>
           </div>
@@ -244,17 +244,17 @@ export default function SecretsSettingsPage() {
               setCreatedSecretValue(null);
               setCreateOpen(true);
             }}
-            className="h-9 px-4 bg-[#1F1F1F] border border-[#262626] text-[#F5F5F5] hover:bg-[#2A2A2A] rounded-[12px] text-xs font-semibold"
+            className="h-9 px-4 bg-card border border-border text-foreground hover:bg-accent rounded-lg text-xs font-semibold"
           >
             添加我的第一个密钥
           </Button>
         </div>
       ) : (
         /* 数据表格 */
-        <div className="overflow-x-auto border border-[#262626] rounded-[16px] bg-[#111111] select-none shadow-lg">
-          <table className="w-full text-left border-collapse text-xs text-[#B3B3B3]">
+        <div className="overflow-x-auto border border-border rounded-lg bg-card select-none shadow-lg">
+          <table className="w-full text-left border-collapse text-xs text-muted-foreground">
             <thead>
-              <tr className="bg-[#171717] border-b border-[#262626] text-[#F5F5F5] font-semibold">
+              <tr className="bg-card border-b border-border text-foreground font-semibold">
                 <th className="p-3.5">密钥名称</th>
                 <th className="p-3.5">类型</th>
                 <th className="p-3.5">权限范围</th>
@@ -265,17 +265,17 @@ export default function SecretsSettingsPage() {
             </thead>
             <tbody>
               {filteredSecrets.map((sec) => (
-                <tr key={sec.id} className="border-b border-[#262626]/60 hover:bg-[#171717]/40 transition-colors">
-                  <td className="p-3.5 font-medium text-[#F5F5F5]">{sec.name}</td>
+                <tr key={sec.id} className="border-b border-border/60 hover:bg-card/40 transition-colors">
+                  <td className="p-3.5 font-medium text-foreground">{sec.name}</td>
                   <td className="p-3.5">
-                    <span className="inline-flex px-2 py-0.5 rounded-[6px] text-[10px] bg-[#262626] text-[#B3B3B3] border border-[#333333]">
+                    <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] bg-muted text-muted-foreground border border-border">
                       {sec.type}
                     </span>
                   </td>
                   <td className="p-3.5">
                     <div className="flex gap-1 flex-wrap">
                       {sec.scope.map((scp) => (
-                        <span key={scp} className="text-[9px] px-1 bg-[#6D5EF9]/10 text-[#6D5EF9] border border-[#6D5EF9]/20 rounded font-mono">
+                        <span key={scp} className="text-[9px] px-1 bg-brand/10 text-brand border border-brand/20 rounded font-mono">
                           {scp}
                         </span>
                       ))}
@@ -286,7 +286,7 @@ export default function SecretsSettingsPage() {
                   <td className="p-3.5 text-right">
                     <Button
                       variant="ghost"
-                      className="h-7 rounded-[10px] px-2 text-[10px] text-[#B3B3B3] hover:text-[#EF4444] hover:bg-[#EF4444]/10 cursor-pointer"
+                      className="h-7 rounded-lg px-2 text-[10px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
                       onClick={() => handleDeleteClick(sec)}
                     >
                       <Trash2 className="size-3.5" />
@@ -305,12 +305,12 @@ export default function SecretsSettingsPage() {
 
       {/* 创建密钥 Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="bg-[#111111] border border-[#262626] rounded-[16px] max-w-sm p-6 space-y-4">
+        <DialogContent className="bg-card border border-border rounded-lg max-w-sm p-6 space-y-4">
           <DialogHeader>
-            <DialogTitle className="text-[#F5F5F5] text-base font-bold select-none">
+            <DialogTitle className="text-foreground text-base font-bold select-none">
               {createdSecretValue ? "密钥已成功创建" : "添加新密钥"}
             </DialogTitle>
-            <DialogDescription className="text-[#B3B3B3] text-xs leading-relaxed select-none pt-1">
+            <DialogDescription className="text-muted-foreground text-xs leading-relaxed select-none pt-1">
               {createdSecretValue
                 ? "请立即复制并安全保存此密钥，关闭此弹层后将无法再次查看该密钥明文。"
                 : "将外部集成的密钥提供给智能体。我们对密钥进行了高度加密和受保护存储。"}
@@ -320,20 +320,20 @@ export default function SecretsSettingsPage() {
           {/* 条件视图渲染：一次性显示明文 */}
           {createdSecretValue ? (
             <div className="space-y-4">
-              <div className="flex items-center gap-2.5 p-3.5 bg-[#171717] border border-[#262626] rounded-xl relative group">
-                <div className="font-mono text-xs text-[#F5F5F5] break-all select-all flex-1 pr-8">
+              <div className="flex items-center gap-2.5 p-3.5 bg-card border border-border rounded-lg relative group">
+                <div className="font-mono text-xs text-foreground break-all select-all flex-1 pr-8">
                   {createdSecretValue}
                 </div>
                 <button
                   onClick={handleCopy}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 flex size-7 items-center justify-center rounded-lg bg-[#262626] hover:bg-[#333333] border border-[#333333] text-[#B3B3B3] hover:text-[#F5F5F5] transition-colors"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 flex size-7 items-center justify-center rounded-lg bg-muted hover:bg-accent border border-border text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  {copied ? <Check className="size-3.5 text-[#6D5EF9]" /> : <Copy className="size-3.5" />}
+                  {copied ? <Check className="size-3.5 text-brand" /> : <Copy className="size-3.5" />}
                 </button>
               </div>
               <DialogFooter className="select-none">
                 <Button
-                  className="w-full h-10 rounded-[12px] bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white font-semibold text-xs"
+                  className="w-full h-10 rounded-lg bg-brand hover:bg-brand-muted text-brand-foreground font-semibold text-xs"
                   onClick={() => setCreateOpen(false)}
                 >
                   我已妥善保存，关闭
@@ -345,21 +345,21 @@ export default function SecretsSettingsPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
               {/* 密钥名称 */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[#B3B3B3] text-xs font-semibold select-none">密钥名称</label>
+                <label className="text-muted-foreground text-xs font-semibold select-none">密钥名称</label>
                 <Input
                   type="text"
                   placeholder="如 OpenAI Production Key"
                   {...register("name")}
-                  className="bg-transparent border-[#262626] text-[#F5F5F5] focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+                  className="bg-transparent border-border text-foreground focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
                 />
                 {errors.name && (
-                  <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">{errors.name.message}</span>
+                  <span className="text-destructive text-xs leading-none mt-0.5">{errors.name.message}</span>
                 )}
               </div>
 
               {/* 密钥类型 */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[#B3B3B3] text-xs font-semibold select-none">密钥类型</label>
+                <label className="text-muted-foreground text-xs font-semibold select-none">密钥类型</label>
                 <Controller
                   name="type"
                   control={control}
@@ -367,7 +367,7 @@ export default function SecretsSettingsPage() {
                     <select
                       value={field.value}
                       onChange={field.onChange}
-                      className="w-full h-10 px-3 bg-[#171717] border border-[#262626] rounded-[12px] text-[#F5F5F5] outline-none transition-colors focus:border-[#6D5EF9] text-xs cursor-pointer"
+                      className="w-full h-10 px-3 bg-card border border-border rounded-lg text-foreground outline-none transition-colors focus:border-brand text-xs cursor-pointer"
                     >
                       <option value="API Key">API Key</option>
                       <option value="Token">Token</option>
@@ -379,30 +379,30 @@ export default function SecretsSettingsPage() {
 
               {/* 密钥值 */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[#B3B3B3] text-xs font-semibold select-none">密钥值</label>
+                <label className="text-muted-foreground text-xs font-semibold select-none">密钥值</label>
                 <div className="relative">
                   <Input
                     type={showSecretValue ? "text" : "password"}
                     placeholder="请输入密钥或口令"
                     {...register("value")}
-                    className="bg-transparent border-[#262626] text-[#F5F5F5] pr-10 focus-visible:border-[#6D5EF9] focus-visible:ring-2 focus-visible:ring-[#6D5EF9]/20"
+                    className="bg-transparent border-border text-foreground pr-10 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
                   />
                   <button
                     type="button"
                     onClick={() => setShowSecretValue(!showSecretValue)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B3B3B3] hover:text-[#F5F5F5]"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
                     {showSecretValue ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </button>
                 </div>
                 {errors.value && (
-                  <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">{errors.value.message}</span>
+                  <span className="text-destructive text-xs leading-none mt-0.5">{errors.value.message}</span>
                 )}
               </div>
 
               {/* 权限范围 (多选 checkbox) */}
               <div className="flex flex-col gap-2">
-                <label className="text-[#B3B3B3] text-xs font-semibold select-none">权限范围 (Scopes)</label>
+                <label className="text-muted-foreground text-xs font-semibold select-none">权限范围 (Scopes)</label>
                 <Controller
                   name="scope"
                   control={control}
@@ -428,7 +428,7 @@ export default function SecretsSettingsPage() {
                           />
                           <label
                             htmlFor={`scope-${scopeItem.id}`}
-                            className="text-[#B3B3B3] text-xs cursor-pointer hover:text-[#F5F5F5] transition-colors"
+                            className="text-muted-foreground text-xs cursor-pointer hover:text-foreground transition-colors"
                           >
                             {scopeItem.label}
                           </label>
@@ -438,7 +438,7 @@ export default function SecretsSettingsPage() {
                   )}
                 />
                 {errors.scope && (
-                  <span className="text-[#ff6b6b] text-xs leading-none mt-0.5">{errors.scope.message}</span>
+                  <span className="text-destructive text-xs leading-none mt-0.5">{errors.scope.message}</span>
                 )}
               </div>
 
@@ -447,7 +447,7 @@ export default function SecretsSettingsPage() {
                   render={
                     <Button
                       variant="outline"
-                      className="h-10 rounded-[12px] text-xs border-[#262626] bg-transparent text-[#B3B3B3] hover:bg-[#1F1F1F]"
+                      className="h-10 rounded-lg text-xs border-border bg-transparent text-muted-foreground hover:bg-card"
                       disabled={submitting}
                     />
                   }
@@ -456,7 +456,7 @@ export default function SecretsSettingsPage() {
                 </DialogClose>
                 <Button
                   type="submit"
-                  className="h-10 rounded-[12px] text-xs bg-[#6D5EF9] hover:bg-[#6D5EF9]/90 text-white font-semibold"
+                  className="h-10 rounded-lg text-xs bg-brand hover:bg-brand-muted text-brand-foreground font-semibold"
                   disabled={submitting}
                 >
                   {submitting && <Loader2 className="size-3 animate-spin mr-1" />}
@@ -470,13 +470,13 @@ export default function SecretsSettingsPage() {
 
       {/* 删除密钥二次确认 Dialog */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="bg-[#111111] border border-[#262626] rounded-[16px] max-w-sm p-5">
+        <DialogContent className="bg-card border border-border rounded-lg max-w-sm p-5">
           <DialogHeader>
-            <DialogTitle className="text-[#EF4444] text-base font-bold">
+            <DialogTitle className="text-destructive text-base font-bold">
               确认彻底删除该密钥？
             </DialogTitle>
-            <DialogDescription className="text-[#B3B3B3] text-xs leading-relaxed pt-1.5">
-              您确定要删除密钥 <strong className="text-[#F5F5F5]">{targetSecret?.name}</strong> 吗？删除后，智能体在运行相关工作流节点时将因缺少凭证而无法建立通信，此操作无法恢复。
+            <DialogDescription className="text-muted-foreground text-xs leading-relaxed pt-1.5">
+              您确定要删除密钥 <strong className="text-foreground">{targetSecret?.name}</strong> 吗？删除后，智能体在运行相关工作流节点时将因缺少凭证而无法建立通信，此操作无法恢复。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="mt-4 flex gap-2 justify-end">
@@ -484,7 +484,7 @@ export default function SecretsSettingsPage() {
               render={
                 <Button
                   variant="outline"
-                  className="h-9 rounded-[12px] text-xs border-[#262626] bg-transparent text-[#B3B3B3] hover:bg-[#1F1F1F]"
+                  className="h-9 rounded-lg text-xs border-border bg-transparent text-muted-foreground hover:bg-card"
                   disabled={deleting}
                 />
               }
@@ -492,7 +492,7 @@ export default function SecretsSettingsPage() {
               取消
             </DialogClose>
             <Button
-              className="h-9 rounded-[12px] text-xs bg-[#EF4444] hover:bg-[#EF4444]/90 text-white flex items-center gap-1"
+              className="h-9 rounded-lg text-xs bg-destructive hover:bg-destructive/90 text-destructive-foreground flex items-center gap-1"
               onClick={handleConfirmDelete}
               disabled={deleting}
             >

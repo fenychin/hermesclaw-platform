@@ -154,13 +154,13 @@ export default function ProfileSettingsPage() {
     return (
       <div className="space-y-8 select-none font-sans">
         <div className="space-y-1.5">
-          <Skeleton className="h-7 w-28 bg-[#262626]" />
-          <Skeleton className="h-4 w-72 bg-[#262626]" />
+          <Skeleton className="h-7 w-28 bg-muted" />
+          <Skeleton className="h-4 w-72 bg-muted" />
         </div>
         <div className="space-y-6">
-          <Skeleton className="h-28 w-full bg-[#111111] rounded-[16px]" />
-          <Skeleton className="h-40 w-full bg-[#111111] rounded-[16px]" />
-          <Skeleton className="h-36 w-full bg-[#111111] rounded-[16px]" />
+          <Skeleton className="h-28 w-full bg-card rounded-lg" />
+          <Skeleton className="h-40 w-full bg-card rounded-lg" />
+          <Skeleton className="h-36 w-full bg-card rounded-lg" />
         </div>
       </div>
     );
@@ -171,34 +171,34 @@ export default function ProfileSettingsPage() {
   return (
     <div className="space-y-8 font-sans">
       {/* 标题 */}
-      <div className="space-y-1.5 border-b border-[#262626] pb-5 select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold">个人资料</div>
-        <p className="text-[#B3B3B3] text-sm">
+      <div className="space-y-1.5 border-b border-border pb-5 select-none">
+        <div className="text-foreground text-2xl font-bold">个人资料</div>
+        <p className="text-muted-foreground text-sm">
           个性化设置他人在 HermesClaw 上如何查看与你互动
         </p>
       </div>
 
       {/* 区块 1: 头像 */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none">个人头像</div>
+      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="text-foreground text-sm font-semibold select-none">个人头像</div>
         <div className="flex items-center gap-5">
-          <div className="size-16 rounded-full bg-[#171717] border border-[#262626] flex items-center justify-center overflow-hidden shrink-0 relative">
+          <div className="size-16 rounded-full bg-card border border-border flex items-center justify-center overflow-hidden shrink-0 relative">
             {avatarUrl ? (
               <img src={avatarUrl} alt="Avatar" className="size-full object-cover" />
             ) : (
-              <span className="text-[#B3B3B3] text-lg font-bold">
+              <span className="text-muted-foreground text-lg font-bold">
                 {userEmail.charAt(0).toUpperCase()}
               </span>
             )}
             {uploading && (
-              <div className="absolute inset-0 bg-[#050505]/70 flex items-center justify-center">
-                <Loader2 className="size-4 animate-spin text-[#6D5EF9]" />
+              <div className="absolute inset-0 bg-background/70 flex items-center justify-center">
+                <Loader2 className="size-4 animate-spin text-brand" />
               </div>
             )}
           </div>
           <div className="space-y-2">
             <div className="flex items-center gap-3">
-              <label className="h-9 px-3.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white border border-[#262626] rounded-[12px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors select-none">
+              <label className="h-9 px-3.5 bg-card hover:bg-accent text-foreground border border-border rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors select-none">
                 <Upload className="size-3.5" />
                 上传头像
                 <input
@@ -210,7 +210,7 @@ export default function ProfileSettingsPage() {
                 />
               </label>
             </div>
-            <p className="text-[#B3B3B3] text-[10px] select-none">
+            <p className="text-muted-foreground text-[10px] select-none">
               仅支持 JPG, PNG。建议尺寸 1:1，大小不超过 2MB。
             </p>
           </div>
@@ -218,21 +218,21 @@ export default function ProfileSettingsPage() {
       </div>
 
       {/* 区块 2: 邮箱 */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none">账号邮箱</div>
+      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="text-foreground text-sm font-semibold select-none">账号邮箱</div>
         <div className="flex gap-3 max-w-md">
           <div className="flex-1">
             <Input
               type="email"
               value={userEmail}
               readOnly
-              className="bg-transparent border-[#262626] text-[#B3B3B3] h-10 select-all cursor-not-allowed focus-visible:ring-0 focus-visible:border-[#262626]"
+              className="bg-transparent border-border text-muted-foreground h-10 select-all cursor-not-allowed focus-visible:ring-0 focus-visible:border-border"
             />
           </div>
           <Button
             type="button"
             variant="outline"
-            className="h-10 px-4 rounded-[12px] bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white border border-[#262626]"
+            className="h-10 px-4 rounded-lg bg-card hover:bg-accent text-foreground border border-border"
             onClick={() => toast.info("更改邮箱功能需联系系统管理员")}
           >
             更改邮箱
@@ -241,18 +241,18 @@ export default function ProfileSettingsPage() {
       </div>
 
       {/* 区块 3: 已连接账号 */}
-      <div className="bg-[#111111] border border-[#262626] rounded-[16px] p-5 space-y-4">
-        <div className="text-[#F5F5F5] text-sm font-semibold select-none">已连接的第三方账户</div>
+      <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="text-foreground text-sm font-semibold select-none">已连接的第三方账户</div>
         <div className="space-y-3.5">
           {/* X (Twitter) 行 */}
-          <div className="flex items-center justify-between p-3.5 bg-[#171717] border border-[#262626] rounded-xl">
+          <div className="flex items-center justify-between p-3.5 bg-card border border-border rounded-lg">
             <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-[#262626] text-[#F5F5F5] shrink-0 border border-[#333333]">
+              <div className="flex size-9 items-center justify-center rounded-lg bg-muted text-foreground shrink-0 border border-border">
                 <TwitterIcon className="size-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-[#F5F5F5] text-sm font-semibold">X (Twitter)</div>
-                <div className="text-xs text-[#B3B3B3] mt-0.5 truncate max-w-[200px] select-all">
+                <div className="text-foreground text-sm font-semibold">X (Twitter)</div>
+                <div className="text-xs text-muted-foreground mt-0.5 truncate max-w-[200px] select-all">
                   {profile.twitter.connected
                     ? profile.twitter.connectedAt
                       ? `${profile.twitter.username} (连接于 ${profile.twitter.connectedAt})`
@@ -265,7 +265,7 @@ export default function ProfileSettingsPage() {
               {profile.twitter.connected ? (
                 <Button
                   variant="destructive"
-                  className="h-8 rounded-[12px] px-3 text-xs"
+                  className="h-8 rounded-lg px-3 text-xs"
                   onClick={() => triggerDisconnect("twitter")}
                 >
                   断开
@@ -273,7 +273,7 @@ export default function ProfileSettingsPage() {
               ) : (
                 <Button
                   variant="outline"
-                  className="h-8 rounded-[12px] px-3 text-xs border-[#262626] bg-[#1F1F1F] text-white hover:bg-[#2A2A2A]"
+                  className="h-8 rounded-lg px-3 text-xs border-border bg-card text-foreground hover:bg-accent"
                   onClick={() => handleConnect("twitter")}
                 >
                   连接
@@ -283,14 +283,14 @@ export default function ProfileSettingsPage() {
           </div>
 
           {/* Discord 行 */}
-          <div className="flex items-center justify-between p-3.5 bg-[#171717] border border-[#262626] rounded-xl">
+          <div className="flex items-center justify-between p-3.5 bg-card border border-border rounded-lg">
             <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-[#262626] text-[#F5F5F5] shrink-0 border border-[#333333]">
+              <div className="flex size-9 items-center justify-center rounded-lg bg-muted text-foreground shrink-0 border border-border">
                 <MessageSquare className="size-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-[#F5F5F5] text-sm font-semibold">Discord</div>
-                <div className="text-xs text-[#B3B3B3] mt-0.5 truncate max-w-[200px] select-all">
+                <div className="text-foreground text-sm font-semibold">Discord</div>
+                <div className="text-xs text-muted-foreground mt-0.5 truncate max-w-[200px] select-all">
                   {profile.discord.connected
                     ? profile.discord.connectedAt
                       ? `${profile.discord.username} (连接于 ${profile.discord.connectedAt})`
@@ -303,7 +303,7 @@ export default function ProfileSettingsPage() {
               {profile.discord.connected ? (
                 <Button
                   variant="destructive"
-                  className="h-8 rounded-[12px] px-3 text-xs"
+                  className="h-8 rounded-lg px-3 text-xs"
                   onClick={() => triggerDisconnect("discord")}
                 >
                   断开
@@ -311,7 +311,7 @@ export default function ProfileSettingsPage() {
               ) : (
                 <Button
                   variant="outline"
-                  className="h-8 rounded-[12px] px-3 text-xs border-[#262626] bg-[#1F1F1F] text-white hover:bg-[#2A2A2A]"
+                  className="h-8 rounded-lg px-3 text-xs border-border bg-card text-foreground hover:bg-accent"
                   onClick={() => handleConnect("discord")}
                 >
                   连接
@@ -324,12 +324,12 @@ export default function ProfileSettingsPage() {
 
       {/* 危险操作二次确认 Dialog */}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="bg-[#111111] border border-[#262626] rounded-[16px] max-w-sm p-5">
+        <DialogContent className="bg-card border border-border rounded-lg max-w-sm p-5">
           <DialogHeader>
-            <DialogTitle className="text-[#EF4444] text-base font-bold">
+            <DialogTitle className="text-destructive text-base font-bold">
               断开三方账户连接？
             </DialogTitle>
-            <DialogDescription className="text-[#B3B3B3] text-xs leading-relaxed pt-1.5">
+            <DialogDescription className="text-muted-foreground text-xs leading-relaxed pt-1.5">
               您确定要断开与 {targetDisconnect === "twitter" ? "X (Twitter)" : "Discord"} 的关联吗？断开后智能体将暂时无法通过该平台采集您的互动上下文。
             </DialogDescription>
           </DialogHeader>
@@ -338,7 +338,7 @@ export default function ProfileSettingsPage() {
               render={
                 <Button
                   variant="outline"
-                  className="h-9 rounded-[12px] text-xs border-[#262626] bg-transparent text-[#B3B3B3] hover:bg-[#1F1F1F]"
+                  className="h-9 rounded-lg text-xs border-border bg-transparent text-muted-foreground hover:bg-card"
                   disabled={disconnecting}
                 />
               }
@@ -346,7 +346,7 @@ export default function ProfileSettingsPage() {
               取消
             </DialogClose>
             <Button
-              className="h-9 rounded-[12px] text-xs bg-[#EF4444] hover:bg-[#EF4444]/90 text-white flex items-center gap-1"
+              className="h-9 rounded-lg text-xs bg-destructive hover:bg-destructive/90 text-destructive-foreground flex items-center gap-1"
               onClick={handleDisconnectConfirm}
               disabled={disconnecting}
             >

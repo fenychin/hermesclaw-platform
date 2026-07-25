@@ -95,7 +95,7 @@ export default function KpiPage() {
 
   // 漏斗计算百分比
   const funnelSteps = [
-    { label: "询盘入站 (Inquiries)", value: data.funnel.inquiries, pct: 100, color: "bg-[#6D5EF9]" },
+    { label: "询盘入站 (Inquiries)", value: data.funnel.inquiries, pct: 100, color: "bg-brand" },
     { label: "形成意向 (Intentions)", value: data.funnel.intentions, pct: Math.round((data.funnel.intentions / data.funnel.inquiries) * 100), color: "bg-indigo-500" },
     { label: "发放报价 (Quotations)", value: data.funnel.quotations, pct: Math.round((data.funnel.quotations / data.funnel.inquiries) * 100), color: "bg-blue-500" },
     { label: "最终成交 (Deals)", value: data.funnel.deals, pct: Math.round((data.funnel.deals / data.funnel.inquiries) * 100), color: "bg-emerald-500" },
@@ -192,7 +192,7 @@ export default function KpiPage() {
           <div className="bg-card border border-border/60 rounded-2xl p-6 flex flex-col justify-between">
             <div>
               <h3 className="text-foreground font-semibold text-xs uppercase tracking-wider mb-4 flex items-center gap-2 border-b border-border/40 pb-2">
-                <CircleDot className="size-4 text-[#6D5EF9]" />
+                <CircleDot className="size-4 text-brand" />
                 外贸转化漏斗 (Industry Funnel)
               </h3>
               
@@ -201,7 +201,7 @@ export default function KpiPage() {
                   <div key={step.label} className="space-y-1.5">
                     <div className="flex justify-between items-center text-xs">
                       <span className="text-muted-foreground font-medium flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#6D5EF9]/80" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-brand/80" />
                         {step.label}
                       </span>
                       <div className="space-x-2 text-right">

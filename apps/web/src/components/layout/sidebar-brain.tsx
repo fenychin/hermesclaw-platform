@@ -67,7 +67,7 @@ export const SidebarBrain = memo(function SidebarBrain({
           onPointerEnter={() => prewarm("/brain/memory")}
           onFocus={() => prewarm("/brain/memory")}
         >
-          <Brain className={cn("size-[18px]", isActive && "text-[#6D5EF9]")} />
+          <Brain className={cn("size-[18px]", isActive && "text-brand")} />
         </Link>
       ) : (
         <button
@@ -81,7 +81,7 @@ export const SidebarBrain = memo(function SidebarBrain({
           )}
           title="智慧大脑控制面"
         >
-          <Brain className={cn("size-[18px] shrink-0", isActive && "text-[#6D5EF9]")} />
+          <Brain className={cn("size-[18px] shrink-0", isActive && "text-brand")} />
           <span className="truncate flex-1 text-left">智慧大脑</span>
           <span
             className={cn(
@@ -125,7 +125,7 @@ export const SidebarBrain = memo(function SidebarBrain({
                   <ChildIcon
                     className={cn(
                       "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-                      isChildActive ? "text-[#6D5EF9]" : "text-muted-foreground",
+                      isChildActive ? "text-brand" : "text-muted-foreground",
                     )}
                   />
                   <span className="truncate flex-1 text-left">{child.label}</span>

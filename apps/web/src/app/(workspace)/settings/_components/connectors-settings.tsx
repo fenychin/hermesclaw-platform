@@ -151,7 +151,7 @@ export function ConnectorsSettings() {
               className="bg-card rounded-2xl border border-border p-5 flex flex-col justify-between min-h-[140px] animate-pulse"
             >
               <div className="flex gap-3">
-                <Skeleton className="size-10 rounded-xl" />
+                <Skeleton className="size-10 rounded-lg" />
                 <div className="space-y-2 flex-1">
                   <Skeleton className="h-4 w-32" />
                   <Skeleton className="h-3 w-48" />
@@ -170,7 +170,7 @@ export function ConnectorsSettings() {
         <p className="text-sm text-danger">加载连接器配置失败</p>
         <button
           onClick={() => refetch()}
-          className="mt-4 bg-primary text-white rounded-xl px-4 py-2 text-xs font-medium"
+          className="mt-4 bg-primary text-foreground rounded-lg px-4 py-2 text-xs font-medium"
         >
           重试
         </button>
@@ -212,7 +212,7 @@ export function ConnectorsSettings() {
               >
                 <div className="flex items-start justify-between">
                   <div className="flex gap-3">
-                    <div className="shrink-0 bg-accent size-10 rounded-xl flex items-center justify-center relative">
+                    <div className="shrink-0 bg-accent size-10 rounded-lg flex items-center justify-center relative">
                       <Icon className="size-[18px] text-foreground" />
                       {c.iconEmoji && (
                         <span className="absolute -bottom-1 -right-1 text-xs select-none">
@@ -252,7 +252,7 @@ export function ConnectorsSettings() {
                         type="button"
                         disabled={isPending}
                         onClick={() => toggleConnection(c.id, false)}
-                        className="bg-primary text-white rounded-xl px-3 py-1.5 text-xs font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+                        className="bg-primary text-foreground rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
                       >
                         {isPending ? "连接中…" : "连接"}
                       </button>

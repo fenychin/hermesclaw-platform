@@ -13,8 +13,8 @@ export default function SettingsPage() {
   }, [router]);
 
   return (
-    <div className="flex h-screen items-center justify-center bg-[#050505] text-[#B3B3B3] gap-2.5 select-none font-sans">
-      <Loader2 className="size-5 animate-spin text-[#6D5EF9]" />
+    <div className="flex h-screen items-center justify-center bg-background text-muted-foreground gap-2.5 select-none font-sans">
+      <Loader2 className="size-5 animate-spin text-brand" />
       <span className="text-sm">正在载入设置中心...</span>
     </div>
   );

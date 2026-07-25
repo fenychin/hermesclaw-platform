@@ -75,7 +75,7 @@ export function CTASection() {
             height: 600,
             borderRadius: "50%",
             background:
-              "radial-gradient(circle, rgba(245,166,35,.09) 0%, transparent 70%)",
+              "radial-gradient(circle, color-mix(in srgb, var(--brand) 9%, transparent) 0%, transparent 70%)",
           }}
         />
       </div>
@@ -102,19 +102,19 @@ export function CTASection() {
           {STATS.map((stat) => (
             <div key={stat.label}>
               <div
+                className="text-brand"
                 style={{
                   fontSize: "2.5rem",
                   fontWeight: 900,
-                  color: "#F5A623",
                   lineHeight: 1,
                 }}
               >
                 {stat.value}
               </div>
               <div
+                className="text-muted-foreground"
                 style={{
                   fontSize: "0.8rem",
-                  color: "rgba(255,255,255,.25)",
                   marginTop: 4,
                 }}
               >
@@ -126,6 +126,7 @@ export function CTASection() {
 
         {/* 标题 — matches .cta-title */}
         <h2
+          className="text-foreground"
           style={{
             fontSize: "clamp(2rem, 5vw, 3.5rem)",
             fontWeight: 900,
@@ -135,14 +136,14 @@ export function CTASection() {
         >
           现在就建立你的
           <br />
-          <span style={{ color: "#F5A623" }}>AI 数字员工系统</span>
+          <span className="text-brand">AI 数字员工系统</span>
         </h2>
 
         {/* 副标题 — matches .cta-sub */}
         <p
+          className="text-muted-foreground"
           style={{
             fontSize: "1.1rem",
-            color: "rgba(255,255,255,.6)",
             marginBottom: 40,
           }}
         >
@@ -169,38 +170,33 @@ export function CTASection() {
               placeholder="输入企业邮箱"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              className="bg-card text-foreground border border-input rounded-lg"
               style={{
                 flex: 1,
                 minWidth: 260,
                 maxWidth: 380,
-                background: "rgba(255,255,255,.08)",
-                border: "1px solid rgba(255,255,255,.18)",
-                borderRadius: 14,
                 padding: "16px 20px",
                 fontSize: "1rem",
-                color: "#fff",
                 outline: "none",
                 transition: "border-color .25s",
               }}
               onFocus={(e) => {
-                e.currentTarget.style.borderColor = "rgba(245,166,35,.5)"
+                e.currentTarget.style.borderColor = "color-mix(in srgb, var(--brand) 50%, transparent)"
               }}
               onBlur={(e) => {
-                e.currentTarget.style.borderColor = "rgba(255,255,255,.18)"
+                e.currentTarget.style.borderColor = "var(--input)"
               }}
             />
             <button
               type="submit"
               data-testid="cta-submit-btn"
               disabled={status === "loading"}
+              className="bg-brand text-brand-foreground hover:bg-brand-muted rounded-lg"
               style={{
-                background: "#F5A623",
-                color: "#000",
                 fontWeight: 800,
                 padding: "16px 32px",
-                borderRadius: 14,
                 fontSize: "1rem",
-                transition: "background .2s, transform .15s, opacity .2s",
+                transition: "transform .15s, opacity .2s",
                 whiteSpace: "nowrap",
                 cursor: status === "loading" ? "not-allowed" : "pointer",
                 opacity: status === "loading" ? 0.55 : 1,
@@ -208,12 +204,10 @@ export function CTASection() {
               }}
               onMouseEnter={(e) => {
                 if (status !== "loading") {
-                  e.currentTarget.style.background = "#e8961a"
                   e.currentTarget.style.transform = "scale(1.04)"
                 }
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = "#F5A623"
                 e.currentTarget.style.transform = "scale(1)"
               }}
             >
@@ -226,12 +220,11 @@ export function CTASection() {
         {status === "success" && (
           <div
             data-testid="cta-success"
+            className="text-success rounded-lg"
             style={{
-              border: "1px solid rgba(16,185,129,.35)",
-              background: "rgba(16,185,129,.12)",
-              borderRadius: 16,
+              border: "1px solid color-mix(in srgb, var(--success) 35%, transparent)",
+              background: "color-mix(in srgb, var(--success) 12%, transparent)",
               padding: "24px 32px",
-              color: "#6ee7b7",
               fontSize: "1rem",
               fontWeight: 600,
             }}
@@ -244,10 +237,10 @@ export function CTASection() {
         {status === "error" && (
           <p
             data-testid="cta-error"
+            className="text-destructive"
             style={{
               marginTop: 12,
               fontSize: "0.875rem",
-              color: "#f87171",
             }}
           >
             {errorMsg}
@@ -257,10 +250,10 @@ export function CTASection() {
         {/* 底部说明 — matches .cta-note */}
         <p
           data-testid="cta-note"
+          className="text-muted-foreground"
           style={{
             marginTop: 20,
             fontSize: "0.8rem",
-            color: "rgba(255,255,255,.25)",
           }}
         >
           所有申请经人工审核后接入 &middot; 数据受 AuditLog 保护 &middot;

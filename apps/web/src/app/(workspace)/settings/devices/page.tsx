@@ -197,7 +197,7 @@ export default function DevicesPage() {
         {lastPair && (
           <div
             data-testid="device-pair-result"
-            className="mt-3 border border-success/30 bg-success/5 rounded-xl p-4"
+            className="mt-3 border border-success/30 bg-success/5 rounded-lg p-4"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -240,7 +240,7 @@ export default function DevicesPage() {
 
       {/* 设备列表 */}
       {error ? (
-        <div className="border border-danger/20 bg-danger/5 rounded-xl p-4 text-xs text-danger flex items-start gap-2">
+        <div className="border border-danger/20 bg-danger/5 rounded-lg p-4 text-xs text-danger flex items-start gap-2">
           <AlertCircle className="size-4 shrink-0 mt-0.5" />
           <div>
             <div className="font-semibold">加载失败</div>
@@ -261,7 +261,7 @@ export default function DevicesPage() {
               <div
                 key={d.runtimeId}
                 data-testid={`device-card-${d.runtimeId}`}
-                className="border border-border/50 rounded-xl bg-card p-4 flex items-center gap-3"
+                className="border border-border/50 rounded-lg bg-card p-4 flex items-center gap-3"
               >
                 <Icon className="size-5 text-muted-foreground shrink-0" />
                 <div className="flex-1 min-w-0">

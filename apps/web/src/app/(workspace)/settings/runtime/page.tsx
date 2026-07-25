@@ -254,13 +254,13 @@ export default function RuntimePage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
           { key: "total", label: "实例总数", color: "text-foreground" },
-          { key: "hermes", label: "Hermes 侧", color: "text-blue-500" },
-          { key: "openclaw", label: "OpenClaw 侧", color: "text-purple-500" },
+          { key: "hermes", label: "Hermes 侧", color: "text-brand-blue" },
+          { key: "openclaw", label: "OpenClaw 侧", color: "text-brand" },
           { key: "healthy", label: "健康实例", color: "text-success" },
         ].map((s) => (
           <div
             key={s.key}
-            className="bg-card border border-border rounded-xl p-3 text-center"
+            className="bg-card border border-border rounded-lg p-3 text-center"
           >
             <div className={cn("text-2xl font-bold", s.color)}>
               {stats[s.key as keyof typeof stats]}
@@ -272,7 +272,7 @@ export default function RuntimePage() {
 
       {/* 空态引导：实例数为 0 时显眼提示激活入口 */}
       {!isLoading && !error && stats.total === 0 && (
-        <div className="border border-primary/30 bg-primary/5 rounded-xl p-4 flex items-center justify-between gap-4">
+        <div className="border border-primary/30 bg-primary/5 rounded-lg p-4 flex items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
               <Plus className="size-4 text-primary" />
@@ -328,7 +328,7 @@ export default function RuntimePage() {
 
       {/* 内容 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{error}
           <button onClick={refresh} className="ml-3 underline">
             重试
@@ -341,7 +341,7 @@ export default function RuntimePage() {
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-44 bg-accent/30 rounded-xl animate-pulse border border-border/40"
+              className="h-44 bg-accent/30 rounded-lg animate-pulse border border-border/40"
             />
           ))}
         </div>
@@ -378,7 +378,7 @@ export default function RuntimePage() {
                 key={instance.leaseId}
                 data-testid={`runtime-card-${instance.runtimeId}`}
                 className={cn(
-                  "bg-card border border-border rounded-xl p-4 space-y-3",
+                  "bg-card border border-border rounded-lg p-4 space-y-3",
                   "hover:border-primary/30 hover:shadow-sm transition-all",
                 )}
               >
@@ -394,8 +394,8 @@ export default function RuntimePage() {
                     className={cn(
                       "flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0",
                       isOpenclaw
-                        ? "bg-purple-500/15 text-purple-400 border-purple-500/30"
-                        : "bg-blue-500/15 text-blue-400 border-blue-500/30",
+                        ? "bg-brand/15 text-brand border-brand/30"
+                        : "bg-brand-blue/15 text-brand-blue border-brand-blue/30",
                     )}
                   >
                     {instance.executionDomain}
@@ -603,7 +603,7 @@ function ConnectionPill({
 function RuntimeDetailsSection() {
   const [open, setOpen] = useState(false)
   return (
-    <div className="border border-border/40 rounded-xl bg-card/30 overflow-hidden">
+    <div className="border border-border/40 rounded-lg bg-card/30 overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

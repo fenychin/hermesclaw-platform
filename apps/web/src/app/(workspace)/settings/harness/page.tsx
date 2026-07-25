@@ -201,12 +201,12 @@ export default function HarnessApprovalPage() {
   return (
     <div className="space-y-8 font-sans">
       {/* 标题 */}
-      <div className="space-y-1.5 border-b border-[#262626] pb-5 select-none">
-        <div className="text-[#F5F5F5] text-2xl font-bold flex items-center gap-2">
-          <GitBranch className="size-6 text-[#6D5EF9]" />
+      <div className="space-y-1.5 border-b border-border pb-5 select-none">
+        <div className="text-foreground text-2xl font-bold flex items-center gap-2">
+          <GitBranch className="size-6 text-brand" />
           Harness 升级审批中心
         </div>
-        <p className="text-[#B3B3B3] text-sm">
+        <p className="text-muted-foreground text-sm">
           管理动态 Harness 自演化系统的升级提案，所有变更须经人工审批
         </p>
       </div>
@@ -271,19 +271,19 @@ export default function HarnessApprovalPage() {
           </h2>
           
           <div className="grid grid-cols-2 gap-3 mb-4">
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
               <div className="text-muted-foreground text-xs mb-1">待审批</div>
               <div className="text-warning font-semibold text-lg">{stats.pending} 个</div>
             </div>
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
               <div className="text-muted-foreground text-xs mb-1">本月已批准</div>
               <div className="text-success font-semibold text-lg">{stats.approved} 个</div>
             </div>
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
               <div className="text-muted-foreground text-xs mb-1">本月已拒绝</div>
               <div className="text-danger font-semibold text-lg">{stats.rejected} 个</div>
             </div>
-            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+            <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
               <div className="text-muted-foreground text-xs mb-1">平均审批耗时</div>
               <div className="text-foreground font-semibold text-lg">2.4 小时</div>
             </div>

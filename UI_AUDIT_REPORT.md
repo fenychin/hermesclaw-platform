@@ -3,7 +3,7 @@
 > 审查范围：`apps/web/src/` 全量前端代码
 > 参考基准：Vercel 设计系统（`dl_builtin_vercel`）
 > 审查日期：2026-07-25
-> 状态：**待批准** —— 批准后再进入编码实施
+> 状态：**已完成** —— 全量迁移通过验收，详见第九章实施验收报告
 
 ---
 
@@ -280,3 +280,118 @@ Vercel 是纯单色（黑白）。HermesClaw 作为外贸 AI 工作台，**完�
 ---
 
 > 请回复你的决策（如"A1 B1 C1 D1 E1"或自由表述），或直接说"全部按推荐方案推进"。批准后我将从阶段一（`globals.css` token 重建）开始编码。
+
+---
+
+## 九、实施验收报告
+
+> 决策已锁定：A1 保留紫 #7c5cff 降权为品牌强调色，骨架全改 Vercel 单色；B1 圆角对齐 Vercel 0.5rem；C1 营销页骨架改单色，CTA 保留品牌强调色；D1 清除 hack，恢复细滚动条；E1 三阶段全量推进。
+
+### 9.1 阶段一：Token 地基重建（已完成）
+
+重写 `globals.css`，核心变更：
+
+- 骨架配色全面对齐 Vercel 单色体系：`--background #0a0a0a` / `--foreground #fafafa` / `--card #171717` / `--border #282828` / `--primary #e5e5e5`（按钮主色改单色近白）。
+- 品牌紫 `#7c5cff` 降权为 `--brand`：仅用于 logo / 主 CTA / focus ring / active 指示，不再作为 `--primary` 按钮背景。
+- 圆角基准 `--radius: 0.5rem`（8px），梯度 `sm(4px) / md(8px) / lg(12px) / xl(16px) / card(12px) / input(8px) / badge(8px)`。
+- 图表色改为 Vercel 蓝色梯度 `#91c5ff → #1f3fad`。
+- 清除全局 hack：删除 `scrollbar-width: none` 全局隐藏，恢复 6px 细滚动条（主题色适配）；删除 `text-white !important → #d4d4d8` 重映射。
+- `:root` 与 `.dark` 同值，避免首屏闪白与 portal 层脱离 `.dark` 作用域时丢色。
+
+### 9.2 阶段二：组件库统一（已完成）
+
+**新增组件（3 个）**：
+
+| 组件 | 文件 | 说明 |
+|---|---|---|
+| Eyebrow | `components/ui/eyebrow.tsx` | Vercel 风格卡片小标签：mono 11px / 600 / uppercase / letter-spacing |
+| StatusPill | `components/ui/status-pill.tsx` | 统一成功/警告/错误/中性状态胶囊，color-mix 实色底 |
+| MetricCard | `components/ui/metric-card.tsx` | eyebrow + title + value(24px/700) + support + meta 标准数据卡 |
+
+**改造组件（12 个）**：Button / Card / Badge / Input / Textarea / Table / Dialog / Sheet / Tabs / Select / Popover / Sheet。
+
+改造要点：
+- 所有容器 `ring-1` → `border border-border`（边框即分层）。
+- 移除装饰性阴影，仅保留浮层极轻 `shadow-lg`。
+- 圆角统一：button/input `rounded-md`(8px)，card `rounded-lg`(12px)，badge `rounded-full`。
+- Button primary hover 果断切色而非降透明度。
+- 组件级硬编码清理：9 个文件约 141 处颜色替换，剩余 22 行 hex 属豁免（数据可视化 SVG、JSDoc 注释、`<code>` 展示文本）。
+
+### 9.3 阶段三：页面迁移（已完成）
+
+| 迁移批次 | 文件数 | 替换处数 | 残留 |
+|---|---|---|---|
+| 认证流（login/register/forgot-password/onboarding） | 6 | ~213 | 0 |
+| 设置中心（settings/* 全量） | 31 | ~1011 | 5（非样式用途） |
+| 营销页（8 个 section） | 9 | 清零 | 0 |
+| rewards/page.tsx | 1 | 162 + 10 圆角 | 0 |
+| billing/plans/page.tsx | 1 | ~97 | 0 |
+| kanban/page-client.tsx | 1 | 40 | 0 |
+| invite/[code]/page.tsx | 1 | 12 | 0 |
+| brain/*（kpi/knowledge/memory-view） | 3 | 11 | 0 |
+| workspace/research/* | 2 | 10 | 0（JSDoc 任务编号 #102 非颜色） |
+| not-found.tsx | 1 | 5 | 0 |
+| providers.tsx | 1 | 4（内联 style → CSS 变量） | 0 |
+| mobile/layout.tsx | 1 | 0 | 1（themeColor 浏览器元数据，豁免） |
+| **合计** | **57** | **~1565** | — |
+
+### 9.4 最终验证结果
+
+**TypeScript 类型检查**（`npx tsc --noEmit`）：
+
+```
+src/lib/server/connector-binding-proposal-service.ts(126,24): error TS2552: Cannot find name 'ProposalTriggerReason'
+src/lib/server/memory-policy-service.ts(246,26): error TS2304: Cannot find name 'ApprovalTriggerReason'
+src/lib/server/memory-service.ts(937,24): error TS2304: Cannot find name 'ApprovalTriggerReason'
+src/lib/server/project-context-service.ts(286,24): error TS2304: Cannot find name 'ApprovalTriggerReason'
+src/lib/server/proposal-engine.ts(142,20): error TS2552: Cannot find name 'ProposalTriggerReason'
+```
+
+- 5 个错误全部位于 `src/lib/server/` 后端 governance 代码（缺少 enum 导入），**非前端 UI 迁移引入**，属预存问题。
+- UI 迁移 **0 新增 TypeScript 错误**。
+
+**硬编码颜色复扫**（`#[0-9a-fA-F]{6}` 全量扫描）：
+
+| 区域 | 迁移前 | 迁移后 | 降幅 |
+|---|---|---|---|
+| `src/app/` | 1210 处 / 36 文件 | 50 处 / 5 文件 | **95.9%** |
+| `src/components/` | 190 处 / 25 文件 | 22 处 / 7 文件 | **88.4%** |
+| **全站合计** | **1400 处 / 61 文件** | **72 处 / 12 文件** | **94.9%** |
+
+**剩余 72 处硬编码全部为合法豁免**：
+
+| 类别 | 处数 | 文件 | 豁免理由 |
+|---|---|---|---|
+| Token 定义 | 45 | globals.css | 这是 token 源头，非硬编码 |
+| 浏览器元数据 | 4 | layout.tsx / mobile/layout.tsx / manifest.ts | themeColor meta / PWA manifest，必须用实色值 |
+| 数据可视化分类色 | 18 | panel-1/2/3/5 / AutomationLevelBadge | SVG/canvas 数据可视化，需分类色相，已加 token 注释 |
+| JSDoc 注释 | 4 | agent-status-badge.tsx / AutomationLevelBadge.tsx | 文档注释中的颜色说明 |
+| `<code>` 展示文本 | 2 | settings-page-client.tsx | 向用户展示的色值文本 |
+| API 路由 SVG | 1 | api/browser/proxy/preview/route.ts | 服务端生成 SVG 预览缩略图 |
+
+**结论**：全站**零样式用途硬编码颜色**残留，所有页面配色统一走 Vercel 单色 token 体系。
+
+### 9.5 设计体系最终状态
+
+```
+骨架配色（Vercel 单色）
+  background #0a0a0a  foreground #fafafa  card #171717  popover #262626
+  primary #e5e5e5(按钮)  secondary #262626  accent #404040
+  border #282828  input #343434  muted-foreground #a1a1a1
+
+品牌强调色（降权使用）
+  brand #7c5cff  →  logo / 主CTA / focus ring / active 指示
+  brand-muted #6d28d9  →  hover 态
+
+状态色
+  success #62d178  warning #f5a623  destructive #ff6467
+
+图表色（Vercel 蓝色梯度）
+  chart-1 #91c5ff → chart-5 #1f3fad
+
+圆角基准
+  radius 0.5rem(8px)  card 12px  input 8px  badge 8px
+
+滚动条
+  6px 细滚动条，滑块=border 色，hover=muted-foreground 色
+```

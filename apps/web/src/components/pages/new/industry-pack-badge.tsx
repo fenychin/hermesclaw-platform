@@ -79,17 +79,17 @@ export function IndustryPackBadge() {
       onClick={() => router.push("/industry-packs")}
       className={cn(
         "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] transition-all",
-        "bg-[#171717]/80 border-border/80 text-foreground font-medium",
-        "hover:bg-[#262626] hover:border-border transition-colors cursor-pointer",
+        "bg-card/80 border-border/80 text-foreground font-medium",
+        "hover:bg-muted hover:border-border transition-colors cursor-pointer",
         "select-none"
       )}
       title={`当前行业上下文：${activePack.packName} v${activePack.packVersion}`}
     >
-      <span className="size-2 rounded-full shrink-0 animate-pulse bg-purple-400" />
+      <span className="size-2 rounded-full shrink-0 animate-pulse bg-brand" />
       <span className="max-w-[120px] truncate">
         {displayName}
       </span>
-      <ChevronRight className="size-3 text-white/40" />
+      <ChevronRight className="size-3 text-muted-foreground" />
     </button>
   );
 }

@@ -136,8 +136,8 @@ function DevAuthLoading() {
         alignItems: "center",
         justifyContent: "center",
         minHeight: "100vh",
-        background: "#0B0B0C",
-        color: "#a1a1aa",
+        background: "var(--background)",
+        color: "var(--muted-foreground)",
         fontFamily: "system-ui, -apple-system, sans-serif",
         fontSize: "14px",
         gap: "12px",
@@ -147,8 +147,8 @@ function DevAuthLoading() {
         style={{
           width: "20px",
           height: "20px",
-          border: "2px solid #3f3f46",
-          borderTopColor: "#71717a",
+          border: "2px solid var(--border)",
+          borderTopColor: "var(--muted-foreground)",
           borderRadius: "50%",
           animation: "dev-auth-spin 0.8s linear infinite",
         }}
