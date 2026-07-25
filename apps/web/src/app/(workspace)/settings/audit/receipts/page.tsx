@@ -118,22 +118,22 @@ export default function ReceiptsAuditPage() {
             label="成功"
             value={stats.success}
             icon={CheckCircle2}
-            color="text-emerald-500"
-            bg="bg-emerald-500/10"
+            color="text-success"
+            bg="bg-success/10"
           />
           <StatCard
             label="失败"
             value={stats.failure}
             icon={XCircle}
-            color="text-rose-500"
-            bg="bg-rose-500/10"
+            color="text-destructive"
+            bg="bg-destructive/10"
           />
           <StatCard
             label="可重试"
             value={stats.retryable}
             icon={RefreshCw}
-            color="text-amber-500"
-            bg="bg-amber-500/10"
+            color="text-warning"
+            bg="bg-warning/10"
           />
         </div>
 
@@ -147,7 +147,7 @@ export default function ReceiptsAuditPage() {
               className={cn(
                 "px-3 h-7 rounded-md border text-[10px] font-medium transition-colors",
                 outcomeFilter === o
-                  ? "bg-brand text-white border-brand"
+                  ? "bg-brand text-brand-foreground border-brand"
                   : "bg-background border-border hover:bg-accent",
               )}
             >
@@ -158,7 +158,7 @@ export default function ReceiptsAuditPage() {
 
         {/* 错误 */}
         {error && (
-          <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+          <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
             <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
             <div>
               <p className="text-sm text-destructive font-medium">加载失败</p>
@@ -191,10 +191,10 @@ export default function ReceiptsAuditPage() {
               <div
                 key={r.receiptId}
                 className={cn(
-                  "rounded-xl border bg-card p-3 transition-colors",
+                  "rounded-lg border bg-card p-3 transition-colors",
                   r.outcome === "success"
-                    ? "border-border hover:border-emerald-500/30"
-                    : "border-rose-500/30 bg-rose-500/5",
+                    ? "border-border hover:border-success/30"
+                    : "border-destructive/30 bg-destructive/5",
                 )}
               >
                 <div className="flex items-start gap-3">
@@ -202,13 +202,13 @@ export default function ReceiptsAuditPage() {
                   <div
                     className={cn(
                       "shrink-0 size-9 rounded-lg flex items-center justify-center",
-                      r.outcome === "success" ? "bg-emerald-500/10" : "bg-rose-500/10",
+                      r.outcome === "success" ? "bg-success/10" : "bg-destructive/10",
                     )}
                   >
                     {r.outcome === "success" ? (
-                      <CheckCircle2 className="size-4 text-emerald-500" />
+                      <CheckCircle2 className="size-4 text-success" />
                     ) : (
-                      <XCircle className="size-4 text-rose-500" />
+                      <XCircle className="size-4 text-destructive" />
                     )}
                   </div>
 
@@ -223,14 +223,14 @@ export default function ReceiptsAuditPage() {
                         className={cn(
                           "text-[10px]",
                           r.outcome === "success"
-                            ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
-                            : "bg-rose-500/10 text-rose-600 border-rose-500/20",
+                            ? "bg-success/10 text-success border-success/20"
+                            : "bg-destructive/10 text-destructive border-destructive/20",
                         )}
                       >
                         {r.outcome === "success" ? "成功" : "失败"}
                       </Badge>
                       {r.retryable && (
-                        <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-600 border-amber-500/20">
+                        <Badge variant="outline" className="text-[10px] bg-warning/10 text-warning border-warning/20">
                           可重试
                         </Badge>
                       )}
@@ -244,7 +244,7 @@ export default function ReceiptsAuditPage() {
 
                     {/* 第二行：失败原因（如果有） */}
                     {r.outcome === "failure" && r.failureReason && (
-                      <div className="flex items-start gap-1.5 text-xs text-rose-600">
+                      <div className="flex items-start gap-1.5 text-xs text-destructive">
                         <ServerCrash className="size-3 shrink-0 mt-0.5" />
                         <span>{r.failureReason}</span>
                         {r.errorCode && (
@@ -295,7 +295,7 @@ export default function ReceiptsAuditPage() {
         )}
 
         {/* 治理说明 */}
-        <div className="rounded-xl border border-border/50 bg-accent/20 p-3 text-[10px] text-muted-foreground">
+        <div className="rounded-lg border border-border/50 bg-accent/20 p-3 text-[10px] text-muted-foreground">
           <p>
             <strong className="text-foreground">三域归属</strong>：OpenClaw Execution Runtime ·
             <strong className="text-foreground ml-2">证据链</strong>：receiptHash = SHA-256(receiptId+taskId+workflowRunId+connectorId+outcome+executedAt) ·
@@ -321,7 +321,7 @@ function StatCard({
   bg?: string
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
+    <div className="rounded-lg border border-border bg-card p-3">
       <div className="flex items-center justify-between">
         <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</span>
         <div className={cn("size-7 rounded-md flex items-center justify-center", bg ?? "bg-accent/40")}>

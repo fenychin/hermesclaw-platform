@@ -208,7 +208,7 @@ export default function CapabilitiesPage() {
         ].map((s) => (
           <div
             key={s.key}
-            className="bg-card border border-border rounded-xl p-3 text-center"
+            className="bg-card border border-border rounded-lg p-3 text-center"
           >
             <div className={cn("text-2xl font-bold", s.color)}>
               {stats[s.key as keyof typeof stats]}
@@ -243,7 +243,7 @@ export default function CapabilitiesPage() {
 
       {/* 内容 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{error}
           <button onClick={() => fetchData(false)} className="ml-3 underline">
             重试
@@ -256,7 +256,7 @@ export default function CapabilitiesPage() {
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-40 bg-accent/30 rounded-xl animate-pulse border border-border/40"
+              className="h-40 bg-accent/30 rounded-lg animate-pulse border border-border/40"
             />
           ))}
         </div>
@@ -281,7 +281,7 @@ export default function CapabilitiesPage() {
               <div
                 key={cap.capabilityId}
                 className={cn(
-                  "bg-card border border-border rounded-xl p-4 space-y-3",
+                  "bg-card border border-border rounded-lg p-4 space-y-3",
                   "hover:border-primary/30 hover:shadow-sm transition-all",
                   isDegradedOrYanked && "border-warning/20",
                 )}

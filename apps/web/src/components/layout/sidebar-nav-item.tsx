@@ -51,7 +51,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       <Icon
         className={cn(
           "size-[18px] shrink-0 transition-transform duration-200 group-hover/item:scale-110",
-          (isActive || isAgents) ? "text-[#6D5EF9]" : "text-muted-foreground",
+          (isActive || isAgents) ? "text-brand" : "text-muted-foreground",
           isAgents && "animate-pulse"
         )}
       />
@@ -74,7 +74,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
         </span>
       )}
       {collapsed && count !== undefined && count > 0 && (
-        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-white ring-2 ring-sidebar">
+        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-foreground ring-2 ring-sidebar">
           {count > 99 ? "99+" : count}
         </span>
       )}

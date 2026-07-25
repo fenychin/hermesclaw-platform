@@ -27,7 +27,7 @@ export function AgentsRulesView() {
   return (
     <div className="max-w-3xl pb-10">
       <div className="mb-6 flex items-center gap-3">
-        <div className="size-9 shrink-0 bg-danger/10 flex items-center justify-center rounded-xl">
+        <div className="size-9 shrink-0 bg-danger/10 flex items-center justify-center rounded-lg">
           <ShieldAlert className="size-5 text-danger" />
         </div>
         <div>
@@ -41,7 +41,7 @@ export function AgentsRulesView() {
         </div>
       </div>
 
-      <div className="bg-warning/5 border border-warning/20 rounded-xl px-4 py-3 mb-6 flex items-start gap-2.5 text-xs text-warning">
+      <div className="bg-warning/5 border border-warning/20 rounded-lg px-4 py-3 mb-6 flex items-start gap-2.5 text-xs text-warning">
         <ShieldAlert className="size-3.5 mt-0.5 shrink-0" />
         <span>
           本文档为只读视图。任何变更须通过 HEP 提案流程（第七章）并经人工审批后生效。

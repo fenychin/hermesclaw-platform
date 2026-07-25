@@ -322,7 +322,7 @@ export default function McpServersPage() {
           </button>
           <button
             onClick={() => setShowAddDialog(true)}
-            className="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand/90 transition-colors"
+            className="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-brand text-brand-foreground text-xs font-semibold hover:bg-brand/90 transition-colors"
           >
             <Plus className="size-3.5" />
             添加
@@ -332,10 +332,10 @@ export default function McpServersPage() {
 
       {/* Gateway 不可达警告 */}
       {gatewayDown && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-          <AlertTriangle className="size-5 text-amber-500 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
+          <AlertTriangle className="size-5 text-warning shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
+            <p className="text-sm text-warning dark:text-warning font-medium">
               OpenClaw Gateway 不可达
             </p>
             <p className="text-xs text-muted-foreground mt-1 break-all">
@@ -358,7 +358,7 @@ export default function McpServersPage() {
 
       {/* 错误状态（非 Gateway 不可达） */}
       {!loading && !gatewayDown && errorMsg && (
-        <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
           <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-destructive font-medium">加载失败</p>
@@ -386,7 +386,7 @@ export default function McpServersPage() {
             return (
               <div
                 key={srv.name}
-                className="rounded-xl border border-border bg-accent/20 p-4 space-y-3"
+                className="rounded-lg border border-border bg-accent/20 p-4 space-y-3"
               >
                 {/* 头部：名称 + 状态 */}
                 <div className="flex items-start justify-between gap-2">
@@ -553,7 +553,7 @@ export default function McpServersPage() {
             {instances.map((inst) => (
               <div
                 key={inst.instanceId}
-                className="rounded-xl border border-border bg-accent/20 p-4 space-y-2"
+                className="rounded-lg border border-border bg-accent/20 p-4 space-y-2"
               >
                 {/* 实例头部 */}
                 <div className="flex items-start justify-between gap-2">
@@ -632,7 +632,7 @@ export default function McpServersPage() {
                   <button
                     onClick={() => handleStopInstance(inst.instanceId, inst.serverId)}
                     disabled={stoppingInstance === inst.instanceId}
-                    className="flex items-center gap-1 px-2.5 h-7 rounded-md text-[11px] font-medium bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 transition-colors disabled:opacity-50"
+                    className="flex items-center gap-1 px-2.5 h-7 rounded-md text-[11px] font-medium bg-warning/10 text-warning hover:bg-warning/20 transition-colors disabled:opacity-50"
                   >
                     {stoppingInstance === inst.instanceId ? (
                       <Loader2 className="size-3 animate-spin" />
@@ -721,7 +721,7 @@ function AddMcpServerDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm p-4">
       <div className="bg-card border border-border w-full max-w-md rounded-2xl shadow-xl overflow-hidden">
         {/* 头部 */}
         <div className="px-5 py-4 border-b border-border/60 flex items-center justify-between">
@@ -810,7 +810,7 @@ function AddMcpServerDialog({
           <button
             onClick={handleSubmit}
             disabled={submitting}
-            className="flex items-center gap-1.5 px-4 h-9 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand/90 disabled:opacity-50"
+            className="flex items-center gap-1.5 px-4 h-9 rounded-lg bg-brand text-brand-foreground text-xs font-semibold hover:bg-brand/90 disabled:opacity-50"
           >
             {submitting && <Loader2 className="size-3.5 animate-spin" />}
             {submitting ? "添加中…" : "添加"}

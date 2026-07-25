@@ -26,19 +26,19 @@ const NodeDetailPopover = dynamic(
   { ssr: false },
 )
 
-// ─── 分类颜色 ──────────────────────────────────────────────────────────
+// ─── 分类颜色（3D 数据可视化节点配色，需保持 10 色相互区分；token 体系无对应多色板，故保留 hex 并标注最近 token）───
 
 const CATEGORY_COLORS: Record<string, string> = {
-  company: "#3b82f6",
-  product: "#10b981",
-  policy: "#f59e0b",
-  market: "#8b5cf6",
-  region: "#ec4899",
-  capital: "#06b6d4",
-  tech: "#6366f1",
-  energy: "#84cc16",
-  trade: "#f97316",
-  unknown: "#6b7280",
+  company: "#3b82f6",  /* token: --chart-2 */
+  product: "#10b981",  /* token: --success */
+  policy: "#f59e0b",   /* token: --warning */
+  market: "#8b5cf6",   /* token: --brand */
+  region: "#ec4899",   /* 无对应 token（粉），保留数据可视化配色 */
+  capital: "#06b6d4",  /* token: --chart-1（近似青） */
+  tech: "#6366f1",     /* token: --brand（近似靛） */
+  energy: "#84cc16",   /* 无对应 token（黄绿），保留数据可视化配色 */
+  trade: "#f97316",    /* 无对应 token（橙），保留数据可视化配色 */
+  unknown: "#6b7280",  /* token: --muted-foreground */
 }
 
 // ─── 主组件 ────────────────────────────────────────────────────────────
@@ -173,18 +173,18 @@ export function Panel3NebulaCoreMap() {
       <CardContent className="flex-1 relative overflow-hidden pt-0">
         {/* 加载态 */}
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center z-10 bg-zinc-950/80">
+          <div className="absolute inset-0 flex items-center justify-center z-10 bg-background/80">
             <div className="flex flex-col items-center gap-3">
-              <div className="h-8 w-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs text-zinc-500">加载知识图谱…</p>
+              <div className="h-8 w-8 border-2 border-chart-2 border-t-transparent rounded-full animate-spin" />
+              <p className="text-xs text-muted-foreground">加载知识图谱…</p>
             </div>
           </div>
         )}
 
         {/* 错误态 */}
         {error && (
-          <div className="absolute inset-0 flex items-center justify-center z-10 bg-zinc-950/80">
-            <p className="text-xs text-red-400">{error}</p>
+          <div className="absolute inset-0 flex items-center justify-center z-10 bg-background/80">
+            <p className="text-xs text-destructive">{error}</p>
           </div>
         )}
 
@@ -217,7 +217,7 @@ export function Panel3NebulaCoreMap() {
         )}
 
         {/* 图例 */}
-        <div className="absolute bottom-2 right-2 flex flex-wrap gap-1.5 text-[9px] text-zinc-500">
+        <div className="absolute bottom-2 right-2 flex flex-wrap gap-1.5 text-[9px] text-muted-foreground">
           {Object.entries(CATEGORY_COLORS).slice(0, 6).map(([cat, color]) => (
             <span key={cat} className="flex items-center gap-1">
               <span

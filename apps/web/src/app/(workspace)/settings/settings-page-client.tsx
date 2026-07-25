@@ -49,7 +49,7 @@ function CompanySettings() {
           <input
             type="text"
             defaultValue="赫尔墨斯外贸科技有限公司"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
             placeholder="请输入企业名称"
           />
         </div>
@@ -58,10 +58,10 @@ function CompanySettings() {
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">企业 Logo</label>
           <div className="flex gap-4 items-center">
-            <div className="size-16 shrink-0 bg-accent border border-border rounded-xl flex items-center justify-center text-xs text-hint">
+            <div className="size-16 shrink-0 bg-accent border border-border rounded-lg flex items-center justify-center text-xs text-hint">
               Logo
             </div>
-            <label className="flex-1 border border-dashed border-border rounded-xl p-4 flex items-center justify-center text-sm text-muted-foreground cursor-pointer hover:bg-accent/50 transition-colors">
+            <label className="flex-1 border border-dashed border-border rounded-lg p-4 flex items-center justify-center text-sm text-muted-foreground cursor-pointer hover:bg-accent/50 transition-colors">
               <input type="file" accept="image/*" className="hidden" />
               点击或拖拽上传 Logo
             </label>
@@ -73,7 +73,7 @@ function CompanySettings() {
           <label className="text-sm font-medium text-foreground">行业</label>
           <select
             defaultValue="foreign-trade"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
           >
             <option value="foreign-trade">外贸 / 跨境电商</option>
             <option value="manufacturing">制造业</option>
@@ -88,7 +88,7 @@ function CompanySettings() {
           <label className="text-sm font-medium text-foreground">企业规模</label>
           <select
             defaultValue="20-50"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
           >
             <option value="1-10">1-10 人</option>
             <option value="10-20">10-20 人</option>
@@ -104,14 +104,14 @@ function CompanySettings() {
           <input
             type="email"
             defaultValue="admin@hermesclaw.com"
-            className="w-full bg-background border border-border rounded-xl px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
+            className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-ring/40 transition-colors"
             placeholder="请输入企业联系邮箱"
           />
         </div>
       </div>
 
       {/* 保存按钮（disabled + 提示） */}
-      <div className="sticky bottom-0 bg-[#050505] pt-4 pb-4 flex items-center justify-end gap-3 mt-4 select-none">
+      <div className="sticky bottom-0 bg-background pt-4 pb-4 flex items-center justify-end gap-3 mt-4 select-none">
         <span className="text-xs text-hint flex items-center gap-1.5">
           <span className="inline-block size-1.5 rounded-full bg-warning" />
           保存功能即将上线
@@ -119,7 +119,7 @@ function CompanySettings() {
         <button
           type="button"
           disabled
-          className="h-10 px-5 bg-[#262626] text-[#B3B3B3]/40 border border-[#333333] rounded-[12px] font-semibold text-xs cursor-not-allowed transition-all"
+          className="h-10 px-5 bg-muted text-muted-foreground/40 border border-border rounded-lg font-semibold text-xs cursor-not-allowed transition-all"
         >
           保存更改
         </button>
@@ -225,7 +225,7 @@ function BillingSettings() {
       <div className="bg-card border border-brand/20 rounded-2xl p-5 mb-5">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
-            <div className="size-10 rounded-xl bg-brand/10 flex items-center justify-center">
+            <div className="size-10 rounded-lg bg-brand/10 flex items-center justify-center">
               <CreditCard className="size-5 text-brand" />
             </div>
             <div>
@@ -289,7 +289,7 @@ function BillingSettings() {
       </div>
 
       {/* 底部提示 */}
-      <div className="mt-5 bg-accent/50 border border-border rounded-xl p-4 flex items-center gap-3">
+      <div className="mt-5 bg-accent/50 border border-border rounded-lg p-4 flex items-center gap-3">
         <div className="size-9 rounded-lg bg-warning/10 flex items-center justify-center shrink-0">
           <span className="text-warning text-sm">⏳</span>
         </div>
@@ -386,7 +386,7 @@ export function ModelRoutingSettings() {
       </div>
 
       {/* 路由规则说明 */}
-      <div className="mb-6 bg-card border border-border rounded-xl p-4 text-xs text-muted-foreground space-y-1.5">
+      <div className="mb-6 bg-card border border-border rounded-lg p-4 text-xs text-muted-foreground space-y-1.5">
         <p className="flex items-center gap-2">
           <span className="text-danger font-medium">高风险</span>
           → claude-sonnet-4-6（高能力模型，不可在此关闭）
@@ -402,7 +402,7 @@ export function ModelRoutingSettings() {
       </div>
 
       {!canManage && (
-        <div className="mb-4 bg-warning/10 border border-warning/30 rounded-xl p-3 text-xs text-warning">
+        <div className="mb-4 bg-warning/10 border border-warning/30 rounded-lg p-3 text-xs text-warning">
           仅管理员（OWNER / ADMIN）可修改模型路由，当前为只读视图。
         </div>
       )}
@@ -435,7 +435,7 @@ export function ModelRoutingSettings() {
             {TASK_TYPE_ITEMS.map((item) => (
               <div
                 key={item.key}
-                className="bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-4"
+                className="bg-card border border-border rounded-lg p-4 flex items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="size-8 rounded-lg bg-accent flex items-center justify-center shrink-0">
@@ -468,7 +468,7 @@ export function ModelRoutingSettings() {
                 type="button"
                 onClick={handleSave}
                 disabled={updateMutation.isPending}
-                className="bg-primary text-white hover:bg-primary/90 px-5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="bg-primary text-foreground hover:bg-primary/90 px-5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {updateMutation.isPending ? "保存中…" : "保存更改"}
               </button>
@@ -571,7 +571,7 @@ function BrowserProfilesSettings() {
   return (
     <div className="max-w-3xl pb-10">
       <div className="mb-6 flex items-center gap-3">
-        <div className="size-9 shrink-0 bg-primary/10 flex items-center justify-center rounded-xl">
+        <div className="size-9 shrink-0 bg-primary/10 flex items-center justify-center rounded-lg">
           <Globe className="size-5 text-primary" />
         </div>
         <div>
@@ -583,7 +583,7 @@ function BrowserProfilesSettings() {
       </div>
 
       {/* 说明：何时需要 */}
-      <div className="mb-6 bg-warning/5 border border-warning/20 rounded-xl px-4 py-3 flex items-start gap-2.5 text-xs text-warning">
+      <div className="mb-6 bg-warning/5 border border-warning/20 rounded-lg px-4 py-3 flex items-start gap-2.5 text-xs text-warning">
         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
         <div className="space-y-1">
           <p>浏览器画像用于 L3 人工接管 —— 当 chat 输入框旁的「实时浏览器」按钮提示需要画像时，需在此创建至少一个 active 画像。</p>
@@ -622,7 +622,7 @@ function BrowserProfilesSettings() {
             onClick={handleCreate}
             disabled={creating || !newName.trim()}
             data-testid="browser-profile-create-btn"
-            className="flex items-center gap-1.5 bg-primary text-white hover:bg-primary/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 bg-primary text-foreground hover:bg-primary/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
             {creating ? "创建中…" : "创建画像"}

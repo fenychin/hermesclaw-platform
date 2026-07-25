@@ -97,7 +97,7 @@ function AgentCard({ agent }: { agent: Agent }) {
               />
             )}
             {hasCanary && (
-              <span className="inline-flex items-center gap-1 text-[10px] text-purple-500">
+              <span className="inline-flex items-center gap-1 text-[10px] text-brand">
                 <Activity className="size-3" />
                 <span>灰度中</span>
               </span>
@@ -114,10 +114,9 @@ function AgentCard({ agent }: { agent: Agent }) {
             e.stopPropagation();
             window.location.href = `/workspace/chat?agent=${agent.id}`;
           }}
-          className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 shadow-sm border border-border"
-          style={{ backgroundColor: "#a1a1aa", color: "#18181b" }}
+          className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 shadow-sm border border-border bg-primary text-primary-foreground"
         >
-          <Play className="size-3" fill="#18181b" />
+          <Play className="size-3 fill-current" />
           运行智能体
         </button>
       </div>

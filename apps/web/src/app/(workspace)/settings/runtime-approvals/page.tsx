@@ -49,7 +49,7 @@ const STATUS_META: Record<RuntimeApprovalStatus, { label: string; color: string 
   approved: { label: "已批准", color: "bg-info/15 text-info border-info/30" },
   rejected: { label: "已拒绝", color: "bg-danger/15 text-danger border-danger/30" },
   expired: { label: "已过期", color: "bg-muted text-muted-foreground border-border" },
-  executing: { label: "执行中", color: "bg-blue-500/15 text-blue-400 border-blue-500/30" },
+  executing: { label: "执行中", color: "bg-brand-blue/15 text-brand-blue border-brand-blue/30" },
   executed: { label: "已执行", color: "bg-success/15 text-success border-success/30" },
   failed: { label: "执行失败", color: "bg-danger/15 text-danger border-danger/30" },
 }
@@ -204,7 +204,7 @@ export default function RuntimeApprovalsPage() {
 
       {/* 内容 */}
       {error && (
-        <div className="border border-danger/30 bg-danger/5 rounded-xl p-4 text-sm text-danger">
+        <div className="border border-danger/30 bg-danger/5 rounded-lg p-4 text-sm text-danger">
           加载失败：{error} <button onClick={refresh} className="ml-3 underline">重试</button>
         </div>
       )}
@@ -212,7 +212,7 @@ export default function RuntimeApprovalsPage() {
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-32 bg-accent/30 rounded-xl animate-pulse border border-border/40" />
+            <div key={i} className="h-32 bg-accent/30 rounded-lg animate-pulse border border-border/40" />
           ))}
         </div>
       ) : enriched.length === 0 ? (
@@ -243,7 +243,7 @@ export default function RuntimeApprovalsPage() {
                 key={a.checkpointId}
                 data-testid={`runtime-approval-${a.checkpointId}`}
                 className={cn(
-                  "bg-card border rounded-xl p-4 space-y-3",
+                  "bg-card border rounded-lg p-4 space-y-3",
                   "hover:border-primary/20 transition-all",
                   isPending && isUrgent ? "border-danger/30" : "border-border",
                 )}
@@ -274,8 +274,8 @@ export default function RuntimeApprovalsPage() {
                       className={cn(
                         "text-[10px] px-2 py-0.5 rounded-full font-bold border",
                         isOpenclaw
-                          ? "bg-purple-500/15 text-purple-400 border-purple-500/30"
-                          : "bg-blue-500/15 text-blue-400 border-blue-500/30",
+                          ? "bg-brand/15 text-brand border-brand/30"
+                          : "bg-brand-blue/15 text-brand-blue border-brand-blue/30",
                       )}
                     >
                       {isOpenclaw ? (
@@ -346,7 +346,7 @@ export default function RuntimeApprovalsPage() {
                     </div>
                     <p className="text-xs text-muted-foreground">{a.actionSummary}</p>
                   </div>
-                  <div className="text-xs bg-accent/20 px-3 py-1.5 rounded-xl border border-border/40 shrink-0">
+                  <div className="text-xs bg-accent/20 px-3 py-1.5 rounded-lg border border-border/40 shrink-0">
                     <div className="text-hint text-[10px]">发起人</div>
                     <div className="font-mono text-foreground font-medium">
                       {a.requestedBy}
@@ -470,7 +470,7 @@ export default function RuntimeApprovalsPage() {
       )}
 
       {/* M8 数据可信度说明 */}
-      <div className="border border-info/20 bg-info/5 rounded-xl p-4 text-[11px] text-muted-foreground space-y-2">
+      <div className="border border-info/20 bg-info/5 rounded-lg p-4 text-[11px] text-muted-foreground space-y-2">
         <div className="flex items-start gap-2">
           <Eye className="size-4 text-info shrink-0 mt-0.5" />
           <div>

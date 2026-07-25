@@ -6,9 +6,8 @@ export function MarketingFooter() {
   return (
     <footer
       data-testid="marketing-footer"
+      className="bg-background border-t border-border"
       style={{
-        borderTop: "1px solid rgba(255,255,255,.094)",
-        background: "#0A0A0F",
         padding: "64px 24px 32px",
       }}
     >
@@ -23,10 +22,10 @@ export function MarketingFooter() {
         >
           {/* 品牌描述 */}
           <div>
-            <div style={{ fontSize: "1.1rem", fontWeight: 800, marginBottom: 10 }}>
-              <span style={{ color: "#F5A623" }}>⚡</span> HermesClaw
+            <div className="text-foreground" style={{ fontSize: "1.1rem", fontWeight: 800, marginBottom: 10 }}>
+              <span className="text-brand">⚡</span> HermesClaw
             </div>
-            <p style={{ fontSize: "0.875rem", color: "rgba(255,255,255,.25)", lineHeight: 1.6 }}>
+            <p className="text-muted-foreground" style={{ fontSize: "0.875rem", lineHeight: 1.6 }}>
               面向中小企业的 AI 数字员工操作系统。<br />
               三域架构，真实闭环，可治理可回滚。
             </p>
@@ -35,12 +34,12 @@ export function MarketingFooter() {
           {/* 产品链接 */}
           <div className="footer-col">
             <div
+              className="text-muted-foreground"
               style={{
                 fontSize: "0.7rem",
                 fontWeight: 700,
                 letterSpacing: ".12em",
                 textTransform: "uppercase",
-                color: "rgba(255,255,255,.25)",
                 marginBottom: 14,
               }}
             >
@@ -60,12 +59,12 @@ export function MarketingFooter() {
           {/* 开发者链接 */}
           <div className="footer-col">
             <div
+              className="text-muted-foreground"
               style={{
                 fontSize: "0.7rem",
                 fontWeight: 700,
                 letterSpacing: ".12em",
                 textTransform: "uppercase",
-                color: "rgba(255,255,255,.25)",
                 marginBottom: 14,
               }}
             >
@@ -92,12 +91,12 @@ export function MarketingFooter() {
           {/* 法律链接 */}
           <div className="footer-col">
             <div
+              className="text-muted-foreground"
               style={{
                 fontSize: "0.7rem",
                 fontWeight: 700,
                 letterSpacing: ".12em",
                 textTransform: "uppercase",
-                color: "rgba(255,255,255,.25)",
                 marginBottom: 14,
               }}
             >
@@ -114,13 +113,12 @@ export function MarketingFooter() {
 
         {/* 底部版权 */}
         <div
+          className="text-muted-foreground border-t border-border"
           style={{
             marginTop: 48,
             paddingTop: 24,
-            borderTop: "1px solid rgba(255,255,255,.094)",
             textAlign: "center",
             fontSize: "0.75rem",
-            color: "rgba(255,255,255,.25)",
           }}
         >
           &copy; 2026 HermesClaw &middot; 版本 V2.20.11-beta
@@ -140,15 +138,15 @@ export function MarketingFooter() {
 const footerLink: CSSProperties = {
   display: "block",
   fontSize: "0.875rem",
-  color: "rgba(255,255,255,.55)",
+  color: "var(--muted-foreground)",
   marginBottom: 10,
   textDecoration: "none",
   transition: "color .2s",
 }
 
 function linkHover(e: React.MouseEvent<HTMLAnchorElement>) {
-  e.currentTarget.style.color = "#fff"
+  e.currentTarget.style.color = "var(--foreground)"
 }
 function linkRest(e: React.MouseEvent<HTMLAnchorElement>) {
-  e.currentTarget.style.color = "rgba(255,255,255,.55)"
+  e.currentTarget.style.color = "var(--muted-foreground)"
 }

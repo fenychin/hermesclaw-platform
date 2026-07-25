@@ -346,58 +346,58 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
 
       {/* ── 渲染：名称输入 ── */}
       <div className="mb-4">
-        <label className="text-sm font-medium text-white/70 mb-1.5 block">
-          名称 <span className="text-red-400">*</span>
+        <label className="text-sm font-medium text-foreground/70 mb-1.5 block">
+          名称 <span className="text-destructive">*</span>
         </label>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="例如：高级邮件助理"
-          className="w-full bg-[#1a1a2e] border border-white/10 rounded-lg px-4 py-2.5 text-white placeholder-white/25 focus:outline-none focus:border-indigo-500 transition-colors text-sm"
+          className="w-full bg-card border border-border rounded-lg px-4 py-2.5 text-foreground placeholder-muted-foreground focus:outline-none focus:border-brand transition-colors text-sm"
         />
         {/* AI 建议名称（当 prediction 存在且 name 为空时显示）*/}
         {prediction?.suggestedName && !name && (
           <button
             type="button"
             onClick={() => setName(prediction.suggestedName!)}
-            className="mt-1.5 flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
+            className="mt-1.5 flex items-center gap-1.5 text-xs text-brand hover:text-brand transition-colors"
           >
-            <Sparkles className="size-3 text-indigo-400" />
+            <Sparkles className="size-3 text-brand" />
             AI 建议：{prediction.suggestedName}
-            <span className="text-white/30">（点击使用）</span>
+            <span className="text-muted-foreground/60">（点击使用）</span>
           </button>
         )}
       </div>
 
       {/* ── 渲染：角色输入 ── */}
       <div className="mb-4">
-        <label className="text-sm font-medium text-white/70 mb-1.5 block">
-          角色 <span className="text-red-400">*</span>
+        <label className="text-sm font-medium text-foreground/70 mb-1.5 block">
+          角色 <span className="text-destructive">*</span>
         </label>
         <input
           value={role}
           onChange={(e) => setRole(e.target.value)}
           placeholder="例如：客户开发与跟进"
-          className="w-full bg-[#1a1a2e] border border-white/10 rounded-lg px-4 py-2.5 text-white placeholder-white/25 focus:outline-none focus:border-indigo-500 transition-colors text-sm"
+          className="w-full bg-card border border-border rounded-lg px-4 py-2.5 text-foreground placeholder-muted-foreground focus:outline-none focus:border-brand transition-colors text-sm"
         />
         {prediction?.suggestedRole && !role && (
           <button
             type="button"
             onClick={() => setRole(prediction.suggestedRole!)}
-            className="mt-1.5 flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
+            className="mt-1.5 flex items-center gap-1.5 text-xs text-brand hover:text-brand transition-colors"
           >
-            <Sparkles className="size-3 text-indigo-400" />
+            <Sparkles className="size-3 text-brand" />
             AI 建议：{prediction.suggestedRole}
-            <span className="text-white/30">（点击使用）</span>
+            <span className="text-muted-foreground/60">（点击使用）</span>
           </button>
         )}
       </div>
 
       {/* ── 渲染：描述/意图输入框（核心升级区域）────────────────────── */}
       <div className="mb-2">
-        <label className="text-sm font-medium text-white/70 mb-1.5 block">
+        <label className="text-sm font-medium text-foreground/70 mb-1.5 block">
           描述 / 意图
-          <span className="ml-2 text-xs text-white/30 font-normal">
+          <span className="ml-2 text-xs text-muted-foreground/60 font-normal">
             越具体，AI 配置得越准
           </span>
         </label>
@@ -405,8 +405,8 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
         {/* 快速模板引导卡片（描述为空时显示）*/}
         {!description && (
           <div className="mb-3">
-            <div className="text-xs text-white/30 mb-2 flex items-center gap-1">
-              <Wand2 className="size-3 text-white/30" />
+            <div className="text-xs text-muted-foreground/60 mb-2 flex items-center gap-1">
+              <Wand2 className="size-3 text-muted-foreground/60" />
               快速选择场景，自动填入描述：
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -418,15 +418,15 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
                     setDescription(t.fullDescription)
                     if (!name) setName(t.label)
                   }}
-                  className="text-left p-2.5 rounded-lg border border-white/10 bg-white/5 hover:border-indigo-500/50 hover:bg-indigo-500/10 transition-all group"
+                  className="text-left p-2.5 rounded-lg border border-border bg-muted/20 hover:border-brand/50 hover:bg-brand/10 transition-all group"
                 >
                   <div className="flex items-center gap-1.5 mb-0.5">
                     <span className="text-base">{t.icon}</span>
-                    <span className="text-xs font-medium text-white/70 group-hover:text-white/90 truncate">
+                    <span className="text-xs font-medium text-foreground/70 group-hover:text-foreground/90 truncate">
                       {t.label}
                     </span>
                   </div>
-                  <div className="text-[10px] text-white/30 leading-relaxed line-clamp-2">
+                  <div className="text-[10px] text-muted-foreground/60 leading-relaxed line-clamp-2">
                     {t.preview}
                   </div>
                 </button>
@@ -443,34 +443,34 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
             placeholder="描述该智能体的主要职责与工作意图，越详细越有助于系统精确理解...&#10;&#10;例如：我需要一个能帮我分析竞品价格、在买家压价时提供谈判策略的智能体，主要服务欧美工业配件买家..."
             rows={5}
             maxLength={500}
-            className="w-full bg-[#0f0f1a] border border-white/10 rounded-xl px-4 py-3 text-white/80 placeholder-white/20 resize-none focus:outline-none focus:border-indigo-500/60 transition-colors text-sm leading-relaxed"
+            className="w-full bg-background border border-border rounded-xl px-4 py-3 text-foreground/80 placeholder-muted-foreground/60 resize-none focus:outline-none focus:border-brand/60 transition-colors text-sm leading-relaxed"
           />
 
           {/* 字符计数 + AI 状态 */}
           <div className="absolute bottom-2.5 right-3 flex items-center gap-2">
             {isPredicting && (
-              <div className="flex items-center gap-1 text-indigo-400/70 text-xs">
-                <Loader2 className="size-3 text-indigo-400 animate-spin" />
+              <div className="flex items-center gap-1 text-brand/70 text-xs">
+                <Loader2 className="size-3 text-brand animate-spin" />
                 AI 分析中
               </div>
             )}
-            <span className="text-white/20 text-xs">{description.length}/500</span>
+            <span className="text-muted-foreground/40 text-xs">{description.length}/500</span>
           </div>
         </div>
 
         {/* 关键词即时匹配提示（本地，无延迟）*/}
         {matchedTemplates.length > 0 && description.length > 4 && (
           <div className="mt-2 flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-white/30">检测到场景：</span>
+            <span className="text-xs text-muted-foreground/60">检测到场景：</span>
             {matchedTemplates.map((t) => (
               <button
                 key={t.label}
                 type="button"
                 onClick={() => setDescription(t.fullDescription)}
-                className="text-xs px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/25 transition-all flex items-center gap-1"
+                className="text-xs px-2.5 py-1 rounded-full bg-brand/10 border border-brand/30 text-brand hover:bg-brand-muted transition-all flex items-center gap-1"
               >
                 {t.icon} {t.label}
-                <ChevronRight className="size-3 text-indigo-300" />
+                <ChevronRight className="size-3 text-brand" />
               </button>
             ))}
           </div>
@@ -479,18 +479,18 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
 
       {/* AI 深度预判结果面板（1.5s后出现）*/}
       {prediction && description.length > 15 && (
-        <div className="mt-3 p-3.5 bg-gradient-to-br from-indigo-500/10 to-purple-500/5 border border-indigo-500/20 rounded-xl space-y-3">
+        <div className="mt-3 p-3.5 bg-gradient-to-br from-brand/10 to-brand/5 border border-brand/20 rounded-xl space-y-3">
           {/* 置信度头部 */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-full bg-indigo-500/30 flex items-center justify-center">
-                <Brain className="size-3 text-indigo-400" />
+              <div className="w-5 h-5 rounded-full bg-brand/30 flex items-center justify-center">
+                <Brain className="size-3 text-brand" />
               </div>
-              <span className="text-xs font-medium text-indigo-300">
+              <span className="text-xs font-medium text-brand">
                 AI 理解了你的意图
               </span>
               {prediction.confidence && (
-                <span className="text-[10px] bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded-full">
+                <span className="text-[10px] bg-brand/20 text-brand px-1.5 py-0.5 rounded-full">
                   置信度 {Math.round(prediction.confidence * 100)}%
                 </span>
               )}
@@ -499,8 +499,8 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
 
           {/* 核心需求解读 */}
           {prediction.coreNeed && (
-            <div className="text-xs text-white/60">
-              <span className="text-white/40">核心需求：</span>
+            <div className="text-xs text-muted-foreground">
+              <span className="text-muted-foreground/60">核心需求：</span>
               {prediction.coreNeed}
             </div>
           )}
@@ -508,22 +508,22 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
           {/* 对话引导案例预览 */}
           {prediction.conversationStarters && prediction.conversationStarters.length > 0 && (
             <div>
-              <div className="text-[10px] text-white/30 mb-1.5 flex items-center gap-1">
-                <Sparkles className="size-2 text-white/30" />
+              <div className="text-[10px] text-muted-foreground/60 mb-1.5 flex items-center gap-1">
+                <Sparkles className="size-2 text-muted-foreground/60" />
                 将为你生成以下真实案例引导（对话框快捷按钮）：
               </div>
               <div className="space-y-1.5">
                 {prediction.conversationStarters.map((cs, i) => (
                   <div
                     key={i}
-                    className="flex items-start gap-2 p-2 bg-white/5 rounded-lg"
+                    className="flex items-start gap-2 p-2 bg-muted/20 rounded-lg"
                   >
-                    <div className="flex-shrink-0 w-4 h-4 rounded-full bg-indigo-500/20 flex items-center justify-center mt-0.5">
-                      <span className="text-[9px] text-indigo-400">{i + 1}</span>
+                    <div className="flex-shrink-0 w-4 h-4 rounded-full bg-brand/20 flex items-center justify-center mt-0.5">
+                      <span className="text-[9px] text-brand">{i + 1}</span>
                     </div>
                     <div>
-                      <div className="text-xs text-white/70 font-medium">{cs.label}</div>
-                      <div className="text-[10px] text-white/35 mt-0.5 line-clamp-2">
+                      <div className="text-xs text-foreground/70 font-medium">{cs.label}</div>
+                      <div className="text-[10px] text-muted-foreground/50 mt-0.5 line-clamp-2">
                         {cs.message?.slice(0, 80)}...
                       </div>
                     </div>
@@ -535,16 +535,16 @@ function Step2RoleAndDesc({ formData, update, onPredictionChange }: Step2RoleAnd
 
           {/* 升级建议（及时提出）*/}
           {prediction.upgradeHints && prediction.upgradeHints.length > 0 && (
-            <div className="pt-2 border-t border-white/5">
-              <div className="flex items-center gap-1 text-amber-400/70 text-[10px] mb-1.5">
-                <TrendingUp className="size-2.5 text-amber-400/70" />
+            <div className="pt-2 border-t border-border/40">
+              <div className="flex items-center gap-1 text-warning/70 text-[10px] mb-1.5">
+                <TrendingUp className="size-2.5 text-warning/70" />
                 创建后可升级的方向：
               </div>
               {prediction.upgradeHints.map((hint, i) => (
-                <div key={i} className="text-[10px] text-white/40 flex items-start gap-1.5 mb-1">
-                  <span className="text-amber-400/50 mt-0.5">→</span>
+                <div key={i} className="text-[10px] text-muted-foreground/60 flex items-start gap-1.5 mb-1">
+                  <span className="text-warning/50 mt-0.5">→</span>
                   <span>
-                    <span className="text-white/60">{hint.title}：</span>
+                    <span className="text-muted-foreground">{hint.title}：</span>
                     {hint.impact}
                   </span>
                 </div>
@@ -1150,53 +1150,53 @@ export function NewAgentDialog({
           <div className="p-6 space-y-5">
             {/* 成功标题 */}
             <div className="text-center">
-              <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 flex items-center justify-center text-3xl mx-auto mb-3">
+              <div className="w-16 h-16 rounded-2xl bg-success/20 flex items-center justify-center text-3xl mx-auto mb-3">
                 {createdAgent.avatar}
               </div>
               <div className="flex items-center justify-center gap-2 mb-1">
-                <div className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center">
-                  <Check className="size-3 text-white" />
+                <div className="w-5 h-5 rounded-full bg-success flex items-center justify-center">
+                  <Check className="size-3 text-foreground" />
                 </div>
-                <span className="text-emerald-400 font-semibold">智能体创建成功</span>
+                <span className="text-success font-semibold">智能体创建成功</span>
               </div>
-              <div className="text-white text-xl font-bold">{createdAgent.name}</div>
-              <div className="text-white/40 text-sm mt-0.5">{createdAgent.role}</div>
+              <div className="text-foreground text-xl font-bold">{createdAgent.name}</div>
+              <div className="text-muted-foreground/60 text-sm mt-0.5">{createdAgent.role}</div>
             </div>
 
             {/* 4维验收矩阵 */}
             <div className="grid grid-cols-2 gap-2.5">
               {/* 当前输入 */}
-              <div className="p-3 bg-white/5 border border-white/10 rounded-xl">
-                <div className="text-[10px] text-white/30 mb-1.5 uppercase tracking-wide">
+              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+                <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   📥 创建意图
                 </div>
-                <div className="text-xs text-white/60 line-clamp-3">
+                <div className="text-xs text-muted-foreground line-clamp-3">
                   {createdAgent.userIntentSnapshot}
                 </div>
               </div>
 
               {/* AI 决策 */}
-              <div className="p-3 bg-white/5 border border-white/10 rounded-xl">
-                <div className="text-[10px] text-white/30 mb-1.5 uppercase tracking-wide">
+              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+                <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   🧠 AI 配置决策
                 </div>
                 <div className="space-y-1">
-                  <div className="text-xs text-white/60">
-                    <span className="text-white/30">技能：</span>
+                  <div className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/60">技能：</span>
                     {createdAgent.bindSkills?.length ?? 0} 个
                   </div>
-                  <div className="text-xs text-white/60">
-                    <span className="text-white/30">连接器：</span>
+                  <div className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/60">连接器：</span>
                     {createdAgent.bindConnectors?.length ?? 0} 个
                   </div>
-                  <div className="text-xs text-white/60">
-                    <span className="text-white/30">自动化：</span>
+                  <div className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/60">自动化：</span>
                     <span className={
                       createdAgent.automationLevel === "L3"
-                        ? "text-amber-400"
+                        ? "text-warning"
                         : createdAgent.automationLevel === "L2"
-                        ? "text-blue-400"
-                        : "text-white/50"
+                        ? "text-chart-2"
+                        : "text-muted-foreground/80"
                     }>
                       {createdAgent.automationLevel}
                     </span>
@@ -1205,20 +1205,20 @@ export function NewAgentDialog({
               </div>
 
               {/* 执行证据 */}
-              <div className="p-3 bg-white/5 border border-white/10 rounded-xl">
-                <div className="text-[10px] text-white/30 mb-1.5 uppercase tracking-wide">
+              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+                <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   ✅ 验收状态
                 </div>
                 <div className="space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs text-emerald-400">
+                  <div className="flex items-center gap-1.5 text-xs text-success">
                     <Check className="size-3" />
                     配置已保存
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs text-emerald-400">
+                  <div className="flex items-center gap-1.5 text-xs text-success">
                     <Check className="size-3" />
                     进化引擎已激活
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs text-emerald-400">
+                  <div className="flex items-center gap-1.5 text-xs text-success">
                     <Check className="size-3" />
                     {createdAgent.conversationStarters?.length ?? 0} 个案例引导已生成
                   </div>
@@ -1226,15 +1226,15 @@ export function NewAgentDialog({
               </div>
 
               {/* 人工控制点 */}
-              <div className="p-3 bg-white/5 border border-white/10 rounded-xl">
-                <div className="text-[10px] text-white/30 mb-1.5 uppercase tracking-wide">
+              <div className="p-3 bg-muted/20 border border-border rounded-xl">
+                <div className="text-[10px] text-muted-foreground/60 mb-1.5 uppercase tracking-wide">
                   🛡️ 审批门禁
                 </div>
-                <div className="text-xs text-white/60">
+                <div className="text-xs text-muted-foreground">
                   {createdAgent.automationLevel === "L3"
                     ? <>
-                        <div className="text-amber-400 mb-1">L3 需管理员激活</div>
-                        <div className="text-white/30">高价值操作需人工确认</div>
+                        <div className="text-warning mb-1">L3 需管理员激活</div>
+                        <div className="text-muted-foreground/60">高价值操作需人工确认</div>
                       </>
                     : createdAgent.automationLevel === "L2"
                     ? <div>所有执行操作需人工确认后发送</div>
@@ -1246,18 +1246,18 @@ export function NewAgentDialog({
 
             {/* 对话引导预览 */}
             {createdAgent.conversationStarters?.length > 0 && (
-              <div className="p-3.5 bg-white/5 border border-white/10 rounded-xl">
-                <div className="text-xs text-white/40 mb-2.5 flex items-center gap-1.5">
-                  <Sparkles className="size-3 text-indigo-400" />
+              <div className="p-3.5 bg-muted/20 border border-border rounded-xl">
+                <div className="text-xs text-muted-foreground/60 mb-2.5 flex items-center gap-1.5">
+                  <Sparkles className="size-3 text-brand" />
                   对话框将显示以下案例引导按钮：
                 </div>
                 <div className="space-y-2">
                   {createdAgent.conversationStarters.slice(0, 3).map((cs: any, i: number) => (
-                    <div key={i} className="flex items-center gap-2.5 p-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg">
+                    <div key={i} className="flex items-center gap-2.5 p-2 bg-brand/10 border border-brand/20 rounded-lg">
                       <div className="text-base">{cs.label?.match(/^\S+/)?.[0] ?? "🎯"}</div>
                       <div>
-                        <div className="text-xs text-white/70">{cs.label}</div>
-                        <div className="text-[10px] text-white/30 mt-0.5 line-clamp-1">
+                        <div className="text-xs text-foreground/70">{cs.label}</div>
+                        <div className="text-[10px] text-muted-foreground/60 mt-0.5 line-clamp-1">
                           {cs.message?.slice(0, 60)}...
                         </div>
                       </div>
@@ -1269,18 +1269,18 @@ export function NewAgentDialog({
 
             {/* 升级建议（及时提出）*/}
             {createdAgent.upgradeHints?.length > 0 && (
-              <div className="p-3.5 bg-amber-500/8 border border-amber-500/20 rounded-xl">
-                <div className="flex items-center gap-1.5 text-amber-400 text-xs font-medium mb-2">
+              <div className="p-3.5 bg-warning/10 border border-warning/20 rounded-xl">
+                <div className="flex items-center gap-1.5 text-warning text-xs font-medium mb-2">
                   <TrendingUp className="size-3" />
                   用了一段时间后，AI 建议你这样升级：
                 </div>
                 {createdAgent.upgradeHints.map((hint: any, i: number) => (
-                  <div key={i} className="text-[11px] text-white/40 mb-1 flex items-start gap-1.5">
-                    <span className="text-amber-500/50 flex-shrink-0">{i + 1}.</span>
+                  <div key={i} className="text-[11px] text-muted-foreground/60 mb-1 flex items-start gap-1.5">
+                    <span className="text-warning/50 flex-shrink-0">{i + 1}.</span>
                     <span>
-                      <span className="text-white/60">{hint.title}</span>
+                      <span className="text-muted-foreground">{hint.title}</span>
                       {hint.description && <span> — {hint.description}</span>}
-                      {hint.impact && <span className="text-amber-400/60"> → {hint.impact}</span>}
+                      {hint.impact && <span className="text-warning/60"> → {hint.impact}</span>}
                     </span>
                   </div>
                 ))}
@@ -1295,7 +1295,7 @@ export function NewAgentDialog({
                   resetAndClose();
                   router.push(`/industry-packs?tab=agents&highlight=${createdAgent.id}`);
                 }}
-                className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded-xl text-sm font-medium transition-all"
+                className="flex-1 flex items-center justify-center gap-2 bg-brand hover:bg-brand-muted text-foreground py-2.5 rounded-xl text-sm font-medium transition-all"
               >
                 <Sparkles className="size-3.5" />
                 开始与 {createdAgent.name} 对话
@@ -1306,7 +1306,7 @@ export function NewAgentDialog({
                   resetAndClose();
                   router.push(`/industry-packs?tab=agents`);
                 }}
-                className="px-4 flex items-center justify-center bg-white/8 hover:bg-white/12 text-white/60 rounded-xl text-sm transition-all"
+                className="px-4 flex items-center justify-center bg-muted/20 hover:bg-muted/40 text-muted-foreground rounded-xl text-sm transition-all"
               >
                 返回列表
               </button>

@@ -440,13 +440,13 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
             <Input
               type="text"
               placeholder={`搜索${TIER_LABEL[activeTab]}、标签或内容...`}
-              className="pl-9 bg-background/50 border-border focus:border-[#6D5EF9]/50 text-xs h-9 rounded-xl"
+              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-xl"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
           <div className="flex gap-2 items-center text-xs text-muted-foreground bg-accent/30 px-3 py-1.5 rounded-lg border border-border/30">
-            <Layers className="size-3.5 text-[#6D5EF9]" />
+            <Layers className="size-3.5 text-brand" />
             <span>当前区间共 {memories.length} 条记忆</span>
           </div>
         </div>

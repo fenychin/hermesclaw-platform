@@ -170,7 +170,7 @@ export function ProposalCard({
                         size="xs"
                         disabled
                         aria-disabled="true"
-                        className="bg-muted/30 text-hint rounded-xl cursor-not-allowed"
+                        className="bg-muted/30 text-hint rounded-lg cursor-not-allowed"
                       >
                         <ShieldOff className="size-3" />
                         批准
@@ -186,7 +186,7 @@ export function ProposalCard({
               <Button
                 size="xs"
                 onClick={handleApprove}
-                className="bg-success/20 text-success hover:bg-success/30 rounded-xl"
+                className="bg-success/20 text-success hover:bg-success/30 rounded-lg"
               >
                 <Check className="size-3" />
                 批准
@@ -195,7 +195,7 @@ export function ProposalCard({
             <Button
               size="xs"
               onClick={handleReject}
-              className="bg-danger/20 text-danger hover:bg-danger/30 rounded-xl"
+              className="bg-danger/20 text-danger hover:bg-danger/30 rounded-lg"
             >
               <X className="size-3" />
               拒绝

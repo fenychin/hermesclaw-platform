@@ -1166,7 +1166,7 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
   };
 
   return (
-    <div className="mt-2 bg-[#171717]/80 border border-border/80 rounded-2xl p-4 shadow-lg max-w-lg select-none">
+    <div className="mt-2 bg-card/80 border border-border/80 rounded-2xl p-4 shadow-lg max-w-lg select-none">
       <div className="flex items-center justify-between border-b border-border/40 pb-2 mb-3">
         <div className="flex items-center gap-1.5 text-xs text-primary font-semibold">
           <Bot className="size-4 animate-pulse" />
@@ -1279,7 +1279,7 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
             "rounded-xl text-xs px-4 h-8 flex items-center gap-1.5 shadow-sm font-semibold transition-all",
             success 
               ? "bg-success/20 text-success border border-success/30 hover:bg-success/20" 
-              : "bg-primary hover:bg-primary/80 text-white"
+              : "bg-primary hover:bg-primary/80 text-foreground"
           )}
         >
           {loading ? (

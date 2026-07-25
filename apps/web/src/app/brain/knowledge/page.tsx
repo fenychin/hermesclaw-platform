@@ -56,13 +56,13 @@ export default function KnowledgePage() {
             <Input
               type="text"
               placeholder="搜索知识条目、SOP、标签..."
-              className="pl-9 bg-background/50 border-border focus:border-[#6D5EF9]/50 text-xs h-9 rounded-xl"
+              className="pl-9 bg-background/50 border-border focus:border-brand/50 text-xs h-9 rounded-xl"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
           <div className="flex gap-2 items-center text-xs text-muted-foreground bg-accent/30 px-3 py-1.5 rounded-lg border border-border/30">
-            <Database className="size-3.5 text-[#6D5EF9]" />
+            <Database className="size-3.5 text-brand" />
             <span>已同步 {knowledgeList.length} 项知识库规则以驱动大模型路由与 SOP 编排</span>
           </div>
         </div>
@@ -92,15 +92,15 @@ export default function KnowledgePage() {
                 <div className="flex justify-between items-start mb-2.5">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] bg-[#6D5EF9]/10 text-[#6D5EF9] px-2 py-0.5 rounded-full font-semibold">
+                      <span className="text-[10px] bg-brand/10 text-brand px-2 py-0.5 rounded-full font-semibold">
                         {item.category}
                       </span>
                       <span className="text-[10px] text-muted-foreground font-mono">
                         {item.id}
                       </span>
                     </div>
-                    <h3 className="text-foreground font-semibold text-xs group-hover:text-[#6D5EF9] transition-colors flex items-center gap-1.5">
-                      <FileText className="size-4 shrink-0 text-muted-foreground group-hover:text-[#6D5EF9]" />
+                    <h3 className="text-foreground font-semibold text-xs group-hover:text-brand transition-colors flex items-center gap-1.5">
+                      <FileText className="size-4 shrink-0 text-muted-foreground group-hover:text-brand" />
                       {item.title}
                     </h3>
                   </div>

@@ -79,6 +79,7 @@ function AlignmentChart({ history }: { history: number[] }) {
   return (
     <div className="relative" aria-label="对齐度历史折线">
       <svg viewBox="0 0 100 100" className="w-full h-10" preserveAspectRatio="none">
+        {/* 数据可视化配色：SVG 不支持 CSS 变量，保留 hex（token: --success） */}
         <polyline
           points={points}
           fill="none"
@@ -243,7 +244,7 @@ function ProposalDetailModal({
               <div className="flex gap-2">
                 <Button
                   size="sm"
-                  className="h-7 text-[10px] flex-1 bg-emerald-600 hover:bg-emerald-500 text-white"
+                  className="h-7 text-[10px] flex-1 bg-success hover:bg-success/90 text-foreground"
                   onClick={() => onAction("adopt")}
                   disabled={actionState === "loading"}
                 >

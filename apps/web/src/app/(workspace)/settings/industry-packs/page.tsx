@@ -193,7 +193,7 @@ function PackCard({
               onClick={() => onInstall(pack.packId)}
               disabled={operating || isTransitioning}
               title={`安全升级到 v${pack.version}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               <Sparkles className="size-3" />
               升级
@@ -207,7 +207,7 @@ function PackCard({
               onClick={() => onActivate(pack.packId)}
               disabled={operating || isTransitioning}
               title="开启并重新激活行业包能力组件"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               <Zap className="size-3" />
               启用
@@ -251,7 +251,7 @@ function PackCard({
               type="button"
               onClick={() => onInstall(pack.packId)}
               disabled={operating}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90 transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors disabled:opacity-50"
             >
               {operating ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -310,11 +310,11 @@ function PackCard({
       {expanded && isInstalled && installation?.manifest && (
         <div className="border-t border-border/30 pt-3 mt-1 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
           {/* 数字员工模板 */}
-          <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
+          <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-              <Sparkles className="size-3.5 text-purple-500" />
+              <Sparkles className="size-3.5 text-brand" />
               <span>数字员工模板</span>
-              <span className="ml-auto text-[10px] bg-purple-500/10 text-purple-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+              <span className="ml-auto text-[10px] bg-brand/10 text-brand px-1.5 py-0.2 rounded-full font-mono font-semibold">
                 {installation.manifest.agents?.length || 0}
               </span>
             </div>
@@ -333,11 +333,11 @@ function PackCard({
           </div>
 
           {/* 工作流模板 */}
-          <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
+          <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-              <Boxes className="size-3.5 text-emerald-500" />
+              <Boxes className="size-3.5 text-success" />
               <span>工作流模板</span>
-              <span className="ml-auto text-[10px] bg-emerald-500/10 text-emerald-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+              <span className="ml-auto text-[10px] bg-success/10 text-success px-1.5 py-0.2 rounded-full font-mono font-semibold">
                 {installation.manifest.capabilities?.filter((c: any) => c.type === 'workflow').length || 0}
               </span>
             </div>
@@ -346,7 +346,7 @@ function PackCard({
                 installation.manifest.capabilities
                   .filter((c: any) => c.type === 'workflow')
                   .map((cap: any) => (
-                    <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-emerald-500/5 border border-emerald-500/10 text-[10px] text-emerald-600 font-medium px-2 py-1 select-none">
+                    <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-success/5 border border-success/10 text-[10px] text-success font-medium px-2 py-1 select-none">
                       {cap.displayName || cap.id}
                     </span>
                   ))
@@ -372,11 +372,11 @@ function PackCard({
           {showTechDetails && (
             <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 w-full pt-1 animate-in fade-in slide-in-from-top-1 duration-200">
               {/* 技能组件 */}
-              <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
+              <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-                  <Zap className="size-3.5 text-amber-500" />
+                  <Zap className="size-3.5 text-warning" />
                   <span>技能组件</span>
-                  <span className="ml-auto text-[10px] bg-amber-500/10 text-amber-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+                  <span className="ml-auto text-[10px] bg-warning/10 text-warning px-1.5 py-0.2 rounded-full font-mono font-semibold">
                     {installation.manifest.capabilities?.filter((c: any) => c.type === 'skill').length || 0}
                   </span>
                 </div>
@@ -385,7 +385,7 @@ function PackCard({
                     installation.manifest.capabilities
                       .filter((c: any) => c.type === 'skill')
                       .map((cap: any) => (
-                        <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-amber-500/5 border border-amber-500/10 text-[10px] text-amber-600 font-medium px-2 py-1 select-none">
+                        <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-warning/5 border border-warning/10 text-[10px] text-warning font-medium px-2 py-1 select-none">
                           {cap.displayName || cap.id}
                         </span>
                       ))
@@ -396,11 +396,11 @@ function PackCard({
               </div>
 
               {/* 系统连接器 */}
-              <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
+              <div className="bg-card border border-border/40 rounded-lg p-3 flex flex-col gap-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.01)]">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
-                  <Package className="size-3.5 text-blue-500" />
+                  <Package className="size-3.5 text-brand-blue" />
                   <span>系统连接器</span>
-                  <span className="ml-auto text-[10px] bg-blue-500/10 text-blue-500 px-1.5 py-0.2 rounded-full font-mono font-semibold">
+                  <span className="ml-auto text-[10px] bg-brand-blue/10 text-brand-blue px-1.5 py-0.2 rounded-full font-mono font-semibold">
                     {installation.manifest.capabilities?.filter((c: any) => c.type === 'connector').length || 0}
                   </span>
                 </div>
@@ -409,7 +409,7 @@ function PackCard({
                     installation.manifest.capabilities
                       .filter((c: any) => c.type === 'connector')
                       .map((cap: any) => (
-                        <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-blue-500/5 border border-blue-500/10 text-[10px] text-blue-600 font-medium px-2 py-1 select-none">
+                        <span key={cap.id} title={cap.description} className="inline-flex items-center rounded-lg bg-brand-blue/5 border border-brand-blue/10 text-[10px] text-brand-blue font-medium px-2 py-1 select-none">
                           {cap.displayName || cap.id}
                         </span>
                       ))
@@ -655,7 +655,7 @@ export default function IndustryPacksPage() {
         {toast && (
           <div
             className={cn(
-              "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm",
+              "flex items-center gap-2 rounded-lg border px-4 py-3 text-sm",
               toast.type === "success"
                 ? "border-success/20 bg-success/10 text-success"
                 : "border-danger/20 bg-danger/5 text-danger"
@@ -725,7 +725,7 @@ export default function IndustryPacksPage() {
 
       {/* 玻璃拟态停用强制刷新缓存引导弹窗 */}
       {showReloadModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-card border border-border/80 rounded-2xl p-6 max-w-sm w-full mx-4 shadow-2xl flex flex-col gap-4 text-center">
             <div className="size-12 rounded-full bg-warning/10 text-warning flex items-center justify-center mx-auto text-xl animate-bounce">
               ✨
@@ -741,14 +741,14 @@ export default function IndustryPacksPage() {
                   setShowReloadModal(false);
                   window.location.reload();
                 }}
-                className="w-full bg-brand py-2 rounded-xl text-xs font-semibold text-white hover:bg-brand/90 transition-colors shadow-lg shadow-brand/20 animate-pulse"
+                className="w-full bg-brand py-2 rounded-lg text-xs font-semibold text-brand-foreground hover:bg-brand/90 transition-colors shadow-lg shadow-brand/20 animate-pulse"
               >
                 立即刷新网页
               </button>
               <button
                 type="button"
                 onClick={() => setShowReloadModal(false)}
-                className="w-full py-2 rounded-xl text-xs font-medium text-muted-foreground hover:bg-accent transition-colors"
+                className="w-full py-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-accent transition-colors"
               >
                 稍后手动处理
               </button>
@@ -759,7 +759,7 @@ export default function IndustryPacksPage() {
 
       {/* 卸载二次确认弹窗 —— Graceful Deprecation 影响面 */}
       {uninstallConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm">
           <div className="bg-card border border-border rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4 space-y-4">
             <div className="flex items-center gap-2 text-danger">
               <AlertTriangle className="size-5" />
@@ -771,7 +771,7 @@ export default function IndustryPacksPage() {
             </p>
 
             {/* 影响面统计 */}
-            <div className="bg-warning/5 border border-warning/20 rounded-xl p-3 space-y-2">
+            <div className="bg-warning/5 border border-warning/20 rounded-lg p-3 space-y-2">
               <p className="text-[11px] font-semibold text-warning">Graceful Deprecation 影响面</p>
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="flex items-center justify-between bg-accent/30 rounded-lg px-2.5 py-1.5">
@@ -800,7 +800,7 @@ export default function IndustryPacksPage() {
               <button
                 type="button"
                 onClick={handleCancelUninstall}
-                className="flex-1 py-2 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-accent/40 transition-colors"
+                className="flex-1 py-2 rounded-lg text-xs font-medium text-muted-foreground border border-border hover:bg-accent/40 transition-colors"
               >
                 取消
               </button>
@@ -808,7 +808,7 @@ export default function IndustryPacksPage() {
                 type="button"
                 onClick={handleConfirmUninstall}
                 disabled={operatingPackId === uninstallConfirm.packId}
-                className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-danger hover:bg-danger/90 transition-colors disabled:opacity-50"
+                className="flex-1 py-2 rounded-lg text-xs font-bold text-destructive-foreground bg-danger hover:bg-danger/90 transition-colors disabled:opacity-50"
               >
                 {operatingPackId === uninstallConfirm.packId ? "卸载中..." : "确认卸载"}
               </button>

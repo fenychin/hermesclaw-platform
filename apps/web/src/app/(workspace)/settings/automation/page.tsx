@@ -226,19 +226,19 @@ export default function AutomationSettingsPage() {
     <PageTransition>
       <div className="space-y-8 font-sans">
         {/* 标题 */}
-        <div className="space-y-1.5 border-b border-[#262626] pb-5 select-none">
-          <div className="text-[#F5F5F5] text-2xl font-bold flex items-center gap-2">
-            <ShieldCheck className="size-6 text-[#6D5EF9]" />
+        <div className="space-y-1.5 border-b border-border pb-5 select-none">
+          <div className="text-foreground text-2xl font-bold flex items-center gap-2">
+            <ShieldCheck className="size-6 text-brand" />
             自动化授权等级配置
           </div>
-          <p className="text-[#B3B3B3] text-sm">
+          <p className="text-muted-foreground text-sm">
             AGENTS.md §5.2 / §6.2 组织级多租户自动化授权控制面板
           </p>
         </div>
 
         {/* 顶部安全性提示区域 */}
         <div className="bg-card border border-border rounded-2xl p-4 flex gap-3">
-          <div className="bg-primary/10 rounded-xl p-2 shrink-0 h-10 w-10 flex items-center justify-center">
+          <div className="bg-primary/10 rounded-lg p-2 shrink-0 h-10 w-10 flex items-center justify-center">
             <ShieldCheck className="text-primary size-5" />
           </div>
           <div className="space-y-1">
@@ -258,7 +258,7 @@ export default function AutomationSettingsPage() {
         {isLoading ? (
           <div className="space-y-3">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-28 bg-accent/30 rounded-xl animate-pulse" />
+              <div key={i} className="h-28 bg-accent/30 rounded-lg animate-pulse" />
             ))}
           </div>
         ) : (
@@ -361,7 +361,7 @@ export default function AutomationSettingsPage() {
 
               {(selectedLevel === "L3" || selectedLevel === "L4") && (
                 <div className={cn(
-                  "space-y-2 border rounded-xl p-4",
+                  "space-y-2 border rounded-lg p-4",
                   selectedLevel === "L4" ? "bg-danger/5 border-danger/20" : "bg-warning/5 border-warning/20"
                 )}>
                   <span className={cn(

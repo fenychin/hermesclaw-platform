@@ -7,7 +7,7 @@ const TABS = [
     id: "foreign-trade",
     label: "外贸行业包",
     icon: "🌐",
-    color: "#F5A623",
+    color: "var(--brand)",
     agents: ["询盘跟进员", "报价生成员", "跟单协调员", "客户关系员"],
     workflows: ["询盘自动分级", "报价审批流", "订单跟踪 SOP", "客户复盘报告"],
     connectors: ["WhatsApp", "Gmail", "Alibaba Trade", "SAP ERP"],
@@ -17,7 +17,7 @@ const TABS = [
     id: "medical",
     label: "医疗行业包",
     icon: "🏥",
-    color: "#34D399",
+    color: "var(--success)",
     agents: ["预约管理员", "病历助理", "随访跟进员", "费用核算员"],
     workflows: ["预约→就诊→随访", "病历生成审核", "医保核销流程"],
     connectors: ["HIS 系统", "微信", "钉钉", "电子病历"],
@@ -27,7 +27,7 @@ const TABS = [
     id: "education",
     label: "教育行业包",
     icon: "🎓",
-    color: "#60A5FA",
+    color: "var(--chart-1)",
     agents: ["招生咨询员", "学习顾问", "作业批改员", "家校沟通员"],
     workflows: ["招生线索培育", "课程匹配推荐", "作业批改流", "家长周报生成"],
     connectors: ["企业微信", "腾讯课堂", "学籍系统", "支付宝"],
@@ -37,7 +37,7 @@ const TABS = [
     id: "finance",
     label: "金融行业包",
     icon: "📈",
-    color: "#A78BFA",
+    color: "var(--chart-3)",
     agents: ["风控审核员", "客户经理 AI", "合规审查员", "报表生成员"],
     workflows: ["贷款申请审核", "KYC 合规流程", "风险预警处置", "月度报表生成"],
     connectors: ["银行核心系统", "征信平台", "Bloomberg", "钉钉审批"],
@@ -87,9 +87,9 @@ export function IndustryPackSection() {
       ref={sectionRef}
       id="industry"
       data-testid="industry-pack-section"
+      className="bg-background"
       style={{
         padding: "96px 24px",
-        background: "#0D0D14",
       }}
     >
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
@@ -102,6 +102,7 @@ export function IndustryPackSection() {
           }}
         >
           <h2
+            className="text-foreground"
             style={{
               fontSize: "clamp(2rem, 4vw, 3rem)",
               fontWeight: 800,
@@ -110,7 +111,7 @@ export function IndustryPackSection() {
           >
             Industry Pack 行业插件
           </h2>
-          <p style={{ fontSize: "1.1rem", color: "rgba(255,255,255,.6)" }}>
+          <p className="text-muted-foreground" style={{ fontSize: "1.1rem" }}>
             可装载、可停用、可升级、可回滚的行业能力包。
           </p>
         </div>
@@ -134,14 +135,14 @@ export function IndustryPackSection() {
                 data-testid={`industry-tab-${tab.id}`}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
+                className="rounded-lg"
                 style={{
-                  border: `1px solid ${isActive ? `${tab.color}96` : "rgba(255,255,255,.12)"}`,
-                  borderRadius: 12,
+                  border: `1px solid ${isActive ? `color-mix(in srgb, ${tab.color} 60%, transparent)` : "var(--border)"}`,
                   padding: "10px 22px",
                   fontSize: "0.875rem",
                   fontWeight: 600,
-                  color: isActive ? tab.color : "rgba(255,255,255,.5)",
-                  background: isActive ? `${tab.color}22` : "transparent",
+                  color: isActive ? tab.color : "var(--muted-foreground)",
+                  background: isActive ? `color-mix(in srgb, ${tab.color} 13%, transparent)` : "transparent",
                   transition: "all .25s",
                   cursor: "pointer",
                 }}
@@ -158,10 +159,10 @@ export function IndustryPackSection() {
           data-testid="industry-pack-detail"
           className="fade-in"
           style={{
-            border: `1px solid ${pack.color}66`,
+            border: `1px solid color-mix(in srgb, ${pack.color} 40%, transparent)`,
             borderRadius: 20,
             padding: 36,
-            background: `${pack.color}14`,
+            background: `color-mix(in srgb, ${pack.color} 8%, transparent)`,
             display: "grid",
             gap: 24,
             gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
@@ -188,13 +189,10 @@ export function IndustryPackSection() {
             {pack.agents.map((a) => (
               <div
                 key={a}
+                className="border border-border bg-card text-muted-foreground rounded-md"
                 style={{
-                  border: "1px solid rgba(255,255,255,.094)",
-                  background: "rgba(255,255,255,.05)",
-                  borderRadius: 8,
                   padding: "8px 12px",
                   fontSize: "0.85rem",
-                  color: "rgba(255,255,255,.6)",
                   marginBottom: 8,
                 }}
               >
@@ -223,13 +221,10 @@ export function IndustryPackSection() {
             {pack.workflows.map((w) => (
               <div
                 key={w}
+                className="border border-border bg-card text-muted-foreground rounded-md"
                 style={{
-                  border: "1px solid rgba(255,255,255,.094)",
-                  background: "rgba(255,255,255,.05)",
-                  borderRadius: 8,
                   padding: "8px 12px",
                   fontSize: "0.85rem",
-                  color: "rgba(255,255,255,.6)",
                   marginBottom: 8,
                 }}
               >
@@ -258,13 +253,10 @@ export function IndustryPackSection() {
             {pack.connectors.map((c) => (
               <div
                 key={c}
+                className="border border-border bg-card text-muted-foreground rounded-md"
                 style={{
-                  border: "1px solid rgba(255,255,255,.094)",
-                  background: "rgba(255,255,255,.05)",
-                  borderRadius: 8,
                   padding: "8px 12px",
                   fontSize: "0.85rem",
-                  color: "rgba(255,255,255,.6)",
                   marginBottom: 8,
                 }}
               >
@@ -293,13 +285,10 @@ export function IndustryPackSection() {
             {pack.kpis.map((k) => (
               <div
                 key={k}
+                className="border border-border bg-card text-muted-foreground rounded-md"
                 style={{
-                  border: "1px solid rgba(255,255,255,.094)",
-                  background: "rgba(255,255,255,.05)",
-                  borderRadius: 8,
                   padding: "8px 12px",
                   fontSize: "0.85rem",
-                  color: "rgba(255,255,255,.6)",
                   marginBottom: 8,
                 }}
               >
@@ -310,11 +299,11 @@ export function IndustryPackSection() {
         </div>
 
         <p
+          className="text-muted-foreground"
           style={{
             textAlign: "center",
             marginTop: 20,
             fontSize: "0.8rem",
-            color: "rgba(255,255,255,.25)",
           }}
         >
           Industry Pack 不会侵入 Hermes / OpenClaw 核心——行业逻辑完全收敛在插件层

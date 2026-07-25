@@ -194,7 +194,7 @@ function SettingNavItem({
       <Icon className="size-4 shrink-0" />
       <span className="flex-1 truncate">{item.label}</span>
       {item.pendingCount != null && item.pendingCount > 0 ? (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-warning text-[10px] font-bold text-black">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-warning text-[10px] font-bold text-warning-foreground">
           {item.pendingCount}
         </span>
       ) : null}
@@ -248,10 +248,10 @@ function EnterpriseSection() {
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">企业 Logo</label>
           <div className="flex items-center gap-4">
-            <div className="flex size-16 items-center justify-center rounded-xl bg-accent border border-border text-hint text-xs">
+            <div className="flex size-16 items-center justify-center rounded-lg bg-accent border border-border text-hint text-xs">
               Logo
             </div>
-            <div className="flex-1 border border-dashed border-border rounded-xl p-4 flex items-center justify-center text-sm text-muted-foreground hover:bg-accent/50 cursor-pointer transition-colors">
+            <div className="flex-1 border border-dashed border-border rounded-lg p-4 flex items-center justify-center text-sm text-muted-foreground hover:bg-accent/50 cursor-pointer transition-colors">
               点击或拖拽上传 Logo（建议 256×256 PNG）
             </div>
           </div>
@@ -519,15 +519,15 @@ function ConnectorsSection() {
       <div className="bg-card border border-border rounded-2xl p-6 max-w-2xl space-y-4">
         {/* 状态概览 */}
         <div className="grid grid-cols-3 gap-4">
-          <div className="bg-success/5 border border-success/20 rounded-xl p-4 text-center">
+          <div className="bg-success/5 border border-success/20 rounded-lg p-4 text-center">
             <p className="text-2xl font-bold text-success">13</p>
             <p className="text-xs text-muted-foreground mt-1">已连接</p>
           </div>
-          <div className="bg-warning/5 border border-warning/20 rounded-xl p-4 text-center">
+          <div className="bg-warning/5 border border-warning/20 rounded-lg p-4 text-center">
             <p className="text-2xl font-bold text-warning">2</p>
             <p className="text-xs text-muted-foreground mt-1">待配置</p>
           </div>
-          <div className="bg-danger/5 border border-danger/20 rounded-xl p-4 text-center">
+          <div className="bg-danger/5 border border-danger/20 rounded-lg p-4 text-center">
             <p className="text-2xl font-bold text-danger">1</p>
             <p className="text-xs text-muted-foreground mt-1">异常</p>
           </div>
@@ -761,14 +761,14 @@ function AgentsRulesSection() {
           {isLoading ? (
             <div className="flex items-center justify-center py-12">
               <div className="text-center space-y-3">
-                <div className="bg-accent mx-auto size-10 animate-pulse rounded-xl" />
+                <div className="bg-accent mx-auto size-10 animate-pulse rounded-lg" />
                 <p className="text-muted-foreground text-sm">正在加载 AGENTS.md…</p>
               </div>
             </div>
           ) : error ? (
             /* 错误态 */
             <div className="flex flex-col items-center justify-center py-12 gap-3">
-              <div className="bg-danger/10 flex size-10 items-center justify-center rounded-xl">
+              <div className="bg-danger/10 flex size-10 items-center justify-center rounded-lg">
                 <AlertCircle className="text-danger size-5" />
               </div>
               <p className="text-muted-foreground text-sm">
@@ -778,7 +778,7 @@ function AgentsRulesSection() {
           ) : (
             <>
               {/* Markdown 渲染 */}
-              <div className="bg-black/40 rounded-lg p-5 max-h-[400px] overflow-y-auto">
+              <div className="bg-background/40 rounded-lg p-5 max-h-[400px] overflow-y-auto">
                 <MarkdownRenderer content={expanded ? content : preview} />
               </div>
 
@@ -961,7 +961,7 @@ function HarnessSection() {
                 evaluateMutation.mutate();
               }}
               disabled={evaluateMutation.isPending}
-              className="bg-brand text-white hover:bg-brand/90 inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+              className="bg-brand text-brand-foreground hover:bg-brand/90 inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
             >
               {evaluateMutation.isPending ? (
                 <>
@@ -1026,7 +1026,7 @@ function HarnessSection() {
             ].map((tile) => (
               <div
                 key={tile.label}
-                className="border-border bg-background/40 rounded-xl border p-3"
+                className="border-border bg-background/40 rounded-lg border p-3"
               >
                 <p className="text-muted-foreground text-xs">{tile.label}</p>
                 <p
@@ -1047,7 +1047,7 @@ function HarnessSection() {
         {/* 加载中 */}
         {loading && (harnessProposals || []).length === 0 ? (
           <div className="bg-card border-border rounded-2xl border p-8 text-center">
-            <div className="bg-accent mx-auto size-10 animate-pulse rounded-xl" />
+            <div className="bg-accent mx-auto size-10 animate-pulse rounded-lg" />
             <p className="text-muted-foreground mt-3 text-sm">正在加载提案…</p>
           </div>
         ) : error && (harnessProposals || []).length === 0 ? (
@@ -1061,7 +1061,7 @@ function HarnessSection() {
             <button
               type="button"
               onClick={loadProposals}
-              className="bg-brand hover:bg-brand/90 mt-3 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white transition-colors"
+              className="bg-brand hover:bg-brand/90 mt-3 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-brand-foreground transition-colors"
             >
               <RefreshCw className="size-3.5" />
               重新加载
@@ -1093,7 +1093,7 @@ function HarnessSection() {
                 key={proposal.id}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-card border border-border rounded-xl p-5 space-y-3"
+                className="bg-card border border-border rounded-lg p-5 space-y-3"
               >
                 {/* 顶部：ID + 状态 + 风险 + 触发来源 */}
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1141,7 +1141,7 @@ function HarnessSection() {
                   <p className="text-xs text-muted-foreground font-medium mb-1">
                     变更说明：
                   </p>
-                  <div className="bg-black/20 rounded-lg p-3 text-sm text-muted-foreground">
+                  <div className="bg-background/20 rounded-lg p-3 text-sm text-muted-foreground">
                     {proposal.proposedChange.description}
                   </div>
                 </div>
@@ -1175,7 +1175,7 @@ function HarnessSection() {
                     <button
                       type="button"
                       onClick={() => handleApprove(proposal)}
-                      className="inline-flex items-center gap-1.5 bg-success hover:bg-success/80 text-black px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-success hover:bg-success/80 text-success-foreground px-4 py-2 rounded-lg text-sm font-medium transition-colors"
                     >
                       <Check className="size-4" />
                       批准
@@ -1297,7 +1297,7 @@ function HarnessSection() {
                 setConfirmTarget(null);
                 if (target) void runApprove(target.id, true);
               }}
-              className="bg-warning hover:bg-warning/90 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-black transition-colors"
+              className="bg-warning hover:bg-warning/90 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-warning-foreground transition-colors"
             >
               <Check className="size-4" />
               确认批准
