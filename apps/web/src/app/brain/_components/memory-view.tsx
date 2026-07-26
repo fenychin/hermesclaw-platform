@@ -25,6 +25,7 @@ import { MemoryRevisionPanel } from "@/components/pages/brain/memory-revision-pa
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useUser } from "@/hooks/use-user";
 import {
   Dialog,
   DialogContent,
@@ -239,6 +240,10 @@ interface MemoryViewProps {
 }
 
 export function MemoryView({ initialTab }: MemoryViewProps) {
+  // P1-9 修复: 从 useUser 获取 workspaceId 传递给 MemoryRevisionPanel,
+  // 避免硬编码 "default" 导致跨 workspace TanStack Query 缓存污染。
+  // useUser 不属 §8.2 禁止的 sessionStore/agentConfigStore。
+  const { workspaceId } = useUser();
   const [activeTab, setActiveTab] = useState<MemoryType>(initialTab || "short");
   const [searchQuery, setSearchQuery] = useState("");
   const [editingMemory, setEditingMemory] = useState<Memory | null>(null);
@@ -431,7 +436,7 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
         />
 
         {/* MemoryPolicy 配置 + 修订历史面板（§8.2 /brain 独立管道） */}
-        <MemoryRevisionPanel />
+        <MemoryRevisionPanel workspaceId={workspaceId} />
 
         {/* 统一搜索过滤工具栏 */}
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-2xl backdrop-blur-md">

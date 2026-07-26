@@ -31,3 +31,7 @@
 
 # /api/cron/expire-leases — 每 5 分钟（vercel: "*/5 * * * *"）
 */5 * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/expire-leases || true"
+
+# /api/cron/memory-consolidation — 每天 02:00 UTC（北京 10:00）（vercel: "0 2 * * *"）
+# P0-1 修复:激活记忆体自我进化,mid → long 升格 + long 去重融合
+0 2 * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/memory-consolidation || true"

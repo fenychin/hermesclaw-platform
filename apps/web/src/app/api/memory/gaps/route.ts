@@ -2,6 +2,9 @@
  * GET /api/memory/gaps — 获取知识缺口列表
  * POST /api/memory/gaps — 创建知识缺口（AI 引擎调用）
  * —— RBAC: GET=VIEWER, POST=MEMBER
+ *
+ * @deprecated P1-5 统一 API: 已收编到 /api/brain/memory/gaps(§8.2 /brain 主管道)。
+ *             本端点保留向后兼容,新增调用请使用 /api/brain/memory/gaps。
  */
 import { MemoryService } from "@/lib/server/memory-service";
 import { withRBAC } from "@/lib/server/api-handler";

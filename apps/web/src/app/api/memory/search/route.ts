@@ -1,6 +1,10 @@
 /**
  * /api/memory/search —— 记忆 topK 检索（§L.10 批次 B P1.3 真实缺口补齐）
  *
+ * @deprecated P1-5 统一 API: 已收编到 /api/brain/memory/search(§8.2 /brain 主管道)。
+ *             本端点保留向后兼容,新增调用请使用 /api/brain/memory/search。
+ *             计划在 M12 向量检索升级时一并下线。
+ *
  * 简单关键字 topK 检索（在 content / summary / tags 中匹配）
  * 评分公式：tag 完全匹配 +3，summary 包含 +2，content 包含 +1，confidence 加权 +0~1
  * 结果按 score 降序，取前 topK

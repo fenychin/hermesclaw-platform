@@ -176,19 +176,21 @@ export async function updateMemory(
  * —— 校验 workspace 归属后物理删除（连带级联删除修订记录由 schema 保证）
  *
  * 注意：kernel 版本不写 AuditLog，apps/web 包装层负责在调用成功后追加审计。
+ *       返回被删除的 memory 对象，供 apps/web 包装层写入 audit log（type/summary 等字段）。
  *
  * @param prisma      Prisma client（依赖注入）
  * @param workspaceId 当前 workspace（用于归属校验）
  * @param id          记忆 ID
  * @param actor       操作者（kernel 当前不使用，但保留签名以便 apps/web 包装层透传与未来扩展）
+ * @returns 被删除的 memory 对象（含 type/summary 等字段，供 apps/web 写审计）
  */
 export async function deleteMemory(
   prisma: any,
   workspaceId: string,
   id: string,
   _actor?: string,
-): Promise<void> {
-  await prisma.$transaction(async (tx: any) => {
+): Promise<any> {
+  const deleted = await prisma.$transaction(async (tx: any) => {
     const existing = await tx.memory.findUnique({ where: { id } })
     if (!existing) {
       throw new Error("Memory not found")
@@ -197,5 +199,7 @@ export async function deleteMemory(
       throw new Error("Unauthorized workspace access to this memory")
     }
     await tx.memory.delete({ where: { id } })
+    return existing
   })
+  return deleted
 }
