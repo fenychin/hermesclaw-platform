@@ -471,7 +471,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     setConfirmTarget(null);
   }, []);
 
-  /* ---- B18 修复：快速执行入口（对接 /api/agents/[id]/execute） ---- */
+  /* ---- B18 修复：快速执行入口（P0 修复：改走 /api/brain/agents/[id]/execute §8.2 三域隔离） ---- */
   const [executeAction, setExecuteAction] = useState("");
   const [executing, setExecuting] = useState(false);
   const [executeResult, setExecuteResult] = useState<
@@ -487,7 +487,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     setExecuting(true);
     setExecuteResult(null);
     try {
-      const res = await fetch(`/api/agents/${currentAgent.id}/execute`, {
+      // P0 修复（2026-07-26）：改走 /api/brain/agents/* 管道（§8.2 三域 Store 隔离）
+      const res = await fetch(`/api/brain/agents/${currentAgent.id}/execute`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: trimmed }),
@@ -736,8 +737,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   </span>
                 )}
               </div>
-              <p className="text-hint text-xs mb-3">
-                控制智能体访问记忆体的范围。修改后将通过 PATCH /api/agents/[id] 直接生效。
+              <p className="text-hint text-xs">
+                控制智能体访问记忆体的范围。修改后将通过 PATCH /api/brain/agents/[id] 直接生效。
               </p>
               <div className="grid grid-cols-3 gap-2">
                 {([
@@ -773,7 +774,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               </div>
             </div>
 
-            {/* B18 修复：快速执行入口（对接 /api/agents/[id]/execute） */}
+            {/* B18 修复：快速执行入口（P0 修复：对接 /api/brain/agents/[id]/execute §8.2 三域隔离） */}
             <div className="bg-card border-border rounded-2xl border p-5">
               <div className="flex items-center justify-between mb-3">
                 <div>

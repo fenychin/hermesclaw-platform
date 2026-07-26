@@ -300,10 +300,18 @@ function NewTopicPageInner() {
     }
   }, [searchParams, loadConversation, router]);
 
+  // P1 修复（2026-07-26）：当前对话绑定的智能体 ID（从 URL ?agent= 读取）
+  //   不仅做 cosmetic @name 前缀，还结构化传递到 /api/chat，激活：
+  //   1. assertWithinBoundary 边界预检（cannotDo 越界拒绝）
+  //   2. chat-handler AGENT_BOUNDARY 块注入（让 LLM 知道 canDo/cannotDo）
+  const [activeAgentId, setActiveAgentId] = useState<string | null>(null);
+
   // 从其他页面（如智能体仓库）点击对话跳转时通过 ?agent=agentId 自动在输入框最前面引入智能体名称
   useEffect(() => {
     const agentId = searchParams.get("agent");
     if (agentId) {
+      // P1 修复：保存 agentId 到 state，供 sendMessage 结构化传递
+      setActiveAgentId(agentId);
       fetchWithWorkspace(`/api/agents/${agentId}`)
         .then((res) => res.json())
         .then((json) => {
@@ -423,8 +431,8 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    sendMessage(prompt, systemPrompt, apiModelId, undefined, undefined, undefined, undefined, undefined, liveBrowserSessionId);
-  }, [sendMessage, getApiModelId]);
+    sendMessage(prompt, systemPrompt, apiModelId, undefined, undefined, undefined, undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined);
+  }, [sendMessage, getApiModelId, activeAgentId]);
 
   // 点击卡片时触发工作流表单
   const handleWorkflowSelect = useCallback((cardKey: string) => {
@@ -449,9 +457,9 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-      sendMessage(trimmedInput, systemPrompt, apiModelId, undefined, undefined, undefined, undefined, undefined, liveBrowserSessionId);
+      sendMessage(trimmedInput, systemPrompt, apiModelId, undefined, undefined, undefined, undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined);
     },
-    [sendMessage, getApiModelId, combinedIsStreaming],
+    [sendMessage, getApiModelId, combinedIsStreaming, activeAgentId],
   );
 
   // 返回卡片列表
@@ -629,12 +637,12 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId, liveBrowserSessionId);
+    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
+  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId]);
 
   /**
    * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
@@ -683,6 +691,7 @@ function NewTopicPageInner() {
             frontendPrimary,
             undefined,
             liveBrowserSessionId,
+            activeAgentId ?? undefined,
           );
         },
       });
@@ -699,6 +708,7 @@ function NewTopicPageInner() {
       pendingSystemPrompt,
       clearNewTopicInput,
       router,
+      activeAgentId,
     ],
   );
 
@@ -967,9 +977,9 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined, undefined, liveBrowserSessionId);
+    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined, undefined, liveBrowserSessionId, activeAgentId ?? undefined);
     clearNewTopicInput();
-  }, [confirmationDialog, sendMessage, clearNewTopicInput]);
+  }, [confirmationDialog, sendMessage, clearNewTopicInput, activeAgentId]);
 
   // ═══════════════════════════════════════════════════════════════
   // [Hermes] 工作流聊天桥接：从 URL 参数 ?workflowRunId=&intent=

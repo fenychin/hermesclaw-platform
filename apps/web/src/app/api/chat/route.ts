@@ -43,6 +43,8 @@ import type { ContextRequest } from "@hermesclaw/event-contracts";
 // P0 测试覆盖任务（2026-07-20 v3.44.05-dev）：dispatcher + 4 个 retriever 抽出到独立模块
 // —— route.ts 受 Next.js App Router 限制无法 export 非 HTTP 方法，抽出后可被测试导入
 import { projectContextDispatcher } from "@/lib/server/project-context-dispatcher";
+// P1 修复（2026-07-26）：详情页 ↔ 对话框同步 — 加载 agent 配置注入 chat-handler
+import { parseJsonField } from "@/lib/api-utils";
 
 export const runtime = "nodejs";
 
@@ -173,6 +175,43 @@ export async function POST(req: NextRequest) {
   const resolvedTaskId = p.taskId || `task-${randomUUID()}`;
   const resolvedWorkflowRunId = p.workflowRunId || `wf-run-${randomUUID()}`;
   const lastMessage = p.messages[p.messages.length - 1];
+
+  // P1 修复（2026-07-26）：详情页 ↔ 对话框同步 — 加载 agent 配置注入 chat-handler
+  //   当请求携带 agentId（前端从 URL ?agent= 传入）时：
+  //   1. 从 Prisma 加载 agent 记录（多租户隔离：workspaceId 校验）
+  //   2. 将 agentConfig（canDo/cannotDo/role/name）注入 ChatInput
+  //   3. chat-handler 把 canDo/cannotDo 拼接到 system prompt 的 AGENT_BOUNDARY 块
+  //      —— 由 LLM 软约束拒绝越界请求（对话框是自由对话场景，不做硬预检）
+  //   硬约束（assertWithinBoundary + 403 + 审计）留给 /api/agents/[id]/execute 快速执行路径
+  //   缺失 agentId 时按"无智能体绑定"模式处理（完全向后兼容）
+  let agentConfig: {
+    id: string;
+    name: string;
+    canDo: string[];
+    cannotDo: string[];
+    role?: string;
+  } | undefined;
+  if (p.agentId) {
+    const agent = await prisma.agent.findUnique({
+      where: { id: p.agentId, workspaceId: ctx.workspaceId },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        canDo: true,
+        cannotDo: true,
+      },
+    });
+    if (agent) {
+      agentConfig = {
+        id: agent.id,
+        name: agent.name,
+        role: agent.role ?? undefined,
+        canDo: parseJsonField<string[]>(agent.canDo, []),
+        cannotDo: parseJsonField<string[]>(agent.cannotDo, []),
+      };
+    }
+  }
 
   // UX-3 修复：提前创建 trace 对象，让 Hermes kernel 复用同一实例。
   // 流式结束后 finalize + saveReasoningTrace，避免前端回放出现 "Trace not found"。
@@ -715,6 +754,9 @@ export async function POST(req: NextRequest) {
       tenantId: ctx.workspaceId,
       // Phase 5.7：透传 liveBrowserSessionId，激活 chat-handler 工具调用闭环
       liveBrowserSessionId: p.liveBrowserSessionId,
+      // P1 修复（2026-07-26）：透传智能体配置，激活 chat-handler AGENT_BOUNDARY 块注入
+      agentId: p.agentId ?? undefined,
+      agentConfig,
     },
     {
       openStream: (o: any, od: any) => {

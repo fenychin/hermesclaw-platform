@@ -298,6 +298,15 @@ export const ChatMessageSchema = z.object({
    * 缺失时走纯文本对话（向后兼容）。
    */
   liveBrowserSessionId: z.string().max(200).optional(),
+  /**
+   * P1 修复（2026-07-26）：当前对话绑定的智能体 ID（可选）。
+   *
+   * 前端从 URL ?agent= 读取并通过 sendMessage 传入。
+   * 后端 route.ts 加载 agent 配置（canDo/cannotDo/role/name）+ 执行边界预检，
+   * 然后注入 ChatInput.agentConfig，由 chat-handler 拼接到 system prompt。
+   * 缺失时按"无智能体绑定"模式处理（向后兼容）。
+   */
+  agentId: z.string().max(100).nullish(),
 });
 
 export const TaskExecuteSchema = z.object({

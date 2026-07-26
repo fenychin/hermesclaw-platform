@@ -360,7 +360,7 @@ export function useChat() {
      *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
      *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
      */
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", traceId?: string, liveBrowserSessionId?: string) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research", traceId?: string, liveBrowserSessionId?: string, agentId?: string) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -439,6 +439,8 @@ export function useChat() {
             traceId,
             // Phase 5.7：透传 liveBrowserSessionId，激活 LLM 工具调用闭环
             liveBrowserSessionId,
+            // P1 修复（2026-07-26）：透传 agentId，激活详情页 ↔ 对话框同步（边界预检 + AGENT_BOUNDARY 注入）
+            agentId,
           }),
           signal: abortControllerRef.current!.signal,
         });
