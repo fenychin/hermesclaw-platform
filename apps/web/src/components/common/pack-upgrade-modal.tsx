@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, ArrowRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // 版本对比函数
 function compareVersion(v1: string, v2: string): number {
@@ -41,7 +42,7 @@ export function PackUpgradeModal() {
 
     async function checkUpgrades() {
       try {
-        const res = await fetch("/api/industry-packs?pageSize=50");
+        const res = await fetchWithWorkspace("/api/industry-packs?pageSize=50");
         if (!res.ok) return;
         const data = await res.json();
         const packs = Array.isArray(data?.data?.packs) ? data.data.packs : [];

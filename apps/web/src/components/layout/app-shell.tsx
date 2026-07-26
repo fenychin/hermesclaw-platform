@@ -11,6 +11,7 @@ import { useProjectStore } from "@/stores/project-store";
 import { useTradeStore } from "@/stores/trade-store";
 import { useSkillStore, useSkillEventBridge } from "@/stores/skill-store";
 import { OpenClawStreamProvider } from "@/contexts/openclaw-stream-context";
+import { useUser } from "@/hooks/use-user";
 
 /**
  * AppShell —— 工作台外壳（v3.44.00-dev）
@@ -23,11 +24,29 @@ import { OpenClawStreamProvider } from "@/contexts/openclaw-stream-context";
  * dev 模式短路（CLAUDE.md §14.4 / §15.7）：
  * - dev 模式直接渲染 children，避免 SSE 撞上 Turbopack 冷编译触发全站 Failed to fetch 死亡螺旋
  * - 生产模式：渲染 OpenClawStreamProvider，正常建立 SSE 连接
+ *
+ * 【v3.44.x 修复】接收服务端注入的 workspaceId，同步到 useUser store：
+ *   - 之前 (workspace)/layout.tsx 未注入 workspaceId，useUser.store 永远是初始值 "default"
+ *   - 导致 fetchWithWorkspace 发送 x-workspace-id: "default"，后端查不到成员记录
+ *   - 行业包查询返回空数组，RBAC 角色为 VIEWER，导致"死亡螺旋"
  */
 
 /** 工作台外壳：左侧侧边栏 + 右侧（TopBar + 主内容滚动区） */
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  workspaceId,
+}: {
+  children: ReactNode;
+  workspaceId?: string;
+}) {
   const pathname = usePathname();
+
+  // 同步服务端注入的 workspaceId 到 useUser store
+  // —— 解决 (workspace) route group 下 workspaceId 永远是 "default" 的死亡螺旋
+  const setWorkspaceId = useUser((s) => s.setWorkspaceId);
+  useEffect(() => {
+    if (workspaceId) setWorkspaceId(workspaceId);
+  }, [workspaceId, setWorkspaceId]);
   const showIntelBanner = !pathname.startsWith("/industry-intelligence");
 
   // P2-2 修复：挂载技能事件桥，订阅 SkillCreated/Updated/Deleted 等事件自动失效缓存

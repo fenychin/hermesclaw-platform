@@ -76,6 +76,7 @@ function ProjectChatInner({
     messages,
     isStreaming,
     streamingContent,
+    streamingReasoning,
     error,
     conversationId,
     sendMessage,
@@ -482,6 +483,7 @@ function ProjectChatInner({
               messages={messages}
               isStreaming={isStreaming}
               streamingContent={streamingContent}
+              streamingReasoning={streamingReasoning}
               currentTrace={currentTrace}
               conversationId={conversationId}
               onClearMessages={clearMessages}

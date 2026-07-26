@@ -92,8 +92,18 @@ async function resolveWorkspaceMembershipFull(
           },
         },
       });
-      return membership
-        ? { workspaceId: headerWorkspaceId, role: membership.role as WorkspaceRole }
+      if (membership) {
+        return { workspaceId: headerWorkspaceId, role: membership.role as WorkspaceRole };
+      }
+      // v3.44.x 修复：header 与 DB 不一致时回退 findFirst
+      // —— 防止前端 store 是初始值 "default" 或过期值时，后端直接返回 null
+      //   导致 workspaceId 保持 "default" + role=VIEWER，引发死亡螺旋
+      const fallback = await prisma.workspaceMember.findFirst({
+        where: { userId: session.userId },
+        orderBy: { workspaceId: "asc" },
+      });
+      return fallback
+        ? { workspaceId: fallback.workspaceId, role: fallback.role as WorkspaceRole }
         : null;
     } else {
       // 未知 workspaceId → findFirst，同时取回 workspaceId 和 role（原来两次查询合并为一次）
@@ -142,7 +152,10 @@ interface CachedCtx {
 }
 
 const workspaceCtxCache = new Map<string, CachedCtx>();
-const WORKSPACE_CTX_CACHE_TTL = 300_000; // 5 分钟（角色变更极少，减少 DB 查询）
+// dev 模式下缩短缓存 TTL 到 10 秒，避免 DB 重播种 / 角色变更后 5 分钟内仍持有旧角色
+// 导致 403 缓存污染（开发调试时频繁切换角色，5 分钟 TTL 过长）
+const WORKSPACE_CTX_CACHE_TTL =
+  process.env.NODE_ENV === "development" ? 10_000 : 300_000;
 
 /**
  * 二级索引：userId → { workspaceId, expiresAt }
@@ -197,6 +210,38 @@ function putCachedCtx(
   workspaceCtxCache.set(key, { ctx, expiresAt });
   // 二级索引：记录该用户最近一次使用的 workspaceId
   userWorkspaceIndex.set(userId, { workspaceId, expiresAt });
+}
+
+/**
+ * 失效指定用户的所有 WorkspaceContext 缓存条目。
+ *
+ * 使用场景（根治 RBAC 缓存污染）：
+ *   1. 用户登录成功后 — 清除登录前可能缓存的 VIEWER 角色（如 DB 重播种后旧 JWT 持有的角色）
+ *   2. 用户登出后 — 防止下一次同 userId 登录前残留缓存
+ *   3. WorkspaceMember 角色变更后 — 管理员调整成员角色时立即生效
+ *   4. 数据库 seed 后 — 通过登录路径或显式调用清除（避免 5 分钟 TTL 内的角色不一致窗口）
+ *
+ * 安全保障：
+ *   - 仅清除缓存，不影响 DB 中真实角色；下一次请求会从 DB 重新查询并填充缓存
+ *   - 时间复杂度 O(N)（N = workspaceCtxCache.size），但登录路径调用频率极低，可接受
+ *
+ * @param userId 目标用户 ID；未提供时清除整个缓存（用于全局重置如 seed 后）
+ */
+export function invalidateWorkspaceCache(userId?: string): void {
+  if (!userId) {
+    workspaceCtxCache.clear();
+    userWorkspaceIndex.clear();
+    return;
+  }
+  // 清除二级索引
+  userWorkspaceIndex.delete(userId);
+  // 清除主缓存中所有该 userId 的条目（key 格式: `${userId}::${workspaceId}`）
+  const prefix = `${userId}::`;
+  for (const key of workspaceCtxCache.keys()) {
+    if (key.startsWith(prefix)) {
+      workspaceCtxCache.delete(key);
+    }
+  }
 }
 
 // ==============================
@@ -263,7 +308,10 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
   const ctx: WorkspaceContext = { workspaceId, role, userId: session?.userId, industryId };
 
   // 写入主缓存 + 二级索引
-  if (session) {
+  // v3.44.x 修复：不缓存 workspaceId="default" 的结果
+  // —— "default" 通常是前端 store 初始值或回退值，不是真实 workspace
+  //   缓存它会导致 10s 内所有请求都返回错误的 workspaceId + VIEWER 角色，放大死亡螺旋
+  if (session && workspaceId !== "default") {
     putCachedCtx(session.userId, workspaceId, ctx);
   }
 

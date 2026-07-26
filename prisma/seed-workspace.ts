@@ -1,14 +1,15 @@
 /**
  * Workspace 初始化种子：为现有数据库创建默认工作空间并分配所有用户
  * —— 向后兼容：所有无 workspaceId 的旧数据均归属默认 Workspace
+ *
+ * v3.44.x 修复：切换到 prisma-v3 + PostgreSQL adapter（原 prisma-v2 + SQLite adapter
+ *   写入的是本地 SQLite 文件，与主应用使用的 PostgreSQL 数据库不一致，导致 seed 无效）。
+ *   复用 seed-utils.ts 的 createSeedPrisma 工厂，保证与主应用同一数据库。
  */
-import { PrismaClient } from "../apps/web/src/generated/prisma-v2/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import 'dotenv/config'
+import { createSeedPrisma } from "./seed-utils";
 
-const adapter = new PrismaBetterSqlite3({
-  url: process.env["DATABASE_URL"] ?? "file:./dev.db",
-});
-const prisma = new PrismaClient({ adapter });
+const prisma = createSeedPrisma();
 
 async function main() {
   console.log("🌱 初始化默认 Workspace…");
@@ -26,6 +27,8 @@ async function main() {
   console.log(`   Workspace: ${workspace.id} — ${workspace.name}`);
 
   // 2. 将所有现有用户加入默认 Workspace（OWNER 角色）
+  // v3.44.x 修复：update 字段补全为 role:OWNER，确保已存在的成员记录也会被刷新为 OWNER
+  // —— 原 update: {} 为空对象，已存在的 VIEWER/MEMBER 记录不会被升级，导致登录后仍被 RBAC 拒绝
   const users = await prisma.user.findMany();
   for (const user of users) {
     await prisma.workspaceMember.upsert({
@@ -35,7 +38,7 @@ async function main() {
           userId: user.id,
         },
       },
-      update: {},
+      update: { role: "OWNER" },
       create: {
         workspaceId: workspace.id,
         userId: user.id,

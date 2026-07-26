@@ -100,6 +100,16 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
         setIsProposalsLoading(false);
       })
       .catch((err) => {
+        // 网络层错误（dev 服务器重启 / Fast Refresh / 离线）在 silent 轮询时静默
+        const isNetworkError =
+          err instanceof TypeError &&
+          (err.message.includes("Failed to fetch") ||
+            err.message.includes("NetworkError") ||
+            err.message.includes("Load failed"));
+        if (isNetworkError && silent) {
+          setIsProposalsLoading(false);
+          return;
+        }
         console.error("Failed to load proposals:", err);
         setIsProposalsLoading(false);
       });
@@ -121,6 +131,18 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
         setIsCheckpointsLoading(false);
       })
       .catch((err) => {
+        // 识别网络层错误（dev 服务器重启 / Fast Refresh / 离线）：
+        //   - TypeError: Failed to fetch  → 浏览器 fetch() 网络层失败
+        //   - silent 轮询模式下静默处理，避免污染控制台和触发 Next.js 错误覆盖层
+        const isNetworkError =
+          err instanceof TypeError &&
+          (err.message.includes("Failed to fetch") ||
+            err.message.includes("NetworkError") ||
+            err.message.includes("Load failed"));
+        if (isNetworkError && silent) {
+          setIsCheckpointsLoading(false);
+          return;
+        }
         console.error("Failed to load checkpoints:", err);
         setIsCheckpointsLoading(false);
         if (!silent) setHasFetchError(true);

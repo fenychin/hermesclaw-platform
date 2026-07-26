@@ -142,6 +142,7 @@ function NewTopicPageInner() {
     messages,
     isStreaming,
     streamingContent,
+    streamingReasoning,
     error,
     conversationId,
     sendMessage,
@@ -589,12 +590,28 @@ function NewTopicPageInner() {
         });
         // 不 return，继续走 sendMessage 降级为纯问答
       } else if (dispatchRes.status === 403) {
-        // L4 — 硬拒绝（不可降级，必须阻断）
+        // 403 有两种来源，必须区分处理：
+        //   1. RBAC_DENIED — withRBAC 守卫拒绝（用户角色为 VIEWER，常见于缓存污染）
+        //      → 降级为纯问答继续对话（/api/chat 不检查角色，VIEWER 也能直接对话）
+        //   2. L4_FORBIDDEN — checkAutomationGate 硬拒绝（真正的高风险动作）
+        //      → 阻断并提示"风险过高"
         const json = await dispatchRes.json();
-        toast.error("风险过高，无法自动执行", {
-          description: json.error || "请简化需求后重试，或通过人工审批通道发起",
-        });
-        return; // 不发送，保留输入让用户修改
+        const errorCode = json?.error || json?.code || "";
+        if (errorCode === "RBAC_DENIED") {
+          // RBAC 角色不足（VIEWER）→ 降级为纯问答，不阻断用户对话
+          // 常见原因：workspaceCtxCache 缓存污染（dev 模式 10s TTL 后自动恢复）
+          toast.warning("权限不足，已降级为纯问答", {
+            description: "任务派发需要 MEMBER 角色，当前角色为 VIEWER。如需完整功能请重新登录。",
+            duration: 6000,
+          });
+          // 不 return，继续走 sendMessage 降级为纯问答
+        } else {
+          // L4_FORBIDDEN 或其他 403 — 硬拒绝（不可降级，必须阻断）
+          toast.error("风险过高，无法自动执行", {
+            description: json.error || json.message || "请简化需求后重试，或通过人工审批通道发起",
+          });
+          return; // 不发送，保留输入让用户修改
+        }
       }
       // 其他错误（500 等）→ 降级继续（纯问答）
     } catch (err) {
@@ -737,6 +754,12 @@ function NewTopicPageInner() {
         setDeepResearchStage(stages[stageIndex]);
       }, 5000);
 
+      // 前端超时控制：与后端 maxDuration=330s + Python AbortSignal 330s 对齐
+      // 浏览器 fetch 默认无超时，长时间等待会让用户以为卡死
+      const FRONTEND_TIMEOUT_MS = 340_000; // 340s，略大于后端 330s 留出响应传输时间
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), FRONTEND_TIMEOUT_MS);
+
       try {
         const res = await fetchWithWorkspace("/api/search/deep-research", {
           method: "POST",
@@ -747,7 +770,9 @@ function NewTopicPageInner() {
             // Phase A：透传对话框勾选的连接器 ID 列表（Phase R: Python 服务暂不消费）
             ...(hasConnectors ? { connectorIds: selectedConnectorIds } : {}),
           }),
+          signal: controller.signal,
         });
+        clearTimeout(timeoutId);
         const json = await res.json();
 
         if (!res.ok || !json.success || !json.data) {
@@ -758,9 +783,21 @@ function NewTopicPageInner() {
           }
           setDeepResearchLoading(false);
           toast.dismiss(toastId);
-          toast.error("深度研究执行失败", {
-            description: json.error || `HTTP ${res.status}`,
-          });
+          const errMsg = json.error || `HTTP ${res.status}`;
+          toast.error("深度研究执行失败", { description: errMsg });
+          // 在对话中推送错误消息（替代进度消息），让用户明确看到失败原因
+          // —— 之前只显示 toast，用户可能误以为"还在研究中"
+          const errorReport = [
+            `> ⚠️ **深度研究执行失败**`,
+            `> ${errMsg}`,
+            "",
+            "请稍后重试，或检查深度研究服务是否正常运行。",
+          ].join("\n");
+          if (useAnswerRuntimePath) {
+            await answerRuntime.addAssistantMessage(errorReport);
+          } else {
+            await addAssistantMessage(errorReport);
+          }
           return;
         }
 
@@ -771,7 +808,7 @@ function NewTopicPageInner() {
         }
         setDeepResearchLoading(false);
         toast.dismiss(toastId);
-        toast.success("深度研究完成，正在生成回答");
+        toast.success("深度研究完成，报告已推送");
 
         const { synthesis, sourceUrls, totalDurationMs } = json.data;
 
@@ -826,6 +863,7 @@ function NewTopicPageInner() {
           await addAssistantMessage(truncatedReport);
         }
       } catch (err) {
+        clearTimeout(timeoutId);
         // 停止 spinner
         if (deepResearchTimerRef.current) {
           clearInterval(deepResearchTimerRef.current);
@@ -833,9 +871,46 @@ function NewTopicPageInner() {
         }
         setDeepResearchLoading(false);
         toast.dismiss(toastId);
-        toast.error("深度研究失败", {
-          description: err instanceof Error ? err.message : String(err),
-        });
+        const errMsg = err instanceof Error ? err.message : String(err);
+        toast.error("深度研究失败", { description: errMsg });
+        // 在对话中推送错误消息（替代进度消息），让用户明确看到失败原因
+        // —— 网络错误/服务不可达/超时时，用户仍能在对话中看到失败原因
+        const isAbortError =
+          err instanceof Error && (err.name === "AbortError" || errMsg.includes("aborted"));
+        const isNetworkError =
+          err instanceof TypeError &&
+          (err.message.includes("Failed to fetch") ||
+            err.message.includes("NetworkError") ||
+            err.message.includes("Load failed"));
+        const errorReport = isAbortError
+          ? [
+              "> ⚠️ **深度研究超时**",
+              `> 研究在 ${Math.round(FRONTEND_TIMEOUT_MS / 1000)}s 内未完成。`,
+              "",
+              "可能原因：研究主题过于复杂，或深度研究服务响应过慢。",
+              "请缩小研究范围后重试，或稍后再试。",
+            ].join("\n")
+          : isNetworkError
+          ? [
+              "> ⚠️ **深度研究服务不可达**",
+              "> 无法连接到深度研究服务（localhost:8100）。",
+              "",
+              "请检查：",
+              "1. 深度研究服务是否已启动（`cd apps/research-service && powershell -File run.ps1`）",
+              "2. 端口 8100 是否被占用",
+              "3. 网络连接是否正常",
+            ].join("\n")
+          : [
+              "> ⚠️ **深度研究失败**",
+              `> ${errMsg}`,
+              "",
+              "请稍后重试。",
+            ].join("\n");
+        if (useAnswerRuntimePath) {
+          await answerRuntime.addAssistantMessage(errorReport);
+        } else {
+          await addAssistantMessage(errorReport);
+        }
       }
     },
     [combinedIsStreaming, getApiModelId, addAssistantMessage, answerRuntime, useAnswerRuntimePath],
@@ -1060,6 +1135,7 @@ function NewTopicPageInner() {
                   renderableMessages={useAnswerRuntimePath ? answerRuntime.renderableMessages : undefined}
                   isStreaming={combinedIsStreaming}
                   streamingContent={streamingContent}
+                  streamingReasoning={streamingReasoning}
                   currentTrace={currentTrace}
                   conversationId={conversationId}
                   onClearMessages={() => {

@@ -33,6 +33,7 @@ interface PackInstallation {
   errorMessage?: string | null;
   installedAt?: string | null;
   uninstalledAt?: string | null;
+  createdAt?: string; // 后端 listInstalledPacks 返回（orderBy: createdAt desc）
   manifest?: any;
 }
 
@@ -458,16 +459,17 @@ export default function IndustryPacksPage() {
   } | null>(null);
 
   /** 拉取已安装列表 */
-  const fetchInstallations = useCallback(async () => {
+  const fetchInstallations = useCallback(async (): Promise<PackInstallation[]> => {
     try {
       const res = await fetchWithWorkspace("/api/industry-packs?status=&pageSize=50");
       if (!res.ok) throw new Error("获取行业包列表失败");
       const data = await res.json();
-      setInstallations(
-        Array.isArray(data?.data?.packs) ? data.data.packs : []
-      );
+      const packs = Array.isArray(data?.data?.packs) ? data.data.packs : [];
+      setInstallations(packs);
+      return packs;
     } catch (err) {
       console.error("[IndustryPacks] fetch error:", err);
+      return [];
     } finally {
       setLoading(false);
     }
@@ -501,10 +503,35 @@ export default function IndustryPacksPage() {
       showToast("success", `行业包 ${packId} 安装成功，已注册能力组件`);
       await fetchInstallations();
     } catch (err: unknown) {
-      showToast(
-        "error",
-        `安装失败：${err instanceof Error ? err.message : "未知错误"}`
-      );
+      // 网络层错误（dev 服务器重启 / Fast Refresh / 超时 / 离线）：
+      //   后端可能实际已完成安装，但前端收到网络错误。
+      //   先刷新列表检查实际状态，避免"安装失败但实际已安装"的不一致体验。
+      const isNetworkError =
+        err instanceof TypeError &&
+        (err.message.includes("Failed to fetch") ||
+          err.message.includes("NetworkError") ||
+          err.message.includes("Load failed"));
+      if (isNetworkError) {
+        const latestPacks = await fetchInstallations();
+        const actuallyInstalled = latestPacks.some(
+          (i) => i.packId === packId && i.status === "installed"
+        );
+        if (actuallyInstalled) {
+          showToast("success", `行业包 ${packId} 已安装完成`);
+        } else {
+          showToast(
+            "error",
+            `网络异常，安装可能仍在进行中，请稍后刷新查看状态`
+          );
+        }
+      } else {
+        showToast(
+          "error",
+          `安装失败：${err instanceof Error ? err.message : "未知错误"}`
+        );
+        // 业务错误也刷新列表，确保 UI 与数据库一致
+        await fetchInstallations();
+      }
     } finally {
       setOperatingPackId(null);
     }
@@ -697,13 +724,19 @@ export default function IndustryPacksPage() {
 
             <div className="grid gap-4">
               {AVAILABLE_PACKS.map((pack) => {
-                const installation = installations
+                // 修复：优先选取 installed/paused 状态的记录
+                // —— 仅按 installedAt 排序会选到 deprecated/failed 记录，导致"一会已安装一会未安装"抖动
+                // 参照 /industry-packs/page.tsx:1210-1220 的正确实现
+                const relevantInstallations = installations
                   .filter((i) => i.packId === pack.packId)
                   .sort(
                     (a, b) =>
-                      new Date(b.installedAt || 0).getTime() -
-                      new Date(a.installedAt || 0).getTime()
-                  )[0];
+                      new Date(b.installedAt || b.createdAt || 0).getTime() -
+                      new Date(a.installedAt || a.createdAt || 0).getTime()
+                  );
+                const installation = relevantInstallations.find(
+                  (i) => i.status === "installed" || i.status === "paused"
+                ) || relevantInstallations[0];
 
                 return (
                   <PackCard

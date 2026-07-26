@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Package, ArrowRight, X } from "lucide-react";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 /**
  * 行业包未安装提醒 Banner
@@ -18,7 +19,7 @@ export function IndustryPackReminder() {
     if (dismissed) return;
 
     let cancelled = false;
-    fetch("/api/industry-packs?status=installed&pageSize=1")
+    fetchWithWorkspace("/api/industry-packs?status=installed&pageSize=1")
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;

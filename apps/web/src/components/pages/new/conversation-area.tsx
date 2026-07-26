@@ -254,6 +254,8 @@ interface ConversationAreaProps {
   isStreaming: boolean;
   /** 当前流式输出文本（未沉淀到 messages） */
   streamingContent: string;
+  /** 当前流式推理过程（reasoning_content，供 ThinkingBlock 折叠展示） */
+  streamingReasoning?: string;
   /** 当前的推理追踪（如果正在流式输出中） */
   currentTrace?: unknown;
   /** 当前持久化对话 ID（用于创建项目时关联对话） */
@@ -336,6 +338,7 @@ export function ConversationArea({
   renderableMessages,
   isStreaming,
   streamingContent,
+  streamingReasoning,
   currentTrace,
   conversationId,
   onClearMessages,
@@ -963,7 +966,7 @@ export function ConversationArea({
                 {/* Streamdown 内置 remend 处理未闭合语法，无需自研格式猜测 */}
                 {streamingContent ? (
                   <div data-testid="streaming-content" className="relative">
-                    <MarkdownRenderer content={streamingContent} isStreaming={true} />
+                    <MarkdownRenderer content={streamingContent} isStreaming={true} reasoning={streamingReasoning} />
                     {/* 光标动画放在 MarkdownRenderer 之外，避免被 markdown 解析干扰 */}
                     <span className="inline-block w-0.5 h-4 bg-primary animate-pulse ml-0.5 align-text-bottom" />
                   </div>

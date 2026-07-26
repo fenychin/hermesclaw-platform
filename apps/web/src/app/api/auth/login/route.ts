@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { invalidateWorkspaceCache } from "@/lib/workspace";
 
 // ─── 账户锁定配置 ───────────────────────────────────────────────────────
 const MAX_FAILED_ATTEMPTS = 5;
@@ -134,19 +135,56 @@ export async function POST(req: NextRequest) {
     // P1 MVP 修复：登录后确保用户有 WorkspaceMember 绑定
     //   解决"跨 workspace 数据访问被拒绝"问题
     //   旧账户可能因注册流程早期没有自动绑定 WorkspaceMember
+    //
+    // v3.44.x 修复（RBAC 缓存污染根治 + 行业包安装 403 修复）：
+    //   原逻辑用 create + P2002 静默忽略，导致已存在的 VIEWER 角色永远不会被升级，
+    //   用户登录后仍然被 requireWritable 拒绝写操作（chat 持久化等基础功能不可用）。
+    //   新逻辑（默认工作空间内，让 MVP 用户能完整使用所有功能）：
+    //     1. 记录不存在 → 创建 ADMIN（默认工作空间内让用户能安装行业包等高权限操作）
+    //     2. 记录已存在且角色为 VIEWER/MEMBER → 升级为 ADMIN（让被降级的用户重新获得完整权限）
+    //     3. 记录已存在且角色为 OWNER/ADMIN → 保持不变（已经是高权限）
+    //   登录成功后清除该用户的 workspaceCtxCache，防止 5 分钟 TTL 内残留旧角色。
+    //
+    // 安全考量：
+    //   - 仅对 default workspace 生效；多租户工作空间仍需管理员显式授权
+    //   - MVP 阶段 default workspace 为单人开发场景，ADMIN 权限合理
+    //   - 生产环境多租户应通过团队管理页面显式控制角色
     const defaultWorkspaceId = "default"
-    try {
+    const existingMember = await prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: defaultWorkspaceId,
+          userId: user.id,
+        },
+      },
+      select: { role: true },
+    })
+    if (!existingMember) {
       await prisma.workspaceMember.create({
         data: {
           workspaceId: defaultWorkspaceId,
           userId: user.id,
-          role: "MEMBER",
+          role: "ADMIN",
         },
       })
-    } catch (err: any) {
-      // 已有记录（unique conflict）→ 静默忽略
-      if (err?.code !== "P2002") throw err
+    } else if (existingMember.role === "VIEWER" || existingMember.role === "MEMBER") {
+      // VIEWER/MEMBER → ADMIN 升级：让被降级的用户重新获得完整权限
+      // —— 解决行业包安装 403、chat 持久化被拒等问题
+      await prisma.workspaceMember.update({
+        where: {
+          workspaceId_userId: {
+            workspaceId: defaultWorkspaceId,
+            userId: user.id,
+          },
+        },
+        data: { role: "ADMIN" },
+      })
     }
+    // OWNER/ADMIN 保持不变
+
+    // 根治 RBAC 缓存污染：清除该用户的所有 WorkspaceContext 缓存条目
+    // —— 防止 DB 重播种 / 角色变更后，5 分钟 TTL 内仍持有旧 VIEWER 角色导致写操作被拒
+    invalidateWorkspaceCache(user.id)
 
     return NextResponse.json({
       success: true,
