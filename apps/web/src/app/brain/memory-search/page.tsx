@@ -106,7 +106,7 @@ export default function MemorySearchPage() {
     try {
       const params = new URLSearchParams({ q, topK: String(topK) })
       if (typeFilter) params.set("type", typeFilter)
-      const res = await fetchWithWorkspace(`/api/memory/search?${params.toString()}`)
+      const res = await fetchWithWorkspace(`/api/brain/memory/search?${params.toString()}`)
       if (!res.ok) {
         const json = await res.json().catch(() => ({}))
         throw new Error(json.error ?? `HTTP ${res.status}`)

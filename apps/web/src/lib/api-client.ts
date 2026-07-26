@@ -217,33 +217,6 @@ export const apiClient = {
       { method: "DELETE" },
     ),
 
-  // ---- 记忆 ----
-  getMemories: (type?: string) =>
-    apiFetch<{ memories: unknown[] }>(
-      `/api/memory${type ? `?type=${type}` : ""}`,
-    ),
-
-  getMemory: (id: string) =>
-    apiFetch<{ memory: unknown }>(`/api/memory/${id}`),
-
-  createMemory: (data: Record<string, unknown>) =>
-    apiFetch<{ memory: unknown }>("/api/memory", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-
-  updateMemory: (id: string, data: Record<string, unknown>) =>
-    apiFetch<{ memory: unknown }>(`/api/memory/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    }),
-
-  deleteMemory: (id: string, confirm = false) =>
-    apiFetch<{ message: string }>(
-      `/api/memory/${id}?confirm=${confirm}`,
-      { method: "DELETE" },
-    ),
-
   // ---- Harness 提案 ----
   getProposals: () =>
     apiFetch<{ proposals: unknown[] }>("/api/harness/proposals"),

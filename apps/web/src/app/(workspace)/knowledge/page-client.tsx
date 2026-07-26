@@ -107,7 +107,7 @@ export default function KnowledgePageClient() {
   } = useQuery({
     queryKey: ["knowledge-gaps"],
     queryFn: async () => {
-      const res = await fetchWithWorkspace("/api/memory/gaps?status=open");
+      const res = await fetchWithWorkspace("/api/brain/memory/gaps?status=open");
       if (!res.ok) throw new Error("加载知识缺口失败");
       const json = await res.json();
       return (json?.data?.gaps || []) as KnowledgeGap[];

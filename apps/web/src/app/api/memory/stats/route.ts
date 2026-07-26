@@ -2,6 +2,9 @@
  * GET /api/memory/stats
  * —— 返回记忆命中/未命中统计（真实数据，禁止前端计算假数字）
  * —— RBAC: VIEWER
+ *
+ * @deprecated P1-5 统一 API: 已收编到 /api/brain/memory/stats(§8.2 /brain 主管道)。
+ *             本端点保留向后兼容,新增调用请使用 /api/brain/memory/stats。
  */
 import { MemoryService } from "@/lib/server/memory-service";
 import { withRBAC } from "@/lib/server/api-handler";

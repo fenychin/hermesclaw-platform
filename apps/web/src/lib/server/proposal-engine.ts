@@ -43,8 +43,9 @@ export async function generateProposal(evaluationReport: EvaluationReport): Prom
     let memoryContext: string | undefined = undefined
     try {
       const stats = await getBrainStats(workspaceId)
+      // P1-8 修复: stats.hitRate 已是 0-100 范围,旧代码 *100 导致显示 8800% 的 BUG
       memoryContext = `智慧大脑记忆状态快照：
-- 记忆检索命中率：${(stats.hitRate * 100).toFixed(1)}%
+- 记忆检索命中率：${stats.hitRate.toFixed(1)}%
 - 节省 Token 数：${stats.tokensSaved}
 - 发现的知识缺口（盲区）：
 ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] ${g.description} (建议: ${g.suggestedAction})`).join("\n")}`

@@ -149,10 +149,11 @@ function RevisionCard({ revision }: RevisionCardProps) {
 // ==============================
 
 interface MemoryRevisionPanelProps {
-  workspaceId?: string
+  /** 当前 workspaceId,必传(P1-9 修复:移除 "default" 默认值,避免跨 workspace 缓存污染) */
+  workspaceId: string
 }
 
-export function MemoryRevisionPanel({ workspaceId = "default" }: MemoryRevisionPanelProps) {
+export function MemoryRevisionPanel({ workspaceId }: MemoryRevisionPanelProps) {
   const { data, isLoading, error, refetch } = useMemoryPolicy(workspaceId)
   const updateMutation = useUpdateMemoryPolicy()
 

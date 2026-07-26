@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
-import KnowledgePageClient from "./page-client";
-
-export const metadata: Metadata = {
-  title: "记忆体 — Hermes 知识版本控制面板",
-  description: "短/中/长期三级记忆体系、版本溯源、命中统计与知识缺口管理",
-};
+import { redirect } from "next/navigation";
 
 /**
- * /knowledge — Hermes Memory 状态面板
- * —— SSR 直出，客户端 hydration 后接管实时交互
+ * /knowledge — 已统一到 /brain/memory(§8.2 /brain 独立管道)
+ *
+ * P1-4 统一路由: /knowledge 是 (workspace) route group 下的历史遗留路由,
+ * 与 /brain/memory 功能完全重合。参考 brain/long-memory 等旧路由的统一模式,
+ * 改为 redirect 到 /brain/memory 主路由。
+ *
+ * 保留路由壳避免外部书签/链接 404;page-client.tsx 暂保留为死代码,
+ * 待确认无外部引用后可在后续清理中删除。
  */
 export default function KnowledgePage() {
-  return <KnowledgePageClient />;
+  redirect("/brain/memory");
 }

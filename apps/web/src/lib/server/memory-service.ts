@@ -9,7 +9,15 @@ import { writeAuditLog } from "./audit"
 import { withTraceStep } from "./reasoning-trace"
 import { logger } from "@/lib/logger"
 import type { ReasoningTrace } from "@hermesclaw/event-contracts"
-import { SKILL_DRAFT_VERSION } from "@hermesclaw/event-contracts"
+import { SKILL_DRAFT_VERSION, ApprovalTriggerReason } from "@hermesclaw/event-contracts"
+// P1-6 方案A: CRUD/搜索/访问日志下沉到 kernel,apps/web 保留 audit/trace 编排层
+import {
+  createMemory as kernelCreateMemory,
+  updateMemory as kernelUpdateMemory,
+  deleteMemory as kernelDeleteMemory,
+  searchMemory as kernelSearchMemory,
+  recordAccess as kernelRecordAccess,
+} from "@hermesclaw/hermes-kernel"
 
 export interface CreateMemoryInput {
   type: string
@@ -40,18 +48,13 @@ export interface UpdateMemoryInput {
   proposalId?: string | null // 关联升级提案 ID
 }
 
-/** 是否需要版本化快照（仅限制 mid 或 long 类型的记忆发生了内容性更改） */
-export function shouldVersion(
-  type: string,
-  changes: { content?: unknown; summary?: unknown; confidence?: unknown },
-): boolean {
-  if (type !== "mid" && type !== "long") return false
-  return (
-    changes.content !== undefined ||
-    changes.summary !== undefined ||
-    changes.confidence !== undefined
-  )
-}
+/**
+ * 是否需要版本化快照（仅限制 mid 或 long 类型的记忆发生了内容性更改）
+ *
+ * P1-6 方案A: re-export kernel 的 shouldVersion,消除重复实现。
+ *             kernel 是事实上的单一真源,apps/web 仅保留导出以维护接口兼容。
+ */
+export { shouldVersion } from "@hermesclaw/hermes-kernel"
 
 /**
  * 核心记忆 Service 层实现
@@ -60,52 +63,16 @@ export class MemoryService {
   /**
    * 创建记忆
    * —— 写入 Memory 的同时强制在同一个数据库事务中原子写入 MemoryRevision 初始快照 (version = 1)
+   *
+   * P1-6 方案A: CRUD 下沉到 @hermesclaw/hermes-kernel,本层仅保留 audit 编排。
+   *             kernel 负责 Prisma 事务(Memory + MemoryRevision),apps/web 负责 writeAuditLog。
    */
   static async createMemory(
     workspaceId: string,
     input: CreateMemoryInput,
     actor: string,
   ) {
-    const memory = await prisma.$transaction(async (tx) => {
-      const memoryId = crypto.randomUUID()
-      const tagsJson = JSON.stringify(input.tags || [])
-
-      const newMemory = await tx.memory.create({
-        data: {
-          id: memoryId,
-          workspaceId,
-          type: input.type,
-          content: input.content,
-          summary: input.summary,
-          source: input.source,
-          relatedProject: input.relatedProject ?? null,
-          relatedAgent: input.relatedAgent ?? null,
-          confidence: input.confidence ?? 0.8,
-          frozen: input.frozen ?? false,
-          tags: tagsJson,
-          projectId: input.projectId ?? null,
-          version: 1,
-          status: "active",
-        },
-      })
-
-      // 强制写入首条修订快照作为初始版本
-      await tx.memoryRevision.create({
-        data: {
-          workspaceId,
-          memoryId: newMemory.id,
-          version: 1,
-          content: newMemory.content,
-          summary: newMemory.summary,
-          confidence: newMemory.confidence,
-          editedBy: actor,
-          reason: "初始创建",
-          proposalId: input.proposalId ?? null,
-        },
-      })
-
-      return newMemory
-    })
+    const memory = await kernelCreateMemory(prisma, workspaceId, input, actor)
 
     // 事务成功后自动追加审计日志留痕（防止因审计接口本身故障阻断主业务）
     await writeAuditLog({
@@ -126,6 +93,9 @@ export class MemoryService {
   /**
    * 更新记忆
    * —— 针对 mid/long 级别的记忆，如果发生了内容变更，在同一个数据库事务中先写入修订快照，再累加 version 并保存最新值
+   *
+   * P1-6 方案A: CRUD 下沉到 @hermesclaw/hermes-kernel,本层仅保留 audit 编排。
+   *             kernel 负责 Prisma 事务(版本快照 + version+1 + update),apps/web 负责 writeAuditLog。
    */
   static async updateMemory(
     workspaceId: string,
@@ -133,59 +103,7 @@ export class MemoryService {
     input: UpdateMemoryInput,
     actor: string,
   ) {
-    const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.memory.findUnique({
-        where: { id },
-      })
-
-      if (!existing) {
-        throw new Error("Memory not found")
-      }
-
-      if (existing.workspaceId !== workspaceId) {
-        throw new Error("Unauthorized workspace access to this memory")
-      }
-
-      const nextData: Record<string, unknown> = {}
-
-      if (input.type !== undefined) nextData.type = input.type
-      if (input.content !== undefined) nextData.content = input.content
-      if (input.summary !== undefined) nextData.summary = input.summary
-      if (input.source !== undefined) nextData.source = input.source
-      if (input.relatedProject !== undefined) nextData.relatedProject = input.relatedProject
-      if (input.relatedAgent !== undefined) nextData.relatedAgent = input.relatedAgent
-      if (input.confidence !== undefined) nextData.confidence = input.confidence
-      if (input.frozen !== undefined) nextData.frozen = input.frozen
-      if (input.projectId !== undefined) nextData.projectId = input.projectId
-      if (input.tags !== undefined) nextData.tags = JSON.stringify(input.tags)
-
-      // 校验并执行版本化逻辑
-      if (shouldVersion(existing.type, nextData)) {
-        // 先为当前未修改前的数据版本拍摄快照写入 MemoryRevision
-        await tx.memoryRevision.create({
-          data: {
-            workspaceId,
-            memoryId: existing.id,
-            version: existing.version,
-            content: existing.content,
-            summary: existing.summary,
-            confidence: existing.confidence,
-            editedBy: actor,
-            reason: input.reason ?? "更新记忆内容",
-            proposalId: input.proposalId ?? null,
-          },
-        })
-        // version 属性自增 +1
-        nextData.version = existing.version + 1
-      }
-
-      const updatedMemory = await tx.memory.update({
-        where: { id },
-        data: nextData,
-      })
-
-      return updatedMemory
-    })
+    const updated = await kernelUpdateMemory(prisma, workspaceId, id, input, actor)
 
     // 事务成功后自动追加审计日志留痕
     await writeAuditLog({
@@ -205,19 +123,12 @@ export class MemoryService {
 
   /**
    * 删除记忆
+   *
+   * P1-6 方案A: CRUD 下沉到 @hermesclaw/hermes-kernel,本层仅保留 audit 编排。
+   *             kernel 返回被删除的 memory 对象(含 type/summary),apps/web 用于 writeAuditLog。
    */
   static async deleteMemory(workspaceId: string, id: string, actor: string) {
-    const deleted = await prisma.$transaction(async (tx) => {
-      const existing = await tx.memory.findUnique({ where: { id } })
-      if (!existing) {
-        throw new Error("Memory not found")
-      }
-      if (existing.workspaceId !== workspaceId) {
-        throw new Error("Unauthorized workspace access to this memory")
-      }
-      await tx.memory.delete({ where: { id } })
-      return existing
-    })
+    const deleted = await kernelDeleteMemory(prisma, workspaceId, id, actor)
 
     // 事务成功后自动追加审计日志留痕
     await writeAuditLog({
@@ -235,6 +146,10 @@ export class MemoryService {
 
   /**
    * 搜索记忆
+   *
+   * P1-6 方案A: 检索逻辑下沉到 @hermesclaw/hermes-kernel,本层保留 withTraceStep + recordAccess 编排。
+   *             kernel 负责 contains 匹配 + 字段权重排序 + topK 校验,
+   *             apps/web 负责 withTraceStep 包裹 + recordAccess(失败不阻断)+ trace step 更新。
    *
    * @param workspaceId 当前 workspace
    * @param query 关键词
@@ -260,50 +175,19 @@ export class MemoryService {
         inputs: { query, topK },
       },
       async (step) => {
-        // 子任务2 修复:contains 匹配 → 字段权重评分 → 时效衰减 → take(topK)
-        // Feature flag MEMORY_USE_RELEVANCE_RANK(默认 false)控制是否启用权重排序
+        // P1-6 方案A: 转调 kernel.searchMemory(含 contains 匹配 + 字段权重排序 + topK 截断)
         const useRelevanceRank = process.env.MEMORY_USE_RELEVANCE_RANK === 'true'
-
-        // 阶段1:contains 匹配(放宽 take 上限,留给排序阶段裁剪)
-        const candidateTake = useRelevanceRank ? Math.min(topK * 5, 100) : topK
-        const memories = await prisma.memory.findMany({
-          where: {
-            workspaceId,
-            status: "active",
-            OR: [
-              { content: { contains: query } },
-              { summary: { contains: query } },
-            ],
-          },
-          take: candidateTake,
+        const rankedMemories = await kernelSearchMemory(prisma, workspaceId, query, {
+          topK,
+          sourceTaskId: opts?.sourceTaskId,
+          sourceStep: opts?.sourceStep,
         })
 
-        // 阶段2:权重评分排序(仅当 Feature flag 开启时)
-        let rankedMemories = memories
-        if (useRelevanceRank && memories.length > 1) {
-          rankedMemories = memories
-            .map(m => {
-              let score = 0
-              // 字段权重:content 2x / summary 1x
-              if (m.content?.includes(query)) score += 2
-              if (m.summary?.includes(query)) score += 1
-              // 时效衰减:30 天内加分,超过 90 天减分
-              const ageDays = m.createdAt
-                ? (Date.now() - new Date(m.createdAt).getTime()) / (1000 * 60 * 60 * 24)
-                : 999
-              if (ageDays < 30) score += 0.5
-              else if (ageDays > 90) score -= 0.3
-              return { memory: m, score }
-            })
-            .sort((a, b) => b.score - a.score)
-            .slice(0, topK)
-            .map(item => item.memory)
-        }
-
-        // 阶段3:记录 MemoryAccessLog(子任务2 修复:recordAccess callsite 从 0 → 1)
+        // 阶段2:记录 MemoryAccessLog(子任务2 修复:recordAccess callsite 从 0 → 1)
         // 静默但记录:失败不阻断主链路,但写 logger.warn 带 workspaceId 和 query 摘要
+        // P1-6 方案A: 转调 kernel.recordAccess
         try {
-          await MemoryService.recordAccess(workspaceId, {
+          await kernelRecordAccess(prisma, workspaceId, {
             query,
             hit: rankedMemories.length > 0,
             recalledCount: rankedMemories.length,
@@ -321,7 +205,7 @@ export class MemoryService {
 
         step._pendingUpdate = {
           outputs: { recalledCount: rankedMemories.length, appliedTopK: topK, useRelevanceRank },
-          dataSources: rankedMemories.slice(0, 5).map(m => ({
+          dataSources: rankedMemories.slice(0, 5).map((m: any) => ({
             type: 'memory' as const,
             id: m.id,
             label: m.summary ?? m.type,
@@ -693,6 +577,8 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
 
   /**
    * 记录记忆访问日志（召回时调用）
+   *
+   * P1-6 方案A: 下沉到 @hermesclaw/hermes-kernel,本方法为薄包装,保留签名兼容现有调用方。
    */
   static async recordAccess(
     workspaceId: string,
@@ -705,17 +591,7 @@ ${longMemories.map(m => `ID: ${m.id}\nSummary: ${m.summary}\nContent: ${m.conten
       sourceStep?: string
     },
   ) {
-    return prisma.memoryAccessLog.create({
-      data: {
-        workspaceId,
-        query: input.query,
-        hit: input.hit,
-        recalledCount: input.recalledCount,
-        memoryId: input.memoryId ?? null,
-        sourceTaskId: input.sourceTaskId ?? null,
-        sourceStep: input.sourceStep ?? null,
-      },
-    })
+    return kernelRecordAccess(prisma, workspaceId, input)
   }
 
   /**

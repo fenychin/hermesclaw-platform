@@ -86,7 +86,10 @@ async function collectSnapshot(): Promise<HermesSystemSnapshot> {
       select: { status: true },
     }),
     prisma.project.count({ where: { status: "at-risk" } }),
-    getBrainStats("default").catch(() => null),
+    // P1-8 修复: 不再硬编码 workspaceId="default"(会污染单 workspace 视图)
+    // collectSnapshot 本就是全系统快照(pendingProposals/logs/atRiskCount 均无 workspaceId 过滤),
+    // getBrainStats() 不传 workspaceId 时聚合全系统 MemoryAccessLog,语义一致
+    getBrainStats().catch(() => null),
   ])
 
   const total = logs.length
