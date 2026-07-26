@@ -20,6 +20,9 @@ import {
   Play,
   Pencil,
   FileText,
+  // v3.00.18.04-beta: 新增表单控件所需 icon
+  Crosshair,
+  Mail,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -128,6 +131,9 @@ interface CreateDialogState {
   description: string;
   /** 手动新建时用户选择的模板 ID（独立于 templateId，避免与模板快速创建混淆） */
   selectedTemplateId: string | null;
+  // v3.00.18.04-beta: 新增字段,支持品牌关键词与通知通道配置
+  brandKeywords?: string | null;
+  notifyChannels?: string[] | null;
 }
 
 const EMPTY_DIALOG: CreateDialogState = {
@@ -138,6 +144,8 @@ const EMPTY_DIALOG: CreateDialogState = {
   cronExpression: "0 9 * * *",
   description: "",
   selectedTemplateId: null,
+  brandKeywords: null,
+  notifyChannels: ["email"],
 };
 
 // ============================================================
@@ -160,6 +168,9 @@ function CreateScheduleDialog({
   const [error, setError] = useState<string | null>(null);
   // 手动新建时用户选择的模板（独立于 state.templateId）
   const [manualTemplateId, setManualTemplateId] = useState<string | null>(state.selectedTemplateId);
+  // v3.00.18.04-beta: 品牌关键词与通知通道
+  const [brandKeywords, setBrandKeywords] = useState<string>(state.brandKeywords ?? "");
+  const [notifyChannels, setNotifyChannels] = useState<string[]>(state.notifyChannels ?? ["email"]);
 
   // 当 state 变化时同步内部状态（编辑模式切换 + 手动新建数据链闭环）
   useEffect(() => {
@@ -168,7 +179,9 @@ function CreateScheduleDialog({
     setDesc(state.description);
     setError(null);
     setManualTemplateId(state.selectedTemplateId);
-  }, [state.open, state.scheduleId, state.name, state.cronExpression, state.description, state.selectedTemplateId]);
+    setBrandKeywords(state.brandKeywords ?? "");
+    setNotifyChannels(state.notifyChannels ?? ["email"]);
+  }, [state.open, state.scheduleId, state.name, state.cronExpression, state.description, state.selectedTemplateId, state.brandKeywords, state.notifyChannels]);
 
   // 加载可用模板列表（用于手动新建时的模板选择器）
   const [availableTemplates, setAvailableTemplates] = useState<AutomationTemplate[]>([]);
@@ -228,6 +241,13 @@ function CreateScheduleDialog({
       // 传入模板 ID（优先 state.templateId，其次手动选择的模板）
       if (effectiveTemplateId) {
         body.templateId = effectiveTemplateId;
+      }
+      // v3.00.18.04-beta: 传入品牌关键词与通知通道
+      if (brandKeywords.trim()) {
+        body.brandKeywords = brandKeywords.trim();
+      }
+      if (notifyChannels.length > 0) {
+        body.notifyChannels = notifyChannels;
       }
 
       let res: Response;
@@ -391,6 +411,105 @@ function CreateScheduleDialog({
               </p>
             </div>
           )}
+
+          {/* v3.00.18.04-beta: 品牌关键词输入(模板有 placeholder 时显示) */}
+          {(() => {
+            const tplForPlaceholder = effectiveTemplateId
+              ? availableTemplates.find((t) => t.id === effectiveTemplateId)
+              : null;
+            // 从模板 manifest 读取 brandKeywordsPlaceholder(后端模板扩展字段)
+            // 注意:前端 AutomationTemplate 类型未声明 brandKeywordsPlaceholder,通过 (t as any) 访问
+            const placeholder = (tplForPlaceholder as any)?.brandKeywordsPlaceholder ?? null;
+            if (!placeholder) return null;
+            return (
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <Crosshair className="size-3" />
+                    品牌关键词 <span className="text-danger">*</span>
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  value={brandKeywords}
+                  onChange={(e) => setBrandKeywords(e.target.value)}
+                  placeholder={placeholder}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+                />
+                <p className="text-[10px] text-muted-foreground mt-1">
+                  任务执行时将以该关键词为查询词,调用深度研究服务生成报告
+                </p>
+              </div>
+            );
+          })()}
+
+          {/* v3.00.18.04-beta: 通知通道多选 */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">
+              <span className="inline-flex items-center gap-1">
+                <Mail className="size-3" />
+                结果通知渠道
+              </span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: "email", label: "邮件", desc: "发送到 owner 邮箱" },
+                { value: "webhook", label: "Webhook", desc: "HTTP POST 到工作区配置的 webhookUrl" },
+                { value: "feishu", label: "飞书", desc: "机器人推送" },
+                { value: "wecom", label: "企业微信", desc: "机器人推送" },
+              ].map((ch) => {
+                const checked = notifyChannels.includes(ch.value);
+                return (
+                  <label
+                    key={ch.value}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                      checked
+                        ? "border-primary bg-primary/5 text-primary"
+                        : "border-border text-muted-foreground hover:bg-accent/40"
+                    }`}
+                    title={ch.desc}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setNotifyChannels((prev) => [...new Set([...prev, ch.value])]);
+                        } else {
+                          setNotifyChannels((prev) => prev.filter((c) => c !== ch.value));
+                        }
+                      }}
+                      className="size-3 rounded border-border"
+                    />
+                    {ch.label}
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              任务执行成功/失败时通过勾选渠道推送结果。默认邮件通知 workspace owner。
+            </p>
+          </div>
+
+          {/* v3.00.18.04-beta: 执行说明(模板有 executionHint 时显示) */}
+          {(() => {
+            const tplForHint = effectiveTemplateId
+              ? availableTemplates.find((t) => t.id === effectiveTemplateId)
+              : null;
+            const hint = (tplForHint as any)?.executionHint ?? null;
+            if (!hint) return null;
+            return (
+              <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+                <div className="flex items-start gap-2 text-xs text-foreground">
+                  <Sparkles className="size-3.5 text-primary shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-medium mb-1">执行说明</p>
+                    <p className="text-muted-foreground leading-relaxed">{hint}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {error && (
             <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-2.5">

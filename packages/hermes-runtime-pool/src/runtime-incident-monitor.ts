@@ -53,10 +53,21 @@ export const IncidentClassification = {
 export type IncidentClassification =
   (typeof IncidentClassification)[keyof typeof IncidentClassification]
 
-/** Incident 报警通道。 */
+/**
+ * Incident 报警通道。
+ *
+ * v3.00.18.04-beta 扩展:新增 feishu/wecom/schedule_notification 三个通道,
+ * 支持定时任务结果多通道分发。
+ *   - feishu: 飞书 webhook(机器人)
+ *   - wecom: 企业微信 webhook(机器人)
+ *   - schedule_notification: 定时任务执行结果通知(由 user-cron-runner 调用)
+ */
 export const AlarmChannel = {
   WEBHOOK: "webhook",
   EMAIL: "email",
+  FEISHU: "feishu",
+  WECOM: "wecom",
+  SCHEDULE_NOTIFICATION: "schedule_notification",
   NONE: "none",
 } as const
 export type AlarmChannel = (typeof AlarmChannel)[keyof typeof AlarmChannel]

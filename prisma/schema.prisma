@@ -3164,6 +3164,20 @@ model UserSchedule {
   enabled                  Boolean             @default(true)
   lastRunAt                DateTime?
   nextRunAt                DateTime?
+  // ============================================================
+  // v3.00.18.04-beta — 自动化数据链闭环补全
+  //
+  // notifyChannels: JSON 数组,存储任务结果通知渠道偏好
+  //   示例: ["email", "webhook", "feishu", "wecom"]
+  //   默认 ["email"] — 至少邮件通知 workspace owner
+  //   空数组 [] 表示不发送任何通知(用户显式禁用)
+  // ============================================================
+  notifyChannels           Json?
+  // brandKeywords: 用户配置的具体品牌/关键词(用于品牌舆情等模板)
+  //   解决失败案例根因 #1: tpl-brand-sentiment 模板未配置具体品牌名称
+  //   示例: "Nike" / "华为" / "星巴克"
+  //   为空时回退到模板 inputTemplate.topic 或 description 提炼
+  brandKeywords            String?
   createdAt                DateTime            @default(now())
   updatedAt                DateTime            @updatedAt
   executions               ScheduleExecution[]
@@ -3203,11 +3217,23 @@ model ScheduleExecution {
   workflowRunId String? // 关联 WorkflowRun（AGENTS.md §3.5.1 顶层字段约定）
   errorMessage  String?
   output        String? // 执行输出摘要（LLM 生成或模板描述）
+  // ============================================================
+  // v3.00.18.04-beta — 心跳机制补全
+  //
+  // lastHeartbeatAt: 最近一次心跳时间,用于检测"僵尸执行"
+  //   - 任务开始时设为 triggeredAt
+  //   - 长时运行任务(如深度研究 300s)每 30s 更新一次
+  //   - cron tick 检测:若 status=running 且 now - lastHeartbeatAt > 600s,标记 failed
+  //   - 解决审查报告缺口:tick 执行超 300s 无心跳续期,任务被强杀后永停留 running
+  // ============================================================
+  lastHeartbeatAt DateTime?
   createdAt     DateTime     @default(now())
 
   @@index([workspaceId, triggeredAt])
   @@index([scheduleId, triggeredAt])
   @@index([status, triggeredAt])
+  // v3.00.18.04-beta: 心跳超时检测索引 — 查找 status=running 且 lastHeartbeatAt 过期的执行
+  @@index([status, lastHeartbeatAt])
 }
 
 // ============================================================

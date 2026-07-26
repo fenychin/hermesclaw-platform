@@ -10810,6 +10810,8 @@ export const UserScheduleScalarFieldEnum = {
   enabled: 'enabled',
   lastRunAt: 'lastRunAt',
   nextRunAt: 'nextRunAt',
+  notifyChannels: 'notifyChannels',
+  brandKeywords: 'brandKeywords',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -10828,6 +10830,7 @@ export const ScheduleExecutionScalarFieldEnum = {
   workflowRunId: 'workflowRunId',
   errorMessage: 'errorMessage',
   output: 'output',
+  lastHeartbeatAt: 'lastHeartbeatAt',
   createdAt: 'createdAt'
 } as const
 

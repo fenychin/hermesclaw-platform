@@ -1,19 +1,26 @@
 /**
- * Webhook Alarm Dispatcher —— M9 报警通道
+ * Alarm Dispatcher —— M9 报警通道 + v3.00.18.04-beta 多通道扩展
  *
- * 实现 AlarmDispatcherPort 接口，向 WorkspaceSettings.webhookUrl 发送 HTTP POST 报警。
+ * 实现 AlarmDispatcherPort 接口,支持以下通道:
+ *   - webhook: 向 WorkspaceSettings.webhookUrl 发送 HTTP POST
+ *   - email: 通过 mail-service.sendMail 发送邮件到 workspace owner
+ *   - feishu: 飞书机器人 webhook(复用 WorkspaceSettings.feishuWebhookUrl)
+ *   - wecom: 企业微信机器人 webhook(复用 WorkspaceSettings.wecomWebhookUrl)
+ *   - schedule_notification: 定时任务执行结果通知(由 user-cron-runner 调用,
+ *                            路由到 email/webhook/feishu/wecom 多通道分发)
  *
- * 设计决策：
- * - 复用 prisma/schema.prisma 中 WorkspaceSettings.webhookUrl 字段（已存在）
- * - 失败不抛出（与 incident 持久化解耦，报警失败不应阻塞 incident 流程）
- * - 5 秒超时 + 重试逻辑（生产环境应避免连接挂起）
- * - 若 workspace 未配置 webhookUrl，delivered=false，不报警
+ * 设计决策:
+ * - 复用 prisma/schema.prisma 中 WorkspaceSettings webhookUrl 字段(已存在)
+ * - 失败不抛出(与 incident 持久化解耦,报警失败不应阻塞 incident 流程)
+ * - 5 秒超时 + 重试逻辑(生产环境应避免连接挂起)
+ * - 若 workspace 未配置对应渠道,delivered=false,不报警
  *
  * @module apps/web
  */
 
 import { prisma } from "../prisma"
 import type { AlarmDispatcherPort, AlarmChannel } from "@hermesclaw/hermes-runtime-pool"
+import { logger } from "../logger"
 
 interface WebhookAlarmOptions {
   /** HTTP fetch 的超时时间（毫秒）。默认 5000。 */
@@ -23,76 +30,417 @@ interface WebhookAlarmOptions {
 }
 
 /**
- * 通过配置的 webhookUrl 投递报警。
+ * 定时任务通知渠道类型(UserSchedule.notifyChannels 数组元素)。
+ *
+ * 注意:与 AlarmChannel 枚举对齐,但只包含实际可分发的子集。
+ * "none" 与 "schedule_notification" 是元类型,不作为分发目标。
+ */
+export type ScheduleNotifyChannel = "email" | "webhook" | "feishu" | "wecom"
+
+/**
+ * 解析 UserSchedule.notifyChannels JSON 字段为通道数组。
+ *
+ * 兼容性:
+ *   - null/undefined → 默认 ["email"](向后兼容第一步行为)
+ *   - 空数组 [] → 返回空数组(用户显式禁用通知)
+ *   - 非数组 → 降级为 ["email"]
+ *   - 数组含未知通道 → 过滤掉,只保留已知通道
+ */
+export function parseNotifyChannels(raw: unknown): ScheduleNotifyChannel[] {
+  if (raw == null) return ["email"]
+  if (!Array.isArray(raw)) return ["email"]
+  if (raw.length === 0) return []
+  const known: ScheduleNotifyChannel[] = ["email", "webhook", "feishu", "wecom"]
+  return raw.filter((c): c is ScheduleNotifyChannel =>
+    typeof c === "string" && (known as string[]).includes(c)
+  )
+}
+
+/**
+ * 多通道报警调度器。
+ *
+ * v3.00.18.04-beta:从原 createWebhookAlarmDispatcher 扩展,
+ * 保持原有 webhook 通道行为不变,新增 email/feishu/wecom 三路分发。
  */
 export function createWebhookAlarmDispatcher(
   options: WebhookAlarmOptions = {},
-): AlarmDispatcherPort & { dispatchToWebhook: AlarmDispatcherPort["dispatch"] } {
+): AlarmDispatcherPort & {
+  dispatchToWebhook: AlarmDispatcherPort["dispatch"]
+  /**
+   * v3.00.18.04-beta 新增:多通道分发(用于定时任务通知)。
+   *
+   * @param channels - 目标通道列表(来自 UserSchedule.notifyChannels)
+   * @returns 每个通道的投递结果
+   */
+  dispatchToChannels: (
+    input: {
+      workspaceId: string
+      severity: "low" | "medium" | "high" | "critical"
+      title: string
+      body: string
+      incidentId: string
+      html?: string
+    },
+    channels: ScheduleNotifyChannel[],
+  ) => Promise<{ channel: ScheduleNotifyChannel; delivered: boolean; error?: string }[]>
+} {
   const timeoutMs = options.timeoutMs ?? 5_000
+
+  /**
+   * 内部:webhook 通道分发(向后兼容原实现)。
+   */
+  async function dispatchWebhook(input: {
+    workspaceId: string
+    title: string
+    body: string
+    incidentId: string
+    severity: string
+  }): Promise<{ delivered: boolean; error?: string }> {
+    try {
+      const settings = await prisma.workspaceSettings.findUnique({
+        where: { workspaceId: input.workspaceId },
+      })
+      const webhookUrl = settings?.webhookUrl
+      if (!webhookUrl) {
+        return { delivered: false, error: "workspace 未配置 webhookUrl" }
+      }
+
+      const payload = {
+        type: "runtime_incident",
+        severity: input.severity,
+        channel: "webhook",
+        title: input.title,
+        body: input.body,
+        incidentId: input.incidentId,
+        workspaceId: input.workspaceId,
+        timestamp: new Date().toISOString(),
+      }
+
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+      try {
+        const resp = await fetch(webhookUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-HermesClaw-Incident-Id": input.incidentId,
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        })
+
+        if (!resp.ok) {
+          return {
+            delivered: false,
+            error: `webhook 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`,
+          }
+        }
+
+        return { delivered: true }
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch (err) {
+      return {
+        delivered: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  /**
+   * 内部:email 通道分发(复用 mail-service.sendMail)。
+   *
+   * 动态 import 避免循环依赖,并保持与 user-cron-runner.ts 同款调用方式。
+   */
+  async function dispatchEmail(input: {
+    workspaceId: string
+    title: string
+    body: string
+    incidentId: string
+    html?: string
+  }): Promise<{ delivered: boolean; error?: string }> {
+    try {
+      const { sendMail } = await import("./mail-service")
+      const { getWorkspaceOwnerEmails } = await import("./scheduler/user-cron-runner")
+
+      const emails = await getWorkspaceOwnerEmails(input.workspaceId)
+      if (emails.length === 0) {
+        return { delivered: false, error: "workspace 无 OWNER 邮箱" }
+      }
+
+      let successCount = 0
+      for (const to of emails) {
+        try {
+          const result = await sendMail({
+            to,
+            subject: input.title,
+            html: input.html ?? `<pre>${input.body.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>`,
+            workspaceId: input.workspaceId,
+            traceId: `trace-alarm-${input.incidentId}`,
+            taskId: input.incidentId,
+          })
+          if (result.success) successCount++
+        } catch (err) {
+          logger.warn("[alarm-dispatcher] email 单条发送失败", {
+            to,
+            incidentId: input.incidentId,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+
+      if (successCount === 0) {
+        return { delivered: false, error: `全部 ${emails.length} 个收件人发送失败` }
+      }
+      return { delivered: true }
+    } catch (err) {
+      return {
+        delivered: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  /**
+   * 内部:飞书机器人 webhook 通道分发。
+   *
+   * 复用 WorkspaceSettings.feishuWebhookUrl(若不存在则降级 webhookUrl)。
+   * 飞书消息格式参考:https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot
+   */
+  async function dispatchFeishu(input: {
+    workspaceId: string
+    title: string
+    body: string
+    incidentId: string
+  }): Promise<{ delivered: boolean; error?: string }> {
+    try {
+      const settings = await prisma.workspaceSettings.findUnique({
+        where: { workspaceId: input.workspaceId },
+      })
+      // 复用 webhookUrl 字段作为飞书机器人 webhook(未来可扩展专属字段)
+      const feishuUrl = (settings as any)?.feishuWebhookUrl ?? settings?.webhookUrl
+      if (!feishuUrl) {
+        return { delivered: false, error: "workspace 未配置 feishuWebhookUrl/webhookUrl" }
+      }
+
+      // 飞书机器人消息格式(text 类型,简单稳定)
+      const payload = {
+        msg_type: "text",
+        content: {
+          text: `[HermesClaw 报警] ${input.title}\n\n${input.body}\n\nincidentId: ${input.incidentId}`,
+        },
+      }
+
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), timeoutMs)
+      try {
+        const resp = await fetch(feishuUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        })
+        if (!resp.ok) {
+          return {
+            delivered: false,
+            error: `feishu 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`,
+          }
+        }
+        return { delivered: true }
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch (err) {
+      return {
+        delivered: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  /**
+   * 内部:企业微信机器人 webhook 通道分发。
+   *
+   * 复用 WorkspaceSettings.wecomWebhookUrl(若不存在则降级 webhookUrl)。
+   * 企微消息格式参考:https://developer.work.weixin.qq.com/document/path/91770
+   */
+  async function dispatchWecom(input: {
+    workspaceId: string
+    title: string
+    body: string
+    incidentId: string
+  }): Promise<{ delivered: boolean; error?: string }> {
+    try {
+      const settings = await prisma.workspaceSettings.findUnique({
+        where: { workspaceId: input.workspaceId },
+      })
+      const wecomUrl = (settings as any)?.wecomWebhookUrl ?? settings?.webhookUrl
+      if (!wecomUrl) {
+        return { delivered: false, error: "workspace 未配置 wecomWebhookUrl/webhookUrl" }
+      }
+
+      // 企微机器人消息格式(markdown 类型)
+      const payload = {
+        msgtype: "markdown",
+        markdown: {
+          content: `### HermesClaw 报警\n**${input.title}**\n\n${input.body}\n\n> incidentId: \`${input.incidentId}\``,
+        },
+      }
+
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), timeoutMs)
+      try {
+        const resp = await fetch(wecomUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        })
+        if (!resp.ok) {
+          return {
+            delivered: false,
+            error: `wecom 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`,
+          }
+        }
+        return { delivered: true }
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch (err) {
+      return {
+        delivered: false,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
 
   return {
     async dispatch(input) {
-      // 仅处理 webhook 通道
-      if (input.channel !== "webhook") {
-        return { delivered: false, error: `unsupported channel: ${input.channel}` }
-      }
-
-      try {
-        // 从 DB 读取 workspace 的 webhookUrl
-        const settings = await prisma.workspaceSettings.findUnique({
-          where: { workspaceId: input.workspaceId },
-        })
-        const webhookUrl = settings?.webhookUrl
-        if (!webhookUrl) {
-          return { delivered: false, error: "workspace 未配置 webhookUrl" }
-        }
-
-        const payload = {
-          type: "runtime_incident",
-          severity: input.severity,
-          channel: input.channel,
+      // 兼容原接口:runtime incident 走 webhook 通道
+      if (input.channel === "webhook" as AlarmChannel) {
+        return dispatchWebhook({
+          workspaceId: input.workspaceId,
           title: input.title,
           body: input.body,
           incidentId: input.incidentId,
-          workspaceId: input.workspaceId,
-          timestamp: new Date().toISOString(),
-        }
-
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), timeoutMs)
-
-        try {
-          const resp = await fetch(webhookUrl, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-HermesClaw-Incident-Id": input.incidentId,
-            },
-            body: JSON.stringify(payload),
-            signal: controller.signal,
-          })
-          clearTimeout(timer)
-
-          if (!resp.ok) {
-            return {
-              delivered: false,
-              error: `webhook 返回 ${resp.status}: ${await resp.text().catch(() => "<无响应体>")}`,
-            }
-          }
-
-          return { delivered: true }
-        } finally {
-          clearTimeout(timer)
-        }
-      } catch (err) {
-        return {
-          delivered: false,
-          error: err instanceof Error ? err.message : String(err),
-        }
+          severity: input.severity,
+        })
       }
+      if (input.channel === "email" as AlarmChannel) {
+        return dispatchEmail({
+          workspaceId: input.workspaceId,
+          title: input.title,
+          body: input.body,
+          incidentId: input.incidentId,
+        })
+      }
+      if (input.channel === "feishu" as AlarmChannel) {
+        return dispatchFeishu({
+          workspaceId: input.workspaceId,
+          title: input.title,
+          body: input.body,
+          incidentId: input.incidentId,
+        })
+      }
+      if (input.channel === "wecom" as AlarmChannel) {
+        return dispatchWecom({
+          workspaceId: input.workspaceId,
+          title: input.title,
+          body: input.body,
+          incidentId: input.incidentId,
+        })
+      }
+      // schedule_notification 是元类型,通过 dispatchToChannels 分发
+      if (input.channel === "schedule_notification" as AlarmChannel) {
+        // 默认降级为 email
+        return dispatchEmail({
+          workspaceId: input.workspaceId,
+          title: input.title,
+          body: input.body,
+          incidentId: input.incidentId,
+        })
+      }
+      return { delivered: false, error: `unsupported channel: ${input.channel}` }
     },
+
     dispatchToWebhook: async function (input) {
-      return this.dispatch(input)
+      return dispatchWebhook({
+        workspaceId: input.workspaceId,
+        title: input.title,
+        body: input.body,
+        incidentId: input.incidentId,
+        severity: input.severity,
+      })
+    },
+
+    /**
+     * v3.00.18.04-beta:多通道分发(用于定时任务通知)。
+     *
+     * 并行投递所有目标通道,单个失败不影响其他通道。
+     */
+    async dispatchToChannels(input, channels) {
+      if (channels.length === 0) return []
+
+      const tasks = channels.map(async (channel) => {
+        try {
+          switch (channel) {
+            case "email":
+              return {
+                channel,
+                ...(await dispatchEmail({
+                  workspaceId: input.workspaceId,
+                  title: input.title,
+                  body: input.body,
+                  incidentId: input.incidentId,
+                  html: input.html,
+                })),
+              }
+            case "webhook":
+              return {
+                channel,
+                ...(await dispatchWebhook({
+                  workspaceId: input.workspaceId,
+                  title: input.title,
+                  body: input.body,
+                  incidentId: input.incidentId,
+                  severity: input.severity,
+                })),
+              }
+            case "feishu":
+              return {
+                channel,
+                ...(await dispatchFeishu({
+                  workspaceId: input.workspaceId,
+                  title: input.title,
+                  body: input.body,
+                  incidentId: input.incidentId,
+                })),
+              }
+            case "wecom":
+              return {
+                channel,
+                ...(await dispatchWecom({
+                  workspaceId: input.workspaceId,
+                  title: input.title,
+                  body: input.body,
+                  incidentId: input.incidentId,
+                })),
+              }
+            default:
+              return { channel, delivered: false, error: `unsupported channel: ${channel}` }
+          }
+        } catch (err) {
+          return {
+            channel,
+            delivered: false,
+            error: err instanceof Error ? err.message : String(err),
+          }
+        }
+      })
+
+      return Promise.all(tasks)
     },
   }
 }

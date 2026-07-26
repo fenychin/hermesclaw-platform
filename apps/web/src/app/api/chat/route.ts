@@ -1036,6 +1036,24 @@ export async function POST(req: NextRequest) {
             const parts = cronExpression.split(/\s+/);
             if (parts.length === 4) cronExpression = cronExpression + " *";
 
+            // v3.00.18.04-beta: 尝试根据 name/description 匹配真实模板
+            // 匹配命中:补写真实 templateId + targetWorkflowTemplateId,任务执行时能走真实搜索分支
+            // 匹配失败:templateId 保持 "__ai_generated__",但补写 targetWorkflowTemplateId="auto-schedule-default"
+            //   使 trigger 路由能走"无 templateId"分支(生成 200 字摘要,而非空输出)
+            const { AUTOMATION_TEMPLATES } = await import("@/lib/server/scheduler/automation-templates");
+            const nameLower = schedulePayload.name.toLowerCase();
+            const descLower = (schedulePayload.description ?? "").toLowerCase();
+            const matchedTemplate = AUTOMATION_TEMPLATES.find((t) => {
+              const titleLower = t.title.toLowerCase();
+              // 标题完全包含或关键词命中
+              return nameLower.includes(titleLower)
+                || titleLower.includes(nameLower)
+                || (t.inputTemplate as any)?.topic && descLower.includes((t.inputTemplate as any).topic.toLowerCase().split(" ")[0]);
+            });
+
+            const resolvedTemplateId = matchedTemplate?.id ?? "__ai_generated__";
+            const resolvedWorkflowId = matchedTemplate?.targetWorkflowTemplateId ?? "auto-schedule-default";
+
             // 优先 OpenClaw Cron，降级本地 Prisma
             const { createScheduleViaOpenClaw } = await import("@/lib/server/adapters/openclaw/cron-adapter");
             const result = await createScheduleViaOpenClaw({
@@ -1046,10 +1064,17 @@ export async function POST(req: NextRequest) {
               enabled: false, // AI 生成 → 待确认
             });
 
-            // 标记为 AI 生成
+            // v3.00.18.04-beta: 补写 templateId + targetWorkflowTemplateId
+            //   - 解决审查报告问题 #1:AI 任务确认启用后执行走错误分支导致空输出
+            //   - 匹配到真实模板时 templateId 为真实 ID(如 tpl-brand-sentiment)
+            //   - 未匹配时 templateId="__ai_generated__" + targetWorkflowTemplateId="auto-schedule-default"
+            //     使 trigger 路由走 else 分支生成 200 字摘要(而非空输出)
             await prisma.userSchedule.update({
               where: { id: result.id },
-              data: { templateId: "__ai_generated__" },
+              data: {
+                templateId: resolvedTemplateId,
+                targetWorkflowTemplateId: resolvedWorkflowId,
+              },
             }).catch(() => {});
 
             await writeAuditLog({
@@ -1057,7 +1082,7 @@ export async function POST(req: NextRequest) {
               action: AuditAction.SCHEDULE_CREATED,
               targetType: "userSchedule",
               targetId: result.id,
-              detail: `[对话中创建] 定时任务 "${result.name}"，cron: ${result.cronExpression}，来源: ${result.source}，待用户确认`,
+              detail: `[对话中创建] 定时任务 "${result.name}"，cron: ${result.cronExpression}，来源: ${result.source}，待用户确认${matchedTemplate ? `(已匹配模板: ${matchedTemplate.title})` : "(未匹配模板,使用默认执行路径)"}`,
               riskLevel: "low",
               workspaceId: ctx.workspaceId,
               contextSnapshot: {
@@ -1065,6 +1090,8 @@ export async function POST(req: NextRequest) {
                 cronExpression: result.cronExpression,
                 source: "chat-ai-generated",
                 taskId: resolvedTaskId,
+                matchedTemplateId: resolvedTemplateId,
+                targetWorkflowTemplateId: resolvedWorkflowId,
               },
             });
 
@@ -1073,6 +1100,7 @@ export async function POST(req: NextRequest) {
               name: result.name,
               workspaceId: ctx.workspaceId,
               source: result.source,
+              matchedTemplateId: resolvedTemplateId,
             });
           }
         } catch (autoErr) {

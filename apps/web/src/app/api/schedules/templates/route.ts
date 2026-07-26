@@ -29,6 +29,11 @@ export const GET = withRBAC(async (_req, ctx) => {
     capabilityKey: t.capabilityKey,
     targetWorkflowTemplateId: t.targetWorkflowTemplateId,
     source: "static" as const,
+    // v3.00.18.04-beta: 暴露新增字段,供前端表单展示与引导
+    brandKeywordsPlaceholder: t.brandKeywordsPlaceholder,
+    notifyChannelsDefault: t.notifyChannelsDefault,
+    executionHint: t.executionHint,
+    requiredUserInputs: t.requiredUserInputs,
   }));
 
   // AI 对话生成的待确认模板

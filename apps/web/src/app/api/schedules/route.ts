@@ -34,6 +34,9 @@ export const GET = withRBAC(async (req, ctx) => {
         enabled: true,
         lastRunAt: true,
         nextRunAt: true,
+        // v3.00.18.04-beta: 暴露新字段,供前端展示与编辑
+        brandKeywords: true,
+        notifyChannels: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -56,7 +59,8 @@ export const GET = withRBAC(async (req, ctx) => {
 export const POST = withRBAC(async (req, ctx) => {
   try {
     const body = await req.json();
-    const { name, cronExpression, targetWorkflowTemplateId, templateId, confirm, description } = body;
+    const { name, cronExpression, targetWorkflowTemplateId, templateId, confirm, description,
+            brandKeywords, notifyChannels } = body;
 
     // 二次确认
     const guard = await checkConfirmValue(confirm, "创建定时任务需二次确认（body.confirm=true）");
@@ -68,8 +72,10 @@ export const POST = withRBAC(async (req, ctx) => {
     let resolvedName = name;
     let resolvedCron = cronExpression;
     let resolvedWorkflowTemplateId = targetWorkflowTemplateId ?? null;
+    // v3.00.18.04-beta: 通道默认值,优先使用模板默认值,再降级 ["email"]
+    let resolvedNotifyChannels: string[] | null = null;
 
-    if (templateId) {
+    if (templateId && templateId !== "__ai_generated__") {
       const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
       const tpl = findTemplate(templateId);
       if (!tpl) {
@@ -79,6 +85,27 @@ export const POST = withRBAC(async (req, ctx) => {
       resolvedName = resolvedName ?? tpl.title;
       resolvedCron = resolvedCron ?? tpl.defaultCron;
       resolvedWorkflowTemplateId = resolvedWorkflowTemplateId ?? tpl.targetWorkflowTemplateId;
+      // 模板默认通知通道
+      resolvedNotifyChannels = tpl.notifyChannelsDefault ?? ["email"];
+    }
+
+    // v3.00.18.04-beta: 用户传入的 notifyChannels 优先于模板默认
+    if (notifyChannels !== undefined) {
+      if (Array.isArray(notifyChannels)) {
+        const known = ["email", "webhook", "feishu", "wecom"];
+        resolvedNotifyChannels = notifyChannels.filter((c: unknown) =>
+          typeof c === "string" && known.includes(c as string)
+        );
+      } else if (notifyChannels === null) {
+        resolvedNotifyChannels = null;
+      }
+    }
+    // 兜底:未指定通道且无模板默认时,使用 ["email"]
+    if (resolvedNotifyChannels === null && (notifyChannels === undefined || notifyChannels !== null)) {
+      // 用户未显式禁用(notifyChannels !== null),且无模板默认,使用 email
+      if (notifyChannels === undefined) {
+        resolvedNotifyChannels = ["email"];
+      }
     }
 
     // 字段校验
@@ -102,14 +129,23 @@ export const POST = withRBAC(async (req, ctx) => {
       enabled: templateId !== "__ai_generated__", // AI 生成的待确认
     });
 
-    // 回填 templateId 和 targetWorkflowTemplateId（OpenClaw Cron 不存储这些）
-    if (templateId || resolvedWorkflowTemplateId) {
+    // 回填 templateId/targetWorkflowTemplateId/brandKeywords/notifyChannels
+    // (OpenClaw Cron 不存储这些 Hermes 扩展字段,需在本地 Prisma 补写)
+    const updateData: Record<string, unknown> = {};
+    if (templateId) updateData.templateId = templateId;
+    if (resolvedWorkflowTemplateId) updateData.targetWorkflowTemplateId = resolvedWorkflowTemplateId;
+    // v3.00.18.04-beta: 写入用户配置的品牌关键词与通知通道
+    if (brandKeywords !== undefined) {
+      updateData.brandKeywords = typeof brandKeywords === "string" ? brandKeywords.trim() || null : null;
+    }
+    if (resolvedNotifyChannels !== null) {
+      updateData.notifyChannels = resolvedNotifyChannels;
+    }
+
+    if (Object.keys(updateData).length > 0) {
       await prisma.userSchedule.update({
         where: { id: result.id },
-        data: {
-          templateId: templateId ?? null,
-          targetWorkflowTemplateId: resolvedWorkflowTemplateId,
-        },
+        data: updateData,
       }).catch(() => {}); // 非关键，静默失败
     }
 
