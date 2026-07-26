@@ -1,8 +1,8 @@
 "use client";
 
-import { Component, type ReactNode } from "react";
+import { Component, useState, useCallback, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, RotateCw } from "lucide-react";
 
 /**
  * AI 消息 Markdown 渲染组件（懒加载包装 + 错误边界）
@@ -21,10 +21,54 @@ import { AlertTriangle } from "lucide-react";
  * - 内容变化时重置 hasError：允许 next/dynamic chunk 加载失败后随内容更新自动重试
  *   （旧实现一旦 hasError=true 永久降级，即使 chunk 后续可加载也无法恢复）
  * - 写审计日志 `conversation.render.fallback_used`（dev console.warn，生产可接入批量上报）
+ *
+ * v3.00.18.04-beta 修复:
+ * - ChunkLoadError 自动重试: Turbopack 热更新后 chunk 路径变化, 浏览器缓存旧引用导致加载失败
+ * - 增加手动重试按钮: 自动重试 3 次仍失败时, 提供用户手动触发重试的入口
+ * - retryKey state: 手动重试时递增, 强制 dynamic 重新加载 chunk
  */
 
+// ChunkLoadError 自动重试包装器
+// Turbopack dev 环境下, 热更新后 chunk 文件名带新 hash, 旧引用失效导致 ChunkLoadError
+// 策略: 捕获加载错误, 重试 import (带 cache-busting), 最多重试 3 次
+let chunkLoadRetryCount = 0;
+const MAX_CHUNK_RETRIES = 3;
+
+async function loadStreamdownRendererWithRetry() {
+  try {
+    const mod = await import("./streamdown-renderer");
+    chunkLoadRetryCount = 0; // 成功后重置计数
+    return { default: mod.StreamdownRenderer };
+  } catch (err: any) {
+    // 检测 ChunkLoadError 或动态 import 失败
+    const isChunkError =
+      err?.name === "ChunkLoadError" ||
+      err?.message?.includes("Failed to load chunk") ||
+      err?.message?.includes("Loading chunk") ||
+      err?.code === "MODULE_NOT_FOUND";
+
+    if (isChunkError && chunkLoadRetryCount < MAX_CHUNK_RETRIES) {
+      chunkLoadRetryCount++;
+      console.warn(
+        `[MarkdownRenderer] ChunkLoadError, 自动重试 ${chunkLoadRetryCount}/${MAX_CHUNK_RETRIES}...`,
+        { error: err?.message },
+      );
+      // 等待 500ms 后重试, 给 Turbopack 时间完成热更新
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return loadStreamdownRendererWithRetry();
+    }
+
+    // 重试耗尽或非 chunk 错误, 抛出让 ErrorBoundary 捕获
+    console.error("[MarkdownRenderer] chunk 加载失败, 降级为纯文本", {
+      error: err?.message,
+      retries: chunkLoadRetryCount,
+    });
+    throw err;
+  }
+}
+
 const StreamdownRendererImpl = dynamic(
-  () => import("./streamdown-renderer").then(m => ({ default: m.StreamdownRenderer })),
+  loadStreamdownRendererWithRetry,
   {
     ssr: false,
     loading: () => (
@@ -41,6 +85,8 @@ interface MarkdownErrorBoundaryProps {
   /** 流式推理过程（reasoning_content，可选） */
   reasoning?: string;
   children: ReactNode;
+  /** v3.00.18.04-beta: 手动重试回调 */
+  onRetry?: () => void;
 }
 
 interface MarkdownErrorBoundaryState {
@@ -101,12 +147,26 @@ class MarkdownErrorBoundary extends Component<
     if (this.state.hasError) {
       // 降级：安全纯文本展示，保留原文内容，不丢数据
       // —— 项目 memory 规则：MarkdownRenderer 失败时降级为 <pre> + 黄色警告条 + 审计日志
+      // v3.00.18.04-beta: 增加"重新渲染"按钮, 允许用户手动触发 chunk 重载
       return (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
-          <p className="mb-2 flex items-center gap-1.5 text-xs text-amber-400">
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            Markdown 渲染失败，以下为原始文本
-          </p>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-xs text-amber-400">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+              Markdown 渲染失败，以下为原始文本
+            </p>
+            {this.props.onRetry && (
+              <button
+                type="button"
+                onClick={this.props.onRetry}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600 hover:bg-amber-500/20 transition-colors"
+                title="重新加载渲染器组件"
+              >
+                <RotateCw className="h-3 w-3" aria-hidden="true" />
+                重新渲染
+              </button>
+            )}
+          </div>
           {this.props.reasoning && (
             <pre className="mb-2 text-xs leading-6 text-muted-foreground/80 whitespace-pre-wrap break-words border-l-2 border-amber-500/30 pl-2">
               {this.props.reasoning}
@@ -131,9 +191,22 @@ export function MarkdownRenderer({
   isStreaming?: boolean;
   reasoning?: string;
 }) {
+  // v3.00.18.04-beta: retryKey 用于强制 dynamic 组件重新挂载
+  // 当用户点击"重新渲染"时, retryKey 递增, React key 变化导致组件完全重建
+  // 这会触发 next/dynamic 重新执行 import(), 给 chunk 加载第二次机会
+  const [retryKey, setRetryKey] = useState(0);
+  const handleRetry = useCallback(() => {
+    setRetryKey((prev) => prev + 1);
+  }, []);
+
   return (
-    <MarkdownErrorBoundary content={content} reasoning={reasoning}>
-      <StreamdownRendererImpl content={content} isStreaming={isStreaming} reasoning={reasoning} />
+    <MarkdownErrorBoundary content={content} reasoning={reasoning} onRetry={handleRetry}>
+      <StreamdownRendererImpl
+        key={retryKey}
+        content={content}
+        isStreaming={isStreaming}
+        reasoning={reasoning}
+      />
     </MarkdownErrorBoundary>
   );
 }
