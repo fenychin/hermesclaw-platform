@@ -9,6 +9,13 @@
   "source": "builtin",
   "category": ["客户成功", "危机公关", "售后谈判"],
   "bindSkills": [
+    "customer-profile",
+    "dev-letter",
+    "write-development-letter",
+    "agent-dispatch",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-complaint-triage",
     "skill-root-cause-analysis",
     "skill-goodwill-negotiation"

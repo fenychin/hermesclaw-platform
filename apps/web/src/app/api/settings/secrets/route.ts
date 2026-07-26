@@ -11,10 +11,11 @@ import { withRBAC } from "@/lib/server/api-handler";
 import type { WorkspaceContext } from "@/lib/workspace";
 
 // P0-10 修复：GET 加 RBAC（VIEWER 可查看自己的密钥）
+// P0 修复：listSecrets 按 ctx.workspaceId 过滤，防止跨工作空间读取
 export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
   if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
   try {
-    const secrets = await listSecrets(ctx.userId);
+    const secrets = await listSecrets(ctx.userId, ctx.workspaceId);
     return NextResponse.json(secrets);
   } catch {
     return NextResponse.json({ error: "获取密钥列表失败" }, { status: 500 });
@@ -22,17 +23,24 @@ export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
 }, "VIEWER");
 
 // P0-10 修复：POST 加 RBAC（MEMBER 可创建密钥）
+// P0 修复：workspaceId 从 ctx 取，禁止来自 body（防跨工作空间污名化）
 export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
   try {
     const body = await req.json();
-    const { name, type, value, scope, workspaceId } = body;
+    const { name, type, value, scope } = body;
     if (!name || !type || !value) {
       return NextResponse.json({ error: "参数不完整" }, { status: 400 });
     }
 
-    const secret = await createSecret(ctx.userId, { name, type, value, scope, workspaceId });
+    const secret = await createSecret(ctx.userId, {
+      name,
+      type,
+      value,
+      scope,
+      workspaceId: ctx.workspaceId,
+    });
 
     // 审计留痕
     try {
@@ -54,6 +62,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
 }, "MEMBER");
 
 // P0-10 修复：DELETE 加 RBAC（MEMBER 可删除自己的密钥）
+// P0 修复：deleteSecret 校验 workspaceId 隔离
 export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
@@ -62,7 +71,7 @@ export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "缺少密钥 ID" }, { status: 400 });
 
-    await deleteSecret(ctx.userId, id);
+    await deleteSecret(ctx.userId, id, ctx.workspaceId);
 
     try {
       await writeAuditLog({

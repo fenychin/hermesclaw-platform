@@ -145,6 +145,20 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     }
 
     try {
+      // P0 修复：workspaceId 必须存在，禁止 fallback "default"（死亡螺旋复发根因）
+      if (!ctx.workspaceId || ctx.workspaceId === "default") {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              message: "工作空间未识别，请重新登录后重试",
+              reason: "missing_workspace",
+              nextStep: "退出登录后重新进入工作空间",
+            },
+          },
+          { status: 400 }
+        )
+      }
       const actor = await actorFromSession()
       // v3.44.03-dev: 自动生成闭环必填字段（若前端未提供）
       const crypto = await import("crypto")
@@ -157,7 +171,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
         channelId: parsed.data.channelId,
         channelType: parsed.data.channelType as ConnectorChannelType,
         config: parsed.data.config,
-        workspaceId: ctx.workspaceId || "default",
+        workspaceId: ctx.workspaceId,
         agentId: parsed.data.agentId,
         industryId: parsed.data.industryId,
         taskId,

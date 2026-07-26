@@ -9,6 +9,11 @@
   "source": "builtin",
   "category": ["外贸报价", "定价策略", "成本核算"],
   "bindSkills": [
+    "quote-gen",
+    "generate-quotation",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-price-strategy",
     "skill-margin-calculator",
     "skill-competitor-price-tracker"

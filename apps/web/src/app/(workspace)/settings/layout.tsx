@@ -37,10 +37,37 @@ import {
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** 设置中心 4 大类分组（P1：设置中心重构） */
-/** P2-折叠：默认展开的分组 key；其余分组默认折叠 */
-const DEFAULT_EXPANDED_GROUP_KEYS: ReadonlySet<string> = new Set(["account", "workspace"]);
-const SETTINGS_GROUPS = [
+/**
+ * 设置中心分组（P1：设置中心重构；MVP 简化）
+ *
+ * MVP 发布策略（按"保护核心机密 + 不暴露未完成能力"原则收敛）：
+ * - 隐藏「工作空间」分组（企业信息 / 团队与权限 / 品牌设置）：避免暴露组织治理细节。
+ * - 隐藏「受保护密钥」「API 密钥」：写入链路已闭环但读取链路断裂（decrypt 死代码、
+ *   bcrypt.compare 无验签方），UI 暴露会让用户误以为"配置即生效"，待下游消费方
+ *   （agent runtime Secret 解密、middleware ApiKey 验签）落地后再放出。
+ * - 隐藏「Supermemory」：implementationStage="design-only"，0% 实现、零下游消费方，
+ *   页面渲染 4 阶段演进图会误导用户。
+ * - 隐藏「AGENTS 规则」：/api/agents-md 已 DEPRECATED 不返回 content，页面静默失败；
+ *   AGENTS.md 物理文件保护 OK（restricted-blocklist 三重拦截），引导用户通过 Git 查看。
+ * - 默认展开「账户与计费」分组，便于用户首屏完成个人资料配置。
+ *
+ * 所有被隐藏的页面文件保留，可通过直接 URL 访问，便于后续阶段恢复。
+ */
+type SettingsNavItem = {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  ownerOnly?: boolean;
+};
+
+type SettingsGroup = {
+  key: string;
+  label: string;
+  items: SettingsNavItem[];
+};
+
+const DEFAULT_EXPANDED_GROUP_KEYS: ReadonlySet<string> = new Set(["account"]);
+const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: "account",
     label: "账户与计费",
@@ -48,19 +75,22 @@ const SETTINGS_GROUPS = [
       { label: "个人资料", href: "/settings/profile", icon: User },
       { label: "偏好设置", href: "/settings/preferences", icon: Settings },
       { label: "账户账单", href: "/settings/billing", icon: CreditCard },
-      { label: "受保护密钥", href: "/settings/secrets", icon: Shield },
-      { label: "API 密钥", href: "/settings/api-keys", icon: Code },
+      // MVP 简化：隐藏「受保护密钥」与「API 密钥」——读取链路断裂，待下游消费方落地后恢复
+      // { label: "受保护密钥", href: "/settings/secrets", icon: Shield },
+      // { label: "API 密钥", href: "/settings/api-keys", icon: Code },
     ],
   },
-  {
-    key: "workspace",
-    label: "工作空间",
-    items: [
-      { label: "企业信息", href: "/settings/system?section=company", icon: Building2 },
-      { label: "团队与权限", href: "/settings/team", icon: Users },
-      { label: "品牌设置", href: "/settings/system?section=brand", icon: Palette },
-    ],
-  },
+  // 「工作空间」分组已在 MVP 简化中隐藏：企业信息、团队与权限、品牌设置
+  // 如需恢复，将下方注释块加入 SETTINGS_GROUPS 即可：
+  // {
+  //   key: "workspace",
+  //   label: "工作空间",
+  //   items: [
+  //     { label: "企业信息", href: "/settings/system?section=company", icon: Building2 },
+  //     { label: "团队与权限", href: "/settings/team", icon: Users },
+  //     { label: "品牌设置", href: "/settings/system?section=brand", icon: Palette },
+  //   ],
+  // },
   {
     key: "agents-integrations",
     label: "智能体与集成",
@@ -78,17 +108,22 @@ const SETTINGS_GROUPS = [
       { label: "协作看版", href: "/workspace/agents/kanban", icon: LayoutGrid },
       { label: "topK 检索", href: "/brain/memory-search", icon: Search },
       { label: "自学习草稿", href: "/brain/skill-drafts", icon: FileEdit },
-      { label: "Supermemory", href: "/brain/supermemory", icon: Cloud },
+      // MVP 简化：隐藏「Supermemory」——0% 实现、零下游消费方，待 V2 落地后恢复
+      // { label: "Supermemory", href: "/brain/supermemory", icon: Cloud },
     ],
   },
   {
     key: "governance",
     label: "治理与审计",
     items: [
-      { label: "Harness 治理", href: "/settings/harness-governance", icon: ShieldCheck },
+      // MVP 简化：合并「Harness 治理」入口到「Harness 审批」页面（导航层合并）
+      // 治理页面仍可通过 /settings/harness-governance 直接访问，或从审批页面顶部按钮跳转
+      // { label: "Harness 治理", href: "/settings/harness-governance", icon: ShieldCheck },
       { label: "Harness 审批", href: "/settings/harness", icon: GitBranch },
       { label: "审计日志", href: "/settings/system?section=audit", icon: ScrollText },
-      { label: "AGENTS 规则", href: "/settings/agents", icon: ShieldAlert, ownerOnly: true },
+      // MVP 简化：隐藏「AGENTS 规则」——/api/agents-md 已 DEPRECATED，页面静默失败；
+      // AGENTS.md 物理文件保护 OK，引导用户通过 Git 查看。待 ContextBroker 落地后恢复。
+      // { label: "AGENTS 规则", href: "/settings/agents", icon: ShieldAlert, ownerOnly: true },
     ],
   },
 ];

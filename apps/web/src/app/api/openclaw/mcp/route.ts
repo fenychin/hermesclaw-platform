@@ -268,6 +268,20 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     }
 
     try {
+      // P0 修复：workspaceId 必须存在，禁止 fallback "default"（死亡螺旋复发根因）
+      if (!ctx.workspaceId || ctx.workspaceId === "default") {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              message: "工作空间未识别，请重新登录后重试",
+              reason: "missing_workspace",
+              nextStep: "退出登录后重新进入工作空间",
+            },
+          },
+          { status: 400 }
+        )
+      }
       const actor = await actorFromSession()
       // v3.44.03-dev: 治理上下文字段必填，前端未提供时自动生成
       const taskId = parsed.data.taskId || `task-${randomUUID()}`
@@ -281,7 +295,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
         args: parsed.data.args,
         env: parsed.data.env,
         maxInstances: parsed.data.maxInstances,
-        workspaceId: ctx.workspaceId || "default",
+        workspaceId: ctx.workspaceId,
         agentId: parsed.data.agentId,
         industryId: parsed.data.industryId,
         taskId,
@@ -295,7 +309,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       // 这里补充 route 层 ExecutionEvent 作为执行证据）
       const status = instance.status === "running" ? "success" : "failed"
       await writeMcpObservability({
-        workspaceId: ctx.workspaceId || "default",
+        workspaceId: ctx.workspaceId,
         actor,
         action: "mcp.instance.registered",
         targetType: "McpInstance",

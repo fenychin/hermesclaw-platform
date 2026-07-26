@@ -20,7 +20,8 @@ import {
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import type { OrchestrationSessionItem } from "./page";
-import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
+// MVP 简化：ExecutionStatusBar 暂未使用（治理字段未填充），待 Kanban API 落地后恢复
+// import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
 import { useEventStreamStatus } from "@/components/common/evidence-badges";
 import { useActionReceipts } from "@/hooks/use-action-receipts";
 
@@ -175,20 +176,10 @@ export default function KanbanPageClient({ sessions }: { sessions: Orchestration
           <span className="flex items-center gap-1 text-xs text-gray-400"><SkipForward className="size-3" />{kanbanData.summary.skipped}</span>
         </div>
 
-        {/* v3.44 执行状态栏：6 字段统一展示 */}
-        {(kanbanData.automationLevel || kanbanData.riskLevel || kanbanData.approvalStatus || kanbanData.traceId || kanbanData.workflowRunId) && (
-          <div className="px-6 py-2 border-b border-border bg-muted/50">
-            <ExecutionStatusBar
-              automationLevel={kanbanData.automationLevel}
-              riskLevel={kanbanData.riskLevel}
-              approvalStatus={kanbanData.approvalStatus}
-              sseStatus={sseStatus}
-              receiptCount={receiptCount}
-              totalReceipts={totalReceipts}
-              traceId={kanbanData.traceId}
-            />
-          </div>
-        )}
+        {/* MVP 简化：隐藏 v3.44 ExecutionStatusBar 假象
+            kanban API (route.ts:98-106) 未返回 automationLevel/riskLevel/approvalStatus/
+            workflowRunId/traceId 字段，此状态栏永远不渲染，造成 UI 假象与认知负担。
+            待 Kanban API 真正填充治理字段后再恢复。 */}
 
         {/* 看板列 */}
         <div className="flex-1 overflow-x-auto overflow-y-auto p-4">

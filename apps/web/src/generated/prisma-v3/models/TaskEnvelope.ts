@@ -37,6 +37,7 @@ export type TaskEnvelopeMinAggregateOutputType = {
   callbackTarget: string | null
   policySnapshotVersion: string | null
   version: string | null
+  traceId: string | null
   status: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -55,6 +56,7 @@ export type TaskEnvelopeMaxAggregateOutputType = {
   callbackTarget: string | null
   policySnapshotVersion: string | null
   version: string | null
+  traceId: string | null
   status: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -74,6 +76,7 @@ export type TaskEnvelopeCountAggregateOutputType = {
   callbackTarget: number
   policySnapshotVersion: number
   version: number
+  traceId: number
   status: number
   createdAt: number
   updatedAt: number
@@ -94,6 +97,7 @@ export type TaskEnvelopeMinAggregateInputType = {
   callbackTarget?: true
   policySnapshotVersion?: true
   version?: true
+  traceId?: true
   status?: true
   createdAt?: true
   updatedAt?: true
@@ -112,6 +116,7 @@ export type TaskEnvelopeMaxAggregateInputType = {
   callbackTarget?: true
   policySnapshotVersion?: true
   version?: true
+  traceId?: true
   status?: true
   createdAt?: true
   updatedAt?: true
@@ -131,6 +136,7 @@ export type TaskEnvelopeCountAggregateInputType = {
   callbackTarget?: true
   policySnapshotVersion?: true
   version?: true
+  traceId?: true
   status?: true
   createdAt?: true
   updatedAt?: true
@@ -223,6 +229,7 @@ export type TaskEnvelopeGroupByOutputType = {
   callbackTarget: string | null
   policySnapshotVersion: string
   version: string
+  traceId: string | null
   status: string
   createdAt: Date
   updatedAt: Date
@@ -263,6 +270,7 @@ export type TaskEnvelopeWhereInput = {
   callbackTarget?: Prisma.StringNullableFilter<"TaskEnvelope"> | string | null
   policySnapshotVersion?: Prisma.StringFilter<"TaskEnvelope"> | string
   version?: Prisma.StringFilter<"TaskEnvelope"> | string
+  traceId?: Prisma.StringNullableFilter<"TaskEnvelope"> | string | null
   status?: Prisma.StringFilter<"TaskEnvelope"> | string
   createdAt?: Prisma.DateTimeFilter<"TaskEnvelope"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"TaskEnvelope"> | Date | string
@@ -282,6 +290,7 @@ export type TaskEnvelopeOrderByWithRelationInput = {
   callbackTarget?: Prisma.SortOrderInput | Prisma.SortOrder
   policySnapshotVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -305,6 +314,7 @@ export type TaskEnvelopeWhereUniqueInput = Prisma.AtLeast<{
   callbackTarget?: Prisma.StringNullableFilter<"TaskEnvelope"> | string | null
   policySnapshotVersion?: Prisma.StringFilter<"TaskEnvelope"> | string
   version?: Prisma.StringFilter<"TaskEnvelope"> | string
+  traceId?: Prisma.StringNullableFilter<"TaskEnvelope"> | string | null
   status?: Prisma.StringFilter<"TaskEnvelope"> | string
   createdAt?: Prisma.DateTimeFilter<"TaskEnvelope"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"TaskEnvelope"> | Date | string
@@ -324,6 +334,7 @@ export type TaskEnvelopeOrderByWithAggregationInput = {
   callbackTarget?: Prisma.SortOrderInput | Prisma.SortOrder
   policySnapshotVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -349,6 +360,7 @@ export type TaskEnvelopeScalarWhereWithAggregatesInput = {
   callbackTarget?: Prisma.StringNullableWithAggregatesFilter<"TaskEnvelope"> | string | null
   policySnapshotVersion?: Prisma.StringWithAggregatesFilter<"TaskEnvelope"> | string
   version?: Prisma.StringWithAggregatesFilter<"TaskEnvelope"> | string
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"TaskEnvelope"> | string | null
   status?: Prisma.StringWithAggregatesFilter<"TaskEnvelope"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"TaskEnvelope"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"TaskEnvelope"> | Date | string
@@ -368,6 +380,7 @@ export type TaskEnvelopeCreateInput = {
   callbackTarget?: string | null
   policySnapshotVersion: string
   version?: string
+  traceId?: string | null
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -387,6 +400,7 @@ export type TaskEnvelopeUncheckedCreateInput = {
   callbackTarget?: string | null
   policySnapshotVersion: string
   version?: string
+  traceId?: string | null
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -406,6 +420,7 @@ export type TaskEnvelopeUpdateInput = {
   callbackTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   policySnapshotVersion?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -425,6 +440,7 @@ export type TaskEnvelopeUncheckedUpdateInput = {
   callbackTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   policySnapshotVersion?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -444,6 +460,7 @@ export type TaskEnvelopeCreateManyInput = {
   callbackTarget?: string | null
   policySnapshotVersion: string
   version?: string
+  traceId?: string | null
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -463,6 +480,7 @@ export type TaskEnvelopeUpdateManyMutationInput = {
   callbackTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   policySnapshotVersion?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -482,6 +500,7 @@ export type TaskEnvelopeUncheckedUpdateManyInput = {
   callbackTarget?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   policySnapshotVersion?: Prisma.StringFieldUpdateOperationsInput | string
   version?: Prisma.StringFieldUpdateOperationsInput | string
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -506,6 +525,7 @@ export type TaskEnvelopeCountOrderByAggregateInput = {
   callbackTarget?: Prisma.SortOrder
   policySnapshotVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -524,6 +544,7 @@ export type TaskEnvelopeMaxOrderByAggregateInput = {
   callbackTarget?: Prisma.SortOrder
   policySnapshotVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -542,6 +563,7 @@ export type TaskEnvelopeMinOrderByAggregateInput = {
   callbackTarget?: Prisma.SortOrder
   policySnapshotVersion?: Prisma.SortOrder
   version?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -563,6 +585,7 @@ export type TaskEnvelopeSelect<ExtArgs extends runtime.Types.Extensions.Internal
   callbackTarget?: boolean
   policySnapshotVersion?: boolean
   version?: boolean
+  traceId?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -582,6 +605,7 @@ export type TaskEnvelopeSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   callbackTarget?: boolean
   policySnapshotVersion?: boolean
   version?: boolean
+  traceId?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -601,6 +625,7 @@ export type TaskEnvelopeSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   callbackTarget?: boolean
   policySnapshotVersion?: boolean
   version?: boolean
+  traceId?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -620,12 +645,13 @@ export type TaskEnvelopeSelectScalar = {
   callbackTarget?: boolean
   policySnapshotVersion?: boolean
   version?: boolean
+  traceId?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type TaskEnvelopeOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"taskId" | "workflowRunId" | "workspaceId" | "industryId" | "agentId" | "actionType" | "input" | "automationLevel" | "riskLevel" | "idempotencyKey" | "callbackTarget" | "policySnapshotVersion" | "version" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["taskEnvelope"]>
+export type TaskEnvelopeOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"taskId" | "workflowRunId" | "workspaceId" | "industryId" | "agentId" | "actionType" | "input" | "automationLevel" | "riskLevel" | "idempotencyKey" | "callbackTarget" | "policySnapshotVersion" | "version" | "traceId" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["taskEnvelope"]>
 
 export type $TaskEnvelopePayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "TaskEnvelope"
@@ -644,6 +670,10 @@ export type $TaskEnvelopePayload<ExtArgs extends runtime.Types.Extensions.Intern
     callbackTarget: string | null
     policySnapshotVersion: string
     version: string
+    /**
+     * P2 端到端 traceId（与 AuditLog.traceId / InviteOnboardingOutbox.traceId 对齐）
+     */
+    traceId: string | null
     status: string
     createdAt: Date
     updatedAt: Date
@@ -1083,6 +1113,7 @@ export interface TaskEnvelopeFieldRefs {
   readonly callbackTarget: Prisma.FieldRef<"TaskEnvelope", 'String'>
   readonly policySnapshotVersion: Prisma.FieldRef<"TaskEnvelope", 'String'>
   readonly version: Prisma.FieldRef<"TaskEnvelope", 'String'>
+  readonly traceId: Prisma.FieldRef<"TaskEnvelope", 'String'>
   readonly status: Prisma.FieldRef<"TaskEnvelope", 'String'>
   readonly createdAt: Prisma.FieldRef<"TaskEnvelope", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"TaskEnvelope", 'DateTime'>

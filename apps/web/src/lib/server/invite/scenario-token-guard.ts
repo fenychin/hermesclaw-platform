@@ -3,6 +3,11 @@
  *
  * 三域归属：Hermes / Governance
  *
+ * ⚠️ P2 复盘发现#B（2026-07-27）：本模块已实现但尚未接入 WorkflowRun 执行引擎。
+ *   guardScenarioLlmCall 无任何调用方（仅 start/route.ts:158 注释引用）。
+ *   接入条件：WorkflowRun dispatcher 在执行 LLM 节点前需调用本守卫做 fail-closed 拦截。
+ *   在接入前，tokenPolicy 的白名单与 maxRealLlmCalls 不生效，仅 BudgetPolicy 兜底。
+ *
  * 在 WorkflowRun 执行期间，拦截非白名单节点的 LLM 调用。
  * 与 BudgetPolicy 联动：tokenPolicy 只能收紧不能放宽 BudgetPolicy。
  *

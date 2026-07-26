@@ -21,6 +21,9 @@ export interface ClaimedOutbox {
   tokenId: string
   taskId: string
   attemptCount: number
+  // P2 断点G/I 修复：traceId 用于端到端追溯，deadlineAt 用于绝对超时
+  traceId: string | null
+  deadlineAt: Date | null
 }
 
 /**
@@ -105,6 +108,8 @@ export async function claimPendingOutboxes(
         tokenId: true,
         taskId: true,
         attemptCount: true,
+        traceId: true,
+        deadlineAt: true,
       },
     })
 

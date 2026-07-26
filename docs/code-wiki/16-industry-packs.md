@@ -98,9 +98,15 @@ directory:
 
 ## 通过API安装和卸载
 
-1. POST /api/industry-packs/{packId}/install - 安装包。
-2. POST /api/industry-packs/{packId}/uninstall - 优雅`deprecated`。
-3. GET /api/industry-packs - 列出已安装的包。
+1. POST /api/industry-packs (body: `{ packId, confirm: true }`) - 安装包(集合根 + body.packId,需 L3 automation gate 二次确认)。
+2. DELETE /api/industry-packs/{packId}/{version} - 卸载指定版本(优雅废弃 `deprecated`,不物理删除)。
+3. POST /api/industry-packs/{packId}/{version}/uninstall (body: `{ confirm: true }`) - POST 形式的卸载别名。
+4. GET /api/industry-packs - 列出已安装包(支持 `status` / `targetIndustry` / `page` / `pageSize` 过滤)。
+5. GET /api/industry-packs/available - 扫描文件系统 `industry-packs/` 目录列出可用包。
+6. POST /api/industry-packs/{packId}/activate - 激活已暂停的包(paused → installed)。
+7. POST /api/industry-packs/{packId}/deactivate (body: `{ confirm: true }`) - 停用包(installed → paused)。
+8. POST /api/industry-packs/{packId}/rollback (body: `{ confirm: true, targetVersion?, confirmationToken? }`) - 回滚到上一版本(高危,需 env `INDUSTRY_PACK_ROLLBACK_TOKEN` 或 `confirm=true` 双轨确认)。
+9. GET /api/industry-packs/{packId}/capabilities - 获取包内全部能力(workflows/agents/skills/connectors/dashboards/schemas/evalRules)。
 
 ## 外贸发货常用技巧
 

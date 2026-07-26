@@ -9977,6 +9977,7 @@ export const TaskEnvelopeScalarFieldEnum = {
   callbackTarget: 'callbackTarget',
   policySnapshotVersion: 'policySnapshotVersion',
   version: 'version',
+  traceId: 'traceId',
   status: 'status',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -10941,6 +10942,8 @@ export const TesterWorkspaceBindingScalarFieldEnum = {
   tokenId: 'tokenId',
   role: 'role',
   status: 'status',
+  workflowRunId: 'workflowRunId',
+  scenarioId: 'scenarioId',
   boundAt: 'boundAt',
   revokedAt: 'revokedAt',
   revokedBy: 'revokedBy'
@@ -10965,6 +10968,8 @@ export const InviteOnboardingOutboxScalarFieldEnum = {
   completedAt: 'completedAt',
   nextRetryAt: 'nextRetryAt',
   failureReason: 'failureReason',
+  traceId: 'traceId',
+  deadlineAt: 'deadlineAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

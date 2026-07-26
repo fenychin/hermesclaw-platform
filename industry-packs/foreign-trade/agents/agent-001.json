@@ -9,6 +9,13 @@
   "source": "builtin",
   "category": ["外贸写作", "客户触达", "增长策略"],
   "bindSkills": [
+    "write-development-letter",
+    "dev-letter",
+    "customer-profile",
+    "company-intelligence",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-001",
     "skill-008",
     "skill-dev-letter-pro",

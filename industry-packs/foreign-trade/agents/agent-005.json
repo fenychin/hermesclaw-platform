@@ -9,6 +9,11 @@
   "source": "builtin",
   "category": ["合规审查", "贸易法务", "出口管制"],
   "bindSkills": [
+    "company-intelligence",
+    "customer-profile",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-contract-review",
     "skill-sanction-check",
     "skill-hs-code-lookup"

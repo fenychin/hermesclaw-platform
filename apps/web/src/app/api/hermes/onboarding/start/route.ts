@@ -71,7 +71,7 @@ export const POST = withRBAC(
     const binding = await prisma.testerWorkspaceBinding.findUnique({
       where: { bindingId: input.bindingId },
       include: {
-        campaign: { select: { targetScenarioIds: true, status: true } },
+        campaign: { select: { targetScenarioIds: true, status: true, expiresAt: true } },
         workspace: { select: { id: true } },
       },
     })
@@ -108,6 +108,20 @@ export const POST = withRBAC(
           message: `Campaign 状态为 ${binding.campaign.status}`,
         },
         { status: 409 },
+      )
+    }
+
+    // P2 修复断点 I：校验 campaign 未过期
+    // 原实现仅校验 status=ACTIVE，但 ACTIVE 状态的 campaign 也可能已过 expiresAt
+    // （invite-sweep-expiry cron 每小时才扫描一次，存在时间窗口）
+    if (binding.campaign.expiresAt.getTime() < Date.now()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "CAMPAIGN_EXPIRED",
+          message: `Campaign 已于 ${binding.campaign.expiresAt.toISOString()} 过期`,
+        },
+        { status: 410 },
       )
     }
 
@@ -272,7 +286,29 @@ export const POST = withRBAC(
       },
     })
 
-    // 注：WorkflowRun 由 onboarding consumer 在 next cron tick 启动（P0 模式）
+    // P2 断点F修复：记录 binding 当前场景
+    await prisma.testerWorkspaceBinding.update({
+      where: { bindingId: input.bindingId },
+      data: { scenarioId: input.scenarioId },
+    })
+
+    // P2 修复断点 C：best-effort 触发 onboarding consumer tick
+    // 原实现仅返回 workflowId，用户需等 cron tick（最多 1 分钟）才能看到 WorkflowRun
+    // 此处主动触发一次 tick，缩短用户等待；失败不阻断响应，cron 兜底
+    try {
+      const { onboardingConsumerTick } = await import(
+        "@/lib/server/invite/onboarding-consumer"
+      )
+      await onboardingConsumerTick(
+        `start-${input.bindingId}-${Date.now()}`,
+      )
+    } catch (tickErr) {
+      console.error(
+        "[onboarding/start] best-effort onboardingConsumerTick failed",
+        tickErr,
+      )
+    }
+
     return NextResponse.json(
       {
         success: true,

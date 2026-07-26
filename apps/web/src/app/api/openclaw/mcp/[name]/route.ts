@@ -20,7 +20,7 @@ import {
   stopMcpInstance,
 } from "@/lib/server/adapters/openclaw/mcp-registry"
 import { withRBAC } from "@/lib/server/api-handler"
-import { actorFromSession } from "@/lib/server/audit"
+import { actorFromSession, writeAuditLog } from "@/lib/server/audit"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
@@ -104,7 +104,14 @@ export const DELETE = withRBAC<RouteCtx>(async (
     const adapter = createMCPRegistryAdapter(gateway)
 
     // v3.44.03-dev: listMcpInstances 已改为 async（查询 Prisma RuntimeInstance）
-    const allInstances = await listMcpInstances(ctx.workspaceId || undefined)
+    // P0 修复：workspaceId 必须存在，禁止 fallback undefined（防止跨工作空间查询）
+    if (!ctx.workspaceId) {
+      return NextResponse.json(
+        { ok: false, error: { message: "工作空间未识别", reason: "missing_workspace" } },
+        { status: 400 }
+      )
+    }
+    const allInstances = await listMcpInstances(ctx.workspaceId)
     const relatedInstances = allInstances.filter(
       (inst) => inst.serverId === name && inst.status === "running"
     )
@@ -120,6 +127,18 @@ export const DELETE = withRBAC<RouteCtx>(async (
     const result = await adapter.removeServer(name)
 
     if (!result.ok) {
+      // P0 修复：删除失败也要写审计（治理留痕）
+      try {
+        await writeAuditLog({
+          actor: actor,
+          action: "mcp.server.delete_failed",
+          targetType: "McpServer",
+          targetId: name,
+          detail: `删除 MCP Server 失败: ${result.error ?? "未知原因"}`,
+          workspaceId: ctx.workspaceId,
+          riskLevel: "medium",
+        })
+      } catch { /* 审计非致命 */ }
       return NextResponse.json(
         {
           ok: false,
@@ -132,6 +151,19 @@ export const DELETE = withRBAC<RouteCtx>(async (
         { status: 400 }
       )
     }
+
+    // P0 修复：补 mcp.server.stopped 审计（注释声称有，代码未实现）
+    try {
+      await writeAuditLog({
+        actor: actor.userId,
+        action: "mcp.server.stopped",
+        targetType: "McpServer",
+        targetId: name,
+        detail: `删除 MCP Server「${name}」并停止 ${stoppedInstances.length} 个关联实例`,
+        workspaceId: ctx.workspaceId,
+        riskLevel: "medium",
+      })
+    } catch { /* 审计非致命 */ }
 
     return NextResponse.json({
       ok: true,

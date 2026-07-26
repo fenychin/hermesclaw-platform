@@ -202,13 +202,25 @@ export default function HarnessApprovalPage() {
     <div className="space-y-8 font-sans">
       {/* 标题 */}
       <div className="space-y-1.5 border-b border-border pb-5 select-none">
-        <div className="text-foreground text-2xl font-bold flex items-center gap-2">
-          <GitBranch className="size-6 text-brand" />
-          Harness 升级审批中心
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="text-foreground text-2xl font-bold flex items-center gap-2">
+              <GitBranch className="size-6 text-brand" />
+              Harness 升级审批中心
+            </div>
+            <p className="text-muted-foreground text-sm">
+              管理动态 Harness 自演化系统的升级提案，所有变更须经人工审批
+            </p>
+          </div>
+          {/* MVP 合并：治理面板入口（灰度观察 / 回滚） */}
+          <Link
+            href="/settings/harness-governance"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground shrink-0"
+          >
+            <ShieldCheck className="size-3.5" />
+            治理面板
+          </Link>
         </div>
-        <p className="text-muted-foreground text-sm">
-          管理动态 Harness 自演化系统的升级提案，所有变更须经人工审批
-        </p>
       </div>
 
       <div className="flex gap-6 items-start">

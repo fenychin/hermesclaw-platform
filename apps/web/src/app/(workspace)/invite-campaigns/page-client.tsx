@@ -58,6 +58,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { toast } from "sonner";
 
 interface CampaignSummary {
   campaignId: string;
@@ -649,6 +650,8 @@ function CreateCampaignDialog({
     inviteTokens: Array<{ tokenId: string; emailFingerprint: string; redeemUrl: string }>;
   } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const [creatingDefault, setCreatingDefault] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: budgetPolicies } = useQuery<{ policies: BudgetPolicyOption[] }>({
     queryKey: ["budget-policies"],
@@ -659,6 +662,38 @@ function CreateCampaignDialog({
     },
     enabled: open,
   });
+
+  // P2 动作⑦：内嵌"快速创建默认策略"按钮，解鸡生蛋死锁
+  // 当 workspace 无任何策略时，一键创建默认配额策略（与 seed 一致）
+  async function handleCreateDefaultPolicy() {
+    setCreatingDefault(true);
+    try {
+      const res = await fetchWithWorkspace("/api/governance/budget-policies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dailyTaskQuota: 100,
+          dailyRealLlmCallQuota: 50,
+          connectorCallQuota: 200,
+          llmNodeWhitelist: ["llm_summarize", "llm_classify", "llm_generate"],
+          isDefault: true,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.message || `创建失败 (${res.status})`);
+      }
+      toast.success("已创建默认预算策略（100 任务 / 50 LLM / 200 连接器）");
+      // 刷新下拉框
+      await queryClient.invalidateQueries({ queryKey: ["budget-policies"] });
+    } catch (e) {
+      toast.error("创建默认策略失败", {
+        description: (e as Error).message,
+      });
+    } finally {
+      setCreatingDefault(false);
+    }
+  }
 
   // 默认选中 isDefault 的策略
   const defaultPolicy = budgetPolicies?.policies.find((p) => p.isDefault);
@@ -874,9 +909,26 @@ function CreateCampaignDialog({
                   ))}
                 </select>
                 {budgetPolicies?.policies.length === 0 && (
-                  <p className="mt-1 text-xs text-amber-600">
-                    当前工作空间无预算策略，请先在设置中创建。
-                  </p>
+                  <div className="mt-2 flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2">
+                    <p className="flex-1 text-xs text-amber-700">
+                      当前工作空间无预算策略。
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={creatingDefault}
+                      onClick={handleCreateDefaultPolicy}
+                    >
+                      {creatingDefault ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <Plus className="size-3" />
+                      )}
+                      快速创建默认策略
+                    </Button>
+                  </div>
                 )}
               </div>
 

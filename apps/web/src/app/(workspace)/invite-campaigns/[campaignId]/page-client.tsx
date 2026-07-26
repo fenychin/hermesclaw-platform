@@ -61,6 +61,7 @@ import {
   Check,
 } from "lucide-react";
 import { fetchWithWorkspace } from "@/lib/api-client";
+import { toast } from "sonner";
 
 interface ScenarioStatus {
   scenarioRef: string;
@@ -113,6 +114,8 @@ interface CampaignDetail {
     status: string;
     expiresAt: string;
     redeemedAt: string | null;
+    // P2 修复断点 E：bindingId 用于跳转 /invite-onboarding/[bindingId]
+    bindingId: string | null;
   }>;
 }
 
@@ -285,11 +288,29 @@ export default function CampaignDetailClient({
                     variant="outline"
                     size="sm"
                     onClick={async () => {
-                      await fetch(
-                        `/api/governance/invite-campaigns/${campaignId}/email-dispatch`,
-                        { method: "POST" },
-                      );
-                      await refetchDetail();
+                      try {
+                        const res = await fetch(
+                          `/api/governance/invite-campaigns/${campaignId}/email-dispatch`,
+                          { method: "POST" },
+                        );
+                        const json = await res.json().catch(() => null);
+                        if (!res.ok) {
+                          throw new Error(json?.message || `投递失败 (${res.status})`);
+                        }
+                        const stats = json?.stats;
+                        if (stats) {
+                          toast.success(
+                            `邮件投递已触发：新建 ${stats.newOutboxesCreated ?? 0} 条，完成 ${stats.tick?.completed ?? 0}，失败 ${stats.tick?.failed ?? 0}`,
+                          );
+                        } else {
+                          toast.success("邮件投递已触发");
+                        }
+                        await refetchDetail();
+                      } catch (e) {
+                        toast.error("邮件投递触发失败", {
+                          description: (e as Error).message,
+                        });
+                      }
                     }}
                     className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
                   >
@@ -976,11 +997,24 @@ function OnboardingTab({
                   )}
                 </div>
                 {t.status === "REDEEMED" && (
-                  <Button variant="ghost" size="sm" className="h-7 text-xs">
-                    <Link href={`/invite-onboarding/${t.tokenId}`} target="_blank" className="flex items-center gap-1">
-                      <Eye className="size-3" />
-                      查看证据
-                    </Link>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={!t.bindingId}
+                    title={!t.bindingId ? "兑换记录尚未生成 binding（数据可能正在异步写入）" : undefined}
+                  >
+                    {t.bindingId ? (
+                      <Link href={`/invite-onboarding/${t.bindingId}`} target="_blank" className="flex items-center gap-1">
+                        <Eye className="size-3" />
+                        查看证据
+                      </Link>
+                    ) : (
+                      <span className="flex items-center gap-1 opacity-50">
+                        <Eye className="size-3" />
+                        查看证据
+                      </span>
+                    )}
                   </Button>
                 )}
               </div>

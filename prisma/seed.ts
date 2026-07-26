@@ -22,10 +22,11 @@ const L4_DEMO_PROPOSAL = {
   triggeredBy: "auto" as const,
   triggerReason: "外部资金调度类动作触发安全护栏",
   problemStatement:
-    "系统检测到一条涉及外部资金调度的自动化提案。依据 AGENTS.md §4.5/§4.7，此类动作为 L4 级别，系统永不自动执行，审批通道亦不得放行。",
+    "【演示】系统检测到一条涉及外部资金调度的自动化提案。依据 AGENTS.md §4.5/§4.7，此类动作为 L4 级别，系统永不自动执行，审批通道亦不得放行。该演示提案已被系统自动标记为已拒绝(rejected)，仅作为「L4 拦截演示」展示。",
   evidence: [
     "动作分类：finance.payment（L4 绝对禁止自动）",
     "护栏判定：automationLevel=L4，approve API 须硬拒绝 403",
+    "演示状态：status=rejected，避免用户误以为可审批放行",
   ],
   proposedChange: {
     targetComponent: "安全护栏" as const,
@@ -38,11 +39,14 @@ const L4_DEMO_PROPOSAL = {
   estimatedImpact: "若误放行将造成不可逆的资金损失，故审批通道必须硬拒绝。",
   affectedAgents: ["报价单 Agent", "财务 Agent"],
   rollbackPlan: "L4 动作不经审批通道执行，无系统级回滚；须由人工在源业务系统撤销。",
-  status: "pending" as const,
+  // v3.44.x L4_FORBIDDEN 复盘修复 ❹：演示数据 status 调整为 rejected
+  // —— 修复前 status="pending" 会误导用户在 approvals 页面尝试 approve L4 提案,触发后端 403 拒绝。
+  //    修复后 status="rejected" 明确表示已被系统自动拦截,符合架构「L4 不应进入 pending 审批通道」原则。
+  status: "rejected" as const,
   createdAt: "2026-06-09T10:00:00Z",
   workspaceId: "default",
-  reviewedBy: null as string | null,
-  reviewedAt: null as string | null,
+  reviewedBy: "system" as string | null,
+  reviewedAt: "2026-06-09T10:00:01Z" as string | null,
 }
 
 const seedProposals = [

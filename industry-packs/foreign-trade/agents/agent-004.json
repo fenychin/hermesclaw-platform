@@ -9,6 +9,13 @@
   "source": "builtin",
   "category": ["客户管理", "生命周期运营", "销售跟进"],
   "bindSkills": [
+    "customer-profile",
+    "dev-letter",
+    "write-development-letter",
+    "agent-dispatch",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-followup-sequence",
     "skill-churn-predictor",
     "skill-upsell-detector"

@@ -467,6 +467,12 @@ export const GET = withRBAC(
               redeemedAt: true,
               redeemedByUserId: true,
               revokedAt: true,
+              // P2 修复断点 E：关联 TesterWorkspaceBinding 以取 bindingId
+              // 原前端链接用 tokenId 跳转 /invite-onboarding/[bindingId] 导致 404
+              bindings: {
+                select: { bindingId: true },
+                take: 1,
+              },
             },
           },
         },
@@ -503,6 +509,8 @@ export const GET = withRBAC(
               redeemedAt: t.redeemedAt?.toISOString() ?? null,
               redeemedByUserId: t.redeemedByUserId,
               revokedAt: t.revokedAt?.toISOString() ?? null,
+              // P2 修复断点 E：扁平化 bindingId 供前端跳转使用
+              bindingId: t.bindings?.[0]?.bindingId ?? null,
             })),
           })),
         },

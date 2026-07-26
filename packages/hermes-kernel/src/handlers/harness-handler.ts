@@ -254,7 +254,10 @@ async function writeProposalAudit(
         workspaceId: payload.workspaceId,
         actor: payload.actor,
         action: payload.action,
-        targetType: "HarnessProposal",
+        // P0-4 修复：与全代码库约定对齐（AuditLog.targetType 为小写单数名词；
+        // 详见 prisma/schema.prisma 注释「agent | connector | memory | project | proposal | inquiry ...」
+        // 与 event-contracts/src/audit-action.ts §401「targetType="proposal"」契约）
+        targetType: "proposal",
         targetId: payload.targetId,
         detail,
         riskLevel: payload.riskLevel,
@@ -279,7 +282,7 @@ async function writeProposalAudit(
         workspaceId: payload.workspaceId,
         action: payload.action,
         actor: payload.actor,
-        targetType: "HarnessProposal",
+        targetType: "proposal",
         targetId: payload.targetId,
         detail,
         riskLevel: payload.riskLevel ?? null,

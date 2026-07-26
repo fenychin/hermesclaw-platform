@@ -91,6 +91,10 @@ const ONBOARDING_TASK_ACTION_TYPE = "invite.onboarding.greeting"
 export async function redeemTransaction(input: RedeemInput): Promise<RedeemResult> {
   const { tokenId, userId, email } = input
   const emailFingerprint = fingerprintEmail(email)
+  // P2 断点G修复：端到端 traceId，贯穿 TaskEnvelope + Outbox + AuditLog
+  const traceId = crypto.randomUUID()
+  // P2 断点I修复：outbox 绝对超时（24h），超过则 consumer 标记 FAILED
+  const deadlineAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
 
   return await prisma.$transaction(async (tx) => {
     // 1. 条件 UPDATE Token: ISSUED → REDEEMED（防并发）
@@ -223,6 +227,7 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
         callbackTarget: envelope.callbackTarget ?? null,
         policySnapshotVersion: envelope.policySnapshotVersion,
         version: envelope.version,
+        traceId, // P2 断点G修复：端到端 traceId
         status: "pending",
       },
     })
@@ -239,6 +244,8 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
         workflowRunId: null, // 派发成功后由 consumer 写入
         status: "PENDING",
         attemptCount: 0,
+        traceId, // P2 断点G修复：端到端 traceId
+        deadlineAt, // P2 断点I修复：绝对超时
       },
     })
 
@@ -253,6 +260,7 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
         detail: `创建 Tester Workspace (kind=TESTER): bindingId=${bindingId}`,
         riskLevel: "medium",
         status: "success",
+        traceId, // P2 断点G修复
         contextSnapshot: {
           kind: "TESTER",
           userId,
@@ -273,6 +281,7 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
         detail: `绑定 Tester 用户到 Workspace (role=MEMBER): userId=${userId}`,
         riskLevel: "medium",
         status: "success",
+        traceId, // P2 断点G修复
         contextSnapshot: {
           userId,
           workspaceId,
@@ -292,6 +301,7 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
         detail: `兑换成功：workspaceId=${workspaceId}, bindingId=${bindingId}, onboardingTaskId=${taskId}, outboxId=${outboxId}`,
         riskLevel: "medium",
         status: "success",
+        traceId, // P2 断点G修复
         contextSnapshot: {
           campaignId: tokenRow.campaignId,
           tokenId,
