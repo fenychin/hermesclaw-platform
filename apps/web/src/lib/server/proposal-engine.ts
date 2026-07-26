@@ -198,6 +198,28 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
   // 在 generateProposal 返回前追加（使用动态 import 防止循环依赖）
   if (proposal.proposedChange && (proposal.proposedChange.riskLevel === 'high' || proposal.proposedChange.riskLevel === 'critical')) {
     const { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } = await import('./approval')
+    const { getWorkspaceActivePolicySnapshotVersion } = await import('./policy-snapshot-service')
+
+    // v3.44.x P0-2 复盘修复:policySnapshotVersion 必须从 HarnessSnapshot 表读取
+    // 修复前:policySnapshotVersion: snapshot.agentId || 'unknown' —— 类型错用,把 agentId 当版本号
+    // 修复后:调用 getWorkspaceActivePolicySnapshotVersion,fail-closed 抛错时降级到 'unknown' 并写审计
+    let policySnapshotVersion = 'unknown'
+    try {
+      policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(proposal.workspaceId)
+    } catch (err: any) {
+      // PolicySnapshotMissingError / PolicySnapshotReadFailedError —— fail-closed 但不阻断提案创建
+      // 写降级审计,policySnapshotVersion 用 'unknown' 占位(后续 approve 时会再次校验)
+      await writeAuditLog({
+        actor: 'system',
+        action: 'proposal.policy_snapshot_fallback',
+        targetType: 'proposal',
+        targetId: id,
+        detail: `生成提案时读取 policySnapshotVersion 失败,降级为 'unknown': ${err.message}`,
+        riskLevel: 'high',
+        workspaceId: proposal.workspaceId,
+      }).catch(() => { /* 审计失败不掩盖原始错误 */ })
+    }
+
     await createApprovalCheckpoint({
       proposalId: proposal.id,
       workspaceId: proposal.workspaceId,
@@ -206,7 +228,7 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
       automationLevel: 'L3',
       actionSummary: `自动进化提案待审批：${proposal.proposedChange.description ?? proposal.id}`,
       inputSnapshot: proposal as unknown as Record<string, unknown>,
-      policySnapshotVersion: snapshot.agentId || 'unknown',
+      policySnapshotVersion,
       expiresAt: new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS),
     })
   }

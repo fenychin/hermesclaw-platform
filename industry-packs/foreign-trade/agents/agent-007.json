@@ -9,6 +9,11 @@
   "source": "builtin",
   "category": ["供应链管理", "物流追踪", "风险控制"],
   "bindSkills": [
+    "project-space",
+    "agent-dispatch",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-shipment-tracker",
     "skill-eta-predictor",
     "skill-carrier-risk"

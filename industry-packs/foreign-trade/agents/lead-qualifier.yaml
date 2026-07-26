@@ -10,10 +10,13 @@ description: >
   核心能力：从数百个线索中精准识别最有可能成交的前10%。
 
 bindSkills:
-  - skill-lead-enrichment
-  - skill-icp-matcher
-  - skill-propensity-scoring
-  - skill-contact-finder
+  # original: [skill-lead-enrichment, skill-icp-matcher, skill-propensity-scoring, skill-contact-finder]
+  # 上述原引用对应技能未实现,已对齐到本包已实现的 12 个技能
+  - company-intelligence
+  - social-footprint
+  - website-discovery
+  - customer-profile
+  - result-first-delivery
 
 bindConnectors:
   - conn-hunter-io

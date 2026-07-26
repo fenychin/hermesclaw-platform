@@ -43,9 +43,12 @@ function decrypt(encrypted: string): string {
   return decrypted;
 }
 
-export async function listSecrets(userId: string) {
+export async function listSecrets(userId: string, workspaceId?: string) {
+  // P0 修复：按 workspaceId 过滤，防止跨工作空间读取
+  const where: { userId: string; workspaceId?: string } = { userId };
+  if (workspaceId) where.workspaceId = workspaceId;
   return prisma.secret.findMany({
-    where: { userId },
+    where,
     select: {
       id: true,
       name: true,
@@ -84,11 +87,11 @@ export async function createSecret(
   };
 }
 
-export async function deleteSecret(userId: string, secretId: string): Promise<void> {
-  // 先验证所有权
-  const secret = await prisma.secret.findFirst({
-    where: { id: secretId, userId },
-  });
+export async function deleteSecret(userId: string, secretId: string, workspaceId?: string): Promise<void> {
+  // P0 修复：先验证所有权 + workspaceId 隔离
+  const where: { id: string; userId: string; workspaceId?: string } = { id: secretId, userId };
+  if (workspaceId) where.workspaceId = workspaceId;
+  const secret = await prisma.secret.findFirst({ where });
   if (!secret) throw new Error("Secret not found or access denied");
   await prisma.secret.delete({ where: { id: secretId } });
 }
@@ -97,9 +100,12 @@ export async function deleteSecret(userId: string, secretId: string): Promise<vo
 // API Keys (一次性明文展示 + bcrypt 哈希存储)
 // ============================================================
 
-export async function listApiKeys(userId: string) {
+export async function listApiKeys(userId: string, workspaceId?: string) {
+  // P0 修复：按 workspaceId 过滤，防止跨工作空间读取
+  const where: { userId: string; workspaceId?: string } = { userId };
+  if (workspaceId) where.workspaceId = workspaceId;
   return prisma.apiKey.findMany({
-    where: { userId },
+    where,
     select: {
       id: true,
       name: true,
@@ -144,10 +150,11 @@ export async function createApiKey(
   };
 }
 
-export async function deleteApiKey(userId: string, keyId: string): Promise<void> {
-  const key = await prisma.apiKey.findFirst({
-    where: { id: keyId, userId },
-  });
+export async function deleteApiKey(userId: string, keyId: string, workspaceId?: string): Promise<void> {
+  // P0 修复：workspaceId 隔离
+  const where: { id: string; userId: string; workspaceId?: string } = { id: keyId, userId };
+  if (workspaceId) where.workspaceId = workspaceId;
+  const key = await prisma.apiKey.findFirst({ where });
   if (!key) throw new Error("API Key not found or access denied");
   await prisma.apiKey.delete({ where: { id: keyId } });
 }

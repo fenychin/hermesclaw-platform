@@ -162,18 +162,10 @@ export default function MemorySearchPage() {
                     ))}
                   </select>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">检索策略</span>
-                  <select
-                    value={policyStrategy}
-                    onChange={(e) => setPolicyStrategy(e.target.value as "hybrid" | "semantic" | "keyword")}
-                    className="bg-background border border-border rounded-md px-2 py-1 text-xs"
-                  >
-                    <option value="hybrid">混合（关键字 + 语义）</option>
-                    <option value="semantic">语义（M12 升级）</option>
-                    <option value="keyword">关键字</option>
-                  </select>
-                </div>
+                {/* MVP 简化：隐藏「检索策略」select 假开关
+                    后端 /api/brain/memory/search 实际未读取 policy.retrievalStrategy，
+                    无论选择 hybrid/semantic，检索均走 keyword 关键字匹配。
+                    待 M12 pgvector 向量检索落地后再放出此开关。 */}
                 <Button
                   size="sm"
                   onClick={handleSavePolicy}

@@ -67,6 +67,58 @@ export interface SkillDbRecord {
 }
 
 // ============================================================
+// 内置分类映射表 —— 将 ft-* 外贸技能重映射到 GENERATION/ANALYSIS/GENERAL 三类
+// 设计依据:用户复盘指令「释放 OpenClaw 原有技能生态能力的基础上叠加行业 / 岗位 / 自定义技能」
+//   - 保留 ft-* 的 foreign-trade:role 信息(写入 inputSchema.role)
+//   - category 字段改为层级格式:"<BUILTIN_CATEGORY> / foreign-trade:<role>"
+//   - page.tsx 按 " / " 切分首段作为分组键,自然落入三大分类
+// ============================================================
+
+export type BuiltinCategory = 'GENERATION' | 'ANALYSIS' | 'GENERAL'
+
+/** ft-* 技能 → 内置分类映射 */
+export const BUILTIN_CATEGORY_MAP: Record<string, BuiltinCategory> = {
+  // GENERATION(生成类):产出文本/邮件/报价/PDF
+  'ft-quote-generator': 'GENERATION',
+  'ft-quotation-pdf': 'GENERATION',
+  'ft-outreach-email': 'GENERATION',
+  'ft-auto-reply': 'GENERATION',
+  // ANALYSIS(分析类):分拣/分级/画像/竞品/成本/单证
+  'ft-inquiry-sorter': 'ANALYSIS',
+  'ft-inquiry-priority': 'ANALYSIS',
+  'ft-inquiry-grading': 'ANALYSIS',
+  'ft-competitor-analysis': 'ANALYSIS',
+  'ft-cost-accounting': 'ANALYSIS',
+  'ft-customer-profiling': 'ANALYSIS',
+  'ft-document-parsing': 'ANALYSIS',
+  // GENERAL(通用类):跟进/测试/流转
+  'ft-follow-up-crm': 'GENERAL',
+  'ft-ab-testing': 'GENERAL',
+}
+
+/** 内置分类根技能模板 */
+export interface BuiltinCategorySkillTemplate {
+  /** 技能名称(对应 SKILL.md frontmatter name) */
+  name: string
+  /** 内置分类 */
+  builtinCategory: BuiltinCategory
+  /** 技能描述 */
+  description: string
+  /** Claude Code 授权工具列表 */
+  allowedTools: string[]
+  /** 能力清单 */
+  capabilities: string[]
+  /** 约束清单 */
+  constraints: string[]
+  /** 所需连接器 / 外部工具 */
+  toolRequirements: string[]
+  /** SKILL.md 所在目录名(即命令名) */
+  commandName: string
+  /** SKILL.md 完整原始文本 */
+  skillMdContent?: string
+}
+
+// ============================================================
 // Skill → Prisma 映射（单一事实来源，供 seed.ts 复用）
 // ============================================================
 
@@ -74,13 +126,22 @@ export interface SkillDbRecord {
  * 将 ForeignTradeSkillTemplate 转换为 Prisma Skill 写入记录
  * —— 这是 Claude Code Skills 文件与数据库之间的唯一映射桥梁，
  *    seed-skills.ts 和 seed.ts 均通过此函数写入，避免重复逻辑。
+ *
+ * 内置分类重映射(2026-07-26):
+ *   ft-* 技能的 category 从 `foreign-trade:<role>` 改为 `<BUILTIN_CATEGORY> / foreign-trade:<role>`
+ *   保留原 role 信息,page.tsx 按 " / " 切分首段作为分组键落入三大分类
+ *   未在 BUILTIN_CATEGORY_MAP 中的 ft-* 技能保留原 category 格式(向后兼容)
  */
 export function toSkillDbRecord(tmpl: ForeignTradeSkillTemplate): SkillDbRecord {
+  const builtinCategory = BUILTIN_CATEGORY_MAP[tmpl.commandName]
+  const category = builtinCategory
+    ? `${builtinCategory} / foreign-trade:${tmpl.role}`
+    : `foreign-trade:${tmpl.role}`
   return {
     name: tmpl.name,
     description: tmpl.description,
     version: 'v1.0.0',
-    category: `foreign-trade:${tmpl.role}`,
+    category,
     source: 'EXTERNAL',
     status: 'active',
     inputSchema: stringifyJsonField({
@@ -88,10 +149,42 @@ export function toSkillDbRecord(tmpl: ForeignTradeSkillTemplate): SkillDbRecord 
       capabilities: tmpl.capabilities,
       commandName: tmpl.commandName,
       allowedTools: tmpl.allowedTools,
+      builtinCategory: builtinCategory ?? null,
     }),
     outputSchema: stringifyJsonField({
       constraints: tmpl.constraints,
       disableModelInvocation: tmpl.disableModelInvocation,
+    }),
+    usedByAgents: stringifyJsonField([]),
+    scenarios: stringifyJsonField(tmpl.toolRequirements),
+    skillMdContent: tmpl.skillMdContent,
+  }
+}
+
+/**
+ * 将 BuiltinCategorySkillTemplate 转换为 Prisma Skill 写入记录
+ * —— 用于 GENERATION/ANALYSIS/GENERAL 三类内置根技能的分类占位与能力注册。
+ *    source='BUILTIN' 表示内置不可删除,disable-model-invocation:true 表示
+ *    根技能不直接执行(仅作为分类入口与能力说明)。
+ */
+export function toBuiltinCategorySkillDbRecord(tmpl: BuiltinCategorySkillTemplate): SkillDbRecord {
+  return {
+    name: tmpl.name,
+    description: tmpl.description,
+    version: 'v1.0.0',
+    category: tmpl.builtinCategory,
+    source: 'BUILTIN',
+    status: 'active',
+    inputSchema: stringifyJsonField({
+      role: tmpl.builtinCategory,
+      capabilities: tmpl.capabilities,
+      commandName: tmpl.commandName,
+      allowedTools: tmpl.allowedTools,
+      isCategoryRoot: true,
+    }),
+    outputSchema: stringifyJsonField({
+      constraints: tmpl.constraints,
+      disableModelInvocation: true,
     }),
     usedByAgents: stringifyJsonField([]),
     scenarios: stringifyJsonField(tmpl.toolRequirements),
@@ -250,24 +343,122 @@ export function loadForeignTradeSkills(skillsDir?: string): ForeignTradeSkillTem
 export const foreignTradeSkillTemplates = loadForeignTradeSkills()
 
 // ============================================================
+// 从 .claude/skills/ 加载内置分类根技能(generation-/analysis-/general-)
+// ============================================================
+
+/** 内置分类前缀 → BuiltinCategory 映射 */
+const BUILTIN_CATEGORY_PREFIX_MAP: Record<string, BuiltinCategory> = {
+  'generation-': 'GENERATION',
+  'analysis-': 'ANALYSIS',
+  'general-': 'GENERAL',
+}
+
+/**
+ * 扫描 .claude/skills/ 下以 generation- / analysis- / general- 为前缀的目录,
+ * 解析每个 SKILL.md,返回 BuiltinCategorySkillTemplate 列表。
+ *
+ * 与 loadForeignTradeSkills 的差异:
+ *   - 前缀过滤:generation-/analysis-/general-(而非 ft-)
+ *   - industry 校验:builtin(而非 foreign-trade)
+ *   - 不解析 disable-model-invocation(根技能恒为 true)
+ *
+ * 异常安全:单个文件读取失败跳过,不中断整体扫描。
+ */
+export function loadBuiltinCategorySkills(skillsDir?: string): BuiltinCategorySkillTemplate[] {
+  const dir = skillsDir ?? SKILLS_DIR
+
+  try {
+    if (!fs.existsSync(dir)) {
+      console.warn(`⚠ 技能目录不存在:${dir}`)
+      return []
+    }
+
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+    const templates: BuiltinCategorySkillTemplate[] = []
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+
+      // 识别内置分类前缀
+      let builtinCategory: BuiltinCategory | null = null
+      for (const [prefix, cat] of Object.entries(BUILTIN_CATEGORY_PREFIX_MAP)) {
+        if (entry.name.startsWith(prefix)) {
+          builtinCategory = cat
+          break
+        }
+      }
+      if (!builtinCategory) continue
+
+      const mdPath = path.join(dir, entry.name, 'SKILL.md')
+      if (!fs.existsSync(mdPath)) {
+        console.warn(`⚠ 跳过 ${entry.name}:缺少 SKILL.md`)
+        continue
+      }
+
+      let raw: string
+      try {
+        raw = fs.readFileSync(mdPath, 'utf-8')
+      } catch (err) {
+        console.warn(`⚠ 跳过 ${entry.name}:读取 SKILL.md 失败 — ${(err as Error).message}`)
+        continue
+      }
+
+      const { frontmatter, body } = parseSkillMd(raw)
+
+      // 仅处理内置分类的技能
+      if (frontmatter['industry'] !== 'builtin') continue
+
+      const capabilities = extractListItems(body, /^##\s+能力清单\s*\(can_do\)/m)
+      const constraints = extractListItems(body, /^##\s+约束条件\s*\(cannot_do\)/m)
+      const toolRequirements = extractListItems(body, /^##\s+所需工具\s*[\/／]\s*连接器/m)
+
+      templates.push({
+        name: frontmatter['name'] ?? entry.name,
+        builtinCategory,
+        description: frontmatter['description'] ?? '',
+        allowedTools: parseAllowedTools(frontmatter['allowed-tools']),
+        capabilities,
+        constraints,
+        toolRequirements,
+        commandName: entry.name,
+        skillMdContent: raw,
+      })
+    }
+
+    return templates
+  } catch (err) {
+    console.error(`❌ 扫描内置分类技能目录失败:${(err as Error).message}`)
+    return []
+  }
+}
+
+// ============================================================
+// 导出:所有已加载的内置分类根技能模板(供 seed.ts 引用)
+// ============================================================
+export const builtinCategorySkillTemplates = loadBuiltinCategorySkills()
+
+// ============================================================
 // 写入数据库（幂等 upsert）
 // ============================================================
 async function main() {
   console.log('🌱 Claude Code Skills → Prisma Skill 导入\n')
-  console.log(`📂 扫描目录：${SKILLS_DIR}`)
-  console.log(`📄 找到 ${foreignTradeSkillTemplates.length} 个外贸技能模板\n`)
+  console.log(`📂 扫描目录:${SKILLS_DIR}`)
+  console.log(`📄 找到 ${foreignTradeSkillTemplates.length} 个外贸技能模板`)
+  console.log(`📄 找到 ${builtinCategorySkillTemplates.length} 个内置分类根技能模板\n`)
 
-  if (foreignTradeSkillTemplates.length === 0) {
-    console.error('❌ 未找到任何外贸技能 SKILL.md 文件，请检查 .claude/skills/ft-*/ 目录')
+  if (foreignTradeSkillTemplates.length === 0 && builtinCategorySkillTemplates.length === 0) {
+    console.error('❌ 未找到任何 SKILL.md 文件,请检查 .claude/skills/ 目录')
     process.exit(1)
   }
 
   let created = 0
   let updated = 0
 
-  for (const tmpl of foreignTradeSkillTemplates) {
+  // 1. 写入内置分类根技能(GENERATION/ANALYSIS/GENERAL)
+  console.log('--- 内置分类根技能 ---')
+  for (const tmpl of builtinCategorySkillTemplates) {
     const skillId = `skill-${tmpl.commandName}`
-    const data = toSkillDbRecord(tmpl)
+    const data = toBuiltinCategorySkillDbRecord(tmpl)
 
     const existing = await prisma.skill.findUnique({ where: { id: skillId } })
     if (existing) {
@@ -278,22 +469,46 @@ async function main() {
       created++
     }
 
-    console.log(`  ${existing ? '🔄' : '✅'} ${tmpl.commandName} → ${skillId}`)
+    console.log(`  ${existing ? '🔄' : '✅'} ${tmpl.commandName} → ${skillId} [${tmpl.builtinCategory}]`)
   }
 
-  // 按岗位统计
-  const roleCounts = new Map<string, number>()
+  // 2. 写入外贸技能(ft-*,带内置分类重映射)
+  console.log('\n--- 外贸行业技能(ft-* 重映射到三大分类)---')
   for (const tmpl of foreignTradeSkillTemplates) {
-    roleCounts.set(tmpl.role, (roleCounts.get(tmpl.role) ?? 0) + 1)
+    const skillId = `skill-${tmpl.commandName}`
+    const data = toSkillDbRecord(tmpl)
+    const builtinCat = BUILTIN_CATEGORY_MAP[tmpl.commandName]
+
+    const existing = await prisma.skill.findUnique({ where: { id: skillId } })
+    if (existing) {
+      await prisma.skill.update({ where: { id: skillId }, data })
+      updated++
+    } else {
+      await prisma.skill.create({ data: { id: skillId, ...data } })
+      created++
+    }
+
+    const catLabel = builtinCat ? ` [${builtinCat}]` : ''
+    console.log(`  ${existing ? '🔄' : '✅'} ${tmpl.commandName} → ${skillId}${catLabel}`)
   }
 
-  console.log(`\n✅ 导入完成！`)
-  console.log(`   - 新增：${created} 条`)
-  console.log(`   - 更新：${updated} 条`)
-  console.log(`   - 合计：${foreignTradeSkillTemplates.length} 个 Claude Code Skills`)
-  console.log(`\n   按岗位分布：`)
-  for (const [role, count] of roleCounts) {
-    console.log(`     /ft-*  ${role}：${count} 个技能`)
+  // 按内置分类统计
+  const catCounts = new Map<string, number>()
+  for (const tmpl of builtinCategorySkillTemplates) {
+    catCounts.set(tmpl.builtinCategory, (catCounts.get(tmpl.builtinCategory) ?? 0) + 1)
+  }
+  for (const tmpl of foreignTradeSkillTemplates) {
+    const cat = BUILTIN_CATEGORY_MAP[tmpl.commandName] ?? '未分类'
+    catCounts.set(cat, (catCounts.get(cat) ?? 0) + 1)
+  }
+
+  console.log(`\n✅ 导入完成!`)
+  console.log(`   - 新增:${created} 条`)
+  console.log(`   - 更新:${updated} 条`)
+  console.log(`   - 合计:${foreignTradeSkillTemplates.length + builtinCategorySkillTemplates.length} 个 Claude Code Skills`)
+  console.log(`\n   按内置分类分布:`)
+  for (const [cat, count] of catCounts) {
+    console.log(`     ${cat}:${count} 个技能`)
   }
 }
 

@@ -33,6 +33,8 @@ export type TesterWorkspaceBindingMinAggregateOutputType = {
   tokenId: string | null
   role: string | null
   status: string | null
+  workflowRunId: string | null
+  scenarioId: string | null
   boundAt: Date | null
   revokedAt: Date | null
   revokedBy: string | null
@@ -46,6 +48,8 @@ export type TesterWorkspaceBindingMaxAggregateOutputType = {
   tokenId: string | null
   role: string | null
   status: string | null
+  workflowRunId: string | null
+  scenarioId: string | null
   boundAt: Date | null
   revokedAt: Date | null
   revokedBy: string | null
@@ -59,6 +63,8 @@ export type TesterWorkspaceBindingCountAggregateOutputType = {
   tokenId: number
   role: number
   status: number
+  workflowRunId: number
+  scenarioId: number
   boundAt: number
   revokedAt: number
   revokedBy: number
@@ -74,6 +80,8 @@ export type TesterWorkspaceBindingMinAggregateInputType = {
   tokenId?: true
   role?: true
   status?: true
+  workflowRunId?: true
+  scenarioId?: true
   boundAt?: true
   revokedAt?: true
   revokedBy?: true
@@ -87,6 +95,8 @@ export type TesterWorkspaceBindingMaxAggregateInputType = {
   tokenId?: true
   role?: true
   status?: true
+  workflowRunId?: true
+  scenarioId?: true
   boundAt?: true
   revokedAt?: true
   revokedBy?: true
@@ -100,6 +110,8 @@ export type TesterWorkspaceBindingCountAggregateInputType = {
   tokenId?: true
   role?: true
   status?: true
+  workflowRunId?: true
+  scenarioId?: true
   boundAt?: true
   revokedAt?: true
   revokedBy?: true
@@ -186,6 +198,8 @@ export type TesterWorkspaceBindingGroupByOutputType = {
   tokenId: string | null
   role: string
   status: string
+  workflowRunId: string | null
+  scenarioId: string | null
   boundAt: Date
   revokedAt: Date | null
   revokedBy: string | null
@@ -220,6 +234,8 @@ export type TesterWorkspaceBindingWhereInput = {
   tokenId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
   role?: Prisma.StringFilter<"TesterWorkspaceBinding"> | string
   status?: Prisma.StringFilter<"TesterWorkspaceBinding"> | string
+  workflowRunId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
+  scenarioId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
   boundAt?: Prisma.DateTimeFilter<"TesterWorkspaceBinding"> | Date | string
   revokedAt?: Prisma.DateTimeNullableFilter<"TesterWorkspaceBinding"> | Date | string | null
   revokedBy?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
@@ -236,6 +252,8 @@ export type TesterWorkspaceBindingOrderByWithRelationInput = {
   tokenId?: Prisma.SortOrderInput | Prisma.SortOrder
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  scenarioId?: Prisma.SortOrderInput | Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   revokedBy?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -256,6 +274,8 @@ export type TesterWorkspaceBindingWhereUniqueInput = Prisma.AtLeast<{
   tokenId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
   role?: Prisma.StringFilter<"TesterWorkspaceBinding"> | string
   status?: Prisma.StringFilter<"TesterWorkspaceBinding"> | string
+  workflowRunId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
+  scenarioId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
   boundAt?: Prisma.DateTimeFilter<"TesterWorkspaceBinding"> | Date | string
   revokedAt?: Prisma.DateTimeNullableFilter<"TesterWorkspaceBinding"> | Date | string | null
   revokedBy?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
@@ -272,6 +292,8 @@ export type TesterWorkspaceBindingOrderByWithAggregationInput = {
   tokenId?: Prisma.SortOrderInput | Prisma.SortOrder
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
+  scenarioId?: Prisma.SortOrderInput | Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   revokedBy?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -291,6 +313,8 @@ export type TesterWorkspaceBindingScalarWhereWithAggregatesInput = {
   tokenId?: Prisma.StringNullableWithAggregatesFilter<"TesterWorkspaceBinding"> | string | null
   role?: Prisma.StringWithAggregatesFilter<"TesterWorkspaceBinding"> | string
   status?: Prisma.StringWithAggregatesFilter<"TesterWorkspaceBinding"> | string
+  workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"TesterWorkspaceBinding"> | string | null
+  scenarioId?: Prisma.StringNullableWithAggregatesFilter<"TesterWorkspaceBinding"> | string | null
   boundAt?: Prisma.DateTimeWithAggregatesFilter<"TesterWorkspaceBinding"> | Date | string
   revokedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"TesterWorkspaceBinding"> | Date | string | null
   revokedBy?: Prisma.StringNullableWithAggregatesFilter<"TesterWorkspaceBinding"> | string | null
@@ -301,6 +325,8 @@ export type TesterWorkspaceBindingCreateInput = {
   userId: string
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -317,6 +343,8 @@ export type TesterWorkspaceBindingUncheckedCreateInput = {
   tokenId?: string | null
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -327,6 +355,8 @@ export type TesterWorkspaceBindingUpdateInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -343,6 +373,8 @@ export type TesterWorkspaceBindingUncheckedUpdateInput = {
   tokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -356,6 +388,8 @@ export type TesterWorkspaceBindingCreateManyInput = {
   tokenId?: string | null
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -366,6 +400,8 @@ export type TesterWorkspaceBindingUpdateManyMutationInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -379,6 +415,8 @@ export type TesterWorkspaceBindingUncheckedUpdateManyInput = {
   tokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -407,6 +445,8 @@ export type TesterWorkspaceBindingCountOrderByAggregateInput = {
   tokenId?: Prisma.SortOrder
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  scenarioId?: Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
   revokedBy?: Prisma.SortOrder
@@ -420,6 +460,8 @@ export type TesterWorkspaceBindingMaxOrderByAggregateInput = {
   tokenId?: Prisma.SortOrder
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  scenarioId?: Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
   revokedBy?: Prisma.SortOrder
@@ -433,6 +475,8 @@ export type TesterWorkspaceBindingMinOrderByAggregateInput = {
   tokenId?: Prisma.SortOrder
   role?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  workflowRunId?: Prisma.SortOrder
+  scenarioId?: Prisma.SortOrder
   boundAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
   revokedBy?: Prisma.SortOrder
@@ -569,6 +613,8 @@ export type TesterWorkspaceBindingCreateWithoutWorkspaceInput = {
   userId: string
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -583,6 +629,8 @@ export type TesterWorkspaceBindingUncheckedCreateWithoutWorkspaceInput = {
   tokenId?: string | null
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -625,6 +673,8 @@ export type TesterWorkspaceBindingScalarWhereInput = {
   tokenId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
   role?: Prisma.StringFilter<"TesterWorkspaceBinding"> | string
   status?: Prisma.StringFilter<"TesterWorkspaceBinding"> | string
+  workflowRunId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
+  scenarioId?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
   boundAt?: Prisma.DateTimeFilter<"TesterWorkspaceBinding"> | Date | string
   revokedAt?: Prisma.DateTimeNullableFilter<"TesterWorkspaceBinding"> | Date | string | null
   revokedBy?: Prisma.StringNullableFilter<"TesterWorkspaceBinding"> | string | null
@@ -635,6 +685,8 @@ export type TesterWorkspaceBindingCreateWithoutCampaignInput = {
   userId: string
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -649,6 +701,8 @@ export type TesterWorkspaceBindingUncheckedCreateWithoutCampaignInput = {
   tokenId?: string | null
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -685,6 +739,8 @@ export type TesterWorkspaceBindingCreateWithoutTokenInput = {
   userId: string
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -699,6 +755,8 @@ export type TesterWorkspaceBindingUncheckedCreateWithoutTokenInput = {
   campaignId: string
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -737,6 +795,8 @@ export type TesterWorkspaceBindingCreateManyWorkspaceInput = {
   tokenId?: string | null
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -747,6 +807,8 @@ export type TesterWorkspaceBindingUpdateWithoutWorkspaceInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -761,6 +823,8 @@ export type TesterWorkspaceBindingUncheckedUpdateWithoutWorkspaceInput = {
   tokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -773,6 +837,8 @@ export type TesterWorkspaceBindingUncheckedUpdateManyWithoutWorkspaceInput = {
   tokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -785,6 +851,8 @@ export type TesterWorkspaceBindingCreateManyCampaignInput = {
   tokenId?: string | null
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -795,6 +863,8 @@ export type TesterWorkspaceBindingUpdateWithoutCampaignInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -809,6 +879,8 @@ export type TesterWorkspaceBindingUncheckedUpdateWithoutCampaignInput = {
   tokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -821,6 +893,8 @@ export type TesterWorkspaceBindingUncheckedUpdateManyWithoutCampaignInput = {
   tokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -833,6 +907,8 @@ export type TesterWorkspaceBindingCreateManyTokenInput = {
   campaignId: string
   role?: string
   status?: string
+  workflowRunId?: string | null
+  scenarioId?: string | null
   boundAt?: Date | string
   revokedAt?: Date | string | null
   revokedBy?: string | null
@@ -843,6 +919,8 @@ export type TesterWorkspaceBindingUpdateWithoutTokenInput = {
   userId?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -857,6 +935,8 @@ export type TesterWorkspaceBindingUncheckedUpdateWithoutTokenInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -869,6 +949,8 @@ export type TesterWorkspaceBindingUncheckedUpdateManyWithoutTokenInput = {
   campaignId?: Prisma.StringFieldUpdateOperationsInput | string
   role?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  scenarioId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   boundAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   revokedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -884,6 +966,8 @@ export type TesterWorkspaceBindingSelect<ExtArgs extends runtime.Types.Extension
   tokenId?: boolean
   role?: boolean
   status?: boolean
+  workflowRunId?: boolean
+  scenarioId?: boolean
   boundAt?: boolean
   revokedAt?: boolean
   revokedBy?: boolean
@@ -900,6 +984,8 @@ export type TesterWorkspaceBindingSelectCreateManyAndReturn<ExtArgs extends runt
   tokenId?: boolean
   role?: boolean
   status?: boolean
+  workflowRunId?: boolean
+  scenarioId?: boolean
   boundAt?: boolean
   revokedAt?: boolean
   revokedBy?: boolean
@@ -916,6 +1002,8 @@ export type TesterWorkspaceBindingSelectUpdateManyAndReturn<ExtArgs extends runt
   tokenId?: boolean
   role?: boolean
   status?: boolean
+  workflowRunId?: boolean
+  scenarioId?: boolean
   boundAt?: boolean
   revokedAt?: boolean
   revokedBy?: boolean
@@ -932,12 +1020,14 @@ export type TesterWorkspaceBindingSelectScalar = {
   tokenId?: boolean
   role?: boolean
   status?: boolean
+  workflowRunId?: boolean
+  scenarioId?: boolean
   boundAt?: boolean
   revokedAt?: boolean
   revokedBy?: boolean
 }
 
-export type TesterWorkspaceBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"bindingId" | "userId" | "workspaceId" | "campaignId" | "tokenId" | "role" | "status" | "boundAt" | "revokedAt" | "revokedBy", ExtArgs["result"]["testerWorkspaceBinding"]>
+export type TesterWorkspaceBindingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"bindingId" | "userId" | "workspaceId" | "campaignId" | "tokenId" | "role" | "status" | "workflowRunId" | "scenarioId" | "boundAt" | "revokedAt" | "revokedBy", ExtArgs["result"]["testerWorkspaceBinding"]>
 export type TesterWorkspaceBindingInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   campaign?: boolean | Prisma.InviteCampaignDefaultArgs<ExtArgs>
@@ -975,6 +1065,14 @@ export type $TesterWorkspaceBindingPayload<ExtArgs extends runtime.Types.Extensi
      * ACTIVE | REVOKED
      */
     status: string
+    /**
+     * P2 断点F修复：dispatch 成功后写入 WorkflowRun.runId，建立 binding→run 强关联
+     */
+    workflowRunId: string | null
+    /**
+     * P2 断点F修复：binding 当前执行的场景 ID（start API 传入）
+     */
+    scenarioId: string | null
     boundAt: Date
     revokedAt: Date | null
     revokedBy: string | null
@@ -1411,6 +1509,8 @@ export interface TesterWorkspaceBindingFieldRefs {
   readonly tokenId: Prisma.FieldRef<"TesterWorkspaceBinding", 'String'>
   readonly role: Prisma.FieldRef<"TesterWorkspaceBinding", 'String'>
   readonly status: Prisma.FieldRef<"TesterWorkspaceBinding", 'String'>
+  readonly workflowRunId: Prisma.FieldRef<"TesterWorkspaceBinding", 'String'>
+  readonly scenarioId: Prisma.FieldRef<"TesterWorkspaceBinding", 'String'>
   readonly boundAt: Prisma.FieldRef<"TesterWorkspaceBinding", 'DateTime'>
   readonly revokedAt: Prisma.FieldRef<"TesterWorkspaceBinding", 'DateTime'>
   readonly revokedBy: Prisma.FieldRef<"TesterWorkspaceBinding", 'String'>

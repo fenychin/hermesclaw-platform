@@ -19,6 +19,7 @@
 
 import crypto from "node:crypto"
 import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
 import { AuditAction, normalizeEmail } from "@hermesclaw/event-contracts"
 import {
   generateRawToken,
@@ -59,7 +60,7 @@ export async function activateInviteCampaign(
 ): Promise<ActivateResult> {
   const { campaignId, approvedBy } = input
 
-  return await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     // 1. 取出当前 Campaign
     const campaign = await tx.inviteCampaign.findUnique({
       where: { campaignId },
@@ -366,4 +367,43 @@ export async function activateInviteCampaign(
       emailOutboxesCreated,
     } as const
   })
+
+  // P1 止血：事务提交后 best-effort 触发邮件投递
+  // 原实现仅创建 PENDING outbox 即返回，依赖 cron 兜底；
+  // 但 vercel.json 此前未注册 cron（本次已修复），仍在此处主动触发一次以缩短时延。
+  // 失败不阻断激活主流程（已写审计 + 已签发 token），等待 cron 兜底重试。
+  if (
+    result.kind === "activated" &&
+    result.emailOutboxesCreated &&
+    result.emailOutboxesCreated > 0
+  ) {
+    try {
+      const { emailConsumerTick } = await import(
+        "@/lib/server/invite/email-consumer"
+      )
+      const baseUrl =
+        input.baseUrl ??
+        process.env.NEXT_PUBLIC_BASE_URL ??
+        "http://localhost:3000"
+      const tickResult = await emailConsumerTick(
+        `activate-${campaignId}-${Date.now()}`,
+        baseUrl,
+        input.templateId,
+      )
+      logger.info(
+        `[activateInviteCampaign] best-effort emailConsumerTick 完成: claimed=${tickResult.claimed}, completed=${tickResult.completed}, failed=${tickResult.failed}`,
+        { campaignId },
+      )
+    } catch (err) {
+      logger.error(
+        "[activateInviteCampaign] best-effort emailConsumerTick 失败，等待 cron 兜底",
+        {
+          campaignId,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      )
+    }
+  }
+
+  return result
 }

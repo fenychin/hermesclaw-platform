@@ -10,10 +10,12 @@ description: >
   目标：将订单纠纷率降低60%，货款回收周期缩短15天。
 
 bindSkills:
-  - skill-order-lifecycle-monitor
-  - skill-risk-heatmap
-  - skill-payment-chaser
-  - skill-milestone-tracker
+  # original: [skill-order-lifecycle-monitor, skill-risk-heatmap, skill-payment-chaser, skill-milestone-tracker]
+  # 上述原引用对应技能未实现,已对齐到本包已实现的 12 个技能
+  - project-space
+  - customer-profile
+  - agent-dispatch
+  - result-first-delivery
 
 bindConnectors:
   - conn-erp-orders

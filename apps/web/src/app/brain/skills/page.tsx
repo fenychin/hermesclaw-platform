@@ -145,10 +145,16 @@ export default function SkillsPage() {
   }, [effectiveId]);
 
   // 按 category 对技能分组
+  // P0 修复(2026-07-26):支持层级分类 "<PARENT> / <CHILD>" 格式
+  //   - 内置根技能:category = "GENERATION" / "ANALYSIS" / "GENERAL"
+  //   - ft-* 外贸技能:category = "GENERATION / foreign-trade:报价代理" 等
+  //   - 沉淀技能:category = "custom:对话沉淀"
+  //   按 " / " 切分首段作为分组键,使 ft-* 自然落入三大分类
   const groupedSkills = useMemo(() => {
     const groups: Record<string, Skill[]> = {};
     for (const s of filteredSkills) {
-      const cat = s.category || "常规技能";
+      const rawCat = s.category || "常规技能";
+      const cat = rawCat.split(" / ")[0].trim();
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(s);
     }

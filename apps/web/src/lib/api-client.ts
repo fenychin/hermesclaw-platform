@@ -106,8 +106,16 @@ async function apiFetch<T>(
     if (res.status === 409 && json.requiresConfirmation) {
       throw new ConfirmationRequiredError(json.error || "需要二次确认")
     }
-    const error = new Error(json.error || `HTTP ${res.status}`)
+    // v3.44.x L4_FORBIDDEN 复盘修复：保留后端友好 message + errorCode，避免 UI 显示原始错误码
+    // 后端契约（guardrail.ts）：{ success:false, error:"L4_FORBIDDEN", message:"L4 动作禁止系统自动审批..." }
+    // 修复前：new Error(json.error) 丢失 message，UI 只能显示 "决策提交失败: L4_FORBIDDEN"
+    // 修复后：message 优先取 json.message（友好说明），errorCode 单独挂在 .errorCode 字段
+    const errorCode = json.error || `HTTP_${res.status}`
+    const friendlyMessage = json.message || json.error || `HTTP ${res.status}`
+    const error = new Error(friendlyMessage)
     ;(error as any).status = res.status
+    ;(error as any).errorCode = errorCode
+    ;(error as any).responseMessage = json.message || null
     throw error
   }
 
@@ -343,12 +351,17 @@ export const apiClient = {
   createSkill: (data: {
     name: string
     description: string
+    version?: string
     category?: string
+    source?: string
     inputSchema?: string
     outputSchema?: string
     scenarios?: string
+    automationLevel?: "L1" | "L2" | "L3" | "L4"
+    /** SKILL.md frontmatter + body 完整原文,后端会同步创建物理文件 */
+    skillMdContent?: string
   }) =>
-    apiFetch<{ skill: unknown }>("/api/brain/skills", {
+    apiFetch<{ skill: unknown; warnings?: string[] }>("/api/brain/skills", {
       method: "POST",
       body: JSON.stringify(data),
     }),

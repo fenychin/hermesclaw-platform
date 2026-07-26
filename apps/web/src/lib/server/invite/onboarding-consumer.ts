@@ -90,12 +90,33 @@ async function processOne(
     tokenId: string
     taskId: string
     attemptCount: number
+    traceId: string | null
+    deadlineAt: Date | null
   },
   workerId: string,
 ): Promise<ConsumerTickResult["details"][number]> {
   try {
+    // P2 断点I修复：检查绝对超时（deadlineAt）
+    // 超过 deadlineAt 的 outbox 直接标记 FAILED，不再重试
+    if (row.deadlineAt && row.deadlineAt.getTime() < Date.now()) {
+      await prisma.inviteOnboardingOutbox.update({
+        where: { outboxId: row.outboxId },
+        data: {
+          status: "FAILED",
+          failureReason: "deadline_exceeded",
+          nextRetryAt: null,
+        },
+      })
+      return {
+        outboxId: row.outboxId,
+        outcome: "failed",
+        error: "deadline_exceeded",
+      }
+    }
     // 2a. ensure workflow
-    const { workflowId } = await ensureOnboardingWorkflow(row.workspaceId)
+    // P2 修复断点 A：传入 campaignId，让 ensureOnboardingWorkflow 走 P1 真实 DAG 分支
+    // 原实现仅传 workspaceId，导致 P1 场景工作流孤立，consumer 始终回退到 P0 空 workflow
+    const { workflowId } = await ensureOnboardingWorkflow(row.workspaceId, row.campaignId)
 
     // 2b. dispatchEnvelope：创建 WorkflowRun
     const { dispatchEnvelope } = await import(
@@ -138,6 +159,19 @@ async function processOne(
         status: "DISPATCHED",
         workflowRunId,
         dispatchedAt: new Date(),
+      },
+    })
+
+    // P2 断点F修复：更新 binding.workflowRunId，建立 binding→run 强关联
+    // 通过 campaignId + userId 定位 binding（InviteOnboardingOutbox 无 bindingId 字段）
+    await prisma.testerWorkspaceBinding.updateMany({
+      where: {
+        campaignId: row.campaignId,
+        userId: row.userId,
+        status: "ACTIVE",
+      },
+      data: {
+        workflowRunId,
       },
     })
 

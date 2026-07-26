@@ -57,6 +57,8 @@ export type InviteOnboardingOutboxMinAggregateOutputType = {
   completedAt: Date | null
   nextRetryAt: Date | null
   failureReason: string | null
+  traceId: string | null
+  deadlineAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -77,6 +79,8 @@ export type InviteOnboardingOutboxMaxAggregateOutputType = {
   completedAt: Date | null
   nextRetryAt: Date | null
   failureReason: string | null
+  traceId: string | null
+  deadlineAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -97,6 +101,8 @@ export type InviteOnboardingOutboxCountAggregateOutputType = {
   completedAt: number
   nextRetryAt: number
   failureReason: number
+  traceId: number
+  deadlineAt: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -127,6 +133,8 @@ export type InviteOnboardingOutboxMinAggregateInputType = {
   completedAt?: true
   nextRetryAt?: true
   failureReason?: true
+  traceId?: true
+  deadlineAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -147,6 +155,8 @@ export type InviteOnboardingOutboxMaxAggregateInputType = {
   completedAt?: true
   nextRetryAt?: true
   failureReason?: true
+  traceId?: true
+  deadlineAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -167,6 +177,8 @@ export type InviteOnboardingOutboxCountAggregateInputType = {
   completedAt?: true
   nextRetryAt?: true
   failureReason?: true
+  traceId?: true
+  deadlineAt?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -274,6 +286,8 @@ export type InviteOnboardingOutboxGroupByOutputType = {
   completedAt: Date | null
   nextRetryAt: Date | null
   failureReason: string | null
+  traceId: string | null
+  deadlineAt: Date | null
   createdAt: Date
   updatedAt: Date
   _count: InviteOnboardingOutboxCountAggregateOutputType | null
@@ -317,6 +331,8 @@ export type InviteOnboardingOutboxWhereInput = {
   completedAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   nextRetryAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   failureReason?: Prisma.StringNullableFilter<"InviteOnboardingOutbox"> | string | null
+  traceId?: Prisma.StringNullableFilter<"InviteOnboardingOutbox"> | string | null
+  deadlineAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"InviteOnboardingOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"InviteOnboardingOutbox"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -340,6 +356,8 @@ export type InviteOnboardingOutboxOrderByWithRelationInput = {
   completedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   nextRetryAt?: Prisma.SortOrderInput | Prisma.SortOrder
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
@@ -366,6 +384,8 @@ export type InviteOnboardingOutboxWhereUniqueInput = Prisma.AtLeast<{
   completedAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   nextRetryAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   failureReason?: Prisma.StringNullableFilter<"InviteOnboardingOutbox"> | string | null
+  traceId?: Prisma.StringNullableFilter<"InviteOnboardingOutbox"> | string | null
+  deadlineAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"InviteOnboardingOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"InviteOnboardingOutbox"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -389,6 +409,8 @@ export type InviteOnboardingOutboxOrderByWithAggregationInput = {
   completedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   nextRetryAt?: Prisma.SortOrderInput | Prisma.SortOrder
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
+  traceId?: Prisma.SortOrderInput | Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.InviteOnboardingOutboxCountOrderByAggregateInput
@@ -417,6 +439,8 @@ export type InviteOnboardingOutboxScalarWhereWithAggregatesInput = {
   completedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"InviteOnboardingOutbox"> | Date | string | null
   nextRetryAt?: Prisma.DateTimeNullableWithAggregatesFilter<"InviteOnboardingOutbox"> | Date | string | null
   failureReason?: Prisma.StringNullableWithAggregatesFilter<"InviteOnboardingOutbox"> | string | null
+  traceId?: Prisma.StringNullableWithAggregatesFilter<"InviteOnboardingOutbox"> | string | null
+  deadlineAt?: Prisma.DateTimeNullableWithAggregatesFilter<"InviteOnboardingOutbox"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"InviteOnboardingOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"InviteOnboardingOutbox"> | Date | string
 }
@@ -434,6 +458,8 @@ export type InviteOnboardingOutboxCreateInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutOnboardingOutboxesInput
@@ -457,6 +483,8 @@ export type InviteOnboardingOutboxUncheckedCreateInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -474,6 +502,8 @@ export type InviteOnboardingOutboxUpdateInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutOnboardingOutboxesNestedInput
@@ -497,6 +527,8 @@ export type InviteOnboardingOutboxUncheckedUpdateInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -517,6 +549,8 @@ export type InviteOnboardingOutboxCreateManyInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -534,6 +568,8 @@ export type InviteOnboardingOutboxUpdateManyMutationInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -554,6 +590,8 @@ export type InviteOnboardingOutboxUncheckedUpdateManyInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -584,6 +622,8 @@ export type InviteOnboardingOutboxCountOrderByAggregateInput = {
   completedAt?: Prisma.SortOrder
   nextRetryAt?: Prisma.SortOrder
   failureReason?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -608,6 +648,8 @@ export type InviteOnboardingOutboxMaxOrderByAggregateInput = {
   completedAt?: Prisma.SortOrder
   nextRetryAt?: Prisma.SortOrder
   failureReason?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -628,6 +670,8 @@ export type InviteOnboardingOutboxMinOrderByAggregateInput = {
   completedAt?: Prisma.SortOrder
   nextRetryAt?: Prisma.SortOrder
   failureReason?: Prisma.SortOrder
+  traceId?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -775,6 +819,8 @@ export type InviteOnboardingOutboxCreateWithoutWorkspaceInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   campaign: Prisma.InviteCampaignCreateNestedOneWithoutOutboxesInput
@@ -796,6 +842,8 @@ export type InviteOnboardingOutboxUncheckedCreateWithoutWorkspaceInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -845,6 +893,8 @@ export type InviteOnboardingOutboxScalarWhereInput = {
   completedAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   nextRetryAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   failureReason?: Prisma.StringNullableFilter<"InviteOnboardingOutbox"> | string | null
+  traceId?: Prisma.StringNullableFilter<"InviteOnboardingOutbox"> | string | null
+  deadlineAt?: Prisma.DateTimeNullableFilter<"InviteOnboardingOutbox"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"InviteOnboardingOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"InviteOnboardingOutbox"> | Date | string
 }
@@ -862,6 +912,8 @@ export type InviteOnboardingOutboxCreateWithoutCampaignInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutOnboardingOutboxesInput
@@ -883,6 +935,8 @@ export type InviteOnboardingOutboxUncheckedCreateWithoutCampaignInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -926,6 +980,8 @@ export type InviteOnboardingOutboxCreateWithoutTokenInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutOnboardingOutboxesInput
@@ -947,6 +1003,8 @@ export type InviteOnboardingOutboxUncheckedCreateWithoutTokenInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -992,6 +1050,8 @@ export type InviteOnboardingOutboxCreateManyWorkspaceInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1009,6 +1069,8 @@ export type InviteOnboardingOutboxUpdateWithoutWorkspaceInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   campaign?: Prisma.InviteCampaignUpdateOneRequiredWithoutOutboxesNestedInput
@@ -1030,6 +1092,8 @@ export type InviteOnboardingOutboxUncheckedUpdateWithoutWorkspaceInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1049,6 +1113,8 @@ export type InviteOnboardingOutboxUncheckedUpdateManyWithoutWorkspaceInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1068,6 +1134,8 @@ export type InviteOnboardingOutboxCreateManyCampaignInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1085,6 +1153,8 @@ export type InviteOnboardingOutboxUpdateWithoutCampaignInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutOnboardingOutboxesNestedInput
@@ -1106,6 +1176,8 @@ export type InviteOnboardingOutboxUncheckedUpdateWithoutCampaignInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1125,6 +1197,8 @@ export type InviteOnboardingOutboxUncheckedUpdateManyWithoutCampaignInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1144,6 +1218,8 @@ export type InviteOnboardingOutboxCreateManyTokenInput = {
   completedAt?: Date | string | null
   nextRetryAt?: Date | string | null
   failureReason?: string | null
+  traceId?: string | null
+  deadlineAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1161,6 +1237,8 @@ export type InviteOnboardingOutboxUpdateWithoutTokenInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutOnboardingOutboxesNestedInput
@@ -1182,6 +1260,8 @@ export type InviteOnboardingOutboxUncheckedUpdateWithoutTokenInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1201,6 +1281,8 @@ export type InviteOnboardingOutboxUncheckedUpdateManyWithoutTokenInput = {
   completedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRetryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  traceId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1223,6 +1305,8 @@ export type InviteOnboardingOutboxSelect<ExtArgs extends runtime.Types.Extension
   completedAt?: boolean
   nextRetryAt?: boolean
   failureReason?: boolean
+  traceId?: boolean
+  deadlineAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -1246,6 +1330,8 @@ export type InviteOnboardingOutboxSelectCreateManyAndReturn<ExtArgs extends runt
   completedAt?: boolean
   nextRetryAt?: boolean
   failureReason?: boolean
+  traceId?: boolean
+  deadlineAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -1269,6 +1355,8 @@ export type InviteOnboardingOutboxSelectUpdateManyAndReturn<ExtArgs extends runt
   completedAt?: boolean
   nextRetryAt?: boolean
   failureReason?: boolean
+  traceId?: boolean
+  deadlineAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -1292,11 +1380,13 @@ export type InviteOnboardingOutboxSelectScalar = {
   completedAt?: boolean
   nextRetryAt?: boolean
   failureReason?: boolean
+  traceId?: boolean
+  deadlineAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type InviteOnboardingOutboxOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"outboxId" | "workspaceId" | "userId" | "campaignId" | "tokenId" | "taskId" | "workflowRunId" | "status" | "attemptCount" | "claimedAt" | "claimedBy" | "dispatchedAt" | "completedAt" | "nextRetryAt" | "failureReason" | "createdAt" | "updatedAt", ExtArgs["result"]["inviteOnboardingOutbox"]>
+export type InviteOnboardingOutboxOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"outboxId" | "workspaceId" | "userId" | "campaignId" | "tokenId" | "taskId" | "workflowRunId" | "status" | "attemptCount" | "claimedAt" | "claimedBy" | "dispatchedAt" | "completedAt" | "nextRetryAt" | "failureReason" | "traceId" | "deadlineAt" | "createdAt" | "updatedAt", ExtArgs["result"]["inviteOnboardingOutbox"]>
 export type InviteOnboardingOutboxInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   campaign?: boolean | Prisma.InviteCampaignDefaultArgs<ExtArgs>
@@ -1345,6 +1435,14 @@ export type $InviteOnboardingOutboxPayload<ExtArgs extends runtime.Types.Extensi
     completedAt: Date | null
     nextRetryAt: Date | null
     failureReason: string | null
+    /**
+     * P2 断点G修复：端到端 traceId（与 TaskEnvelope.traceId / AuditLog.traceId 对齐）
+     */
+    traceId: string | null
+    /**
+     * P2 断点I修复：绝对超时时间戳，超过则 consumer 标记 FAILED
+     */
+    deadlineAt: Date | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["inviteOnboardingOutbox"]>
@@ -1788,6 +1886,8 @@ export interface InviteOnboardingOutboxFieldRefs {
   readonly completedAt: Prisma.FieldRef<"InviteOnboardingOutbox", 'DateTime'>
   readonly nextRetryAt: Prisma.FieldRef<"InviteOnboardingOutbox", 'DateTime'>
   readonly failureReason: Prisma.FieldRef<"InviteOnboardingOutbox", 'String'>
+  readonly traceId: Prisma.FieldRef<"InviteOnboardingOutbox", 'String'>
+  readonly deadlineAt: Prisma.FieldRef<"InviteOnboardingOutbox", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"InviteOnboardingOutbox", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"InviteOnboardingOutbox", 'DateTime'>
 }

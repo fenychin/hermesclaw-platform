@@ -9,6 +9,12 @@
   "source": "builtin",
   "category": ["市场研究", "商业情报", "竞争分析"],
   "bindSkills": [
+    "company-intelligence",
+    "social-footprint",
+    "website-discovery",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-competitor-monitor",
     "skill-market-radar",
     "skill-trend-analysis"

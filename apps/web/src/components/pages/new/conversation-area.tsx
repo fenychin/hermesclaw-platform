@@ -382,15 +382,27 @@ export function ConversationArea({
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingContent, renderableMessages]);
 
-  /** 沉淀为技能：收集对话内容，创建技能记录 */
+  /** 沉淀为技能:收集对话内容,创建技能记录
+   *
+   * P0 修复(2026-07-26):
+   *   旧实现 name 为 `对话沉淀: ${skillName}`(中文+冒号+空格)违反
+   *   SkillCreateSchema 的 `^[a-z0-9-]+$` 正则,请求必被 400 拒绝。
+   *   且未传 skillMdContent,创建出的技能无 SKILL.md 物理文件。
+   *
+   *   新实现:
+   *     1. name 转 kebab-case + 短 hash 后缀(避免重名,符合正则)
+   *     2. 自动从对话内容生成 SKILL.md(frontmatter + 能力清单 + 约束条件)
+   *     3. 传入 skillMdContent + version=v0.1.0 + source=CUSTOM
+   *     4. 后端 POST /api/skills 同步创建 .agents/skills/<name>/SKILL.md
+   */
   const handleSaveAsSkill = useCallback(async () => {
     if (savingSkill || createdSkillId) return;
     setSavingSkill(true);
     try {
-      // 提取对话中最后一条用户消息作为技能名
+      // 提取对话中最后一条用户消息作为技能标题(用于描述,非 name)
       const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
-      const skillName = lastUserMsg
-        ? lastUserMsg.content.slice(0, 40).replace(/\n/g, " ")
+      const skillTitle = lastUserMsg
+        ? lastUserMsg.content.slice(0, 40).replace(/\n/g, " ").trim()
         : "对话沉淀技能";
 
       // 收集所有 AI 回复作为技能描述/内容
@@ -399,14 +411,70 @@ export function ConversationArea({
         .map((m) => m.content)
         .join("\n\n---\n\n");
 
+      // name 转 kebab-case:仅保留 [a-z0-9-],中文/标点/空格转 -
+      // 加 4 位 hash 后缀避免重名(基于时间戳)
+      const kebabBase = skillTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 30) || "sediment";
+      const hashSuffix = Date.now().toString(36).slice(-4);
+      const skillName = `sediment-${kebabBase}-${hashSuffix}`;
+
+      // 自动生成 SKILL.md(遵循 ft-* 规范:frontmatter + 能力清单 + 约束条件 + 所需工具)
+      const skillMdContent = [
+        "---",
+        `name: ${skillName}`,
+        `description: ${aiContent.slice(0, 200).replace(/\n/g, " ") || "从对话中沉淀的技能"}`,
+        "version: 0.1.0",
+        "industry: custom",
+        `role: 对话沉淀`,
+        "allowed-tools: Read, Grep",
+        "disable-model-invocation: false",
+        "---",
+        "",
+        `# 对话沉淀:${skillTitle}`,
+        "",
+        "## 能力清单 (can_do)",
+        "",
+        "- 根据对话上下文执行对应任务",
+        "- 复用已有对话中的经验与决策路径",
+        "- 在缺少关键信息时主动询问用户",
+        "",
+        "## 约束条件 (cannot_do)",
+        "",
+        "- 信息不足时不得擅自决策,须主动询问",
+        "- 不得执行高风险操作(删除/支付/合同签署等)",
+        "- 不得绕过 RBAC 工作空间隔离",
+        "",
+        "## 所需工具 / 连接器",
+        "",
+        "- Read — 读取对话历史与上下文",
+        "- Grep — 检索历史沉淀的相似技能",
+        "",
+        "## 沉淀来源",
+        "",
+        "本技能由对话沉淀自动生成,原始对话内容作为参考上下文:",
+        "",
+        "```markdown",
+        aiContent.slice(0, 4000),
+        "```",
+        "",
+      ].join("\n");
+
       const result = await apiClient.createSkill({
-        name: `对话沉淀: ${skillName}`,
+        name: skillName,
         description: aiContent.slice(0, 800) || "从对话中沉淀的技能",
+        version: "v0.1.0",
         category: "custom:对话沉淀",
+        source: "CUSTOM",
+        automationLevel: "L2",
+        skillMdContent,
         inputSchema: JSON.stringify({
-          role: skillName,
+          role: "对话沉淀",
           capabilities: ["根据对话上下文执行对应任务", "复用已有对话中的经验"],
-          commandName: skillName.toLowerCase().replace(/\s+/g, "-").slice(0, 30),
+          commandName: skillName,
+          sedimentSource: "conversation",
         }),
         outputSchema: JSON.stringify({
           constraints: ["信息不足时主动询问", "不得执行高风险操作"],
@@ -419,10 +487,10 @@ export function ConversationArea({
       if (skillId) {
         setCreatedSkillId(skillId);
       } else {
-        setCreatedSkillId("__no_id__"); // 成功但无 ID，仍展示成功态
+        setCreatedSkillId("__no_id__"); // 成功但无 ID,仍展示成功态
       }
       toast.success("技能已沉淀", {
-        description: `「${skillName}」已保存至智慧大脑`,
+        description: `「${skillTitle}」已保存至智慧大脑`,
       });
     } catch (err) {
       toast.error("沉淀技能失败", {

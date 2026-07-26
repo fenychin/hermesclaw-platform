@@ -193,6 +193,21 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
   // 决策审批接口对接与乐观更新
   const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected", comment?: string, confirm = false) => {
+    // v3.44.x L4_FORBIDDEN 复盘修复 ❷：L4 前置拦截(参考 approvals-detail-client.tsx:137-148)
+    // —— L4 动作绝对禁止自动审批(AGENTS.md §4.7),审批通道亦不得放行。
+    //    不调用 API,直接 toast 友好提示,避免后端 403 + 不友好错误链路。
+    if (!confirm) {
+      const target = checkpoints.find((cp) => cp.checkpointId === id || cp.id === id);
+      const autoLevel = (target as any)?.automationLevel;
+      if (autoLevel === "L4") {
+        toast.error("L4 操作绝对禁止自动执行，须由人工在源业务系统发起", {
+          description: "依据 AGENTS.md §4.7，L4 动作审批通道亦不得放行",
+          duration: 8000,
+        });
+        return;
+      }
+    }
+
     // P2-2-4 修复：critical 级别 checkpoint 增加前端二次确认（防误点）
     // 后端 L3 校验仍保留（ConfirmationRequiredError），前端确认仅用于提升 UX
     if (!confirm) {
@@ -255,7 +270,19 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
         toast.dismiss(toastId);
         return;
       }
+      // v3.44.x L4_FORBIDDEN 复盘修复 ❸：识别后端 errorCode,显示友好提示(参考 chat/page-client.tsx:617)
+      // —— 经 L4 前置拦截后,理论上不会再触发 L4_FORBIDDEN;此处保留作为兜底防御
+      const errorCode = (err as any)?.errorCode;
       const message = err instanceof Error ? err.message : "未知错误";
+      // L4_FORBIDDEN 兜底:即使前置拦截漏过,后端拒绝时也显示友好提示而非原始错误码
+      if (errorCode === "L4_FORBIDDEN") {
+        toast.error("L4 操作绝对禁止自动执行，须由人工在源业务系统发起", {
+          id: toastId,
+          description: "依据 AGENTS.md §4.7，L4 动作审批通道亦不得放行",
+          duration: 8000,
+        });
+        return;
+      }
       // v3.44.x P1-4.4：服务端已切到 expired / cancelled 时，客户端缓存可能滞后；
       // 检测「过期 / 已超时 / 已决定 / cancelled」等终态消息，主动给出「立即刷新」按钮。
       const isTerminal =

@@ -9,6 +9,53 @@ const INDUSTRY_KEYWORDS: Record<string, string[]> = { "foreign-trade": ["询盘"
 export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url)
+
+    // P2 修复断点 D：当提供 bindingId 时，返回该 binding 关联的 WorkflowRun 列表
+    // 前端 evidence 页面调用 /api/workflows?bindingId=xxx 期望返回 { runs: WorkflowRun[] }
+    // 链路：bindingId → TesterWorkspaceBinding(campaignId+userId) → InviteOnboardingOutbox(workflowRunId) → WorkflowRun
+    const bindingId = searchParams.get("bindingId")
+    if (bindingId) {
+      const binding = await prisma.testerWorkspaceBinding.findUnique({
+        where: { bindingId },
+        select: { campaignId: true, userId: true, workspaceId: true },
+      })
+      if (!binding) {
+        return successResponse({ runs: [] })
+      }
+      const outboxes = await prisma.inviteOnboardingOutbox.findMany({
+        where: {
+          campaignId: binding.campaignId,
+          userId: binding.userId,
+          workspaceId: binding.workspaceId,
+          workflowRunId: { not: null },
+        },
+        select: { workflowRunId: true },
+      })
+      const runIds = outboxes.map((o) => o.workflowRunId).filter((v): v is string => v !== null)
+      if (runIds.length === 0) {
+        return successResponse({ runs: [] })
+      }
+      const runs = await prisma.workflowRun.findMany({
+        where: { runId: { in: runIds } },
+        orderBy: { createdAt: "desc" },
+        select: {
+          runId: true,
+          workflowId: true,
+          status: true,
+          mode: true,
+          triggeredBy: true,
+          triggerType: true,
+          startedAt: true,
+          completedAt: true,
+          durationMs: true,
+          errorMessage: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      })
+      return successResponse({ runs })
+    }
+
     const industry = searchParams.get("industry"); const status = searchParams.get("status") ?? "active"
     const where: Prisma.WorkflowWhereInput = { workspaceId: ctx.workspaceId, status }
     const keywords = industry ? INDUSTRY_KEYWORDS[industry] : null

@@ -9,6 +9,13 @@
   "source": "builtin",
   "category": ["外贸分析", "询盘管理", "商机情报"],
   "bindSkills": [
+    "inquiry-grade",
+    "customer-profile",
+    "company-intelligence",
+    "agent-dispatch",
+    "result-first-delivery"
+  ],
+  "_originalBindSkills": [
     "skill-002",
     "skill-005",
     "skill-inquiry-grade-pro",

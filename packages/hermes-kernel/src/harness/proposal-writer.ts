@@ -78,6 +78,8 @@ export async function writeProposalsFromEvaluation(
   }
 
   // P0-I2 修复：优先使用 DI 注入的 writeAudit；降级路径仅用于测试向后兼容
+  // P0-4 修复：targetType 与全代码库约定对齐（小写单数名词 "proposal"，
+  // 详见 prisma/schema.prisma 与 event-contracts/src/audit-action.ts §401 契约）
   const auditDetail = JSON.stringify({ count: created })
   const auditAction = 'harness.proposals.auto_generated'
   if (writeAudit) {
@@ -85,7 +87,7 @@ export async function writeProposalsFromEvaluation(
       workspaceId,
       actor: 'system',
       action: auditAction,
-      targetType: 'HarnessProposal',
+      targetType: 'proposal',
       targetId: workspaceId,
       detail: auditDetail,
       riskLevel: created > 0 ? 'medium' : 'low',
@@ -100,7 +102,7 @@ export async function writeProposalsFromEvaluation(
       data: {
         action: auditAction,
         actor: 'system',
-        targetType: 'HarnessProposal',
+        targetType: 'proposal',
         targetId: workspaceId,
         detail: auditDetail,
         workspaceId,

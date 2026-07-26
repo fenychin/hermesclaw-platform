@@ -1896,6 +1896,8 @@ model TaskEnvelope {
   callbackTarget        String?
   policySnapshotVersion String
   version               String   @default("1.0")
+  /// P2 端到端 traceId（与 AuditLog.traceId / InviteOnboardingOutbox.traceId 对齐）
+  traceId               String?
   status                String   @default("pending")
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
@@ -1904,6 +1906,7 @@ model TaskEnvelope {
   @@index([workspaceId, workflowRunId])
   @@index([workspaceId, taskId])
   @@index([idempotencyKey])
+  @@index([traceId])
 }
 
 // ============================================================
@@ -3491,6 +3494,11 @@ model TesterWorkspaceBinding {
   /// ACTIVE | REVOKED
   status String @default("ACTIVE")
 
+  /// P2 断点F修复：dispatch 成功后写入 WorkflowRun.runId，建立 binding→run 强关联
+  workflowRunId String?
+  /// P2 断点F修复：binding 当前执行的场景 ID（start API 传入）
+  scenarioId    String?
+
   boundAt   DateTime  @default(now())
   revokedAt DateTime?
   revokedBy String?
@@ -3499,6 +3507,7 @@ model TesterWorkspaceBinding {
   @@index([workspaceId])
   @@index([campaignId])
   @@index([tokenId])
+  @@index([workflowRunId])
 }
 
 /// Onboarding Outbox（Stage 1 P0）
@@ -3534,6 +3543,11 @@ model InviteOnboardingOutbox {
   nextRetryAt   DateTime?
   failureReason String?
 
+  /// P2 断点G修复：端到端 traceId（与 TaskEnvelope.traceId / AuditLog.traceId 对齐）
+  traceId      String?
+  /// P2 断点I修复：绝对超时时间戳，超过则 consumer 标记 FAILED
+  deadlineAt   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -3542,6 +3556,7 @@ model InviteOnboardingOutbox {
   @@index([campaignId])
   @@index([tokenId])
   @@index([taskId])
+  @@index([traceId])
 }
 
 /// InviteEmailOutbox — 邮件投递 outbox（Stage 1 P1 / PII 整改）

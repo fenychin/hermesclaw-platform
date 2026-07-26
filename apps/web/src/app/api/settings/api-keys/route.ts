@@ -11,10 +11,11 @@ import { withRBAC } from "@/lib/server/api-handler";
 import type { WorkspaceContext } from "@/lib/workspace";
 
 // P0-10 修复：GET 加 RBAC（VIEWER 可查看自己的密钥）
+// P0 修复：listApiKeys 按 ctx.workspaceId 过滤，防止跨工作空间读取
 export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
   if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
   try {
-    const keys = await listApiKeys(ctx.userId);
+    const keys = await listApiKeys(ctx.userId, ctx.workspaceId);
     return NextResponse.json(keys);
   } catch {
     return NextResponse.json({ error: "获取 API 密钥列表失败" }, { status: 500 });
@@ -22,6 +23,7 @@ export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
 }, "VIEWER");
 
 // P0-10 修复：POST 加 RBAC（MEMBER 可创建密钥）
+// P0 修复：workspaceId 从 ctx 取（之前永远为 NULL，导致归属丢失）
 export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
@@ -32,7 +34,12 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
       return NextResponse.json({ error: "参数不完整" }, { status: 400 });
     }
 
-    const apiKey = await createApiKey(ctx.userId, { name, permission, expiresAt });
+    const apiKey = await createApiKey(ctx.userId, {
+      name,
+      permission,
+      expiresAt,
+      workspaceId: ctx.workspaceId,
+    });
 
     try {
       await writeAuditLog({
@@ -64,6 +71,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
 }, "MEMBER");
 
 // P0-10 修复：DELETE 加 RBAC（MEMBER 可删除自己的密钥）
+// P0 修复：deleteApiKey 校验 workspaceId 隔离
 export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
   if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
@@ -72,7 +80,7 @@ export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "缺少密钥 ID" }, { status: 400 });
 
-    await deleteApiKey(ctx.userId, id);
+    await deleteApiKey(ctx.userId, id, ctx.workspaceId);
 
     try {
       await writeAuditLog({
