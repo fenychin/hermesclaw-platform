@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import {
   Bot,
   AlertTriangle,
@@ -37,14 +38,20 @@ function RiskLevelIndicator({ level }: { level?: AgentRiskLevel }) {
 }
 
 function AgentCard({ agent }: { agent: Agent }) {
+  const router = useRouter();
   const initial = agent.name.charAt(0).toUpperCase();
   const hasHarnessStatus =
     agent.harnessStatus && agent.harnessStatus !== "none";
   const hasCanary = !!agent.activeCanaryId;
+  // 核心功能介绍：优先使用 description，缺失时回退到 canDo 首条，均空则显示占位文案
+  const coreSummary =
+    agent.description?.trim() ||
+    agent.canDo?.[0]?.trim() ||
+    "暂无核心功能介绍";
 
   return (
     <div
-      onClick={() => window.location.href = `/brain/agents/${agent.id}`}
+      onClick={() => router.push(`/brain/agents/${agent.id}`)}
       className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer flex flex-col"
     >
       <div className="flex items-start gap-3">
@@ -70,6 +77,13 @@ function AgentCard({ agent }: { agent: Agent }) {
           </div>
           <p className="text-muted-foreground truncate text-xs mt-1">
             {agent.role}
+          </p>
+          {/* 核心功能介绍：line-clamp-2 限制两行，保持卡片高度一致 */}
+          <p
+            className="text-muted-foreground/80 text-[11px] leading-snug mt-1.5 line-clamp-2"
+            title={coreSummary}
+          >
+            {coreSummary}
           </p>
           <div className="flex items-center gap-2 mt-3 text-[10px] text-muted-foreground">
             <span>技能 {agent.bindSkills.length}</span>
@@ -112,7 +126,8 @@ function AgentCard({ agent }: { agent: Agent }) {
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            window.location.href = `/workspace/chat?agent=${agent.id}`;
+            // P2 修复（2026-07-26）：改用 router.push 客户端路由，避免整页刷新导致的跳转卡顿
+            router.push(`/workspace/chat?agent=${agent.id}`);
           }}
           className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 shadow-sm border border-border bg-primary text-primary-foreground"
         >
@@ -131,14 +146,16 @@ function AgentGridSkeleton() {
       {Array.from({ length: 6 }).map((_, i) => (
         <div
           key={i}
-          className="border border-border rounded-xl bg-card/30 p-4 h-[140px] animate-pulse"
+          className="border border-border rounded-xl bg-card/30 p-4 h-[176px] animate-pulse"
         >
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-accent shrink-0" />
             <div className="flex-1 space-y-2">
               <div className="w-24 h-4 rounded bg-accent" />
               <div className="w-16 h-3 rounded bg-accent" />
-              <div className="w-32 h-3 rounded bg-accent mt-4" />
+              <div className="w-full h-3 rounded bg-accent mt-3" />
+              <div className="w-2/3 h-3 rounded bg-accent" />
+              <div className="w-32 h-3 rounded bg-accent mt-3" />
             </div>
           </div>
         </div>

@@ -357,6 +357,31 @@ export interface ChatInput {
    * 缺失/未注入 invokeBrowserTool 时按"无工具"模式处理（向后兼容）。
    */
   liveBrowserSessionId?: string;
+
+  // ─── P1 修复（2026-07-26）：智能体配置注入（详情页 ↔ 对话框同步） ───
+
+  /**
+   * 当前对话绑定的智能体 ID（可选）。
+   *
+   * 由 route.ts 从 body.agentId 或 URL ?agent= 注入。
+   * 当此字段存在时，handler 会将 agentConfig.canDo / cannotDo 拼接到 system prompt
+   *（AGENT_BOUNDARY 块），让 LLM 知道智能体的能力边界并拒绝越界请求。
+   */
+  agentId?: string;
+
+  /**
+   * 智能体配置快照（可选，由 route.ts 从 Prisma 加载后注入）。
+   *
+   * 包含 canDo/cannotDo 数组，供 handler 拼接到 system prompt。
+   * 不依赖 handler 直接读 Prisma（保持 kernel 包独立性）。
+   */
+  agentConfig?: {
+    id: string;
+    name: string;
+    canDo: string[];
+    cannotDo: string[];
+    role?: string;
+  };
 }
 
 // ==============================
@@ -842,9 +867,24 @@ export async function executeChatStream(
     timeContext +
     (capsuleContext ? capsuleContext : "");
 
+  // P1 修复（2026-07-26）：智能体边界注入 — 将 canDo/cannotDo 拼接到 system prompt
+  //   当 route.ts 加载了 agentConfig 时，让 LLM 知道智能体身份与能力边界，
+  //   在用户请求超出 canDo 范围或命中 cannotDo 时主动拒绝。
+  //   这是详情页配置影响对话框执行流程的核心注入点。
+  const agentBoundaryContext = input.agentConfig
+    ? "\n\n【AGENT_BOUNDARY — 智能体身份与行为边界】\n" +
+      `当前对话已绑定智能体: ${input.agentConfig.name}(${input.agentConfig.id})\n` +
+      `角色定位: ${input.agentConfig.role ?? "(未指定)"}\n` +
+      `允许行为(canDo):\n- ${input.agentConfig.canDo.join("\n- ")}\n` +
+      `禁止行为(cannotDo,违反时必须拒绝并说明原因):\n- ${input.agentConfig.cannotDo.join("\n- ")}\n` +
+      `当用户请求超出 canDo 范围或命中 cannotDo 时,你必须明确拒绝并说明原因,不得绕过。\n` +
+      "【AGENT_BOUNDARY 结束】"
+    : "";
+  const fullSystemWithAgent = fullSystem + agentBoundaryContext;
+
   // 7. 预估 token
   const estimatedTokens = Math.ceil(
-    (fullSystem.length +
+    (fullSystemWithAgent.length +
       messages.reduce((sum, m) => sum + m.content.length, 0)) /
       4,
   );
@@ -943,9 +983,10 @@ export async function executeChatStream(
   console.log(`[chat-handler] enableBrowserTools=${enableBrowserTools}, hasLiveBrowserSessionId=${Boolean(input.liveBrowserSessionId)}, hasInvokeBrowserTool=${Boolean(deps.invokeBrowserTool)}, liveBrowserSessionId=${input.liveBrowserSessionId?.slice(0, 8) ?? "null"}`)
 
   // 启用工具时追加 browser tools system prompt
+  // P1 修复（2026-07-26）：基于 fullSystemWithAgent 装配，保留 AGENT_BOUNDARY 块
   const effectiveSystem = enableBrowserTools
-    ? fullSystem + BROWSER_TOOLS_SYSTEM_PROMPT
-    : fullSystem;
+    ? fullSystemWithAgent + BROWSER_TOOLS_SYSTEM_PROMPT
+    : fullSystemWithAgent;
 
   // 工具循环状态：每轮 LLM 响应可能是纯文本（结束）或 tool_calls（继续）
   // messages 数组在循环中会被追加 assistant(tool_calls) + tool(结果) 消息

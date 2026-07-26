@@ -168,10 +168,11 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
   const queryClient = useQueryClient();
 
   // ---- 治理数据 ----
+  // P0 修复（2026-07-26）：/brain 子页面治理查询改走 /api/brain/agents/* 管道（§8.2 三域 Store 隔离）
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["agent-governance", agentId],
     queryFn: async (): Promise<GovernanceData> => {
-      const res = await fetch(`/api/agents/${agentId}/governance`);
+      const res = await fetch(`/api/brain/agents/${agentId}/governance`);
       if (!res.ok) throw new Error("加载治理状态失败");
       const json = await res.json();
       if (!json.success) throw new Error(json.error ?? "加载失败");
@@ -191,7 +192,8 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
     if (!targetLevel || !proposeReason.trim()) return;
     setProposeSubmitting(true);
     try {
-      const res = await fetch(`/api/agents/${agentId}/propose`, {
+      // P0 修复（2026-07-26）：改走 /api/brain/agents/* 管道（§8.2 三域 Store 隔离）
+      const res = await fetch(`/api/brain/agents/${agentId}/propose`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -234,7 +236,8 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
       if (!data?.activeCanary) return;
       setCanarySubmitting(true);
       try {
-        const res = await fetch(`/api/agents/${agentId}/canary/decide`, {
+        // P0 修复（2026-07-26）：改走 /api/brain/agents/* 管道（§8.2 三域 Store 隔离）
+        const res = await fetch(`/api/brain/agents/${agentId}/canary/decide`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
