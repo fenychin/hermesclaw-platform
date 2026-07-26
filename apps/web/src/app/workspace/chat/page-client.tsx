@@ -986,15 +986,45 @@ function NewTopicPageInner() {
 
     // 特殊处理：create_automation 意图 — v3.00.18.04-beta 闭环优化:
     //   1. 预填引导文本,让用户与 AI 讨论方案
-    //   2. 用户说"确认执行"后,后端 chat/route.ts 自动提取并创建任务
+    //   2. 用户说"确认执行方案X"后,后端 chat/route.ts 通过 extractAutomationJson
+    //      提取 LLM 输出的 [SCHEDULE_JSON]/```json``` 块并创建 UserSchedule
     //   3. 前端通过 toast 引导用户回到 /workspace/automations 查看已创建的任务
     //   4. 任务以 enabled=false 创建,在"任务模板"tab 的"AI 建议"区等待用户确认启用
+    //   修复 v3.00.18.04-beta: 提示词明确告知 LLM 在末尾输出确认机制说明,
+    //     让用户清楚地知道下一步如何确认执行(原提示词仅说「我选定后说确认执行」,
+    //     LLM 可能不输出明确指引,导致用户"不知道下一步怎么办")
+    //   修复 v3.00.18.04-beta.2: 注入 SCHEDULE_AUTOMATION_SYSTEM_PROMPT 强制 LLM
+    //     在用户确认时输出 [SCHEDULE_JSON] 块,防止 LLM 虚构执行报告(如编造
+    //     "CRON-20260726-DSYNC-5M-001"、同步 1238 条记录等不存在的内容)
     if (intent === "create_automation" && !workflowAutoTriggeredRef.current) {
       workflowAutoTriggeredRef.current = true;
 
-      const automationPrompt = `我要创建定时任务。请给3个方案（含cron和优势），我选定后说「确认执行」即可。`;
+      const automationPrompt = `我要创建定时任务。请给3个方案（含 cron 表达式和优势说明），并在末尾明确告知我如何确认执行（例如：回复「确认执行方案1」即可创建该任务）。`;
+
+      // 专用 systemPrompt:引导 LLM 走"方案→确认→[SCHEDULE_JSON]"闭环
+      // 关键约束:禁止虚构执行报告,确认时必须输出结构化 JSON 块
+      const scheduleSystemPrompt = `你正在协助用户创建定时自动化任务（Hermes Schedule）。请严格遵守以下规则：
+
+【流程阶段】
+- 阶段1（规划）：用户请求方案时,输出 3 个不同 cron 的方案,每个方案包含：方案编号、任务名称、cron 表达式（5 段 Unix cron）、优势说明。在末尾告知用户：「回复「确认执行方案N」即可创建该任务」。
+- 阶段2（确认）：用户回复"确认执行方案N"或类似确认意图时,从已输出的方案中选取对应的一项,在回答末尾必须输出 [SCHEDULE_JSON] 块,格式如下：
+[SCHEDULE_JSON]
+{"name":"任务名称","cronExpression":"0 9 * * *","description":"任务描述"}
+[/SCHEDULE_JSON]
+
+【硬性约束】
+1. 禁止虚构执行结果：不得编造"任务已执行""同步N条记录""执行ID:CRON-XXX""RUN-XXX"等任何执行报告。任务实际执行由后端 cron 调度器在到点后触发,本对话仅完成"创建任务"动作。
+2. 必须输出结构化标记：用户确认时如不输出 [SCHEDULE_JSON] 块,后端将无法创建任务,用户将看不到任何结果。
+3. 任务以 enabled=false 创建：创建后用户需在「自动化」面板的"任务模板"tab 中手动启用,任务才会按 cron 自动触发。
+4. cron 必须是 5 段 Unix cron（分 时 日 月 周）。例如每天9:00 → "0 9 * * *"。
+5. 任务名称简洁（≤30字）,描述清晰（≤100字）,便于用户在任务列表中识别。
+
+【输出风格】
+- 方案阶段：直接列出 3 个方案,每个方案独立成段。
+- 确认阶段：简短确认后立即输出 [SCHEDULE_JSON] 块,块外不输出多余说明。`;
 
       setInput(automationPrompt);
+      setPendingSystemPrompt(scheduleSystemPrompt);
       toast.message("已为你打开定时任务助手", {
         description: "讨论完成后,任务将自动创建。请回到「自动化」主板块的「任务模板」tab 确认启用",
         action: { label: "前往自动化", onClick: () => router.push("/workspace/automations") },

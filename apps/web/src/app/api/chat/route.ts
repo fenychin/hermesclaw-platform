@@ -1027,8 +1027,13 @@ export async function POST(req: NextRequest) {
         try {
           let schedulePayload = extractAutomationJson(content);
 
+          // v3.00.18.04-beta.2: 传入完整对话历史(p.messages),让 LLM 能从前一轮
+          //   方案中提取用户选定项的 cron+name,即使用户回复"确认执行方案1"不含 cron
           if (!schedulePayload && isScheduleConfirmation(content)) {
-            schedulePayload = await extractAutomationViaLLM(content);
+            schedulePayload = await extractAutomationViaLLM(
+              content,
+              p.messages as Array<{ role: string; content: string }>,
+            );
           }
 
           if (schedulePayload) {

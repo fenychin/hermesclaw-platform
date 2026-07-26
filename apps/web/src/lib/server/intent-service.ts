@@ -71,10 +71,30 @@ const DELIVERABLE_PATTERNS: Array<{ pattern: RegExp; actionType: string; label: 
 const HIGH_RISK_DELIVERABLE_PATTERN = /发送|发信|邮件|email|删除|delete|付款|支付|转账|取消订单|退款|pay|transfer|cancel\s+order|refund|部署|deploy/i
 
 /**
+ * schedule.create 讨论/确认阶段识别（v3.00.18.04-beta 修复）。
+ *
+ * 背景：用户点击【在对话中创建】后预填提示词 "我要创建定时任务。请给3个方案..."
+ * 会被 DELIVERABLE_PATTERNS 匹配 "创建定时任务" 误判为 deliverable，
+ * 触发 dispatchTaskFromChat 创建空 Task+WorkflowRun，导致 LLM 从未被调用，
+ * 用户既看不到方案也无确认入口。
+ *
+ * 修复：识别 schedule.create 上下文中的两类讨论阶段，统一走 answer 路径，让 LLM
+ *   1. 生成方案（planning）— 用户请求 N 个方案/选项
+ *   2. 提取 JSON 并输出 [SCHEDULE_JSON] 块（confirmation）— 用户选定方案后
+ * 由 chat/route.ts 的 onComplete 回调复用 extractAutomationJson + createScheduleViaOpenClaw
+ * 完成实际 UserSchedule 创建（OpenClaw Cron 适配器）。
+ *
+ * 仅当用户直接给出完整 schedule 参数（无讨论意图）时才走 deliverable。
+ */
+const SCHEDULE_DISCUSSION_PATTERN =
+  /(?:请给|给我|提供|列出|展示|给出)\s*\d*\s*个?\s*(?:方案|选项|建议)|我选定后|供我选择|供选择|确认执行|确认创建|选定方案|选择方案|采纳方案|我选方案|我决定/
+
+/**
  * 聊天意图分类器（规则型，Industry Pack 层）。
  *
  * - 命中 DELIVERABLE_PATTERNS → deliverable，并派生 actionType/riskLevel
  * - 未命中 → answer（纯问答，不创建任务）
+ * - schedule.create 命中讨论/确认模式 → answer（由 LLM 生成方案 + onComplete 创建 UserSchedule）
  *
  * 不调用 LLM，零额外延迟；分类理由写入 rationale 供审计追溯。
  */
@@ -93,6 +113,20 @@ export function classifyChatIntent(
       riskLevel: "low",
       requiresApproval: false,
       rationale: "未命中交付型意图关键词，判定为纯问答",
+    }
+  }
+
+  // schedule.create 讨论/确认阶段修复：识别规划请求或确认执行请求，
+  // 走 answer 路径让 LLM 生成方案 + 输出 [SCHEDULE_JSON]，
+  // 复用 chat/route.ts onComplete 的 extractAutomationJson + createScheduleViaOpenClaw 闭环。
+  if (matched.actionType === "schedule.create" && SCHEDULE_DISCUSSION_PATTERN.test(inputText)) {
+    return {
+      decision: "answer",
+      actionType: "chat.answer",
+      automationLevel,
+      riskLevel: "low",
+      requiresApproval: false,
+      rationale: "schedule.create 讨论阶段（请求方案或确认执行），由 LLM 生成方案并通过 onComplete 创建 UserSchedule",
     }
   }
 
