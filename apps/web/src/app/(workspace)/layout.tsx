@@ -57,7 +57,7 @@ export default async function WorkspaceLayout({
   }
 
   return (
-    <AppShell>
+    <AppShell workspaceId={member.workspaceId}>
       {children}
       <WorkspaceOverlays />
       <Toaster richColors closeButton position="bottom-right" />

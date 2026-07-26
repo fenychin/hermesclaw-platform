@@ -30,6 +30,7 @@ HermesClaw_VibeCoding_Prompts.md
 
 # user uploaded files
 /public/uploads/
+apps/web/public/uploads/
 
 # tmp / cache
 /.tmp/

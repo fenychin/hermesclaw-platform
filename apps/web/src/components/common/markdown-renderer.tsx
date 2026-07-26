@@ -38,6 +38,8 @@ const StreamdownRendererImpl = dynamic(
 interface MarkdownErrorBoundaryProps {
   /** 渲染内容（降级时展示 + 作为 resetKey） */
   content: string;
+  /** 流式推理过程（reasoning_content，可选） */
+  reasoning?: string;
   children: ReactNode;
 }
 
@@ -105,6 +107,11 @@ class MarkdownErrorBoundary extends Component<
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             Markdown 渲染失败，以下为原始文本
           </p>
+          {this.props.reasoning && (
+            <pre className="mb-2 text-xs leading-6 text-muted-foreground/80 whitespace-pre-wrap break-words border-l-2 border-amber-500/30 pl-2">
+              {this.props.reasoning}
+            </pre>
+          )}
           <pre className="text-sm leading-7 text-foreground/90 whitespace-pre-wrap break-words">
             {this.props.content}
           </pre>
@@ -115,10 +122,18 @@ class MarkdownErrorBoundary extends Component<
   }
 }
 
-export function MarkdownRenderer({ content, isStreaming = false }: { content: string; isStreaming?: boolean }) {
+export function MarkdownRenderer({
+  content,
+  isStreaming = false,
+  reasoning,
+}: {
+  content: string;
+  isStreaming?: boolean;
+  reasoning?: string;
+}) {
   return (
-    <MarkdownErrorBoundary content={content}>
-      <StreamdownRendererImpl content={content} isStreaming={isStreaming} />
+    <MarkdownErrorBoundary content={content} reasoning={reasoning}>
+      <StreamdownRendererImpl content={content} isStreaming={isStreaming} reasoning={reasoning} />
     </MarkdownErrorBoundary>
   );
 }

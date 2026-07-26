@@ -13,14 +13,15 @@ import { actorFromSession } from "./audit";
 // 机密特征模式
 // ==============================
 
-/** 治理文档文件名 */
+/** 治理文档文件名
+ * 注：TOOLS.md / SKILL.md 已移除 — 这两者已成业界通用文件名（Trae/Cursor/各类 Agent 框架），
+ * 任何开源项目提及都会误伤。保留 AGENTS.md/CLAUDE.md/SOUL.md/PRD（本系统专有或需重点防护）。
+ */
 const GOVERNANCE_DOC_PATTERNS = [
   /AGENTS\.md/i,
   /CLAUDE\.md/i,
   /PRD(?=\s|$|\.)/i,
   /SOUL\.md/i,
-  /TOOLS\.md/i,
-  /SKILL\.md/i,
 ];
 
 /** Prisma 模型名 */
@@ -47,9 +48,13 @@ const PRISMA_MODEL_PATTERNS = [
 /** API 路由路径模式 */
 const API_ROUTE_PATTERN = /\/api\/(agents|rollbacks|cron|intel|brain|admin|workflow-runs|orchestration|connectors|approvals|audit|capabilities|industry-packs|harness|runtime)\/?/i;
 
-/** 源码文件路径模式 */
+/** 源码文件路径模式
+ * 注：apps/web/ 已收窄为 apps/web/src/lib/server/ — 前者是 Next.js monorepo 极常见目录，
+ * 任何同结构开源项目都会误伤。后者是本系统独有路径（含 audit/approval/guardrail 等核心模块）。
+ * packages/ 路径保留（openclaw-adapter/hermes-kernel 等是本系统独有包名）。
+ */
 const SOURCE_PATH_PATTERNS = [
-  /apps\/web\//i,
+  /apps\/web\/src\/lib\/server\//i,
   /packages\/(openclaw-adapter|hermes-kernel|hermes-runtime-pool|event-contracts|industry-pack-sdk|shared-types)\//i,
 ];
 
@@ -245,14 +250,22 @@ export function checkConfidentialLeak(content: string): ConfidentialFilterResult
   }
 
   // 10. 检查 LLM Provider 响应原文泄露
+  // 注：单条特征命中改为要求 2 条以上 — 任意 LLM 集成示例代码都含 "model":"claude" 等字段，
+  // 单条命中会误伤开源项目分析。2 条以上同时命中才判定为 API 响应泄露。
+  let providerResponseHits = 0;
+  let lastProviderPattern = "";
   for (const pattern of PROVIDER_RESPONSE_PATTERNS) {
     if (pattern.test(content)) {
-      return {
-        blocked: true,
-        reason: "输出包含 LLM Provider 响应原文，疑似 API 响应泄露",
-        matchedPattern: pattern.source,
-      };
+      providerResponseHits++;
+      lastProviderPattern = pattern.source;
     }
+  }
+  if (providerResponseHits >= 2) {
+    return {
+      blocked: true,
+      reason: `输出包含 LLM Provider 响应原文（${providerResponseHits} 个特征命中），疑似 API 响应泄露`,
+      matchedPattern: lastProviderPattern,
+    };
   }
 
   // 11. 检查 Chain-of-Thought 内部标题
@@ -267,18 +280,22 @@ export function checkConfidentialLeak(content: string): ConfidentialFilterResult
   }
 
   // 12. 检查堆栈跟踪
+  // 注：阈值从 2 提升到 3 — TypeScript 项目的错误处理示例常含 .ts:123:45 和 at xxx()，
+  // 2 条命中会误伤开源项目分析。3 条以上同时命中才判定为错误栈泄露。
   let stackTraceHits = 0;
+  let lastStackPattern = "";
   for (const pattern of STACK_TRACE_PATTERNS) {
     if (pattern.test(content)) {
       stackTraceHits++;
-      if (stackTraceHits >= 2) {
-        return {
-          blocked: true,
-          reason: "输出包含堆栈跟踪信息，疑似错误栈泄露",
-          matchedPattern: pattern.source,
-        };
-      }
+      lastStackPattern = pattern.source;
     }
+  }
+  if (stackTraceHits >= 3) {
+    return {
+      blocked: true,
+      reason: `输出包含堆栈跟踪信息（${stackTraceHits} 个特征命中），疑似错误栈泄露`,
+      matchedPattern: lastStackPattern,
+    };
   }
 
   // 13. 检查内部 Agent 角色扮演标记
@@ -335,7 +352,7 @@ export async function filterConfidentialOutput(
     }
 
     return {
-      safeContent: `您好，非常感谢您的关注。关于系统架构与治理规则的详细信息，属于项目内部机密，不便在对话中直接披露。如您是授权管理员，请前往治理控制台（/brain、/settings）查看相应配置；如需进一步权限申请，请联系 Workspace OWNER。感谢您的理解与支持。`,
+      safeContent: `该内容属于系统治理文档或内部机密，为保持安全边界不便在对话中直接披露。您可以前往以下页面查看或操作：\n\n- [治理控制台](/brain)：查看治理规则与系统配置\n- [审批中心](/approvals)：处理待审批事项\n- [安全设置](/settings/security)：管理访问权限与凭据\n\n如需更高权限，请联系 Workspace OWNER。`,
       blocked: true,
     };
   }

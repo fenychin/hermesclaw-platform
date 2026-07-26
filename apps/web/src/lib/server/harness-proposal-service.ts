@@ -68,10 +68,18 @@ export function serializeProposal(p: any) {
   return HarnessProposalSchema.parse({
     id: p.id, proposalId: p.proposalId, workspaceId: p.workspaceId,
     triggeredBy: p.triggeredBy, triggerReason: p.triggerReason,
-    problemStatement: p.problemStatement, evidence: parseJsonField(p.evidence),
+    problemStatement: p.problemStatement,
+    // evidence schema 要求 z.array(z.string())，但 DB 中可能存储对象数组
+    // —— 将每个元素转为字符串（对象则 JSON.stringify）
+    evidence: parseJsonField(p.evidence).map((e: any) =>
+      typeof e === "string" ? e : JSON.stringify(e)
+    ),
     proposedChange, requiresHumanApproval: p.requiresHumanApproval,
     estimatedImpact: p.estimatedImpact, affectedAgents: parseJsonField(p.affectedAgents),
-    rollbackPlan: p.rollbackPlan, status: p.status === "rolled_back" ? "rolled-back" : p.status,
+    // rollbackPlan schema 要求 z.string()，但 DB 中可能为 null
+    // —— null 转为空字符串（schema .default("") 只对 undefined 生效，null 会报错）
+    rollbackPlan: p.rollbackPlan ?? "",
+    status: p.status === "rolled_back" ? "rolled-back" : p.status,
     reviewedBy: p.reviewedBy ?? null, reviewedAt: p.reviewedAt ? p.reviewedAt.toISOString() : null,
     previousSnapshot: p.previousSnapshot ?? null,
     createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(), version: "1.0.0",

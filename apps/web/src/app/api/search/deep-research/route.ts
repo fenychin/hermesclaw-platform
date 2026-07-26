@@ -34,6 +34,15 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { env } from "@/lib/env"
 import type { WorkspaceContext } from "@/lib/workspace"
 
+/**
+ * Next.js 路由最大执行时长（秒）。
+ * GPT Researcher 深度研究可能运行 3-5 分钟，设为 330s（5.5 分钟），
+ * 与上游 Python 服务的 AbortSignal.timeout(330_000) 对齐，
+ * 避免 Next.js 平台层在研究完成前提前终止请求。
+ * 本地 dev 不强制，但 Vercel/生产部署会读取此声明。
+ */
+export const maxDuration = 330;
+
 const DeepResearchSchema = z.object({
   query: z.string().min(1, "query 不能为空"),
   /**

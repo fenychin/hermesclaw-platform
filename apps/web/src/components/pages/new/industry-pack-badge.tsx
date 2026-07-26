@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 interface PackItem {
   packId: string;
@@ -34,7 +35,7 @@ export function IndustryPackBadge() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/industry-packs?status=installed&pageSize=10")
+    fetchWithWorkspace("/api/industry-packs?status=installed&pageSize=10")
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;

@@ -54,12 +54,43 @@ export interface ApprovalDeps {
     confirmed: boolean;
     actionName: string;
   }) => Promise<{ ok: true } | { ok: false; response: Response }>;
+  /**
+   * AI 安全自动审批钩子（可选）。
+   * 注入后，createApprovalCheckpoint 在创建 pending 记录前会先调用此钩子。
+   * - verdict='auto-approved'：直接写入 'auto-approved' 状态，跳过 pending（L3 以下 + 过渡性审批）
+   * - verdict='escalate'：写入 'pending' 状态，等人类审批（L4/critical 由 ai-safety 硬门禁拒绝）
+   *
+   * 安全保障（ai-safety 模块）：
+   * - L4 / critical / 不可逆动作绝对禁止 AI 自动审批
+   * - 所有 AI 自动审批记录审计日志（actor='ai-safety'）
+   * - 人类始终保留 override 能力
+   */
+  tryAiSafetyAutoApprove?: (input: {
+    triggerReason: ApprovalTriggerReason;
+    riskLevel: RiskLevel;
+    automationLevel: string;
+    actionSummary: string;
+    workspaceId: string;
+  }) => Promise<{
+    verdict: "auto-approved" | "escalate";
+    reason: string;
+    assessedAt: string;
+    assessor: string;
+  }>;
 }
 
 const defaultDeps: ApprovalDeps = {
   writeAuditLog: async (input) => {
     const { writeAuditLog } = await import("./audit");
     await writeAuditLog(input);
+  },
+  // AI 安全自动审批钩子（v3.44.x：简化审批流程，L3以下+过渡性审批由 AI 安全机制审批）
+  // —— lazy import 避免循环依赖；生产路径所有未显式覆盖 deps 的 createApprovalCheckpoint
+  //    调用点都会启用 AI 自动审批；L4/critical 由 auto-approve-policy 硬门禁拒绝。
+  // —— 测试路径通过 vi.mock 替换整个 approval 模块或显式传入 deps 覆盖，不受影响。
+  tryAiSafetyAutoApprove: async (input) => {
+    const { tryAiSafetyAutoApprove } = await import("./ai-safety");
+    return tryAiSafetyAutoApprove(input);
   },
 };
 
@@ -193,6 +224,60 @@ export async function createApprovalCheckpoint(
   });
   if (existing) {
     return mapDbToCheckpoint(existing);
+  }
+
+  // 0.5. AI 安全自动审批尝试（L3 以下 + 过渡性审批可由 AI 自动审批，L4/critical 留给人类）
+  if (activeDeps.tryAiSafetyAutoApprove) {
+    const aiDecision = await activeDeps.tryAiSafetyAutoApprove({
+      triggerReason: input.triggerReason,
+      riskLevel: input.riskLevel,
+      automationLevel: input.automationLevel,
+      actionSummary: input.actionSummary,
+      workspaceId: input.workspaceId,
+    });
+    if (aiDecision.verdict === "auto-approved") {
+      // 直接写入 'auto-approved' 状态，跳过 pending
+      const aiRecord = await prisma.approvalCheckpoint.create({
+        data: {
+          checkpointId,
+          workspaceId: input.workspaceId,
+          taskId: input.taskId ?? null,
+          workflowRunId: input.workflowRunId ?? null,
+          proposalId: input.proposalId ?? null,
+          decision: 'auto-approved',
+          decidedAt: new Date(),
+          decidedBy: 'ai-safety',
+          triggerReason: input.triggerReason,
+          riskLevel: input.riskLevel,
+          automationLevel: input.automationLevel,
+          actionSummary: input.actionSummary,
+          inputSnapshot: input.inputSnapshot as Prisma.InputJsonValue,
+          policySnapshotVersion: input.policySnapshotVersion,
+          expiresAt: input.expiresAt,
+          requiredSigners: input.requiredSigners ? JSON.stringify(input.requiredSigners) : null,
+          signedList: input.requiredSigners ? JSON.stringify([]) : null,
+        },
+      });
+      // 写入审计日志（使用 APPROVAL_GRANTED + actor='ai-safety'，记录 AI 决策上下文）
+      await activeDeps.writeAuditLog({
+        actor: 'ai-safety',
+        action: AuditAction.APPROVAL_GRANTED,
+        targetType: 'approval',
+        targetId: checkpointId,
+        detail: `AI 安全机制自动审批通过: ${input.actionSummary}（原因: ${aiDecision.reason}）`,
+        riskLevel: RISK_LEVEL_MAP[input.riskLevel] || 'medium',
+        workspaceId: input.workspaceId,
+        workflowRunId: input.workflowRunId ?? undefined,
+        contextSnapshot: {
+          checkpointId,
+          riskLevel: input.riskLevel,
+          actionType: input.actionSummary,
+          aiSafetyDecision: aiDecision,
+        },
+      });
+      return mapDbToCheckpoint(aiRecord);
+    }
+    // verdict='escalate' → 继续走 pending 流程（人类审批）
   }
 
   // 1. 写入数据库记录

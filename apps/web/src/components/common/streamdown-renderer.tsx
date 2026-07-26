@@ -7,7 +7,9 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { stripInternalReasoningHeaders } from "@/lib/normalize-markdown";
+import { extractThinkingBlocks } from "@/lib/extract-thinking-blocks";
 import { ExternalLinkGuardModal } from "@/components/common/external-link-guard";
+import { ThinkingBlock } from "@/components/common/thinking-block";
 import { Copy, Download } from "lucide-react";
 
 // highlight.js 样式（深色主题）
@@ -133,8 +135,26 @@ function CodeBlock({
   );
 }
 
-function StreamdownRendererImpl({ content, isStreaming = false }: { content: string; isStreaming?: boolean }) {
-  const safeContent = useMemo(() => stripInternalReasoningHeaders(content), [content]);
+function StreamdownRendererImpl({
+  content,
+  isStreaming = false,
+  reasoning,
+}: {
+  content: string;
+  isStreaming?: boolean;
+  reasoning?: string;
+}) {
+  // 思考过程来源优先级：
+  //   1. reasoning prop（DeepSeek/Qwen 等模型通过 SSE { reasoning: text } 帧独立传输的 reasoning_content）
+  //   2. extractThinkingBlocks(content)（兜底：部分模型将 <think> 标签内联在 content 中）
+  // 两者都为空时 ThinkingBlock 不渲染
+  const { thinking: extractedThinking, content: withoutThinking } = useMemo(
+    () => extractThinkingBlocks(content),
+    [content],
+  );
+  const thinking = reasoning || extractedThinking;
+  // 尾部/中部内部推理标题仍由 stripInternalReasoningHeaders 处理（职责不重叠）
+  const safeContent = useMemo(() => stripInternalReasoningHeaders(withoutThinking), [withoutThinking]);
 
   const [linkCheck, setLinkCheck] = useState<{ url: string; open: boolean } | null>(null);
 
@@ -147,6 +167,9 @@ function StreamdownRendererImpl({ content, isStreaming = false }: { content: str
 
   return (
     <div className="markdown-renderer text-sm leading-7 text-foreground/90 min-w-0 max-w-full">
+      {thinking && (
+        <ThinkingBlock thinking={thinking} isStreaming={isStreaming} />
+      )}
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex, rehypeHighlight]}

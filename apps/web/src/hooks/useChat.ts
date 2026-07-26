@@ -122,6 +122,12 @@ export function useChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
+  /**
+   * 流式推理过程（DeepSeek/Qwen 等模型的 reasoning_content）
+   * —— 通过 SSE { reasoning: text } 帧独立传输，不混入 streamingContent
+   * —— 传递给 MarkdownRenderer.reasoning prop，用 ThinkingBlock 折叠展示
+   */
+  const [streamingReasoning, setStreamingReasoning] = useState("");
   const [currentTrace, setCurrentTrace] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -369,6 +375,7 @@ export function useChat() {
       setMessages((prev) => [...prev, userMessage]);
       setIsStreaming(true);
       setStreamingContent("");
+      setStreamingReasoning("");
       setError(null);
       // P1-7：每次新对话开始时重置 deniedResources
       setDeniedResources(null);
@@ -381,6 +388,8 @@ export function useChat() {
       abortControllerRef.current = new AbortController();
 
       let fullContent = "";
+      // reasoning 累积器：独立于 fullContent，避免污染正文流
+      let reasoningAccumulator = "";
       let traceObj: unknown = undefined;
       // 使用对象包装避免 Turbopack 控制流分析将 let 误判为 const（闭包内赋值场景）
       const contentTypeRef: { current: MessageContentType | undefined } = { current: undefined };
@@ -563,6 +572,10 @@ export function useChat() {
               fullContent += parsed.text;
               setStreamingContent(fullContent);
             } else if (parsed.reasoning) {
+              // 累积 reasoning 到 streamingReasoning（供 ThinkingBlock 折叠展示）
+              // —— 与 trace 同步累积，但走独立 state 避免污染 streamingContent
+              reasoningAccumulator += parsed.reasoning;
+              setStreamingReasoning(reasoningAccumulator);
               const currentTraceObj = traceObj as Trace;
               if (currentTraceObj?.steps && currentTraceObj.steps.length > 0) {
                 // 深拷贝确保触发 React 渲染
@@ -677,6 +690,7 @@ export function useChat() {
             setReconnectStatus("idle");
             setError("网络连接中断，轮询超时，请重试");
             setStreamingContent("");
+      setStreamingReasoning("");
             setCurrentTrace(null);
             setIsStreaming(false);
             abortControllerRef.current = null;
@@ -729,6 +743,7 @@ export function useChat() {
               setMessages((prev) => [...prev, assistantMessage]);
               void persistConversation(originalContent, finalContent, undefined, task, workflowRunId, traceId);
               setStreamingContent("");
+      setStreamingReasoning("");
               setCurrentTrace(null);
               setIsStreaming(false);
               abortControllerRef.current = null;
@@ -866,6 +881,7 @@ export function useChat() {
         traceRef.current = null;
         setMessages((prev) => [...prev, assistantMessage]);
         setStreamingContent("");
+      setStreamingReasoning("");
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
@@ -901,6 +917,7 @@ export function useChat() {
         traceRef.current = null;
         setMessages((prev) => [...prev, assistantMessage]);
         setStreamingContent("");
+      setStreamingReasoning("");
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
@@ -930,6 +947,7 @@ export function useChat() {
           void persistConversation(content.trim(), fullContent, traceObj, taskId, workflowRunId, traceId);
         }
         setStreamingContent("");
+      setStreamingReasoning("");
         setCurrentTrace(null);
         setReconnectStatus("idle");
 
@@ -957,6 +975,7 @@ export function useChat() {
               : "对话失败，网络连接中断",
           );
           setStreamingContent("");
+      setStreamingReasoning("");
           setCurrentTrace(null);
           setIsStreaming(false);
           abortControllerRef.current = null;
@@ -993,6 +1012,7 @@ export function useChat() {
     rafScheduledRef.current = false;
     traceRef.current = null;
     setStreamingContent("");
+      setStreamingReasoning("");
     setCurrentTrace(null);
     setError(null);
     // 关键修复：等待 in-flight persist 完成后再重置 ref，防止 persist 读到被清空的 ref 写入失败
@@ -1052,6 +1072,7 @@ export function useChat() {
         }));
         setMessages(loaded);
         setStreamingContent("");
+      setStreamingReasoning("");
         conversationIdRef.current = conv.id;
         setConversationId(conv.id);
 
@@ -1125,6 +1146,8 @@ export function useChat() {
     setMessages,
     isStreaming,
     streamingContent,
+    /** 流式推理过程（reasoning_content），供 ThinkingBlock 折叠展示 */
+    streamingReasoning,
     error,
     sendMessage,
     stopStreaming,

@@ -26,6 +26,30 @@ interface ProjectContextPanelProps {
   className?: string;
 }
 
+/**
+ * 深度盘问模式（Grill-Me Mode）项目指令模板。
+ * 灵感来源：mattpocock/skills `grill-me` + 本地 `grilling` skill。
+ * 用户在项目指令编辑器中点击「插入深度盘问模板」按钮即可一键填充。
+ * 仅对当前项目生效，作为项目级常驻激活的 grilling 行为指导。
+ */
+const GRILL_ME_INSTRUCTION_TEMPLATE = `# 本项目启用深度盘问模式（Grill-Me Mode）
+
+## 触发条件（本项目内以下需求必须先盘问，禁止直接出方案）
+- 报价策略制定 / 客户开发信起草 / 商务谈判方案
+- 风险评估与决策 / 金额 > 10000 USD 的任何决策
+
+## 盘问规则
+1. 每次只问 1 个问题，等用户回答后再问下一个
+2. 决策树遍历顺序：业务目标 → 约束条件 → 可选方案（≥2-3 个）→ 风险与回滚 → 执行步骤
+3. 每个问题必须给出推荐答案，用户可采纳 / 调整 / 拒绝
+4. 事实类问题（客户画像 / 历史订单）自行检索项目文件与知识库，不问用户
+5. 决策类问题必须问用户，不得擅自代决
+6. 达成共识后再输出最终方案
+
+## 显式触发词
+当我说 "grill me" / "盘我" / "帮我审视" 时，进入完整 grilling 模式。
+`;
+
 export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
   const params = useParams<{ id?: string }>();
   const projectId = params?.id || "default";
@@ -143,6 +167,32 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
     textareaRef.current?.focus();
   };
 
+  // ---- 插入深度盘问模式模板（Grill-Me Mode）----
+  // 在 textarea 当前光标位置插入模板，若已有内容则在末尾追加（保留原有指令）
+  const handleInsertGrillMeTemplate = () => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      // 无 textarea 引用时，直接追加到末尾
+      setLocalInstructions((prev) =>
+        prev.trim() ? `${prev}\n\n${GRILL_ME_INSTRUCTION_TEMPLATE}` : GRILL_ME_INSTRUCTION_TEMPLATE,
+      );
+      return;
+    }
+    const { selectionStart, selectionEnd, value } = textarea;
+    const insertText = value.trim()
+      ? `\n\n${GRILL_ME_INSTRUCTION_TEMPLATE}`
+      : GRILL_ME_INSTRUCTION_TEMPLATE;
+    const newValue =
+      value.slice(0, selectionStart) + insertText + value.slice(selectionEnd);
+    setLocalInstructions(newValue);
+    // 光标移到插入内容末尾
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const newCursor = selectionStart + insertText.length;
+      textarea.setSelectionRange(newCursor, newCursor);
+    });
+  };
+
   // ---- 真实文件上传 ----
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -228,14 +278,24 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
             <Sparkles className="size-3.5 text-primary" />
             项目指令
           </h4>
-          <button
-            onClick={focusInstructions}
-            className="text-primary hover:text-primary/80 text-xs flex items-center gap-0.5"
-            title="聚焦编辑"
-          >
-            <Pencil className="size-3" />
-            编辑指令
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleInsertGrillMeTemplate}
+              className="text-brand-blue hover:text-brand-blue/80 text-xs flex items-center gap-0.5"
+              title="插入深度盘问模式（Grill-Me）模板 — 让本项目所有方案类问题先经过逐个问题访谈再出方案"
+            >
+              <Zap className="size-3" />
+              插入盘问模板
+            </button>
+            <button
+              onClick={focusInstructions}
+              className="text-primary hover:text-primary/80 text-xs flex items-center gap-0.5"
+              title="聚焦编辑"
+            >
+              <Pencil className="size-3" />
+              编辑指令
+            </button>
+          </div>
         </div>
 
         <div className="space-y-2">
