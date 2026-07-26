@@ -984,9 +984,11 @@ function NewTopicPageInner() {
     const workflowRunId = searchParams.get("workflowRunId");
     const intent = searchParams.get("intent");
 
-    // 特殊处理：create_automation 意图 — 修复 v2：
-    // 不再进入 chat 内浮动栏 + 弹窗模式，改为 toast 引导到 /workspace/automations 独立页面。
-    // 预填文本仍保留到输入框，但 chat 视图内不再出现"定时任务创建浮动栏"。
+    // 特殊处理：create_automation 意图 — v3.00.18.04-beta 闭环优化:
+    //   1. 预填引导文本,让用户与 AI 讨论方案
+    //   2. 用户说"确认执行"后,后端 chat/route.ts 自动提取并创建任务
+    //   3. 前端通过 toast 引导用户回到 /workspace/automations 查看已创建的任务
+    //   4. 任务以 enabled=false 创建,在"任务模板"tab 的"AI 建议"区等待用户确认启用
     if (intent === "create_automation" && !workflowAutoTriggeredRef.current) {
       workflowAutoTriggeredRef.current = true;
 
@@ -994,8 +996,9 @@ function NewTopicPageInner() {
 
       setInput(automationPrompt);
       toast.message("已为你打开定时任务助手", {
-        description: "讨论完成后，请前往自动化页面完成创建",
+        description: "讨论完成后,任务将自动创建。请回到「自动化」主板块的「任务模板」tab 确认启用",
         action: { label: "前往自动化", onClick: () => router.push("/workspace/automations") },
+        duration: 8000,
       });
 
       // 清除 URL 参数

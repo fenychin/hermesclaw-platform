@@ -35,6 +35,7 @@ export type ScheduleExecutionMinAggregateOutputType = {
   workflowRunId: string | null
   errorMessage: string | null
   output: string | null
+  lastHeartbeatAt: Date | null
   createdAt: Date | null
 }
 
@@ -49,6 +50,7 @@ export type ScheduleExecutionMaxAggregateOutputType = {
   workflowRunId: string | null
   errorMessage: string | null
   output: string | null
+  lastHeartbeatAt: Date | null
   createdAt: Date | null
 }
 
@@ -63,6 +65,7 @@ export type ScheduleExecutionCountAggregateOutputType = {
   workflowRunId: number
   errorMessage: number
   output: number
+  lastHeartbeatAt: number
   createdAt: number
   _all: number
 }
@@ -79,6 +82,7 @@ export type ScheduleExecutionMinAggregateInputType = {
   workflowRunId?: true
   errorMessage?: true
   output?: true
+  lastHeartbeatAt?: true
   createdAt?: true
 }
 
@@ -93,6 +97,7 @@ export type ScheduleExecutionMaxAggregateInputType = {
   workflowRunId?: true
   errorMessage?: true
   output?: true
+  lastHeartbeatAt?: true
   createdAt?: true
 }
 
@@ -107,6 +112,7 @@ export type ScheduleExecutionCountAggregateInputType = {
   workflowRunId?: true
   errorMessage?: true
   output?: true
+  lastHeartbeatAt?: true
   createdAt?: true
   _all?: true
 }
@@ -194,6 +200,7 @@ export type ScheduleExecutionGroupByOutputType = {
   workflowRunId: string | null
   errorMessage: string | null
   output: string | null
+  lastHeartbeatAt: Date | null
   createdAt: Date
   _count: ScheduleExecutionCountAggregateOutputType | null
   _min: ScheduleExecutionMinAggregateOutputType | null
@@ -229,6 +236,7 @@ export type ScheduleExecutionWhereInput = {
   workflowRunId?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   output?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"ScheduleExecution"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"ScheduleExecution"> | Date | string
   schedule?: Prisma.XOR<Prisma.UserScheduleScalarRelationFilter, Prisma.UserScheduleWhereInput>
 }
@@ -244,6 +252,7 @@ export type ScheduleExecutionOrderByWithRelationInput = {
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   output?: Prisma.SortOrderInput | Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   schedule?: Prisma.UserScheduleOrderByWithRelationInput
 }
@@ -262,6 +271,7 @@ export type ScheduleExecutionWhereUniqueInput = Prisma.AtLeast<{
   workflowRunId?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   output?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"ScheduleExecution"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"ScheduleExecution"> | Date | string
   schedule?: Prisma.XOR<Prisma.UserScheduleScalarRelationFilter, Prisma.UserScheduleWhereInput>
 }, "id">
@@ -277,6 +287,7 @@ export type ScheduleExecutionOrderByWithAggregationInput = {
   workflowRunId?: Prisma.SortOrderInput | Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   output?: Prisma.SortOrderInput | Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.ScheduleExecutionCountOrderByAggregateInput
   _max?: Prisma.ScheduleExecutionMaxOrderByAggregateInput
@@ -297,6 +308,7 @@ export type ScheduleExecutionScalarWhereWithAggregatesInput = {
   workflowRunId?: Prisma.StringNullableWithAggregatesFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"ScheduleExecution"> | string | null
   output?: Prisma.StringNullableWithAggregatesFilter<"ScheduleExecution"> | string | null
+  lastHeartbeatAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ScheduleExecution"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ScheduleExecution"> | Date | string
 }
 
@@ -310,6 +322,7 @@ export type ScheduleExecutionCreateInput = {
   workflowRunId?: string | null
   errorMessage?: string | null
   output?: string | null
+  lastHeartbeatAt?: Date | string | null
   createdAt?: Date | string
   schedule: Prisma.UserScheduleCreateNestedOneWithoutExecutionsInput
 }
@@ -325,6 +338,7 @@ export type ScheduleExecutionUncheckedCreateInput = {
   workflowRunId?: string | null
   errorMessage?: string | null
   output?: string | null
+  lastHeartbeatAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -338,6 +352,7 @@ export type ScheduleExecutionUpdateInput = {
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   schedule?: Prisma.UserScheduleUpdateOneRequiredWithoutExecutionsNestedInput
 }
@@ -353,6 +368,7 @@ export type ScheduleExecutionUncheckedUpdateInput = {
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -367,6 +383,7 @@ export type ScheduleExecutionCreateManyInput = {
   workflowRunId?: string | null
   errorMessage?: string | null
   output?: string | null
+  lastHeartbeatAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -380,6 +397,7 @@ export type ScheduleExecutionUpdateManyMutationInput = {
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -394,6 +412,7 @@ export type ScheduleExecutionUncheckedUpdateManyInput = {
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -418,6 +437,7 @@ export type ScheduleExecutionCountOrderByAggregateInput = {
   workflowRunId?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   output?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -432,6 +452,7 @@ export type ScheduleExecutionMaxOrderByAggregateInput = {
   workflowRunId?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   output?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -446,6 +467,7 @@ export type ScheduleExecutionMinOrderByAggregateInput = {
   workflowRunId?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   output?: Prisma.SortOrder
+  lastHeartbeatAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -501,6 +523,7 @@ export type ScheduleExecutionCreateWithoutScheduleInput = {
   workflowRunId?: string | null
   errorMessage?: string | null
   output?: string | null
+  lastHeartbeatAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -514,6 +537,7 @@ export type ScheduleExecutionUncheckedCreateWithoutScheduleInput = {
   workflowRunId?: string | null
   errorMessage?: string | null
   output?: string | null
+  lastHeartbeatAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -557,6 +581,7 @@ export type ScheduleExecutionScalarWhereInput = {
   workflowRunId?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   errorMessage?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
   output?: Prisma.StringNullableFilter<"ScheduleExecution"> | string | null
+  lastHeartbeatAt?: Prisma.DateTimeNullableFilter<"ScheduleExecution"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"ScheduleExecution"> | Date | string
 }
 
@@ -570,6 +595,7 @@ export type ScheduleExecutionCreateManyScheduleInput = {
   workflowRunId?: string | null
   errorMessage?: string | null
   output?: string | null
+  lastHeartbeatAt?: Date | string | null
   createdAt?: Date | string
 }
 
@@ -583,6 +609,7 @@ export type ScheduleExecutionUpdateWithoutScheduleInput = {
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -596,6 +623,7 @@ export type ScheduleExecutionUncheckedUpdateWithoutScheduleInput = {
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -609,6 +637,7 @@ export type ScheduleExecutionUncheckedUpdateManyWithoutScheduleInput = {
   workflowRunId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   output?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastHeartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -625,6 +654,7 @@ export type ScheduleExecutionSelect<ExtArgs extends runtime.Types.Extensions.Int
   workflowRunId?: boolean
   errorMessage?: boolean
   output?: boolean
+  lastHeartbeatAt?: boolean
   createdAt?: boolean
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["scheduleExecution"]>
@@ -640,6 +670,7 @@ export type ScheduleExecutionSelectCreateManyAndReturn<ExtArgs extends runtime.T
   workflowRunId?: boolean
   errorMessage?: boolean
   output?: boolean
+  lastHeartbeatAt?: boolean
   createdAt?: boolean
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["scheduleExecution"]>
@@ -655,6 +686,7 @@ export type ScheduleExecutionSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   workflowRunId?: boolean
   errorMessage?: boolean
   output?: boolean
+  lastHeartbeatAt?: boolean
   createdAt?: boolean
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["scheduleExecution"]>
@@ -670,10 +702,11 @@ export type ScheduleExecutionSelectScalar = {
   workflowRunId?: boolean
   errorMessage?: boolean
   output?: boolean
+  lastHeartbeatAt?: boolean
   createdAt?: boolean
 }
 
-export type ScheduleExecutionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "scheduleId" | "workspaceId" | "triggeredAt" | "finishedAt" | "status" | "triggerType" | "workflowRunId" | "errorMessage" | "output" | "createdAt", ExtArgs["result"]["scheduleExecution"]>
+export type ScheduleExecutionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "scheduleId" | "workspaceId" | "triggeredAt" | "finishedAt" | "status" | "triggerType" | "workflowRunId" | "errorMessage" | "output" | "lastHeartbeatAt" | "createdAt", ExtArgs["result"]["scheduleExecution"]>
 export type ScheduleExecutionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   schedule?: boolean | Prisma.UserScheduleDefaultArgs<ExtArgs>
 }
@@ -700,6 +733,7 @@ export type $ScheduleExecutionPayload<ExtArgs extends runtime.Types.Extensions.I
     workflowRunId: string | null
     errorMessage: string | null
     output: string | null
+    lastHeartbeatAt: Date | null
     createdAt: Date
   }, ExtArgs["result"]["scheduleExecution"]>
   composites: {}
@@ -1135,6 +1169,7 @@ export interface ScheduleExecutionFieldRefs {
   readonly workflowRunId: Prisma.FieldRef<"ScheduleExecution", 'String'>
   readonly errorMessage: Prisma.FieldRef<"ScheduleExecution", 'String'>
   readonly output: Prisma.FieldRef<"ScheduleExecution", 'String'>
+  readonly lastHeartbeatAt: Prisma.FieldRef<"ScheduleExecution", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"ScheduleExecution", 'DateTime'>
 }
     

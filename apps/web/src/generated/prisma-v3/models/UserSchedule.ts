@@ -35,6 +35,7 @@ export type UserScheduleMinAggregateOutputType = {
   enabled: boolean | null
   lastRunAt: Date | null
   nextRunAt: Date | null
+  brandKeywords: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -50,6 +51,7 @@ export type UserScheduleMaxAggregateOutputType = {
   enabled: boolean | null
   lastRunAt: Date | null
   nextRunAt: Date | null
+  brandKeywords: string | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -65,6 +67,8 @@ export type UserScheduleCountAggregateOutputType = {
   enabled: number
   lastRunAt: number
   nextRunAt: number
+  notifyChannels: number
+  brandKeywords: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -82,6 +86,7 @@ export type UserScheduleMinAggregateInputType = {
   enabled?: true
   lastRunAt?: true
   nextRunAt?: true
+  brandKeywords?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -97,6 +102,7 @@ export type UserScheduleMaxAggregateInputType = {
   enabled?: true
   lastRunAt?: true
   nextRunAt?: true
+  brandKeywords?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -112,6 +118,8 @@ export type UserScheduleCountAggregateInputType = {
   enabled?: true
   lastRunAt?: true
   nextRunAt?: true
+  notifyChannels?: true
+  brandKeywords?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -200,6 +208,8 @@ export type UserScheduleGroupByOutputType = {
   enabled: boolean
   lastRunAt: Date | null
   nextRunAt: Date | null
+  notifyChannels: runtime.JsonValue | null
+  brandKeywords: string | null
   createdAt: Date
   updatedAt: Date
   _count: UserScheduleCountAggregateOutputType | null
@@ -236,6 +246,8 @@ export type UserScheduleWhereInput = {
   enabled?: Prisma.BoolFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
+  notifyChannels?: Prisma.JsonNullableFilter<"UserSchedule">
+  brandKeywords?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -253,6 +265,8 @@ export type UserScheduleOrderByWithRelationInput = {
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
   nextRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  notifyChannels?: Prisma.SortOrderInput | Prisma.SortOrder
+  brandKeywords?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   workspace?: Prisma.WorkspaceOrderByWithRelationInput
@@ -273,6 +287,8 @@ export type UserScheduleWhereUniqueInput = Prisma.AtLeast<{
   enabled?: Prisma.BoolFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
+  notifyChannels?: Prisma.JsonNullableFilter<"UserSchedule">
+  brandKeywords?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -290,6 +306,8 @@ export type UserScheduleOrderByWithAggregationInput = {
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
   nextRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  notifyChannels?: Prisma.SortOrderInput | Prisma.SortOrder
+  brandKeywords?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.UserScheduleCountOrderByAggregateInput
@@ -311,6 +329,8 @@ export type UserScheduleScalarWhereWithAggregatesInput = {
   enabled?: Prisma.BoolWithAggregatesFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableWithAggregatesFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableWithAggregatesFilter<"UserSchedule"> | Date | string | null
+  notifyChannels?: Prisma.JsonNullableWithAggregatesFilter<"UserSchedule">
+  brandKeywords?: Prisma.StringNullableWithAggregatesFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"UserSchedule"> | Date | string
 }
@@ -325,6 +345,8 @@ export type UserScheduleCreateInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutUserSchedulesInput
@@ -342,6 +364,8 @@ export type UserScheduleUncheckedCreateInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   executions?: Prisma.ScheduleExecutionUncheckedCreateNestedManyWithoutScheduleInput
@@ -357,6 +381,8 @@ export type UserScheduleUpdateInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutUserSchedulesNestedInput
@@ -374,6 +400,8 @@ export type UserScheduleUncheckedUpdateInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   executions?: Prisma.ScheduleExecutionUncheckedUpdateManyWithoutScheduleNestedInput
@@ -390,6 +418,8 @@ export type UserScheduleCreateManyInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -404,6 +434,8 @@ export type UserScheduleUpdateManyMutationInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -419,6 +451,8 @@ export type UserScheduleUncheckedUpdateManyInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -444,6 +478,8 @@ export type UserScheduleCountOrderByAggregateInput = {
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrder
   nextRunAt?: Prisma.SortOrder
+  notifyChannels?: Prisma.SortOrder
+  brandKeywords?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -459,6 +495,7 @@ export type UserScheduleMaxOrderByAggregateInput = {
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrder
   nextRunAt?: Prisma.SortOrder
+  brandKeywords?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -474,6 +511,7 @@ export type UserScheduleMinOrderByAggregateInput = {
   enabled?: Prisma.SortOrder
   lastRunAt?: Prisma.SortOrder
   nextRunAt?: Prisma.SortOrder
+  brandKeywords?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -549,6 +587,8 @@ export type UserScheduleCreateWithoutWorkspaceInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   executions?: Prisma.ScheduleExecutionCreateNestedManyWithoutScheduleInput
@@ -564,6 +604,8 @@ export type UserScheduleUncheckedCreateWithoutWorkspaceInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   executions?: Prisma.ScheduleExecutionUncheckedCreateNestedManyWithoutScheduleInput
@@ -609,6 +651,8 @@ export type UserScheduleScalarWhereInput = {
   enabled?: Prisma.BoolFilter<"UserSchedule"> | boolean
   lastRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
   nextRunAt?: Prisma.DateTimeNullableFilter<"UserSchedule"> | Date | string | null
+  notifyChannels?: Prisma.JsonNullableFilter<"UserSchedule">
+  brandKeywords?: Prisma.StringNullableFilter<"UserSchedule"> | string | null
   createdAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"UserSchedule"> | Date | string
 }
@@ -623,6 +667,8 @@ export type UserScheduleCreateWithoutExecutionsInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   workspace: Prisma.WorkspaceCreateNestedOneWithoutUserSchedulesInput
@@ -639,6 +685,8 @@ export type UserScheduleUncheckedCreateWithoutExecutionsInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -669,6 +717,8 @@ export type UserScheduleUpdateWithoutExecutionsInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workspace?: Prisma.WorkspaceUpdateOneRequiredWithoutUserSchedulesNestedInput
@@ -685,6 +735,8 @@ export type UserScheduleUncheckedUpdateWithoutExecutionsInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -699,6 +751,8 @@ export type UserScheduleCreateManyWorkspaceInput = {
   enabled?: boolean
   lastRunAt?: Date | string | null
   nextRunAt?: Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -713,6 +767,8 @@ export type UserScheduleUpdateWithoutWorkspaceInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   executions?: Prisma.ScheduleExecutionUpdateManyWithoutScheduleNestedInput
@@ -728,6 +784,8 @@ export type UserScheduleUncheckedUpdateWithoutWorkspaceInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   executions?: Prisma.ScheduleExecutionUncheckedUpdateManyWithoutScheduleNestedInput
@@ -743,6 +801,8 @@ export type UserScheduleUncheckedUpdateManyWithoutWorkspaceInput = {
   enabled?: Prisma.BoolFieldUpdateOperationsInput | boolean
   lastRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  notifyChannels?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  brandKeywords?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -789,6 +849,8 @@ export type UserScheduleSelect<ExtArgs extends runtime.Types.Extensions.Internal
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  notifyChannels?: boolean
+  brandKeywords?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -807,6 +869,8 @@ export type UserScheduleSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  notifyChannels?: boolean
+  brandKeywords?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -823,6 +887,8 @@ export type UserScheduleSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  notifyChannels?: boolean
+  brandKeywords?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
@@ -839,11 +905,13 @@ export type UserScheduleSelectScalar = {
   enabled?: boolean
   lastRunAt?: boolean
   nextRunAt?: boolean
+  notifyChannels?: boolean
+  brandKeywords?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type UserScheduleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "description" | "cronExpression" | "targetWorkflowTemplateId" | "templateId" | "enabled" | "lastRunAt" | "nextRunAt" | "createdAt" | "updatedAt", ExtArgs["result"]["userSchedule"]>
+export type UserScheduleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "name" | "description" | "cronExpression" | "targetWorkflowTemplateId" | "templateId" | "enabled" | "lastRunAt" | "nextRunAt" | "notifyChannels" | "brandKeywords" | "createdAt" | "updatedAt", ExtArgs["result"]["userSchedule"]>
 export type UserScheduleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   executions?: boolean | Prisma.UserSchedule$executionsArgs<ExtArgs>
@@ -873,6 +941,8 @@ export type $UserSchedulePayload<ExtArgs extends runtime.Types.Extensions.Intern
     enabled: boolean
     lastRunAt: Date | null
     nextRunAt: Date | null
+    notifyChannels: runtime.JsonValue | null
+    brandKeywords: string | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["userSchedule"]>
@@ -1310,6 +1380,8 @@ export interface UserScheduleFieldRefs {
   readonly enabled: Prisma.FieldRef<"UserSchedule", 'Boolean'>
   readonly lastRunAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
   readonly nextRunAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
+  readonly notifyChannels: Prisma.FieldRef<"UserSchedule", 'Json'>
+  readonly brandKeywords: Prisma.FieldRef<"UserSchedule", 'String'>
   readonly createdAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"UserSchedule", 'DateTime'>
 }

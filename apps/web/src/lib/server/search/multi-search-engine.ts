@@ -235,7 +235,8 @@ const CN_ENGINES: SearchEngine[] = [
   {
     name: "必应RSS(国际)",
     region: "cn",
-    buildUrl: (q) => `https://www.bing.com/search?format=rss&q=${encodeURIComponent(q)}&setlang=zh-CN`,
+    // SEARCH-GEO-#1: 加 cc=CN 国家代码,避免中文查询命中法语/非中文页面
+    buildUrl: (q) => `https://www.bing.com/search?format=rss&q=${encodeURIComponent(q)}&setlang=zh-CN&cc=CN`,
     parseResults: parseBingRss,
   },
   {
@@ -263,7 +264,8 @@ const GLOBAL_ENGINES: SearchEngine[] = [
   {
     name: "必应RSS",
     region: "global",
-    buildUrl: (q) => `https://www.bing.com/search?format=rss&q=${encodeURIComponent(q)}`,
+    // SEARCH-GEO-#1: 国际版也加 cc=CN,与国内版保持一致,避免命中非中文页面
+    buildUrl: (q) => `https://www.bing.com/search?format=rss&q=${encodeURIComponent(q)}&cc=CN`,
     parseResults: parseBingRss,
   },
   {
@@ -275,7 +277,8 @@ const GLOBAL_ENGINES: SearchEngine[] = [
   {
     name: "DuckDuckGo",
     region: "global",
-    buildUrl: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`,
+    // SEARCH-GEO-#1: 加 kl=cn-zh 区域参数,默认 kl=wt-wt(全球)会返回法语等非中文结果
+    buildUrl: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&kl=cn-zh`,
     parseResults: parseDuckDuckGo,
   },
   {
