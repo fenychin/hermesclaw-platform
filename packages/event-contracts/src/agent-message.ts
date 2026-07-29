@@ -1,4 +1,4 @@
-export const AGENT_MESSAGE_PROTOCOL_VERSION = '1.0'
+export const AGENT_MESSAGE_PROTOCOL_VERSION = '1.0.0'
 
 export type AgentMessageRole = 'orchestrator' | 'sub-agent' | 'human' | 'system'
 export type AgentMessageType =

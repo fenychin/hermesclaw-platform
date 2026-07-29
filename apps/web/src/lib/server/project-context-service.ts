@@ -8,6 +8,7 @@
  */
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { ApprovalTriggerReason } from "@hermesclaw/event-contracts"
 import crypto from "node:crypto"
 
 /** L4 自动化等级：绑定此类 Skill 必须人工审批（AGENTS.md §5.2） */

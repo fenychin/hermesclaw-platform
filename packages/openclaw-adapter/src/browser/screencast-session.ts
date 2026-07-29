@@ -37,7 +37,7 @@ import path from "node:path"
 import os from "node:os"
 import fs from "node:fs"
 import net from "node:net"
-import { spawn, type ChildProcess } from "node:child_process"
+import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import type {
   BrowserSession,
   BrowserPageContent,
@@ -239,7 +239,7 @@ function killChromeProcessTree(childProcess: ChildProcess): void {
     if (process.platform === "win32") {
       // Windows: taskkill /T (递归) /F (强制) /PID
       // 同步执行，避免在 close() 路径中遗漏
-      require("node:child_process").spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], {
+      spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], {
         stdio: "ignore",
         windowsHide: true,
       })
@@ -303,7 +303,6 @@ function killStaleChromeProcesses(profileId: string): void {
     return
   }
   try {
-    const { spawnSync } = require("node:child_process")
     let pids: number[] = []
     if (process.platform === "win32") {
       // PowerShell 查找命令行包含 profileId 的 chrome.exe 进程
@@ -616,6 +615,9 @@ export async function createScreencastBrowserSession(
   cleanupChromeLockfiles(userDataDir)
 
   // === 阶段 1：spawn Chrome + connectOverCDP（推荐）===
+  //   macOS 兼容（2026-07-27）：macOS 上 Chrome 单实例机制比 Windows 更严格，
+  //   spawn 启动的 Chrome 可能在 CDP 就绪后立即关闭（user-data-dir 冲突/SingletonLock）。
+  //   解决方案：connectOverCDP 后验证 context 可用性（尝试 newPage），失败则回退到阶段3。
   if (!cdpEndpoint) {
     try {
       const port = await allocatePort()
@@ -625,12 +627,53 @@ export async function createScreencastBrowserSession(
       const endpoint = `http://127.0.0.1:${port}`
       connectedBrowser = await chromium.connectOverCDP(endpoint)
       isConnectMode = true
+
+      // 监听 disconnected 事件：Chrome 可能在 CDP 就绪后立即关闭（macOS 单实例冲突）
+      let chromeDisconnected = false
+      connectedBrowser.on("disconnected", () => {
+        chromeDisconnected = true
+        console.warn("[screencast-session] Chrome disconnected（可能是 macOS 单实例冲突）")
+      })
+
       const contexts = connectedBrowser.contexts()
       if (contexts.length > 0) {
         context = contexts[0]
         console.log(`[screencast-session] spawn+connect 成功，使用已有 context`)
       } else {
         context = await connectedBrowser.newContext()
+      }
+
+      // macOS 兼容（2026-07-28 强化）：disconnected 事件可能来不及触发，
+      // 必须主动验证 Chrome 进程 + CDP session + context 三者都真正可用。
+      // 否则后续 newBrowserCDPSession / newPage 会报 "Target page, context or browser has been closed"。
+      if (chromeDisconnected) {
+        throw new Error("Chrome disconnected after connectOverCDP（disconnected 事件）")
+      }
+      if (chromeChildProcess?.killed || chromeChildProcess?.exitCode !== null) {
+        throw new Error(
+          `Chrome 进程已退出 (killed=${chromeChildProcess?.killed}, exitCode=${chromeChildProcess?.exitCode})`,
+        )
+      }
+      // 主动测试 CDP session 真正可用（disconnected 事件异步触发可能晚于 newBrowserCDPSession 调用）
+      let testCdp: CDPSession | null = null
+      try {
+        testCdp = await connectedBrowser.newBrowserCDPSession()
+        await testCdp.detach()
+      } catch (err) {
+        throw new Error(
+          `Chrome CDP session 验证失败: ${err instanceof Error ? err.message : err}`,
+        )
+      }
+      // 主动测试 context 可用（防止 context 实际已关闭但 disconnected 事件未触发）
+      try {
+        const pages = context.pages()
+        console.log(
+          `[screencast-session] 阶段1验证通过：CDP+context 可用，已有 ${pages.length} 个 page`,
+        )
+      } catch (err) {
+        throw new Error(
+          `Chrome context 验证失败: ${err instanceof Error ? err.message : err}`,
+        )
       }
       // spawn 模式不注入 stealth 脚本（真实 Chrome 已有真实指纹）
     } catch (err) {
@@ -641,12 +684,19 @@ export async function createScreencastBrowserSession(
         killChromeProcessTree(chromeChildProcess)
         chromeChildProcess = null
       }
-      // P0 修复（2026-07-24）：kill 后等待 800ms 确保 Windows 进程树退出 + 锁文件释放，
-      //   否则阶段3 launchPersistentContext 会因 user-data-dir 仍被占用而失败。
-      const { spawnSync } = require("node:child_process")
-      spawnSync("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 800"], { stdio: "ignore", windowsHide: true, timeout: 3000 })
       // 清理 lockfile（防止阶段3 launchPersistentContext 因单实例冲突失败）
       cleanupChromeLockfiles(userDataDir)
+      // macOS 兼容（2026-07-28）：Chrome 多进程架构退出较慢，等待 1500ms
+      //   确保 main + renderer + GPU + utility + crashpad 全部退出 + 锁文件释放。
+      //   500ms 不够，会导致阶段3 launchPersistentContext 再次因 user-data-dir 冲突失败。
+      await new Promise((r) => setTimeout(r, 1500))
+      // 阶段3前再次预清理（防止 macOS 上 Chrome 进程退出延迟）
+      killStaleChromeProcesses(profileId)
+      cleanupChromeLockfiles(userDataDir)
+      // 重置 context，让流程继续到阶段3
+      context = undefined
+      connectedBrowser = null
+      isConnectMode = false
     }
   }
 
@@ -734,7 +784,14 @@ export async function createScreencastBrowserSession(
       }
     }
   } catch (err) {
+    // macOS 兼容（2026-07-28）：如果阶段1的 connectedBrowser 已死（disconnected 事件晚于调用），
+    // newBrowserCDPSession 会失败。这里 browserCdp 是可选的（仅 Browser.setWindowBounds 用），
+    // 失败不阻塞主流程，但需要重置 connectedBrowser 防止后续误用。
     console.warn("[screencast-session] 创建 browser-level CDP session 失败:", err)
+    if (connectedBrowser && !ctx.browser()) {
+      console.warn("[screencast-session] connectedBrowser 已死，重置 isConnectMode=false")
+      isConnectMode = false
+    }
   }
 
   // 获取或创建 mainPage

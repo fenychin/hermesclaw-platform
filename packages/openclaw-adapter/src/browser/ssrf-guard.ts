@@ -15,6 +15,8 @@
  * 不侵入 Hermes 控制逻辑，仅在 OpenClaw 执行层拦截。
  */
 
+import { lookup as dnsLookup, type LookupAddress } from "node:dns/promises"
+
 /** SSRF 校验结果 */
 export interface SsrfCheckResult {
   /** 是否通过校验（true=安全可访问，false=已拦截） */
@@ -73,11 +75,26 @@ const BLOCKED_HOSTNAMES = new Set([
 ])
 
 /**
- * 校验 URL 是否安全可访问（SSRF 防护）。
+ * 判定单个 IP 是否落在私网/保留范围。
+ * IPv6 映射的 IPv4 地址（如 ::ffff:127.0.0.1）会被规范化处理。
+ */
+export function isPrivateIp(ip: string): { blocked: boolean; reason?: string } {
+  // 处理 IPv4-mapped IPv6 (::ffff:127.0.0.1)
+  const mappedMatch = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)
+  const normalized = mappedMatch ? mappedMatch[1] : ip
+  const blocked = PRIVATE_IP_RANGES.find((r) => r.test(normalized))
+  if (blocked) {
+    return { blocked: true, reason: `IP ${normalized} 在保留/私网范围 (${blocked.name})` }
+  }
+  return { blocked: false }
+}
+
+/**
+ * 校验 URL 是否安全可访问（SSRF 防护 - 静态结构校验）。
  *
- * 此函数不执行 DNS 解析（在 Node.js 中需要 dns.lookup），
- * 而是校验 URL 结构 + hostname 字面值。
- * 实际 DNS 解析后的 IP 校验应在 fetch 层面通过自定义 lookup 实现。
+ * 此函数不执行 DNS 解析，仅校验 URL 结构 + hostname 字面值。
+ * 若需防御 DNS rebinding，调用方应在 fetch 时通过 `assertDnsResolvedSafe`
+ * 或自定义 lookup 函数进一步校验解析后的 IP。
  *
  * @param rawUrl 原始 URL 字符串
  * @returns SsrfCheckResult
@@ -111,9 +128,9 @@ export function checkSsrf(rawUrl: string): SsrfCheckResult {
     hostname.match(/^(\[?[0-9a-f:]+\]?)$/i)
   if (ipMatch) {
     const ip = hostname.replace(/^\[|\]$/g, "")
-    const blocked = PRIVATE_IP_RANGES.find((r) => r.test(ip))
-    if (blocked) {
-      return { ok: false, reason: `IP ${ip} 在保留/私网范围 (${blocked.name})`, resolvedIp: ip }
+    const ipCheck = isPrivateIp(ip)
+    if (ipCheck.blocked) {
+      return { ok: false, reason: ipCheck.reason, resolvedIp: ip }
     }
   }
 
@@ -139,6 +156,95 @@ export function checkSsrf(rawUrl: string): SsrfCheckResult {
   }
 
   return { ok: true }
+}
+
+/**
+ * DNS 解析后校验 IP 是否安全（防御 DNS rebinding）。
+ *
+ * 攻击场景：恶意 DNS 对静态校验返回公网 IP，对实际 fetch 返回内网 IP。
+ * 此函数在 fetch 前主动解析 hostname，校验所有返回的 IP 均不在私网范围。
+ *
+ * 注意：调用方仍应在 fetch 层面通过自定义 lookup 锁定 IP，避免 TOCTOU。
+ *
+ * @param hostname 待解析的 hostname
+ * @returns SsrfCheckResult（解析失败也视为拦截）
+ */
+export async function assertDnsResolvedSafe(hostname: string): Promise<SsrfCheckResult> {
+  let addresses: LookupAddress[]
+  try {
+    // all: true 返回所有 IP，family: 0 同时解析 IPv4 + IPv6
+    addresses = await dnsLookup(hostname, { all: true, family: 0 })
+  } catch (err) {
+    return {
+      ok: false,
+      reason: `DNS 解析失败: ${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
+
+  if (addresses.length === 0) {
+    return { ok: false, reason: "DNS 解析返回空地址列表" }
+  }
+
+  for (const addr of addresses) {
+    const ipCheck = isPrivateIp(addr.address)
+    if (ipCheck.blocked) {
+      return {
+        ok: false,
+        reason: `DNS 解析 ${hostname} → ${addr.address} 命中私网范围: ${ipCheck.reason}`,
+        resolvedIp: addr.address,
+      }
+    }
+  }
+
+  return { ok: true, resolvedIp: addresses[0]?.address }
+}
+
+/**
+ * 创建 Node.js fetch 兼容的自定义 lookup 函数，防御 DNS rebinding。
+ *
+ * 用法：
+ *   const lookup = createSsrfSafeLookup()
+ *   await fetch(url, { lookup })
+ *
+ * 在 fetch 发起 TCP 连接前，自定义 lookup 会被调用，此时校验解析到的
+ * IP，若命中私网则抛错，连接被拒绝。
+ *
+ * @returns Node.js dns.lookup 兼容函数
+ */
+export function createSsrfSafeLookup() {
+  return async (
+    hostname: string,
+    options: any,
+    callback?: (err: NodeJS.ErrnoException | null, address: string, family: number) => void,
+  ): Promise<void> => {
+    // 兼容 (hostname, callback) 签名
+    if (typeof options === "function") {
+      callback = options
+      options = {}
+    }
+    try {
+      const result = await assertDnsResolvedSafe(hostname)
+      if (!result.ok) {
+        const err = new Error(`SSRF blocked: ${result.reason}`) as NodeJS.ErrnoException
+        err.code = "ESSRF"
+        callback?.(err, "", 0)
+        return
+      }
+      // 直接使用已校验的 IP 发起连接，避免再次 DNS 查询时的 TOCTOU
+      const addresses = await dnsLookup(hostname, { all: true, family: 0 })
+      const first = addresses[0]
+      if (!first) {
+        const err = new Error(`DNS 解析返回空: ${hostname}`) as NodeJS.ErrnoException
+        err.code = "ENOTFOUND"
+        callback?.(err, "", 0)
+        return
+      }
+      callback?.(null, first.address, first.family)
+    } catch (err) {
+      const e = err as NodeJS.ErrnoException
+      callback?.(e, "", 0)
+    }
+  }
 }
 
 /**

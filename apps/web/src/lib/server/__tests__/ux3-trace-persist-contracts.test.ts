@@ -17,8 +17,9 @@ function readSrc(relPath: string): string {
   return readFileSync(resolve(ROOT, relPath), "utf-8")
 }
 
-describe("UX-3: chat/route.ts trace 持久化契约", () => {
-  const src = readSrc("src/app/api/chat/route.ts")
+describe("UX-3: chat trace 持久化契约", () => {
+  // P2-1 修复：业务逻辑从 route.ts 下沉到 chat-route-service.ts
+  const src = readSrc("src/lib/server/chat/chat-route-service.ts")
 
   it("必须提前创建 reasoningTrace 对象并复用同一 traceId", () => {
     // 提前创建

@@ -826,6 +826,8 @@ model AuditLog {
   @@index([workspaceId, createdAt])
   @@index([workflowRunId])
   @@index([workspaceId, traceId])
+  @@index([targetType, targetId, createdAt(sort: Desc)])
+  @@index([traceId])
 }
 
 // ============================================================

@@ -1,0 +1,19 @@
+# P1-9 修复：conn-alibaba-rfq connector stub
+connectorId: conn-alibaba-rfq
+displayName: Alibaba RFQ 同步器
+description: 阿里巴巴国际站 RFQ 数据连接器，实时捕获并推送采购意向
+category: 数据
+provider: alibaba-intl-api
+authType: apikey
+riskLevel: medium
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - rfq.inquiry.read
+  - buyer.profile.read
+  - rfq.response.write
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

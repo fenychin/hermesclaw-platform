@@ -18,29 +18,12 @@ import { NextRequest, NextResponse } from "next/server"
 import { sweepExpiredInviteAssets } from "@/lib/server/invite/sweep-expiry"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
-
-const CRON_SECRET = process.env.CRON_SECRET || "dev_secret"
-
-function checkCronSecret(request: NextRequest): boolean {
-  const authHeader = request.headers.get("authorization")
-  const url = new URL(request.url)
-  const querySecret = url.searchParams.get("secret")
-  if (authHeader === `Bearer ${CRON_SECRET}`) return true
-  if (querySecret === CRON_SECRET) return true
-  return false
-}
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 export async function POST(request: NextRequest) {
-  if (!checkCronSecret(request)) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "UNAUTHORIZED",
-        message: "CRON_SECRET 不匹配",
-      },
-      { status: 401 },
-    )
-  }
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   try {
     const result = await sweepExpiredInviteAssets()

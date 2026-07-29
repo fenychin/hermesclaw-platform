@@ -2,10 +2,11 @@
  * 统一 RBAC 守卫高阶函数（AGENTS.md §4.11 多租户 RBAC / §4.5 安全护栏）
  *
  * —— 为写操作路由（POST/PUT/DELETE）提供统一的角色门禁：
- *    1. 构建 workspace 上下文（仅调用一次 auth()）
- *    2. 校验当前角色是否满足 requiredRole（VIEWER < MEMBER < ADMIN < OWNER）
- *    3. 不满足 → 写 AuditLog(action='RBAC_DENIED') 并返回 403
- *    4. 满足 → 将已解析的 ctx 注入业务 handler，避免重复构建上下文
+ *    1. P1-6 修复：CSRF Origin 校验（写操作前先验证请求来源同源）
+ *    2. 构建 workspace 上下文（仅调用一次 auth()）
+ *    3. 校验当前角色是否满足 requiredRole（VIEWER < MEMBER < ADMIN < OWNER）
+ *    4. 不满足 → 写 AuditLog(action='RBAC_DENIED') 并返回 403
+ *    5. 满足 → 将已解析的 ctx 注入业务 handler，避免重复构建上下文
  *
  * 角色比较复用 workspace.ts 的 hasMinRole，审计写入复用 audit.ts 的 writeAuditLog，
  * 不在此重复实现（CLAUDE.md §9 防重复逻辑）。
@@ -21,6 +22,85 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { AppException } from "@/lib/server/exceptions"
 import { NextRequest, NextResponse } from 'next/server'
+
+/**
+ * P1-6 修复：CSRF Origin 校验
+ *
+ * 检查写操作（POST/PUT/DELETE/PATCH）的 Origin 头是否与当前 Host 同源。
+ * 现代浏览器在跨站请求中会发送 Origin 头，缺失或不匹配即视为 CSRF 攻击。
+ *
+ * 校验规则：
+ * 1. 仅对写操作（POST/PUT/DELETE/PATCH）执行，GET/HEAD/OPTIONS 放行
+ * 2. Origin 缺失 → 拒绝（浏览器对写操作默认会发送 Origin）
+ * 3. Origin 必须与 Host 同源（协议 + 主机 + 端口）
+ * 4. 开发环境（NODE_ENV=development）放行缺失 Origin 的本地 curl 调试
+ *
+ * @returns null=通过；Response=拒绝响应
+ */
+function checkOriginForCsrf(request: Request): Response | null {
+  const method = request.method.toUpperCase()
+  // GET/HEAD/OPTIONS 是幂等读操作，不需要 CSRF 校验
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return null
+  }
+
+  let origin: string | null = null
+  try {
+    origin = request.headers.get("origin")
+  } catch {
+    // header 读取异常，保守拒绝
+    return Response.json(
+      { success: false, error: "CSRF_CHECK_FAILED", message: "无法读取 Origin 头" },
+      { status: 403 },
+    )
+  }
+
+  // 开发/测试环境允许缺失 Origin（curl/Postman 调试 + vitest 单元测试直接调用 route handler）
+  if (!origin) {
+    if (process.env.NODE_ENV !== "production") {
+      return null
+    }
+    return Response.json(
+      { success: false, error: "CSRF_ORIGIN_MISSING", message: "缺少 Origin 头（写操作必须）" },
+      { status: 403 },
+    )
+  }
+
+  // 比对 Origin 与 Host
+  let originHost: string
+  let requestHost: string
+  try {
+    const requestUrl = new URL(request.url)
+    requestHost = requestUrl.host // hostname:port
+    const originUrl = new URL(origin)
+    originHost = originUrl.host
+  } catch {
+    return Response.json(
+      { success: false, error: "CSRF_ORIGIN_INVALID", message: "Origin 头格式无效" },
+      { status: 403 },
+    )
+  }
+
+  if (originHost !== requestHost) {
+    logger.warn("[withRBAC] CSRF Origin 校验失败", {
+      method,
+      path: new URL(request.url).pathname,
+      origin,
+      requestHost,
+      originHost,
+    })
+    return Response.json(
+      {
+        success: false,
+        error: "CSRF_ORIGIN_MISMATCH",
+        message: `Origin ${originHost} 与 Host ${requestHost} 不匹配`,
+      },
+      { status: 403 },
+    )
+  }
+
+  return null
+}
 
 /**
  * Next.js 动态路由参数上下文（App Router 第二参形态）。
@@ -56,6 +136,11 @@ export function withRBAC<C = unknown>(
   requiredRole: WorkspaceRole,
 ): (request: Request, routeContext: C) => Promise<Response> {
   return async (request: Request, routeContext: C): Promise<Response> => {
+    // P1-6 修复：写操作 CSRF Origin 校验（在任何业务逻辑前执行）
+    // —— 现代浏览器在跨站请求中会发送 Origin 头，缺失或不匹配即视为 CSRF 攻击
+    const csrfError = checkOriginForCsrf(request)
+    if (csrfError) return csrfError
+
     // 上下文构建本身亦纳入错误处理：buildWorkspaceContext 内部已降级返回 VIEWER，
     // 但仍兜底捕获意外异常，避免 Policy Engine 链路首环静默抛出。
     let ctx: WorkspaceContext

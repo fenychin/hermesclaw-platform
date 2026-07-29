@@ -17,6 +17,7 @@ import { NextResponse } from "next/server"
 import { logger } from "@/lib/logger"
 import { dispatchHeartbeat } from "@/lib/server/agent-runtime/heartbeat-scheduler"
 import { runAgent } from "@/lib/server/agent-runtime/agent-runner"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 const PACK_ID = "industry-intelligence-v2"
 const WORKSPACE_ID = "default"
@@ -30,15 +31,9 @@ async function sleep(ms: number): Promise<void> {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  // Auth
-  const authHeader = request.headers.get("authorization")
-  const cronSecret = process.env.CRON_SECRET || "dev_secret"
-  if (authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
-      { status: 401 },
-    )
-  }
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   const startTime = Date.now()
 

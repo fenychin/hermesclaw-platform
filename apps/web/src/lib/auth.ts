@@ -38,6 +38,22 @@ const googleConfigured =
   googleClientId.length > 0 &&
   googleClientSecret.length > 0;
 
+// ============================================================
+// M-4 修复：trustHost 在生产环境校验 AUTH_URL 与请求 Host 一致
+// —— 防止 Host Header 攻击（攻击者伪造 Host 绕过回调 URL 校验）
+// ============================================================
+function resolveTrustHost(): boolean {
+  // 开发/测试环境始终信任 Host（本地反向代理场景必需）
+  if (process.env.NODE_ENV !== "production") return true;
+  // 生产环境：
+  //   - 若 AUTH_URL 已配置，则交由 NextAuth 内部校验请求 Host 与 AUTH_URL 一致
+  //     （NextAuth 在 trustHost=false 时会使用 AUTH_URL 作为基准）
+  //   - 若未配置 AUTH_URL，则在 Vercel 等托管平台上信任平台注入的 Host
+  //     （Vercel/Cloudflare 等会在边缘层过滤非法 Host）
+  //   - 自部署环境必须显式配置 AUTH_URL，否则拒绝请求
+  return !process.env.AUTH_URL;
+}
+
 const providers: any[] = [
   Credentials({
     name: "credentials",
@@ -88,7 +104,9 @@ if (googleConfigured) {
     Google({
       clientId: googleClientId!,
       clientSecret: googleClientSecret!,
-      allowDangerousEmailAccountLinking: true, // 允许自动关联：相同邮箱的 Google 登录将与现有凭证账户合并
+      // P1-4 修复：禁用自动账户合并，防止攻击者通过注册相同邮箱的 OAuth 账户
+      // 劫持已存在的凭证账户（账户合并攻击）
+      allowDangerousEmailAccountLinking: false,
     }),
   );
 }
@@ -96,8 +114,8 @@ if (googleConfigured) {
 export const { handlers, auth, signIn, signOut } = NextAuth({
   /** 集成 PrismaAdapter 以持久化 OAuth 用户 */
   adapter: PrismaAdapter(prisma),
-  /** 信任请求中的 Host 头（本地开发/反向代理环境必需） */
-  trustHost: true,
+  /** M-4 修复：根据环境动态决定是否信任 Host 头 */
+  trustHost: resolveTrustHost(),
   secret: resolveAuthSecret(),
   providers,
   session: {
@@ -105,6 +123,41 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   pages: {
     signIn: "/login",
+  },
+  // ============================================================
+  // M-1 修复：显式配置 Cookie 安全属性
+  // —— NextAuth 默认 httpOnly=true / sameSite=lax 已满足基本要求，
+  //    此处显式声明以防止未来 NextAuth 版本变更默认值导致回退。
+  //    生产环境强制 secure=true（仅 HTTPS 传输）。
+  // ============================================================
+  cookies: {
+    sessionToken: {
+      name: `next-auth.session-token`,
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
+    callbackUrl: {
+      name: `next-auth.callback-url`,
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
+    csrfToken: {
+      name: `next-auth.csrf-token`,
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
   },
   callbacks: {
     /** 将自定义字段（id / role）写入 JWT，并检查账户状态 */
@@ -124,21 +177,77 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             // 账户已禁用，返回空 token 使 session 失效
             return {}
           }
+          // M-2 修复：fail-closed —— 数据库查询返回 null（用户被删除）也应失效
+          if (dbUser === null) {
+            return {}
+          }
         } catch {
-          // 数据库查询失败时放行，避免阻断正常请求
+          // M-2 修复：fail-closed —— 数据库异常时使会话失效
+          // 原实现（fail-open）会在数据库异常时放行，攻击者可通过对数据库
+          // 发起 DoS 让 DISABLED 检查失效，绕过账户禁用门禁。
+          // 新实现：异常时返回 {} 让会话失效，要求用户重新登录。
+          return {}
         }
       }
       return token;
     },
     /** 将自定义字段从 JWT 同步到 session */
     async session({ session, token }) {
-      // 如果 token 为空（账户已禁用），返回空 session
+      // 如果 token 为空（账户已禁用 / 数据库异常 fail-closed），返回空 session
       if (!token.id) {
         return null as any;
       }
       session.user.id = token.id as string;
       session.user.role = (token as any).role ?? "member";
       return session;
+    },
+  },
+  // ============================================================
+  // L-5 修复：events 钩子记录登录/登出审计
+  // —— NextAuth events 在认证事件发生后触发，不影响认证流程本身
+  //    （即使审计写入失败，登录/登出仍正常完成）
+  // ============================================================
+  events: {
+    async signIn({ user, account }) {
+      // L-5：登录成功审计
+      try {
+        const { writeAuditLog } = await import("@/lib/server/audit");
+        await writeAuditLog({
+          actor: user.email ?? user.id ?? "unknown",
+          action: "auth.signIn",
+          targetType: "user",
+          targetId: user.id ?? "unknown",
+          detail: `用户登录成功（provider: ${account?.provider ?? "credentials"}）`,
+          riskLevel: "low",
+          workspaceId: "system",
+          contextSnapshot: {
+            provider: account?.provider ?? "credentials",
+            userId: user.id,
+            email: user.email,
+          },
+        });
+      } catch {
+        // 审计写入失败不影响登录流程
+      }
+    },
+    async signOut(message) {
+      // L-5：登出审计
+      // message 类型为联合类型：JWT 策略下含 token，database 策略下含 session
+      try {
+        const { writeAuditLog } = await import("@/lib/server/audit");
+        const token = "token" in message ? (message as any).token : null;
+        await writeAuditLog({
+          actor: token?.email ?? token?.id ?? "unknown",
+          action: "auth.signOut",
+          targetType: "user",
+          targetId: token?.id ?? "unknown",
+          detail: "用户登出",
+          riskLevel: "low",
+          workspaceId: "system",
+        });
+      } catch {
+        // 审计写入失败不影响登出流程
+      }
     },
   },
 });

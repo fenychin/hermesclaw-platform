@@ -242,7 +242,7 @@ interface MemoryViewProps {
 export function MemoryView({ initialTab }: MemoryViewProps) {
   // P1-9 修复: 从 useUser 获取 workspaceId 传递给 MemoryRevisionPanel,
   // 避免硬编码 "default" 导致跨 workspace TanStack Query 缓存污染。
-  // useUser 不属 §8.2 禁止的 sessionStore/agentConfigStore。
+  // useUser 不属 §8.2 禁止的工作空间 Store。
   const { workspaceId } = useUser();
   const [activeTab, setActiveTab] = useState<MemoryType>(initialTab || "short");
   const [searchQuery, setSearchQuery] = useState("");

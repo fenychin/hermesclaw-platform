@@ -27,6 +27,7 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog } from "@/lib/server/audit"
 import { MemoryService } from "@/lib/server/memory-service"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 import crypto from "crypto"
 
 export const dynamic = "force-dynamic"
@@ -37,14 +38,9 @@ const MAX_WORKSPACES_IN_RESPONSE = 50 // 项目约束:聚合数据上限
 
 export async function GET(request: Request) {
   // ── 鉴权 ──────────────────────────────────────────────────────
-  const authHeader = request.headers.get("authorization")
-  const cronSecret = process.env.CRON_SECRET || "dev_secret"
-  if (authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
-      { status: 401 },
-    )
-  }
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   const traceId = `cron-mem-consolid-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`
   const startedAt = Date.now()

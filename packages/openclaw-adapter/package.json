@@ -11,27 +11,28 @@
     "./gateway": {
       "types": "./dist/gateway.d.ts",
       "import": "./dist/gateway.mjs",
-      "require": "./dist/index.js"
+      "require": "./dist/gateway.js"
     },
     "./executor": {
       "types": "./dist/executor.d.ts",
       "import": "./dist/executor.mjs",
-      "require": "./dist/index.js"
+      "require": "./dist/executor.js"
     },
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.mjs",
-      "require": "./dist/index.js"
+      "require": "./dist/browser.js"
     },
     "./browser/engines": {
       "types": "./dist/browser/engines.d.ts",
       "import": "./dist/browser/engines.mjs",
-      "require": "./dist/index.js"
+      "require": "./dist/browser/engines.js"
     }
   },
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "postinstall": "npx playwright-core install chromium"
   },
   "dependencies": {

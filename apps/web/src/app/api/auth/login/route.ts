@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, rateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { invalidateWorkspaceCache } from "@/lib/workspace";
@@ -69,8 +69,11 @@ async function isAccountLocked(email: string): Promise<boolean> {
 export async function POST(req: NextRequest) {
   try {
     // Rate limit: 每分钟 5 次登录尝试（防暴力破解）
-    const ip = req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "127.0.0.1";
-    if (!rateLimit(`login:${ip}`, 5, 60_000)) {
+    // P1-10 修复：使用分布式限流（生产环境多实例下，单进程内存限流会被轮询绕过）
+    // M-5 修复：使用 getClientIp 替代直接读取 x-forwarded-for，根据 TRUSTED_PROXY_HOPS
+    //   提取不可伪造位置的 IP，防止攻击者伪造 x-forwarded-for 头绕过 IP 限流/锁定
+    const ip = getClientIp(req);
+    if (!(await rateLimitDistributed(`login:ip:${ip}`, 5, 60_000))) {
       return NextResponse.json({ error: "登录尝试过于频繁，请稍后重试" }, { status: 429 });
     }
 
@@ -132,23 +135,21 @@ export async function POST(req: NextRequest) {
 
     await recordLoginAttempt(email, true, ip, req.headers.get("user-agent") ?? undefined);
 
-    // P1 MVP 修复：登录后确保用户有 WorkspaceMember 绑定
-    //   解决"跨 workspace 数据访问被拒绝"问题
-    //   旧账户可能因注册流程早期没有自动绑定 WorkspaceMember
+    // P1-5 修复：移除登录自动 ADMIN 升级（RBAC 失效修复）
     //
-    // v3.44.x 修复（RBAC 缓存污染根治 + 行业包安装 403 修复）：
-    //   原逻辑用 create + P2002 静默忽略，导致已存在的 VIEWER 角色永远不会被升级，
-    //   用户登录后仍然被 requireWritable 拒绝写操作（chat 持久化等基础功能不可用）。
-    //   新逻辑（默认工作空间内，让 MVP 用户能完整使用所有功能）：
-    //     1. 记录不存在 → 创建 ADMIN（默认工作空间内让用户能安装行业包等高权限操作）
-    //     2. 记录已存在且角色为 VIEWER/MEMBER → 升级为 ADMIN（让被降级的用户重新获得完整权限）
-    //     3. 记录已存在且角色为 OWNER/ADMIN → 保持不变（已经是高权限）
-    //   登录成功后清除该用户的 workspaceCtxCache，防止 5 分钟 TTL 内残留旧角色。
+    // 原逻辑（v3.44.x）问题：
+    //   1. 不存在 WorkspaceMember → 创建 ADMIN
+    //   2. 已存在 VIEWER/MEMBER → 升级为 ADMIN
+    //   攻击者只要能登录（如低权限账户）即可通过登录动作获得 ADMIN，使 RBAC 完全失效。
     //
-    // 安全考量：
-    //   - 仅对 default workspace 生效；多租户工作空间仍需管理员显式授权
-    //   - MVP 阶段 default workspace 为单人开发场景，ADMIN 权限合理
-    //   - 生产环境多租户应通过团队管理页面显式控制角色
+    // 新逻辑（安全默认 + 显式 env 开关）：
+    //   1. 不存在 WorkspaceMember → 创建 MEMBER（默认）
+    //      - 单人开发/MVP 场景可设 MVP_DEFAULT_WORKSPACE_ROLE=ADMIN 显式开启
+    //      - 生产环境必须保持 MEMBER 默认，ADMIN 由管理员通过团队管理页面显式授权
+    //   2. 已存在 WorkspaceMember（VIEWER/MEMBER/ADMIN/OWNER）→ 保持不变
+    //      - 不再有"登录即升级"路径
+    //
+    // 影响范围：仅 default workspace；多租户工作空间不受影响。
     const defaultWorkspaceId = "default"
     const existingMember = await prisma.workspaceMember.findUnique({
       where: {
@@ -160,30 +161,21 @@ export async function POST(req: NextRequest) {
       select: { role: true },
     })
     if (!existingMember) {
+      // 显式 env 开关：仅当 MVP_DEFAULT_WORKSPACE_ROLE=ADMIN 时才创建 ADMIN
+      // —— 生产环境默认创建 MEMBER，避免登录即获 ADMIN 的提权路径
+      const defaultRole = process.env.MVP_DEFAULT_WORKSPACE_ROLE === "ADMIN" ? "ADMIN" : "MEMBER"
       await prisma.workspaceMember.create({
         data: {
           workspaceId: defaultWorkspaceId,
           userId: user.id,
-          role: "ADMIN",
+          role: defaultRole,
         },
-      })
-    } else if (existingMember.role === "VIEWER" || existingMember.role === "MEMBER") {
-      // VIEWER/MEMBER → ADMIN 升级：让被降级的用户重新获得完整权限
-      // —— 解决行业包安装 403、chat 持久化被拒等问题
-      await prisma.workspaceMember.update({
-        where: {
-          workspaceId_userId: {
-            workspaceId: defaultWorkspaceId,
-            userId: user.id,
-          },
-        },
-        data: { role: "ADMIN" },
       })
     }
-    // OWNER/ADMIN 保持不变
+    // 已存在成员：保持现有角色不变（不再有 VIEWER/MEMBER → ADMIN 自动升级）
 
     // 根治 RBAC 缓存污染：清除该用户的所有 WorkspaceContext 缓存条目
-    // —— 防止 DB 重播种 / 角色变更后，5 分钟 TTL 内仍持有旧 VIEWER 角色导致写操作被拒
+    // —— 防止 DB 重播种 / 角色变更后，5 分钟 TTL 内仍持有旧角色导致写操作被拒
     invalidateWorkspaceCache(user.id)
 
     return NextResponse.json({
@@ -194,7 +186,7 @@ export async function POST(req: NextRequest) {
         name: user.name,
       },
       workspaceId: defaultWorkspaceId,
-      note: "MVP: 已自动绑定到 default workspace",
+      note: "MVP: 已绑定到 default workspace（角色由 DB 现状决定，不再自动升级）",
     });
   } catch (error) {
     console.error("Login API error:", error);

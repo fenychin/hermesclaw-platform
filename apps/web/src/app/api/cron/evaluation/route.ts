@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger'
 import { callLlmText } from '@/lib/server/llm-provider'
 import { runHarnessEvaluation, writeProposalsFromEvaluation } from '@hermesclaw/hermes-kernel'
 import { writeAuditLog } from '@/lib/server/audit'
+import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 function makeCallLlmAdapter() {
   return async (systemPrompt: string, userPrompt: string): Promise<string> => {
@@ -17,14 +18,9 @@ function makeCallLlmAdapter() {
 }
 
 export async function GET(request: Request) {
-  const authHeader = request.headers.get('authorization')
-  const cronSecret = process.env.CRON_SECRET || 'dev_secret'
-  if (authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } },
-      { status: 401 },
-    )
-  }
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   try {
     const workspaces = await prisma.workspace.findMany({

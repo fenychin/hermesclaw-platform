@@ -12,6 +12,7 @@ import { useTradeStore } from "@/stores/trade-store";
 import { useSkillStore, useSkillEventBridge } from "@/stores/skill-store";
 import { OpenClawStreamProvider } from "@/contexts/openclaw-stream-context";
 import { useUser } from "@/hooks/use-user";
+import { usePendingApprovalsPolling } from "@/hooks/use-pending-approvals-polling";
 
 /**
  * AppShell —— 工作台外壳（v3.44.00-dev）
@@ -51,6 +52,10 @@ export function AppShell({
 
   // P2-2 修复：挂载技能事件桥，订阅 SkillCreated/Updated/Deleted 等事件自动失效缓存
   useSkillEventBridge();
+
+  // P3 修复：全局待审批数量单点轮询——替代 TopBar.NotificationBell 和 Sidebar
+  // 各自独立轮询的重复请求（原每 30s 触发 2 次，现仅 1 次）
+  usePendingApprovalsPolling();
 
   // ── 分级渲染策略 (R5) ──
   //   L0 (<100ms): 页面内容渲染 — 用户看到的第一个有效帧

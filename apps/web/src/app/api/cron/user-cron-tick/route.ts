@@ -19,22 +19,19 @@ import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
 import { tickUserCronSchedules } from "@/lib/server/scheduler/user-cron-runner";
+import { verifyCronSecret } from "@/lib/server/cron-auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: Request): Promise<NextResponse> {
   try {
-    // 鉴权：CRON_SECRET
-    const authHeader = request.headers.get("authorization");
-    const { searchParams } = new URL(request.url);
-    const secret = process.env.CRON_SECRET || "dev_secret";
-    if (authHeader !== `Bearer ${secret}` && searchParams.get("secret") !== secret) {
-      return NextResponse.json(
-        { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
-        { status: 401 },
-      );
-    }
+    // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+    const authError = verifyCronSecret(request);
+    if (authError) return NextResponse.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },
+      { status: 401 },
+    );
 
     const result = await tickUserCronSchedules(new Date());
 

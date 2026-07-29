@@ -59,6 +59,15 @@ async function resolveSession(): Promise<ResolvedSession | null> {
 
 function isDevAuthBypassEnabled(): boolean {
   // P0-001: 严格等价于 NODE_ENV === "development" && DEV_BYPASS_AUTH === "true"
+  // L-6 修复：增加 VERCEL_ENV 双重校验，防止生产环境误开
+  //   - Vercel 部署时 VERCEL_ENV 可能是 "production" / "preview" / "development"
+  //   - 即使 NODE_ENV 被误配为 "development"，只要 VERCEL_ENV=production 也拒绝 bypass
+  //   - 非 Vercel 环境（自部署/Docker）无 VERCEL_ENV，仅依赖 NODE_ENV 校验
+  const vercelEnv = process.env.VERCEL_ENV;
+  if (vercelEnv === "production" || vercelEnv === "preview") {
+    // Vercel 生产/预览环境一律禁用 auth bypass，无论 NODE_ENV/DEV_BYPASS_AUTH 如何设置
+    return false;
+  }
   return (
     process.env.NODE_ENV === "development" &&
     process.env.DEV_BYPASS_AUTH === "true"

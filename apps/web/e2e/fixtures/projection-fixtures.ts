@@ -21,7 +21,21 @@ const connectionString =
   process.env.DATABASE_URL ||
   "postgresql://postgres:postgres@localhost:5432/hermesclaw"
 
-const pool = new Pool({ connectionString, max: 5 })
+// 修复：Playwright 单 worker 串行运行多个 spec 文件，每个 spec 在 afterAll
+// 中调用 closePool() → pool.end()。下一个 spec 复用此 module 时 pool 已关闭，
+// 抛 "Cannot use a pool after calling end on the pool"。
+// 解决：用 lazy getter + ended 标记，每次使用前检查 pool 是否已关闭，若是则重建。
+let pool: Pool = new Pool({ connectionString, max: 5 })
+let poolEnded = false
+
+/** 获取当前可用的 pool（若已 end 则重建） */
+function getPool(): Pool {
+  if (poolEnded) {
+    pool = new Pool({ connectionString, max: 5 })
+    poolEnded = false
+  }
+  return pool
+}
 
 // ============================================================
 // 测试常量
@@ -316,7 +330,7 @@ export const MESSAGE_ID_ARTIFACT_PREVIEW = "msg-pw-artifact-preview"
 export async function seedProjectionFixtures(): Promise<void> {
   await cleanupProjectionFixtures()
 
-  const client = await pool.connect()
+  const client = await getPool().connect()
   try {
     // 1. Workspace（注意：Workspace 表无 updatedAt 字段）
     await client.query(
@@ -1225,7 +1239,7 @@ export async function seedProjectionFixtures(): Promise<void> {
 // ============================================================
 
 export async function cleanupProjectionFixtures(): Promise<void> {
-  const client = await pool.connect()
+  const client = await getPool().connect()
   try {
     // 按外键逆序删除
     await client.query(`DELETE FROM "ConversationMessage" WHERE "workspaceId" = $1`, [TEST_WORKSPACE_ID])
@@ -1265,7 +1279,7 @@ export async function cleanupProjectionFixtures(): Promise<void> {
 // ============================================================
 
 export async function getProjectionAuditLogs(): Promise<any[]> {
-  const res = await pool.query(
+  const res = await getPool().query(
     `SELECT * FROM "AuditLog"
      WHERE "workspaceId" = $1 AND action LIKE 'conversation.projection%'
      ORDER BY "createdAt" DESC LIMIT 20`,
@@ -1275,7 +1289,7 @@ export async function getProjectionAuditLogs(): Promise<any[]> {
 }
 
 export async function getExecutionSummaryBySummaryId(summaryId: string): Promise<any | null> {
-  const res = await pool.query(
+  const res = await getPool().query(
     `SELECT * FROM "ExecutionSummary" WHERE "summaryId" = $1`,
     [summaryId],
   )
@@ -1531,7 +1545,7 @@ export async function seedArtifactPreviewFixtures(): Promise<void> {
   ARTIFACT_SENTINELS.fullSha256 = pngSha
 
   // 2. 创建 WorkflowRun（ArtifactRecord 关联）
-  const client = await pool.connect()
+  const client = await getPool().connect()
   try {
     await client.query(
       `INSERT INTO "WorkflowRun" (id, "runId", "workspaceId", "workflowId", status, output, "createdAt", "updatedAt")
@@ -1659,7 +1673,7 @@ export async function seedArtifactPreviewFixtures(): Promise<void> {
  * 删除 DB 记录 + storage 文件。
  */
 export async function cleanupArtifactPreviewFixtures(): Promise<void> {
-  const client = await pool.connect()
+  const client = await getPool().connect()
   try {
     // 删除 DB 记录（按外键逆序）
     await client.query(
@@ -1701,7 +1715,7 @@ export async function getArtifactAuditLogs(
   artifactId?: string,
 ): Promise<Array<{ action: string; targetid: string; detail: string; risklevel: string; createdat: Date }>> {
   if (artifactId) {
-    const res = await pool.query(
+    const res = await getPool().query(
       `SELECT action, "targetId", detail, "riskLevel", "createdAt"
        FROM "AuditLog"
        WHERE "workspaceId" = $1 AND "targetId" = $2 AND action LIKE 'artifact.%'
@@ -1710,7 +1724,7 @@ export async function getArtifactAuditLogs(
     )
     return res.rows
   }
-  const res = await pool.query(
+  const res = await getPool().query(
     `SELECT action, "targetId", detail, "riskLevel", "createdAt"
      FROM "AuditLog"
      WHERE "workspaceId" = $1 AND action LIKE 'artifact.%'
@@ -1726,7 +1740,7 @@ export async function getArtifactAuditLogs(
 export async function getAccessGrant(
   grantId: string,
 ): Promise<{ status: string; consumedat: Date | null } | null> {
-  const res = await pool.query(
+  const res = await getPool().query(
     `SELECT status, "consumedAt" FROM "ArtifactAccessGrant" WHERE "grantId" = $1`,
     [grantId],
   )
@@ -1739,7 +1753,7 @@ export async function getAccessGrant(
 export async function getArtifactRecord(
   artifactId: string,
 ): Promise<{ status: string; storageref: string; sha256: string } | null> {
-  const res = await pool.query(
+  const res = await getPool().query(
     `SELECT status, "storageRef", sha256 FROM "ArtifactRecord" WHERE "artifactId" = $1`,
     [artifactId],
   )
@@ -1748,4 +1762,5 @@ export async function getArtifactRecord(
 
 export async function closePool(): Promise<void> {
   await pool.end()
+  poolEnded = true
 }

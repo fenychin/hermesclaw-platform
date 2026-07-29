@@ -32,7 +32,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # M-8 修复：移除弱默认密码（postgres），强制显式配置
+      # —— 启动时若未设置 POSTGRES_PASSWORD 环境变量，docker compose 会因
+      #    ${POSTGRES_PASSWORD:?} 语法直接报错并阻止启动，避免弱密码默认值进入生产
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD 环境变量（生成方式：openssl rand -hex 32）}
       POSTGRES_DB: hermesclaw
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -66,7 +69,7 @@ services:
     environment:
       NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: "1"
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/hermesclaw
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD 环境变量}@postgres:5432/hermesclaw
 
       # ── 应用认证 ──
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET 必须设置}

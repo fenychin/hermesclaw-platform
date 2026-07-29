@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server"; import { evaluateCanaryHealth } from "@/lib/server/canary"; import { prisma } from "@/lib/prisma"; import { logger } from "@/lib/logger"
 import { DEFAULT_CANARY_THRESHOLDS } from "@hermesclaw/hermes-kernel"
 import { writeAuditLog } from "@/lib/server/audit"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 export async function GET(request: Request) {
-  const authHeader = request.headers.get("authorization"); const cronSecret = process.env.CRON_SECRET || 'dev_secret'
-  if (authHeader !== `Bearer ${cronSecret}`) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } }, { status: 401 })
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
   try {
     const result = await evaluateCanaryHealth(undefined, {
       writeAuditLog: async (input: any) => { const { writeAuditLog } = await import("@/lib/server/audit"); await writeAuditLog(input) },

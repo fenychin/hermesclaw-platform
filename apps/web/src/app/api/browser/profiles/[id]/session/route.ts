@@ -465,7 +465,12 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           logger.error("[browser/profiles/session] 启动 Playwright 失败", {
             sessionId,
             error: engineErr instanceof Error ? engineErr.message : String(engineErr),
+            stack: engineErr instanceof Error ? engineErr.stack : undefined,
+            errorType: engineErr?.constructor?.name,
+            errorKeys: engineErr ? Object.keys(engineErr) : [],
           })
+          console.error("[DEBUG] 完整错误对象:", engineErr)
+          console.error("[DEBUG] 错误堆栈:", engineErr instanceof Error ? engineErr.stack : "无堆栈")
           // 清理 Prisma 记账行（避免泄漏）
           await prisma.liveBrowserSession.update({
             where: { id: session.id },

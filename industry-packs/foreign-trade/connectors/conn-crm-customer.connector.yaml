@@ -1,0 +1,20 @@
+# P1-9 修复：conn-crm-customer connector stub
+connectorId: conn-crm-customer
+displayName: 外贸客户管理(CRM)连接器
+description: 通过 OpenClaw webhook 同步客户画像与报价历史至外部 CRM（客户管理专用）
+category: CRM
+provider: salesforce-adapter
+authType: oauth2
+riskLevel: medium
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - contact.profile.read
+  - opportunity.stage.read
+  - contact.update.write
+  - opportunity.create.write
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder
