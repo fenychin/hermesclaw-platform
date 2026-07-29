@@ -1,0 +1,19 @@
+# P1-9 修复：conn-customs-analytics connector stub
+connectorId: conn-customs-analytics
+displayName: 海关数据分析器
+description: 海关进出口数据同步连接器，提取贸易流向与 HS 编码数据
+category: 数据
+provider: customs-analytics-api
+authType: apikey
+riskLevel: low
+automationLevel: L1
+requiresApproval: false
+capabilities:
+  - trade.flow.read
+  - hs.code.stats.read
+  - competitor.export.read
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

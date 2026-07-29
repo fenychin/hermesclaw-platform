@@ -1,23 +1,9 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+// P1-11 修复：接入集中鉴权（时序安全比较），替换本地 validateCronSecret
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 export const runtime = "nodejs"
-
-/**
- * CRON_SECRET 鉴权校验
- * 与其他 cron route 保持一致，防止未认证调用执行数据清理
- */
-function validateCronSecret(request: Request): boolean {
-  const authHeader = request.headers.get("authorization")
-  const bearerToken = authHeader?.replace("Bearer ", "")
-  const queryToken = new URL(request.url).searchParams.get("secret")
-  const expected = process.env.CRON_SECRET
-  if (!expected) {
-    // CRON_SECRET 未配置时拒绝所有请求，防止误开放
-    return false
-  }
-  return bearerToken === expected || queryToken === expected
-}
 
 async function runCleanup(): Promise<{ archivedLogs: number; deletedShortMemory: number }> {
   const now = Date.now()
@@ -36,9 +22,9 @@ async function runCleanup(): Promise<{ archivedLogs: number; deletedShortMemory:
 // P1-1 修复：Vercel Cron 默认发送 GET 请求，原仅有 POST 处理器导致 405
 // 新增 GET handler 供 Vercel Cron 调用，内部调用相同清理逻辑
 export async function GET(request: Request) {
-  if (!validateCronSecret(request)) {
-    return Response.json({ success: false, error: "Unauthorized: CRON_SECRET required" }, { status: 401 })
-  }
+  // P1-11 修复：使用 verifyCronSecret 集中鉴权（时序安全比较）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   const auditEntry = await createAuditEntry({
     actor: "cron",
@@ -47,7 +33,9 @@ export async function GET(request: Request) {
     targetId: "cleanup",
     detail: "Short-term memory purge and AgentLog archival initiated (GET via Vercel Cron)",
     riskLevel: "medium",
-    workspaceId: "default",
+    // M-7 修复：使用 "system" 标识跨 workspace 的系统级清理操作
+    // —— 原值 "default" 会被误认为是 default workspace 内的操作，影响审计可追溯性
+    workspaceId: "system",
     triggeredBy: "cron",
   })
 
@@ -73,10 +61,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  // P0-003 修复：添加 CRON_SECRET 鉴权（AGENTS.md §6.1 RBAC + §6.2 审计必备）
-  if (!validateCronSecret(request)) {
-    return Response.json({ success: false, error: "Unauthorized: CRON_SECRET required" }, { status: 401 })
-  }
+  // P1-11 修复：使用 verifyCronSecret 集中鉴权（时序安全比较）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   // AGENTS.md §3.5 维护清理约定：清理前写预审计，清理后更新状态
   const auditEntry = await createAuditEntry({
@@ -86,7 +73,8 @@ export async function POST(request: Request) {
     targetId: "cleanup",
     detail: "Short-term memory purge and AgentLog archival initiated",
     riskLevel: "medium",
-    workspaceId: "default",
+    // M-7 修复：使用 "system" 标识跨 workspace 的系统级清理操作
+    workspaceId: "system",
     triggeredBy: "cron",
   })
 

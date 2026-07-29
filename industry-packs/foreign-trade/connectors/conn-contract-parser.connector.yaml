@@ -1,0 +1,19 @@
+# P1-9 修复：conn-contract-parser connector stub
+connectorId: conn-contract-parser
+displayName: 外贸多语种合同解析器
+description: 外贸英文、西语、俄语等多语种商业合同 OCR 识别与解析连接器
+category: 文档
+provider: document-ai
+authType: apikey
+riskLevel: medium
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - document.ocr
+  - contract.parse
+  - risk.clause.extract
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

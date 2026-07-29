@@ -278,39 +278,14 @@ const StatusDot = memo(function StatusDot() {
 // ============================================================
 // 子组件：NotificationBell → 审批入口
 // —— 显示待审批数量 badge，点击直接跳转 /approvals
-// —— 真实通知 API（useNotifications/SSE）接入前，铃铛作为审批快捷入口
+// —— P3 修复：从 useUiStore.pendingApprovalsCount 订阅读取，
+//    轮询逻辑由 usePendingApprovalsPolling hook 在 AppShell 单点执行，
+//    避免与 Sidebar 重复请求 /api/approvals
 // ============================================================
 
-/** 获取待审批数量 */
-async function fetchPendingApprovalsCount(): Promise<number> {
-  try {
-    const res = await fetch("/api/approvals?status=pending&limit=1");
-    if (!res.ok) return 0;
-    const json = (await res.json()) as Record<string, unknown>;
-    if (json.success === false) return 0;
-    const data = json.data as Record<string, unknown> | undefined;
-    return (data?.total as number) ?? 0;
-  } catch {
-    return 0;
-  }
-}
-
 const NotificationBell = memo(function NotificationBell() {
-  const [pendingCount, setPendingCount] = useState(0);
+  const pendingCount = useUiStore((s) => s.pendingApprovalsCount);
   const router = useRouter();
-
-  // 首次加载 + 30s 轮询
-  useEffect(() => {
-    let cancelled = false;
-    const tick = () => {
-      fetchPendingApprovalsCount().then((n) => {
-        if (!cancelled) setPendingCount(n);
-      });
-    };
-    tick();
-    const id = setInterval(tick, 30_000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, []);
 
   return (
     <button

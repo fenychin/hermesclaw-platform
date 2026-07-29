@@ -935,4 +935,12 @@ export type {
   OutputDecision,
 } from "./context-security"
 
+// 契约版本集中注册表（MVP 发布前修复）
+export {
+  CONTRACT_VERSIONS,
+  listContractVersions,
+  validateContractVersion,
+  validateAllContractVersions,
+} from "./contract-versions"
+
 

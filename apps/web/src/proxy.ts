@@ -4,9 +4,12 @@
  * —— API 路由：写操作要求有效 session + VIEWER 角色拦截（粗粒度写保护）
  * —— 关键约束：API 路由永不重定向到 /login（否则前端数据请求会被 307 打断）
  * —— 从 JWT session cookie 解码用户角色，纯 Base64URL 解码，无 Prisma 依赖
+ * —— M-3 修复：nonce-based CSP 在此处注入（替代 next.config.ts 静态 unsafe-inline）
  *
  * 注：本文件是项目唯一 proxy。历史上根目录另有一份 middleware.ts 仅做页面门禁，
  * 与应用入口冲突（Next 仅加载一个，webpack/Turbopack 各取其一导致行为不一致），现已合并删除。
+ *    2026-07 修复：M-3 nonce CSP 临时写入 middleware.ts，触发 Next 16 "middleware 已废弃"错误，
+ *    现合并回 proxy.ts。
  */
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
@@ -67,7 +70,14 @@ const DEV_BYPASS_ROUTES = [
 
 function isDevAuthBypassEnabled(): boolean {
   // P0-001: 严格等价于 NODE_ENV === "development" && DEV_BYPASS_AUTH === "true"
-  // 生产环境永不激活；开发环境也必须显式设置 DEV_BYPASS_AUTH=true
+  // L-6 修复：增加 VERCEL_ENV 双重校验，防止生产环境误开
+  //   - Vercel 部署时 VERCEL_ENV 可能是 "production" / "preview" / "development"
+  //   - 即使 NODE_ENV 被误配为 "development"，只要 VERCEL_ENV=production 也拒绝 bypass
+  //   - 非 Vercel 环境（自部署/Docker）无 VERCEL_ENV，仅依赖 NODE_ENV 校验
+  const vercelEnv = process.env.VERCEL_ENV;
+  if (vercelEnv === "production" || vercelEnv === "preview") {
+    return false;
+  }
   return (
     process.env.NODE_ENV === "development" &&
     process.env.DEV_BYPASS_AUTH === "true"
@@ -92,6 +102,11 @@ function getSessionToken(request: NextRequest): string | undefined {
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // M-3：为每个请求生成 nonce（页面路由注入 CSP，API 路由不需要）
+  // —— 仅对非静态资源生成（SKIP_PREFIXES 已过滤静态资源）
+  const isApiRoute = pathname.startsWith("/api/");
+  const nonce = isApiRoute ? null : generateNonce();
 
   // 跳过静态资源、认证回调与健康检查
   for (const prefix of SKIP_PREFIXES) {
@@ -135,17 +150,19 @@ export function proxy(request: NextRequest) {
   }
 
   // ============================================================
-  // 页面路由：未登录重定向 /login
+  // 页面路由：未登录重定向 /login + 注入 nonce-based CSP
   // ============================================================
   const isPublic = PUBLIC_PAGES.some(
     (page) => pathname === page || pathname.startsWith(`${page}/`),
   );
-  if (isPublic) return NextResponse.next();
+  if (isPublic) {
+    return applyCsp(NextResponse.next(), nonce);
+  }
 
   // 开发环境 bypass：跳过页面 session 检查（Playwright E2E 测试和本地开发使用）
   // 生产环境此开关无效，仍走完整认证流程
   if (isDevAuthBypassEnabled()) {
-    return NextResponse.next();
+    return applyCsp(NextResponse.next(), nonce);
   }
 
   if (!getSessionToken(request)) {
@@ -155,7 +172,48 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  return applyCsp(NextResponse.next(), nonce);
+}
+
+/** 将 nonce-based CSP 头注入响应（仅页面路由） */
+function applyCsp(response: NextResponse, nonce: string | null): NextResponse {
+  if (nonce) {
+    response.headers.set("Content-Security-Policy", buildCspHeader(nonce));
+    // 同时通过响应头暴露 nonce（供客户端组件读取，如需要手动添加 Script 标签时）
+    response.headers.set("x-nonce", nonce);
+  }
+  return response;
+}
+
+// ============================================================
+// M-3 修复：基于 nonce 的 CSP（Content Security Policy）
+// —— 为每个页面请求生成 128-bit 随机 nonce，注入 CSP `script-src` 指令，
+//    仅允许携带该 nonce 的内联脚本执行，从根本上阻断 XSS。
+// —— API 路由不返回 HTML，跳过 CSP 注入（性能优化）。
+// ============================================================
+function generateNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  // Base64 编码（next/dynamic 期望 nonce 为 base64 字符串）
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function buildCspHeader(nonce: string): string {
+  const isDev = process.env.NODE_ENV === "development";
+  return [
+    "default-src 'self'",
+    // 生产：nonce + strict-dynamic 替代 unsafe-inline
+    // 开发：保留 'unsafe-inline' + 'unsafe-eval'（Turbopack HMR 与 next/dynamic chunk 加载兼容性）
+    //   —— Turbopack dev 模式通过 <script> 注入 chunk，strict-dynamic 信任传递在某些 Chrome
+    //      版本下会让 import() Promise 永久 pending，导致 MarkdownRenderer 卡在 "渲染中…"。
+    //      dev 模式额外允许 unsafe-inline 确保 chunk 加载稳定。
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com${isDev ? " 'unsafe-eval' 'unsafe-inline'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://lh3.googleusercontent.com",
+    "font-src 'self'",
+    "connect-src 'self' https://api.anthropic.com https://challenges.cloudflare.com https://accounts.google.com https://api.stripe.com ws://localhost:7001 ws://localhost:6080",
+    "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https://newassets.hcaptcha.com",
+    "frame-ancestors 'none'",
+  ].join("; ");
 }
 
 /** 匹配所有非静态路径 */

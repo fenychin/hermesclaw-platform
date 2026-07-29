@@ -19,6 +19,12 @@ import { ApprovalTriggerReason, type RiskLevel } from "@hermesclaw/event-contrac
  * - 纯内部状态变更，无外部副作用
  * - 已有补偿机制（回滚/快照）
  * - 过渡性审批（草稿态/评估信号）
+ *
+ * P0-1 修复（MVP 发布前审查）：移除 MANUAL_ESCALATION。
+ *   MANUAL_ESCALATION 语义为"人工升级接管触发审批"，用于 Runtime 高风险操作
+ *   （跨租户隔离例外、强制抢占独占租约、变更生产凭据、断路器重置、手动回滚、
+ *   验证码人工接管等 9 处生产代码）。这些操作本应人类审批，被错误放入 AI 自动
+ *   审批白名单会导致审批门禁形同虚设（AGENTS.md §5.2 人工审批门禁失效）。
  */
 export const AI_AUTO_APPROVABLE_REASONS: ReadonlySet<ApprovalTriggerReason> = new Set([
   // 纯配置变更，可 AI 评估后回滚
@@ -27,8 +33,6 @@ export const AI_AUTO_APPROVABLE_REASONS: ReadonlySet<ApprovalTriggerReason> = ne
   ApprovalTriggerReason.SKILL_DRAFT_REVIEW,
   // 评估窗口自适应，纯指标驱动（预留）
   ApprovalTriggerReason.EVAL_WINDOW_ADAPTIVE,
-  // Runtime 配额上调，可 AI 评估当前负载后批准
-  ApprovalTriggerReason.MANUAL_ESCALATION,
   // 工作流计划，有 Canary 兜底
   ApprovalTriggerReason.PLAN_DELIVERY_PROPOSED,
   // 评估信号触发，有回滚机制

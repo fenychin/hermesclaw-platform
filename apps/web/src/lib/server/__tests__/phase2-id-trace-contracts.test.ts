@@ -56,8 +56,9 @@ describe("Phase 2 — ID 前缀统一契约 I2/I3/I4/I7", () => {
     })
   })
 
-  describe("I3/I7: chat/route.ts ID 前缀", () => {
-    const src = readSrc("src/app/api/chat/route.ts")
+  describe("I3/I7: chat ID 前缀（P2-1 后位于 chat-route-service.ts）", () => {
+    // P2-1 修复：业务逻辑从 route.ts 下沉到 chat-route-service.ts
+    const src = readSrc("src/lib/server/chat/chat-route-service.ts")
 
     it("resolvedTaskId 必须使用 `task-` 前缀（原 `chat-` 已废弃）", () => {
       expect(src).toMatch(/const resolvedTaskId = p\.taskId \|\| `task-\$\{randomUUID\(\)\}`/)

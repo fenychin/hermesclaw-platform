@@ -44,12 +44,25 @@ function getSessionRegistry(): Map<string, SessionHandle> {
 /**
  * 反查 session 并校验 workspace 隔离
  * 返回 BrowserSession 引用（apps/web 不依赖 playwright-core）
+ *
+ * Dev bypass（与 session/route.ts / preview/route.ts 一致）：
+ * - NODE_ENV=development 且 LIVE_BROWSER_REAL!=="true" 时，session 创建走 dev bypass
+ *   不写入 __browserSessionRegistry → registry 始终为空
+ * - 此处必须同步 bypass：返回 mock BrowserSession，让 AI 工具链路在 dev 下也能跑通
+ *   否则 AI 调用 browserNavigate 等会因 registry 大小=0 直接抛错，阻塞 workflow
  */
 function pickBrowserSession(sessionId: string, workspaceId: string): BrowserSession {
   const registry = getSessionRegistry()
   const handle = registry.get(sessionId)
   // 诊断日志（2026-07-24）：确认 registry 中是否有 session
   console.log(`[ai-bridge] pickBrowserSession: sessionId=${sessionId?.slice(0, 8)}, registry 大小=${registry.size}, 找到=${Boolean(handle)}, 已注册 sessions=[${Array.from(registry.keys()).map(s => s.slice(0, 8)).join(",")}]`)
+
+  // Dev bypass：registry 为空时返回 mock session（与 preview/route.ts dev 占位逻辑对齐）
+  if (!handle && process.env.NODE_ENV === "development" && process.env.LIVE_BROWSER_REAL !== "true") {
+    console.log(`[ai-bridge] dev bypass：返回 mock BrowserSession (sessionId=${sessionId?.slice(0, 8)})`)
+    return createDevMockBrowserSession(sessionId)
+  }
+
   if (!handle) {
     throw new Error(`LiveBrowserSession 不存在或已过期: ${sessionId}`)
   }
@@ -57,6 +70,65 @@ function pickBrowserSession(sessionId: string, workspaceId: string): BrowserSess
     throw new Error(`无权跨 workspace 访问 session: ${sessionId}`)
   }
   return handle.browserSession
+}
+
+/**
+ * Dev mock BrowserSession —— 仅在 NODE_ENV=development 且 LIVE_BROWSER_REAL!=="true" 时使用
+ *
+ * 目的：让 AI 工具链路（browserNavigate/Screenshot/ExtractText/Click/...）在 dev 下也能跑通，
+ *      不阻塞 workflow 测试。返回内容明确标注 "dev mock"，便于在 AI 输出中识别。
+ *
+ * 行为：
+ * - goto：记录当前 URL，getContent 返回包含目标 URL 的最小 HTML
+ * - screenshot：返回 1x1 透明 PNG 的 base64
+ * - click/fill/listInputs/listClickables：no-op 或空数组
+ * - currentUrl：跟踪 goto 的 URL
+ */
+function createDevMockBrowserSession(sessionId: string): BrowserSession {
+  let currentUrl = "about:blank"
+  // 1x1 透明 PNG base64（避免 AI 工具链路因空截图报错）
+  const PLACEHOLDER_PNG_BASE64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+
+  return {
+    sessionId,
+    get currentUrl() {
+      return currentUrl
+    },
+    async close() {
+      /* no-op */
+    },
+    async goto(url: string) {
+      currentUrl = url
+    },
+    async getContent() {
+      return {
+        url: currentUrl,
+        title: "Dev Mock Page",
+        html: `<!DOCTYPE html><html><body><h1>Dev Mock Page</h1><p>sessionId=${sessionId}</p><p>url=${currentUrl}</p><p>LIVE_BROWSER_REAL 未启用，返回 dev mock 内容。</p></body></html>`,
+        statusCode: 200,
+        headers: {},
+      }
+    },
+    async click() {
+      /* no-op */
+    },
+    async fill() {
+      /* no-op */
+    },
+    async listInputs() {
+      return []
+    },
+    async listClickables() {
+      return []
+    },
+    async waitForSelector() {
+      /* no-op */
+    },
+    async screenshot() {
+      return PLACEHOLDER_PNG_BASE64
+    },
+  } as unknown as BrowserSession
 }
 
 /**

@@ -7,8 +7,17 @@ const withBundleAnalyzer = bundleAnalyzer({
 });
 
 const nextConfig: NextConfig = {
-  // P1-15 修复：移除 ignoreBuildErrors，恢复构建时类型检查
-  typescript: { ignoreBuildErrors: true },
+  // P1-7 修复：关闭 ignoreBuildErrors，恢复构建时类型检查
+  // —— 类型错误可能掩盖运行时漏洞，生产构建必须拦截类型不安全的代码
+  //
+  // 短期方案（audit 推荐）：生产环境严格（false），开发环境宽松（true）
+  // —— 生产部署时 `next build` 会因类型错误失败，强制修复后才能发布
+  // —— 本地开发时 `next dev` 不阻断，避免历史类型错误阻塞日常开发
+  //
+  // TODO(P2): 修复 event-contracts 包导出缺失（RiskLevel / EvaluationReport /
+  //   TaskEnvelope / AutomationLevel 等 40+ 类型未从 @hermesclaw/event-contracts
+  //   导出），完成后改为 `ignoreBuildErrors: false`（全环境严格）
+  typescript: { ignoreBuildErrors: process.env.NODE_ENV !== "production" },
   // ★ Next.js 15.3+ 默认启用 Instrumentation Hook，无需 experimental.instrumentationHook
 
   // ★ 按 CLAUDE.md §11.3(L1) — 对 barrel-export 库做模块级 tree-shaking
@@ -35,24 +44,147 @@ const nextConfig: NextConfig = {
 
   // ★ 将原生 Node 模块从 webpack 打包中排除（serverExternalPackages 对 webpack 与 Turbopack 均生效）
   //    —— 避免 webpack 误将 better-sqlite3 / bcryptjs 打入客户端 bundle 导致 fs 等模块解析失败
+  //    —— pg / @prisma/adapter-pg 内部 require('fs') 读 SSL 证书，客户端 bundle 无 fs → 必须外部化
+  //    —— @prisma/client runtime 用 ESM import "node:crypto" 等协议，webpack 5 默认不识别 → 必须外部化
+  //    —— @hermesclaw/openclaw-adapter 依赖 playwright → chromium-bidi（含 node: 协议），同样必须外部化
   serverExternalPackages: [
     "@prisma/client",
+    "@prisma/adapter-pg",
+    "pg",
+    "pg-connection-string",
+    "@hermesclaw/openclaw-adapter",
+    "playwright",
+    "playwright-core",
+    "chromium-bidi",
     "bcryptjs",
   ],
 
   // ★ webpack 层显式 external 配置（与 serverExternalPackages 互补，确保 webpack 模式也不会误打包）
-  webpack: (config, { isServer }) => {
+  webpack: (config, { isServer }: { isServer: boolean; isEdge?: boolean }) => {
+    // 服务端 + 客户端：将 Prisma/pg 链路全部外部化（含子路径 import）
+    // - 服务端：由 Node.js 原生 require 加载（含 node: 协议）
+    // - 客户端：这些模块仅服务端使用，外部化避免打包（即使客户端代码引用类型也只会做类型擦除）
+    // 用正则匹配包名 + 子路径（如 @prisma/client/runtime/client）
+    //
+    // 2026-07-27 修复：webpack externals 对象格式 { pkg: regex } 不支持正则作为值，
+    //   导致这些模块仍被 webpack 打包，触发 Next.js require-hook bug。
+    //   改用正则直接作为数组元素，webpack 会把匹配的模块外部化为 commonjs 同名模块。
+    const externalPattern = (pkg: string) => new RegExp(`^${pkg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\/.*)?$`)
+    config.externals = [
+      ...(Array.isArray(config.externals) ? config.externals : []),
+      externalPattern("@prisma/client"),
+      externalPattern("@prisma/adapter-pg"),
+      externalPattern("pg"),
+      externalPattern("pg-connection-string"),
+      externalPattern("@hermesclaw/openclaw-adapter"),
+      externalPattern("playwright"),
+      externalPattern("playwright-core"),
+      externalPattern("chromium-bidi"),
+      "bcryptjs",
+    ];
+
+    // macOS chokidar 可选依赖 fsevents 是 .node 原生二进制，webpack 无法解析。
+    // 用 IgnorePlugin 忽略：chokidar 内部已对 require 失败做 try/catch 降级到轮询。
+    // 仅 webpack 模式需要处理（Turbopack 不打包原生模块）。
+    const webpack = require("webpack") as typeof import("webpack")
+    config.plugins = config.plugins || []
+    config.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^fsevents$/ }))
+    // pg 可选 native binding，pg 内部已 try/catch 降级到纯 JS，忽略即可
+    config.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^pg-native$/ }))
+
+    // webpack 5 默认不识别 node: 协议。用 NormalModuleReplacementPlugin 把
+    // node:xxx 重定向到 xxx，让 webpack 用内置的 NodeStuffPlugin 处理（服务端）
+    // 或 fallback 处理（客户端）。
+    // 仅服务端：客户端 bundle 不应引用 node:* 模块，由 fallback 兜底。
     if (isServer) {
-      // 服务端：将原生模块标记为 external，由 Node.js 原生 require 加载
-      config.externals = [
-        ...(Array.isArray(config.externals) ? config.externals : []),
-        "bcryptjs",
-      ];
+      config.plugins.push(new webpack.NormalModuleReplacementPlugin(
+        /^node:/,
+        (resource: { request: string }) => {
+          resource.request = resource.request.replace(/^node:/, "")
+        },
+      ))
+    }
+
+    // 2026-07-27 修复：客户端 bundle 和 edge runtime 用 stub 替换 instrumentation-node.ts
+    //   instrumentation.ts 用静态 import("./instrumentation-node") 让 webpack 在 nodejs runtime
+    //   正常编译 instrumentation-node.ts。但 Next.js 16 webpack 模式默认在所有 runtime 都编译
+    //   instrumentation.ts，导致客户端 bundle 和 edge runtime 也编译 instrumentation-node.ts
+    //   及其依赖（prisma 等 Node 专用模块），触发 node:path 等模块找不到错误。
+    //   方案：客户端 bundle 和 edge runtime 用 NormalModuleReplacementPlugin 把 instrumentation-node
+    //   替换为 instrumentation-node-browser-stub.ts（空实现）。
+    //   nodejs runtime（config.name === "server"）正常编译，运行时 Node.js 能加载编译后的 .js 文件。
+    //   注：Next.js 16 webpack 配置参数中没有 isEdge，用 config.name 区分 runtime：
+    //     - "server" → nodejs runtime
+    //     - "edge-server" → edge runtime
+    //     - "client" → 客户端 bundle
+    if (config.name !== "server") {
+      config.plugins.push(new webpack.NormalModuleReplacementPlugin(
+        /instrumentation-node$/,
+        (resource: { request: string }) => {
+          // 只替换 instrumentation-node（不替换 instrumentation-node-browser-stub）
+          if (/instrumentation-node$/.test(resource.request) && !/stub/.test(resource.request)) {
+            resource.request = resource.request.replace(/instrumentation-node$/, "instrumentation-node-browser-stub")
+          }
+        },
+      ))
+    }
+
+    // 兜底：万一某条路径绕过 externals 引用了 Node 内置模块，
+    // 客户端 bundle 不应尝试解析（webpack 5 移除了自动 polyfill）。
+    if (!isServer) {
+      config.resolve = config.resolve || {}
+      config.resolve.fallback = {
+        ...(config.resolve.fallback || {}),
+        fs: false,
+        path: false,
+        stream: false,
+        tls: false,
+        net: false,
+        dns: false,
+        child_process: false,
+        "util/types": false,
+        crypto: false,
+        url: false,
+        os: false,
+        process: false,
+        module: false,
+        events: false,
+        http: false,
+        https: false,
+        zlib: false,
+        assert: false,
+        util: false,
+        buffer: false,
+        querystring: false,
+      }
+      // 客户端遇到 node: 前缀的导入也直接置 false（不应执行服务端代码）
+      config.resolve.alias = {
+        ...(config.resolve.alias || {}),
+        "node:fs": false,
+        "node:path": false,
+        "node:crypto": false,
+        "node:os": false,
+        "node:url": false,
+        "node:process": false,
+        "node:stream": false,
+        "node:tls": false,
+        "node:net": false,
+        "node:module": false,
+        "node:events": false,
+        "node:http": false,
+        "node:https": false,
+        "node:zlib": false,
+        "node:child_process": false,
+        "node:util": false,
+        "node:buffer": false,
+      }
     }
     return config;
   },
 
   // 安全响应头（生产安全加固）
+  // 注：Content-Security-Policy 由 src/middleware.ts 动态生成（nonce-based），
+  //     此处不再设置静态 CSP。其余安全头仍在此静态配置（对所有响应生效）。
   async headers() {
     return [
       {
@@ -63,21 +195,6 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              // P2-8：生产环境移除 unsafe-eval（仅 dev HMR 需要）；保留 unsafe-inline（Next.js 内联脚本依赖）
-              `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https://lh3.googleusercontent.com",
-              "font-src 'self'",
-              "connect-src 'self' https://api.anthropic.com https://challenges.cloudflare.com https://accounts.google.com https://api.stripe.com ws://localhost:7001 ws://localhost:6080",
-              // PR-4C 安全核查 2：blob: 允许 PDF/HTML sandbox 预览的 blob URL iframe
-              "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https://newassets.hcaptcha.com",
-              "frame-ancestors 'none'",
-            ].join("; "),
-          },
         ],
       },
 

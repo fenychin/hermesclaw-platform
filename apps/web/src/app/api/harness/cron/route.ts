@@ -22,6 +22,8 @@ import { successResponse, errorResponse } from "@/lib/api-utils"
 import { promoteCanaryToActive } from "@hermesclaw/hermes-kernel"
 // P0-7 修复：补 route 层 AuditLog
 import { writeAuditLog } from "@/lib/server/audit"
+// P1-11 修复：接入集中鉴权（时序安全比较）
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -35,15 +37,9 @@ interface CanaryCheckResult {
 }
 
 export async function GET(request: NextRequest) {
-  // P0-7 修复：CRON_SECRET 必须配置且必须匹配（不再允许未配置即放行）
-  const secret = process.env.CRON_SECRET
-  if (!secret) {
-    logger.error("[harness/cron] CRON_SECRET 未配置，拒绝执行（P0-7 安全约束）")
-    return errorResponse("CRON_SECRET 未配置，定时任务拒绝执行", 401)
-  }
-  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return errorResponse("未授权的定时任务调用", 401)
-  }
+  // P1-11 修复：使用 verifyCronSecret 集中鉴权（生产环境强制 CRON_SECRET + 时序安全比较）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   const traceId = `trace-cron-${Date.now()}`
   const startedAt = new Date().toISOString()

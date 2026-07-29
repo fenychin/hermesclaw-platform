@@ -31,12 +31,30 @@ import { AlertTriangle, RotateCw } from "lucide-react";
 // ChunkLoadError 自动重试包装器
 // Turbopack dev 环境下, 热更新后 chunk 文件名带新 hash, 旧引用失效导致 ChunkLoadError
 // 策略: 捕获加载错误, 重试 import (带 cache-busting), 最多重试 3 次
+//
+// 超时保护: 为 import() 添加 10s 超时, 防止 Promise 永久 pending
+// (Turbopack dev + strict-dynamic CSP 在某些 Chrome 版本下会让 import() 挂起,
+//  导致 MarkdownRenderer 永久卡在 "渲染中…", 触发降级路径让用户看到原始文本)
 let chunkLoadRetryCount = 0;
 const MAX_CHUNK_RETRIES = 3;
+// 5s 超时：3 次重试 + 500ms delay × 3 ≈ 16.5s 总计
+// —— 原 10s 超时 × 3 = 30s+，超过 Playwright 默认 30s toBeVisible 超时，
+//    导致 conversation-projection / skill-activity-projection 测试卡在 "渲染中…" 永久失败。
+//    5s 足够 Turbopack chunk 加载（正常 < 1s），异常时快速降级为纯文本。
+const CHUNK_LOAD_TIMEOUT_MS = 5_000;
 
 async function loadStreamdownRendererWithRetry() {
   try {
-    const mod = await import("./streamdown-renderer");
+    // 超时保护: 防止 import() Promise 永久 pending (CSP strict-dynamic 兼容性问题)
+    const mod = await Promise.race([
+      import("./streamdown-renderer"),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error("Loading chunk timeout (streamdown-renderer)")),
+          CHUNK_LOAD_TIMEOUT_MS,
+        ),
+      ),
+    ]);
     chunkLoadRetryCount = 0; // 成功后重置计数
     return { default: mod.StreamdownRenderer };
   } catch (err: any) {
@@ -45,6 +63,7 @@ async function loadStreamdownRendererWithRetry() {
       err?.name === "ChunkLoadError" ||
       err?.message?.includes("Failed to load chunk") ||
       err?.message?.includes("Loading chunk") ||
+      err?.message?.includes("Loading chunk timeout") ||
       err?.code === "MODULE_NOT_FOUND";
 
     if (isChunkError && chunkLoadRetryCount < MAX_CHUNK_RETRIES) {

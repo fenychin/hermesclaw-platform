@@ -139,6 +139,7 @@ describe("tickUserCronSchedules", () => {
         workspaceId: "ws-1",
         status: "running",
         triggerType: "cron",
+        lastHeartbeatAt: expect.any(Date),
       },
     });
 

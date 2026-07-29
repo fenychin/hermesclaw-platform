@@ -57,6 +57,12 @@ interface UiState {
   notifications: Notification[];
   /** 待审批 Harness 提案数量 */
   upgradeProposalCount: number;
+  /**
+   * 待审批 Harness 提案数量（全局单点轮询）
+   * —— 由 usePendingApprovalsPolling hook 在 AppShell 根单点轮询写入，
+   *    TopBar.NotificationBell / Sidebar 等组件订阅读取，避免多处独立轮询重复请求。
+   */
+  pendingApprovalsCount: number;
   /** 项目空间系统指令是否已保存（用于编辑器保存状态指示） */
   projectSystemPromptSaved: boolean;
   /** OpenClaw 智能体执行状态映射（agentId → 执行快照） */
@@ -113,6 +119,8 @@ interface UiState {
   removeNotification: (id: string) => void;
   /** 设置升级提案计数 */
   setUpgradeProposalCount: (count: number) => void;
+  /** 设置待审批数量（由单点轮询 hook 调用） */
+  setPendingApprovalsCount: (count: number) => void;
   /** 设置项目系统指令保存状态 */
   setProjectSystemPromptSaved: (saved: boolean) => void;
   /** 更新指定智能体的执行状态（由 SSE 事件驱动） */
@@ -130,6 +138,7 @@ export const useUiStore = create<UiState>((set) => ({
   activeRightPanel: null,
   notifications: [],
   upgradeProposalCount: 0,
+  pendingApprovalsCount: 0,
   projectSystemPromptSaved: false,
   agentExecutionStates: {},
 
@@ -182,6 +191,7 @@ export const useUiStore = create<UiState>((set) => ({
     })),
 
   setUpgradeProposalCount: (count) => set({ upgradeProposalCount: count }),
+  setPendingApprovalsCount: (count) => set({ pendingApprovalsCount: count }),
 
   setProjectSystemPromptSaved: (saved) => set({ projectSystemPromptSaved: saved }),
 

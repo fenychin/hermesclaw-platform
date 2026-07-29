@@ -17,26 +17,14 @@ import { FeedbackDialog } from "../feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
 
-/** 获取待审批数量 */
-async function fetchPendingApprovalsCount(): Promise<number> {
-  try {
-    const res = await fetch("/api/approvals?status=pending&limit=1");
-    if (!res.ok) return 0;
-    const json = (await res.json()) as Record<string, unknown>;
-    if (json.success === false) return 0;
-    const data = json.data as Record<string, unknown> | undefined;
-    return (data?.total as number) ?? 0;
-  } catch {
-    return 0;
-  }
-}
-
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
 export function Sidebar() {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const mobileSidebarOpen = useUiStore((s) => s.mobileSidebarOpen);
   const setMobileSidebarOpen = useUiStore((s) => s.setMobileSidebarOpen);
+  // P3 修复：从 useUiStore 订阅读取，轮询由 AppShell 单点执行
+  const pendingCount = useUiStore((s) => s.pendingApprovalsCount);
 
   // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见
   const { role } = useCurrentWorkspaceRole();
@@ -69,16 +57,6 @@ export function Sidebar() {
       setMobileSidebarOpen(false);
     }
   }, [isMobile, setMobileSidebarOpen]);
-
-  // ---- 待审批数量（首次加载 + 30s 轮询） ----
-  const [pendingCount, setPendingCount] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    const tick = () => { fetchPendingApprovalsCount().then((n) => { if (!cancelled) setPendingCount(n); }); };
-    tick();
-    const id = setInterval(tick, 30_000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, []);
 
   // ---- 意见反馈对话框 ----
   const [feedbackOpen, setFeedbackOpen] = useState(false);

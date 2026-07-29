@@ -1,0 +1,20 @@
+# P1-9 修复：conn-crm connector stub
+# —— 完整元数据见 mapping.yaml；本文件提供单 connector 视图，便于按 ID 加载
+connectorId: conn-crm
+displayName: 客户关系管理(CRM)连接器
+description: 通过 OpenClaw webhook 同步客户画像与报价历史至外部 CRM
+category: CRM
+provider: openclaw-gateway
+channel: webhook
+authType: webhook-secret
+riskLevel: medium
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - customer.profile.sync
+  - quote.history.sync
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

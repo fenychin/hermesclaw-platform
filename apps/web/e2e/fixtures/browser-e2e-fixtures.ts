@@ -26,7 +26,21 @@ const connectionString =
   process.env.DATABASE_URL ||
   "postgresql://postgres:postgres@localhost:5432/hermesclaw"
 
-const pool = new Pool({ connectionString, max: 5 })
+// 修复：与 projection-fixtures.ts 一致——Playwright 单 worker 串行运行多个 spec 文件，
+// 每个 spec 在 afterAll 中调用 closeBrowserE2EPool() → pool.end()。下一个 spec 复用此
+// module 时 pool 已关闭，抛 "Cannot use a pool after calling end on the pool"。
+// 解决：用 lazy getter + ended 标记，每次使用前检查 pool 是否已关闭，若是则重建。
+let pool: Pool = new Pool({ connectionString, max: 5 })
+let poolEnded = false
+
+/** 获取当前可用的 pool（若已 end 则重建） */
+function getPool(): Pool {
+  if (poolEnded) {
+    pool = new Pool({ connectionString, max: 5 })
+    poolEnded = false
+  }
+  return pool
+}
 
 // ============================================================
 // 测试常量
@@ -64,7 +78,7 @@ const PNG_1X1_BYTES = Buffer.from([
  * 不依赖 Prisma 编译（避免 Prisma 7 编译问题；与 projection-fixtures 同模式）。
  */
 export async function seedBrowserE2EFixtures(): Promise<void> {
-  const client = await pool.connect()
+  const client = await getPool().connect()
   try {
     await client.query("BEGIN")
     // 0. User（dev-bypass-user 必须先存在，WorkspaceMember.userId 有外键约束）
@@ -121,7 +135,7 @@ export async function seedBrowserE2EFixtures(): Promise<void> {
  * 清理：删除 BrowserProfile / WorkspaceMember / Workspace
  */
 export async function cleanupBrowserE2EFixtures(): Promise<void> {
-  const client = await pool.connect()
+  const client = await getPool().connect()
   try {
     await client.query("BEGIN")
     await client.query(
@@ -400,4 +414,5 @@ export async function installBrowserToolsApiMocks(
 
 export async function closeBrowserE2EPool(): Promise<void> {
   await pool.end()
+  poolEnded = true
 }

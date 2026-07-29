@@ -263,7 +263,15 @@ export async function GET(
   }
 
   // image_bytes / pdf_bytes / html_sandbox_payload → 字节流
-  const payloadBytes = renderResult.payload as Buffer
+  // 修复：html_sandbox_payload 的 payload 是 string（已注入 CSP meta 的 HTML），
+  // 而 image_bytes / pdf_bytes 的 payload 是 Buffer。
+  // new Uint8Array(string) 在 V8 中返回空数组（length=0），导致 Content-Length
+  // 与实际 body 不匹配，浏览器抛 "Failed to fetch"（连接挂起等待未到达的字节）。
+  // 必须将 string 显式转为 Buffer 再构造 Uint8Array。
+  const payloadBytes =
+    typeof renderResult.payload === "string"
+      ? Buffer.from(renderResult.payload, "utf-8")
+      : (renderResult.payload as Buffer)
   headers.set("Content-Length", String(payloadBytes.length))
   return new NextResponse(new Uint8Array(payloadBytes), { status: 200, headers })
 }

@@ -18,6 +18,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ApprovalTriggerReason } from '@hermesclaw/event-contracts'
 
 // ============================================================
 // Mock 基础设施

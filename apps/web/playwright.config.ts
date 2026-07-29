@@ -17,6 +17,19 @@
  *   npx playwright test                          # 全跑
  */
 import { defineConfig, devices } from "@playwright/test"
+import path from "node:path"
+import { config as loadEnv } from "dotenv"
+
+// Playwright 测试进程独立于 Next.js dev server，不会自动加载 .env 链路。
+// E2E fixtures（如 projection-fixtures.ts）通过 process.env.DATABASE_URL 连接
+// 数据库；若不显式加载，会回退到硬编码的 postgres:postgres 默认值并抛
+// "role postgres does not exist"。与 vitest.config.ts 保持一致的加载顺序：
+// .env.test.local → .env.local → .env（dotenv 不覆盖已存在的 env 变量）。
+loadEnv({ path: path.resolve(__dirname, ".env.test.local") })
+loadEnv({ path: path.resolve(__dirname, ".env.local") })
+loadEnv({ path: path.resolve(__dirname, ".env") })
+// 与 vitest.config.ts 一致：优先使用 DATABASE_URL_TEST（E2E 独立库）
+process.env.DATABASE_URL = process.env.DATABASE_URL_TEST ?? process.env.DATABASE_URL
 
 export default defineConfig({
   // 顶层 testDir 设为 apps/web 根目录，各 project 用 testDir 独立指定

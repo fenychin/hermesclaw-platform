@@ -6,18 +6,12 @@ import {
 } from '@/lib/server/capability-registry'
 import { logger } from '@/lib/logger'
 import { writeAuditLog } from '@/lib/server/audit'
+import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 export async function GET(request: Request) {
-  // 1. 验证 CRON_SECRET (回退 dev_secret 防止空密钥绕过)
-  const authHeader = request.headers.get('authorization')
-  const cronSecret = process.env.CRON_SECRET || 'dev_secret'
-
-  if (authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } },
-      { status: 401 }
-    )
-  }
+  // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+  const authError = verifyCronSecret(request)
+  if (authError) return authError
 
   try {
     // ─── 原有逻辑：基于 UsageLog 的健康度刷新 ───

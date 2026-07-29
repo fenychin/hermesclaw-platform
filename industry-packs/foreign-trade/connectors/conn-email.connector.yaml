@@ -1,0 +1,19 @@
+# P1-9 修复：conn-email connector stub
+connectorId: conn-email
+displayName: 外贸邮件连接器
+description: 通过 OpenClaw IM Gateway email 频道发送外贸询盘跟进邮件
+category: 邮件
+provider: openclaw-gateway
+channel: email
+authType: apikey
+riskLevel: low
+automationLevel: L1
+requiresApproval: false
+capabilities:
+  - email.send
+  - email.template.read
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder

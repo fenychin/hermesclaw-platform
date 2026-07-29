@@ -29,7 +29,8 @@ export { createScreencastBrowserSession } from "./screencast-session"
 export type { ScreencastSessionDeps, ScreencastViewer } from "./screencast-session"
 
 // SEARCH-V3-#C2: L0 安全与质量层
-export { checkSsrf, checkRedirectSsrf, checkSsrfBatch } from "./ssrf-guard"
+// P1-3 修复：导出 assertDnsResolvedSafe 供 fetch-meta 等服务端路由复用（DNS rebinding 防护）
+export { checkSsrf, checkRedirectSsrf, checkSsrfBatch, assertDnsResolvedSafe } from "./ssrf-guard"
 export type { SsrfCheckResult } from "./ssrf-guard"
 export { extractMainContent } from "./content-extractor"
 export type { ExtractedContent } from "./content-extractor"

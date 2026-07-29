@@ -3,15 +3,13 @@ import { writeAuditLog } from '@/lib/server/audit'
 import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
 import { expireStaleCheckpoints } from '@/lib/server/approval'
+import { verifyCronSecret } from '@/lib/server/cron-auth'
 
 export async function GET(req: Request) {
   try {
-    const authHeader = req.headers.get('Authorization')
-    const { searchParams } = new URL(req.url)
-    const secret = process.env.CRON_SECRET || 'dev_secret'
-    if (authHeader !== `Bearer ${secret}` && searchParams.get('secret') !== secret) {
-      return ApiResponse.apiError('Unauthorized', 401, 'UNAUTHORIZED')
-    }
+    // C-1 修复：使用集中鉴权（生产环境强制要求 CRON_SECRET）
+    const authError = verifyCronSecret(req)
+    if (authError) return authError
 
     const result = await expireStaleCheckpoints()
 

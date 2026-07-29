@@ -1,0 +1,19 @@
+# P1-9 修复：conn-logistics-tracker connector stub
+connectorId: conn-logistics-tracker
+displayName: 外贸物流运费跟踪器
+description: 国际物流运费 API 连接器，跟踪船期和集装箱运力变动
+category: API
+provider: flexport-api
+authType: apikey
+riskLevel: low
+automationLevel: L2
+requiresApproval: false
+capabilities:
+  - shipment.status.query
+  - vessel.eta.query
+  - container.load.query
+schema:
+  input: {}
+  output: {}
+status: stub
+implementationStatus: placeholder
