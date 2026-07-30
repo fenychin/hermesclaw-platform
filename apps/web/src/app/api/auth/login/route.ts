@@ -159,14 +159,12 @@ export async function POST(req: NextRequest) {
     }
 
     // 邀约闭环：检测是否使用统一初始密码（未改密码）
-    // —— 两个条件任一满足即必须改密码：
-    //   1. mustChangePassword 字段为 true（approve route 显式标记）
-    //   2. 输入密码等于环境变量配置的统一初始密码（回退方案，兼容旧 Prisma Client）
-    // C-01 修复：移除 || "orrix123456" 硬编码兜底，未配置环境变量时不走回退路径
-    const envDefaultPassword = process.env.INVITE_DEFAULT_PASSWORD
+    // I-P1-4 修复：移除环境变量回退路径，仅依赖 user.mustChangePassword 字段
+    // —— 原回退 `password === envDefaultPassword` 在 INVITE_DEFAULT_PASSWORD 泄露后
+    //    可登录任意账户并绕过改密码强制，构成提权风险
+    // —— Prisma Client 已支持字段，回退已无必要
     const mustChangePassword =
-      (typeof (user as any).mustChangePassword === "boolean" && (user as any).mustChangePassword === true) ||
-      (isValid && !!envDefaultPassword && password === envDefaultPassword)
+      typeof (user as any).mustChangePassword === "boolean" && (user as any).mustChangePassword === true
 
     await recordLoginAttempt(email, true, ip, req.headers.get("user-agent") ?? undefined);
 

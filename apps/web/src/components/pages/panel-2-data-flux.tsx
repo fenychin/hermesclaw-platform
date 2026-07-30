@@ -146,10 +146,18 @@ export function Panel2DataFlux() {
   }, [tickBuffer, hasEnoughTicks])
 
   // 拉取连接器健康状态
+  // API2.0.md §4.1 约定 10s 轮询（DataSourceHealthRow refreshInterval=10s）
   useEffect(() => {
     fetchConnectorHealth()
       .then(setConnectorHealth)
       .catch(() => { /* 静默降级 */ })
+
+    const interval = setInterval(() => {
+      fetchConnectorHealth()
+        .then(setConnectorHealth)
+        .catch(() => { /* 静默降级 */ })
+    }, 10_000)
+    return () => clearInterval(interval)
   }, [setConnectorHealth])
 
   const systemStatus = snapshot?.systemStatus

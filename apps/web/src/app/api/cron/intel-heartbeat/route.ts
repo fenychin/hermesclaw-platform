@@ -35,6 +35,17 @@ export async function GET(request: Request): Promise<Response> {
   const authError = verifyCronSecret(request)
   if (authError) return authError
 
+  // P1 修复：尊重 DISABLE_INTEL_AGENTS 开关（与 heartbeat-scheduler 保持一致）
+  // 生产环境（cron 路径）下该开关原本失效，导致无法关闭 Agent 执行
+  if (process.env.DISABLE_INTEL_AGENTS === "true") {
+    logger.info("[intel-heartbeat] DISABLE_INTEL_AGENTS=true，跳过本次调度")
+    return NextResponse.json({
+      success: true,
+      skipped: true,
+      reason: "DISABLE_INTEL_AGENTS=true",
+    })
+  }
+
   const startTime = Date.now()
 
   try {
@@ -134,8 +145,10 @@ export async function GET(request: Request): Promise<Response> {
     })
 
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.<task>.completed 审计
+    // P2 修复：审计 workspaceId 与 Agent 执行 workspaceId 统一为 WORKSPACE_ID（"default"）
+    // 之前用 'system' 导致跨租户场景下审计与执行断链
     const { writeAuditLog } = await import("@/lib/server/audit")
-    void writeAuditLog({ actor: 'system', action: 'maintenance.intel-heartbeat.completed', targetType: 'cron', targetId: 'intel-heartbeat', detail: `Intel heartbeat done. Dispatched: ${dispatched.length}, Results: ${results.length}, Duration: ${totalDurationMs}ms`, riskLevel: 'low', workspaceId: 'system' })
+    void writeAuditLog({ actor: 'system', action: 'maintenance.intel-heartbeat.completed', targetType: 'cron', targetId: 'intel-heartbeat', detail: `Intel heartbeat done. Dispatched: ${dispatched.length}, Results: ${results.length}, Duration: ${totalDurationMs}ms`, riskLevel: 'low', workspaceId: WORKSPACE_ID })
 
     return NextResponse.json({
       success: true,
@@ -150,8 +163,9 @@ export async function GET(request: Request): Promise<Response> {
     const message = err instanceof Error ? err.message : String(err)
     logger.error("[intel-heartbeat] Cron 执行失败", { error: message })
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.<task>.failed 审计
+    // P2 修复：审计 workspaceId 统一为 WORKSPACE_ID
     const { writeAuditLog: wFail } = await import("@/lib/server/audit")
-    void wFail({ actor: 'system', action: 'maintenance.intel-heartbeat.failed', targetType: 'cron', targetId: 'intel-heartbeat', detail: `Intel heartbeat failed: ${message}`, riskLevel: 'medium', workspaceId: 'system' })
+    void wFail({ actor: 'system', action: 'maintenance.intel-heartbeat.failed', targetType: 'cron', targetId: 'intel-heartbeat', detail: `Intel heartbeat failed: ${message}`, riskLevel: 'medium', workspaceId: WORKSPACE_ID })
     return NextResponse.json(
       {
         success: false,

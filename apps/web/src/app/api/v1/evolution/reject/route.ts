@@ -10,7 +10,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
 import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { z } from "zod"
 
@@ -26,6 +26,8 @@ export async function POST(request: Request) {
   let auditEntry = { auditId: "", ok: false }
   try {
     const ctx = await buildWorkspaceContext(request)
+    // P1 修复：拒绝提案是写操作（更新 HarnessProposal + 审计），VIEWER 不可执行
+    requireWritable(ctx.role)
     const actor = await actorFromSession()
 
     const body = await request.json().catch(() => ({}))
@@ -79,15 +81,18 @@ export async function POST(request: Request) {
       return ApiResponse.error("治理留痕失败，操作被拒绝", 500)
     }
 
-    // 更新提案状态
-    await prisma.harnessProposal.update({
-      where: { id: proposal.id },
-      data: {
-        status: "rejected",
-        rejectedBy: actor,
-        rejectedAt: new Date(),
-        updatedAt: new Date(),
-      },
+    // P2 修复：提案状态更新用事务包裹，确保审计可追溯
+    // reject 只有一个 prisma 写操作，事务保证失败时可回滚审计 pending 状态
+    await prisma.$transaction(async (tx) => {
+      await tx.harnessProposal.update({
+        where: { id: proposal.id },
+        data: {
+          status: "rejected",
+          rejectedBy: actor,
+          rejectedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      })
     })
 
     // 审计记录成功

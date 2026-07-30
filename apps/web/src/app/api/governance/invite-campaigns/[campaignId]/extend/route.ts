@@ -118,7 +118,7 @@ export const POST = withRBAC(
           data: {
             workspaceId: ctx.workspaceId,
             actor,
-            action: AuditAction.INVITE_CAMPAIGN_CLOSE,
+            action: AuditAction.INVITE_CAMPAIGN_EXTEND,
             targetType: "InviteCampaign",
             targetId: campaignId,
             detail: `延长有效期 +${extendDays} 天 → ${newExpiresAt.toISOString()}`,

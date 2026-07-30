@@ -30,6 +30,7 @@ import {
 } from "@hermesclaw/openclaw-adapter"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import { loadIndustryManifest } from "@hermesclaw/industry-pack-sdk"
 
 // ─── GET /api/v1/industry/kpi-snapshot ────────────────────────────────
 
@@ -279,6 +280,17 @@ function buildRadarFromLogs(
       dims[7].value = Math.min(100, dims[7].value + risk)
   }
 
+  // P3 修复：若所有 dims.value 仍为 0（日志 taskName/source 均不命中关键词），
+  // 返回空数组让前端走"等待数据"分支，避免显示全 0 的"瘪多边形"误导用户
+  const allZero = dims.every((d) => d.value === 0)
+  if (allZero) {
+    logger.info("[buildRadarFromLogs] 日志关键词全部未命中，返回空数组让前端显示等待态", {
+      logCount: logs.length,
+      sampleTasks: logs.slice(0, 3).map((l) => l.taskName),
+    })
+    return []
+  }
+
   // delta=0 表示无对比基线
   return dims.map((d) => ({ ...d, delta: 0 }))
 }
@@ -358,17 +370,50 @@ export async function getKnowledgeGraph(
     take: 30,
   })
 
-  return buildDynamicGraph(recentLogs, connectors, recentRuns)
+  return buildDynamicGraph(recentLogs, connectors, recentRuns, input.industryId)
 }
 
 const MAX_GRAPH_NODES = 500
 const MAX_GRAPH_EDGES = 2000
 
-/** 从 AgentLog/Connector/WorkflowRun 构建动态知识图谱 */
+/**
+ * 从行业包 manifest 加载图谱实体关键词配置。
+ *
+ * P3 修复（AGENTS.md §2.3 行业包不侵入核心）：
+ * - 关键词配置由行业包 manifest.yaml 声明，核心代码不硬编码公司名
+ * - manifest 加载失败或未配置时返回空对象，buildDynamicGraph 仅依靠 taskName 提取实体
+ * - 通过 SDK 的进程级缓存（manifestCache）避免每次调用都 readFileSync
+ *
+ * @param packId 行业包 ID（如 "industry-intelligence-v2"）
+ * @returns key 为实体分类，value 为关键词数组
+ */
+function loadGraphKeywordsFromManifest(packId: string): Record<string, string[]> {
+  try {
+    const manifest = loadIndustryManifest(packId)
+    const keywords = manifest.graphKeywords
+    if (keywords && Object.keys(keywords).length > 0) {
+      return keywords
+    }
+    logger.info("[loadGraphKeywordsFromManifest] manifest.graphKeywords 为空，仅依靠 taskName 提取实体", { packId })
+    return {}
+  } catch (error) {
+    logger.warn("[loadGraphKeywordsFromManifest] 加载 manifest 失败，回退到空关键词", {
+      packId,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return {}
+  }
+}
+
+/** 从 AgentLog/Connector/WorkflowRun 构建动态知识图谱
+ * P3 修复：graphKeywords 从 manifest.yaml 加载（fallback 到默认值）
+ * 不再硬编码具体公司名到核心代码（AGENTS.md §2.3 行业包不侵入核心）
+ */
 function buildDynamicGraph(
   logs: Array<{ id: string; taskName: string; source: string; riskLevel: string | null; status: string; createdAt: Date }>,
   connectors: Array<{ id: string; name: string }>,
   runs: Array<{ agentId: string | null; triggerType: string }>,
+  packId: string,
 ): KnowledgeGraphResponse {
   const nodes: KnowledgeGraphResponse["nodes"] = []
   const edges: KnowledgeGraphResponse["edges"] = []
@@ -385,15 +430,10 @@ function buildDynamicGraph(
 
   // 从 AgentLog 提取实体关键词作为节点
   const entityMap = new Map<string, { count: number; category: string }>()
-  const CATEGORY_KEYWORDS: Record<string, string[]> = {
-    company: ["企业", "公司", "集团", "BYD", "华为", "阿里", "腾讯", "特斯拉", "苹果"],
-    product: ["产品", "组件", "芯片", "电池", "光伏", "新能源", "AI"],
-    policy: ["政策", "法规", "关税", "制裁", "补贴", "监管", "合规"],
-    market: ["市场", "欧盟", "美国", "东南亚", "出口", "进口", "贸易"],
-    region: ["中国", "CN", "EU", "US", "SEA", "中东", "拉美"],
-    capital: ["资金", "投资", "融资", "汇率", "利率"],
-    tech: ["技术", "5G", "AI", "区块链", "云计算", "大数据"],
-  }
+
+  // P3 修复：graphKeywords 从 manifest.yaml 加载，fallback 到空对象
+  // 行业包配置不侵入核心代码（AGENTS.md §2.3）
+  const CATEGORY_KEYWORDS = loadGraphKeywordsFromManifest(packId)
 
   for (const log of logs) {
     const text = `${log.taskName} ${log.source}`.toLowerCase()
@@ -599,34 +639,88 @@ export async function submitSandbox(
   )
 
   // 调用 A4 skill-scenario-tree-build 生成真实推理结果
-  const { execScenarioTreeBuild } = await import("./agent-runtime/skill-executor")
-  const treeResult = await execScenarioTreeBuild(
-    {
-      scenario: (validated.scenarioInput as Record<string, unknown>).scenario,
-      hypothesis: (validated.scenarioInput as Record<string, unknown>).hypothesis,
-      timeHorizon: (validated.scenarioInput as Record<string, unknown>).timeHorizon,
-    },
-    { workspaceId: validated.workspaceId, industryId: validated.industryId, agentId: "A4", prisma },
-  )
+  // P1 修复：A4 调用与 paths 校验包裹在 try/catch 中，失败时创建 failed 状态的 WorkflowRun
+  // 确保失败也有 DB 痕迹（违反 §5.3 "评估输入需 WorkflowRun"——失败也是评估输入）
+  let treeResult
+  let paths: Array<{ label: "PATH_A" | "PATH_B" | "PATH_C"; description: string; winRate: number; data: Array<{ t: string; value: number }>; isRecommended: boolean }> = []
+  let a4Error: Error | null = null
 
-  // 基于推理产出构建 ScenarioResult
-  // 数据链闭环：A4 skill 必须返回 3 条 paths，不足则抛错让用户重试，不填充硬编码 fallback
-  const outputData = treeResult.output as Record<string, unknown>
-  const rawPaths = (outputData.paths as Array<Record<string, unknown>>) ?? []
-  const paths = rawPaths.map((p) => ({
-    label: p.label as "PATH_A" | "PATH_B" | "PATH_C",
-    description: (p.description as string) ?? "",
-    winRate: (p.winRate as number) ?? 0.5,
-    data: (p.data as Array<{ t: string; value: number }>) ?? [],
-    isRecommended: (p.isRecommended as boolean) ?? false,
-  }))
+  try {
+    const { execScenarioTreeBuild } = await import("./agent-runtime/skill-executor")
+    treeResult = await execScenarioTreeBuild(
+      {
+        scenario: (validated.scenarioInput as Record<string, unknown>).scenario,
+        hypothesis: (validated.scenarioInput as Record<string, unknown>).hypothesis,
+        timeHorizon: (validated.scenarioInput as Record<string, unknown>).timeHorizon,
+      },
+      { workspaceId: validated.workspaceId, industryId: validated.industryId, agentId: "A4", prisma },
+    )
 
-  if (paths.length !== 3) {
-    logger.error("[sandbox.submit] A4 skill 产出 paths 不足 3 条，拒绝填充硬编码 fallback", {
+    // 基于推理产出构建 ScenarioResult
+    // 数据链闭环：A4 skill 必须返回 3 条 paths，不足则抛错让用户重试，不填充硬编码 fallback
+    const outputData = treeResult.output as Record<string, unknown>
+    const rawPaths = (outputData.paths as Array<Record<string, unknown>>) ?? []
+    paths = rawPaths.map((p) => ({
+      label: p.label as "PATH_A" | "PATH_B" | "PATH_C",
+      description: (p.description as string) ?? "",
+      winRate: (p.winRate as number) ?? 0.5,
+      data: (p.data as Array<{ t: string; value: number }>) ?? [],
+      isRecommended: (p.isRecommended as boolean) ?? false,
+    }))
+
+    if (paths.length !== 3) {
+      throw new Error(`A4 沙盘 skill 产出 paths 数量不足（${paths.length}/3），请检查 skill-executor 或重试`)
+    }
+  } catch (err) {
+    a4Error = err instanceof Error ? err : new Error(String(err))
+    logger.error("[sandbox.submit] A4 skill 执行失败", {
       runId,
-      pathCount: paths.length,
+      error: a4Error.message,
     })
-    throw new Error(`A4 沙盘 skill 产出 paths 数量不足（${paths.length}/3），请检查 skill-executor 或重试`)
+  }
+
+  // P1 修复：A4 失败时创建 failed 状态的 WorkflowRun，留下 DB 痕迹
+  if (a4Error) {
+    try {
+      let workflow = await prisma.workflow.findFirst({
+        where: { workspaceId: validated.workspaceId, name: "sandbox-simulation" },
+      })
+      if (!workflow) {
+        workflow = await prisma.workflow.create({
+          data: {
+            id: `wf-sandbox-${validated.workspaceId}`,
+            workspaceId: validated.workspaceId,
+            name: "sandbox-simulation",
+            description: "沙盘推演工作流（自动创建）",
+            status: "active",
+            nodes: "[]",
+            edges: "[]",
+          },
+        })
+      }
+      await prisma.workflowRun.create({
+        data: {
+          runId,
+          workspaceId: validated.workspaceId,
+          workflowId: workflow.id,
+          status: "failed",
+          mode: "sequential",
+          triggeredBy: input.actor,
+          triggerType: "manual",
+          inputContext: JSON.stringify(validated.scenarioInput),
+          agentId: "A4",
+          startedAt: new Date(),
+          completedAt: new Date(),
+          errorMessage: a4Error.message,
+        },
+      })
+    } catch (storeErr) {
+      logger.error("[sandbox.submit] failed WorkflowRun 存储失败", {
+        runId,
+        error: storeErr instanceof Error ? storeErr.message : String(storeErr),
+      })
+    }
+    throw a4Error
   }
 
   const scenarioResult: ScenarioResult = {
@@ -722,17 +816,14 @@ export async function getScenarioResult(
   taskIdOrRunId: string,
   workspaceId: string,
 ): Promise<ScenarioResult | null> {
-  // 兼容两种查找方式：
-  // 1. A4 沙盘场景：前端 submitSandbox 返回的 taskId
-  // 2. agent-runner 内部：runId
+  // P0 修复：WorkflowRun 表无 taskId 字段，仅有 runId。
+  // 前端 submitSandbox 现在返回 { runId, taskId }，hook 用 runId 轮询。
+  // 此处直接按 runId 查询，去掉之前重复的 OR 分支（复制粘贴 bug）。
+  // 兼容性：仍接受 taskIdOrRunId 参数名，但实际期望传入 runId。
   const run = await prisma.workflowRun.findFirst({
     where: {
       workspaceId,
-      OR: [
-        { runId: taskIdOrRunId },
-        // taskId 字段在 WorkflowRun 可能不存在于标准 Prisma 类型，用 any 绕过
-        { runId: taskIdOrRunId } as any,
-      ],
+      runId: taskIdOrRunId,
       outputContext: { not: Prisma.JsonNull },
     },
     orderBy: { completedAt: "desc" },

@@ -218,9 +218,19 @@ function buildCspHeader(nonce: string): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://lh3.googleusercontent.com",
     "font-src 'self'",
-    "connect-src 'self' https://api.anthropic.com https://challenges.cloudflare.com https://accounts.google.com https://api.stripe.com ws://localhost:7001 ws://localhost:6080",
+    // D-P1-5 修复：localhost WebSocket 仅 dev 启用，生产不应允许
+    `connect-src 'self' https://api.anthropic.com https://challenges.cloudflare.com https://accounts.google.com https://api.stripe.com${isDev ? " ws://localhost:7001 ws://localhost:6080" : ""}`,
     "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https://newassets.hcaptcha.com",
     "frame-ancestors 'none'",
+    // D-P1-4 修复：补全 CSP 缺失指令
+    // —— object-src 'none'：禁止 <object>/<embed>/<applet>（防 Flash/Java 插件攻击）
+    // —— base-uri 'self'：禁止 <base> 标签劫持（防相对路径劫持）
+    // —— form-action 'self'：限制表单提交目标（防表单数据外泄）
+    // —— upgrade-insecure-requests：自动升级 HTTP 请求到 HTTPS（生产 HTTPS 强制）
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "upgrade-insecure-requests",
   ].join("; ");
 }
 

@@ -20,10 +20,24 @@ export async function GET(request: Request) {
     const ctx = await buildWorkspaceContext(request)
 
     // 查最近一条审批/拒绝动作
+    // P2 修复：动作集扩展到包含 adopt/reject 实际写入的动作
+    // - approval.requested：adopt 发起的二阶段审计第一步（adopt/route.ts:211）
+    // - evolution.proposal.adopted：adopt 审计成功标记（adopt/route.ts:118/129/192）
+    // - evolution.proposal.rejected：reject 审计标记（reject/route.ts:64）
     const latestApproval = await prisma.auditLog.findFirst({
       where: {
         workspaceId: ctx.workspaceId,
-        action: { in: [AuditAction.APPROVAL_GRANTED, AuditAction.APPROVAL_REJECTED, "approve.harness.proposal", "reject.harness.proposal"] },
+        action: {
+          in: [
+            AuditAction.APPROVAL_GRANTED,
+            AuditAction.APPROVAL_REJECTED,
+            "approve.harness.proposal",
+            "reject.harness.proposal",
+            "approval.requested",
+            "evolution.proposal.adopted",
+            "evolution.proposal.rejected",
+          ],
+        },
       },
       orderBy: { createdAt: "desc" },
     })

@@ -200,5 +200,17 @@ export const IndustryManifestSchema = z.object({
         .default([]),
     })
     .optional(),
+
+  /**
+   * 图谱实体关键词配置（P3 修复：行业包自声明，避免侵入核心代码）。
+   *
+   * key 为实体分类（如 company / product / policy），value 为关键词列表。
+   * buildDynamicGraph 通过此配置从 AgentLog 文本中提取实体节点。
+   *
+   * CLAUDE.md §2.3：行业包不侵入核心，行业特定配置必须随包发布。
+   */
+  graphKeywords: z
+    .record(z.string(), z.array(z.string().min(1)))
+    .default({}),
 })
 export type IndustryManifest = z.infer<typeof IndustryManifestSchema>

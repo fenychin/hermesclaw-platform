@@ -189,6 +189,11 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
     }
 
     try {
+      // I-P1-2 修复：bcrypt.hash 移出事务（CPU 密集，约 100ms），避免高并发审批下连接池耗尽
+      // —— 事务外预计算 passwordHash，事务内仅做写入；密码哈希本身无副作用，移出事务安全
+      const saltRounds = parseInt(process.env.BCRYPT_SALT_ROUNDS || "10", 10)
+      const passwordHash = await bcrypt.hash(defaultPassword, saltRounds)
+
       const result = await prisma.$transaction(async (tx) => {
         // H-11 修复：并发审批 TOCTOU 防护 —— 事务内条件 UPDATE 抢占 entry
         // —— 仅当 status='PENDING' 时才能更新为 'APPROVING' 中间态
@@ -220,9 +225,7 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
         // —— 简化邀约闭环：用户无需自己注册，审批通过即创建账号
         // —— 统一初始密码来自 INVITE_DEFAULT_PASSWORD 环境变量，用户首次登录后强制改密码
         // 注意：User 模型字段为 `password`（非 passwordHash），与 register API 一致
-        // H-01 修复：hashSync 改为异步 hash（H-13），且在事务外预计算避免阻塞事件循环
-        // —— 此处仍在事务内，但使用 await bcrypt.hash 而非 hashSync
-        const passwordHash = await bcrypt.hash(defaultPassword, 10)
+        // I-P0-3 + I-P1-2 修复：passwordHash 已在事务外预计算（见上方）
 
         // 检查用户是否已存在（同邮箱可能之前审批过但失败）
         // M-07 修复：捕获 P2002 唯一约束错误，避免并发审批时 entry 卡在 APPROVING 中间态

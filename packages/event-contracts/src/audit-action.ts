@@ -276,6 +276,8 @@ export const AuditAction = {
   INVITE_CAMPAIGN_REJECT: "invite.campaign.reject",
   INVITE_CAMPAIGN_REJECT_FAILED: "invite.campaign.reject.failed",
   INVITE_CAMPAIGN_CLOSE: "invite.campaign.close",
+  // I-P1-1 修复：延长有效期专用审计动作（原误用 CLOSE）
+  INVITE_CAMPAIGN_EXTEND: "invite.campaign.extend",
   INVITE_CAMPAIGN_ARCHIVE: "invite.campaign.archive",
   INVITE_CAMPAIGN_RESTORE: "invite.campaign.restore",
   INVITE_TOKEN_ISSUE: "invite.token.issue",

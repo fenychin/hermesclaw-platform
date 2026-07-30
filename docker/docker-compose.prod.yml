@@ -30,8 +30,11 @@ services:
       POSTGRES_DB: hermesclaw
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+    # D-P1-2 修复：生产环境不暴露 Postgres 端口到主机
+    # —— app 通过内部网络 postgres:5432 访问；外部访问应通过受控的跳板机/VPN
+    # —— 如需本地调试，可叠加 docker-compose.override.yml 临时暴露 127.0.0.1:5432:5432
+    expose:
+      - "5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -89,13 +92,25 @@ services:
 
       # ── Canary 配置（可选，由 docker-compose.canary.yml 叠加）──
 
+      # ── D-P1-6 修复：Upstash Redis（生产速率限制，未配置则降级到内存并告警）──
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
+
+      # ── D-P1-7 修复：生产 bcrypt salt rounds 设为 12（现代 GPU 算力下 10 偏低）──
+      # —— 涉及 register / reset-password / approve / security 等所有密码哈希路径
+      # —— dev 默认仍为 10（见 .env.local），避免本地测试慢
+      BCRYPT_SALT_ROUNDS: ${BCRYPT_SALT_ROUNDS:-12}
+
       # ── 域名 / HTTPS（用于 CORS 和回调 URL）──
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
-      AUTH_URL: ${AUTH_URL:-http://localhost:3000/api/auth}
-      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000/api/auth}
+      # D-P1-1 修复：URL 改为必填，避免生产环境误用 localhost 导致 OAuth 回调失败
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?NEXT_PUBLIC_APP_URL 必须设置（如 https://hermesclaw.example.com）}
+      AUTH_URL: ${AUTH_URL:?AUTH_URL 必须设置（如 https://hermesclaw.example.com/api/auth）}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL 必须设置（如 https://hermesclaw.example.com/api/auth）}
 
     volumes:
-      - openclaw_state:/root/.openclaw
+      # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
+      # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
+      - openclaw_state:/home/hermes/.openclaw
 
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
