@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import { siteConfig } from "@/config/site";
+import { BRAND } from "@/lib/branding";
 import "./globals.css";
 // Markdown 渲染增强：KaTeX 数学公式样式 + highlight.js 语法高亮深色主题
 import "katex/dist/katex.min.css";
@@ -24,17 +25,17 @@ export const metadata: Metadata = {
     template: `%s | ${siteConfig.name}`,
   },
   description:
-    "HermesClaw-v2：面向中小企业外贸行业的 AI 数字员工基础平台。Hermes 规划记忆 + OpenClaw 执行，动态 Harness 自演化架构。",
+    "ORRIX：面向中小企业外贸行业的 AI 数字员工基础平台。ORRIX Core 规划记忆 + ORRIX Edge 执行，动态 Harness 自演化架构。",
   keywords: [
     "AI数字员工",
     "外贸AI",
     "智能体",
-    "HermesClaw",
+    "ORRIX",
     "Harness",
     "外贸工作台",
   ],
-  authors: [{ name: "HermesClaw Team" }],
-  creator: "HermesClaw",
+  authors: [{ name: `${BRAND.product} Team` }],
+  creator: BRAND.product,
   robots: {
     // 工作台不需要被搜索引擎收录
     index: false,
@@ -51,9 +52,9 @@ export const metadata: Metadata = {
     url: process.env.NEXT_PUBLIC_APP_URL,
     siteName: siteConfig.name,
     title: `${siteConfig.name} — AI 数字员工工作台`,
-    description: "面向中小企业外贸行业的 AI 数字员工基础平台",
+    description: BRAND.taglineShort,
     images: [
-      { url: "/og-image.png", width: 1200, height: 630, alt: "HermesClaw" },
+      { url: "/og-image.png", width: 1200, height: 630, alt: BRAND.product },
     ],
   },
 };

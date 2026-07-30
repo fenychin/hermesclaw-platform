@@ -5,7 +5,7 @@ import { TopBar } from "@/components/layout/TopBar";
 import { Toaster } from "@/components/ui/sonner";
 
 export const metadata: Metadata = {
-  title: "智慧大脑中枢 - HermesClaw",
+  title: "智慧大脑中枢 - ORRIX",
   description: "企业级自演化记忆、知识、技能与 KPI 治理控制中心",
 };
 

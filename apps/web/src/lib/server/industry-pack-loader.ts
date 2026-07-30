@@ -219,10 +219,13 @@ export async function installPack(
   const sysVer = activeGetSystemVersion()
 
   const getApiVersion = (field: any) => {
+    // P3 修复（2026-07-30）：移除 '1.0.0' fallback，缺失时返回 'unspecified'
+    //   此值仅用于审计日志 contextSnapshot，不参与兼容性校验逻辑
+    //   （兼容性校验由 validateIndustryPackCompatibility 严格检查 min/max 必填）
     if (typeof field === 'object' && field !== null) {
-      return `${field.min || ''}-${field.max || ''}`.trim() || '1.0.0'
+      return `${field.min || ''}-${field.max || ''}`.trim() || 'unspecified'
     }
-    return String(field || manifest.minHarnessCoreVersion || '1.0.0')
+    return String(field || manifest.minHarnessCoreVersion || 'unspecified')
   }
 
   const compHermes = getApiVersion((manifest as any).compatibleHermesApi)
@@ -418,7 +421,10 @@ export async function installPack(
               name: entry.displayName,
               description: entry.description,
               version: entry.version,
-              category: 'general',
+              // P3 修复（2026-07-30）：从 entry.tags 首项推导 category，fallback 'general'
+              //   Skill 表 category 字段必填无 default，manifest-compiler 当前读取 harnessTags/tags
+              //   未来可扩展 manifest-compiler 读取 skill yaml 的 category 字段以更精确分类
+              category: (entry.tags && entry.tags[0]) || 'general',
               source: 'EXTERNAL',
               status: 'active',
               inputSchema: JSON.stringify(entry.inputSchema),
@@ -427,7 +433,8 @@ export async function installPack(
               // 保留 "[]" 仅因 schema 非空约束；读取路径见 /api/skills/batch-bindings/route.ts
               usedByAgents: '[]',
               scenarios: JSON.stringify(entry.tags || []),
-              automationLevel: 'L2',
+              // P3 修复（2026-07-30）：移除硬编码 automationLevel: 'L2'，让 schema @default("L2") 生效
+              //   Skill 表 schema L.622 已声明 automationLevel String @default("L2")
               skillMdContent: entry.skillMdContent || null,
             }
           })
@@ -452,7 +459,8 @@ export async function installPack(
               iconEmoji: '🔌',
               description: entry.description,
               status: 'available',
-              category: 'general',
+              // P3 修复（2026-07-30）：从 entry.tags 推导 category（manifest-compiler L.124 已将 conn.category 放入 tags）
+              category: (entry.tags && entry.tags[0]) || 'general',
               permissions: JSON.stringify(['read', 'write']),
               usedByAgents: '[]',
               packId: manifest.packId,
@@ -478,11 +486,11 @@ export async function installPack(
             if (updatedNode.config.connectorId && packConnectorIds.has(updatedNode.config.connectorId)) {
               updatedNode.config.connectorId = toScopedId(updatedNode.config.connectorId)
             }
-            // 自愈补丁：condition 节点缺少 variable/expected 时自动补全
-            if (updatedNode.kind === 'condition' || updatedNode.config?.nodeType === 'condition') {
-              if (!updatedNode.config.variable) updatedNode.config.variable = 'risk'
-              if (!updatedNode.config.expected) updatedNode.config.expected = 'no-risk'
-            }
+            // P2 修复（2026-07-30）：移除 condition 节点 variable/expected 硬编码补丁
+            //   原实现无差别将所有 condition 节点缺失字段补为 'risk'/'no-risk'，
+            //   这对非风险判断类 condition 节点是错误的。
+            //   特定节点（check-risk）的补丁已在 runtime-engine.ts L.330-342 有上下文地处理，
+            //   此处不再做无差别补全，缺失字段由运行时引擎按节点 id 上下文处理。
             // 自愈补丁：注入 industryId
             if (!updatedNode.config.industryId) {
               updatedNode.config.industryId = manifest.packId
@@ -626,8 +634,13 @@ export async function installPack(
           bindSkills: JSON.stringify(boundSkills),
           bindConnectors: JSON.stringify(boundConnectors),
           memoryPermission: agent.memoryPermission || "read-write",
-          harnessVersion: agent.harnessVersion || "1.0.0",
-          automationLevel: agent.automationLevel || "L2",
+          // P3 修复（2026-07-30）：移除硬编码 harnessVersion/automationLevel fallback
+          //   Agent 表 schema L.201-202 已声明 @default("v1.0.0") / @default("L2")
+          //   原代码 harnessVersion fallback "1.0.0" 与 schema default "v1.0.0" 不一致
+          //   移除后：create 路径用 schema default；update 路径不再覆盖已有值（合理，升级不应覆盖用户配置）
+          //   若 manifest 显式声明了这些字段，仍可通过下面条件加入
+          ...(agent.harnessVersion ? { harnessVersion: agent.harnessVersion } : {}),
+          ...(agent.automationLevel ? { automationLevel: agent.automationLevel } : {}),
           canDo: JSON.stringify(agent.canDo || []),
           cannotDo: JSON.stringify(agent.cannotDo || []),
           statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
@@ -754,6 +767,11 @@ export async function installPack(
 
 /**
  * 卸载 Industry Pack
+ *
+ * 卸载行为说明（P2 修复 2026-07-30 澄清注释）：
+ *   - 能力（Skill/Connector/Workflow）：通过 deprecateCapability 软废弃，保留 CapabilityVersion 记录以便回滚
+ *   - 智能体（Agent）：物理删除（prisma.agent.delete），因为 Agent 是行业包专属资产，不保留废弃记录
+ *   - 安装记录：状态变更为 uninstalled，记录 uninstalledAt/uninstalledBy，记录本身保留以供审计
  */
 export async function uninstallPack(
   packId: string,
@@ -1443,8 +1461,13 @@ export async function rollbackPack(
               bindSkills: JSON.stringify(agent.bindSkills || []),
               bindConnectors: JSON.stringify(agent.bindConnectors || []),
               memoryPermission: agent.memoryPermission || 'read-write',
-              harnessVersion: agent.harnessVersion || '1.0.0',
-              automationLevel: agent.automationLevel || 'L2',
+              // P3 修复（2026-07-30）：rollback 路径与主路径 installPack 保持一致
+              //   移除硬编码 harnessVersion/automationLevel fallback，依赖 schema @default
+              //   Agent 表 schema L.201-202 已声明 @default("v1.0.0") / @default("L2")
+              //   update 路径不覆盖已有值；create 路径用 schema default
+              //   若 manifest 显式声明了这些字段，仍通过条件注入加入
+              ...(agent.harnessVersion ? { harnessVersion: agent.harnessVersion } : {}),
+              ...(agent.automationLevel ? { automationLevel: agent.automationLevel } : {}),
               canDo: JSON.stringify(agent.canDo || []),
               cannotDo: JSON.stringify(agent.cannotDo || []),
               statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),
@@ -1463,8 +1486,9 @@ export async function rollbackPack(
               bindSkills: JSON.stringify(agent.bindSkills || []),
               bindConnectors: JSON.stringify(agent.bindConnectors || []),
               memoryPermission: agent.memoryPermission || 'read-write',
-              harnessVersion: agent.harnessVersion || '1.0.0',
-              automationLevel: agent.automationLevel || 'L2',
+              // P3 修复（2026-07-30）：rollback 路径与主路径 installPack 保持一致（同 update 块）
+              ...(agent.harnessVersion ? { harnessVersion: agent.harnessVersion } : {}),
+              ...(agent.automationLevel ? { automationLevel: agent.automationLevel } : {}),
               canDo: JSON.stringify(agent.canDo || []),
               cannotDo: JSON.stringify(agent.cannotDo || []),
               statsJson: JSON.stringify(agent.statsJson || agent.stats || {}),

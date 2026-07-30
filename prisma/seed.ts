@@ -313,54 +313,25 @@ async function main() {
   }
 
   // ---- 写入默认的外贸行业包已安装记录 ----
-  console.log('→ 写入外贸行业包初始已安装记录...')
-  await prisma.industryPackInstallation.create({
-    data: {
-      id: 'inst-foreign-trade-default',
-      installationId: 'ins-default-ft-2026',
-      workspaceId: 'default',
-      packId: 'foreign-trade',
-      packName: '外贸行业包',
-      packVersion: '1.1.0',
-      status: 'installed',
-      installedCapabilities: JSON.stringify([
-        "skill-ft-inquiry-grading",
-        "skill-ft-outreach-email",
-        "skill-ft-cost-accounting",
-        "skill-ft-document-parsing",
-        "skill-ft-quote-generator",
-        "skill-ft-customer-profiling",
-        "skill-ft-follow-up-crm",
-        "skill-ft-competitor-analysis",
-        "skill-ft-inquiry-priority"
-      ]),
-      manifest: {
-        packId: 'foreign-trade',
-        packName: '外贸行业包',
-        packVersion: '1.1.0',
-        description: '外贸行业数字化协同操作系统行业包，提供外贸专属智能体模板及询盘跟进工作流。',
-        author: 'HermesClaw Team',
-        targetIndustry: 'foreign-trade',
-        agents: [
-          { id: 'agent-001', name: 'Leon', role: '开发信写手' },
-          { id: 'agent-002', name: 'Clara', role: '询盘分拣员' },
-          { id: 'agent-003', name: 'Marcus', role: '客户跟进员' },
-          { id: 'agent-004', name: 'Quincy', role: '报价代理' }
-        ],
-        capabilities: [
-          { id: 'skill-ft-inquiry-grading', type: 'skill', displayName: '询盘智能分级' },
-          { id: 'skill-ft-outreach-email', type: 'skill', displayName: '自动开发信生成' },
-          { id: 'skill-ft-cost-accounting', type: 'skill', displayName: '产品参数提取与成本核算' },
-          { id: 'skill-ft-document-parsing', type: 'skill', displayName: '单证解析与合规检查' },
-          { id: 'skill-ft-quote-generator', type: 'skill', displayName: '外贸报价生成与优化' },
-          { id: 'skill-ft-customer-profiling', type: 'skill', displayName: '客户画像提取与开发信多语言生成' },
-          { id: 'skill-ft-follow-up-crm', type: 'skill', displayName: '客户跟进管理与 CRM 同步' },
-          { id: 'skill-ft-competitor-analysis', type: 'skill', displayName: '竞品分析与市场画像' },
-          { id: 'skill-ft-inquiry-priority', type: 'skill', displayName: '询盘优先级智能评估' }
-        ]
-      }
+  // P0 修复（2026-07-30）：改用 installPack 闭环，确保 CapabilityVersion / Skill / Connector / Workflow / Agent / SkillBinding / AuditLog 同步写入
+  //   - 旧实现直接 prisma.industryPackInstallation.create 裸写，导致能力注册表为空、版本号 1.1.0 与 manifest 1.2.0 不一致、installedCapabilities 与实际 35 项能力不符
+  //   - 新实现通过 compilePackManifest + installPack 走完整安装路径，与真实用户安装行为一致
+  //   - 通过 deps.prisma 注入 seed 实例，避免 industry-pack-loader 内部 @/lib/prisma 单例创建第二个连接池
+  console.log('→ 通过 installPack 闭环安装外贸行业包（同步注册 CapabilityVersion / Skill / Connector / Workflow / Agent）...')
+  try {
+    const { compilePackManifest } = await import('../packages/industry-pack-sdk/src/manifest-compiler')
+    const { installPack, PackAlreadyInstalledError } = await import('../apps/web/src/lib/server/industry-pack-loader')
+    const ftManifest = compilePackManifest('foreign-trade')
+    await installPack(ftManifest, 'default', 'seed-script', { prisma })
+    console.log(`   ✓ 外贸行业包安装完成：${ftManifest.capabilities.length} 项能力 / ${ftManifest.agents?.length || 0} 个 agent`)
+  } catch (err: any) {
+    // PackAlreadyInstalledError 视为成功（幂等场景）
+    if (err?.name === 'PackAlreadyInstalledError' || err?.constructor?.name === 'PackAlreadyInstalledError') {
+      console.log('   ⚠ 外贸行业包已安装，跳过（幂等）')
+    } else {
+      console.warn(`   ⚠ 外贸行业包 installPack 闭环失败（不阻断 seed）: ${err?.message || err}`)
     }
-  })
+  }
 
   // ---- 连接器 CapabilityRegistry 注册（v3.44.10-dev R-04：13 个 connector 注册） ----
   // R-04 修复（2026-07-19）：seed 完成后调用 registerAllConnectors

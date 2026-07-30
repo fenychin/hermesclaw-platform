@@ -39,7 +39,7 @@ export function AnswerEvidenceDrawer({
         <SheetHeader>
           <SheetTitle>证据与执行依据</SheetTitle>
           <SheetDescription>
-            仅展示 Hermes 已附加到本回答的证据引用。
+            仅展示 ORRIX Core 已附加到本回答的证据引用。
           </SheetDescription>
         </SheetHeader>
 

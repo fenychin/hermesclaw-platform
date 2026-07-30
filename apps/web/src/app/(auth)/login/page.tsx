@@ -9,6 +9,7 @@ import { z } from "zod";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { emailOrPhoneSchema } from "@/lib/account-id";
 
 // PERF: Turnstile 懒加载 (12MB main-app.js 的显著贡献者)
 // Cloudflare Turnstile 脚本在浏览器端加载，SSR 时不需要
@@ -18,7 +19,8 @@ const Turnstile = dynamic(
 );
 
 const loginSchema = z.object({
-  email: z.string().email("请输入有效的邮箱地址"),
+  // 兼容邮箱或手机号
+  email: emailOrPhoneSchema("请输入有效的邮箱或手机号"),
   password: z.string().min(1, "密码不能为空"),
   rememberMe: z.boolean().optional(),
   turnstileToken: z.string().optional(),
@@ -41,11 +43,19 @@ export default function LoginPage() {
       if (errorParam) {
         if (errorParam === "OAuthAccountNotLinked") {
           setSubmitError("该邮箱已通过密码注册。为了安全关联您的 Google 账号，请先输入密码登录您的账户。");
+        } else if (errorParam === "oauth-invite-only") {
+          setSubmitError("测试阶段暂未开放 Google 注册，请通过邀约链接注册或使用邮箱密码登录。");
+        } else if (errorParam === "oauth-no-email") {
+          setSubmitError("Google 账户未返回邮箱，无法登录。");
         } else {
           setSubmitError("同步登录会话失败，请重试");
         }
         // 清除 URL 中的 error 标志，防止干扰后续的 credentials 登录请求
-        const newUrl = window.location.pathname;
+        // 但保留 callbackUrl 参数（邀约 redeem 回跳需要）
+        const callbackUrl = params.get("callbackUrl");
+        const newUrl = callbackUrl
+          ? `${window.location.pathname}?callbackUrl=${encodeURIComponent(callbackUrl)}`
+          : window.location.pathname;
         window.history.replaceState({}, "", newUrl);
       }
     }
@@ -111,8 +121,23 @@ export default function LoginPage() {
         throw new Error("同步登录会话失败，请重试");
       }
 
-      // 3. 跳转至控制台
-      router.push("/workspace/chat");
+      // 3. 跳转决策：
+      //   - mustChangePassword=true → 强制跳转 /settings/security?force=1 改密码
+      //     （邀约审批账号使用统一初始密码，必须改密码才能继续使用系统）
+      //   - 有 callbackUrl → 回跳（如邀约 redeem 流程）
+      //   - 默认 → /workspace/chat
+      const params = new URLSearchParams(window.location.search);
+      const callbackUrl = params.get("callbackUrl");
+      let targetUrl: string;
+      if (result.mustChangePassword) {
+        // 强制改密码：忽略 callbackUrl，改密码后会跳重新登录
+        targetUrl = "/settings/security?force=1";
+      } else if (callbackUrl) {
+        targetUrl = callbackUrl;
+      } else {
+        targetUrl = "/workspace/chat";
+      }
+      router.push(targetUrl);
       router.refresh();
     } catch (err: any) {
       setSubmitError(err.message || "登录失败，请稍后重试");
@@ -120,7 +145,9 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = () => {
-    signIn("google", { callbackUrl: "/workspace/chat" });
+    const params = new URLSearchParams(window.location.search);
+    const callbackUrl = params.get("callbackUrl") || "/workspace/chat";
+    signIn("google", { callbackUrl });
   };
 
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
@@ -182,14 +209,14 @@ export default function LoginPage() {
 
       {/* 登录表单 */}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {/* 邮箱 */}
+        {/* 邮箱或手机号 */}
         <div className="flex flex-col gap-1.5">
           <label className="text-foreground text-xs font-semibold select-none">
-            邮箱地址
+            邮箱或手机号
           </label>
           <input
-            type="email"
-            placeholder="username@email.com"
+            type="text"
+            placeholder="邮箱或手机号"
             {...register("email")}
             className="w-full h-10 px-3 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none transition-all focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
           />
@@ -278,12 +305,15 @@ export default function LoginPage() {
         </button>
       </form>
 
-      {/* 底部跳转 */}
-      <div className="text-center text-xs select-none">
-        <span className="text-muted-foreground">还没有账号？</span>
-        <Link href="/register" className="text-brand hover:underline font-semibold ml-1">
-          注册
-        </Link>
+      {/* 底部提示：邀约注册制 */}
+      <div
+        data-testid="login-invite-notice"
+        className="text-center text-xs select-none rounded-lg border border-brand/25 bg-brand/5 p-3"
+      >
+        <div className="text-foreground font-semibold mb-1">邀约注册制</div>
+        <div className="text-muted-foreground leading-relaxed">
+          测试阶段暂未开放个人注册，如需账户请通过邀约链接注册，或联系管理员。
+        </div>
       </div>
 
       {/* 服务条款 & 隐私政策 */}

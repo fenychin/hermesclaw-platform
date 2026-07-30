@@ -2,24 +2,19 @@
 
 import { useState, useEffect } from "react";
 import {
-  ShieldAlert,
   ShieldCheck,
-  HelpCircle,
   Check,
   Lock,
   Info,
-  AlertTriangle,
-  ArrowLeft
+  AlertTriangle
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "next-auth/react";
-import Link from "next/link";
-import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { useWorkspaceData } from "@/hooks/use-workspace";
-import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
+import { type WorkspaceRole } from "@/lib/workspace-roles";
 
 // P2-3：移除前端硬编码 token 常量，改从后端 GET 接口的 confirmTokenHints 获取
 

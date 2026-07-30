@@ -23,6 +23,7 @@ import {
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
+import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 
@@ -437,70 +438,6 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
           ) : (
             <span className="text-[10px] text-hint py-2 w-full text-center">暂无连接器</span>
           )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Confirm Modal — 二次确认弹窗 */
-function ConfirmModal({
-  open,
-  title,
-  message,
-  confirmLabel,
-  danger,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean;
-  title: string;
-  message: string;
-  confirmLabel: string;
-  danger?: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-card border border-border/80 rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <div
-            className={cn(
-              "size-10 rounded-full flex items-center justify-center shrink-0",
-              danger ? "bg-red-500/10 text-red-500" : "bg-brand/10 text-brand"
-            )}
-          >
-            {danger ? (
-              <AlertTriangle className="size-5" />
-            ) : (
-              <Shield className="size-5" />
-            )}
-          </div>
-          <h3 className="text-foreground font-bold text-base">{title}</h3>
-        </div>
-        <p className="text-muted-foreground text-sm leading-relaxed">{message}</p>
-        <div className="flex gap-3 mt-1">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="flex-1 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:bg-accent transition-colors border border-border"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={cn(
-              "flex-1 py-2.5 rounded-xl text-sm font-semibold text-white transition-colors",
-              danger
-                ? "bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/20"
-                : "bg-brand hover:bg-brand/90 shadow-lg shadow-brand/20"
-            )}
-          >
-            {confirmLabel}
-          </button>
         </div>
       </div>
     </div>
@@ -1200,8 +1137,8 @@ export default function IndustryPacksPage() {
                   version: i.packVersion,
                   description: (i.manifest as any)?.description || "",
                   targetIndustry: (i.manifest as any)?.targetIndustry || (i.manifest as any)?.industry || "general",
-                  compatibleHermesApi: extractApiVersion((i.manifest as any)?.compatibleHermesApi) || "1.0.0",
-                  compatibleRuntimeApi: extractApiVersion((i.manifest as any)?.compatibleRuntimeApi) || "1.0.0",
+                  compatibleHermesApi: extractApiVersion((i.manifest as any)?.compatibleHermesApi),
+                  compatibleRuntimeApi: extractApiVersion((i.manifest as any)?.compatibleRuntimeApi),
                   capabilityCount: JSON.parse(i.installedCapabilities || "[]").length,
                   agentCount: ((i.manifest as any)?.agents || []).length,
                 })) as AvailablePack[]
@@ -1238,9 +1175,9 @@ export default function IndustryPacksPage() {
           </div>
         )}
 
-        {/* 二次确认弹窗 */}
+        {/* 二次确认弹窗 —— P3 修复：使用共享 ConfirmModal 组件 */}
         {confirmModal && (
-          <ConfirmModal
+          <SharedConfirmModal
             open={true}
             title={confirmModal.title}
             message={confirmModal.message}

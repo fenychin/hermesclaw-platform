@@ -216,7 +216,7 @@ export const POST = withRBAC(
           // 获取被撤销 binding 的 userId，禁用其账户
           const revokedBindingRecords = await tx.testerWorkspaceBinding.findMany({
             where: { campaignId, status: "REVOKED", revokedAt: { not: null } },
-            select: { userId: true },
+            select: { userId: true, bindingId: true },
           })
           const disabledUserIds = [...new Set(revokedBindingRecords.map((r) => r.userId))]
 
@@ -247,6 +247,32 @@ export const POST = withRBAC(
               },
             },
           })
+
+          // M-12 修复：为每个被禁用的用户写个体审计日志
+          // —— 批量禁用账户是高风险操作，每个用户必须有独立审计记录以支持溯源
+          // —— summary 审计仅供聚合视图，个体审计才是合规依据
+          for (const userId of disabledUserIds) {
+            await tx.auditLog.create({
+              data: {
+                workspaceId: ctx.workspaceId,
+                actor,
+                action: AuditAction.TESTER_BINDING_REVOKE,
+                targetType: "User",
+                targetId: userId,
+                detail: `Campaign ${campaignId} 关闭，联动禁用用户账户`,
+                riskLevel: "high",
+                status: "success",
+                contextSnapshot: {
+                  campaignId,
+                  userId,
+                  reason: `campaign_closed:${campaignId}`,
+                  revokedBy: actor,
+                  previousStatus: "ACTIVE",
+                  newStatus: "DISABLED",
+                },
+              },
+            })
+          }
         }
 
         return {

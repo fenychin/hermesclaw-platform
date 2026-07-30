@@ -75,6 +75,8 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
       { label: "个人资料", href: "/settings/profile", icon: User },
       { label: "偏好设置", href: "/settings/preferences", icon: Settings },
       { label: "账户账单", href: "/settings/billing", icon: CreditCard },
+      // 安全设置：修改密码、两步验证、活跃设备 — 邀约闭环用户首次登录后在此修改临时密码
+      { label: "安全", href: "/settings/security", icon: Shield },
       // MVP 简化：隐藏「受保护密钥」与「API 密钥」——读取链路断裂，待下游消费方落地后恢复
       // { label: "受保护密钥", href: "/settings/secrets", icon: Shield },
       // { label: "API 密钥", href: "/settings/api-keys", icon: Code },
@@ -274,7 +276,8 @@ export default function SettingsLayout({
     return <>{children}</>;
   }
 
-  const userEmail = session?.user?.email || "guest@hermesclaw.ai";
+  // 移除硬编码 guest@hermesclaw.ai 兜底 —— session 缺失时显示空串，避免假数据误导
+  const userEmail = session?.user?.email || "";
 
   const getBadgeStyle = () => {
     switch (plan) {

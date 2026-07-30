@@ -339,7 +339,7 @@ describe("ConversationArea — N3 集成测试", () => {
     // 用户消息和 stream card 都应出现
     expect(screen.getByText("optimistic 用户消息")).toBeInTheDocument()
     expect(screen.getByText("用户问题摘要")).toBeInTheDocument()
-    expect(screen.getByText("Hermes 正在思考…")).toBeInTheDocument()
+    expect(screen.getByText("ORRIX 正在思考…")).toBeInTheDocument()
 
     // 验证 DOM 顺序：用户消息在 stream card 之前
     const allChildren = container.querySelectorAll("[data-answer-id], .rounded-2xl")
@@ -385,7 +385,7 @@ describe("ConversationArea — N3 集成测试", () => {
     // 应只有一张 AnswerMessageCard
     expect(screen.getByText("最终结构化回答")).toBeInTheDocument()
     // 不应有残留的 stream card
-    expect(screen.queryByText("Hermes 正在思考…")).not.toBeInTheDocument()
+    expect(screen.queryByText("ORRIX 正在思考…")).not.toBeInTheDocument()
   })
 
   it("新 Answer Runtime 不再依赖 Markdown marker", async () => {

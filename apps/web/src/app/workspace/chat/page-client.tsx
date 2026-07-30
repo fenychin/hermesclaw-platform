@@ -412,7 +412,7 @@ function NewTopicPageInner() {
     // 3. 在当前会话中“接棒”对话，自动发送指令触发新创建智能体的首次工作计划流式输出
     const prompt = `🎉 智能体「${spec.name}」已收藏并成功激活！请你正式接管后续对话，自我介绍并提供第一步实操工作计划。`;
 
-    const systemPrompt = `你现在已不再是 Hermes 架构专家，你已经是刚刚被用户成功收藏激活的专属外贸智能体「${spec.name}」，你的角色定位是「${spec.role}」。
+    const systemPrompt = `你现在已不再是 ORRIX 架构专家，你已经是刚刚被用户成功收藏激活的专属外贸智能体「${spec.name}」，你的角色定位是「${spec.role}」。
 你当前的配置为：
 - 绑定的外贸技能模块：[${skillsText}]
 - 绑定的数据连接通道：[${connectorsText}]
@@ -1013,7 +1013,7 @@ function NewTopicPageInner() {
 
       // 专用 systemPrompt:引导 LLM 走"方案→确认→[SCHEDULE_JSON]"闭环
       // 关键约束:禁止虚构执行报告,确认时必须输出结构化 JSON 块
-      const scheduleSystemPrompt = `你正在协助用户创建定时自动化任务（Hermes Schedule）。请严格遵守以下规则：
+      const scheduleSystemPrompt = `你正在协助用户创建定时自动化任务（ORRIX Schedule）。请严格遵守以下规则：
 
 【流程阶段】
 - 阶段1（规划）：用户请求方案时,输出 3 个不同 cron 的方案,每个方案包含：方案编号、任务名称、cron 表达式（5 段 Unix cron）、优势说明。在末尾告知用户：「回复「确认执行方案N」即可创建该任务」。

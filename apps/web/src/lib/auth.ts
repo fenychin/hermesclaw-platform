@@ -22,6 +22,8 @@ declare module "next-auth" {
       email?: string | null;
       image?: string | null;
       role: string;
+      // C-04 修复：暴露 mustChangePassword 到 session，供前端 + withRBAC 后端拦截
+      mustChangePassword?: boolean;
     };
   }
 }
@@ -160,18 +162,49 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
   callbacks: {
-    /** 将自定义字段（id / role）写入 JWT，并检查账户状态 */
+    /**
+     * 邀约注册制：Google OAuth 仅允许已存在账户登录，拒绝新账户自动创建。
+     * - 已存在 User → 允许登录
+     * - 不存在 User → 拒绝（返回 /register?error=oauth-invite-only 引导走邀约流程）
+     *
+     * 注意：PrismaAdapter 的 createUser 钩子会先于 signIn 触发，
+     * 但 signIn 返回 false 会回滚 OAuth session，因此即使 adapter 已写入 User,
+     * 我们也在 signIn 中 fail-closed 校验，避免任何路径绕过邀约。
+     *
+     * 安全约束：开发环境通过 DEV_BYPASS_INVITE_AUTH=true 可放宽（仅用于本地测试）。
+     */
+    async signIn({ user, account }) {
+      // 仅拦截 OAuth provider（credentials 已在 /api/auth/login 完成密码校验）
+      if (account?.provider === "google") {
+        if (process.env.NODE_ENV === "development" && process.env.DEV_BYPASS_INVITE_AUTH === "true") {
+          return true;
+        }
+        if (!user?.email) {
+          return "/login?error=oauth-no-email";
+        }
+        const existing = await prisma.user.findUnique({
+          where: { email: user.email },
+          select: { id: true },
+        });
+        if (!existing) {
+          // 拒绝新账户创建，引导走邀约注册流程
+          return "/login?error=oauth-invite-only";
+        }
+      }
+      return true;
+    },
+    /** 将自定义字段（id / role / mustChangePassword）写入 JWT，并检查账户状态 */
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id!;
         token.role = (user as any).role || "member";
       }
-      // 每次 JWT 刷新时检查数据库中的账户状态
+      // 每次 JWT 刷新时检查数据库中的账户状态 + mustChangePassword 标志
       if (token.id) {
         try {
           const dbUser = await prisma.user.findUnique({
             where: { id: token.id as string },
-            select: { status: true },
+            select: { status: true, mustChangePassword: true },
           })
           if (dbUser && dbUser.status === "DISABLED") {
             // 账户已禁用，返回空 token 使 session 失效
@@ -181,6 +214,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (dbUser === null) {
             return {}
           }
+          // C-04 修复：同步 mustChangePassword 到 token（改密码后清除标志会立即反映）
+          token.mustChangePassword = dbUser.mustChangePassword
         } catch {
           // M-2 修复：fail-closed —— 数据库异常时使会话失效
           // 原实现（fail-open）会在数据库异常时放行，攻击者可通过对数据库
@@ -199,6 +234,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       session.user.id = token.id as string;
       session.user.role = (token as any).role ?? "member";
+      // C-04 修复：暴露 mustChangePassword 到 session，供 withRBAC 后端拦截 + 前端强制跳转
+      session.user.mustChangePassword = (token as any).mustChangePassword === true
       return session;
     },
   },

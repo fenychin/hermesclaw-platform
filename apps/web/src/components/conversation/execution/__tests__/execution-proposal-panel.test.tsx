@@ -278,7 +278,7 @@ describe("ExecutionProposalPanel — 回调透传", () => {
 
     // approved 状态的卡片应显示提交按钮
     expect(
-      screen.getByText("确认并提交 Hermes"),
+      screen.getByText("确认并提交 ORRIX Core"),
     ).toBeInTheDocument()
   })
 
@@ -329,7 +329,7 @@ describe("ExecutionProposalPanel — makeProposal 集成", () => {
 
     // draft 状态不显示任何操作按钮
     expect(
-      screen.queryByText("确认并提交 Hermes"),
+      screen.queryByText("确认并提交 ORRIX Core"),
     ).not.toBeInTheDocument()
     expect(screen.queryByText("请求取消")).not.toBeInTheDocument()
     expect(screen.queryByText("请求回滚")).not.toBeInTheDocument()
@@ -348,7 +348,7 @@ describe("ExecutionProposalPanel — makeProposal 集成", () => {
 
     // blocked 状态不显示任何操作按钮
     expect(
-      screen.queryByText("确认并提交 Hermes"),
+      screen.queryByText("确认并提交 ORRIX Core"),
     ).not.toBeInTheDocument()
     expect(screen.queryByText("请求取消")).not.toBeInTheDocument()
     expect(screen.queryByText("请求回滚")).not.toBeInTheDocument()

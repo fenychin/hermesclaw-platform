@@ -3,6 +3,7 @@
  *
  * 展示资金流向曲线 + 市场趋势 + 数据源健康。
  * 使用环形缓冲区：本地保留最近 300 条 flow tick。
+ * 数据链闭环：tick buffer ≤ 5 时显示等待态，不再使用 PLACEHOLDER_CURVE 假数据。
  */
 "use client"
 
@@ -14,21 +15,6 @@ import { fetchConnectorHealth } from "@/services/api/industry-intel-api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { IntelFlowTick, ConnectorHealthItem } from "@/types/industry-intel"
-
-// ─── 静态占位曲线 ──────────────────────────────────────────────────────
-
-function generatePlaceholderCurve(): number[] {
-  const points: number[] = []
-  let val = 50
-  for (let i = 0; i < 60; i++) {
-    val += (Math.random() - 0.5) * 8
-    val = Math.max(0, Math.min(100, val))
-    points.push(Math.round(val))
-  }
-  return points
-}
-
-const PLACEHOLDER_CURVE = generatePlaceholderCurve()
 
 // ─── 子组件 ────────────────────────────────────────────────────────────
 
@@ -137,25 +123,27 @@ export function Panel2DataFlux() {
   }, [flowTicks])
 
   // 用 tick 数据生成曲线
+  // 数据链闭环：tick buffer ≤ 5 时返回空数组，UI 显示等待态
+  const hasEnoughTicks = tickBuffer.length > 5
   const capitalFlowData = useMemo(() => {
-    if (tickBuffer.length > 5) {
+    if (hasEnoughTicks) {
       return tickBuffer.map((t) => {
         const tick = t as unknown as Record<string, number>
         return tick.capitalFlowIndex ?? 50
       })
     }
-    return PLACEHOLDER_CURVE
-  }, [tickBuffer])
+    return []
+  }, [tickBuffer, hasEnoughTicks])
 
   const volumeData = useMemo(() => {
-    if (tickBuffer.length > 5) {
+    if (hasEnoughTicks) {
       return tickBuffer.map((t) => {
         const tick = t as unknown as Record<string, number>
         return tick.volumeIndex ?? 50
       })
     }
-    return PLACEHOLDER_CURVE.map(v => Math.max(0, Math.min(100, v + (Math.random() - 0.5) * 20)))
-  }, [tickBuffer])
+    return []
+  }, [tickBuffer, hasEnoughTicks])
 
   // 拉取连接器健康状态
   useEffect(() => {
@@ -180,13 +168,19 @@ export function Panel2DataFlux() {
         {/* 资金流向曲线 */}
         <section aria-label="资金流向曲线">
           <h4 className="text-[11px] text-zinc-500 mb-1">资金流向</h4>
-          {snapshotLoading && tickBuffer.length === 0 ? (
-            <Skeleton className="h-14 w-full bg-zinc-800" />
-          ) : (
+          {hasEnoughTicks ? (
             <div className="flex gap-2">
               {/* 数据可视化配色：MiniCurve 用 SVG presentation 属性，不支持 CSS 变量，保留 hex（token: --success / --chart-2） */}
               <MiniCurve data={capitalFlowData} label="资本流动指数" color="#10b981" />
               <MiniCurve data={volumeData} label="成交量指数" color="#3b82f6" />
+            </div>
+          ) : (
+            <div className="h-14 flex items-center justify-center">
+              {snapshotLoading ? (
+                <Skeleton className="h-14 w-full bg-zinc-800" />
+              ) : (
+                <p className="text-[10px] text-zinc-600 italic">等待 flow tick 事件…</p>
+              )}
             </div>
           )}
         </section>
@@ -214,7 +208,7 @@ export function Panel2DataFlux() {
           <h4 className="text-[11px] text-zinc-500 mb-1">数据源健康</h4>
           <div className="space-y-1">
             {connectorHealth.length === 0 ? (
-              <p className="text-[10px] text-zinc-500 italic">检测中…</p>
+              <p className="text-[10px] text-zinc-500 italic">暂无数据源，请前往连接器配置</p>
             ) : (
               connectorHealth.map((item) => (
                 <ConnectorStatusBadge key={item.connectorId} item={item} />

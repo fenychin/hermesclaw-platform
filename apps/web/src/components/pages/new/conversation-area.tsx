@@ -1044,7 +1044,7 @@ export function ConversationArea({
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" aria-hidden="true" />
                       <Sparkles className="relative h-4 w-4 text-blue-400" aria-hidden="true" />
                     </span>
-                    <span>Hermes 正在思考…</span>
+                    <span>ORRIX 正在思考…</span>
                   </div>
                 )}
 

@@ -166,7 +166,8 @@ export async function deleteApiKey(userId: string, keyId: string, workspaceId?: 
 const DEFAULT_PREFERENCES = {
   theme: "dark" as const,
   language: "zh-CN" as const,
-  defaultWorkspace: "default",
+  // 不再硬编码 "default"；空字符串表示未选择，由前端基于真实工作区列表引导用户选择
+  defaultWorkspace: "",
   emailNotifications: {
     taskCompleted: true,
     workflowFailed: true,
@@ -203,7 +204,9 @@ export async function getUserPreferences(userId: string) {
   return {
     theme: pref.theme,
     language: pref.language,
-    defaultWorkspace: pref.defaultWorkspaceId || "default",
+    // 数据链闭环：defaultWorkspaceId 在 schema 中为 nullable，
+    // 未设置时返回空字符串而非虚拟 "default"，避免伪造工作区引用
+    defaultWorkspace: pref.defaultWorkspaceId ?? "",
     ...savedNotifications,
   };
 }
@@ -223,19 +226,25 @@ export async function updateUserPreferences(
     systemNotifications: data.systemNotifications || {},
   };
 
+  // 数据链闭环：defaultWorkspaceId 为 nullable，统一将空字符串归一化为 undefined
+  // 避免在 DB 中残留 "" 或虚拟 "default" 字符串
+  const normalizedWorkspaceId = data.defaultWorkspace && data.defaultWorkspace.trim() !== ""
+    ? data.defaultWorkspace
+    : undefined;
+
   await prisma.userPreference.upsert({
     where: { userId },
     create: {
       userId,
       theme: data.theme || DEFAULT_PREFERENCES.theme,
       language: data.language || DEFAULT_PREFERENCES.language,
-      defaultWorkspaceId: data.defaultWorkspace,
+      defaultWorkspaceId: normalizedWorkspaceId,
       notificationSettings: JSON.stringify(notificationSettings),
     },
     update: {
       theme: data.theme || undefined,
       language: data.language || undefined,
-      defaultWorkspaceId: data.defaultWorkspace || undefined,
+      defaultWorkspaceId: normalizedWorkspaceId,
       notificationSettings: JSON.stringify(notificationSettings),
     },
   });

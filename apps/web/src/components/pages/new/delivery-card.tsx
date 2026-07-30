@@ -248,7 +248,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
 
       {/* ---- §2 Hermes 决策与计划 ---- */}
       <div className="border-b border-border px-4 py-3">
-        <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 mb-1">2. Hermes 决策与计划</div>
+        <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 mb-1">2. ORRIX Core 决策与计划</div>
         {data.plan ? (
           <div className="space-y-1.5 text-xs">
             <div className="flex gap-2">
@@ -312,7 +312,7 @@ export function DeliveryCard({ workflowRunId, onDismiss }: DeliveryCardProps) {
           className="flex w-full items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 hover:text-foreground"
         >
           {evidenceExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-          3. OpenClaw 执行证据
+          3. ORRIX Edge 执行证据
         </button>
         {evidenceExpanded && (
           <div className="mt-2 space-y-2 text-xs">

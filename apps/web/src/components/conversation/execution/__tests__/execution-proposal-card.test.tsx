@@ -9,7 +9,7 @@
  * - 默认摘要展示四问（状态/风险/自动化/审批/步骤/回执完整度）
  * - 严格状态文案映射（14 个状态）
  * - blocked 显示阻断原因，不显示任何执行 CTA
- * - approved 仅显示「确认并提交 Hermes」，不显示「立即执行」/「自动批准」
+ * - approved 仅显示「确认并提交 ORRIX Core」，不显示「立即执行」/「自动批准」
  * - receiptCompleteness=none/partial 不得显示「回执完整」
  * - 不调用 connector / OpenClaw API
  */
@@ -179,8 +179,8 @@ describe("ExecutionProposalCard — 14 个状态文案", () => {
     ["approval_required", "等待人工审批，未执行"],
     ["approved", "已获批准，等待受控发起"],
     ["queued", "已进入执行队列"],
-    ["dispatching", "Hermes 正在提交执行请求"],
-    ["running", "OpenClaw 正在执行"],
+    ["dispatching", "ORRIX Core 正在提交执行请求"],
+    ["running", "ORRIX Edge 正在执行"],
     ["partial", "部分完成，需查看失败与回执"],
     ["completed", "已完成，已附执行摘要"],
     ["failed", "执行失败，可能已有部分副作用"],
@@ -244,7 +244,7 @@ describe("ExecutionProposalCard — 状态文案禁止项", () => {
 // ─── 操作按钮 ────────────────────────────────────────────────────
 
 describe("ExecutionProposalCard — 操作按钮", () => {
-  it("approved 状态显示「确认并提交 Hermes」按钮", () => {
+  it("approved 状态显示「确认并提交 ORRIX Core」按钮", () => {
     const proposal = makeProposal({ status: "approved" })
     render(
       <ExecutionProposalCard
@@ -254,7 +254,7 @@ describe("ExecutionProposalCard — 操作按钮", () => {
     )
 
     expect(
-      screen.getByText("确认并提交 Hermes"),
+      screen.getByText("确认并提交 ORRIX Core"),
     ).toBeInTheDocument()
   })
 
@@ -318,7 +318,7 @@ describe("ExecutionProposalCard — 操作按钮", () => {
     )
 
     expect(
-      screen.queryByText("确认并提交 Hermes"),
+      screen.queryByText("确认并提交 ORRIX Core"),
     ).not.toBeInTheDocument()
     expect(screen.queryByText("请求取消")).not.toBeInTheDocument()
     expect(screen.queryByText("请求回滚")).not.toBeInTheDocument()
@@ -372,7 +372,7 @@ describe("ExecutionProposalCard — blocked 状态", () => {
     ).toBeInTheDocument()
   })
 
-  it("blocked 不显示「确认并提交 Hermes」CTA", () => {
+  it("blocked 不显示「确认并提交 ORRIX Core」CTA", () => {
     const proposal = makeProposal({ status: "blocked" })
     const detail = makeProposalDetail({
       status: "blocked",
@@ -387,7 +387,7 @@ describe("ExecutionProposalCard — blocked 状态", () => {
     )
 
     expect(
-      screen.queryByText("确认并提交 Hermes"),
+      screen.queryByText("确认并提交 ORRIX Core"),
     ).not.toBeInTheDocument()
   })
 

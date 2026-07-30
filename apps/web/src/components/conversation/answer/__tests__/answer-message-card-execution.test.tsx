@@ -147,7 +147,7 @@ describe("AnswerMessageCard × ExecutionProposalPanel 回归测试", () => {
 
     // ExecutionProposalCard 渲染 proposal.title；无 execution 时不应出现
     expect(screen.queryByText("测试执行提案")).not.toBeInTheDocument()
-    expect(screen.queryByText("确认并提交 Hermes")).not.toBeInTheDocument()
+    expect(screen.queryByText("确认并提交 ORRIX Core")).not.toBeInTheDocument()
   })
 
   it("有 execution.proposals 的 answer 渲染 ExecutionProposalPanel", () => {
@@ -159,7 +159,7 @@ describe("AnswerMessageCard × ExecutionProposalPanel 回归测试", () => {
     // proposal 标题出现在卡片中
     expect(screen.getByText("测试执行提案")).toBeInTheDocument()
     // approved 状态下应显示 dispatch 按钮
-    expect(screen.getByText("确认并提交 Hermes")).toBeInTheDocument()
+    expect(screen.getByText("确认并提交 ORRIX Core")).toBeInTheDocument()
   })
 
   it("onConfirmDispatch 回调正确传递 proposalId", () => {
@@ -172,7 +172,7 @@ describe("AnswerMessageCard × ExecutionProposalPanel 回归测试", () => {
       />,
     )
 
-    const btn = screen.getByText("确认并提交 Hermes")
+    const btn = screen.getByText("确认并提交 ORRIX Core")
     fireEvent.click(btn)
 
     expect(onConfirmDispatch).toHaveBeenCalledExactlyOnceWith("prop-test-001")

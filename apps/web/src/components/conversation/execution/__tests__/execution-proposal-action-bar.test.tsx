@@ -6,7 +6,7 @@
  * 覆盖规范 N1（Component Tests）。
  *
  * 合同约束：
- * - approved 状态显示"确认并提交 Hermes"
+ * - approved 状态显示"确认并提交 ORRIX Core"
  * - queued/dispatching/running 状态显示"请求取消"
  * - completed/partial/failed/rollback_required 状态显示"请求回滚"
  * - draft/blocked 状态不显示任何操作按钮
@@ -41,7 +41,7 @@ function makeProposal(
 }
 
 describe("ExecutionProposalActionBar — approved 状态", () => {
-  it("approved 状态显示「确认并提交 Hermes」按钮", () => {
+  it("approved 状态显示「确认并提交 ORRIX Core」按钮", () => {
     render(
       <ExecutionProposalActionBar
         status="approved"
@@ -49,7 +49,7 @@ describe("ExecutionProposalActionBar — approved 状态", () => {
       />,
     )
     expect(
-      screen.getByText("确认并提交 Hermes"),
+      screen.getByText("确认并提交 ORRIX Core"),
     ).toBeInTheDocument()
   })
 
@@ -61,14 +61,14 @@ describe("ExecutionProposalActionBar — approved 状态", () => {
         onConfirmDispatch={onConfirmDispatch}
       />,
     )
-    fireEvent.click(screen.getByText("确认并提交 Hermes"))
+    fireEvent.click(screen.getByText("确认并提交 ORRIX Core"))
     expect(onConfirmDispatch).toHaveBeenCalledOnce()
   })
 
   it("approved 状态无 onConfirmDispatch 时不显示按钮", () => {
     render(<ExecutionProposalActionBar status="approved" />)
     expect(
-      screen.queryByText("确认并提交 Hermes"),
+      screen.queryByText("确认并提交 ORRIX Core"),
     ).not.toBeInTheDocument()
   })
 })
@@ -165,7 +165,7 @@ describe("ExecutionProposalActionBar — 不显示操作按钮的状态", () => 
       expect(container.querySelector('[role="toolbar"]')).toBeNull()
       // 不显示任何已知按钮
       expect(
-        screen.queryByText("确认并提交 Hermes"),
+        screen.queryByText("确认并提交 ORRIX Core"),
       ).not.toBeInTheDocument()
       expect(screen.queryByText("请求取消")).not.toBeInTheDocument()
       expect(screen.queryByText("请求回滚")).not.toBeInTheDocument()
@@ -276,15 +276,15 @@ describe("ExecutionProposalActionBar — 禁止文案", () => {
 })
 
 describe("ExecutionProposalActionBar — aria-label", () => {
-  it("approved 按钮 aria-label 包含「确认并提交 Hermes」", () => {
+  it("approved 按钮 aria-label 包含「确认并提交 ORRIX Core」", () => {
     render(
       <ExecutionProposalActionBar
         status="approved"
         onConfirmDispatch={vi.fn()}
       />,
     )
-    const btn = screen.getByText("确认并提交 Hermes").closest("button")
-    expect(btn?.getAttribute("aria-label")).toContain("确认并提交 Hermes")
+    const btn = screen.getByText("确认并提交 ORRIX Core").closest("button")
+    expect(btn?.getAttribute("aria-label")).toContain("确认并提交 ORRIX Core")
   })
 
   it("cancel 按钮 aria-label 包含「请求取消」", () => {
@@ -333,7 +333,7 @@ describe("ExecutionProposalActionBar — makeProposal 集成", () => {
       />,
     )
     expect(
-      screen.getByText("确认并提交 Hermes"),
+      screen.getByText("确认并提交 ORRIX Core"),
     ).toBeInTheDocument()
   })
 

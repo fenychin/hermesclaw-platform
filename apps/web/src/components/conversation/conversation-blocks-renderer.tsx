@@ -543,7 +543,7 @@ function ProposalActivityCard({ block }: { block: ProposalActivityBlockType }) {
         </div>
         {block.status === "pending" && (
           <div className="mt-1 text-[11px] text-amber-400/80">
-            ⓘ 审批需通过 Hermes 治理 API 执行，不能通过卡片直接操作
+            ⓘ 审批需通过 ORRIX Core 治理 API 执行，不能通过卡片直接操作
           </div>
         )}
       </div>
@@ -633,7 +633,7 @@ function ApprovalActivityCard({ block }: { block: ApprovalActivityBlockType }) {
         )}
         {block.decision === "pending" && (
           <div className="mt-1 text-[11px] text-amber-400/80">
-            ⓘ 审批需通过 Hermes 治理 API 执行，不能通过卡片直接操作
+            ⓘ 审批需通过 ORRIX Core 治理 API 执行，不能通过卡片直接操作
           </div>
         )}
       </div>
@@ -717,7 +717,7 @@ function RollbackActivityCard({ block }: { block: RollbackActivityBlockType }) {
         )}
         {(block.status === "requested" || block.status === "pending_approval") && (
           <div className="mt-1 text-[11px] text-amber-400/80">
-            ⓘ 回滚需通过 Hermes 治理 API 由具备权限的人确认，不能一键自动执行
+            ⓘ 回滚需通过 ORRIX Core 治理 API 由具备权限的人确认，不能一键自动执行
           </div>
         )}
       </div>
@@ -1065,7 +1065,7 @@ function ArtifactCard({ block }: { block: ArtifactBlockType }) {
         {block.actions.requiresApproval && (
           <div className="mt-1 text-[11px] text-amber-400/80">
             <Info className="inline size-3 mr-1" aria-hidden="true" />
-            审批需通过 Hermes 治理 API 执行，不能通过卡片直接操作
+            审批需通过 ORRIX Core 治理 API 执行，不能通过卡片直接操作
           </div>
         )}
 

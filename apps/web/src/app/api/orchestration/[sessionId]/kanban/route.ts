@@ -1,19 +1,18 @@
 /**
  * /api/orchestration/[sessionId]/kanban —— 多 Agent 协作看板视图（M11.2 #14）
  *
- * GET: 返回当前 session 下所有 SubAgentTask，按 subAgentId × 状态分列。
+ * GET: 返回当前 session 下所有 SubAgentTask，按 subAgentId × 状态分列，
+ * 同时返回关联的 workflowRunId 供前端查询 ActionReceipt。
  *
  * 输出结构：
  * {
+ *   sessionId, sessionStatus, workflowRunId,
  *   columns: [
- *     { agentId, agentName, status, tasks: [...] },
+ *     { agentId, agentName, tasks, byStatus },
  *     ...
  *   ],
  *   summary: { pending, running, completed, failed, skipped, total }
  * }
- *
- * 前端可基于该结构渲染 Kanban UI（M12 议题：本任务仅提供 API，
- * 前端看板 UI 留给独立任务，避免与 #14 范围蔓延）。
  */
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
@@ -30,7 +29,7 @@ export const GET = withRBAC(
 
     const session = await prisma.orchestrationSession.findFirst({
       where: { sessionId, workspaceId: ctx.workspaceId },
-      select: { sessionId: true, subAgentIds: true, status: true },
+      select: { sessionId: true, subAgentIds: true, status: true, workflowRunId: true },
     })
     if (!session) {
       return NextResponse.json({ success: false, error: "Session 未找到" }, { status: 404 })
@@ -42,6 +41,8 @@ export const GET = withRBAC(
         success: true,
         data: {
           sessionId,
+          sessionStatus: session.status,
+          workflowRunId: session.workflowRunId,
           columns: [],
           summary: { pending: 0, running: 0, completed: 0, failed: 0, skipped: 0, total: 0 },
         },
@@ -100,6 +101,7 @@ export const GET = withRBAC(
       data: {
         sessionId,
         sessionStatus: session.status,
+        workflowRunId: session.workflowRunId,
         columns,
         summary,
       },

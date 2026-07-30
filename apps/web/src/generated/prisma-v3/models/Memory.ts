@@ -773,10 +773,6 @@ export type FloatFieldUpdateOperationsInput = {
   divide?: number
 }
 
-export type BoolFieldUpdateOperationsInput = {
-  set?: boolean
-}
-
 export type MemoryCreateNestedOneWithoutRevisionsInput = {
   create?: Prisma.XOR<Prisma.MemoryCreateWithoutRevisionsInput, Prisma.MemoryUncheckedCreateWithoutRevisionsInput>
   connectOrCreate?: Prisma.MemoryCreateOrConnectWithoutRevisionsInput

@@ -62,12 +62,15 @@ function readPackManifest(packsDir: string, packId: string): Record<string, unkn
 }
 
 // ─── 字段提取 ─────────────────────────────────────────
+// P3 修复（2026-07-30）：移除 "1.0.0" 默认 fallback，缺失时返回空字符串
+//   原 default "1.0.0" 掩盖了 manifest 缺失 compatibleHermesApi/compatibleRuntimeApi 声明的问题，
+//   让用户误以为包声明了 1.0.0 兼容性。改为空字符串后，前端 truthy check 会自动隐藏未声明字段。
 function getApiVersionField(field: unknown): string {
   if (typeof field === "object" && field !== null) {
     const obj = field as Record<string, unknown>
-    return String(obj.min || obj.version || "1.0.0")
+    return String(obj.min || obj.version || "")
   }
-  return String(field || "1.0.0")
+  return String(field || "")
 }
 
 // ─── 进程级缓存（PERF v3.44.00-dev） ──────────────────

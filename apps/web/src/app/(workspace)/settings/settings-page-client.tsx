@@ -25,6 +25,9 @@ import {
   Trash2,
   Loader2,
   AlertCircle,
+  Power,
+  PowerOff,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -304,15 +307,20 @@ function BillingSettings() {
   );
 }
 
-// 可选默认模型清单（与 model-router 常量保持一致）
+// 可选默认模型清单（与 model-router.ts 常量保持一致）：
+//   HIGH_CAPABILITY_MODEL = DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
+//   COST_OPTIMIZED_MODEL  = DEFAULT_MINIMAX_MODEL    = "MiniMax-M3"
+//   FALLBACK_MODEL        = DEFAULT_MINIMAX_MODEL    = "MiniMax-M3"
+//   DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"
 const MODEL_OPTIONS: { value: string; label: string; provider: string }[] = [
+  { value: "MiniMax-M3", label: "MiniMax-M3", provider: "MiniMax（多模态成本优化）" },
   { value: "deepseek-chat", label: "DeepSeek Chat", provider: "DeepSeek（成本优化）" },
   { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", provider: "Anthropic（高能力）" },
 ];
 
 // taskType 列表与中文标签
 const TASK_TYPE_ITEMS: { key: TaskType; label: string; hint: string }[] = [
-  { key: "chat", label: "对话（chat）", hint: "Hermes 控制面实时对话" },
+  { key: "chat", label: "对话（chat）", hint: "ORRIX Core 实时对话" },
   { key: "workflow", label: "工作流（workflow）", hint: "DAG 任务编排（默认成本优化）" },
   { key: "analysis", label: "分析（analysis）", hint: "数据 / 询盘分析" },
   { key: "generation", label: "生成（generation）", hint: "文案 / 素材生成" },
@@ -385,7 +393,7 @@ export function ModelRoutingSettings() {
         </p>
       </div>
 
-      {/* 路由规则说明 */}
+      {/* 路由规则说明 —— 与 model-router.ts selectModel() 优先级对齐 */}
       <div className="mb-6 bg-card border border-border rounded-lg p-4 text-xs text-muted-foreground space-y-1.5">
         <p className="flex items-center gap-2">
           <span className="text-danger font-medium">高风险</span>
@@ -393,7 +401,7 @@ export function ModelRoutingSettings() {
         </p>
         <p className="flex items-center gap-2">
           <span className="text-warning font-medium">工作流</span>
-          → deepseek-chat（成本优化，非高风险时）
+          → MiniMax-M3（成本优化，非高风险时）
         </p>
         <p className="flex items-center gap-2">
           <span className="text-success font-medium">其余</span>
@@ -480,8 +488,8 @@ export function ModelRoutingSettings() {
   );
 }
 
-// SEARCH-P2-#101：浏览器画像管理 —— 列表 + 创建 + 删除（极简版）
-//   API 已存在：/api/browser/profiles（GET/POST）+ /api/browser/profiles/[id]/session（POST）
+// SEARCH-P2-#101：浏览器画像管理 —— 列表 + 创建 + PATCH（状态切换）+ DELETE
+//   API：/api/browser/profiles（GET/POST）+ /api/browser/profiles/[id]（PATCH/DELETE）+ /api/browser/profiles/[id]/session（POST）
 interface BrowserProfileItem {
   profileId: string
   name: string
@@ -500,6 +508,15 @@ function BrowserProfilesSettings() {
   const [newName, setNewName] = useState("")
   const [newSites, setNewSites] = useState("")
   const [error, setError] = useState<string | null>(null)
+  // P0 修复：DELETE/PATCH 状态追踪（per-profile）
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  // P1 修复：高级选项折叠 + 字段消费（description / userAgent / cookieScopes / javaScriptEnabled）
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [newDescription, setNewDescription] = useState("")
+  const [newUserAgent, setNewUserAgent] = useState("")
+  const [newCookieScopes, setNewCookieScopes] = useState("")
+  const [newJsEnabled, setNewJsEnabled] = useState(true)
 
   const fetchProfiles = async () => {
     setLoading(true)
@@ -540,23 +557,40 @@ function BrowserProfilesSettings() {
         .split(/[,，\s]+/)
         .map((s) => s.trim())
         .filter(Boolean)
+      // P1 修复：cookieScopes 与 targetSites 解析规则一致（逗号/空格分隔）
+      const cookieScopes = newCookieScopes
+        .split(/[,，\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const payload: Record<string, unknown> = {
+        name: newName.trim(),
+        targetSites,
+        javaScriptEnabled: newJsEnabled,
+      }
+      // P1 修复：高级字段仅在用户填写时传入，避免覆盖后端默认值
+      if (newDescription.trim()) payload.description = newDescription.trim()
+      if (newUserAgent.trim()) payload.userAgent = newUserAgent.trim()
+      if (cookieScopes.length > 0) payload.cookieScopes = cookieScopes
+
       const res = await fetchWithWorkspace("/api/browser/profiles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({
-          name: newName.trim(),
-          targetSites,
-          javaScriptEnabled: true,
-        }),
+        body: JSON.stringify(payload),
       })
       const json = await res.json()
       if (!res.ok || !json.success) {
         toast.error("创建失败", { description: json.error ?? `HTTP ${res.status}` })
       } else {
         toast.success(`已创建浏览器画像: ${newName.trim()}`)
+        // 重置所有输入
         setNewName("")
         setNewSites("")
+        setNewDescription("")
+        setNewUserAgent("")
+        setNewCookieScopes("")
+        setNewJsEnabled(true)
+        setShowAdvanced(false)
         await fetchProfiles()
       }
     } catch (err) {
@@ -565,6 +599,71 @@ function BrowserProfilesSettings() {
       })
     } finally {
       setCreating(false)
+    }
+  }
+
+  // P0 修复：删除 profile（带二次确认）
+  const handleDelete = async (profile: BrowserProfileItem) => {
+    const confirmed = window.confirm(
+      `确定删除浏览器画像「${profile.name}」吗？\n\n` +
+        `• 该操作不可撤销，会一并清除已加密的 Cookie 与历史会话记录\n` +
+        `• 若有活跃 LiveBrowserSession 或被 SearchTask 引用，删除将被拒绝`,
+    )
+    if (!confirmed) return
+
+    setDeletingId(profile.profileId)
+    try {
+      const res = await fetchWithWorkspace(
+        `/api/browser/profiles/${encodeURIComponent(profile.profileId)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+        },
+      )
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        toast.error("删除失败", { description: json.error ?? `HTTP ${res.status}` })
+      } else {
+        toast.success(`已删除浏览器画像: ${profile.name}`)
+        await fetchProfiles()
+      }
+    } catch (err) {
+      toast.error("删除失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  // P0 修复：状态切换 active ↔ disabled（让 dispatch-core 的 status==="active" 校验生效）
+  const handleToggleStatus = async (profile: BrowserProfileItem) => {
+    const nextStatus = profile.status === "active" ? "disabled" : "active"
+    setTogglingId(profile.profileId)
+    try {
+      const res = await fetchWithWorkspace(
+        `/api/browser/profiles/${encodeURIComponent(profile.profileId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ status: nextStatus }),
+        },
+      )
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        toast.error("状态切换失败", { description: json.error ?? `HTTP ${res.status}` })
+      } else {
+        toast.success(`画像「${profile.name}」已${nextStatus === "active" ? "启用" : "停用"}`)
+        await fetchProfiles()
+      }
+    } catch (err) {
+      toast.error("状态切换失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setTogglingId(null)
     }
   }
 
@@ -587,7 +686,7 @@ function BrowserProfilesSettings() {
         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
         <div className="space-y-1">
           <p>浏览器画像用于 L3 人工接管 —— 当 chat 输入框旁的「实时浏览器」按钮提示需要画像时，需在此创建至少一个 active 画像。</p>
-          <p>Cookie 加密、代理池、自动轮换等高级配置可后续扩展；MVP 仅保留基础 targetSites 与 User-Agent。</p>
+          <p>Cookie 加密、代理池、自动轮换等高级配置可后续扩展；当前已支持基础字段：targetSites / User-Agent / Cookie 作用域 / JS 开关。</p>
         </div>
       </div>
 
@@ -616,6 +715,63 @@ function BrowserProfilesSettings() {
             />
           </div>
         </div>
+
+        {/* P1 修复：高级选项折叠区（description / userAgent / cookieScopes / javaScriptEnabled） */}
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors pt-1"
+          aria-expanded={showAdvanced}
+        >
+          <ChevronDown className={cn("size-3 transition-transform", showAdvanced && "rotate-180")} />
+          {showAdvanced ? "收起高级选项" : "展开高级选项"}
+        </button>
+        {showAdvanced && (
+          <div className="space-y-3 pt-1 border-t border-border/60 mt-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-foreground">描述（可选）</label>
+              <input
+                type="text"
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                placeholder="例：用于 GitHub 私有仓库抓取的画像"
+                className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
+              />
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-foreground">User-Agent（可选）</label>
+                <input
+                  type="text"
+                  value={newUserAgent}
+                  onChange={(e) => setNewUserAgent(e.target.value)}
+                  placeholder="留空使用默认 UA"
+                  className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-foreground">Cookie 作用域（逗号分隔，可选）</label>
+                <input
+                  type="text"
+                  value={newCookieScopes}
+                  onChange={(e) => setNewCookieScopes(e.target.value)}
+                  placeholder="github.com, .perplexity.ai"
+                  className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-hint focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={newJsEnabled}
+                onChange={(e) => setNewJsEnabled(e.target.checked)}
+                className="size-3.5 rounded border-border"
+              />
+              启用 JavaScript（建议开启，多数站点需要 JS 才能渲染）
+            </label>
+          </div>
+        )}
+
         <div className="flex justify-end">
           <button
             type="button"
@@ -696,15 +852,42 @@ function BrowserProfilesSettings() {
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled
-                  title="MVP：删除功能待后续扩展"
-                  className="shrink-0 p-2 text-muted-foreground/40 cursor-not-allowed"
-                  aria-label="删除画像（待扩展）"
-                >
-                  <Trash2 className="size-4" />
-                </button>
+                <div className="shrink-0 flex items-center gap-1">
+                  {/* P0 修复：状态切换 active ↔ disabled */}
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleStatus(p)}
+                    disabled={togglingId === p.profileId}
+                    title={p.status === "active" ? "停用画像" : "启用画像"}
+                    aria-label={p.status === "active" ? "停用画像" : "启用画像"}
+                    data-testid={`browser-profile-toggle-${p.profileId}`}
+                    className="p-2 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-wait"
+                  >
+                    {togglingId === p.profileId ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : p.status === "active" ? (
+                      <PowerOff className="size-4" />
+                    ) : (
+                      <Power className="size-4" />
+                    )}
+                  </button>
+                  {/* P0 修复：删除（带二次确认 + 活跃 session / SearchTask 引用拦截） */}
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(p)}
+                    disabled={deletingId === p.profileId}
+                    title="删除画像"
+                    aria-label="删除画像"
+                    data-testid={`browser-profile-delete-${p.profileId}`}
+                    className="p-2 text-muted-foreground hover:text-danger transition-colors disabled:opacity-50 disabled:cursor-wait"
+                  >
+                    {deletingId === p.profileId ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-4" />
+                    )}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

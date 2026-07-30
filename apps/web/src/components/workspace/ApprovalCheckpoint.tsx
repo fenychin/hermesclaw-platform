@@ -70,7 +70,7 @@ export function ApprovalCheckpoint({ checkpoint }: ApprovalCheckpointProps) {
           <p className="text-muted-foreground text-[10px] flex items-center gap-1">
             <span>风险等级: </span>
             <strong className="text-amber-500 font-semibold">{checkpoint.riskLevel}</strong>
-            <span className="text-muted-foreground/60">(由 Hermes 后端判定策略等级)</span>
+            <span className="text-muted-foreground/60">(由 ORRIX Core 后端判定策略等级)</span>
           </p>
         </div>
       </div>

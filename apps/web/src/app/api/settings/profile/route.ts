@@ -33,15 +33,18 @@ export async function GET() {
     const discordConnected = oauthAccounts.some((a) => a.provider === "discord");
     const googleConnected = oauthAccounts.some((a) => a.provider === "google");
 
+    // 连接状态仅返回 connected 标记（基于 Account 表真实记录）
+    // 不再返回假 username 字段 —— Prisma Account 模型未存储 provider 侧用户名，
+    // 返回 "已连接" 字符串属于硬编码假数据，已移除
     return NextResponse.json({
       name: user?.name,
       email: user?.email,
       avatar: user?.image,
       joinedAt: user?.createdAt?.toISOString().split("T")[0],
       connections: {
-        twitter: { connected: twitterConnected, username: twitterConnected ? "已连接" : "" },
-        discord: { connected: discordConnected, username: discordConnected ? "已连接" : "" },
-        google: { connected: googleConnected, username: googleConnected ? "已连接" : "" },
+        twitter: { connected: twitterConnected },
+        discord: { connected: discordConnected },
+        google: { connected: googleConnected },
       },
     });
   } catch (error) {

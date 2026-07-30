@@ -33,15 +33,23 @@ import { logger } from "@/lib/logger"
 import { emitRuntimeEvent } from "./runtime-events-emitter"
 import { collectProcessMetrics, deriveStatusFromMetrics } from "./process-metrics" // K-10+K-11 修复（用户批 K10-A + B1）：补缺失的 process-metrics 全部 imports
 
-// P1-2.1 修复：生产环境硬断言，防止 mock 模块误加载到生产 bundle
-// 调用方（leases/route.ts、disconnect/route.ts）已在调用点做 NODE_ENV 门禁，
-// 此处为防御性二次保护：即使调用方漏检，模块加载时也会立即抛错暴露问题
-// 必须放在 import 之后（ES 模块 import 必须在顶层）
-if (process.env.NODE_ENV === "production") {
-  throw new Error(
-    "[mock-heartbeat-emitter] 此模块为 dev-only，禁止在生产环境加载。" +
-    "请检查调用方是否漏了 NODE_ENV 门禁，或改用真实心跳采集器。",
-  )
+// P1-2.1 + P3-L2 修复：生产环境保护
+// 调用方（leases/route.ts、disconnect/route.ts、terminate/route.ts）已在调用点做 NODE_ENV 门禁，
+// 此处为防御性二次保护：即使调用方漏检，模块加载时也不会让整个 route chunk 崩溃。
+// —— 旧实现用顶层 throw，会导致 import 此模块的任何 chunk 加载失败（连带崩溃）；
+//   现改为标记位 + no-op export：生产环境下所有 export 函数静默 no-op，
+//   并在首次调用时 logger.error 提示，既保护生产又不破坏模块图。
+const IS_PRODUCTION = process.env.NODE_ENV === "production"
+let productionWarningLogged = false
+
+function warnProductionAndNoop(label: string): void {
+  if (IS_PRODUCTION && !productionWarningLogged) {
+    productionWarningLogged = true
+    logger.error(
+      "[mock-heartbeat-emitter] 此模块为 dev-only，禁止在生产环境调用。" +
+      `调用方: ${label}。请检查调用方是否漏了 NODE_ENV 门禁，或改用真实心跳采集器。`,
+    )
+  }
 }
 
 // ============================================================
@@ -107,6 +115,11 @@ export function startMockHeartbeatEmitter(
   runtimeId: string,
   workspaceId: string,
 ): void {
+  // P3-L2 守卫：生产环境静默 no-op（不破坏模块图，但首调时告警一次）
+  if (IS_PRODUCTION) {
+    warnProductionAndNoop("startMockHeartbeatEmitter")
+    return
+  }
   // 幂等：若已有 emitter，先 stop
   if (emitters.has(runtimeId)) {
     stopMockHeartbeatEmitter(runtimeId)
@@ -132,6 +145,11 @@ export function startMockHeartbeatEmitter(
  * 停止指定 runtime 的心跳发射器。
  */
 export function stopMockHeartbeatEmitter(runtimeId: string): void {
+  // P3-L2 守卫：生产环境静默 no-op
+  if (IS_PRODUCTION) {
+    warnProductionAndNoop("stopMockHeartbeatEmitter")
+    return
+  }
   const handle = emitters.get(runtimeId)
   if (handle) {
     clearInterval(handle)
@@ -147,6 +165,11 @@ export function stopMockHeartbeatEmitter(runtimeId: string): void {
  * 停止所有 emitter（用于 graceful shutdown / 测试清理）。
  */
 export function stopAllMockHeartbeatEmitters(): void {
+  // P3-L2 守卫：生产环境静默 no-op
+  if (IS_PRODUCTION) {
+    warnProductionAndNoop("stopAllMockHeartbeatEmitters")
+    return
+  }
   for (const [runtimeId, handle] of emitters) {
     clearInterval(handle)
     logger.info("[mock-heartbeat] shutdown emitter", { runtimeId })

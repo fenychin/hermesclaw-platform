@@ -242,20 +242,80 @@ export class ChannelConfigAdapter {
   /**
    * 通过 Gateway CLI 桥接配置一个新渠道。
    *
+   * ## SecretRef 机制（数据链闭环）
+   *
+   * - 调用方传入 `config.token`（明文，仅本次调用生命周期内存在）
+   * - 当 `persistSecretRef` 为真时，本方法将 token 加密持久化到 Prisma `Secret` 表，
+   *   返回 `secretId` 作为 SecretRef；后续调用方可凭 secretId 解密还原 token
+   * - 明文 token 不写日志、不入 argv、不持久化为明文
+   * - CLI 子进程通过 env 注入 token，调用结束后 env 即释放
+   *
    * 注意：CLI 版本仅支持 `channel + token`，不接受额外的 `name`/`accountId` 参数。
    * 详细名/账户 ID 仅在本地日志中保留，不下发到 Gateway。
    *
-   * @param config - 渠道配置
-   * @param secrets - 凭据注入（来自 Prisma secrets 表解密后的值）
+   * @param config - 渠道配置（含明文 token）
+   * @param options.persistSecretRef - 是否将 token 加密持久化为 SecretRef（默认 true）
+   * @param options.userId - SecretRef 归属用户（持久化时必填）
+   * @param options.workspaceId - SecretRef 归属工作空间（持久化时必填）
+   * @param options.existingSecretId - 复用已有 SecretRef（更新场景，跳过创建）
+   * @param secrets - 兜底凭据注入（来自 Prisma secrets 表解密后的值，仅当 config.token 缺失时使用）
    */
-  async addChannel(config: ChannelConfig, secrets?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
+  async addChannel(
+    config: ChannelConfig,
+    options?: {
+      persistSecretRef?: boolean
+      userId?: string
+      workspaceId?: string
+      existingSecretId?: string
+    },
+    secrets?: Record<string, string>,
+  ): Promise<{ ok: boolean; error?: string; secretId?: string }> {
     try {
-      const token = config.token ?? secrets?.[`${config.channel}_token`] ?? secrets?.OPENCLAW_CHANNEL_TOKEN
+      // ── 1. 解析 token：优先 config.token，其次已存在的 SecretRef，最后兜底 env secrets ──
+      let token = config.token
+      let secretId: string | undefined = options?.existingSecretId
+
+      // 已有 SecretRef：从 Prisma Secret 表解密还原 token
+      if (!token && secretId) {
+        const decrypted = await resolveChannelSecret(secretId)
+        if (decrypted.ok) {
+          token = decrypted.value
+        } else {
+          return { ok: false, error: `SecretRef 解密失败: ${decrypted.error}` }
+        }
+      }
+
+      // 兜底：从 env secrets 字典读取（向后兼容）
+      if (!token) {
+        token = secrets?.[`${config.channel}_token`] ?? secrets?.OPENCLAW_CHANNEL_TOKEN
+      }
+
       if (!token) {
         return { ok: false, error: `渠道 ${config.channel} 缺少凭据（token）` }
       }
+
+      // ── 2. 持久化 SecretRef（默认开启，明文 token 加密入库，不再以明文形态留存）──
+      const shouldPersist = options?.persistSecretRef ?? true
+      if (shouldPersist && !secretId) {
+        if (!options?.userId || !options?.workspaceId) {
+          return { ok: false, error: "持久化 SecretRef 需要 userId 和 workspaceId" }
+        }
+        const persisted = await persistChannelSecret({
+          channel: config.channel,
+          token,
+          userId: options.userId,
+          workspaceId: options.workspaceId,
+          name: config.name,
+        })
+        if (!persisted.ok) {
+          return { ok: false, error: `SecretRef 持久化失败: ${persisted.error}` }
+        }
+        secretId = persisted.secretId
+      }
+
+      // ── 3. 通过 CLI 注入 token 到子进程 env，配置渠道 ──
       await this.gateway.addChannel(config.channel, token)
-      return { ok: true }
+      return { ok: true, secretId }
     } catch (err) {
       return {
         ok: false,
@@ -407,12 +467,29 @@ export class ChannelConfigAdapter {
   /**
    * 删除一个渠道配置。
    *
+   * ## SecretRef 联动删除
+   *
+   * 删除渠道时同步删除对应的 SecretRef（Prisma Secret 记录），
+   * 防止凭据残留导致数据链断裂或安全风险。
+   *
    * @param channel - 渠道名
+   * @param options.secretId - 关联的 SecretRef ID（提供时同步删除 Secret 记录）
+   * @param options.workspaceId - 工作空间隔离校验
    * @param _accountId - 账户 ID（CLI 版本暂不支持多账户，仅签名层保留）
    */
-  async removeChannel(channel: ChannelType, _accountId?: string): Promise<{ ok: boolean; error?: string }> {
+  async removeChannel(
+    channel: ChannelType,
+    options?: { secretId?: string; workspaceId?: string },
+    _accountId?: string,
+  ): Promise<{ ok: boolean; error?: string }> {
     try {
       await this.gateway.removeChannel(channel)
+
+      // 同步删除关联的 SecretRef（凭据不残留）
+      if (options?.secretId) {
+        await deleteChannelSecret(options.secretId, options.workspaceId)
+      }
+
       return { ok: true }
     } catch (err) {
       return {
@@ -1100,4 +1177,135 @@ function parseMessageId(output: string): string | undefined {
   // 兜底：取首段空白分隔 token
   const first = trimmed.split(/\s+/)[0]
   return first ?? undefined
+}
+
+// ============================================================
+// SecretRef 凭据持久化辅助（数据链闭环）
+//
+// 将渠道 token 通过 Prisma Secret 表加密持久化，避免明文留存。
+// 复用 settings-service.ts 的 AES-256-GCM 加密实现。
+// ============================================================
+
+/** SecretRef 命名前缀（与 settings-service 的 Secret 表 type 字段对齐） */
+const CHANNEL_SECRET_TYPE = "channel_token"
+
+/**
+ * 持久化渠道 token 到 Secret 表（加密存储）。
+ *
+ * @returns secretId 作为 SecretRef 引用
+ */
+async function persistChannelSecret(input: {
+  channel: string
+  token: string
+  userId: string
+  workspaceId: string
+  name?: string
+}): Promise<{ ok: true; secretId: string } | { ok: false; error: string }> {
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    // 复用 settings-service.ts 的 AES-256-GCM 加密（直接内联以避免循环依赖）
+    const encryptedValue = encryptChannelSecret(input.token)
+    const displayName = input.name
+      ? `channel:${input.channel}:${input.name}`
+      : `channel:${input.channel}`
+
+    const secret = await prisma.secret.create({
+      data: {
+        userId: input.userId,
+        workspaceId: input.workspaceId,
+        name: displayName,
+        type: CHANNEL_SECRET_TYPE,
+        encryptedValue,
+        scope: JSON.stringify(["execute"]),
+      },
+    })
+    return { ok: true, secretId: secret.id }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+/**
+ * 从 Secret 表解密还原渠道 token。
+ */
+async function resolveChannelSecret(
+  secretId: string,
+): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    const secret = await prisma.secret.findUnique({
+      where: { id: secretId },
+      select: { encryptedValue: true, type: true },
+    })
+    if (!secret) {
+      return { ok: false, error: `SecretRef ${secretId} 不存在` }
+    }
+    if (secret.type !== CHANNEL_SECRET_TYPE) {
+      return { ok: false, error: `SecretRef ${secretId} 类型不匹配（期望 ${CHANNEL_SECRET_TYPE}）` }
+    }
+    const value = decryptChannelSecret(secret.encryptedValue)
+    return { ok: true, value }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+/**
+ * 删除渠道关联的 SecretRef（带 workspaceId 隔离校验）。
+ */
+async function deleteChannelSecret(secretId: string, workspaceId?: string): Promise<void> {
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    const where: { id: string; type: string; workspaceId?: string } = {
+      id: secretId,
+      type: CHANNEL_SECRET_TYPE,
+    }
+    if (workspaceId) {
+      where.workspaceId = workspaceId
+    }
+    await prisma.secret.deleteMany({ where })
+  } catch {
+    // 删除失败不阻断主流程（渠道已删除，孤儿 Secret 可由后续 GC 清理）
+  }
+}
+
+// ── AES-256-GCM 加密/解密（与 settings-service.ts 保持算法对齐）──────────
+// 内联而非 import 是为避免 channel-config 模块对 settings-service 形成循环依赖。
+
+function encryptChannelSecret(value: string): string {
+  const ALGORITHM = "aes-256-gcm"
+  const key = Buffer.from(getSecretsEncryptionKey(), "utf-8").subarray(0, 32)
+  const iv = crypto.randomBytes(16)
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv)
+  let encrypted = cipher.update(value, "utf-8", "hex")
+  encrypted += cipher.final("hex")
+  const authTag = cipher.getAuthTag().toString("hex")
+  return `${iv.toString("hex")}.${authTag}.${encrypted}`
+}
+
+function decryptChannelSecret(encrypted: string): string {
+  const ALGORITHM = "aes-256-gcm"
+  const key = Buffer.from(getSecretsEncryptionKey(), "utf-8").subarray(0, 32)
+  const [ivHex, authTagHex, data] = encrypted.split(".")
+  const iv = Buffer.from(ivHex, "hex")
+  const authTag = Buffer.from(authTagHex, "hex")
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv)
+  decipher.setAuthTag(authTag)
+  let decrypted = decipher.update(data, "hex", "utf-8")
+  decrypted += decipher.final("utf-8")
+  return decrypted
+}
+
+function getSecretsEncryptionKey(): string {
+  const key = process.env.SECRETS_ENCRYPTION_KEY
+  if (!key || key.length < 32) {
+    throw new Error("SECRETS_ENCRYPTION_KEY must be at least 32 characters")
+  }
+  return key
 }

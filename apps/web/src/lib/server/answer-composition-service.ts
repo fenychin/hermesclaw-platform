@@ -109,7 +109,7 @@ export interface ComposeAnswerResult {
  * 独立 Prompt，不复用普通聊天 Prompt。
  * 模型只能输出 AnswerCandidateSchema JSON。
  */
-const ANSWER_COMPOSER_SYSTEM_PROMPT = `你是 Hermes 的回答编排器。你不负责执行工具或外部操作，也不负责决定治理状态。
+const ANSWER_COMPOSER_SYSTEM_PROMPT = `你是 ORRIX Core 的回答编排器。你不负责执行工具或外部操作，也不负责决定治理状态。
 
 规则：
 1. 先给结论，不要寒暄。

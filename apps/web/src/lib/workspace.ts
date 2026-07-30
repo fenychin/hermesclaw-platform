@@ -42,13 +42,19 @@ export type { WorkspaceRole };
 interface ResolvedSession {
   userId: string;
   role: string;
+  // C-04 修复：携带 mustChangePassword 标志，供 withRBAC 后端拦截
+  mustChangePassword?: boolean;
 }
 
 async function resolveSession(): Promise<ResolvedSession | null> {
   try {
     const session = await auth();
     if (!session?.user?.id) return null;
-    return { userId: session.user.id, role: session.user.role };
+    return {
+      userId: session.user.id,
+      role: session.user.role,
+      mustChangePassword: session.user.mustChangePassword,
+    };
   } catch (err) {
     logger.warn("[workspace] auth() 解析失败，回退为未登录状态", {
       error: err instanceof Error ? err.message : "未知错误",
@@ -66,6 +72,15 @@ function isDevAuthBypassEnabled(): boolean {
   const vercelEnv = process.env.VERCEL_ENV;
   if (vercelEnv === "production" || vercelEnv === "preview") {
     // Vercel 生产/预览环境一律禁用 auth bypass，无论 NODE_ENV/DEV_BYPASS_AUTH 如何设置
+    return false;
+  }
+  // P0-M1 修复（2026-07-30）：增加 NODE_ENV=production 硬断言
+  //   —— 自部署/Docker 环境无 VERCEL_ENV，仅靠 NODE_ENV 校验；
+  //   此前若运维误配 NODE_ENV=development 到生产容器，且 DEV_BYPASS_AUTH=true，
+  //   bypass 会开启，任何匿名请求都会获得 OWNER 角色 + header workspaceId。
+  //   现加 NODE_ENV=production 兜底：即使 NODE_ENV 同时被配成 development + production，
+  //   也以 production 优先（保守拒绝 bypass）。
+  if (process.env.NODE_ENV === "production") {
     return false;
   }
   return (
@@ -263,6 +278,11 @@ export interface WorkspaceContext {
   userId?: string;
   /** 行业包 ID（从 WorkspaceSettings 推导，供 kernel 传入，禁止硬编码） */
   industryId?: string;
+  /**
+   * C-04 修复：是否必须修改密码（邀约用户首次登录后强制）
+   * —— withRBAC 据此拦截非安全路径的写操作，防止未改密码用户绕过前端跳转
+   */
+  mustChangePassword?: boolean;
 }
 
 /**
@@ -284,14 +304,21 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
       workspaceId: headerWorkspaceId ?? "default",
       role: "OWNER",
       userId: "dev-bypass-user",
-      industryId: undefined,
+      // DEV_BYPASS_AUTH 路径无 DB 查询，使用 MVP 默认行业包（与 seed.ts 中 default workspace 的安装记录一致）
+      industryId: "foreign-trade",
+      // dev bypass 不强制改密码
+      mustChangePassword: false,
     };
   }
 
   // ── 缓存命中：完全跳过所有 DB 查询 ──────────────────────────────
   if (session) {
     const cached = tryGetCachedCtx(session.userId, headerWorkspaceId);
-    if (cached) return cached;
+    if (cached) {
+      // C-04 修复：mustChangePassword 是动态字段（改密码后会变化），
+      // 不能使用缓存值，必须用当前 session 的实时值覆盖
+      return { ...cached, mustChangePassword: session.mustChangePassword === true };
+    }
   }
 
   // ── 缓存未命中：单次合并 DB 查询 ────────────────────────────────
@@ -311,10 +338,30 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
   // P0-001: 移除 VIEWER→OWNER 自动提升（安全漏洞：任何环境都不应自动提权）
   // 已登录但无成员记录的用户保持 VIEWER 角色，需在 seed 中正确创建成员关系
 
-  // TODO: 未来从 WorkspaceSettings 或 IndustryPackInstallation 推导 industryId
-  const industryId: string | undefined = undefined;
+  // 从 IndustryPackInstallation 推导 industryId（取当前 workspace 最近一次 installed 的 packId）
+  // 与 seed.ts 中 default workspace 的初始安装记录配合，确保 hermes.md / skills / workflows 能正确加载
+  let industryId: string | undefined;
+  try {
+    const installedPack = await prisma.industryPackInstallation.findFirst({
+      where: { workspaceId, status: "installed" },
+      orderBy: { installedAt: "desc" },
+      select: { packId: true },
+    });
+    industryId = installedPack?.packId ?? undefined;
+  } catch (err) {
+    // 表不存在或查询失败时降级为 undefined（loadIndustryPrompt 会落到 "default" 并返回 null，由 systemPrompt 兜底）
+    logger.warn("[workspace] industryId 推导失败，降级为 undefined", { error: err instanceof Error ? err.message : String(err), workspaceId });
+    industryId = undefined;
+  }
 
-  const ctx: WorkspaceContext = { workspaceId, role, userId: session?.userId, industryId };
+  const ctx: WorkspaceContext = {
+    workspaceId,
+    role,
+    userId: session?.userId,
+    industryId,
+    // C-04 修复：携带 mustChangePassword 标志，供 withRBAC 后端拦截
+    mustChangePassword: session?.mustChangePassword === true,
+  };
 
   // 写入主缓存 + 二级索引
   // v3.44.x 修复：不缓存 workspaceId="default" 的结果

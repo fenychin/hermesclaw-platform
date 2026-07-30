@@ -7,29 +7,18 @@
  *
  * 数据源：
  *   - GET /api/governance/invite-campaigns（列表）
- *   - GET /api/governance/budget-policies（预算策略）
  */
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -37,9 +26,6 @@ import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { EmptyState } from "@/components/common/empty-state";
 import {
-  Mail,
-  Users,
-  Activity,
   Filter,
   RefreshCw,
   ChevronRight,
@@ -47,18 +33,12 @@ import {
   AlertTriangle,
   XCircle,
   Loader2,
-  Eye,
   Send,
   Plus,
-  Copy,
-  Check,
-  ExternalLink,
   Archive,
   ArchiveRestore,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fetchWithWorkspace } from "@/lib/api-client";
-import { toast } from "sonner";
 
 interface CampaignSummary {
   campaignId: string;
@@ -132,10 +112,10 @@ const FILTER_OPTIONS = [
 ];
 
 export default function InviteCampaignsClient() {
+  const router = useRouter();
   const [filter, setFilter] = useState<string>("ALL");
   const [showArchived, setShowArchived] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<CampaignSummary | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<CampaignSummary | null>(null);
   const [actionPending, setActionPending] = useState(false);
@@ -172,11 +152,6 @@ export default function InviteCampaignsClient() {
     setRefreshing(true);
     await refetch();
     setRefreshing(false);
-  }
-
-  function handleCreated() {
-    setCreateOpen(false);
-    queryClient.invalidateQueries({ queryKey: ["invite-campaigns", "list"] });
   }
 
   async function handleConfirmArchive() {
@@ -228,7 +203,7 @@ export default function InviteCampaignsClient() {
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="邀约管理"
-          description="管理受控邀约测试活动 — 场景校验、邮件投递、引导进度"
+          description="管理受控邀约测试活动 — 录入用户账号、审批、自动创建登录凭证"
           actions={
             <div className="flex items-center gap-2">
               <Button
@@ -243,11 +218,11 @@ export default function InviteCampaignsClient() {
               </Button>
               <Button
                 size="sm"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => router.push("/invite-campaigns/applications")}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 h-9 text-xs flex items-center gap-1.5"
               >
                 <Plus className="size-3.5" />
-                新建邀约
+                新增申请
               </Button>
             </div>
           }
@@ -339,18 +314,11 @@ export default function InviteCampaignsClient() {
               <EmptyState
                 icon={Send}
                 title="暂无邀约"
-                description={campaigns.length === 0 ? "尚未创建任何邀约 Campaign，点击右上角「新建邀约」创建第一个。" : "当前筛选条件下没有匹配的邀约。"}
+                description={campaigns.length === 0 ? "尚未创建任何邀约，点击右上角「新增申请」录入用户账号并审批。" : "当前筛选条件下没有匹配的邀约。"}
               />
             )}
           </>
         )}
-
-        {/* 创建 Campaign 弹窗 */}
-        <CreateCampaignDialog
-          open={createOpen}
-          onOpenChange={setCreateOpen}
-          onCreated={handleCreated}
-        />
 
         {/* 归档二次确认 */}
         <ConfirmArchiveDialog
@@ -420,7 +388,7 @@ function CampaignCard({
       href={`/invite-campaigns/${campaign.campaignId}`}
       className="block"
     >
-      <Card
+      <div
         className={cn(
           "border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/2 transition-all group cursor-pointer h-full",
           isArchived
@@ -510,7 +478,7 @@ function CampaignCard({
             </div>
           </div>
         </div>
-      </Card>
+      </div>
     </Link>
   );
 }
@@ -613,388 +581,6 @@ function ConfirmRestoreDialog({
             确认恢复
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── 创建邀约弹窗 ─────────────────────────────────────────────
-
-interface BudgetPolicyOption {
-  policyId: string;
-  dailyTaskQuota: number;
-  dailyRealLlmCallQuota: number;
-  connectorCallQuota: number;
-  isDefault: boolean;
-}
-
-function CreateCampaignDialog({
-  open,
-  onOpenChange,
-  onCreated,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCreated: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [budgetPolicyId, setBudgetPolicyId] = useState("");
-  const [targetScenarioIds, setTargetScenarioIds] = useState("foreign-trade:inquiry-triage-v1");
-  const [emailRecipients, setEmailRecipients] = useState("");
-  const [expiresInDays, setExpiresInDays] = useState("30");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [createdResult, setCreatedResult] = useState<{
-    campaignId: string;
-    status: string;
-    inviteTokens: Array<{ tokenId: string; emailFingerprint: string; redeemUrl: string }>;
-  } | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
-  const [creatingDefault, setCreatingDefault] = useState(false);
-  const queryClient = useQueryClient();
-
-  const { data: budgetPolicies } = useQuery<{ policies: BudgetPolicyOption[] }>({
-    queryKey: ["budget-policies"],
-    queryFn: async () => {
-      const res = await fetchWithWorkspace("/api/governance/budget-policies");
-      if (!res.ok) throw new Error("加载预算策略失败");
-      return res.json();
-    },
-    enabled: open,
-  });
-
-  // P2 动作⑦：内嵌"快速创建默认策略"按钮，解鸡生蛋死锁
-  // 当 workspace 无任何策略时，一键创建默认配额策略（与 seed 一致）
-  async function handleCreateDefaultPolicy() {
-    setCreatingDefault(true);
-    try {
-      const res = await fetchWithWorkspace("/api/governance/budget-policies", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          dailyTaskQuota: 100,
-          dailyRealLlmCallQuota: 50,
-          connectorCallQuota: 200,
-          llmNodeWhitelist: ["llm_summarize", "llm_classify", "llm_generate"],
-          isDefault: true,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.message || `创建失败 (${res.status})`);
-      }
-      toast.success("已创建默认预算策略（100 任务 / 50 LLM / 200 连接器）");
-      // 刷新下拉框
-      await queryClient.invalidateQueries({ queryKey: ["budget-policies"] });
-    } catch (e) {
-      toast.error("创建默认策略失败", {
-        description: (e as Error).message,
-      });
-    } finally {
-      setCreatingDefault(false);
-    }
-  }
-
-  // 默认选中 isDefault 的策略
-  const defaultPolicy = budgetPolicies?.policies.find((p) => p.isDefault);
-  if (defaultPolicy && !budgetPolicyId) {
-    setBudgetPolicyId(defaultPolicy.policyId);
-  }
-
-  async function handleSubmit() {
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const emails = emailRecipients
-        .split(/[\n,;]/)
-        .map((e) => e.trim())
-        .filter((e) => e.length > 0);
-
-      if (!name.trim()) {
-        setSubmitError("请输入邀约名称");
-        setSubmitting(false);
-        return;
-      }
-      if (!budgetPolicyId) {
-        setSubmitError("请选择预算策略");
-        setSubmitting(false);
-        return;
-      }
-      if (emails.length === 0) {
-        setSubmitError("请输入至少一个收件人邮箱");
-        setSubmitting(false);
-        return;
-      }
-
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + parseInt(expiresInDays || "30", 10));
-
-      const res = await fetchWithWorkspace("/api/governance/invite-campaigns", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          budgetPolicyId,
-          targetScenarioIds: targetScenarioIds
-            .split(/[\n,;]/)
-            .map((s) => s.trim())
-            .filter((s) => s.length > 0),
-          emailRecipients: emails,
-          expiresAt: expiresAt.toISOString(),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.message || `创建失败 (${res.status})`);
-      }
-
-      setCreatedResult({
-        campaignId: json.campaignId,
-        status: json.status,
-        inviteTokens: json.inviteTokens ?? [],
-      });
-      setSubmitError(null);
-    } catch (e) {
-      setSubmitError((e as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  function handleDialogClose(nextOpen: boolean) {
-    if (!nextOpen) {
-      if (createdResult) {
-        onCreated();
-      }
-      setName("");
-      setEmailRecipients("");
-      setSubmitError(null);
-      setCreatedResult(null);
-      setCopiedUrl(null);
-    }
-    onOpenChange(nextOpen);
-  }
-
-  async function copyToClipboard(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedUrl(text);
-      setTimeout(() => setCopiedUrl(null), 2000);
-    } catch {
-      // 静默降级
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={handleDialogClose}>
-      <DialogContent className="max-w-2xl">
-        {/* 创建成功 */}
-        {createdResult && (
-          <div className="space-y-4">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <CheckCircle2 className="size-5 text-emerald-500" />
-                邀约创建成功
-              </DialogTitle>
-              <DialogDescription>
-                {createdResult.status === "ACTIVE"
-                  ? "以下为邀请链接，发送给受邀人即可开始测试。链接仅此一次展示，请妥善保存。"
-                  : "邀约已提交审批，审批通过后将签发邀请链接。请在审批页面查看进度。"}
-              </DialogDescription>
-            </DialogHeader>
-
-            {createdResult.status === "ACTIVE" && createdResult.inviteTokens.length > 0 ? (
-              <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
-                {createdResult.inviteTokens.map((token, idx) => (
-                  <div
-                    key={token.tokenId}
-                    className="rounded-lg border border-border bg-muted/30 p-3 space-y-2"
-                  >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        邀请 #{idx + 1} · {token.emailFingerprint}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 justify-end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => copyToClipboard(token.redeemUrl)}
-                      >
-                        {copiedUrl === token.redeemUrl ? (
-                          <>
-                            <Check className="mr-1 size-3 text-emerald-500" />
-                            已复制
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="mr-1 size-3" />
-                            复制链接
-                          </>
-                        )}
-                      </Button>
-                      <Button
-                        nativeButton={false}
-                        render={
-                          <a
-                            href={token.redeemUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          />
-                        }
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                      >
-                        <ExternalLink className="mr-1 size-3" />
-                        打开
-                      </Button>
-                    </div>
-                    <code className="block break-all whitespace-pre-wrap rounded bg-background px-2 py-1.5 text-xs text-foreground">
-                      {token.redeemUrl}
-                    </code>
-                  </div>
-                ))}
-              </div>
-            ) : createdResult.status === "PENDING_APPROVAL" ? (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
-                <AlertTriangle className="mr-2 inline size-4" />
-                该邀约需要管理员审批（收件人 ≥ 10 或非默认预算策略）。
-                审批通过后邀请链接将通过邮件发送。
-              </div>
-            ) : null}
-
-            <div className="pt-2">
-              <Button onClick={() => handleDialogClose(false)} className="w-full">
-                完成
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* 创建表单 */}
-        {!createdResult && (
-          <>
-            <DialogHeader>
-              <DialogTitle>新建邀约</DialogTitle>
-              <DialogDescription>
-                创建后将根据收件人数量和预算策略自动判定是否需要管理员审批。
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-2">
-              <div>
-                <Label className="mb-1 block">邀约名称 *</Label>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="例如：7 月外贸询盘场景内测"
-                />
-              </div>
-
-              <div>
-                <Label className="mb-1 block">预算策略 *</Label>
-                <select
-                  className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
-                  value={budgetPolicyId}
-                  onChange={(e) => setBudgetPolicyId(e.target.value)}
-                >
-                  <option value="">请选择…</option>
-                  {budgetPolicies?.policies.map((p) => (
-                    <option key={p.policyId} value={p.policyId}>
-                      {p.isDefault ? "⭐ " : ""}
-                      {p.dailyTaskQuota} 任务 / {p.dailyRealLlmCallQuota} 大模型调用 / {p.connectorCallQuota} 连接器
-                    </option>
-                  ))}
-                </select>
-                {budgetPolicies?.policies.length === 0 && (
-                  <div className="mt-2 flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2">
-                    <p className="flex-1 text-xs text-amber-700">
-                      当前工作空间无预算策略。
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs"
-                      disabled={creatingDefault}
-                      onClick={handleCreateDefaultPolicy}
-                    >
-                      {creatingDefault ? (
-                        <Loader2 className="size-3 animate-spin" />
-                      ) : (
-                        <Plus className="size-3" />
-                      )}
-                      快速创建默认策略
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <Label className="mb-1 block">目标场景 *</Label>
-                <Input
-                  value={targetScenarioIds}
-                  onChange={(e) => setTargetScenarioIds(e.target.value)}
-                  placeholder="packId:scenarioId:version（多个用逗号分隔）"
-                />
-                <p className="mt-1 text-xs text-muted-foreground">
-                  格式：行业包ID:场景ID（如 foreign-trade:inquiry-triage-v1，无需版本号）
-                </p>
-              </div>
-
-              <div>
-                <Label className="mb-1 block">收件人邮箱 *（每行一个或逗号分隔）</Label>
-                <Textarea
-                  value={emailRecipients}
-                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setEmailRecipients(e.target.value)}
-                  placeholder={"user1@example.com\nuser2@example.com"}
-                  rows={4}
-                />
-                <p className="mt-1 text-xs text-muted-foreground">
-                  收件人 ≥ 10 人时自动触发管理员审批。
-                </p>
-              </div>
-
-              <div>
-                <Label className="mb-1 block">有效期（天）</Label>
-                <Input
-                  type="number"
-                  value={expiresInDays}
-                  onChange={(e) => setExpiresInDays(e.target.value)}
-                  min="1"
-                  max="90"
-                />
-              </div>
-
-              {submitError && (
-                <div className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-                  <AlertTriangle className="mr-2 inline size-4" />
-                  {submitError}
-                </div>
-              )}
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => handleDialogClose(false)}
-                disabled={submitting}
-              >
-                取消
-              </Button>
-              <Button onClick={handleSubmit} disabled={submitting}>
-                {submitting ? (
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                ) : (
-                  <Plus className="mr-2 size-4" />
-                )}
-                创建
-              </Button>
-            </DialogFooter>
-          </>
-        )}
       </DialogContent>
     </Dialog>
   );

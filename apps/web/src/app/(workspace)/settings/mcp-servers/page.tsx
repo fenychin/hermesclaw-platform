@@ -281,7 +281,10 @@ export default function McpServersPage() {
       // P0-2 修复：原实现复用 DELETE /api/openclaw/mcp/[name]，会连带删除 Server 配置。
       // 现改调专用 POST /api/openclaw/mcp/[name]/instances/[instanceId]/stop，
       // 仅停止单个实例，保留 Server 配置。
-      const res = await fetch(
+      // P0 数据链修复：必须使用 fetchWithWorkspace 携带 x-workspace-id header，
+      // 否则后端 withRBAC 无法识别工作空间，导致 ctx.workspaceId 为 undefined，
+      // 进而 listMcpInstances(undefined) 跨工作空间查询所有实例（数据泄漏 + 误停风险）。
+      const res = await fetchWithWorkspace(
         `/api/openclaw/mcp/${encodeURIComponent(serverId)}/instances/${encodeURIComponent(instanceId)}/stop`,
         { method: "POST" },
       );
@@ -648,7 +651,7 @@ export default function McpServersPage() {
         </div>
       )}
 
-      {/* 添加 Server 弹窗（简化版：仅展示 form，提交逻辑后续迭代） */}
+      {/* 添加 Server 弹窗：POST /api/openclaw/mcp 注册 stdio/sse/streamableHttp Server */}
       {showAddDialog && (
         <AddMcpServerDialog
           onClose={() => setShowAddDialog(false)}

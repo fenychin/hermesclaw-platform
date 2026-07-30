@@ -101,6 +101,7 @@ async function processEmailOne(
     taskId: string
     recipientFingerprint: string
     recipientEncrypted: string
+    redeemUrlEncrypted: string | null
     attemptCount: number
     idempotencyKey: string
   },
@@ -151,19 +152,39 @@ async function processEmailOne(
       )
     }
 
-    // 3. 构建 redeemUrl（仅在内存中组合）
+    // 3. 构建 redeemUrl（优先从 outbox.redeemUrlEncrypted 解密，兼容旧数据回退到 tokenId）
     const resolvedBaseUrl =
       baseUrl ??
       process.env.NEXT_PUBLIC_BASE_URL ??
       "http://localhost:3000"
-    const redeemUrl = `${resolvedBaseUrl}/invite/redeem?token=${encodeURIComponent(row.tokenId)}`
+
+    let redeemUrl: string
+    let tempPassword: string | undefined
+    if (row.redeemUrlEncrypted) {
+      // 新流程：从加密字段解密 JSON{redeemUrl, tempPassword}
+      try {
+        const payload = JSON.parse(decryptRecipient(row.redeemUrlEncrypted)) as {
+          redeemUrl: string
+          tempPassword?: string
+        }
+        redeemUrl = payload.redeemUrl
+        tempPassword = payload.tempPassword
+      } catch {
+        // 解密失败 → 回退到旧逻辑（tokenId，不推荐但保兼容）
+        redeemUrl = `${resolvedBaseUrl}/invite/redeem?token=${encodeURIComponent(row.tokenId)}`
+      }
+    } else {
+      // 旧数据无 redeemUrlEncrypted → 回退到 tokenId
+      redeemUrl = `${resolvedBaseUrl}/invite/redeem?token=${encodeURIComponent(row.tokenId)}`
+    }
 
     // 4. 构建邮件内容
-    const subject = `邀请您体验 HermesClaw — ${campaign.name}`
+    const subject = `邀请您体验 ORRIX — ${campaign.name}`
     const bodyHtml = buildInviteEmailHtml({
       campaignName: campaign.name,
       redeemUrl,
       expiresAt: token.expiresAt.toISOString(),
+      tempPassword,
     })
 
     // 5. Hermes：创建 TaskEnvelope + dispatchEnvelope → WorkflowRun
@@ -233,7 +254,7 @@ async function processEmailOne(
             from: {
               address:
                 process.env.SMTP_FROM_ADDRESS ?? "noreply@hermesclaw.dev",
-              name: "HermesClaw",
+              name: "ORRIX",
             },
             to: [{ address: normalizedRecipientEmail }],
             subject: input.subject as string,
@@ -445,14 +466,30 @@ function buildInviteEmailHtml(vars: {
   campaignName: string
   redeemUrl: string
   expiresAt: string
+  tempPassword?: string
 }): string {
+  const passwordSection = vars.tempPassword
+    ? `
+  <div style="background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 16px 20px; margin: 24px 0;">
+    <p style="color: #92400e; font-size: 14px; font-weight: 600; margin: 0 0 8px;">
+      🔑 您的临时登录密码
+    </p>
+    <p style="color: #78350f; font-size: 20px; font-family: 'Courier New', monospace; font-weight: bold; margin: 0; letter-spacing: 2px;">
+      ${escapeHtml(vars.tempPassword)}
+    </p>
+    <p style="color: #92400e; font-size: 12px; margin: 8px 0 0;">
+      请使用此密码和注册邮箱登录。登录后请尽快在「设置」中修改密码。
+    </p>
+  </div>`
+    : ""
+
   return `
 <!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
   <div style="text-align: center; margin-bottom: 32px;">
-    <h1 style="color: #1a1a2e; font-size: 24px;">🚀 欢迎加入 HermesClaw</h1>
+    <h1 style="color: #1a1a2e; font-size: 24px;">🚀 欢迎加入 ORRIX</h1>
   </div>
 
   <p style="color: #333; font-size: 16px; line-height: 1.6;">
@@ -460,7 +497,7 @@ function buildInviteEmailHtml(vars: {
   </p>
 
   <p style="color: #333; font-size: 16px; line-height: 1.6;">
-    HermesClaw 是 AI 驱动的行业数字化协同操作系统。通过此邀请，您可以：
+    ORRIX 是 AI 驱动的行业数字化协同操作系统。通过此邀请，您可以：
   </p>
 
   <ul style="color: #555; font-size: 14px; line-height: 1.8;">
@@ -468,6 +505,8 @@ function buildInviteEmailHtml(vars: {
     <li>查看 AI 决策路径与执行证据</li>
     <li>在受控场景内进行有限操作</li>
   </ul>
+
+  ${passwordSection}
 
   <div style="text-align: center; margin: 32px 0;">
     <a href="${escapeHtml(vars.redeemUrl)}"
@@ -484,7 +523,7 @@ function buildInviteEmailHtml(vars: {
   <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
 
   <p style="color: #aaa; font-size: 11px; text-align: center;">
-    此邮件由 HermesClaw Invite Governance 系统自动发送。
+    此邮件由 ORRIX Invite Governance 系统自动发送。
     <br>如需退订，请联系邀请您的工作区管理员。
   </p>
 </body>

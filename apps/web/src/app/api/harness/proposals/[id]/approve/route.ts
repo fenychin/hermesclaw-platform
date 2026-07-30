@@ -152,6 +152,7 @@ export const POST = withRBAC(
                 await writeAuditLog(input);
               },
             },
+            undefined,
             { confirmed: true },
           );
         }

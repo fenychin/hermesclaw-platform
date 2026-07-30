@@ -97,7 +97,7 @@ export function buildWorkflowSystemPrompt(
 
   // ── 区块 1：角色与执行层声明 ──────────────────────────────
   const block1 = [
-    `你是 HermesClaw OpenClaw 执行层，当前正在执行工作流「${workflowTitle}」。`,
+    `你是 ORRIX Edge 执行层，当前正在执行工作流「${workflowTitle}」。`,
     `你不是单一智能体，你是由多个专业 Agent 协作的工作流编排结果。`,
   ].join("\n");
 

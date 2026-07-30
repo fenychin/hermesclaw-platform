@@ -53,7 +53,7 @@ export function ProjectSettingsDialog({
   const [members] = useState([
     { id: "m-1", name: "Frank Feny", role: "项目创建者", isAI: false, status: "online" },
     { id: "m-2", name: "Sarah Lin", role: "外贸业务主管", isAI: false, status: "offline" },
-    { id: "m-3", name: "HermesClaw", role: "主策略规划师", isAI: true, status: "online" },
+    { id: "m-3", name: "ORRIX", role: "主策略规划师", isAI: true, status: "online" },
   ]);
 
   const [editName, setEditName] = useState(project.name);
@@ -70,7 +70,7 @@ export function ProjectSettingsDialog({
         id: `t-${Date.now()}`,
         title: newTaskTitle.trim(),
         status: "pending",
-        agent: "HermesClaw (主脑)",
+        agent: "ORRIX (主脑)",
       },
     ]);
     setNewTaskTitle("");

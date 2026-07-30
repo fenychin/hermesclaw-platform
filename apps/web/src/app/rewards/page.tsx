@@ -174,7 +174,7 @@ export default function RewardsPage() {
         <div className="space-y-2 max-w-2xl">
           <div className="text-3xl md:text-4xl font-extrabold tracking-tight">奖励</div>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            在 HermesClaw 赚取积分的所有方式
+            在 ORRIX 赚取积分的所有方式
           </p>
         </div>
 

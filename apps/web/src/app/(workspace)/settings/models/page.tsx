@@ -29,7 +29,9 @@ import { PageTransition } from "@/components/common/PageTransition"
 import { ModelRoutingSettings } from "@/app/(workspace)/settings/settings-page-client"
 
 interface LlmProviderMeta {
-  id: "anthropic" | "deepseek" | "openai" | "gemini"
+  // 与服务端 LlmProvider (apps/web/src/lib/server/llm-provider.ts L76) 对齐：
+  // anthropic / deepseek / minimax / openai / gemini
+  id: "anthropic" | "deepseek" | "minimax" | "openai" | "gemini"
   displayName: string
   available: boolean
   maxContextWindow: number
@@ -50,14 +52,16 @@ interface ModelsResponse {
 const PROVIDER_ACCENT: Record<LlmProviderMeta["id"], string> = {
   anthropic: "from-warning/20 to-warning/5 border-warning/30",
   deepseek: "from-brand-blue/20 to-brand-blue/5 border-brand-blue/30",
+  minimax: "from-brand/20 to-brand/5 border-brand/30",
   openai: "from-success/20 to-success/5 border-success/30",
-  gemini: "from-brand/20 to-brand/5 border-brand/30",
+  gemini: "from-info/20 to-info/5 border-info/30",
 }
 
 /** Provider 文档/注册链接 */
 const PROVIDER_LINKS: Record<LlmProviderMeta["id"], string> = {
   anthropic: "https://console.anthropic.com/",
   deepseek: "https://platform.deepseek.com/",
+  minimax: "https://platform.minimaxi.com/",
   openai: "https://platform.openai.com/api-keys",
   gemini: "https://aistudio.google.com/app/apikey",
 }
@@ -66,6 +70,7 @@ const PROVIDER_LINKS: Record<LlmProviderMeta["id"], string> = {
 const PROVIDER_ENV_KEY: Record<LlmProviderMeta["id"], string> = {
   anthropic: "ANTHROPIC_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
+  minimax: "MINIMAX_API_KEY",
   openai: "OPENAI_API_KEY",
   gemini: "GEMINI_API_KEY",
 }
@@ -109,7 +114,7 @@ export default function ModelsPage() {
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="Model Picker"
-          description={`AI 模型 Provider 配置总览（4 个 Provider，${data ? sortedProviders.filter((p) => p.available).length : 0} 个已配置 Key 可用）`}
+          description={`AI 模型 Provider 配置总览（${data ? data.data.providers.length : "—"} 个 Provider，${data ? sortedProviders.filter((p) => p.available).length : 0} 个已配置 Key 可用）`}
         />
         <div className="flex items-center justify-between">
           <div />
@@ -185,7 +190,7 @@ export default function ModelsPage() {
 
       {/* 数据源说明 */}
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
-        数据源：<code className="px-1 bg-card rounded">listLlmProviders()</code>（apps/web/src/lib/server/llm-provider.ts L105-118）通过
+        数据源：<code className="px-1 bg-card rounded">listLlmProviders()</code>（apps/web/src/lib/server/llm-provider.ts）通过
         isProviderAvailable() 判定 env 是否配置。
         契约版本：{data?.data.contractVersion ?? "—"}（生成于 {data ? new Date(data.data.generatedAt).toLocaleString("zh-CN") : "—"}）。
       </div>

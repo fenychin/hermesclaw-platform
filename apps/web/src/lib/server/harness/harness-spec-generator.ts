@@ -50,7 +50,7 @@ export interface HarnessSpecGenerateDeps {
 // ==============================
 
 const SPEC_SYSTEM_PROMPT = `
-你是 HermesClaw 的 Harness Spec 设计专家，专注于 AI 智能体的职责边界设计。
+你是 ORRIX 的 Harness Spec 设计专家，专注于 AI 智能体的职责边界设计。
 你的任务是根据业务意图、行业背景、智能体角色和已有能力，生成一份精准的 HarnessSpec。
 
 严格输出单个 JSON 对象，不包含任何解释性文字，格式如下：

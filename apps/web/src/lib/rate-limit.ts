@@ -190,31 +190,38 @@ export async function rateLimitDistributed(
     })
 
     if (!res.ok) {
-      // Upstash 故障时降级到内存限流（fail-open 会放过攻击者，fail-closed 会阻断正常用户）
-      // 选择 fail-open + 告警，避免单点故障导致服务不可用
+      // M-10 修复：Upstash 故障时降级到内存限流 + 限流阈值减半 + 告警
+      // —— fail-open 会放过攻击者，通过减半阈值降低风险（保守拒绝更多请求）
+      // —— 内存限流在多实例下不可靠，减半阈值可部分弥补
+      const degradedLimit = Math.max(1, Math.floor(limit / 2))
       console.error(
-        `[rate-limit] Upstash Redis 故障 (${res.status})，降级到内存限流。key=${key}`,
+        `[rate-limit] Upstash Redis 故障 (${res.status})，降级到内存限流（阈值减半 ${limit}→${degradedLimit}）。key=${key}`,
       )
-      return memoryRateLimitCheck(key, limit, windowMs)
+      return memoryRateLimitCheck(key, degradedLimit, windowMs)
     }
 
     const data = (await res.json()) as Array<{ result?: number; error?: string }>
     const incrResult = data[0]
     if (incrResult?.error) {
-      console.error(`[rate-limit] Upstash INCR 错误: ${incrResult.error}`)
-      return memoryRateLimitCheck(key, limit, windowMs)
+      // M-10 修复：Upstash INCR 错误同样降级 + 阈值减半
+      const degradedLimit = Math.max(1, Math.floor(limit / 2))
+      console.error(
+        `[rate-limit] Upstash INCR 错误: ${incrResult.error}，降级到内存限流（阈值减半 ${limit}→${degradedLimit}）。key=${key}`,
+      )
+      return memoryRateLimitCheck(key, degradedLimit, windowMs)
     }
 
     const count = incrResult?.result ?? 0
     return count <= limit
   } catch (err) {
-    // 网络故障 / 超时 → 降级到内存限流
+    // M-10 修复：网络故障 / 超时 → 降级到内存限流 + 阈值减半 + 告警
+    const degradedLimit = Math.max(1, Math.floor(limit / 2))
     console.error(
-      `[rate-limit] Upstash Redis 不可达，降级到内存限流: ${
+      `[rate-limit] Upstash Redis 不可达，降级到内存限流（阈值减半 ${limit}→${degradedLimit}）: ${
         err instanceof Error ? err.message : String(err)
       }`,
     )
-    return memoryRateLimitCheck(key, limit, windowMs)
+    return memoryRateLimitCheck(key, degradedLimit, windowMs)
   }
 }
 

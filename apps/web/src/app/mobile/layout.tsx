@@ -9,10 +9,10 @@ import { MobileShell } from "@/components/layout/mobile-shell";
 export const metadata: Metadata = {
   title: {
     default: "移动执行追踪",
-    template: `%s | HermesClaw 移动端`,
+    template: `%s | ORRIX 移动端`,
   },
   description:
-    "HermesClaw 外勤销售移动端 PWA — 任务执行追踪、Harness 审批、系统通知",
+    "ORRIX 外勤销售移动端 PWA — 任务执行追踪、Harness 审批、系统通知",
   robots: { index: false, follow: false },
 };
 

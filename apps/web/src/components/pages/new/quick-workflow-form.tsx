@@ -284,7 +284,7 @@ ${values.inquiryText}
       },
     ],
     buildPrompt: (values) => `[触发指令: 创建项目空间 · project-space]
-[Skill: #project-space] [Agent: Hermes 规划助手]
+[Skill: #project-space] [Agent: ORRIX Core 规划助手]
 
 请帮我规划并建立新的独立工作空间，并输出：
 1. 项目空间结构建议（核心任务分组/里程碑节点）
@@ -309,7 +309,7 @@ ${values.inquiryText}
         label: "主智能体",
         type: "select",
         required: true,
-        options: ["@Hermes（总规划）", "@Sales Agent（销售）", "@Quincy（询盘专家）", "@Athena（市场情报）", "@Development Agent（开发信）", "@Leon（关税风控）"],
+        options: ["@ORRIX Core（总规划）", "@Sales Agent（销售）", "@Quincy（询盘专家）", "@Athena（市场情报）", "@Development Agent（开发信）", "@Leon（关税风控）"],
       },
       {
         key: "taskPrompt",

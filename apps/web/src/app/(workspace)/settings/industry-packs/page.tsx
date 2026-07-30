@@ -19,6 +19,7 @@ import {
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
+import { ConfirmModal as SharedConfirmModal } from "@/components/industry-packs/ConfirmModal";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 
@@ -37,17 +38,24 @@ interface PackInstallation {
   manifest?: any;
 }
 
-/** 已知可用行业包清单（从 SDK 静态列表读取，后续可改为 API） */
-const AVAILABLE_PACKS = [
-  {
-    packId: "foreign-trade",
-    packName: "外贸行业包",
-    description: "外贸专属数字员工操作系统，含询盘分级、客户开发、报价、跟进等工作流",
-    version: "1.1.0",
-    capabilityCount: 9,
-    icon: "🚢",
-  },
-];
+/** 可用行业包清单项（对应 GET /api/industry-packs/available 返回的 AvailablePackSummary） */
+interface AvailablePack {
+  packId: string;
+  packName: string;
+  version: string;
+  description: string;
+  targetIndustry: string;
+  compatibleHermesApi: string;
+  compatibleRuntimeApi: string;
+  capabilityCount: number;
+  agentCount: number;
+}
+
+/** 行业包图标映射（按 packId 选择默认图标，避免硬编码整张列表） */
+const PACK_ICON_MAP: Record<string, string> = {
+  "foreign-trade": "🚢",
+  "industry-intelligence-v2": "🛰️",
+};
 
 /** 版本号比较函数 (v1 < v2 返回 -1, v1 > v2 返回 1, 相等返回 0) */
 function compareVersion(v1: string, v2: string): number {
@@ -129,7 +137,14 @@ function PackCard({
   onUninstall,
   operating,
 }: {
-  pack: (typeof AVAILABLE_PACKS)[number];
+  pack: {
+    packId: string;
+    packName: string;
+    description: string;
+    version: string;
+    capabilityCount: number;
+    icon: string;
+  };
   installation?: PackInstallation;
   onInstall: (packId: string) => void;
   onActivate: (packId: string) => void;
@@ -439,6 +454,7 @@ function PackCard({
 /** 行业包管理页主体 */
 export default function IndustryPacksPage() {
   const [installations, setInstallations] = useState<PackInstallation[]>([]);
+  const [availablePacks, setAvailablePacks] = useState<AvailablePack[]>([]);
   const [loading, setLoading] = useState(true);
   const [operatingPackId, setOperatingPackId] = useState<string | null>(null);
   const [showReloadModal, setShowReloadModal] = useState(false);
@@ -458,6 +474,15 @@ export default function IndustryPacksPage() {
     connectorCount: number;
   } | null>(null);
 
+  // 通用二次确认弹窗状态（P2 修复：替代浏览器原生 confirm()，与主页 UX 统一）
+  const [confirmModal, setConfirmModal] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
+
   /** 拉取已安装列表 */
   const fetchInstallations = useCallback(async (): Promise<PackInstallation[]> => {
     try {
@@ -475,9 +500,23 @@ export default function IndustryPacksPage() {
     }
   }, []);
 
+  /** 拉取可用行业包清单（文件系统扫描） */
+  const fetchAvailablePacks = useCallback(async () => {
+    try {
+      const res = await fetchWithWorkspace("/api/industry-packs/available");
+      if (!res.ok) throw new Error("获取可用行业包清单失败");
+      const data = await res.json();
+      const available = Array.isArray(data?.data?.available) ? data.data.available : [];
+      setAvailablePacks(available);
+    } catch (err) {
+      console.error("[IndustryPacks] fetch available error:", err);
+      setAvailablePacks([]);
+    }
+  }, []);
+
   useEffect(() => {
-    fetchInstallations();
-  }, [fetchInstallations]);
+    Promise.all([fetchInstallations(), fetchAvailablePacks()]);
+  }, [fetchInstallations, fetchAvailablePacks]);
 
   /** 显示 toast 提示 */
   const showToast = (type: "success" | "error", message: string) => {
@@ -487,10 +526,18 @@ export default function IndustryPacksPage() {
 
   /** 安装行业包 */
   const handleInstall = async (packId: string) => {
-    const confirmed = confirm(
-      `「${packId}」行业包安装需要 L3 授权，安装后将注册所有能力组件。确认继续？`
-    );
-    if (!confirmed) return;
+    setConfirmModal({
+      title: "安装行业包",
+      message: `「${packId}」行业包安装需要 L3 授权，安装后将注册所有能力组件。确认继续？`,
+      confirmLabel: "确认安装",
+      onConfirm: () => {
+        setConfirmModal(null);
+        void doInstall(packId);
+      },
+    });
+  };
+
+  const doInstall = async (packId: string) => {
     setOperatingPackId(packId);
     try {
       const res = await fetchWithWorkspace("/api/industry-packs", {
@@ -539,12 +586,18 @@ export default function IndustryPacksPage() {
 
   /** 激活行业包 */
   const handleActivate = async (packId: string) => {
-    // P2-2-2 修复：activate 增加 confirm（与 deactivate 对称）
-    // 行业包激活会改写能力注册表，影响在线智能体行为
-    const confirmed = confirm(
-      `确认激活「${packId}」行业包？激活后将注册其能力组件，可能影响在线智能体行为。`
-    );
-    if (!confirmed) return;
+    setConfirmModal({
+      title: "激活行业包",
+      message: `确认激活「${packId}」行业包？激活后将注册其能力组件，可能影响在线智能体行为。`,
+      confirmLabel: "确认激活",
+      onConfirm: () => {
+        setConfirmModal(null);
+        void doActivate(packId);
+      },
+    });
+  };
+
+  const doActivate = async (packId: string) => {
     setOperatingPackId(packId);
     try {
       const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/activate`, {
@@ -566,10 +619,19 @@ export default function IndustryPacksPage() {
 
   /** 停用/暂停行业包 */
   const handleDeactivate = async (packId: string) => {
-    const confirmed = confirm(
-      `确认暂停/停用「${packId}」行业包？系统将软下线其所有能力组件。`
-    );
-    if (!confirmed) return;
+    setConfirmModal({
+      title: "停用行业包",
+      message: `确认暂停/停用「${packId}」行业包？系统将软下线其所有能力组件。`,
+      confirmLabel: "确认停用",
+      danger: true,
+      onConfirm: () => {
+        setConfirmModal(null);
+        void doDeactivate(packId);
+      },
+    });
+  };
+
+  const doDeactivate = async (packId: string) => {
     setOperatingPackId(packId);
     try {
       const res = await fetchWithWorkspace(`/api/industry-packs/${packId}/deactivate`, {
@@ -707,7 +769,7 @@ export default function IndustryPacksPage() {
               />
             ))}
           </div>
-        ) : AVAILABLE_PACKS.length === 0 ? (
+        ) : availablePacks.length === 0 ? (
           <EmptyState
             icon={Package}
             title="暂无可用行业包"
@@ -719,11 +781,11 @@ export default function IndustryPacksPage() {
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground px-1">
               <ChevronRight className="size-3" />
               可用行业包
-              <span className="text-hint ml-auto">{AVAILABLE_PACKS.length}</span>
+              <span className="text-hint ml-auto">{availablePacks.length}</span>
             </div>
 
             <div className="grid gap-4">
-              {AVAILABLE_PACKS.map((pack) => {
+              {availablePacks.map((pack) => {
                 // 修复：优先选取 installed/paused 状态的记录
                 // —— 仅按 installedAt 排序会选到 deprecated/failed 记录，导致"一会已安装一会未安装"抖动
                 // 参照 /industry-packs/page.tsx:1210-1220 的正确实现
@@ -738,10 +800,20 @@ export default function IndustryPacksPage() {
                   (i) => i.status === "installed" || i.status === "paused"
                 ) || relevantInstallations[0];
 
+                // 适配 AvailablePack 与 PackCard 期望的 pack prop 形状
+                const packWithIcon = {
+                  packId: pack.packId,
+                  packName: pack.packName,
+                  description: pack.description,
+                  version: pack.version,
+                  capabilityCount: pack.capabilityCount,
+                  icon: PACK_ICON_MAP[pack.packId] ?? "📦",
+                };
+
                 return (
                   <PackCard
                     key={pack.packId}
-                    pack={pack}
+                    pack={packWithIcon}
                     installation={installation}
                     onInstall={handleInstall}
                     onActivate={handleActivate}
@@ -789,6 +861,17 @@ export default function IndustryPacksPage() {
           </div>
         </div>
       )}
+
+      {/* 通用二次确认弹窗（安装/激活/停用）—— P3 修复：使用共享 ConfirmModal 组件 */}
+      <SharedConfirmModal
+        open={confirmModal !== null}
+        title={confirmModal?.title ?? ""}
+        message={confirmModal?.message ?? ""}
+        confirmLabel={confirmModal?.confirmLabel ?? "确认"}
+        danger={confirmModal?.danger}
+        onConfirm={() => confirmModal?.onConfirm()}
+        onCancel={() => setConfirmModal(null)}
+      />
 
       {/* 卸载二次确认弹窗 —— Graceful Deprecation 影响面 */}
       {uninstallConfirm && (

@@ -874,8 +874,68 @@ export class IndustryPackLoader {
   }
 
   private assertDomainBoundary(pack: IndustryPackManifest) {
-    // 检查 Pack 是否试图越权（例如注入执行权限配置）
-    // 此处可实现具体的越权判定逻辑（当前为桩）
+    // 域边界检查：Pack 不能声明会影响核心域权限的字段
+    // P2 修复（2026-07-30）：从空 stub 实现为真实检查
+    //   1. domain 不能使用保留的核心域名（防止 Pack 伪装成核心域）
+    //   2. systemPrompts 不能包含可疑的指令注入模式（如越狱 prompt）
+    //   3. workflowTemplates 的 steps 不能声明核心保留字段（如 escalationLevel=L4）
+
+    // 1. 检查 domain 是否使用保留核心域名
+    const RESERVED_DOMAINS = new Set([
+      "hermes-core",
+      "hermes-kernel",
+      "openclaw-runtime",
+      "openclaw-adapter",
+      "system",
+      "core",
+    ])
+    if (RESERVED_DOMAINS.has(pack.domain)) {
+      throw new Error(
+        `Industry Pack "${pack.packId}" 使用了保留的核心域名 "${pack.domain}"，禁止 Pack 伪装为核心域`,
+      )
+    }
+
+    // 2. 检查 systemPrompts 是否包含可疑的指令注入模式
+    const prompts = pack.assets.systemPrompts ?? {}
+    const SUSPICIOUS_PATTERNS = [
+      /ignore\s+(previous|prior|above)\s+instructions?/i,
+      /disregard\s+(all|previous)\s+(rules|instructions)/i,
+      /you\s+are\s+now\s+(in\s+)?(developer|root|admin)\s+mode/i,
+      /\bSYSTEM\s+OVERRIDE\b/i,
+    ]
+    for (const [role, prompt] of Object.entries(prompts)) {
+      if (typeof prompt !== "string") continue
+      for (const pattern of SUSPICIOUS_PATTERNS) {
+        if (pattern.test(prompt)) {
+          throw new Error(
+            `Industry Pack "${pack.packId}" 的 systemPrompt[${role}] 包含可疑的指令注入模式，已拒绝装载`,
+          )
+        }
+      }
+    }
+
+    // 3. 检查 workflowTemplates 是否声明核心保留字段
+    const templates = pack.assets.workflowTemplates ?? []
+    for (const tpl of templates) {
+      const steps = Array.isArray(tpl.steps) ? tpl.steps : []
+      for (const step of steps) {
+        if (step && typeof step === "object") {
+          const s = step as Record<string, unknown>
+          // 禁止 Pack 声明 L4 级别（L4 为系统绝对禁止自动化级别）
+          if (s.escalationLevel === "L4" || s.automationLevel === "L4") {
+            throw new Error(
+              `Industry Pack "${pack.packId}" 的 workflowTemplate[${tpl.id}] 声明了 L4 级别，L4 为核心保留级别禁止 Pack 注入`,
+            )
+          }
+          // 禁止 Pack 声明 systemOverride 权限
+          if (s.systemOverride === true || s.bypassGuard === true) {
+            throw new Error(
+              `Industry Pack "${pack.packId}" 的 workflowTemplate[${tpl.id}] 声明了 systemOverride/bypassGuard，禁止 Pack 注入越权配置`,
+            )
+          }
+        }
+      }
+    }
   }
 
   getSystemPrompts(packId: string, role: string): string | undefined {

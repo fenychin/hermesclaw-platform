@@ -297,13 +297,24 @@ export type CreateBudgetPolicyRequest = z.infer<
 
 /** CreateInviteCampaignRequest —— ADMIN+
  *  注意：emailRecipients 长度 + budgetPolicy.isDefault 共同决定是否需要 OWNER 审批
+ *
+ *  简化邀约闭环：emailRecipients 支持邮箱或手机号（手机号作为账号标识）
+ *  后期落地真实手机验证码登录后，可再分离 phone 字段
  */
+export const emailOrPhoneSchema = z
+  .string()
+  .min(1)
+  .refine(
+    (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || /^1[3-9]\d{9}$/.test(v),
+    "请输入有效的邮箱或手机号",
+  )
+
 export const CreateInviteCampaignRequestSchema = z.object({
   name: z.string().min(1).max(120),
   targetScenarioIds: z.array(z.string()).min(1),
   budgetPolicyId: IdSchema,
   workspaceTemplateId: z.string().optional(), // P0 占位字段
-  emailRecipients: z.array(z.string().email()).default([]),
+  emailRecipients: z.array(emailOrPhoneSchema).default([]),
   expiresAt: TimestampSchema,
 })
 export type CreateInviteCampaignRequest = z.infer<

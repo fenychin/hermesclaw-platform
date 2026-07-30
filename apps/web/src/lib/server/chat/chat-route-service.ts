@@ -184,7 +184,7 @@ export async function handleChatPost(
                 const provider = process.env.HERMES_LLM_PROVIDER === "anthropic" ? "anthropic" : "deepseek"
                 return await callLlmText({
                   provider, model: provider === "anthropic" ? DEFAULT_ANTHROPIC_MODEL : DEFAULT_DEEPSEEK_MODEL,
-                  systemPrompt: "你是 Hermes 研究助手，按用户 prompt 输出结构化文本。", userPrompt: prompt, maxTokens: 4096,
+                  systemPrompt: "你是 ORRIX 研究助手，按用户 prompt 输出结构化文本。", userPrompt: prompt, maxTokens: 4096,
                 })
               },
             })

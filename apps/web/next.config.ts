@@ -195,6 +195,10 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // M-09 修复：HSTS 头 —— 强制 HTTPS，防止 SSL 降级攻击
+          // —— 邀约 redeem 链接若被降级为 HTTP，token 可能在明文传输中被截获
+          // —— 生产环境生效（Vercel 默认 HTTPS），开发环境 localhost 不受影响（浏览器不强制 HSTS on localhost）
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
         ],
       },
 

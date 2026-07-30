@@ -72,9 +72,55 @@ export const GET = withRBAC<RouteParams>(async (request: Request, ctx: Workspace
     }
   }
 
-  // 兜底：如果是读取 SKILL.md，但磁盘上不存在，返回数据库里的 skillMdContent
+  // 兜底 1：如果是读取 SKILL.md，但磁盘上不存在，返回数据库里的 skillMdContent
   if (normPath === "SKILL.md" && skill.skillMdContent) {
     return successResponse({ content: skill.skillMdContent })
+  }
+
+  // 兜底 2：SKILL.md 既无磁盘文件也无 skillMdContent，基于元数据生成临时内容
+  // —— 避免 seed 创建的 skills（无磁盘目录、无 MD content）在前端显示"读取文件失败"
+  if (normPath === "SKILL.md") {
+    const fmName = skill.name.replace(/\s+/g, "-").toLowerCase()
+    const generated = [
+      "---",
+      `name: ${fmName}`,
+      `description: ${skill.description || ""}`,
+      `version: ${skill.version || "1.0.0"}`,
+      `category: ${skill.category || "general"}`,
+      `automationLevel: ${skill.automationLevel || "L2"}`,
+      "---",
+      "",
+      `# ${skill.name}`,
+      "",
+      skill.description || "（暂无描述）",
+      "",
+      "## 输入规格",
+      "",
+      "```json",
+      (() => {
+        try { return JSON.stringify(JSON.parse(skill.inputSchema || "{}"), null, 2) } catch { return skill.inputSchema || "{}" }
+      })(),
+      "```",
+      "",
+      "## 输出规格",
+      "",
+      "```json",
+      (() => {
+        try { return JSON.stringify(JSON.parse(skill.outputSchema || "{}"), null, 2) } catch { return skill.outputSchema || "{}" }
+      })(),
+      "```",
+      "",
+      "## 适用场景",
+      "",
+      (() => {
+        try {
+          const arr = JSON.parse(skill.scenarios || "[]")
+          return Array.isArray(arr) && arr.length > 0 ? arr.map((s: string) => `- ${s}`).join("\n") : "- 通用场景"
+        } catch { return "- 通用场景" }
+      })(),
+      "",
+    ].join("\n")
+    return successResponse({ content: generated })
   }
 
   return errorResponse("文件不存在", 404)

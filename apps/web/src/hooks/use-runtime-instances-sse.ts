@@ -53,7 +53,17 @@ export function useRuntimeInstancesSSE(
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fallbackPollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  /** 兜底轮询：仅当 SSE 长时间无事件触发时拉取一次完整列表。 */
+  /**
+   * 兜底轮询：拉取完整列表并智能合并到当前状态。
+   *
+   * B1 修复（2026-07-30）：此前仅当 prev.instances.length === 0 时覆盖，
+   *   导致 SSE 已有数据后用户点击「刷新」按钮完全无效（刷新按钮直接调用此函数）。
+   *   现改为按 leaseId 集合智能合并：
+   *   - 新增的 lease（SSE 漏掉的）→ 加入
+   *   - 已不存在的 lease（SSE 漏掉 reclaimed 的）→ 移除
+   *   - 已存在的 lease → 用最新数据更新（heartbeat 等字段）
+   *   - 保留 SSE 增量事件的实时性（不重置整个数组）
+   */
   const fetchFallback = useCallback(async () => {
     try {
       const res = await fetch(
@@ -61,18 +71,36 @@ export function useRuntimeInstancesSSE(
       )
       if (!res.ok) return
       const body = await res.json()
-      const instances: RuntimeInstanceStatus[] = (body.data?.instances ?? []).map(
+      const freshInstances: RuntimeInstanceStatus[] = (body.data?.instances ?? []).map(
         (i: any) => ({
           ...i,
           lastHeartbeatAt: i.lastHeartbeatAt ? new Date(i.lastHeartbeatAt) : null,
         }),
       )
-      // 仅在快照数据差异较大时覆盖（避免与 SSE 增量更新冲突）
       setData((prev) => {
+        // 首次加载：直接覆盖
         if (prev.instances.length === 0) {
-          return { ...prev, instances, isLoading: false, error: null }
+          return { ...prev, instances: freshInstances, isLoading: false, error: null }
         }
-        return prev
+        // 智能合并：按 leaseId 索引
+        const freshMap = new Map(freshInstances.map((i) => [i.leaseId, i]))
+        const prevMap = new Map(prev.instances.map((i) => [i.leaseId, i]))
+        const merged: RuntimeInstanceStatus[] = []
+        // 1. 保留 prev 中仍存在的 lease（用 fresh 数据更新字段）
+        for (const prevInst of prev.instances) {
+          const fresh = freshMap.get(prevInst.leaseId)
+          if (fresh) {
+            merged.push(fresh)
+          }
+          // fresh 中没有 → lease 已被回收 → 移除（不加入 merged）
+        }
+        // 2. 追加 fresh 中新增的 lease（SSE 漏掉的）
+        for (const freshInst of freshInstances) {
+          if (!prevMap.has(freshInst.leaseId)) {
+            merged.push(freshInst)
+          }
+        }
+        return { ...prev, instances: merged, isLoading: false, error: null }
       })
     } catch {
       // 静默失败
@@ -84,9 +112,10 @@ export function useRuntimeInstancesSSE(
     setData((prev) => {
       const next = { ...prev }
 
-      if (event.eventType === "runtime.lease.granted") {
+      // B3 修复：独立 runtime.snapshot eventType（不再复用 runtime.lease.granted + payload.kind）
+      if (event.eventType === "runtime.snapshot") {
         const payload = event.payload as Record<string, any>
-        if (payload.kind === "snapshot" && Array.isArray(payload.leases)) {
+        if (Array.isArray(payload.leases)) {
           // Snapshot 事件：全量覆盖
           next.instances = payload.leases.map((l: any) => ({
             runtimeId: l.runtimeId,
@@ -107,37 +136,43 @@ export function useRuntimeInstancesSSE(
             expiresAt: l.expiresAt,
             leaseId: l.leaseId,
           }))
+          next.isLoading = false
+          next.error = null
+        }
+        return next
+      }
+
+      if (event.eventType === "runtime.lease.granted") {
+        const payload = event.payload as Record<string, any>
+        // 单条 lease 新增（snapshot 已拆到独立 eventType）
+        const existingIdx = next.instances.findIndex(
+          (i) => i.runtimeId === event.runtimeId,
+        )
+        const newInstance: RuntimeInstanceStatus = {
+          runtimeId: event.runtimeId,
+          workspaceId: event.workspaceId,
+          capabilityKey: payload.capabilityKey ?? null,
+          runtimeHealthStatus: "unknown",
+          lastHeartbeatAt: null,
+          isDraining: false,
+          activeLeaseCount: 1,
+          executionDomain: event.runtimeId?.startsWith("openclaw-")
+            ? "openclaw"
+            : "hermes",
+          cpuPct: null,
+          memoryMb: null,
+          queueDepth: null,
+          fdCount: null,
+          leaseMode: payload.leaseMode ?? "sticky",
+          openIncidentCount: 0,
+          grantedAt: payload.grantedAt ?? new Date().toISOString(),
+          expiresAt: payload.expiresAt ?? new Date().toISOString(),
+          leaseId: payload.leaseId ?? "",
+        }
+        if (existingIdx >= 0) {
+          next.instances[existingIdx] = newInstance
         } else {
-          // 单条 lease 新增
-          const existingIdx = next.instances.findIndex(
-            (i) => i.runtimeId === event.runtimeId,
-          )
-          const newInstance: RuntimeInstanceStatus = {
-            runtimeId: event.runtimeId,
-            workspaceId: event.workspaceId,
-            capabilityKey: payload.capabilityKey ?? null,
-            runtimeHealthStatus: "unknown",
-            lastHeartbeatAt: null,
-            isDraining: false,
-            activeLeaseCount: 1,
-            executionDomain: event.runtimeId?.startsWith("openclaw-")
-              ? "openclaw"
-              : "hermes",
-            cpuPct: null,
-            memoryMb: null,
-            queueDepth: null,
-            fdCount: null,
-            leaseMode: payload.leaseMode ?? "sticky",
-            openIncidentCount: 0,
-            grantedAt: payload.grantedAt ?? new Date().toISOString(),
-            expiresAt: payload.expiresAt ?? new Date().toISOString(),
-            leaseId: payload.leaseId ?? "",
-          }
-          if (existingIdx >= 0) {
-            next.instances[existingIdx] = newInstance
-          } else {
-            next.instances = [newInstance, ...next.instances]
-          }
+          next.instances = [newInstance, ...next.instances]
         }
       } else if (event.eventType === "runtime.heartbeat") {
         // 心跳：更新对应 instance

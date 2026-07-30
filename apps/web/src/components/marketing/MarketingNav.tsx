@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { BRAND } from "@/lib/branding"
 
 const NAV_LINKS = [
   { label: "架构", href: "#architecture" },
@@ -50,7 +51,7 @@ export function MarketingNav() {
           }}
         >
           <span className="text-brand" style={{ fontSize: "1.4rem" }}>⚡</span>
-          {" "}HermesClaw
+          {" "}{BRAND.product}
         </a>
 
         {/* Desktop nav links */}

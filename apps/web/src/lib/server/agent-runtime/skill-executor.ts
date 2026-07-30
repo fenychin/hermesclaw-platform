@@ -238,7 +238,7 @@ export async function execRadarScoreCompute(
     return summarizeSearchResults(dim.key, dim.label, result?.results ?? [])
   }).join("\n")
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 行业舆情的战略评分引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 行业舆情的战略评分引擎。
 你的职责：基于过去 7 天的全网真实新闻与本地内部统计，输出 8 个维度的战略雷达评分 (0-100)。
 
 评分规则：
@@ -507,7 +507,7 @@ export async function execPolicyNlpScan(
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 200)}${n.publishedDate ? ` [${n.publishedDate}]` : ""}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的政策情报分析师。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 的政策情报分析师。
 基于过去 7 天的真实新闻，提取 5-8 个最有信号价值的政策热词。
 
 要求：
@@ -712,7 +712,7 @@ export async function execEventSignalClassify(
     })
     .join("\n")
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 行业情报信号分类引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 行业情报信号分类引擎。
 你的职责：基于过去 3 天的全网真实新闻，识别并分类关键信号事件。
 
 分类规则：
@@ -863,7 +863,7 @@ async function refreshMarketBaseline(ctx?: SkillExecContext): Promise<MarketBase
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 200)}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的市场情绪量化引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 的市场情绪量化引擎。
 基于近 3 天真实金融新闻，输出当前市场基线指数。
 
 指标定义：
@@ -1117,7 +1117,7 @@ export async function execEntityGraphUpdate(
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 220)}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的行业知识图谱抽取引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 的行业知识图谱抽取引擎。
 基于真实新闻，抽取实体节点与它们之间的关系，构建可视化的行业拓扑。
 
 抽取规则：
@@ -1420,7 +1420,7 @@ export async function execHypothesisParse(
     recentTasks: recentLogs.slice(0, 5).map((l) => l.taskName),
   }
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 假设解析引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 假设解析引擎。
 你的职责：基于系统运行上下文，生成结构化的业务假设和推理链。
 
 输出规则：
@@ -1565,7 +1565,7 @@ export async function execScenarioTreeBuild(
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 220)}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的战略沙盘推演专家。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 的战略沙盘推演专家。
 基于用户提出的场景 + 假设 + 真实新闻背景，构建 3 条决策路径。
 
 输出规则：
@@ -1798,8 +1798,8 @@ export async function execHarnessEvalReportRead(
   ).join("\n") || "(无高风险日志)"
 
   // ─── Step 2: LLM 综合分析输出提案 ─────────────────────────────
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的自进化评估引擎。
-你的职责：阅读过去 24h 的 HermesClaw 内部运行数据，找出系统中最需要改进的一项，输出一条治理提案。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 的自进化评估引擎。
+你的职责：阅读过去 24h 的 ORRIX 内部运行数据，找出系统中最需要改进的一项，输出一条治理提案。
 
 可选 proposalType（必须从中选一）：
 - WorkflowTemplate: 工作流拆解 / 节点配置问题
@@ -2005,7 +2005,7 @@ export async function execProposalDraftGenerate(
   const seedRationale = recentEvalProposal?.triggerReason ?? "近期失败率上升，需要调整策略"
   const seedType = recentEvalProposal?.proposalType ?? "AgentPolicy"
 
-  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的提案起草引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 ORRIX 的提案起草引擎。
 基于评估引擎给出的方向，输出一份完整可审批的提案草案。
 
 输出要求：

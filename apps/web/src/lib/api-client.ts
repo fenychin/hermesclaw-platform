@@ -241,7 +241,8 @@ export const apiClient = {
   reviewProposal: (
     id: string,
     action: "approve" | "reject",
-    reviewedBy = "Admin",
+    /** 操作人；后端 approve/reject 路由实际从 session 解析，PATCH 路由用此字段 */
+    reviewedBy?: string,
     /** L3 二次确认标记：true 时后端放行高风险 approve */
     confirm = false,
   ) =>

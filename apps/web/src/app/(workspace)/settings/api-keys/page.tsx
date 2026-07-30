@@ -184,7 +184,7 @@ export default function ApiKeysSettingsPage() {
             API 密钥
           </div>
           <p className="text-muted-foreground text-sm max-w-lg">
-            用于外部服务或自动化管道安全调用 HermesClaw 提供的 API。请不要与他人分享您的 API 密钥，也不要将它写入浏览器端脚本中。
+            用于外部服务或自动化管道安全调用 ORRIX 提供的 API。请不要与他人分享您的 API 密钥，也不要将它写入浏览器端脚本中。
           </p>
         </div>
         <Button

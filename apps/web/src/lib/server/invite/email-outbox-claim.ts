@@ -25,6 +25,7 @@ export interface ClaimedEmailOutbox {
   taskId: string
   recipientFingerprint: string
   recipientEncrypted: string
+  redeemUrlEncrypted: string | null
   attemptCount: number
   idempotencyKey: string
 }
@@ -107,6 +108,7 @@ export async function claimPendingEmailOutboxes(
         taskId: true,
         recipientFingerprint: true,
         recipientEncrypted: true,
+        redeemUrlEncrypted: true,
         attemptCount: true,
         idempotencyKey: true,
       },

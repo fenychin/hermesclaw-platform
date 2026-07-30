@@ -87,9 +87,9 @@ export const ExecutionProposalConfirmDialog = memo(
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className={cn("sm:max-w-md", className)}>
           <DialogHeader>
-            <DialogTitle>确认并提交 Hermes</DialogTitle>
+            <DialogTitle>确认并提交 ORRIX Core</DialogTitle>
             <DialogDescription>
-              提交后 Hermes 将受控发起执行，执行过程中将产生可追踪回执。
+              提交后 ORRIX Core 将受控发起执行，执行过程中将产生可追踪回执。
             </DialogDescription>
           </DialogHeader>
 
@@ -176,9 +176,9 @@ export const ExecutionProposalConfirmDialog = memo(
                 onConfirmDispatch()
                 onOpenChange(false)
               }}
-              aria-label="确认并提交 Hermes 受控发起执行"
+              aria-label="确认并提交 ORRIX Core 受控发起执行"
             >
-              确认并提交 Hermes
+              确认并提交 ORRIX Core
             </Button>
           </DialogFooter>
         </DialogContent>

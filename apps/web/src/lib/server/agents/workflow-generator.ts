@@ -114,7 +114,7 @@ function buildSystemPrompt(packId?: string): string {
     }
   }
 
-  return `你是 HermesClaw-v2 的 WorkflowGenerator 引擎。
+  return `你是 ORRIX 的 WorkflowGenerator 引擎。
 你的职责是将用户的自然语言业务意图，转化为结构化的 DAG（有向无环图）工作流定义。
 
 ${industryTemplate}

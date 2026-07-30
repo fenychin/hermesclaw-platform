@@ -192,9 +192,11 @@ export function IntelTopBar() {
         ))}
       </nav>
 
-      {/* 右侧：行业切换 + GEN-N */}
+      {/* 右侧：行业标识 + GEN-N
+          数据链闭环：当前仅单一行业包 industry-intelligence-v2，不暴露单选项下拉（虚拟入口）。
+          当 industryOptions.length > 1 时才渲染下拉切换器，否则仅展示当前行业名。 */}
       <div className="flex items-center gap-4">
-        {industryOptions.length > 0 && (
+        {industryOptions.length > 1 ? (
           <select
             className="bg-zinc-900 border border-zinc-700 rounded px-2.5 py-1 text-xs text-zinc-300 focus:outline-none focus:border-zinc-500"
             value={activeIndustryId ?? ""}
@@ -207,6 +209,10 @@ export function IntelTopBar() {
               </option>
             ))}
           </select>
+        ) : (
+          <span className="text-xs text-zinc-400" aria-label="当前行业">
+            跨行业舆情
+          </span>
         )}
 
         <span className="text-[11px] text-zinc-600 font-mono tracking-wider" aria-label="进化代数">

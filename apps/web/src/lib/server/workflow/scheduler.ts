@@ -198,7 +198,7 @@ export class WorkflowSchedulerService {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "未知错误"
-        logger.error(`[WorkflowScheduler] Hermes 执行工作流失败`, {
+        logger.error(`[WorkflowScheduler] ORRIX Core 执行工作流失败`, {
           workflowId,
           error: message,
         })
@@ -237,7 +237,7 @@ export class WorkflowSchedulerService {
           runId: `failed-${workflowId}`,
           eventType: "run.failed",
           status: "failed",
-          detail: `Hermes 远程执行工作流失败：${message.slice(0, 200)}`,
+          detail: `ORRIX Core 远程执行工作流失败：${message.slice(0, 200)}`,
           traceId,
           payloadContext: {
             error: message,
@@ -247,7 +247,7 @@ export class WorkflowSchedulerService {
           },
         })
 
-        throw new HermesApiError(`Hermes 执行工作流失败：${message}`)
+        throw new HermesApiError(`ORRIX Core 执行工作流失败：${message}`)
       }
     } else {
       // 本地新引擎异步执行

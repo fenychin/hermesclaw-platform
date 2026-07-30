@@ -106,7 +106,7 @@ export default function KpiPage() {
       <div className="space-y-8 max-w-6xl mx-auto pb-12 select-none">
         <PageHeader
           title="系统 KPI 指标监控"
-          description="Hermes 控制内核自演化进化指标、安全屏障拦截率与运行时健康指标大盘"
+          description="ORRIX Core 控制内核自演化进化指标、安全屏障拦截率与运行时健康指标大盘"
         />
 
         {/* 核心指标网格 */}

@@ -8,6 +8,7 @@ import {
   Settings,
   Timer,
   ClipboardCheck,
+  Telescope,
   // 智慧大脑二级图标
   Database,
   Puzzle,
@@ -30,13 +31,15 @@ export interface NavItem {
 }
 
 /** 一级主导航（左侧栏业务层）
- * —— 顺序：行动入口（新对话）→ 业务单元（空间）→ 控制面（自动化 / 智慧大脑）→ 结果回查（最近）
+ * —— 顺序：行动入口（新对话）→ 业务单元（空间 / 行业舆情）→ 控制面（自动化 / 智慧大脑）→ 结果回查（最近）
  * —— 业务层只放高频业务操作；治理/决策类入口（审批、设置）下沉至左下角决策层
  * —— 【审批】历史上曾放在主导航，因属决策层（拦截/放行/灰度提案），下移至 bottomNav
+ * —— 【行业舆情】作为已激活行业包的消费视图入口，置于"空间"之后（业务单元扩展位）
  */
 export const mainNav: NavItem[] = [
   { href: "/workspace/chat", label: "新对话", icon: Sparkles, description: "快速发起需求、对话与任务的超级入口" },
   { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
+  { href: "/industry-intelligence", label: "行业舆情", icon: Telescope, description: "行业情报中心大屏 —— 雷达 / 图谱 / 沙盘 / 进化五板块实时视图" },
   { href: "/workspace/automations", label: "自动化", icon: Timer, description: "定时任务、执行历史与任务模板的控制面" },
   { href: "/brain/agents", label: "智能体", icon: Bot, description: "管理 HermeClaw 数字员工 —— 查看、配置与监控智能体运行状态" },
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },

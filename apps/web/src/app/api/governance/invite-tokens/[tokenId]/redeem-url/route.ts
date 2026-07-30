@@ -36,6 +36,12 @@ import { decryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import { AuditAction } from "@hermesclaw/event-contracts"
 // P0-E.6 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+// M-03 修复：resurface 操作速率限制
+import { rateLimitDistributed } from "@/lib/rate-limit"
+
+// M-03 修复：resurface 操作限额配置
+const RESURFACE_PER_ADMIN_PER_HOUR = 10 // 每管理员每小时最多 10 次
+const RESURFACE_PER_TOKEN_PER_HOUR = 3 // 同一 token 每小时最多 3 次（防反复解密提取）
 
 function getBaseUrl(req: NextRequest): string {
   if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL
@@ -63,6 +69,50 @@ export const GET = withRBAC(
           message: "缺少 tokenId 路径参数",
         },
         { status: 400 },
+      )
+    }
+
+    // M-03 修复：每管理员每小时最多 10 次 resurface（防滥用反复解密提取 rawToken）
+    if (
+      ctx.userId &&
+      !(await rateLimitDistributed(
+        `governance:redeem-url:admin:${ctx.userId}`,
+        RESURFACE_PER_ADMIN_PER_HOUR,
+        3600_000,
+      ))
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "RATE_LIMITED",
+          message: "resurface 操作过于频繁，请 1 小时后再试",
+        },
+        { status: 429 },
+      )
+    }
+
+    // M-03 修复：同一 token 每小时最多 3 次 resurface（防止反复解密同一凭证）
+    if (
+      !(await rateLimitDistributed(
+        `governance:redeem-url:token:${tokenId}`,
+        RESURFACE_PER_TOKEN_PER_HOUR,
+        3600_000,
+      ))
+    ) {
+      await writeResurfaceAudit({
+        actor,
+        workspaceId: ctx.workspaceId,
+        tokenId,
+        campaignId: "unknown",
+        reason: "denied_token_rate_limited",
+      })
+      return NextResponse.json(
+        {
+          success: false,
+          error: "TOKEN_RATE_LIMITED",
+          message: "该凭证的取回次数已达上限，请 1 小时后再试",
+        },
+        { status: 429 },
       )
     }
 

@@ -581,6 +581,23 @@ export type BudgetPolicy = Prisma.BudgetPolicyModel
  */
 export type InviteCampaign = Prisma.InviteCampaignModel
 /**
+ * Model WaitlistEntry
+ * 内测申请名单（Stage 邀约注册制 P1）
+ * 
+ * 数据闭环：
+ * 1. 用户在营销页 CTA 提交申请 → status=PENDING
+ * 2. 管理员在 /invite-campaigns/applications 审批
+ * 3. APPROVED → 自动创建 single-recipient InviteCampaign + 签发 InviteToken
+ * → 通过 InviteEmailOutbox 投递邀约邮件
+ * 4. REJECTED → 仅记录原因，不发邀约
+ * 
+ * 字段约束：
+ * - email 规范化（trim + toLowerCase），唯一索引防重复申请
+ * - emailFingerprint = sha256(email)，仅用于 AuditLog
+ * - 审批通过后关联 InviteCampaign，便于追溯
+ */
+export type WaitlistEntry = Prisma.WaitlistEntryModel
+/**
  * Model InviteToken
  * 受邀凭证（Stage 1 P0）
  * 约束：

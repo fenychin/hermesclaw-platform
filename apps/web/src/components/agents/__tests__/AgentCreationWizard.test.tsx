@@ -241,7 +241,7 @@ describe("AgentCreationWizard", () => {
     await user.click(screen.getByRole("button", { name: "创建智能体" }));
 
     expect(
-      screen.getByText("Hermes 正在生成 Harness 草案并进行安全校验...")
+      screen.getByText("ORRIX Core 正在生成 Harness 草案并进行安全校验...")
     ).toBeInTheDocument();
   });
 

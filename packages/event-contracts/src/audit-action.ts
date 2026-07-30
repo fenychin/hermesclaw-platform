@@ -273,6 +273,7 @@ export const AuditAction = {
   INVITE_CAMPAIGN_ACTIVATE_NOOP: "invite.campaign.activate.noop",
   INVITE_CAMPAIGN_ACTIVATE_SKIPPED: "invite.campaign.activate.skipped",
   INVITE_CAMPAIGN_ACTIVATE_FAILED: "invite.campaign.activate.failed",
+  INVITE_CAMPAIGN_REJECT: "invite.campaign.reject",
   INVITE_CAMPAIGN_REJECT_FAILED: "invite.campaign.reject.failed",
   INVITE_CAMPAIGN_CLOSE: "invite.campaign.close",
   INVITE_CAMPAIGN_ARCHIVE: "invite.campaign.archive",

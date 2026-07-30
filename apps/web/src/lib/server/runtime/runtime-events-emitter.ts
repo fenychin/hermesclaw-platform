@@ -32,6 +32,7 @@ export type RuntimeEventType =
   | "runtime.lease.granted"
   | "runtime.lease.reclaimed"
   | "runtime.incident.opened"
+  | "runtime.snapshot"
 
 /** Runtime SSE 事件 payload（最小集 — 满足 §3.1 ExecutionEvent 字段约定）。 */
 export interface RuntimeEvent {

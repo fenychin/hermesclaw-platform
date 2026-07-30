@@ -483,8 +483,8 @@ export function Panel5EvolutionCore() {
                   重试
                 </button>
               )}
-              <span className="text-[10px] text-emerald-400 font-mono" aria-label={`进化代数 ${dna.generation}`}>
-                GEN-{dna.generation}
+              <span className="text-[10px] text-emerald-400 font-mono" aria-label={`进化代数 ${dna?.generation ?? "-"}`}>
+                GEN-{dna?.generation ?? "-"}
               </span>
             </div>
           </CardTitle>
@@ -502,9 +502,17 @@ export function Panel5EvolutionCore() {
           <section aria-label="进化DNA指标">
             <h4 className="text-[11px] text-zinc-500 mb-1.5">进化 DNA</h4>
             <div className="space-y-1.5">
-              <DnaGauge label="决策对齐度" value={dna.decisionAlignment} />
-              <DnaGauge label="权重稳定性" value={dna.weightStability} />
-              <DnaGauge label="策略有效性" value={dna.policyEffectiveness} />
+              {dna ? (
+                <>
+                  <DnaGauge label="决策对齐度" value={dna.decisionAlignment} />
+                  <DnaGauge label="权重稳定性" value={dna.weightStability} />
+                  <DnaGauge label="策略有效性" value={dna.policyEffectiveness} />
+                </>
+              ) : (
+                <p className="text-[10px] text-zinc-600 italic py-1">
+                  {isLoading ? "加载评估报告中…" : "暂无评估报告"}
+                </p>
+              )}
             </div>
           </section>
 

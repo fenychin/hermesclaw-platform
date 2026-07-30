@@ -44,7 +44,7 @@ export function ExecutionProposalCancelDialog({
         <DialogHeader>
           <DialogTitle>请求取消执行</DialogTitle>
           <DialogDescription>
-            取消请求将提交给 Hermes 处理，不保证立即生效。
+            取消请求将提交给 ORRIX Core 处理，不保证立即生效。
           </DialogDescription>
         </DialogHeader>
 

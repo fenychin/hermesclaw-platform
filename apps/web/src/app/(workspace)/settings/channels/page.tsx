@@ -15,6 +15,7 @@ import {
   Monitor,
   Activity,
   Clock,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
@@ -45,6 +46,8 @@ interface ChannelStatus {
   deviceOnline?: boolean;
   activeSessions?: number;
   lastDeliveryAt?: string;
+  // SecretRef 引用（添加渠道时返回，删除时回传以联动清理凭据）
+  secretId?: string;
 }
 
 /** 渠道中文标签 */
@@ -257,10 +260,17 @@ function AddChannelDialog({
 // 渠道卡片
 // ============================================================
 
-function ChannelCard({ status }: { status: ChannelStatus }) {
+function ChannelCard({
+  status,
+  onDelete,
+  deleting,
+}: {
+  status: ChannelStatus;
+  onDelete?: () => void;
+  deleting?: boolean;
+}) {
   const channelType = status.channel as ChannelType;
   const label = CHANNEL_LABELS[channelType] ?? status.channel;
-  const isDomestic = DOMESTIC_CHANNELS.includes(channelType);
 
   return (
     <div className="bg-card border border-border rounded-lg p-4 flex flex-col gap-2">
@@ -276,7 +286,24 @@ function ChannelCard({ status }: { status: ChannelStatus }) {
             )}
           </div>
         </div>
-        <HealthBadge health={status.health} />
+        <div className="flex items-center gap-1.5 shrink-0">
+          <HealthBadge health={status.health} />
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={deleting}
+              title="删除渠道"
+              className="text-muted-foreground hover:text-danger p-1 rounded-md hover:bg-danger/5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {deleting ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="size-3.5" />
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* P3-2: 设备/会话状态行 */}
@@ -321,13 +348,6 @@ function ChannelCard({ status }: { status: ChannelStatus }) {
           {status.error}
         </p>
       )}
-
-      {/* 飞书 / 企业微信：生产密钥管理为约定接口形态 */}
-      {isDomestic && (
-        <p className="text-[10px] text-hint leading-relaxed border-t border-border pt-2 mt-1">
-          生产密钥管理为约定接口形态
-        </p>
-      )}
     </div>
   );
 }
@@ -358,6 +378,8 @@ function formatRelativeTime(dateStr?: string): string {
 export default function ChannelsPage() {
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
+  // 待删除的渠道（点击删除按钮后弹出确认对话框）
+  const [pendingDelete, setPendingDelete] = useState<ChannelStatus | null>(null);
 
   // 列表查询：GET /api/openclaw/channels
   const { data, isLoading, isError, refetch, isRefetching } = useQuery({
@@ -391,6 +413,7 @@ export default function ChannelsPage() {
   });
 
   // 添加渠道：POST /api/openclaw/channels
+  // 后端将明文 token 加密持久化为 SecretRef（Prisma Secret 表），返回 secretId
   const addMutation = useMutation({
     mutationFn: async (body: { channel: ChannelType; name?: string; token?: string; accountId?: string }) => {
       const res = await fetchWithWorkspace("/api/openclaw/channels", {
@@ -405,11 +428,42 @@ export default function ChannelsPage() {
       return json;
     },
     onSuccess: () => {
-      toast.success("渠道添加成功");
+      toast.success("渠道添加成功（凭据已加密持久化为 SecretRef）");
       queryClient.invalidateQueries({ queryKey: ["openclaw-channels"] });
     },
     onError: (err: any) => {
       toast.error(err.message || "添加渠道失败");
+    },
+  });
+
+  // 删除渠道：DELETE /api/openclaw/channels/[channel]?secretId=xxx
+  // 联动清理 SecretRef，避免凭据残留
+  const deleteMutation = useMutation({
+    mutationFn: async (target: ChannelStatus) => {
+      const params = new URLSearchParams();
+      if (target.secretId) params.set("secretId", target.secretId);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      const res = await fetchWithWorkspace(
+        `/api/openclaw/channels/${encodeURIComponent(target.channel)}${qs}`,
+        { method: "DELETE" },
+      );
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error?.message ?? "删除渠道失败");
+      }
+      return json;
+    },
+    onSuccess: (_data, target) => {
+      toast.success(
+        target.secretId
+          ? `渠道已删除（SecretRef 已联动清理）`
+          : "渠道已删除",
+      );
+      setPendingDelete(null);
+      queryClient.invalidateQueries({ queryKey: ["openclaw-channels"] });
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "删除渠道失败");
     },
   });
 
@@ -567,7 +621,15 @@ export default function ChannelsPage() {
           <h3 className="text-xs font-semibold text-foreground mb-3">主流渠道</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {mainstreamConfigured.map((c, i) => (
-              <ChannelCard key={`${c.channel}-${i}`} status={c} />
+              <ChannelCard
+                key={`${c.channel}-${i}`}
+                status={c}
+                onDelete={() => setPendingDelete(c)}
+                deleting={
+                  deleteMutation.isPending &&
+                  deleteMutation.variables?.channel === c.channel
+                }
+              />
             ))}
           </div>
         </div>
@@ -579,7 +641,15 @@ export default function ChannelsPage() {
           <h3 className="text-xs font-semibold text-foreground mb-3">国内协作</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {domesticConfigured.map((c, i) => (
-              <ChannelCard key={`${c.channel}-${i}`} status={c} />
+              <ChannelCard
+                key={`${c.channel}-${i}`}
+                status={c}
+                onDelete={() => setPendingDelete(c)}
+                deleting={
+                  deleteMutation.isPending &&
+                  deleteMutation.variables?.channel === c.channel
+                }
+              />
             ))}
           </div>
         </div>
@@ -593,6 +663,64 @@ export default function ChannelsPage() {
           await addMutation.mutateAsync(body);
         }}
       />
+
+      {/* 删除渠道确认弹窗 */}
+      {pendingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/50 p-4">
+          <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <h3 className="text-sm font-semibold text-foreground">删除渠道</h3>
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                disabled={deleteMutation.isPending}
+                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent disabled:opacity-50"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p className="text-sm text-foreground leading-relaxed">
+                确认删除渠道「{CHANNEL_LABELS[pendingDelete.channel as ChannelType] ?? pendingDelete.channel}」？
+              </p>
+              <div className="text-xs text-hint space-y-1.5 leading-relaxed">
+                <p>• 该操作将调用 OpenClaw Gateway 移除渠道配置</p>
+                {pendingDelete.secretId ? (
+                  <p>• 关联的 SecretRef（加密凭据）将同步删除，避免凭据残留</p>
+                ) : (
+                  <p>• 当前渠道无关联 SecretRef（旧数据或 Gateway 直配），仅删除渠道配置</p>
+                )}
+                <p>• 删除后该渠道将无法收发消息，相关会话记录保留</p>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPendingDelete(null)}
+                  disabled={deleteMutation.isPending}
+                  className="h-8 text-xs"
+                >
+                  取消
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => deleteMutation.mutate(pendingDelete)}
+                  disabled={deleteMutation.isPending}
+                  className="h-8 text-xs bg-danger hover:bg-danger/90 text-white"
+                >
+                  {deleteMutation.isPending ? (
+                    <><Loader2 className="size-3.5 animate-spin mr-1" />删除中</>
+                  ) : (
+                    <>确认删除</>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

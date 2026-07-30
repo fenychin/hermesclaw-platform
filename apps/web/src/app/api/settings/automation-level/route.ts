@@ -1,6 +1,8 @@
-import { prisma } from "@/lib/prisma"; import { withRBAC } from "@/lib/server/api-handler"
+import { prisma } from "@/lib/prisma"
+import { withRBAC } from "@/lib/server/api-handler"
 import { successResponse, errorResponse } from "@/lib/api-utils"
-import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"; import { buildWorkspaceContext } from "@/lib/workspace"
+import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+import { AuditAction } from "@hermesclaw/event-contracts"
 import crypto from "crypto"
 
 // P2-3：确认 token 统一从 env 读取，缺失则返回空字符串（拒绝所有高危变更）
@@ -43,12 +45,13 @@ export const PATCH = withRBAC(async (request: any, ctx: any) => {
     }
     
     const prev = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { automationLevel: true } })
-    const activeActor = ctx.userId || "owner"
+    // actor 回退为 "system"，避免 userId 缺失时审计日志冒充 OWNER
+    const activeActor = ctx.userId || "system"
 
-    // 1. 预记录审计条目
+    // 1. 预记录审计条目（§6.2 automation.level.change 必须留痕）
     const auditResult = await createAuditEntry({
       actor: activeActor,
-      action: "automation.level.change",
+      action: AuditAction.AUTOMATION_LEVEL_CHANGE,
       targetType: "workspace",
       targetId: ctx.workspaceId,
       riskLevel: level === "L4" || level === "L3" ? "high" : "medium",

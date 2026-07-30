@@ -48,7 +48,7 @@ describe("IndustryPackSection", () => {
   it("renders 'Industry Pack 不会侵入' note", () => {
     render(<IndustryPackSection />)
     expect(
-      screen.getByText((c) => c.includes("不会侵入 Hermes / OpenClaw 核心")),
+      screen.getByText((c) => c.includes("不会侵入 ORRIX Core / ORRIX Edge 核心")),
     ).toBeInTheDocument()
   })
 })

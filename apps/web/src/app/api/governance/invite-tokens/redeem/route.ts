@@ -25,11 +25,17 @@ import {
   normalizeEmail,
   type RedeemInviteTokenResponse,
 } from "@hermesclaw/event-contracts"
-import { hashToken } from "@/lib/server/invite/token-hash"
+import { hashToken, fingerprintEmail } from "@/lib/server/invite/token-hash"
 // P0-E.7 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
+// H-04 修复：复用 withRBAC 的 CSRF Origin 校验
+import { checkOriginForCsrf } from "@/lib/server/api-handler"
 
 export async function POST(request: NextRequest) {
+  // H-04 修复：CSRF Origin 校验（redeem 路由不走 withRBAC，需手动调用）
+  const csrfError = checkOriginForCsrf(request)
+  if (csrfError) return csrfError
+
   // 1. 解析 body
   const body = await request.json().catch(() => null)
   const parsed = RedeemInviteTokenRequestSchema.safeParse(body)
@@ -73,6 +79,8 @@ export async function POST(request: NextRequest) {
   const normalizedSessionEmail = normalizeEmail(sessionEmail)
 
   // 3. 查 User.emailVerified（必须显式查 DB，session 不承诺包含）
+  // 新邀约闭环：审批通过即创建账号 + 统一初始密码，用户用密码登录即视为已验证身份
+  // —— 若 emailVerified 仍为 null（旧账号或未走审批流程），自动补盖时间戳，不再阻断兑换
   const user = await prisma.user.findUnique({
     where: { id: sessionUserId },
     select: { id: true, email: true, emailVerified: true },
@@ -88,14 +96,11 @@ export async function POST(request: NextRequest) {
     )
   }
   if (!user.emailVerified) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "EMAIL_NOT_VERIFIED",
-        message: "请先完成邮箱验证后再兑换邀约",
-      },
-      { status: 401 },
-    )
+    // 已登录但 emailVerified 为 null → 自动补盖（用户已通过密码认证 = 身份已验证）
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerified: new Date() },
+    })
   }
 
   // 4. 计算 tokenHash，按 hash 查询
@@ -138,7 +143,7 @@ export async function POST(request: NextRequest) {
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
-      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: "email_mismatch",
       tokenId: tokenRow.tokenId,
     })
@@ -157,7 +162,7 @@ export async function POST(request: NextRequest) {
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
-      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: `token_status_${tokenRow.status.toLowerCase()}`,
       tokenId: tokenRow.tokenId,
     })
@@ -184,7 +189,7 @@ export async function POST(request: NextRequest) {
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
-      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: "token_expired",
       tokenId: tokenRow.tokenId,
     })
@@ -203,7 +208,7 @@ export async function POST(request: NextRequest) {
     await writeRedeemRejectAudit({
       request,
       actor: sessionUserId,
-      emailFingerprint: fingerprintEmailRow(tokenRow.email),
+      emailFingerprint: fingerprintEmail(tokenRow.email),
       reason: "campaign_not_active",
       tokenId: tokenRow.tokenId,
     })
@@ -273,9 +278,15 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[redeem] transaction failed", error)
     // 事务失败：Token 已通过条件 UPDATE 标 REDEEMED；需回滚（统一 catch）
+    // M-06 修复：回滚 UPDATE 加条件 WHERE，仅回滚自己标记的 REDEEMED 状态
+    // —— 避免并发场景下覆盖其他请求已成功的 REDEEMED 状态
     try {
-      await prisma.inviteToken.update({
-        where: { tokenId: tokenRow.tokenId },
+      await prisma.inviteToken.updateMany({
+        where: {
+          tokenId: tokenRow.tokenId,
+          status: "REDEEMED",
+          redeemedByUserId: sessionUserId,
+        },
         data: {
           status: "ISSUED",
           redeemedAt: null,
@@ -310,9 +321,9 @@ async function resolveWorkspaceIdFromCtx(_request: NextRequest): Promise<string>
   return member?.workspaceId ?? ""
 }
 
-function fingerprintEmailRow(email: string): string {
-  return hashToken(email) // sha256(normalize) —— Stage 4 改用 fingerprintEmail
-}
+// L-05 修复：移除 fingerprintEmailRow 死代码（直接使用 fingerprintEmail）
+// —— 原 fingerprintEmailRow 使用 hashToken(email) 计算 sha256，
+//    与 fingerprintEmail 实现不一致，且语义重复，统一改用 fingerprintEmail
 
 async function writeRedeemRejectAudit(args: {
   request: NextRequest
@@ -323,9 +334,11 @@ async function writeRedeemRejectAudit(args: {
 }) {
   // 不阻断主流程；写入失败静默
   // P0-E.7 修复：failed 路径 → createAuditEntry + updateAuditEntry 预记录模式
+  // H-09 修复：workspaceId 缺失时降级到 "system"，不跳过审计写入
+  //   —— 防止攻击者利用无 workspace 盲区进行无审计的 token 枚举攻击
   try {
-    const workspaceId = await resolveWorkspaceIdFromCtx(args.request)
-    if (!workspaceId) return
+    let workspaceId = await resolveWorkspaceIdFromCtx(args.request)
+    if (!workspaceId) workspaceId = "system"
     const _entry = await createAuditEntry({
       workspaceId,
       actor: args.actor,

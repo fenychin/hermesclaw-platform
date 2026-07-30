@@ -1,20 +1,21 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
 const TAGLINES = [
-  "可规划 · 可执行 · 可记忆",
-  "可治理 · 可审计 · 可回滚",
-  "可进化 · 可按行业装配",
+  "Every AI Action, Accounted For.",
+  "每一次AI行动，皆可追溯。",
+  "可规划 · 可执行 · 可治理 · 可回滚",
 ]
 
 const FLOW_STEPS = [
-  { label: "意图解析", color: "var(--brand)", domain: "Hermes" },
-  { label: "Workflow 编排", color: "var(--brand)", domain: "Hermes" },
-  { label: "OpenClaw 执行", color: "var(--chart-2)", domain: "OpenClaw" },
-  { label: "ActionReceipt", color: "var(--chart-2)", domain: "OpenClaw" },
+  { label: "意图解析", color: "var(--brand)", domain: BRAND.controlPlane },
+  { label: "Workflow 编排", color: "var(--brand)", domain: BRAND.controlPlane },
+  { label: "ORRIX Edge 执行", color: "var(--chart-2)", domain: BRAND.executionPlane },
+  { label: "ActionReceipt", color: "var(--chart-2)", domain: BRAND.executionPlane },
   { label: "AuditLog", color: "var(--chart-3)", domain: "Governance" },
-  { label: "进化提案", color: "var(--brand)", domain: "Hermes" },
+  { label: "进化提案", color: "var(--brand)", domain: BRAND.controlPlane },
 ]
 
 export function HeroSection() {
@@ -140,7 +141,7 @@ export function HeroSection() {
               animation: "pulse 1.5s ease-in-out infinite",
             }}
           />
-          V2.20.11-beta &middot; 内测中
+          {BRAND.displayVersion} &middot; 内测中
         </div>
 
         {/* 主标题 — matches .hero-title */}

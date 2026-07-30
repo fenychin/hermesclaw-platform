@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { ShieldAlert, ShieldCheck, RefreshCw, Key, LogOut, Laptop, Smartphone, Eye, EyeOff, Loader2 } from "lucide-react";
+import { ShieldAlert, ShieldCheck, RefreshCw, Key, LogOut, Laptop, Smartphone, Eye, EyeOff, Loader2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,6 +42,17 @@ interface Device {
 }
 
 export default function SecuritySettingsPage() {
+  const router = useRouter();
+  // force=1 表示登录后强制跳转来改密码（邀约闭环初始密码必须改）
+  // 用 typeof window 检测避免 useSearchParams 的 Suspense 边界要求
+  const [forceChange, setForceChange] = useState(false);
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setForceChange(params.get("force") === "1");
+    }
+  }, []);
+
   const [loading, setLoading] = useState(true);
   const [updatingPassword, setUpdatingPassword] = useState(false);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
@@ -104,8 +116,19 @@ export default function SecuritySettingsPage() {
         body: JSON.stringify({ action: "change-password", ...data }),
       });
       if (res.ok) {
+        const result = await res.json();
         toast.success("密码已更新成功");
         reset();
+        // 邀约闭环：首次改密码后必须重新登录（用新密码建立新 session）
+        if (result.mustRelogin) {
+          toast.info("请使用新密码重新登录", {
+            description: "为了您的账户安全，请使用新密码重新登录",
+          });
+          // 跳转到登出 API，登出后会自动回到 /login
+          setTimeout(() => {
+            router.push("/api/auth/signout");
+          }, 1500);
+        }
       } else {
         const errData = await res.json();
         throw new Error(errData.error);
@@ -274,6 +297,20 @@ export default function SecuritySettingsPage() {
           <Key className="size-4 text-brand" />
           更新密码
         </div>
+
+        {/* 邀约闭环：force=1 强制改密码提示 */}
+        {forceChange && (
+          <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div className="space-y-1">
+              <p className="font-semibold">请立即修改初始密码</p>
+              <p className="leading-relaxed">
+                您当前使用的是邀约统一初始密码，存在安全风险。请修改为自定义密码后才能继续使用系统。
+                修改完成后需要使用新密码重新登录。
+              </p>
+            </div>
+          </div>
+        )}
         <form onSubmit={handleSubmit(onPasswordSubmit)} className="space-y-4 max-w-md">
           {/* 当前密码 */}
           <div className="flex flex-col gap-1.5">

@@ -57,8 +57,24 @@ export const POST = withRBAC<RouteCtx>(async (
   try {
     const actor = await actorFromSession()
 
+    // P0 数据链修复：workspaceId 必须存在，禁止 fallback undefined（与 DELETE [name] 路由一致）
+    // 否则 listMcpInstances(undefined) 会跨工作空间查询所有实例，造成数据泄漏 + 误停风险
+    if (!ctx.workspaceId) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "工作空间未识别，请重新登录后重试",
+            reason: "missing_workspace",
+            nextStep: "退出登录后重新进入工作空间",
+          },
+        },
+        { status: 400 },
+      )
+    }
+
     // 查询实例并校验归属：instance.serverId === name 且属于当前 workspace
-    const allInstances = await listMcpInstances(ctx.workspaceId || undefined)
+    const allInstances = await listMcpInstances(ctx.workspaceId)
     const target = allInstances.find((inst) => inst.instanceId === instanceId)
 
     if (!target) {

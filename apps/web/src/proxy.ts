@@ -14,13 +14,16 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-/** 跳过路径前缀（静态资源 / 认证回调 / 健康检查） */
+/** 跳过路径前缀（静态资源 / 认证回调 / 健康检查 / 公开营销 API） */
 const SKIP_PREFIXES = [
   "/_next/",
   "/static/",
   "/favicon.ico",
   "/api/auth/",
   "/api/health",
+  // M-13 修复：已确认 /api/marketing/early-access 仍被 CTASection.tsx 使用，非死代码
+  // —— 公开 API 无 session 上下文，跳过 session 检查；rate limit 由路由内部处理
+  "/api/marketing/",
 ];
 
 /** Auth.js 端点：命中后写标记头供客户端诊断（dev 模式专用） */
@@ -88,11 +91,16 @@ function isDevAuthBypassEnabled(): boolean {
 const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
 
 /** 公开页面（无需登录即可访问） */
-const PUBLIC_PAGES = ["/login", "/register", "/forgot-password", "/industry-intelligence", "/", "/invite/redeem"];
+const PUBLIC_PAGES = ["/login", "/register", "/forgot-password", "/industry-intelligence", "/"];
 
 /** 从请求 cookie 中读取 session token（兼容开发 / 生产 cookie 名） */
 function getSessionToken(request: NextRequest): string | undefined {
+  // next-auth v4 默认 cookie 名：next-auth.session-token（HTTP）/ __Secure-next-auth.session-token（HTTPS）
+  // next-auth v5 默认 cookie 名：authjs.session-token / __Secure-authjs.session-token
+  // 本项目 auth.ts 显式配置为 `next-auth.session-token`，优先匹配
   return (
+    request.cookies.get("next-auth.session-token")?.value ??
+    request.cookies.get("__Secure-next-auth.session-token")?.value ??
     request.cookies.get("authjs.session-token")?.value ??
     request.cookies.get("__Secure-authjs.session-token")?.value
   );

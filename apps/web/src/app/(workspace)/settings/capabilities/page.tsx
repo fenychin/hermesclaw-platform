@@ -2,8 +2,12 @@
  * /settings/capabilities —— 能力注册页
  *
  * 数据源：GET /api/capabilities（capability-registry.ts）
- * 展示：capabilityKey、版本、状态（registered/yanked/degraded）、health 趋势
- * 高风险操作（yank/deprecate）本次仅展示入口按钮但先禁用
+ * 展示：capabilityKey、版本、状态（active/deprecated/yanked）、health 趋势
+ * 高风险操作（yank/deprecate）已接入后端真实路由，非占位
+ *
+ * 状态枚举与后端 schema.prisma `CapabilityVersion.status` 对齐：
+ *   - 'draft' | 'active' | 'deprecated' | 'yanked'
+ *   注意：'degraded' 属于 healthStatus 而非 status，不可混用。
  *
  * @module apps/web
  */
@@ -30,27 +34,38 @@ import { fetchWithWorkspace } from "@/lib/api-client"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 
-/** 后端 /api/capabilities 返回的能力条目 */
+/**
+ * 后端 /api/capabilities 返回的能力条目。
+ * 字段对齐 `CapabilityVersion` schema + `CapabilityRegistration` 契约。
+ */
 interface CapabilityItem {
   capabilityId: string
   capabilityType: string
   version: string
-  status: string // "registered" | "yanked" | "degraded"
-  healthStatus?: string
+  status: string // 'draft' | 'active' | 'deprecated' | 'yanked'
+  healthStatus?: string // 'healthy' | 'degraded' | 'unhealthy' | 'unknown'
   displayName?: string
   description?: string
   tags?: string[]
   publishedBy?: string
   publishedAt?: string
+  // 健康度统计（后端 listCapabilities 已返回，前端原缺失导致趋势展示不全）
+  successCount?: number
+  failureCount?: number
+  avgLatencyMs?: number
+  lastHealthCheckAt?: string
+  deprecatedAt?: string
+  deprecatedBy?: string
+  deprecationReason?: string
 }
 
-type RegistryStatus = "registered" | "yanked" | "degraded" | "all"
+type RegistryStatus = "active" | "yanked" | "deprecated" | "all"
 
 const STATUS_META: Record<
   Exclude<RegistryStatus, "all">,
   { label: string; color: string; icon: React.ElementType; description: string }
 > = {
-  registered: {
+  active: {
     label: "已注册",
     color: "bg-success/15 text-success border-success/30",
     icon: CircleCheck,
@@ -62,11 +77,11 @@ const STATUS_META: Record<
     icon: CircleX,
     description: "能力已被强制下线，调用将被阻断",
   },
-  degraded: {
-    label: "已降级",
+  deprecated: {
+    label: "已废弃",
     color: "bg-warning/15 text-warning border-warning/30",
     icon: TriangleAlert,
-    description: "能力健康度下降，部分功能可能不可用",
+    description: "能力已被废弃，调用会写入 WARNING 审计但不阻断",
   },
 }
 
@@ -174,9 +189,9 @@ export default function CapabilitiesPage() {
 
   const stats = {
     total: capabilities.length,
-    registered: capabilities.filter((c) => c.status === "registered").length,
+    active: capabilities.filter((c) => c.status === "active").length,
     yanked: capabilities.filter((c) => c.status === "yanked").length,
-    degraded: capabilities.filter((c) => c.status === "degraded").length,
+    deprecated: capabilities.filter((c) => c.status === "deprecated").length,
   }
 
   return (
@@ -202,8 +217,8 @@ export default function CapabilitiesPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
           { key: "total", label: "全部", color: "text-foreground" },
-          { key: "registered", label: "已注册", color: "text-success" },
-          { key: "degraded", label: "已降级", color: "text-warning" },
+          { key: "active", label: "已注册", color: "text-success" },
+          { key: "deprecated", label: "已废弃", color: "text-warning" },
           { key: "yanked", label: "已下线", color: "text-danger" },
         ].map((s) => (
           <div
@@ -222,8 +237,8 @@ export default function CapabilitiesPage() {
       <div className="flex items-center gap-2 border-b border-border/60 pb-3">
         {([
           { v: "all", l: "全部" },
-          { v: "registered", l: "已注册" },
-          { v: "degraded", l: "已降级" },
+          { v: "active", l: "已注册" },
+          { v: "deprecated", l: "已废弃" },
           { v: "yanked", l: "已下线" },
         ] as const).map((t) => (
           <button
@@ -274,16 +289,23 @@ export default function CapabilitiesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((cap) => {
             const status = cap.status as Exclude<RegistryStatus, "all">
-            const meta = STATUS_META[status] ?? STATUS_META.registered
+            const meta = STATUS_META[status] ?? STATUS_META.active
             const Icon = meta.icon
-            const isDegradedOrYanked = status === "degraded" || status === "yanked"
+            const isDeprecatedOrYanked = status === "deprecated" || status === "yanked"
+            const hasHealthStats =
+              (cap.successCount ?? 0) > 0 || (cap.failureCount ?? 0) > 0
+            const totalCalls = (cap.successCount ?? 0) + (cap.failureCount ?? 0)
+            const successRate =
+              totalCalls > 0
+                ? ((cap.successCount ?? 0) / totalCalls) * 100
+                : null
             return (
               <div
                 key={cap.capabilityId}
                 className={cn(
                   "bg-card border border-border rounded-lg p-4 space-y-3",
                   "hover:border-primary/30 hover:shadow-sm transition-all",
-                  isDegradedOrYanked && "border-warning/20",
+                  isDeprecatedOrYanked && "border-warning/20",
                 )}
               >
                 {/* 顶部：capabilityKey + 版本 + 状态徽章 */}
@@ -320,10 +342,23 @@ export default function CapabilitiesPage() {
                   </div>
                 )}
 
-                {/* 健康趋势 */}
+                {/* 废弃原因（仅 deprecated/yanked 状态展示） */}
+                {isDeprecatedOrYanked && cap.deprecationReason && (
+                  <div className="text-[10px] text-warning bg-warning/5 border border-warning/20 rounded-lg px-2.5 py-1.5">
+                    <span className="font-semibold">原因：</span>
+                    {cap.deprecationReason}
+                    {cap.deprecatedBy && (
+                      <span className="ml-2 text-muted-foreground">
+                        by {cap.deprecatedBy}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* 健康趋势：成功率 + 平均延迟 + 健康状态 + 最近检查时间 */}
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div>
-                    <span className="text-muted-foreground">健康趋势:</span>
+                    <span className="text-muted-foreground">健康状态:</span>
                     <div
                       className={cn(
                         "font-mono font-bold",
@@ -334,11 +369,35 @@ export default function CapabilitiesPage() {
                     </div>
                   </div>
                   <div>
+                    <span className="text-muted-foreground">成功率:</span>
+                    <div className="font-mono text-foreground">
+                      {hasHealthStats && successRate !== null
+                        ? `${successRate.toFixed(1)}% (${cap.successCount}/${totalCalls})`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">平均延迟:</span>
+                    <div className="font-mono text-foreground">
+                      {hasHealthStats && (cap.avgLatencyMs ?? 0) > 0
+                        ? `${Math.round(cap.avgLatencyMs ?? 0)}ms`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
                     <span className="text-muted-foreground">发布者:</span>
                     <div className="font-mono text-foreground truncate">
                       {cap.publishedBy ?? "—"}
                     </div>
                   </div>
+                  {cap.lastHealthCheckAt && (
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground">最近检查:</span>
+                      <span className="text-foreground ml-1">
+                        {new Date(cap.lastHealthCheckAt).toLocaleString("zh-CN")}
+                      </span>
+                    </div>
+                  )}
                   {cap.publishedAt && (
                     <div className="col-span-2">
                       <span className="text-muted-foreground">发布时间:</span>
