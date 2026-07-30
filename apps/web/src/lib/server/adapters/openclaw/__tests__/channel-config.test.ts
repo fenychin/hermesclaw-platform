@@ -59,14 +59,17 @@ describe("ChannelConfigAdapter", () => {
   })
 
   describe("addChannel", () => {
-    it("token 在 config 中 → 直接调用 addChannel(channel, token)", async () => {
+    it("token 在 config 中 → 直接调用 addChannel(channel, token)（关闭 SecretRef 持久化）", async () => {
       stub.addChannel.mockResolvedValue("ok telegram")
-      const result = await adapter.addChannel({
-        channel: "telegram",
-        token: "T-123",
-        name: "bot1",
-        accountId: "acc1",
-      })
+      const result = await adapter.addChannel(
+        {
+          channel: "telegram",
+          token: "T-123",
+          name: "bot1",
+          accountId: "acc1",
+        },
+        { persistSecretRef: false },
+      )
       expect(result.ok).toBe(true)
       expect(stub.addChannel).toHaveBeenCalledWith("telegram", "T-123")
     })
@@ -75,7 +78,8 @@ describe("ChannelConfigAdapter", () => {
       stub.addChannel.mockResolvedValue("ok feishu")
       const result = await adapter.addChannel(
         { channel: "feishu" },
-        { feishu_token: "F-123" }
+        { persistSecretRef: false },
+        { feishu_token: "F-123" },
       )
       expect(result.ok).toBe(true)
       expect(stub.addChannel).toHaveBeenCalledWith("feishu", "F-123")
@@ -83,13 +87,17 @@ describe("ChannelConfigAdapter", () => {
 
     it("token 来自 OPENCLAW_CHANNEL_TOKEN 兜底", async () => {
       stub.addChannel.mockResolvedValue("ok wecom")
-      const result = await adapter.addChannel({ channel: "wecom" }, { OPENCLAW_CHANNEL_TOKEN: "W-1" })
+      const result = await adapter.addChannel(
+        { channel: "wecom" },
+        { persistSecretRef: false },
+        { OPENCLAW_CHANNEL_TOKEN: "W-1" },
+      )
       expect(result.ok).toBe(true)
       expect(stub.addChannel).toHaveBeenCalledWith("wecom", "W-1")
     })
 
     it("token 缺失 → 返回 ok=false", async () => {
-      const result = await adapter.addChannel({ channel: "slack" })
+      const result = await adapter.addChannel({ channel: "slack" }, { persistSecretRef: false })
       expect(result.ok).toBe(false)
       expect(result.error).toMatch(/缺少凭据/)
       expect(stub.addChannel).not.toHaveBeenCalled()
@@ -97,32 +105,50 @@ describe("ChannelConfigAdapter", () => {
 
     it("CLI 抛错 → 返回 ok=false + 业务翻译", async () => {
       stub.addChannel.mockRejectedValue(new Error("cli exit 1"))
-      const result = await adapter.addChannel({ channel: "telegram", token: "T" })
+      const result = await adapter.addChannel(
+        { channel: "telegram", token: "T" },
+        { persistSecretRef: false },
+      )
       expect(result.ok).toBe(false)
       expect(result.error).toContain("cli exit 1")
     })
 
     it("支持 feishu 渠道类型", async () => {
       stub.addChannel.mockResolvedValue("ok")
-      const result = await adapter.addChannel({ channel: "feishu", token: "x" })
+      const result = await adapter.addChannel(
+        { channel: "feishu", token: "x" },
+        { persistSecretRef: false },
+      )
       expect(result.ok).toBe(true)
       expect(stub.addChannel).toHaveBeenCalledWith("feishu", "x")
     })
 
     it("支持 wecom 渠道类型", async () => {
       stub.addChannel.mockResolvedValue("ok")
-      const result = await adapter.addChannel({ channel: "wecom", token: "x" })
+      const result = await adapter.addChannel(
+        { channel: "wecom", token: "x" },
+        { persistSecretRef: false },
+      )
       expect(result.ok).toBe(true)
       expect(stub.addChannel).toHaveBeenCalledWith("wecom", "x")
+    })
+
+    it("SecretRef 持久化：缺 userId/workspaceId → ok=false", async () => {
+      const result = await adapter.addChannel(
+        { channel: "telegram", token: "T" },
+        { persistSecretRef: true },
+      )
+      expect(result.ok).toBe(false)
+      expect(result.error).toMatch(/userId 和 workspaceId/)
+      expect(stub.addChannel).not.toHaveBeenCalled()
     })
   })
 
   describe("removeChannel", () => {
-    it("成功移除", async () => {
+    it("成功移除（无 SecretRef 关联）", async () => {
       stub.removeChannel.mockResolvedValue("ok")
-      const result = await adapter.removeChannel("telegram", "acc1")
+      const result = await adapter.removeChannel("telegram")
       expect(result.ok).toBe(true)
-      // accountId 应被忽略（CLI 版本不支持多账户）
       expect(stub.removeChannel).toHaveBeenCalledWith("telegram")
     })
 

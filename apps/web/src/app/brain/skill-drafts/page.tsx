@@ -41,6 +41,10 @@ interface SkillDraft {
   rationale: string
   status: "pending_review" | "approved" | "rejected"
   approvalCheckpointId: string | null
+  // 审批闭环数据（GET 路由已补全返回）
+  reviewedBy: string | null
+  reviewedAt: string | null
+  rejectedReason: string | null
   createdAt: string
   updatedAt: string
 }
@@ -97,7 +101,9 @@ export default function SkillDraftsPage() {
         activeTab === "all"
           ? "/api/skill-drafts"
           : `/api/skill-drafts?status=${activeTab}`
-      const res = await fetch(url, { cache: "no-store" })
+      // P0 修复：必须走 fetchWithWorkspace 注入 x-workspace-id header，
+      // 否则 withRBAC 会 fallback 到 "default" workspace，跨 workspace 时返回错误数据或空列表
+      const res = await fetchWithWorkspace(url, { cache: "no-store" })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const body = (await res.json()) as SkillDraftsResponse
       setData(body)
@@ -126,7 +132,7 @@ export default function SkillDraftsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // P0-1 修复：不再传 approvedBy，后端强制从会话提取 ctx.userId
-        body: JSON.stringify({ comment: "Approved from /brain/skill-drafts" }),
+        // 移除硬编码占位注释，让审计日志 detail 直接由后端 trigger 摘要生成
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
@@ -285,7 +291,7 @@ export default function SkillDraftsPage() {
 
       {/* 数据源说明 */}
       <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
-        数据源：<code className="px-1 bg-card/40 rounded">LearnedSkillDraft</code> 表（prisma/schema.prisma L2464）+
+        数据源：<code className="px-1 bg-card/40 rounded">LearnedSkillDraft</code> 表 +
         审批 API：<code className="px-1 bg-card/40 rounded">/api/skill-drafts/[id]/{`{approve,reject}`}</code>。
         治理对齐：§4.2 默认禁止高危自动修改 + §6.5 审批与 AuditLog 强关联。
       </div>
@@ -408,6 +414,27 @@ function DraftCard({
             <div>
               <div className="text-muted-foreground text-[10px] uppercase tracking-wider mb-1">审批检查点</div>
               <code className="text-[10px]">{draft.approvalCheckpointId}</code>
+            </div>
+          )}
+
+          {/* 审批闭环数据：已审批/已驳回 时展示审批人 + 时间 + 驳回原因 */}
+          {!isPending && draft.reviewedBy && (
+            <div className="pt-2 border-t border-border/20 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground text-[10px] uppercase tracking-wider">审批人</span>
+                <code className="text-[10px]">{draft.reviewedBy}</code>
+                {draft.reviewedAt && (
+                  <span className="text-[10px] text-muted-foreground">
+                    {new Date(draft.reviewedAt).toLocaleString("zh-CN")}
+                  </span>
+                )}
+              </div>
+              {draft.status === "rejected" && draft.rejectedReason && (
+                <div>
+                  <div className="text-muted-foreground text-[10px] uppercase tracking-wider mb-1">驳回原因</div>
+                  <div className="text-foreground">{draft.rejectedReason}</div>
+                </div>
+              )}
             </div>
           )}
 

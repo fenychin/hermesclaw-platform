@@ -63,7 +63,7 @@ export function AnswerDecisionTrail({
 
   const phases: Phase[] = [
     {
-      label: "1. Hermes 接收输入",
+      label: "1. ORRIX Core 接收输入",
       status: "done",
       detail: isFinal ? "已接收" : streamState?.startedAt ? "已接收" : "等待中",
     },

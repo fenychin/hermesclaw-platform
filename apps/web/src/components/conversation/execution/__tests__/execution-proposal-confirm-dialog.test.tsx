@@ -8,7 +8,7 @@
  * 合同约束：
  * - 必须展示：执行内容、步骤数、风险等级、自动化等级、审批状态、
  *   外部动作数量、不可逆动作数量、"执行过程中将产生可追踪回执"
- * - 确认按钮文案只能是"确认并提交 Hermes"
+ * - 确认按钮文案只能是"确认并提交 ORRIX Core"
  * - 不得写"立即执行"或"保证完成"
  * - 支持 Escape 关闭、focus trap（由 Dialog 组件提供）
  * - 禁止：暗示提交即完成、提交即成功
@@ -292,7 +292,7 @@ describe("ExecutionProposalConfirmDialog — 回执提示", () => {
 })
 
 describe("ExecutionProposalConfirmDialog — 按钮文案", () => {
-  it("确认按钮文案是「确认并提交 Hermes」", () => {
+  it("确认按钮文案是「确认并提交 ORRIX Core」", () => {
     const proposal = makeProposalDetail()
     render(
       <ExecutionProposalConfirmDialog
@@ -303,12 +303,12 @@ describe("ExecutionProposalConfirmDialog — 按钮文案", () => {
       />,
     )
 
-    // 标题与按钮文案都是「确认并提交 Hermes」
-    const matches = screen.getAllByText("确认并提交 Hermes")
+    // 标题与按钮文案都是「确认并提交 ORRIX Core」
+    const matches = screen.getAllByText("确认并提交 ORRIX Core")
     expect(matches.length).toBeGreaterThanOrEqual(2)
   })
 
-  it("确认按钮 aria-label 包含「确认并提交 Hermes」", () => {
+  it("确认按钮 aria-label 包含「确认并提交 ORRIX Core」", () => {
     const proposal = makeProposalDetail()
     render(
       <ExecutionProposalConfirmDialog
@@ -321,7 +321,7 @@ describe("ExecutionProposalConfirmDialog — 按钮文案", () => {
 
     // 找到带 aria-label 的按钮
     const btn = screen.getByLabelText(
-      "确认并提交 Hermes 受控发起执行",
+      "确认并提交 ORRIX Core 受控发起执行",
     )
     expect(btn).toBeInTheDocument()
   })
@@ -416,7 +416,7 @@ describe("ExecutionProposalConfirmDialog — 交互行为", () => {
 
     // 用 aria-label 找到确认按钮，避免与 DialogTitle 冲突
     const confirmBtn = screen.getByLabelText(
-      "确认并提交 Hermes 受控发起执行",
+      "确认并提交 ORRIX Core 受控发起执行",
     )
     fireEvent.click(confirmBtn)
 
@@ -456,7 +456,7 @@ describe("ExecutionProposalConfirmDialog — 交互行为", () => {
 
     expect(screen.queryByText("执行内容")).not.toBeInTheDocument()
     expect(
-      screen.queryByText("确认并提交 Hermes"),
+      screen.queryByText("确认并提交 ORRIX Core"),
     ).not.toBeInTheDocument()
   })
 

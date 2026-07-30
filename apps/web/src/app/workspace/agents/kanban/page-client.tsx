@@ -1,8 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState, useCallback } from "react";
 import {
   Columns2,
   RefreshCw,
@@ -16,13 +14,11 @@ import {
   Loader2,
   Users,
   Cpu,
+  Receipt,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import type { OrchestrationSessionItem } from "./page";
-// MVP 简化：ExecutionStatusBar 暂未使用（治理字段未填充），待 Kanban API 落地后恢复
-// import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
-import { useEventStreamStatus } from "@/components/common/evidence-badges";
 import { useActionReceipts } from "@/hooks/use-action-receipts";
 
 // ----- 类型 -----
@@ -46,6 +42,8 @@ interface KanbanTask {
 interface KanbanData {
   sessionId: string;
   sessionStatus: string;
+  /** 关联 WorkflowRun，用于查询 ActionReceipt（schema 中 OrchestrationSession.workflowRunId） */
+  workflowRunId: string;
   columns: KanbanColumn[];
   summary: {
     pending: number;
@@ -55,12 +53,6 @@ interface KanbanData {
     skipped: number;
     total: number;
   };
-  /** v3.44 治理元数据（可选，从 envelopeSnapshot 提取） */
-  automationLevel?: string;
-  riskLevel?: string;
-  approvalStatus?: string;
-  workflowRunId?: string;
-  traceId?: string;
 }
 
 // ----- 状态颜色映射 -----
@@ -76,14 +68,13 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
 // ----- 组件 -----
 
 export default function KanbanPageClient({ sessions }: { sessions: OrchestrationSessionItem[] }) {
-  const router = useRouter();
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [kanbanData, setKanbanData] = useState<KanbanData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // v3.44 SSE 状态 + ActionReceipt 查询
-  const sseStatus = useEventStreamStatus();
+  // ActionReceipt 查询：当 kanbanData.workflowRunId 存在时，按 5s 轮询拉取该 WorkflowRun 的回执
+  // 数据链：OrchestrationSession.workflowRunId → /api/action-receipts?workflowRunId=xxx → 回执列表
   const { data: receipts } = useActionReceipts(kanbanData?.workflowRunId, {
     enabled: !!kanbanData?.workflowRunId,
   });
@@ -174,12 +165,22 @@ export default function KanbanPageClient({ sessions }: { sessions: Orchestration
           <span className="flex items-center gap-1 text-xs text-emerald-400"><CheckCircle className="size-3" />{kanbanData.summary.completed}</span>
           <span className="flex items-center gap-1 text-xs text-red-400"><XCircle className="size-3" />{kanbanData.summary.failed}</span>
           <span className="flex items-center gap-1 text-xs text-gray-400"><SkipForward className="size-3" />{kanbanData.summary.skipped}</span>
+          {kanbanData.workflowRunId && (
+            <>
+              <div className="h-4 w-px bg-border" />
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Receipt className="size-3" />
+                回执
+                <strong className="text-emerald-400">{receiptCount}</strong>
+                /
+                <strong className="text-foreground">{totalReceipts}</strong>
+              </span>
+              <code className="text-[10px] text-muted-foreground/50 bg-card px-1.5 py-0.5 rounded max-w-[160px] truncate">
+                {kanbanData.workflowRunId}
+              </code>
+            </>
+          )}
         </div>
-
-        {/* MVP 简化：隐藏 v3.44 ExecutionStatusBar 假象
-            kanban API (route.ts:98-106) 未返回 automationLevel/riskLevel/approvalStatus/
-            workflowRunId/traceId 字段，此状态栏永远不渲染，造成 UI 假象与认知负担。
-            待 Kanban API 真正填充治理字段后再恢复。 */}
 
         {/* 看板列 */}
         <div className="flex-1 overflow-x-auto overflow-y-auto p-4">

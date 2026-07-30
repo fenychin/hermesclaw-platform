@@ -153,9 +153,11 @@ export const DELETE = withRBAC<RouteCtx>(async (
     }
 
     // P0 修复：补 mcp.server.stopped 审计（注释声称有，代码未实现）
+    // P0 数据链修复：actor 来自 actorFromSession() 返回值为 string 类型，
+    // 原 actor.userId 会写入 undefined，导致审计字段缺失操作人。统一使用 actor 字符串。
     try {
       await writeAuditLog({
-        actor: actor.userId,
+        actor: actor,
         action: "mcp.server.stopped",
         targetType: "McpServer",
         targetId: name,

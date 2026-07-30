@@ -43,6 +43,11 @@ export const GET = withRBAC(
           rationale: true,
           status: true,
           approvalCheckpointId: true,
+          // 修复：补全审批闭环数据 —— approve/reject 路由写入这三个字段，
+          // GET 必须返回，否则前端无法展示"谁审批/何时审批/驳回原因"
+          reviewedBy: true,
+          reviewedAt: true,
+          rejectedReason: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -61,6 +66,9 @@ export const GET = withRBAC(
       for (const g of groupStats) {
         stats[g.status] = g._count.id
       }
+      // 修复：total 应为该 workspace 下所有状态 draft 的总数（stats 三项之和），
+      // 而非当前 status 筛选下的 drafts.length —— 否则切 tab 时"总数"会跟着变小
+      const total = stats.pending_review + stats.approved + stats.rejected
 
       return Response.json({
         success: true,
@@ -69,9 +77,11 @@ export const GET = withRBAC(
             ...d,
             createdAt: d.createdAt.toISOString(),
             updatedAt: d.updatedAt.toISOString(),
+            // reviewedAt 可能为 null（pending_review 状态），需条件序列化
+            reviewedAt: d.reviewedAt ? d.reviewedAt.toISOString() : null,
           })),
           stats,
-          total: drafts.length,
+          total,
           contractVersion: "0.1.0",
         },
       })

@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { BRAND } from "@/lib/branding";
 
 /**
  * PWA Web App Manifest
@@ -9,11 +10,11 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    id: "hermesclaw-mobile",
-    name: "HermesClaw 移动执行追踪",
-    short_name: "HermesClaw",
+    id: "orrix-mobile",
+    name: `${BRAND.product} 移动执行追踪`,
+    short_name: BRAND.product,
     description:
-      "HermesClaw 外勤销售移动端 PWA — 任务执行追踪、Harness 审批、系统通知",
+      "ORRIX 外勤销售移动端 PWA — 任务执行追踪、Harness 审批、系统通知",
     start_url: "/mobile/tasks",
     scope: "/mobile",
     display: "standalone",

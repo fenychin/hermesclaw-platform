@@ -74,10 +74,10 @@ export const ExecutionProposalActionBar = memo(
             type="button"
             size="xs"
             onClick={onConfirmDispatch}
-            aria-label="确认并提交 Hermes 受控发起执行"
+            aria-label="确认并提交 ORRIX Core 受控发起执行"
           >
             <Send className="mr-1 h-3 w-3" aria-hidden="true" />
-            确认并提交 Hermes
+            确认并提交 ORRIX Core
           </Button>
         )}
 

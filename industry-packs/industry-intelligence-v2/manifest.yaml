@@ -12,8 +12,12 @@ description: >
   决策推演沙盘(P4)、人机进化核心(P5)。
   每个板块绑定独立心跳 Agent（A1-A5），通过 SSE 事件流驱动。
 author: HermesClaw Team
-compatibleHermesApi: ">=1.0.0"
-compatibleRuntimeApi: ">=1.0.0"
+compatibleHermesApi:
+  min: "1.0.0"
+  max: "4.0.0"
+compatibleRuntimeApi:
+  min: "1.0.0"
+  max: "4.0.0"
 directories:
   agents: true
   workflows: true

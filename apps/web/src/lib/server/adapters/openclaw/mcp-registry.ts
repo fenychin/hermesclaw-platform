@@ -377,8 +377,10 @@ export class MCPRegistryAdapter {
 
   /**
    * 列出所有 MCP Server 进程实例（从 Prisma RuntimeInstance 查询）。
+   *
+   * P0 数据链修复：workspaceId 必填（与 listMcpInstances 签名对齐）。
    */
-  async listInstances(workspaceId?: string): Promise<MCPServerInstance[]> {
+  async listInstances(workspaceId: string): Promise<MCPServerInstance[]> {
     return listMcpInstances(workspaceId)
   }
 
@@ -799,18 +801,21 @@ export async function registerMcpServerInstance(spec: MCPServerSpec): Promise<MC
  *
  * 服务重启后内存 Map 清空，但 Prisma 中 RuntimeInstance 仍保留。
  * 检测到内存无对应句柄的 healthy 实例 → 标记为 degraded。
+ *
+ * P0 数据链修复：workspaceId 必填，禁止 fallback 查询所有工作空间实例。
+ * 调用方应先校验 ctx.workspaceId 存在，本函数作为防御性兜底。
  */
-export async function listMcpInstances(workspaceId?: string): Promise<MCPServerInstance[]> {
+export async function listMcpInstances(workspaceId: string): Promise<MCPServerInstance[]> {
   const { prisma } = await import("@/lib/prisma")
 
-  const where: Record<string, unknown> = {}
-  if (workspaceId) {
-    where.workspaceId = workspaceId
+  // 防御性兜底：workspaceId 必须存在，否则返回空数组（拒绝跨工作空间查询）
+  if (!workspaceId) {
+    return []
   }
 
   const instances = await prisma.runtimeInstance.findMany({
     where: {
-      ...where,
+      workspaceId,
       poolId: MCP_RUNTIME_POOL_ID,
     },
     orderBy: { startedAt: "desc" },

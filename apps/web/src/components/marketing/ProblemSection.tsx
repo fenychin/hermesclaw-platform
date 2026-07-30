@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
 const PROBLEMS = [
   {
@@ -10,8 +11,8 @@ const PROBLEMS = [
     painDesc: "问答之后谁来执行？执行结果如何沉淀？",
     backColor: "color-mix(in srgb, var(--brand) 8%, transparent)",
     accentColor: "var(--brand)",
-    solutionTitle: "HermesClaw 解法",
-    solutionDesc: "Hermes 编排 WorkflowRun，OpenClaw 回传 ActionReceipt，形成可验证闭环。",
+    solutionTitle: `${BRAND.product} 解法`,
+    solutionDesc: `${BRAND.controlPlane} 编排 WorkflowRun，${BRAND.executionPlane} 回传 ActionReceipt，形成可验证闭环。`,
   },
   {
     id: "no-memory",
@@ -20,7 +21,7 @@ const PROBLEMS = [
     painDesc: "知识散落在微信、文档、邮箱，无法沉淀。",
     backColor: "color-mix(in srgb, var(--brand) 8%, transparent)",
     accentColor: "var(--brand)",
-    solutionTitle: "HermesClaw 解法",
+    solutionTitle: `${BRAND.product} 解法`,
     solutionDesc: "三层记忆（会话 / 项目 / 组织），自动写入 AuditLog，永久可查。",
   },
   {
@@ -30,8 +31,8 @@ const PROBLEMS = [
     painDesc: "每家企业都要从零配置，成本高昂。",
     backColor: "color-mix(in srgb, var(--chart-2) 8%, transparent)",
     accentColor: "var(--chart-2)",
-    solutionTitle: "HermesClaw 解法",
-    solutionDesc: "Industry Pack 一键装载：外贸 / 医疗 / 教育 / 金融，开箱即用。",
+    solutionTitle: `${BRAND.product} 解法`,
+    solutionDesc: `${BRAND.industryLayer} 一键装载：外贸 / 医疗 / 教育 / 金融，开箱即用。`,
   },
   {
     id: "no-governance",
@@ -40,7 +41,7 @@ const PROBLEMS = [
     painDesc: "AI 执行结果无法追溯，风控和安全无保障。",
     backColor: "color-mix(in srgb, var(--chart-3) 8%, transparent)",
     accentColor: "var(--chart-3)",
-    solutionTitle: "HermesClaw 解法",
+    solutionTitle: `${BRAND.product} 解法`,
     solutionDesc: "L1-L4 自动化等级 + Approval Gate + Rollback，每步可审计。",
   },
   {
@@ -50,7 +51,7 @@ const PROBLEMS = [
     painDesc: "系统不会从成功与失败中学习，永远需要人工干预。",
     backColor: "color-mix(in srgb, var(--brand) 8%, transparent)",
     accentColor: "var(--brand)",
-    solutionTitle: "HermesClaw 解法",
+    solutionTitle: `${BRAND.product} 解法`,
     solutionDesc: "Evaluation Engine → Proposal Engine → Canary 灰度，系统持续进化。",
   },
 ] as const

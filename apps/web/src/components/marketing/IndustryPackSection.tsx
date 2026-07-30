@@ -1,47 +1,22 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
+// 真实可用行业包清单（仅列出后端实际存在 manifest.yaml 的包）
+// P1 修复（2026-07-30）：移除虚构的 medical/education/finance 三个占位 tab，
+//   仅保留 foreign-trade（与 industry-packs/foreign-trade/manifest.yaml 对齐）。
+//   agents/workflows/connectors 取自 manifest.yaml 实际声明的资源子集。
 const TABS = [
   {
     id: "foreign-trade",
     label: "外贸行业包",
     icon: "🌐",
     color: "var(--brand)",
-    agents: ["询盘跟进员", "报价生成员", "跟单协调员", "客户关系员"],
-    workflows: ["询盘自动分级", "报价审批流", "订单跟踪 SOP", "客户复盘报告"],
-    connectors: ["WhatsApp", "Gmail", "Alibaba Trade", "SAP ERP"],
+    agents: ["询盘跟进员", "线索分级员", "开发信写手", "报价代理", "客户跟进员"],
+    workflows: ["询盘自动分级", "开发信生成", "报价审批流", "订单跟踪", "客户画像"],
+    connectors: ["WhatsApp", "Alibaba RFQ", "海关数据", "CRM", "邮件群发"],
     kpis: ["询盘转化率", "报价响应时效", "订单周期", "客户满意度"],
-  },
-  {
-    id: "medical",
-    label: "医疗行业包",
-    icon: "🏥",
-    color: "var(--success)",
-    agents: ["预约管理员", "病历助理", "随访跟进员", "费用核算员"],
-    workflows: ["预约→就诊→随访", "病历生成审核", "医保核销流程"],
-    connectors: ["HIS 系统", "微信", "钉钉", "电子病历"],
-    kpis: ["预约履约率", "随访覆盖率", "平均就诊时长", "医保结算准确率"],
-  },
-  {
-    id: "education",
-    label: "教育行业包",
-    icon: "🎓",
-    color: "var(--chart-1)",
-    agents: ["招生咨询员", "学习顾问", "作业批改员", "家校沟通员"],
-    workflows: ["招生线索培育", "课程匹配推荐", "作业批改流", "家长周报生成"],
-    connectors: ["企业微信", "腾讯课堂", "学籍系统", "支付宝"],
-    kpis: ["线索转化率", "课程完成率", "家长满意度", "续费率"],
-  },
-  {
-    id: "finance",
-    label: "金融行业包",
-    icon: "📈",
-    color: "var(--chart-3)",
-    agents: ["风控审核员", "客户经理 AI", "合规审查员", "报表生成员"],
-    workflows: ["贷款申请审核", "KYC 合规流程", "风险预警处置", "月度报表生成"],
-    connectors: ["银行核心系统", "征信平台", "Bloomberg", "钉钉审批"],
-    kpis: ["审核通过率", "合规覆盖率", "坏账率", "客户 AUM"],
   },
 ] as const
 
@@ -306,7 +281,7 @@ export function IndustryPackSection() {
             fontSize: "0.8rem",
           }}
         >
-          Industry Pack 不会侵入 Hermes / OpenClaw 核心——行业逻辑完全收敛在插件层
+          Industry Pack 不会侵入 {BRAND.controlPlane} / {BRAND.executionPlane} 核心——行业逻辑完全收敛在插件层
         </p>
       </div>
 

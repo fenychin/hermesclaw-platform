@@ -9,7 +9,7 @@ export default function NotFound() {
         <div className="w-12 h-12 bg-primary/15 rounded-xl flex items-center justify-center mx-auto mb-4">
           <Bot className="w-6 h-6 text-primary" />
         </div>
-        <h1 className="text-xl font-semibold text-foreground mb-2">Hermes 找不到这个页面</h1>
+        <h1 className="text-xl font-semibold text-foreground mb-2">ORRIX 找不到这个页面</h1>
         <p className="text-muted-foreground text-sm mb-6">
           这个页面不存在或已被移除
         </p>

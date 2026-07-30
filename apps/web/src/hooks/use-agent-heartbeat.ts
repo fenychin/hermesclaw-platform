@@ -4,7 +4,8 @@
  * 初始化 Agent 心跳状态、检测离线 Agent、提供状态摘要。
  * 不发起请求——心跳状态由 useIntelStream 通过 SSE 事件更新。
  *
- * P0-6 修复：心跳数据为演示模式，非真实后端 Agent 状态
+ * 数据链闭环：isDemo 基于 store 中是否有真实心跳事件动态判断，
+ * 不再硬编码为 true。当所有 Agent 仍为初始 offline 且无 lastHeartbeatAt 时为 demo。
  */
 "use client"
 
@@ -28,7 +29,7 @@ interface UseAgentHeartbeatReturn {
   offlineAgents: AgentHeartbeatState[]
   /** 所有 Agent 心跳列表（数组形式） */
   agentList: AgentHeartbeatState[]
-  /** P0-6 修复：标注当前心跳数据为演示模式 */
+  /** 是否为演示模式：store 中所有 Agent 仍为初始 offline 状态时为 true，收到任意真实心跳后为 false */
   isDemo: boolean
 }
 
@@ -81,5 +82,13 @@ export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
     [agentList],
   )
 
-  return { heartbeats, onlineCount, offlineAgents, agentList, isDemo: true }
+  // 数据链闭环：isDemo 基于 store 中是否有真实心跳事件判断
+  // 当所有 Agent 仍为初始 offline 且无 lastHeartbeatAt 时为 demo
+  // 任意 Agent 收到过心跳（lastHeartbeatAt 非空）即为非 demo 模式
+  const isDemo = useMemo(
+    () => agentList.every((a) => a.lastHeartbeatAt === null),
+    [agentList],
+  )
+
+  return { heartbeats, onlineCount, offlineAgents, agentList, isDemo }
 }

@@ -103,6 +103,8 @@ describe("GET /api/browser/profiles", () => {
     expect(p.targetSites).toEqual(["alibaba.com"])
     expect(p.hasCookies).toBe(true)
     expect("encryptedCookies" in p).toBe(false)
+    // P1 修复：rotationHint 当前无消费方，GET 响应应剥离
+    expect("rotationHint" in p).toBe(false)
   })
 
   it("DB 异常时返回 500", async () => {

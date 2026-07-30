@@ -153,7 +153,7 @@ export function Recommendations({ report }: RecommendationsProps) {
                       </span>
                       <span
                         className="inline-flex items-center gap-1 text-muted-foreground"
-                        title="执行需经 Hermes Proposal → Approval → OpenClaw 流程"
+                        title="执行需经 ORRIX Core Proposal → Approval → ORRIX Edge 流程"
                       >
                         <Lock className="size-3" aria-hidden="true" />
                         需审批

@@ -23,9 +23,9 @@
 
 import { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
 import { logger } from "@/lib/logger"
 import { rateLimit } from "@/lib/rate-limit"
+import { buildWorkspaceContext } from "@/lib/workspace"
 import {
   subscribeRuntimeEvents,
   unsubscribeRuntimeEvents,
@@ -38,9 +38,13 @@ const KEEPALIVE_INTERVAL_MS = 30_000
 const EVENT_VERSION = "1.0"
 
 export async function GET(req: NextRequest): Promise<Response> {
-  // 1. 鉴权
-  const session = await auth()
-  if (!session?.user) {
+  // 1. 鉴权 + workspace 上下文（统一走 buildWorkspaceContext）
+  //    P0-H1 修复（2026-07-30）：此前仅校验登录态，且信任 query.workspaceId，
+  //    导致任何已登录用户传 ?workspaceId=ws-other-tenant 即可订阅他人 workspace 的实时事件。
+  //    现统一改为：workspaceId 必须来自 ctx（经 RBAC + 成员关系校验），并显式校验
+  //    query.workspaceId（若提供）必须与 ctx.workspaceId 一致，否则拒绝。
+  const ctx = await buildWorkspaceContext(req)
+  if (!ctx.userId || ctx.userId === "anonymous") {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
@@ -48,18 +52,36 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   // 2. 速率限制（与 /api/openclaw/events 对齐）
-  const ip = req.headers.get("x-forwarded-for") || "unknown"
+  // P0-M3 修复（2026-07-30）：已登录用户以 userId 为主限流 key，
+  //   —— 旧实现按 IP 限流，多用户共享 NAT（公司/校园出口）会互相挤占额度；
+  //   —— 且 401 未登录流量可在限流前返回，被未认证流量打满 60 次/分钟额度。
+  //   现以 userId 为主 key（已登录用户唯一且不可伪造），IP 仅作未登录场景 fallback。
+  const rateLimitKey = ctx.userId && ctx.userId !== "dev-bypass-user"
+    ? `sse:user:${ctx.userId}`
+    : `sse:ip:${req.headers.get("x-forwarded-for") || "unknown"}`
   const limit = process.env.NODE_ENV === "development" ? 60 : 15
-  if (!rateLimit(ip, limit, 60_000)) {
+  if (!rateLimit(rateLimitKey, limit, 60_000)) {
     return new Response(JSON.stringify({ error: "SSE 连接过于频繁" }), {
       status: 429,
       headers: { "Content-Type": "application/json" },
     })
   }
 
-  // 3. 解析 workspaceId
+  // 3. workspaceId 必须来自 ctx（经成员关系校验），query 仅作显式跨租户防御
+  const workspaceId = ctx.workspaceId
   const { searchParams } = new URL(req.url)
-  const workspaceId = searchParams.get("workspaceId") ?? "default"
+  const queryWorkspaceId = searchParams.get("workspaceId")
+  if (queryWorkspaceId && queryWorkspaceId !== workspaceId) {
+    logger.warn("[SSE /api/runtime/instances/events] 跨租户订阅尝试被拒绝", {
+      ctxWorkspaceId: workspaceId,
+      queryWorkspaceId,
+      userId: ctx.userId,
+    })
+    return new Response(
+      JSON.stringify({ error: "Forbidden: workspaceId 与当前会话不匹配" }),
+      { status: 403, headers: { "Content-Type": "application/json" } },
+    )
+  }
 
   // 4. 注册 SSE controller
   const connectionId = crypto.randomUUID()
@@ -74,9 +96,19 @@ export async function GET(req: NextRequest): Promise<Response> {
       // 4b. 推首帧：当前所有 active leases 快照（满足"订阅即看到"）
       try {
         const snapshot = await buildSnapshotEvent(workspaceId)
-        if (snapshot) {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(snapshot)}\n\n`))
+        // B3 配套：null 表示无 active lease，仍推一个空 snapshot 事件
+        //   —— 前端收到 runtime.snapshot + payload.leases=[] 即可清除 loading 态，
+        //   避免无 lease 时前端一直显示 "加载中" 直到首次 heartbeat（可能要等 5s+）。
+        const snapshotEvent: RuntimeEvent = snapshot ?? {
+          eventId: `snapshot-${workspaceId}-${Date.now()}`,
+          eventType: "runtime.snapshot",
+          runtimeId: "snapshot",
+          workspaceId,
+          payload: { kind: "snapshot", leases: [] },
+          timestamp: new Date().toISOString(),
+          version: EVENT_VERSION,
         }
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(snapshotEvent)}\n\n`))
       } catch (err) {
         logger.error("[SSE /api/runtime/instances/events] snapshot 失败", {
           workspaceId,
@@ -117,6 +149,16 @@ export async function GET(req: NextRequest): Promise<Response> {
 
 /**
  * 构建首屏 snapshot 事件：聚合 workspace 内所有 active leases + 最新 heartbeat。
+ *
+ * B2 修复（2026-07-30）：此前 RuntimeHeartbeat.findMany 无 limit，
+ *   每个 runtime 的全部历史心跳都会被加载（5s 一条，运行 1 天 = 17280 条/runtime）。
+ *   现改用 distinct [runtimeId] + orderBy recordedAt desc，让 DB 只返回每个 runtime 最新一条。
+ *
+ * B3 修复（2026-07-30）：eventType 从复用 "runtime.lease.granted" 改为独立 "runtime.snapshot"。
+ *   —— 旧实现前端必须检查 payload.kind === "snapshot" 才能区分，与单条 granted 事件混淆；
+ *   —— 现独立 eventType，前端按 event.eventType === "runtime.snapshot" 直接路由，语义清晰。
+ *
+ * 返回 null 表示无 active lease —— 调用方应总是推一个空 snapshot（避免前端一直 loading）。
  */
 async function buildSnapshotEvent(workspaceId: string): Promise<RuntimeEvent | null> {
   const activeLeases = await prisma.runtimeLease.findMany({
@@ -125,18 +167,20 @@ async function buildSnapshotEvent(workspaceId: string): Promise<RuntimeEvent | n
   if (activeLeases.length === 0) return null
 
   const runtimeIds = Array.from(new Set(activeLeases.map((l) => l.runtimeId)))
+  // B2: distinct [runtimeId] 让 Postgres 只返回每个 runtime 的第一条（配合 desc 即最新一条）
   const heartbeats = await prisma.runtimeHeartbeat.findMany({
     where: { runtimeId: { in: runtimeIds } },
+    distinct: ["runtimeId"],
     orderBy: { recordedAt: "desc" },
   })
   const hbMap = new Map<string, (typeof heartbeats)[number]>()
   for (const h of heartbeats) {
-    if (!hbMap.has(h.runtimeId)) hbMap.set(h.runtimeId, h)
+    hbMap.set(h.runtimeId, h)
   }
 
   return {
     eventId: `snapshot-${workspaceId}-${Date.now()}`,
-    eventType: "runtime.lease.granted", // 复用事件类型，前端按 payload.kind 区分
+    eventType: "runtime.snapshot",
     runtimeId: runtimeIds[0] ?? "snapshot",
     workspaceId,
     payload: {

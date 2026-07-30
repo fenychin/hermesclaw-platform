@@ -125,7 +125,7 @@ export default function KnowledgePage() {
                   <div className="flex gap-1.5 font-medium">
                     <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] px-2 py-0.5 rounded-md flex items-center gap-1">
                       <CheckCircle2 className="size-3" />
-                      已映射至 Hermes 控制核
+                      已映射至 ORRIX Core 控制核
                     </span>
                   </div>
                 </div>

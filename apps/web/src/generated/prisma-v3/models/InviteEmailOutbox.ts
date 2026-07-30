@@ -65,6 +65,7 @@ export type InviteEmailOutboxMinAggregateOutputType = {
   failureReason: string | null
   emailSendId: string | null
   receiptId: string | null
+  redeemUrlEncrypted: string | null
   idempotencyKey: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -89,6 +90,7 @@ export type InviteEmailOutboxMaxAggregateOutputType = {
   failureReason: string | null
   emailSendId: string | null
   receiptId: string | null
+  redeemUrlEncrypted: string | null
   idempotencyKey: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -113,6 +115,7 @@ export type InviteEmailOutboxCountAggregateOutputType = {
   failureReason: number
   emailSendId: number
   receiptId: number
+  redeemUrlEncrypted: number
   idempotencyKey: number
   createdAt: number
   updatedAt: number
@@ -147,6 +150,7 @@ export type InviteEmailOutboxMinAggregateInputType = {
   failureReason?: true
   emailSendId?: true
   receiptId?: true
+  redeemUrlEncrypted?: true
   idempotencyKey?: true
   createdAt?: true
   updatedAt?: true
@@ -171,6 +175,7 @@ export type InviteEmailOutboxMaxAggregateInputType = {
   failureReason?: true
   emailSendId?: true
   receiptId?: true
+  redeemUrlEncrypted?: true
   idempotencyKey?: true
   createdAt?: true
   updatedAt?: true
@@ -195,6 +200,7 @@ export type InviteEmailOutboxCountAggregateInputType = {
   failureReason?: true
   emailSendId?: true
   receiptId?: true
+  redeemUrlEncrypted?: true
   idempotencyKey?: true
   createdAt?: true
   updatedAt?: true
@@ -306,6 +312,7 @@ export type InviteEmailOutboxGroupByOutputType = {
   failureReason: string | null
   emailSendId: string | null
   receiptId: string | null
+  redeemUrlEncrypted: string | null
   idempotencyKey: string
   createdAt: Date
   updatedAt: Date
@@ -353,6 +360,7 @@ export type InviteEmailOutboxWhereInput = {
   failureReason?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   emailSendId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   receiptId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
+  redeemUrlEncrypted?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   idempotencyKey?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   createdAt?: Prisma.DateTimeFilter<"InviteEmailOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"InviteEmailOutbox"> | Date | string
@@ -380,6 +388,7 @@ export type InviteEmailOutboxOrderByWithRelationInput = {
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
   emailSendId?: Prisma.SortOrderInput | Prisma.SortOrder
   receiptId?: Prisma.SortOrderInput | Prisma.SortOrder
+  redeemUrlEncrypted?: Prisma.SortOrderInput | Prisma.SortOrder
   idempotencyKey?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -411,6 +420,7 @@ export type InviteEmailOutboxWhereUniqueInput = Prisma.AtLeast<{
   failureReason?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   emailSendId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   receiptId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
+  redeemUrlEncrypted?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   createdAt?: Prisma.DateTimeFilter<"InviteEmailOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"InviteEmailOutbox"> | Date | string
   workspace?: Prisma.XOR<Prisma.WorkspaceScalarRelationFilter, Prisma.WorkspaceWhereInput>
@@ -437,6 +447,7 @@ export type InviteEmailOutboxOrderByWithAggregationInput = {
   failureReason?: Prisma.SortOrderInput | Prisma.SortOrder
   emailSendId?: Prisma.SortOrderInput | Prisma.SortOrder
   receiptId?: Prisma.SortOrderInput | Prisma.SortOrder
+  redeemUrlEncrypted?: Prisma.SortOrderInput | Prisma.SortOrder
   idempotencyKey?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -469,6 +480,7 @@ export type InviteEmailOutboxScalarWhereWithAggregatesInput = {
   failureReason?: Prisma.StringNullableWithAggregatesFilter<"InviteEmailOutbox"> | string | null
   emailSendId?: Prisma.StringNullableWithAggregatesFilter<"InviteEmailOutbox"> | string | null
   receiptId?: Prisma.StringNullableWithAggregatesFilter<"InviteEmailOutbox"> | string | null
+  redeemUrlEncrypted?: Prisma.StringNullableWithAggregatesFilter<"InviteEmailOutbox"> | string | null
   idempotencyKey?: Prisma.StringWithAggregatesFilter<"InviteEmailOutbox"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"InviteEmailOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"InviteEmailOutbox"> | Date | string
@@ -490,6 +502,7 @@ export type InviteEmailOutboxCreateInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -517,6 +530,7 @@ export type InviteEmailOutboxUncheckedCreateInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -538,6 +552,7 @@ export type InviteEmailOutboxUpdateInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -565,6 +580,7 @@ export type InviteEmailOutboxUncheckedUpdateInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -589,6 +605,7 @@ export type InviteEmailOutboxCreateManyInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -610,6 +627,7 @@ export type InviteEmailOutboxUpdateManyMutationInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -634,6 +652,7 @@ export type InviteEmailOutboxUncheckedUpdateManyInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -668,6 +687,7 @@ export type InviteEmailOutboxCountOrderByAggregateInput = {
   failureReason?: Prisma.SortOrder
   emailSendId?: Prisma.SortOrder
   receiptId?: Prisma.SortOrder
+  redeemUrlEncrypted?: Prisma.SortOrder
   idempotencyKey?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -696,6 +716,7 @@ export type InviteEmailOutboxMaxOrderByAggregateInput = {
   failureReason?: Prisma.SortOrder
   emailSendId?: Prisma.SortOrder
   receiptId?: Prisma.SortOrder
+  redeemUrlEncrypted?: Prisma.SortOrder
   idempotencyKey?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -720,6 +741,7 @@ export type InviteEmailOutboxMinOrderByAggregateInput = {
   failureReason?: Prisma.SortOrder
   emailSendId?: Prisma.SortOrder
   receiptId?: Prisma.SortOrder
+  redeemUrlEncrypted?: Prisma.SortOrder
   idempotencyKey?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -871,6 +893,7 @@ export type InviteEmailOutboxCreateWithoutWorkspaceInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -896,6 +919,7 @@ export type InviteEmailOutboxUncheckedCreateWithoutWorkspaceInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -949,6 +973,7 @@ export type InviteEmailOutboxScalarWhereInput = {
   failureReason?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   emailSendId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   receiptId?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
+  redeemUrlEncrypted?: Prisma.StringNullableFilter<"InviteEmailOutbox"> | string | null
   idempotencyKey?: Prisma.StringFilter<"InviteEmailOutbox"> | string
   createdAt?: Prisma.DateTimeFilter<"InviteEmailOutbox"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"InviteEmailOutbox"> | Date | string
@@ -970,6 +995,7 @@ export type InviteEmailOutboxCreateWithoutCampaignInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -995,6 +1021,7 @@ export type InviteEmailOutboxUncheckedCreateWithoutCampaignInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1042,6 +1069,7 @@ export type InviteEmailOutboxCreateWithoutTokenInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1067,6 +1095,7 @@ export type InviteEmailOutboxUncheckedCreateWithoutTokenInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1116,6 +1145,7 @@ export type InviteEmailOutboxCreateManyWorkspaceInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1137,6 +1167,7 @@ export type InviteEmailOutboxUpdateWithoutWorkspaceInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1162,6 +1193,7 @@ export type InviteEmailOutboxUncheckedUpdateWithoutWorkspaceInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1185,6 +1217,7 @@ export type InviteEmailOutboxUncheckedUpdateManyWithoutWorkspaceInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1208,6 +1241,7 @@ export type InviteEmailOutboxCreateManyCampaignInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1229,6 +1263,7 @@ export type InviteEmailOutboxUpdateWithoutCampaignInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1254,6 +1289,7 @@ export type InviteEmailOutboxUncheckedUpdateWithoutCampaignInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1277,6 +1313,7 @@ export type InviteEmailOutboxUncheckedUpdateManyWithoutCampaignInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1300,6 +1337,7 @@ export type InviteEmailOutboxCreateManyTokenInput = {
   failureReason?: string | null
   emailSendId?: string | null
   receiptId?: string | null
+  redeemUrlEncrypted?: string | null
   idempotencyKey: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1321,6 +1359,7 @@ export type InviteEmailOutboxUpdateWithoutTokenInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1346,6 +1385,7 @@ export type InviteEmailOutboxUncheckedUpdateWithoutTokenInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1369,6 +1409,7 @@ export type InviteEmailOutboxUncheckedUpdateManyWithoutTokenInput = {
   failureReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   emailSendId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   receiptId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  redeemUrlEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   idempotencyKey?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1395,6 +1436,7 @@ export type InviteEmailOutboxSelect<ExtArgs extends runtime.Types.Extensions.Int
   failureReason?: boolean
   emailSendId?: boolean
   receiptId?: boolean
+  redeemUrlEncrypted?: boolean
   idempotencyKey?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -1422,6 +1464,7 @@ export type InviteEmailOutboxSelectCreateManyAndReturn<ExtArgs extends runtime.T
   failureReason?: boolean
   emailSendId?: boolean
   receiptId?: boolean
+  redeemUrlEncrypted?: boolean
   idempotencyKey?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -1449,6 +1492,7 @@ export type InviteEmailOutboxSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   failureReason?: boolean
   emailSendId?: boolean
   receiptId?: boolean
+  redeemUrlEncrypted?: boolean
   idempotencyKey?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -1476,12 +1520,13 @@ export type InviteEmailOutboxSelectScalar = {
   failureReason?: boolean
   emailSendId?: boolean
   receiptId?: boolean
+  redeemUrlEncrypted?: boolean
   idempotencyKey?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type InviteEmailOutboxOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"outboxId" | "workspaceId" | "campaignId" | "tokenId" | "recipientFingerprint" | "recipientEncrypted" | "taskId" | "workflowRunId" | "status" | "attemptCount" | "claimedAt" | "claimedBy" | "dispatchedAt" | "completedAt" | "nextRetryAt" | "failureReason" | "emailSendId" | "receiptId" | "idempotencyKey" | "createdAt" | "updatedAt", ExtArgs["result"]["inviteEmailOutbox"]>
+export type InviteEmailOutboxOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"outboxId" | "workspaceId" | "campaignId" | "tokenId" | "recipientFingerprint" | "recipientEncrypted" | "taskId" | "workflowRunId" | "status" | "attemptCount" | "claimedAt" | "claimedBy" | "dispatchedAt" | "completedAt" | "nextRetryAt" | "failureReason" | "emailSendId" | "receiptId" | "redeemUrlEncrypted" | "idempotencyKey" | "createdAt" | "updatedAt", ExtArgs["result"]["inviteEmailOutbox"]>
 export type InviteEmailOutboxInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   workspace?: boolean | Prisma.WorkspaceDefaultArgs<ExtArgs>
   campaign?: boolean | Prisma.InviteCampaignDefaultArgs<ExtArgs>
@@ -1546,6 +1591,11 @@ export type $InviteEmailOutboxPayload<ExtArgs extends runtime.Types.Extensions.I
      * ActionReceipt.receiptId — 执行证据
      */
     receiptId: string | null
+    /**
+     * AES-GCM 加密的 redeemUrl（含 rawToken），email consumer 解密后用于邮件正文
+     * —— 修复 bug：email consumer 原用 tokenId 构建 redeemUrl，导致 redeem API 找不到 token
+     */
+    redeemUrlEncrypted: string | null
     /**
      * 幂等键：invite-email:${campaignId}:${tokenId}，防重复投递
      */
@@ -1996,6 +2046,7 @@ export interface InviteEmailOutboxFieldRefs {
   readonly failureReason: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly emailSendId: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly receiptId: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
+  readonly redeemUrlEncrypted: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly idempotencyKey: Prisma.FieldRef<"InviteEmailOutbox", 'String'>
   readonly createdAt: Prisma.FieldRef<"InviteEmailOutbox", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"InviteEmailOutbox", 'DateTime'>

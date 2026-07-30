@@ -88,8 +88,12 @@ export const POST = withRBAC(async (request: Request, ctx: any) => {
   }
 
   // 1. 生成 runtimeId + leaseId
-  const runtimeId = `rt-${workspaceId}-${capabilityKey}-${Date.now()}`
-  const leaseId = `lease-${runtimeId}-${Date.now()}`
+  // P0-M2 修复（2026-07-30）：改用 crypto.randomUUID() 防止枚举攻击
+  // —— 旧格式 `rt-${workspaceId}-${capabilityKey}-${Date.now()}` 可被攻击者
+  //    通过 workspaceId + 时间戳推断出其它 lease 的 runtimeId，构成越权前置条件。
+  //    新格式保留可读前缀（便于日志/调试），但核心 ID 用不可预测的 UUIDv4。
+  const runtimeId = `rt-${crypto.randomUUID()}`
+  const leaseId = `lease-${crypto.randomUUID()}`
   const now = new Date()
   const expiresAt = new Date(now.getTime() + ttlSec * 1000)
 

@@ -103,7 +103,7 @@ export default function ReceiptsAuditPage() {
         <div className="flex items-center justify-between">
           <PageHeader
             title="ActionReceipt 可视化"
-            description="连接器执行回执（OpenClaw Execution Runtime 真相源）"
+            description="连接器执行回执（ORRIX Edge 真相源）"
           />
           <Button variant="outline" size="sm" onClick={fetchReceipts} disabled={loading}>
             <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
@@ -297,7 +297,7 @@ export default function ReceiptsAuditPage() {
         {/* 治理说明 */}
         <div className="rounded-lg border border-border/50 bg-accent/20 p-3 text-[10px] text-muted-foreground">
           <p>
-            <strong className="text-foreground">三域归属</strong>：OpenClaw Execution Runtime ·
+            <strong className="text-foreground">三域归属</strong>：ORRIX Edge ·
             <strong className="text-foreground ml-2">证据链</strong>：receiptHash = SHA-256(receiptId+taskId+workflowRunId+connectorId+outcome+executedAt) ·
             <strong className="text-foreground ml-2">治理</strong>：AGENTS.md §3.4 幂等 · §6.2 审计
           </p>

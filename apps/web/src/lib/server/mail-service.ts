@@ -157,10 +157,10 @@ export async function sendPasswordResetEmail(
 ): Promise<boolean> {
   const result = await sendMail({
     to: email,
-    subject: "HermesClaw — 重置密码",
+    subject: "ORRIX — 重置密码",
     html: `
       <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
-        <h2>重置您的 HermesClaw 密码</h2>
+        <h2>重置您的 ORRIX 密码</h2>
         <p>我们收到您的密码重置请求。点击下方按钮重置密码：</p>
         <a href="${resetUrl}"
            style="display: inline-block; padding: 12px 24px; background: #6D5EF9; color: white;
@@ -172,7 +172,7 @@ export async function sendPasswordResetEmail(
         </p>
         <hr style="border: none; border-top: 1px solid #262626; margin: 24px 0;" />
         <p style="color: #666; font-size: 11px;">
-          HermesClaw — AI 外贸智能体平台<br/>
+          ORRIX — AI 外贸智能体平台<br/>
           <a href="https://hermesclaw.ai" style="color: #6D5EF9;">hermesclaw.ai</a>
         </p>
       </div>

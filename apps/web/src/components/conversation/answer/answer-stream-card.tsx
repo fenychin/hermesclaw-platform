@@ -75,7 +75,7 @@ export function AnswerStreamCard({
         className,
       )}
       aria-live="polite"
-      aria-label={isTerminal ? "Hermes 处理结果" : "Hermes 正在思考"}
+      aria-label={isTerminal ? "ORRIX 处理结果" : "ORRIX 正在思考"}
     >
       {/* Header：动态思考提示，减少用户等待焦虑 */}
       <div className="flex items-center gap-2">
@@ -88,7 +88,7 @@ export function AnswerStreamCard({
           </span>
         )}
         <span className="text-sm font-medium text-foreground">
-          {isTerminal ? "Hermes 处理结果" : "Hermes 正在思考…"}
+          {isTerminal ? "ORRIX 处理结果" : "ORRIX 正在思考…"}
         </span>
         {state.traceId && (
           <code className="ml-auto text-xs font-mono text-muted-foreground">

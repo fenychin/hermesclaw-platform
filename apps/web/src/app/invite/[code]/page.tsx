@@ -11,7 +11,14 @@ export default function InviteLandingPage() {
 
   useEffect(() => {
     if (code) {
-      localStorage.setItem("inviteCode", code);
+      // L-02 修复：改用 sessionStorage —— 邀请码仅在当前会话有效，关闭标签页即失效
+      // —— 避免邀请码长期驻留 localStorage 被其他脚本读取或被攻击者利用
+      // —— sessionStorage 跨标签页隔离，关闭即清除，符合一次性邀请码的安全语义
+      try {
+        sessionStorage.setItem("inviteCode", code);
+      } catch {
+        // 隐私模式或 sessionStorage 被禁用时静默失败，不影响跳转
+      }
     }
     // 自动重定向到注册页面
     const timer = setTimeout(() => {
@@ -27,7 +34,7 @@ export default function InviteLandingPage() {
         <Gift className="size-8 animate-pulse" />
       </div>
       <div className="text-center space-y-2">
-        <h1 className="text-lg font-bold text-foreground">接受好友的 HermesClaw 邀请</h1>
+        <h1 className="text-lg font-bold text-foreground">接受好友的 ORRIX 邀请</h1>
         <p className="text-xs text-muted-foreground max-w-xs leading-relaxed">
           邀请码已自动激活，正在为您前往注册页面...
         </p>

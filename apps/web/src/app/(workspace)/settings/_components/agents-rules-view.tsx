@@ -48,7 +48,7 @@ export function AgentsRulesView() {
             AGENTS 规则查看
           </h2>
           <p className="text-sm text-muted-foreground mt-0.5">
-            HermesClaw-v2 最高行为准则（AGENTS.md）— 所有 Agent
+            ORRIX 最高行为准则（AGENTS.md）— 所有 Agent
             与子系统的最终裁决依据
           </p>
         </div>

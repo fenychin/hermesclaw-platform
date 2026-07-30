@@ -176,6 +176,22 @@ async function writeMcpObservability(input: {
 
 export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext): Promise<Response> => {
   try {
+    // P0 数据链修复：workspaceId 必须存在，禁止 fallback undefined（与 POST registerInstance 一致）
+    // 防止 listMcpInstances(undefined) 跨工作空间查询所有实例造成数据泄漏
+    if (!ctx.workspaceId) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "工作空间未识别，请重新登录后重试",
+            reason: "missing_workspace",
+            nextStep: "退出登录后重新进入工作空间",
+          },
+        },
+        { status: 400 }
+      )
+    }
+
     const gateway = createGatewayClient()
     const adapter = createMCPRegistryAdapter(gateway)
 
@@ -184,7 +200,7 @@ export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext): Promis
     const [servers, statuses, instances] = await Promise.all([
       adapter.listServers(),
       adapter.listServerStatus(),
-      listMcpInstances(ctx.workspaceId || undefined),
+      listMcpInstances(ctx.workspaceId),
     ])
 
     // 合并配置与状态：以 name 为键 join

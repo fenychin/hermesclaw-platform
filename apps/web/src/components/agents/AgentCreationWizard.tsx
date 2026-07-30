@@ -463,7 +463,7 @@ export function AgentCreationWizard({
                   {submitting ? (
                     <>
                       <Loader2 className="size-4 animate-spin" />
-                      Hermes 正在生成 Harness 草案并进行安全校验...
+                      ORRIX Core 正在生成 Harness 草案并进行安全校验...
                     </>
                   ) : (
                     <>
@@ -735,7 +735,7 @@ function AgentCreatedSummary({
           <CheckCircle2 className="size-6" />
         </div>
         <h3 className="text-base font-semibold text-foreground">智能体构建成功</h3>
-        <p className="text-xs text-muted-foreground">Hermes 已生成 AgentPolicy、Workflow 与 HarnessSnapshot</p>
+        <p className="text-xs text-muted-foreground">ORRIX Core 已生成 AgentPolicy、Workflow 与 HarnessSnapshot</p>
       </div>
 
       {/* 审批警告 */}

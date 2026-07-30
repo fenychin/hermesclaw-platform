@@ -110,7 +110,7 @@ function getMockPreviewData(reqText: string, name: string, role: string): string
 - **客户意图**：寻找长期稳定的不锈钢保温杯 OEM 生产商，单批采购量在 2 万只以上，要求通过 BSCI 验厂。
 
 #### 2. 拟定开发信草稿 (英文)
-**Subject**: Re: OEM Stainless Steel Water Bottles Inquiry - Apex Global & HermesClaw Mfg.
+**Subject**: Re: OEM Stainless Steel Water Bottles Inquiry - Apex Global & ORRIX Mfg.
 
 Dear Mr. David Harrison,
 
@@ -128,7 +128,7 @@ Best regards,
 
 **Leon**  
 Lead Export Specialist  
-HermesClaw Manufacturing Group  
+ORRIX Manufacturing Group  
 Email: sales@hermesclaw-mfg.com | Tel: +86-138-0000-0000
 
 #### 3. 智能体协作策略

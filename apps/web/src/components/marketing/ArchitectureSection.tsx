@@ -1,12 +1,13 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
 const DOMAINS = [
   {
     id: "hermes",
     tag: "控制内核",
-    title: "Hermes Control Kernel",
+    title: `${BRAND.controlPlane} — 控制内核`,
     color: "var(--brand)",
     borderColor: "color-mix(in srgb, var(--brand) 25%, transparent)",
     bg: "color-mix(in srgb, var(--brand) 6%, transparent)",
@@ -22,7 +23,7 @@ const DOMAINS = [
   {
     id: "openclaw",
     tag: "执行运行时",
-    title: "OpenClaw Execution Runtime",
+    title: `${BRAND.executionPlane} — 执行运行时`,
     color: "var(--chart-2)",
     borderColor: "color-mix(in srgb, var(--chart-2) 25%, transparent)",
     bg: "color-mix(in srgb, var(--chart-2) 6%, transparent)",
@@ -38,7 +39,7 @@ const DOMAINS = [
   {
     id: "industry",
     tag: "行业插件层",
-    title: "Industry Pack Layer",
+    title: `${BRAND.industryLayer} — 行业插件层`,
     color: "var(--chart-3)",
     borderColor: "color-mix(in srgb, var(--chart-3) 25%, transparent)",
     bg: "color-mix(in srgb, var(--chart-3) 6%, transparent)",

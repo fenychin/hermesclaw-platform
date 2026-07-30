@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { BRAND } from "@/lib/branding"
 
 const LEVELS = [
   {
@@ -53,28 +54,28 @@ const AUDIT_EVENTS = [
   {
     time: "13:42:01",
     label: "TaskEnvelope 创建",
-    domain: "Hermes",
+    domain: BRAND.controlPlane,
     color: "var(--brand)",
     done: true,
   },
   {
     time: "13:42:03",
     label: "WorkflowRun 启动",
-    domain: "Hermes",
+    domain: BRAND.controlPlane,
     color: "var(--brand)",
     done: true,
   },
   {
     time: "13:42:05",
     label: "发送报价邮件",
-    domain: "OpenClaw",
+    domain: BRAND.executionPlane,
     color: "var(--chart-2)",
     done: true,
   },
   {
     time: "13:42:06",
     label: "ActionReceipt 写入",
-    domain: "OpenClaw",
+    domain: BRAND.executionPlane,
     color: "var(--chart-2)",
     done: true,
   },
@@ -88,7 +89,7 @@ const AUDIT_EVENTS = [
   {
     time: "13:42:30",
     label: "EvaluationReport 生成",
-    domain: "Hermes",
+    domain: BRAND.controlPlane,
     color: "var(--brand)",
     done: false,
   },

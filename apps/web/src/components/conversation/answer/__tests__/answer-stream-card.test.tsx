@@ -51,7 +51,7 @@ describe("AnswerStreamCard — N2 流式 UI 测试", () => {
     const state = makeStreamState({ phase: "planning" })
     render(<AnswerStreamCard state={state} />)
 
-    expect(screen.getByText("Hermes 正在思考…")).toBeInTheDocument()
+    expect(screen.getByText("ORRIX 正在思考…")).toBeInTheDocument()
     expect(screen.getByText(/正在分析你的需求/)).toBeInTheDocument()
   })
 

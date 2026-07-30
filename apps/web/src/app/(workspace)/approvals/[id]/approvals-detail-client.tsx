@@ -201,7 +201,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                 {proposal.problemStatement}
               </h1>
               <p className="text-hint text-xs">
-                自演化决策规则触发时间：{new Date(proposal.createdAt).toLocaleString()} · 触发源：{proposal.triggeredBy === "auto" ? "Hermes 评估引擎" : "人工手动"}
+                自演化决策规则触发时间：{new Date(proposal.createdAt).toLocaleString()} · 触发源：{proposal.triggeredBy === "auto" ? "ORRIX Core 评估引擎" : "人工手动"}
               </p>
             </div>
 

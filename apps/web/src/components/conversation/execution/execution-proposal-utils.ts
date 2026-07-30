@@ -45,9 +45,9 @@ export function getProposalStatusLabel(
     case "queued":
       return "已进入执行队列"
     case "dispatching":
-      return "Hermes 正在提交执行请求"
+      return "ORRIX Core 正在提交执行请求"
     case "running":
-      return "OpenClaw 正在执行"
+      return "ORRIX Edge 正在执行"
     case "partial":
       return "部分完成，需查看失败与回执"
     case "completed":

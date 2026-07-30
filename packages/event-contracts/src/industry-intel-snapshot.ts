@@ -82,15 +82,19 @@ export const IndustryIntelSnapshotSchema = z.object({
   threatLevel: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
   /** 雷达区域（8 维指标）。 */
   radarSection: z.object({
-    /** 雷达维度列表。 */
-    dimensions: z.array(RadarDimensionSchema).min(1).max(16),
+    /**
+     * 雷达维度列表。
+     * 数据链闭环：无 A1 产出且无 AgentLog 时返回空数组，前端展示等待态。
+     */
+    dimensions: z.array(RadarDimensionSchema).min(0).max(16),
     /**
      * 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）：
      * - "llm+tavily" → 真实 Tavily + LLM 接入生效
      * - "db-fallback" → Key 未配置或上游失败，走 DB 统计降级路径
+     * - "no-data" → 无 A1 产出且无 AgentLog，雷达维度为空数组
      * 缺省时表示数据来源未明确（如静态占位 / 日志统计降级），前端可按非降级处理。
      */
-    mode: z.enum(["llm+tavily", "db-fallback"]).optional(),
+    mode: z.enum(["llm+tavily", "db-fallback", "no-data"]).optional(),
   }),
   /** 最新信号流（最多 50 条）。 */
   signalFeed: z.array(SignalItemSchema).max(50),

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { fetchWithWorkspace } from "@/lib/api-client";
 
 // ==============================
 // 类型定义
@@ -8,7 +9,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 /** 任务类型（与 model-router.ts TaskType 对齐） */
 export type TaskType = "chat" | "workflow" | "analysis" | "generation";
-/** Provider 标识 */
+/** Provider 标识 —— 与 model-router.ts ALL_PROVIDERS / api/workspace/settings ProviderEnum 对齐 */
 export type LlmProvider = "anthropic" | "deepseek" | "minimax";
 
 /** 模型路由配置 */
@@ -24,7 +25,11 @@ export interface ModelRoutingSettings {
 // ==============================
 
 async function fetchModelRouting(): Promise<ModelRoutingSettings> {
-  const res = await fetch("/api/workspace/settings");
+  // 与 /settings/models 页面一致使用 fetchWithWorkspace，确保多租户 workspace 边界
+  const res = await fetchWithWorkspace("/api/workspace/settings", {
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+  });
   const json = await res.json();
   if (!json.success) throw new Error(json.error ?? "获取模型路由配置失败");
   return json.data as ModelRoutingSettings;
@@ -33,9 +38,10 @@ async function fetchModelRouting(): Promise<ModelRoutingSettings> {
 async function updateModelRouting(
   payload: ModelRoutingSettings,
 ): Promise<ModelRoutingSettings> {
-  const res = await fetch("/api/workspace/settings", {
+  const res = await fetchWithWorkspace("/api/workspace/settings", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(payload),
   });
   const json = await res.json();

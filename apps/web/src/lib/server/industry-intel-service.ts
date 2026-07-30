@@ -102,12 +102,10 @@ export async function getKpiSnapshot(
     select: { outputContext: true, completedAt: true, status: true },
   })
 
-  let radarDimensions = recentLogs.length > 0
-    ? buildRadarFromLogs(recentLogs.map(l => ({ riskLevel: l.riskLevel ?? "low", source: l.source, taskName: l.taskName })))
-    : DEFAULT_RADAR_DIMENSIONS
-  // P1-14: 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）
-  // 默认未明确；从 A1 outputContext 中提取 skill 输出的 mode 字段
-  let radarMode: "llm+tavily" | "db-fallback" | undefined
+  // 雷达维度：优先 A1 LLM 产出 → 次选 DB 日志统计 → 无数据时返回空数组
+  // P1-14 / 数据链闭环：无数据时返回空数组 + mode="no-data"，前端显示等待态而非假数据
+  let radarDimensions: Array<{ key: string; label: string; value: number; delta?: number }> = []
+  let radarMode: "llm+tavily" | "db-fallback" | "no-data" = "no-data"
 
   if (latestA1Run?.outputContext) {
     try {
@@ -115,9 +113,9 @@ export async function getKpiSnapshot(
         ? JSON.parse(latestA1Run.outputContext)
         : latestA1Run.outputContext
       const llmDims = extractRadarDimensionsFromAgentOutput(ctx)
-      if (llmDims) {
+      if (llmDims && llmDims.dimensions.length > 0) {
         radarDimensions = llmDims.dimensions
-        radarMode = llmDims.mode
+        radarMode = llmDims.mode ?? "llm+tavily"
         logger.info("[KpiSnapshot] 雷达使用 A1 LLM 输出", {
           completedAt: latestA1Run.completedAt,
           dimCount: llmDims.dimensions.length,
@@ -130,12 +128,17 @@ export async function getKpiSnapshot(
         })
       }
     } catch (err) {
-      logger.warn("[KpiSnapshot] A1 outputContext 解析失败，降级到日志统计", {
+      logger.warn("[KpiSnapshot] A1 outputContext 解析失败", {
         error: err instanceof Error ? err.message : String(err),
       })
     }
+  } else if (recentLogs.length > 0) {
+    // DB 降级路径：基于 AgentLog 风险等级统计推断维度分值
+    radarDimensions = buildRadarFromLogs(recentLogs.map(l => ({ riskLevel: l.riskLevel ?? "low", source: l.source, taskName: l.taskName })))
+    radarMode = "db-fallback"
+    logger.info("[KpiSnapshot] 无 A1 产出，使用日志统计降级")
   } else {
-    logger.info("[KpiSnapshot] 无可用 A1 WorkflowRun，使用日志统计降级")
+    logger.info("[KpiSnapshot] 无 A1 产出且无 AgentLog，雷达维度返回空")
   }
 
   // ─── 6. systemStatus ────────────────────────────────────────────
@@ -166,17 +169,22 @@ export async function getKpiSnapshot(
   return IndustryIntelSnapshotSchema.parse(snapshot)
 }
 
-// ─── 雷达维度默认值（无 Agent 产出时使用） ──────────────────────────
+// ─── 雷达维度骨架（仅用于 DB 降级路径的初始结构，不作为前端展示默认值） ──
 
-const DEFAULT_RADAR_DIMENSIONS = [
-  { key: "market-heat", label: "市场热度", value: 50 },
-  { key: "competitor-intensity", label: "竞对强度", value: 50 },
-  { key: "policy-risk", label: "政策风险", value: 50 },
-  { key: "capital-flow", label: "资金流向", value: 50 },
-  { key: "tech-change", label: "技术变化", value: 50 },
-  { key: "sentiment", label: "舆情温度", value: 50 },
-  { key: "supply-chain", label: "供应链压力", value: 50 },
-  { key: "regulatory-density", label: "监管密度", value: 50 },
+/**
+ * 雷达维度骨架：仅在 DB 降级路径下作为累加容器的初始结构。
+ * 初始 value=0，由 buildRadarFromLogs 基于 AgentLog 风险等级累加。
+ * 数据链闭环要求：无 AgentLog 时返回空数组，前端展示等待态。
+ */
+const RADAR_DIMENSION_SKELETON = [
+  { key: "market-heat", label: "市场热度" },
+  { key: "competitor-intensity", label: "竞对强度" },
+  { key: "policy-risk", label: "政策风险" },
+  { key: "capital-flow", label: "资金流向" },
+  { key: "tech-change", label: "技术变化" },
+  { key: "sentiment", label: "舆情温度" },
+  { key: "supply-chain", label: "供应链压力" },
+  { key: "regulatory-density", label: "监管密度" },
 ]
 
 /**
@@ -241,11 +249,12 @@ function extractRadarMode(obj: Record<string, unknown>): "llm+tavily" | "db-fall
   return undefined
 }
 
-/** 从 AgentLog 中推断雷达维度分值 */
+/** 从 AgentLog 中推断雷达维度分值（DB 降级路径，仅当有 AgentLog 时调用） */
 function buildRadarFromLogs(
   logs: Array<{ riskLevel: string; source: string; taskName: string }>,
 ): Array<{ key: string; label: string; value: number; delta?: number }> {
-  const dims = DEFAULT_RADAR_DIMENSIONS.map((d) => ({ ...d, value: 50 }))
+  // 初始 value=0（不再使用 50 作为假基线），由日志风险等级累加
+  const dims = RADAR_DIMENSION_SKELETON.map((d) => ({ ...d, value: 0 }))
 
   for (const log of logs) {
     const risk = log.riskLevel === "high" ? 15 : log.riskLevel === "medium" ? 8 : 3
@@ -270,8 +279,8 @@ function buildRadarFromLogs(
       dims[7].value = Math.min(100, dims[7].value + risk)
   }
 
-  // 添加 delta（与默认值 50 比较）
-  return dims.map((d) => ({ ...d, delta: d.value - 50 }))
+  // delta=0 表示无对比基线
+  return dims.map((d) => ({ ...d, delta: 0 }))
 }
 
 // ─── GET /api/v1/industry/knowledge-graph ─────────────────────────────
@@ -449,19 +458,25 @@ function buildDynamicGraph(
     }
   }
 
-  // 实体间关系（同 category 或跨 category）
+  // 实体间关系：基于同 category 共现构建（不再使用随机连边）
+  // 数据链闭环：边权重来自实体 count 的几何平均，无真实共现则无边
   for (let i = 0; i < entityNodes.length && edgeIdx < MAX_GRAPH_EDGES; i++) {
     for (let j = i + 1; j < entityNodes.length && edgeIdx < MAX_GRAPH_EDGES; j++) {
       const a = entityNodes[i], b = entityNodes[j]
-      // 同 category 实体间关系更紧密
-      if (a.category === b.category && Math.random() < 0.4) {
-        edges.push({
-          id: `e-entity-${edgeIdx++}`,
-          source: a.id,
-          target: b.id,
-          relation: "related_to",
-          weight: 0.5 + Math.random() * 0.3,
-        })
+      // 同 category 实体间构建关系（基于真实分类，非随机）
+      if (a.category === b.category) {
+        const aCount = (a.metadata?.occurrenceCount as number) ?? 1
+        const bCount = (b.metadata?.occurrenceCount as number) ?? 1
+        const weight = Math.min(1, Math.sqrt((aCount * bCount)) / 10)
+        if (weight > 0) {
+          edges.push({
+            id: `e-entity-${edgeIdx++}`,
+            source: a.id,
+            target: b.id,
+            relation: "related_to",
+            weight,
+          })
+        }
       }
     }
   }
@@ -595,6 +610,7 @@ export async function submitSandbox(
   )
 
   // 基于推理产出构建 ScenarioResult
+  // 数据链闭环：A4 skill 必须返回 3 条 paths，不足则抛错让用户重试，不填充硬编码 fallback
   const outputData = treeResult.output as Record<string, unknown>
   const rawPaths = (outputData.paths as Array<Record<string, unknown>>) ?? []
   const paths = rawPaths.map((p) => ({
@@ -605,31 +621,17 @@ export async function submitSandbox(
     isRecommended: (p.isRecommended as boolean) ?? false,
   }))
 
+  if (paths.length !== 3) {
+    logger.error("[sandbox.submit] A4 skill 产出 paths 不足 3 条，拒绝填充硬编码 fallback", {
+      runId,
+      pathCount: paths.length,
+    })
+    throw new Error(`A4 沙盘 skill 产出 paths 数量不足（${paths.length}/3），请检查 skill-executor 或重试`)
+  }
+
   const scenarioResult: ScenarioResult = {
     runId,
-    paths: paths.length === 3 ? paths as ScenarioResult["paths"] : [
-      {
-        label: "PATH_A",
-        description: `最优路径: ${validated.hypothesisLabel}`,
-        winRate: 0.65,
-        data: [{ t: "Q1", value: 100 }, { t: "Q2", value: 108 }],
-        isRecommended: true,
-      },
-      {
-        label: "PATH_B",
-        description: "基准路径: 维持现状",
-        winRate: 0.45,
-        data: [{ t: "Q1", value: 100 }, { t: "Q2", value: 103 }],
-        isRecommended: false,
-      },
-      {
-        label: "PATH_C",
-        description: `最差路径: ${validated.hypothesisLabel} — 不利连锁反应`,
-        winRate: 0.2,
-        data: [{ t: "Q1", value: 100 }, { t: "Q2", value: 90 }],
-        isRecommended: false,
-      },
-    ],
+    paths: paths as ScenarioResult["paths"],
     recommendations: [
       {
         recommendationId: `rec-${Date.now()}-1`,
@@ -795,14 +797,18 @@ export async function getConnectorHealth(
     take: 50,
   })
 
-  // 零连接器时回退：返回已连接的 A1-A5 Agent 面板作为"实时数据源"
-  const items = generateMockConnectors(connectors)
+  // 数据链闭环：DB 无 Connector 记录时返回空数组，前端展示"暂无数据源"
+  // 不再生成 mock 连接器避免误导用户认为系统健康
+  if (connectors.length === 0) {
+    logger.info("[ConnectorHealth] 无 Connector 记录，返回空数组")
+    return []
+  }
 
   // 从 AgentLog 计算近似的连接器延迟
   const connectorLogs = await prisma.agentLog.findMany({
     where: {
       workspaceId,
-      source: { in: items.map((c) => c.id) },
+      source: { in: connectors.map((c) => c.id) },
       createdAt: { gte: new Date(Date.now() - 300_000) },
     },
     orderBy: { createdAt: "desc" },
@@ -811,7 +817,7 @@ export async function getConnectorHealth(
 
   // 按 connectorId 分组计算延迟（用最近日志的时间戳差值模拟）
   const latencyMap = new Map<string, number>()
-  for (const c of items) {
+  for (const c of connectors) {
     const logs = connectorLogs.filter((l) => l.source === c.id)
     if (logs.length >= 2) {
       // 用最近两条日志的时间间隔模拟延迟
@@ -820,11 +826,12 @@ export async function getConnectorHealth(
       )
       latencyMap.set(c.id, Math.min(500, Math.max(5, latency)))
     } else {
-      latencyMap.set(c.id, 50 + Math.floor(Math.random() * 50))
+      // 无足够日志时不伪造延迟，返回 0 让前端显示"—"
+      latencyMap.set(c.id, 0)
     }
   }
 
-  return items.map((c) => ({
+  return connectors.map((c) => ({
     connectorId: c.id,
     name: c.name,
     status:
@@ -833,7 +840,7 @@ export async function getConnectorHealth(
         : c.status === "error"
           ? ("down" as const)
           : ("degraded" as const),
-    latencyMs: latencyMap.get(c.id) ?? 50,
+    latencyMs: latencyMap.get(c.id) ?? 0,
     lastCheckedAt: new Date().toISOString(),
   }))
 }
@@ -869,26 +876,5 @@ export async function recordEventReceive(params: {
   }
 }
 
-/**
- * 零连接器回退：为每个活跃的 Agent Panel 生成一个逻辑数据源项，
- * 确保 P2 面板的"数据源健康"区域不显示空白。
- */
-function generateMockConnectors(
-  connectors: Array<{ id: string; name: string; status: string }>,
-): Array<{ id: string; name: string; status: string }> {
-  if (connectors.length > 0) return connectors
-  return [
-    { id: "sse-intel-stream", name: "SSE 情报事件流", status: "available" },
-    { id: "tavily-search", name: "Tavily 全网搜索", status: isTavilyAvailable() ? "available" : "error" },
-    { id: "deepseek-llm", name: "DeepSeek 推理引擎", status: isProviderAvailable("deepseek") ? "available" : "error" },
-    { id: "agent-a1-radar", name: "A1 战略态势感知", status: "available" },
-    { id: "agent-a2-flux", name: "A2 数据流量动力学", status: "available" },
-    { id: "agent-a3-nebula", name: "A3 行业生态星云", status: "available" },
-    { id: "agent-a4-sandbox", name: "A4 决策推演沙盘", status: "available" },
-    { id: "agent-a5-evolution", name: "A5 人机进化核心", status: "available" },
-  ]
-}
-
-// 需要这两个 detector 函数在 generateMockConnectors 中被引用
-import { isTavilyAvailable } from "@hermesclaw/openclaw-adapter"
-import { isProviderAvailable } from "@/lib/server/llm-provider"
+// 已移除 generateMockConnectors 与相关 isTavilyAvailable / isProviderAvailable import
+// 数据链闭环：DB 无 Connector 记录时返回空数组，前端展示"暂无数据源"

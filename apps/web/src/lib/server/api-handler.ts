@@ -24,6 +24,84 @@ import { AppException } from "@/lib/server/exceptions"
 import { NextRequest, NextResponse } from 'next/server'
 
 /**
+ * C-04 修复：mustChangePassword 后端拦截
+ *
+ * 邀约用户首次登录后 mustChangePassword=true，前端会强制跳转 /settings/security 改密。
+ * 但攻击者可直接调用 API 绕过前端跳转，因此必须在后端 withRBAC 中再次拦截。
+ *
+ * 拦截规则：
+ * 1. 仅对 mustChangePassword=true 的已认证用户生效
+ * 2. 放行白名单路径（改密码接口本身 + 登出接口），允许用户完成改密操作
+ * 3. 其他写操作路径一律返回 403，引导前端跳转改密页
+ *
+ * 白名单路径（前缀匹配）：
+ *   - /api/settings/security  改密码接口
+ *   - /api/auth/              NextAuth 登出 / session 查询
+ *
+ * @returns null=通过；Response=拒绝响应
+ */
+function checkMustChangePassword(
+  request: Request,
+  ctx: WorkspaceContext,
+): Response | null {
+  if (!ctx.mustChangePassword) return null
+
+  const url = new URL(request.url)
+  const path = url.pathname
+
+  // 白名单路径：改密码 + 登出相关
+  const ALLOWED_PATH_PREFIXES = [
+    "/api/settings/security",
+    "/api/auth/",
+  ]
+
+  for (const prefix of ALLOWED_PATH_PREFIXES) {
+    if (path.startsWith(prefix)) {
+      return null
+    }
+  }
+
+  // 非白名单写操作 → 拒绝
+  logger.warn("[withRBAC] 拦截 mustChangePassword 用户的非白名单请求", {
+    path,
+    method: request.method,
+    userId: ctx.userId,
+  })
+
+  try {
+    writeAuditLog({
+      actor: ctx.userId ?? "unknown",
+      action: "MUST_CHANGE_PASSWORD_BLOCKED",
+      targetType: "rbac",
+      targetId: path,
+      detail: `拦截未改密码用户的写操作（${request.method} ${path}）`,
+      riskLevel: "high",
+      workspaceId: ctx.workspaceId,
+      contextSnapshot: {
+        method: request.method,
+        path,
+        userId: ctx.userId,
+      },
+    }).catch(() => {
+      // 审计写入失败不阻断拦截
+    })
+  } catch {
+    // 静默吞错
+  }
+
+  return Response.json(
+    {
+      success: false,
+      error: "MUST_CHANGE_PASSWORD",
+      message: "请先修改初始密码后再执行此操作",
+      // 告知前端跳转到改密页
+      redirectTo: "/settings/security",
+    },
+    { status: 403 },
+  )
+}
+
+/**
  * P1-6 修复：CSRF Origin 校验
  *
  * 检查写操作（POST/PUT/DELETE/PATCH）的 Origin 头是否与当前 Host 同源。
@@ -35,9 +113,11 @@ import { NextRequest, NextResponse } from 'next/server'
  * 3. Origin 必须与 Host 同源（协议 + 主机 + 端口）
  * 4. 开发环境（NODE_ENV=development）放行缺失 Origin 的本地 curl 调试
  *
+ * H-04 修复：导出为独立函数，供非 withRBAC 路由（如 redeem）复用
+ *
  * @returns null=通过；Response=拒绝响应
  */
-function checkOriginForCsrf(request: Request): Response | null {
+export function checkOriginForCsrf(request: Request): Response | null {
   const method = request.method.toUpperCase()
   // GET/HEAD/OPTIONS 是幂等读操作，不需要 CSRF 校验
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
@@ -191,6 +271,12 @@ export function withRBAC<C = unknown>(
         { status: 403 },
       )
     }
+
+    // C-04 修复：mustChangePassword 后端拦截
+    // —— 角色校验通过后，检查是否需要强制改密码
+    // —— 防止攻击者绕过前端跳转直接调用 API
+    const mcpError = checkMustChangePassword(request, ctx)
+    if (mcpError) return mcpError
 
     try {
       return await handler(request, ctx, routeContext)

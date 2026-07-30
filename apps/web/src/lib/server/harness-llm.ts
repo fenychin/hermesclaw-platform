@@ -97,7 +97,7 @@ const PROPOSAL_SCHEMA = {
   additionalProperties: false,
 } as const
 
-const SYSTEM_PROMPT = `你是 HermesClaw-v2 的 Harness 自演化引擎，正在执行 AGENTS.md 第三章定义的 Level 2 全系统评估。
+const SYSTEM_PROMPT = `你是 ORRIX 的 Harness 自演化引擎，正在执行 AGENTS.md 第三章定义的 Level 2 全系统评估。
 
 ## 🧠 知识库优先级规则（新增 - P0 必须遵守）
 1. 推理时必须**优先引用企业知识库（Memory）中的数据**，包括：

@@ -1,6 +1,7 @@
 "use client"
 
 import type { CSSProperties } from "react"
+import { BRAND } from "@/lib/branding"
 
 export function MarketingFooter() {
   return (
@@ -23,7 +24,7 @@ export function MarketingFooter() {
           {/* 品牌描述 */}
           <div>
             <div className="text-foreground" style={{ fontSize: "1.1rem", fontWeight: 800, marginBottom: 10 }}>
-              <span className="text-brand">⚡</span> HermesClaw
+              <span className="text-brand">⚡</span> {BRAND.product}
             </div>
             <p className="text-muted-foreground" style={{ fontSize: "0.875rem", lineHeight: 1.6 }}>
               面向中小企业的 AI 数字员工操作系统。<br />
@@ -121,7 +122,7 @@ export function MarketingFooter() {
             fontSize: "0.75rem",
           }}
         >
-          &copy; 2026 HermesClaw &middot; 版本 V2.20.11-beta
+          &copy; 2026 {BRAND.product} &middot; 版本 {BRAND.displayVersion}
         </div>
       </div>
 

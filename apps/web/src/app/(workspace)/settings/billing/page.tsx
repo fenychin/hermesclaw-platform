@@ -3,20 +3,16 @@
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
-import { 
-  Sparkles, 
-  Calendar, 
-  CreditCard, 
-  Wallet, 
-  Minus, 
-  Plus, 
-  Loader2, 
-  Download, 
-  CheckCircle2, 
-  AlertCircle, 
+import {
+  Sparkles,
+  Calendar,
+  CreditCard,
+  Wallet,
+  Loader2,
+  Download,
+  AlertCircle,
   FileText,
   HelpCircle,
-  ExternalLink
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -70,7 +66,7 @@ class ChartErrorBoundary extends React.Component<{ children: React.ReactNode }, 
           <p className="text-muted-foreground text-xs max-w-xs mb-4">
             可能是网络抖动或组件热重载所致，点击下方按钮尝试重新加载。
           </p>
-          <Button 
+          <Button
             size="sm"
             onClick={() => {
               this.setState({ hasError: false });
@@ -144,13 +140,6 @@ export default function BillingSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<BillingOverview | null>(null);
   const [usageData, setUsageData] = useState<UsageDataItem[]>([]);
-  
-  // Stripe portal 重定向加载态
-  const [redirectingPortal, setRedirectingPortal] = useState(false);
-  
-  // 积分购买状态
-  const [purchaseAmount, setPurchaseAmount] = useState(100);
-  const [purchasing, setPurchasing] = useState(false);
 
   // 下载发票中的状态记录
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
@@ -179,78 +168,7 @@ export default function BillingSettingsPage() {
     fetchData();
   }, []);
 
-  const handleManagePayment = async () => {
-    setRedirectingPortal(true);
-    try {
-      const res = await fetchWithWorkspace("/api/billing/portal");
-      const data = await res.json();
-      if (res.ok) {
-        if (data.url) {
-          toast.success("正在安全前往支付方式管理中心...");
-          window.location.href = data.url;
-        } else {
-          throw new Error("无法拉取支付管理入口");
-        }
-      } else {
-        throw new Error(data.error || "拉取支付管理入口失败");
-      }
-    } catch (err: any) {
-      toast.error(err.message || "无法拉取支付管理入口，请联系客服");
-      setRedirectingPortal(false);
-    }
-  };
-
-  // 3. 积分包购买计算
-  const isDiscounted = purchaseAmount >= 250;
-  const unitPrice = isDiscounted ? 0.105 : 0.15; // 30% 折扣后为 0.105
-  const originalPrice = purchaseAmount * 0.15;
-  const finalPrice = purchaseAmount * unitPrice;
-
-  const handleQuickSelect = (val: number) => {
-    setPurchaseAmount(val);
-  };
-
-  const handleIncrement = () => {
-    setPurchaseAmount((prev) => prev + 10);
-  };
-
-  const handleDecrement = () => {
-    setPurchaseAmount((prev) => Math.max(10, prev - 10));
-  };
-
-  const handlePurchase = async () => {
-    setPurchasing(true);
-    try {
-      const idempotencyKey = `idemp_credits_purchase_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-      const res = await fetchWithWorkspace("/api/billing/credits/purchase", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credits: purchaseAmount, idempotencyKey })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast.success(`成功充值了 ${purchaseAmount} 积分！`);
-        // 本地更新积分量提供 WOW 级别的即时交互
-        if (overview) {
-          setOverview({
-            ...overview,
-            credits: {
-              ...overview.credits,
-              total: overview.credits.total + purchaseAmount
-            }
-          });
-        }
-      } else {
-        throw new Error(data.error || "充值交易失败");
-      }
-    } catch (err: any) {
-      toast.error(err.message || "充值交易失败，请核实支付账户");
-    } finally {
-      setPurchasing(false);
-    }
-  };
-
-  // 4. 下载 PDF 发票
+  // 2. 下载 PDF 发票
   const handleDownloadInvoice = async (invoiceId: string) => {
     setDownloadingInvoiceId(invoiceId);
     try {
@@ -291,11 +209,8 @@ export default function BillingSettingsPage() {
             <Skeleton key={i} className="h-28 bg-card rounded-lg border border-border" />
           ))}
         </div>
-        {/* 积分详情双卡片骨架 */}
-        <div className="grid grid-cols-2 gap-4">
-          <Skeleton className="h-48 bg-card rounded-lg border border-border" />
-          <Skeleton className="h-48 bg-card rounded-lg border border-border" />
-        </div>
+        {/* 积分详情卡片骨架 */}
+        <Skeleton className="h-48 bg-card rounded-lg border border-border" />
         {/* 图表骨架 */}
         <Skeleton className="h-[300px] w-full bg-card rounded-lg border border-border" />
       </div>
@@ -305,8 +220,10 @@ export default function BillingSettingsPage() {
   // 计算积分进度百分比
   const usedCredits = overview.credits.used;
   const totalCredits = overview.credits.total;
-  const usagePercentage = Math.min(100, parseFloat(((usedCredits / totalCredits) * 100).toFixed(1)));
-  
+  const usagePercentage = totalCredits > 0
+    ? Math.min(100, parseFloat(((usedCredits / totalCredits) * 100).toFixed(1)))
+    : 0;
+
   // 超出 90% 变警告橙 var(--warning)，否则是品牌紫 var(--brand)
   const isExceededWarning = usagePercentage >= 90;
   const progressColor = isExceededWarning ? "bg-warning" : "bg-brand";
@@ -318,16 +235,16 @@ export default function BillingSettingsPage() {
       <div className="space-y-1.5 border-b border-border pb-5 select-none">
         <div className="text-foreground text-2xl font-bold">账单管理</div>
         <p className="text-muted-foreground text-sm">
-          查看您的订阅套餐，充值账户积分，并管理支付方式与发票
+          查看您的订阅套餐、账户积分使用情况与历史付款发票
         </p>
       </div>
 
       {/* ==========================================
-          区块1：账单概览（4格信息卡）
+          区块1：账单概览（4格信息卡，只读展示）
          ========================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 select-none">
         {/* 卡1：当前套餐 */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm relative group hover:border-border transition-all">
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">当前套餐</span>
@@ -344,17 +261,13 @@ export default function BillingSettingsPage() {
               <Sparkles className="size-4" />
             </div>
           </div>
-          <button
-            onClick={() => window.location.href = "/billing/plans"}
-            className="text-[11px] text-brand font-semibold hover:text-brand/90 text-left mt-2 flex items-center gap-0.5 group cursor-pointer"
-          >
-            升级套餐
-            <ExternalLink className="size-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </button>
+          <div className="text-[10px] text-muted-foreground/50 mt-2">
+            套餐变更请联系管理员
+          </div>
         </div>
 
         {/* 卡2：下次续费 */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-border transition-all">
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">下次续费</span>
@@ -372,7 +285,7 @@ export default function BillingSettingsPage() {
         </div>
 
         {/* 卡3：金额 */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-border transition-all">
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">下次账单金额</span>
@@ -389,8 +302,8 @@ export default function BillingSettingsPage() {
           </div>
         </div>
 
-        {/* 卡4：支付方式 */}
-        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm hover:border-border transition-all">
+        {/* 卡4：支付方式（只读展示） */}
+        <div className="bg-card border border-border rounded-lg p-4 flex flex-col justify-between min-h-[110px] shadow-sm">
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground/60 font-semibold tracking-wider uppercase">支付方式</span>
@@ -409,148 +322,56 @@ export default function BillingSettingsPage() {
               <CreditCard className="size-4" />
             </div>
           </div>
-          <button
-            onClick={handleManagePayment}
-            disabled={redirectingPortal}
-            className="text-[11px] text-muted-foreground hover:text-foreground font-semibold text-left mt-2 flex items-center gap-1 cursor-pointer"
-          >
-            {redirectingPortal && <Loader2 className="size-3 animate-spin" />}
-            管理支付方式
-          </button>
+          <div className="text-[10px] text-muted-foreground/50 mt-2">
+            支付方式变更请联系管理员
+          </div>
         </div>
       </div>
 
       {/* ==========================================
-          区块2：积分使用与积分包购买 (双卡)
+          区块2：积分使用情况
          ========================================== */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* 左卡：套餐积分 */}
-        <div className="bg-card border border-border rounded-lg p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
-          <div className="space-y-3.5">
-            <div className="flex justify-between items-end">
-              <div className="space-y-0.5">
-                <span className="text-xs text-muted-foreground font-medium">账户积分使用</span>
-                <div className="text-foreground text-2xl font-bold font-mono">
-                  {usedCredits} <span className="text-xs text-muted-foreground/50 font-normal">/ {totalCredits}</span>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className={`text-[10px] font-bold ${progressTextColor}`}>
-                  已使用 {usagePercentage}%
-                </span>
-                <div className="text-[9px] text-muted-foreground/40 mt-0.5">积分剩余</div>
+      <div className="bg-card border border-border rounded-lg p-5 shadow-sm select-none">
+        <div className="space-y-3.5">
+          <div className="flex justify-between items-end">
+            <div className="space-y-0.5">
+              <span className="text-xs text-muted-foreground font-medium">账户积分使用</span>
+              <div className="text-foreground text-2xl font-bold font-mono">
+                {usedCredits} <span className="text-xs text-muted-foreground/50 font-normal">/ {totalCredits}</span>
               </div>
             </div>
-
-            {/* 横向进度条 (超出 90% 变橙色) */}
-            <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden border border-border/30">
-              <div 
-                className={`h-full transition-all duration-500 rounded-full ${progressColor}`}
-                style={{ width: `${usagePercentage}%` }}
-              />
-            </div>
-
-            {/* 积分构成明细 */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="size-2 rounded-full bg-brand" />
-                <span className="truncate">订阅积分: {overview.credits.subscription}</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="size-2 rounded-full bg-chart-1" />
-                <span className="truncate">每日奖励积分: {overview.credits.dailyReward}</span>
-              </div>
+            <div className="text-right">
+              <span className={`text-[10px] font-bold ${progressTextColor}`}>
+                已使用 {usagePercentage}%
+              </span>
+              <div className="text-[9px] text-muted-foreground/40 mt-0.5">积分剩余</div>
             </div>
           </div>
 
-          {/* 底部重置时间 */}
-          <div className="border-t border-border pt-3 text-[10px] text-muted-foreground/60 flex items-center gap-1">
-            <span>🔄 积分重置于 {formatDateToChinese(overview.credits.resetDate)}</span>
+          {/* 横向进度条 (超出 90% 变橙色) */}
+          <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden border border-border/30">
+            <div
+              className={`h-full transition-all duration-500 rounded-full ${progressColor}`}
+              style={{ width: `${usagePercentage}%` }}
+            />
+          </div>
+
+          {/* 积分构成明细 */}
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="size-2 rounded-full bg-brand" />
+              <span className="truncate">订阅积分: {overview.credits.subscription}</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="size-2 rounded-full bg-chart-1" />
+              <span className="truncate">每日奖励积分: {overview.credits.dailyReward}</span>
+            </div>
           </div>
         </div>
 
-        {/* 右卡：积分包购买 */}
-        <div className="bg-card border border-border rounded-lg p-5 flex flex-col justify-between h-[230px] shadow-sm select-none">
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <span className="text-xs text-foreground font-semibold">快速充值额外积分</span>
-              {isDiscounted && (
-                <span className="inline-flex px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-warning/10 text-warning border border-warning/20">
-                  超值 7 折优惠已激活
-                </span>
-              )}
-            </div>
-
-            {/* 步进器及快捷数值 */}
-            <div className="flex gap-2">
-              <div className="flex items-center bg-card border border-border rounded-lg h-10 px-2 shrink-0">
-                <button
-                  onClick={handleDecrement}
-                  type="button"
-                  className="flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                >
-                  <Minus className="size-3.5" />
-                </button>
-                <input
-                  type="text"
-                  value={purchaseAmount}
-                  onChange={(e) => setPurchaseAmount(Math.max(10, parseInt(e.target.value.replace(/\D/g, "")) || 10))}
-                  className="w-12 text-center text-xs font-bold font-mono bg-transparent outline-none border-none text-foreground"
-                />
-                <button
-                  onClick={handleIncrement}
-                  type="button"
-                  className="flex size-6 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
-              <div className="flex gap-1.5 flex-1 overflow-x-auto no-scrollbar">
-                {[50, 100, 250, 500].map((val) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => handleQuickSelect(val)}
-                    className={`flex-1 min-w-[40px] h-10 rounded-lg border text-xs font-semibold font-mono transition-all ${
-                      purchaseAmount === val
-                        ? "bg-brand/10 border-brand text-foreground"
-                        : "bg-card border-border text-muted-foreground hover:border-border"
-                    }`}
-                  >
-                    {val}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 30% 折扣批量购买区 */}
-            <div className="flex items-center justify-between text-xs pt-1.5 min-h-[22px]">
-              {isDiscounted ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground/40 line-through font-mono">${originalPrice.toFixed(2)}</span>
-                  <span className="text-success font-bold font-mono">${finalPrice.toFixed(2)}</span>
-                  <span className="text-[10px] px-1 bg-success/10 text-success rounded border border-success/20 leading-none py-0.5 font-semibold">
-                    每积分$0.105
-                  </span>
-                </div>
-              ) : (
-                <div className="text-muted-foreground/60 flex items-center gap-1.5">
-                  <span className="font-mono">${finalPrice.toFixed(2)}</span>
-                  <span className="text-[9px] text-muted-foreground/40">单价: $0.15/积分 (满250打7折)</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 购买按钮 */}
-          <Button
-            onClick={handlePurchase}
-            disabled={purchasing}
-            className="w-full h-10 rounded-lg bg-brand hover:bg-brand-muted text-brand-foreground font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
-          >
-            {purchasing && <Loader2 className="size-3.5 animate-spin" />}
-            购买 {purchaseAmount} 积分
-          </Button>
+        {/* 底部重置时间 */}
+        <div className="border-t border-border pt-3 mt-3 text-[10px] text-muted-foreground/60 flex items-center gap-1">
+          <span>🔄 积分重置于 {formatDateToChinese(overview.credits.resetDate)}</span>
         </div>
       </div>
 

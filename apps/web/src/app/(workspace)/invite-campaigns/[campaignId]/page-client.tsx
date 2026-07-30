@@ -57,8 +57,6 @@ import {
   Trash2,
   CalendarPlus,
   Gauge,
-  Copy,
-  Check,
 } from "lucide-react";
 import { fetchWithWorkspace } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -128,7 +126,10 @@ const STATUS_LABEL: Record<string, string> = {
   REJECTED: "已驳回",
   EXPIRED: "已过期",
   CLOSED: "已关闭",
-  REDEEMED: "已兑换",
+  // Token 状态（新流程语义）
+  ISSUED: "待激活",
+  REDEEMED: "已激活",
+  REVOKED: "已撤销",
 };
 
 const RISK_LABEL: Record<string, { label: string; cls: string }> = {
@@ -364,9 +365,9 @@ export default function CampaignDetailClient({
           />
           <OverviewCard
             icon={Activity}
-            label="Token 状态"
+            label="用户激活"
             value={`${detail.tokens.filter((t) => t.status === "REDEEMED").length}/${detail.tokens.length}`}
-            subtext="已兑换 / 总数"
+            subtext="已激活 / 总数"
           />
           <OverviewCard
             icon={Clock}
@@ -524,12 +525,12 @@ function OverviewTab({
 }
 
 /**
- * 单条凭证行（Stage 1 P1.x 增量）
+ * 单条凭证行（简化邀约闭环）
  *
- * 展示三层信息：
- *   1) 主行：申请邮箱 + 状态 badge + 操作按钮（查看/复制）
- *   2) 元信息行：过期时间、兑换时间
- *   3) 展开区：完整 redeemUrl（点击「眼睛」后调接口取回，inline 展示）
+ * 展示用户账号 + 激活状态 + 时间信息
+ *   - ISSUED → 待激活（用户尚未登录改密码）
+ *   - REDEEMED → 已激活（用户已登录并完成改密码）
+ *   - EXPIRED / REVOKED → 已失效
  */
 function TokenRow({
   token,
@@ -544,119 +545,11 @@ function TokenRow({
   };
 }) {
   const isExpired = new Date(token.expiresAt).getTime() <= Date.now();
+  const isRedeemed = token.status === "REDEEMED";
   const isIssued = token.status === "ISSUED" && !isExpired;
   const expiredLabel = isExpired
     ? "已过期"
     : `过期：${new Date(token.expiresAt).toLocaleDateString("zh-CN")}`;
-
-  // 眼睛 / 复制 共享 url state：一次取回，两边都能用，避免重复请求
-  const [url, setUrl] = useState<string | null>(null);
-  const [showUrl, setShowUrl] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [urlError, setUrlError] = useState<{ status: number; message: string; legacy: boolean } | null>(null);
-  const [copyPhase, setCopyPhase] = useState<"idle" | "copied" | "error">("idle");
-
-  async function fetchUrl(): Promise<string | null> {
-    if (url) return url;
-    setLoading(true);
-    setUrlError(null);
-    try {
-      const res = await fetch(
-        `/api/governance/invite-tokens/${encodeURIComponent(token.tokenId)}/redeem-url`,
-        { method: "GET" },
-      );
-      // 兼容 HTML 404 / 网络错误：尝试解析 JSON，失败兜底为 status
-      const contentType = res.headers.get("content-type") ?? "";
-      const json = contentType.includes("application/json")
-        ? await res.json().catch(() => null)
-        : null;
-      if (!res.ok || !json?.success) {
-        // 410 = 加密字段缺失（老 token）| 4xx/5xx = 其它
-        const legacy = res.status === 410;
-        const msg =
-          json?.message ||
-          (res.status === 404
-            ? "接口暂未就绪，请稍后重试或刷新页面"
-            : `取回失败 (${res.status})`);
-        setUrlError({ status: res.status, message: msg, legacy });
-        setShowUrl(true); // 强制展开错误区，让用户看见
-        return null;
-      }
-      setUrl(json.redeemUrl);
-      setUrlError(null);
-      return json.redeemUrl as string;
-    } catch (e) {
-      setUrlError({
-        status: 0,
-        message: (e as Error).message || "网络异常",
-        legacy: false,
-      });
-      setShowUrl(true);
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleToggleView() {
-    if (!isIssued) return;
-    if (showUrl && url) {
-      setShowUrl(false);
-      return;
-    }
-    setShowUrl(true);
-    if (!url) {
-      await fetchUrl();
-    }
-  }
-
-  async function handleCopy() {
-    if (loading) return;
-    const u = url ?? (await fetchUrl());
-    if (!u) {
-      setCopyPhase("error");
-      setTimeout(() => setCopyPhase("idle"), 1500);
-      return;
-    }
-    // 复制：clipboard 优先，execCommand 兜底
-    let ok = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(u);
-        ok = true;
-      }
-    } catch (_) {
-      // 拒绝 permission / 非 secure context / iframe 沙箱 → 走 fallback
-    }
-    if (!ok) {
-      try {
-        const ta = document.createElement("textarea");
-        ta.value = u;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        ta.style.left = "-9999px";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        ok = document.execCommand("copy");
-        document.body.removeChild(ta);
-      } catch (_) {
-        ok = false;
-      }
-    }
-    if (ok) {
-      setCopyPhase("copied");
-      setShowUrl(true); // 让用户看见 URL，兜底手动复制
-      setTimeout(() => setCopyPhase("idle"), 2000);
-    } else {
-      setCopyPhase("error");
-      setShowUrl(true); // 复制失败也要展示 URL 让用户手动复制
-      setTimeout(() => setCopyPhase("idle"), 2500);
-    }
-  }
-
-  // 已失效/过期/撤销：禁用眼睛和复制；老 token (legacy) 额外提示
-  const disabled = !isIssued;
 
   return (
     <div className="rounded border border-border/40 bg-muted/30 px-3 py-2 text-xs space-y-1.5">
@@ -667,117 +560,24 @@ function TokenRow({
         >
           {token.email}
         </span>
-        <Badge variant={token.status === "REDEEMED" ? "default" : "outline"}>
+        <Badge variant={isRedeemed ? "default" : "outline"}>
           {STATUS_LABEL[token.status] ?? token.status}
         </Badge>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleToggleView}
-          disabled={disabled || loading}
-          title={disabled ? "已失效/已过期/已兑换，不可查看" : showUrl ? "收起链接" : "查看完整链接"}
-          className="h-6 px-2 text-[10px]"
-        >
-          {loading ? (
-            <Loader2 className="size-3 animate-spin" />
-          ) : (
-            <Eye className="size-3" />
-          )}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleCopy}
-          disabled={disabled || loading}
-          title={
-            copyPhase === "error"
-              ? "复制失败，请手动选中下方链接复制"
-              : copyPhase === "copied"
-                ? "已写入剪贴板"
-                : disabled
-                  ? "已失效/已过期/已兑换，不可复制"
-                  : "复制链接到剪贴板"
-          }
-          className="h-6 px-2 text-[10px]"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="mr-1 size-3 animate-spin" />
-              取回中
-            </>
-          ) : copyPhase === "copied" ? (
-            <>
-              <Check className="mr-1 size-3 text-emerald-500" />
-              已复制
-            </>
-          ) : copyPhase === "error" ? (
-            <>
-              <AlertTriangle className="mr-1 size-3 text-rose-500" />
-              失败
-            </>
-          ) : (
-            <>
-              <Copy className="mr-1 size-3" />
-              复制
-            </>
-          )}
-        </Button>
       </div>
       <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
         <span className={isExpired ? "text-rose-500" : ""}>{expiredLabel}</span>
-        {token.redeemedAt && (
-          <span>已兑换：{new Date(token.redeemedAt).toLocaleString("zh-CN")}</span>
+        {isRedeemed && token.redeemedAt && (
+          <span className="text-emerald-600 dark:text-emerald-400">
+            已激活：{new Date(token.redeemedAt).toLocaleString("zh-CN")}
+          </span>
+        )}
+        {isIssued && (
+          <span className="text-amber-600 dark:text-amber-400">
+            等待用户登录并改密码
+          </span>
         )}
         <span className="font-mono">fp:{token.emailFingerprint.slice(0, 8)}…</span>
       </div>
-      {(showUrl || url) && (
-        <div className="pt-1 space-y-1">
-          {loading && !url && (
-            <div className="text-[10px] text-muted-foreground">取回中…</div>
-          )}
-          {urlError && (
-            <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-700 dark:text-amber-300 space-y-1">
-              <div className="flex items-center gap-1.5 font-medium">
-                <AlertTriangle className="size-3" />
-                {urlError.legacy
-                  ? "此凭证创建时未启用链接加密存储，原始链接无法重新取回"
-                  : urlError.status === 404
-                    ? "取回接口暂未就绪（dev 模式路由正在编译）"
-                    : "取回失败"}
-              </div>
-              <div className="text-amber-700/80 dark:text-amber-300/80">
-                {urlError.message}
-                {urlError.legacy && (
-                  <span className="ml-1">
-                    · 请用「新建邀约」为该邮箱重新签发
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-          {url && (
-            <div className="space-y-1">
-              <code
-                data-testid={`token-url-${token.tokenId}`}
-                className="block break-all whitespace-pre-wrap rounded bg-background px-2 py-1.5 text-[10px] text-foreground border border-border/40 select-all"
-                onClick={(e) => {
-                  // 兜底：让用户能直接选中复制
-                  const range = document.createRange();
-                  range.selectNodeContents(e.currentTarget);
-                  const sel = window.getSelection();
-                  sel?.removeAllRanges();
-                  sel?.addRange(range);
-                }}
-              >
-                {url}
-              </code>
-              <div className="text-[9px] text-muted-foreground">
-                ↑ 点击链接文字即可全选；如未自动复制，请按 Ctrl/Cmd+C
-              </div>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -992,7 +792,7 @@ function OnboardingTab({
                   </div>
                   {t.redeemedAt && (
                     <div className="mt-1 text-xs text-muted-foreground">
-                      兑换时间: {new Date(t.redeemedAt).toLocaleString("zh-CN")}
+                      激活时间: {new Date(t.redeemedAt).toLocaleString("zh-CN")}
                     </div>
                   )}
                 </div>

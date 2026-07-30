@@ -36,7 +36,6 @@ const translations = {
     freeBadge: "免费",
     proBadge: "专业",
     enterpriseBadge: "企业",
-    upgradeBtn: "升级套餐",
     pointsText: "积分",
     subPoints: "订阅积分",
     dailyPoints: "每日奖励积分",
@@ -58,7 +57,6 @@ const translations = {
     freeBadge: "Free",
     proBadge: "Pro",
     enterpriseBadge: "Enterprise",
-    upgradeBtn: "Upgrade Plan",
     pointsText: "Points",
     subPoints: "Sub. Points",
     dailyPoints: "Daily Reward",
@@ -79,7 +77,6 @@ const translations = {
     freeBadge: "免費",
     proBadge: "專業",
     enterpriseBadge: "企業",
-    upgradeBtn: "升級套餐",
     pointsText: "積分",
     subPoints: "訂閱積分",
     dailyPoints: "每日獎勵積分",
@@ -152,7 +149,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   }
 
   const t = translations[currentLang] || translations["zh-CN"];
-  const userEmail = session?.user?.email || "guest@hermesclaw.ai";
+  const userEmail = session?.user?.email || "guest@orrix.ai";
   
   // 积分计算进度百分比 (最高 100%)
   const totalPointsLimit = subscriptionPoints + 100;
@@ -257,17 +254,6 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
               <span>{t.dailyPoints}: {dailyRewardPoints}/{maxDailyRewardPoints}</span>
             </div>
           </div>
-
-          {/* 升级套餐按钮 */}
-          <button
-            onClick={() => {
-              closeMenu();
-              router.push("/billing/plans");
-            }}
-            className="w-full h-9 mt-1 bg-muted text-foreground border border-border hover:bg-accent transition-colors rounded-lg text-xs font-semibold flex items-center justify-center cursor-pointer"
-          >
-            {t.upgradeBtn}
-          </button>
         </div>
 
         <div className="h-px bg-muted -mx-4" />

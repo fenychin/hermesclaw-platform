@@ -82,7 +82,7 @@ export const POST = withRBAC(
       ).map((o) => o.tokenId),
     )
 
-    // 需要补建 outbox 的 token
+    // 需要补建 outbox 的 token（排除已有 COMPLETED 的）
     const tokensNeedingOutbox = tokens.filter(
       (t) => !completedOutboxTokenIds.has(t.tokenId),
     )
@@ -98,6 +98,16 @@ export const POST = withRBAC(
         { status: 200 },
       )
     }
+
+    // 清理旧的 FAILED/CANCELLED outbox，避免 idempotencyKey 唯一约束冲突
+    // —— 旧 outbox 可能因 key 未配置等原因失败，重试时需先清理
+    await prisma.inviteEmailOutbox.deleteMany({
+      where: {
+        campaignId,
+        tokenId: { in: tokensNeedingOutbox.map((t) => t.tokenId) },
+        status: { in: ["FAILED", "CANCELLED"] },
+      },
+    })
 
     // 批量创建 PENDING outbox
     const now = new Date()

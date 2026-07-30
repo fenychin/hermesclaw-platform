@@ -499,10 +499,11 @@ export const GET = withRBAC(
             archivedAt: c.archivedAt?.toISOString() ?? null,
             archivedBy: c.archivedBy ?? null,
             archivedPrevStatus: c.archivedPrevStatus ?? null,
-            // 详情页用：管理员视图，明文 email 可见；PII 仅约束 audit 字段
+            // M-05 修复：列表接口不返回 token 明文 email，仅返回 emailFingerprint
+            // —— 防止 ADMIN session 被劫持后批量导出所有邀约用户邮箱
+            // —— 详情页接口（[campaignId]）可保留 email，但列表接口仅返回指纹
             tokens: c.tokens.map((t) => ({
               tokenId: t.tokenId,
-              email: t.email,
               emailFingerprint: t.emailFingerprint,
               status: t.status,
               expiresAt: t.expiresAt.toISOString(),

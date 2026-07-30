@@ -355,7 +355,7 @@ export default function DashboardClient({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-3">
           <PageHeader
             title="动态大盘"
-            description="HermesClaw 控制内核与运行时监控大盘"
+            description="ORRIX 控制内核与运行时监控大盘"
           />
 
           <div className="flex items-center gap-3 self-start md:self-auto">
@@ -576,7 +576,7 @@ function RuntimeHealthSection() {
           <Server className="size-8 text-muted-foreground opacity-50 mb-2 mx-auto" />
           <p className="text-sm text-muted-foreground">暂无活跃 Runtime 实例</p>
           <p className="text-xs text-hint mt-1">
-            当前工作区未检测到运行中的 Hermes 或 OpenClaw 实例
+            当前工作区未检测到运行中的 ORRIX Core 或 ORRIX Edge 实例
           </p>
         </div>
       ) : (

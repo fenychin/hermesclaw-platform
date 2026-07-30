@@ -32,6 +32,9 @@ export function verifyRequiredEnv(): string[] {
       "GOOGLE_CLIENT_ID",     // Google OAuth
       "GOOGLE_CLIENT_SECRET",
       "TURNSTILE_SECRET_KEY", // Cloudflare Turnstile
+      // P3 N-10 修复：邀约链路必需变量（缺失会导致 approve/invite-campaigns 运行时失败）
+      "INVITE_DEFAULT_PASSWORD", // approve 路由创建账号的统一初始密码
+      "INVITE_RECIPIENT_KEY",    // recipient-crypto.ts AES-GCM 加密密钥
     );
   }
 
@@ -61,6 +64,15 @@ export function verifyRequiredEnv(): string[] {
       errors.push(
         `AUTH_SECRET must be at least 32 characters in production (current: ${authSecret.length})`,
       );
+    }
+    // P3 N-10 修复：邀约变量强度校验
+    const invitePwd = process.env.INVITE_DEFAULT_PASSWORD
+    if (invitePwd && invitePwd.length < 8) {
+      errors.push("INVITE_DEFAULT_PASSWORD must be at least 8 characters in production");
+    }
+    const recipientKey = process.env.INVITE_RECIPIENT_KEY
+    if (recipientKey && recipientKey.length < 32) {
+      errors.push("INVITE_RECIPIENT_KEY must be at least 32 bytes in production");
     }
   }
 

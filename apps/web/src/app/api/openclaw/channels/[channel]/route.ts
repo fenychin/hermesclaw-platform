@@ -82,8 +82,8 @@ export const GET = withRBAC<RouteCtx>(async (
 }, "VIEWER")
 
 export const DELETE = withRBAC<RouteCtx>(async (
-  _req: Request,
-  _ctx: WorkspaceContext,
+  req: Request,
+  ctx: WorkspaceContext,
   routeCtx: RouteCtx,
 ): Promise<Response> => {
   const { channel } = await routeCtx.params
@@ -92,10 +92,17 @@ export const DELETE = withRBAC<RouteCtx>(async (
     return NextResponse.json({ ok: false, error: check.error }, { status: 400 })
   }
 
+  // 从查询参数读取关联的 SecretRef ID（前端删除时回传，联动清理凭据）
+  const url = new URL(req.url)
+  const secretId = url.searchParams.get("secretId") ?? undefined
+
   try {
     const gateway = createGatewayClient()
     const adapter = createChannelConfigAdapter(gateway)
-    const result = await adapter.removeChannel(check.value)
+    const result = await adapter.removeChannel(check.value, {
+      secretId,
+      workspaceId: ctx.workspaceId,
+    })
 
     if (!result.ok) {
       return NextResponse.json(
@@ -113,7 +120,11 @@ export const DELETE = withRBAC<RouteCtx>(async (
 
     return NextResponse.json({
       ok: true,
-      data: { channel: channel, removedAt: new Date().toISOString() },
+      data: {
+        channel: channel,
+        removedAt: new Date().toISOString(),
+        secretRefDeleted: !!secretId,
+      },
     })
   } catch (err) {
     return NextResponse.json(

@@ -25,6 +25,15 @@ import { AuditTracePanel } from "@/components/m8/AuditTracePanel"
 import { PageHeader } from "@/components/common/page-header"
 import { PageTransition } from "@/components/common/PageTransition"
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import {
   Box,
   RefreshCw,
   Cpu,
@@ -92,18 +101,27 @@ export default function RuntimePage() {
   const [creatingLease, setCreatingLease] = useState(false)
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
 
+  // P3-L1 修复：自研 Dialog 替代浏览器原生 confirm()（原生 confirm 在部分浏览器可被禁用且无法定制 UI）
+  // —— 两个独立 Dialog 状态：disconnect / terminate
+  // —— confirmDialog.disconnect.target 存储待操作的 instance；open=true 时弹窗
+  // —— 用户确认后调用真正的异步 handler（执行期间 loading 态在 Dialog 内体现）
+  const [disconnectDialog, setDisconnectDialog] = useState<{
+    open: boolean
+    target: (typeof instances)[number] | null
+  }>({ open: false, target: null })
+  const [terminateDialog, setTerminateDialog] = useState<{
+    open: boolean
+    target: (typeof instances)[number] | null
+  }>({ open: false, target: null })
+
   // §L.3.1：新建连接（创建租约）入口
+  // P0-H2 对齐（2026-07-30）：统一走 fetchWithWorkspace（自动注入 x-workspace-id header）
   const handleCreateLease = async () => {
     setCreatingLease(true)
     try {
       const res = await fetchWithWorkspace("/api/runtime/leases", {
         method: "POST",
-        // P1-W1 适配：workspaceId 改用 header 传递（后端 withRBAC + buildWorkspaceContext 解析）
-        // body 中不再传 workspaceId，避免越权风险
-        headers: {
-          "Content-Type": "application/json",
-          "x-workspace-id": workspaceId,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           capabilityKey: "default-hermes",
           leaseMode: "sticky",
@@ -126,31 +144,29 @@ export default function RuntimePage() {
     }
   }
 
-  // §L.3.2：断开入口（L3 级 confirm() 二次确认，不走审批）
-  const handleDisconnect = async (instance: (typeof instances)[number]) => {
+  // §L.3.2：断开入口（L3 级 Dialog 二次确认，不走审批）
+  // P3-L1 修复：confirm() → 自研 Dialog，提升可用性 + 一致 UI
+  const handleDisconnect = (instance: (typeof instances)[number]) => {
     // §L.3.2 防御：leaseId 为空时拒绝（避免 invalid path）
     if (!instance.leaseId) {
       toast.error("该实例缺少 leaseId，无法断开")
       return
     }
-    if (
-      !confirm(
-        `确认要断开 Runtime 租约吗？\n\nruntimeId: ${instance.runtimeId}\nleaseId: ${instance.leaseId}\n\n此操作直接收回租约（不再保留实例），不会进入审批。`,
-      )
-    ) {
-      return
-    }
+    // 打开 Dialog 等待用户确认（不再使用 confirm()）
+    setDisconnectDialog({ open: true, target: instance })
+  }
+
+  // 真正执行断开（由 Dialog 确认按钮触发）
+  const confirmDisconnect = async () => {
+    const instance = disconnectDialog.target
+    if (!instance?.leaseId) return
     setDisconnectingId(instance.runtimeId)
     try {
-      const res = await fetch(
+      const res = await fetchWithWorkspace(
         `/api/runtime/leases/${encodeURIComponent(instance.leaseId)}/disconnect`,
         {
           method: "POST",
-          // P1-W1 适配：workspaceId 改用 header 传递（后端 withRBAC + buildWorkspaceContext 解析）
-          headers: {
-            "Content-Type": "application/json",
-            "x-workspace-id": workspaceId,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reason: "manual disconnect from /settings/runtime" }),
         },
       )
@@ -159,6 +175,7 @@ export default function RuntimePage() {
         throw new Error(body.error ?? `断开失败 (${res.status})`)
       }
       toast.success(`已断开租约 ${instance.leaseId.slice(0, 24)}…`)
+      setDisconnectDialog({ open: false, target: null })
     } catch (err: any) {
       toast.error(err.message ?? "断开失败")
     } finally {
@@ -168,22 +185,25 @@ export default function RuntimePage() {
 
   // 关键约束：高风险操作不直接执行，必须走审批
   // 这里是页面层的"触发审批"——调用真实 API 但意识到会进入 pending 状态
-  const handleManualTerminate = async (instance: (typeof instances)[number]) => {
-    if (!confirm(`确认要手动终止健康的 runtime 实例吗？\n\nruntimeId: ${instance.runtimeId}\n\n⚠️ 这是一个高风险操作，将进入审批流程，不会直接执行。`)) {
-      return
-    }
+  // P0-H2 修复（2026-07-30）：body 不再传 workspaceId/requestedBy，
+  //   后端 withRBAC 从 ctx 取（经 RBAC + 成员关系校验），避免越权与身份伪造
+  // P3-L1 修复：confirm() → 自研 Dialog，提升可用性 + 一致 UI
+  const handleManualTerminate = (instance: (typeof instances)[number]) => {
+    setTerminateDialog({ open: true, target: instance })
+  }
 
+  // 真正执行审批发起（由 Dialog 确认按钮触发）
+  const confirmManualTerminate = async () => {
+    const instance = terminateDialog.target
+    if (!instance) return
     setTerminatingId(instance.runtimeId)
     try {
-      const res = await fetch(
+      const res = await fetchWithWorkspace(
         `/api/runtime/instances/${encodeURIComponent(instance.runtimeId)}/terminate`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            workspaceId,
-            requestedBy: workspaceId, // TODO: 替换为当前登录用户
-          }),
+          body: JSON.stringify({ reason: "manual terminate from /settings/runtime" }),
         },
       )
       const body = await res.json().catch(() => ({}))
@@ -196,6 +216,7 @@ export default function RuntimePage() {
         { duration: 6000 },
       )
       refresh()
+      setTerminateDialog({ open: false, target: null })
     } catch (err: any) {
       toast.error(err.message ?? "审批请求失败")
     } finally {
@@ -220,7 +241,7 @@ export default function RuntimePage() {
       <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="Runtime 实例状态"
-          description="活跃 Runtime 实例（含 Hermes 进程实例与 OpenClaw Gateway 代理）"
+          description="活跃 Runtime 实例（含进程实例与网关代理）"
         />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div />
@@ -548,6 +569,101 @@ export default function RuntimePage() {
 
       {/* 治理联动 + 数据源说明（默认折叠为一行，点击展开 — 减少首屏视觉噪音） */}
       <RuntimeDetailsSection />
+
+      {/* P3-L1：断开确认 Dialog（替代 confirm()） */}
+      <Dialog
+        open={disconnectDialog.open}
+        onOpenChange={(open) => !open && setDisconnectDialog({ open: false, target: null })}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Unplug className="size-4 text-warning" />
+              确认断开 Runtime 租约
+            </DialogTitle>
+            <DialogDescription>
+              此操作将直接收回租约（不再保留实例），不会进入审批流程。
+              <br />
+              <br />
+              <span className="font-mono text-xs">
+                runtimeId: {disconnectDialog.target?.runtimeId}
+                <br />
+                leaseId: {disconnectDialog.target?.leaseId?.slice(0, 24)}…
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDisconnectDialog({ open: false, target: null })}
+              disabled={disconnectingId !== null}
+            >
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={confirmDisconnect}
+              disabled={disconnectingId !== null}
+            >
+              {disconnectingId !== null ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Unplug className="size-3.5" />
+              )}
+              确认断开
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* P3-L1：手动终止确认 Dialog（替代 confirm()） */}
+      <Dialog
+        open={terminateDialog.open}
+        onOpenChange={(open) => !open && setTerminateDialog({ open: false, target: null })}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="size-4 text-danger" />
+              确认手动终止 Runtime 实例
+            </DialogTitle>
+            <DialogDescription>
+              <span className="text-danger font-medium">⚠️ 这是一个高风险操作。</span>
+              点击确认后将进入审批流程，不会直接执行。审批通过后才会真正终止实例。
+              <br />
+              <br />
+              <span className="font-mono text-xs">
+                runtimeId: {terminateDialog.target?.runtimeId}
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setTerminateDialog({ open: false, target: null })}
+              disabled={terminatingId !== null}
+            >
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={confirmManualTerminate}
+              disabled={terminatingId !== null}
+            >
+              {terminatingId !== null ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Power className="size-3.5" />
+              )}
+              发起审批
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       </div>
     </PageTransition>
   )

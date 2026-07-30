@@ -32,13 +32,13 @@ const STATUS_DOT_META: Record<
   connected: {
     color: "bg-success",
     label: "已连接",
-    description: "OpenClaw 实时流运行中，事件正常推送。",
+    description: "ORRIX Edge 实时流运行中，事件正常推送。",
     severity: "ok",
   },
   connecting: {
     color: "bg-success animate-pulse",
     label: "连接中",
-    description: "正在与 OpenClaw Gateway 建立事件流连接……",
+    description: "正在与 ORRIX Edge Gateway 建立事件流连接……",
     severity: "ok",
   },
   reconnecting: {
@@ -56,7 +56,7 @@ const STATUS_DOT_META: Record<
   disconnected: {
     color: "bg-danger",
     label: "已断开",
-    description: "OpenClaw 实时流已断开，新事件不会主动推送，需手动检查连接。",
+    description: "ORRIX Edge 实时流已断开，新事件不会主动推送，需手动检查连接。",
     severity: "down",
   },
   // §L.15：用户未在 Agent 会话页面，全局流无关（灰色，无告警）
@@ -79,7 +79,7 @@ const StatusDot = memo(function StatusDot() {
   const meta = STATUS_DOT_META[status] ?? {
     color: "bg-muted-foreground",
     label: "未知",
-    description: "尚未获取 OpenClaw 实时流状态。",
+    description: "尚未获取 ORRIX Edge 实时流状态。",
     severity: "ok" as const,
   };
   const [isOpen, setIsOpen] = useState(false);
@@ -162,7 +162,7 @@ const StatusDot = memo(function StatusDot() {
         type="button"
         onClick={() => setIsOpen((v) => !v)}
         title={meta.label}
-        aria-label={`OpenClaw 实时流状态：${meta.label}（点击查看详情）`}
+        aria-label={`ORRIX Edge 实时流状态：${meta.label}（点击查看详情）`}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         className={cn(
@@ -206,7 +206,7 @@ const StatusDot = memo(function StatusDot() {
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={panelTransition}
               role="dialog"
-              aria-label="OpenClaw 实时流连接状态"
+              aria-label="ORRIX Edge 实时流连接状态"
               style={{
                 position: "fixed",
                 top: popoverPos.top,
@@ -226,7 +226,7 @@ const StatusDot = memo(function StatusDot() {
                   <div className="flex items-center gap-1.5">
                     <span className={cn("size-2 rounded-full", meta.color)} />
                     <h3 className="text-foreground text-sm font-semibold">
-                      OpenClaw 实时流
+                      ORRIX Edge 实时流
                     </h3>
                   </div>
                   <p className="text-muted-foreground text-xs mt-0.5">

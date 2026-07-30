@@ -4,13 +4,15 @@ import { rateLimit, rateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { invalidateWorkspaceCache } from "@/lib/workspace";
+import { emailOrPhoneSchema } from "@/lib/account-id";
 
 // ─── 账户锁定配置 ───────────────────────────────────────────────────────
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000; // 15 分钟
 
 const loginSchema = z.object({
-  email: z.string().email("请输入有效的邮箱地址"),
+  // 兼容邮箱或手机号（手机号作为账号标识登录，后期落地真实手机验证码登录）
+  email: emailOrPhoneSchema("请输入有效的邮箱或手机号"),
   password: z.string().min(1, "密码不能为空"),
   turnstileToken: z.string().optional(),
 });
@@ -52,10 +54,13 @@ async function recordLoginAttempt(
 /** 检查账户是否因连续失败而锁定 */
 async function isAccountLocked(email: string): Promise<boolean> {
   const windowStart = new Date(Date.now() - LOCKOUT_WINDOW_MS);
+  // P3 N-02 修复：移除 where 中的 success: false 过滤
+  // —— 原查询仅返回失败记录，导致 every(success===false) 恒为 true
+  // —— 用户失败 5 次后即使成功登录，下次仍被锁定（自我 DoS）
+  // —— 修复后查询最近 5 次（含成功），仅当全部失败才锁定
   const recentAttempts = await prisma.loginAttempt.findMany({
     where: {
       email,
-      success: false,
       createdAt: { gte: windowStart },
     },
     orderBy: { createdAt: "desc" },
@@ -88,6 +93,16 @@ export async function POST(req: NextRequest) {
 
     const { email, password, turnstileToken } = validation.data;
 
+    // H-10 修复：基于 email 的速率限制（独立于 IP，防账户锁定 DoS）
+    // —— 攻击者可伪造不同 IP 对同一 email 发起 5 次失败登录触发锁定，
+    //    增加 email 维度限流（15 分钟内最多 5 次）可减缓此攻击
+    if (!(await rateLimitDistributed(`login:email:${email}`, 5, 15 * 60_000))) {
+      return NextResponse.json(
+        { error: "该账户登录尝试过多，请 15 分钟后再试" },
+        { status: 429 },
+      );
+    }
+
     // Turnstile 验证：生产环境强制验证；开发/测试环境可通过 DISABLE_TURNSTILE=true 跳过
     let isTurnstileValid = false;
     if (process.env.NODE_ENV === "development" && process.env.DISABLE_TURNSTILE === "true") {
@@ -105,7 +120,12 @@ export async function POST(req: NextRequest) {
       where: { email },
     });
 
+    // H-12 修复：用户枚举计时旁路防护
+    // —— 用户不存在时执行一次 dummy bcrypt 比对，均衡响应时间
+    // —— 固定假 hash（bcrypt cost=10 的 "password" 哈希），仅用于消耗时间
+    const DUMMY_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
     if (!user || !user.password) {
+      await bcrypt.compare(password, DUMMY_HASH) // 均衡计时
       await recordLoginAttempt(email, false, ip, req.headers.get("user-agent") ?? undefined);
       return NextResponse.json({ error: "邮箱或密码错误" }, { status: 400 });
     }
@@ -118,6 +138,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // P3 N-04 修复：DISABLED 状态检查移到密码比对之前
+    // —— 原顺序：密码比对 → DISABLED 检查，导致密码正确/错误返回不同响应
+    // —— 攻击者可对禁用账户进行密码枚举（密码正确返回403，错误返回400）
+    // —— 修复后无论密码是否正确，DISABLED 账户都返回统一禁用错误
+    if (user.status === "DISABLED") {
+      // 仍记录失败尝试以维持锁定逻辑一致性
+      await recordLoginAttempt(email, false, ip, req.headers.get("user-agent") ?? undefined);
+      return NextResponse.json(
+        { error: "账户已被禁用，请联系管理员" },
+        { status: 403 },
+      );
+    }
+
     // 比对密码
     const isValid = await bcrypt.compare(password, user.password);
     if (!isValid) {
@@ -125,13 +158,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "邮箱或密码错误" }, { status: 400 });
     }
 
-    // 账户状态检查：DISABLED 的账户不允许登录
-    if (user.status === "DISABLED") {
-      return NextResponse.json(
-        { error: "您的账户已被禁用，请升级套餐以恢复使用" },
-        { status: 403 },
-      );
-    }
+    // 邀约闭环：检测是否使用统一初始密码（未改密码）
+    // —— 两个条件任一满足即必须改密码：
+    //   1. mustChangePassword 字段为 true（approve route 显式标记）
+    //   2. 输入密码等于环境变量配置的统一初始密码（回退方案，兼容旧 Prisma Client）
+    // C-01 修复：移除 || "orrix123456" 硬编码兜底，未配置环境变量时不走回退路径
+    const envDefaultPassword = process.env.INVITE_DEFAULT_PASSWORD
+    const mustChangePassword =
+      (typeof (user as any).mustChangePassword === "boolean" && (user as any).mustChangePassword === true) ||
+      (isValid && !!envDefaultPassword && password === envDefaultPassword)
 
     await recordLoginAttempt(email, true, ip, req.headers.get("user-agent") ?? undefined);
 
@@ -186,6 +221,9 @@ export async function POST(req: NextRequest) {
         name: user.name,
       },
       workspaceId: defaultWorkspaceId,
+      // 邀约闭环：审批通过创建的账号必须改密码才能继续使用
+      // 前端检测到此标志后强制跳转 /settings/security?force=1
+      mustChangePassword,
       note: "MVP: 已绑定到 default workspace（角色由 DB 现状决定，不再自动升级）",
     });
   } catch (error) {

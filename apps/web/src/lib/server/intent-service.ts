@@ -484,7 +484,7 @@ async function classifyGoalWithLlm(
     return defaultActionType
   }
 
-  const systemPrompt = `你是 HermesClaw 的行业意图分类器。请根据用户目标，从以下候选动作类型中选出最匹配的一个。
+  const systemPrompt = `你是 ORRIX 的行业意图分类器。请根据用户目标，从以下候选动作类型中选出最匹配的一个。
 候选动作类型（来自 ${industryId} Industry Pack）：
 ${candidateTypes.map((t) => `- ${t}`).join("\n")}
 
@@ -858,7 +858,7 @@ function buildWizardSystemPrompt(
   actions: string[],
   humanGates: string[]
 ): string {
-  return `你是 HermesClaw 的 AI 数字员工，服务于「${industryId}」行业。
+  return `你是 ORRIX 的 AI 数字员工，服务于「${industryId}」行业。
 核心任务：${goal}
 可自动执行动作：${actions.join("、") || "无"}
 必须人工审批的决策：${humanGates.join("、") || "无"}

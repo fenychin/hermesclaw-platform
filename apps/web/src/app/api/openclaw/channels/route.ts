@@ -239,7 +239,14 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
     const gateway = createGatewayClient()
     const adapter = createChannelConfigAdapter(gateway)
     const config: ChannelConfig = parsed.data as ChannelConfig
-    const result = await adapter.addChannel(config)
+
+    // ── SecretRef 闭环：将明文 token 加密持久化到 Prisma Secret 表 ──
+    // 调用结束后明文 token 仅存于 CLI 子进程 env（已退出），DB 仅留存加密值
+    const result = await adapter.addChannel(config, {
+      persistSecretRef: true,
+      userId: ctx.userId,
+      workspaceId: ctx.workspaceId,
+    })
 
     if (!result.ok) {
       return NextResponse.json(
@@ -260,6 +267,8 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promis
       data: {
         channel: parsed.data.channel,
         addedAt: new Date().toISOString(),
+        // SecretRef 引用（前端可在删除时回传以联动清理凭据）
+        secretId: result.secretId,
       },
     })
   } catch (err) {

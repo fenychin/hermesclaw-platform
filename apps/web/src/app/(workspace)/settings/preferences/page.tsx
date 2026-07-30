@@ -11,10 +11,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchWithWorkspace } from "@/lib/api-client";
 
 // Zod 字段校验规则
+// defaultWorkspace 接受空字符串：当用户暂无工作区成员关系时不应阻断表单提交
 const preferencesSchema = z.object({
   theme: z.enum(["dark", "light", "system"]),
   language: z.enum(["zh-CN", "en-US", "zh-TW"]),
-  defaultWorkspace: z.string().min(1, "必须选择一个默认工作区"),
+  defaultWorkspace: z.string(),
   emailNotifications: z.object({
     taskCompleted: z.boolean(),
     workflowFailed: z.boolean(),
@@ -65,7 +66,8 @@ export default function PreferencesSettingsPage() {
     defaultValues: {
       theme: "dark",
       language: "zh-CN",
-      defaultWorkspace: "default",
+      // 移除硬编码 "default"：未选择即为空字符串，由真实工作区列表驱动选择
+      defaultWorkspace: "",
       emailNotifications: {
         taskCompleted: true,
         workflowFailed: true,
@@ -89,11 +91,31 @@ export default function PreferencesSettingsPage() {
           fetchWithWorkspace("/api/workspace"),
         ]);
 
-        if (prefRes.ok && wsRes.ok) {
-          const prefData = await prefRes.json();
+        // 数据链闭环：分别解析各自响应，避免一个失败导致另一个数据丢失
+        let wsList: { id: string; name: string }[] = [];
+        if (wsRes.ok) {
           const wsData = await wsRes.json();
-          setWorkspaces(wsData);
-          reset(prefData);
+          if (Array.isArray(wsData)) {
+            wsList = wsData;
+            setWorkspaces(wsData);
+          }
+        } else {
+          toast.error("获取工作区列表失败");
+        }
+
+        if (prefRes.ok) {
+          const prefData = await prefRes.json();
+          // 校验返回的 defaultWorkspace 是否仍存在于真实工作区列表中
+          // 防止 DB 中残留的旧 defaultWorkspaceId 指向已被移除的工作区
+          const validWorkspaceIds = wsList.map((w) => w.id);
+          const normalizedPref = {
+            ...prefData,
+            defaultWorkspace:
+              prefData.defaultWorkspace && validWorkspaceIds.includes(prefData.defaultWorkspace)
+                ? prefData.defaultWorkspace
+                : "",
+          };
+          reset(normalizedPref);
         }
       } catch (err) {
         toast.error("拉取数据失败");
@@ -224,16 +246,29 @@ export default function PreferencesSettingsPage() {
                   <select
                     value={field.value}
                     onChange={field.onChange}
-                    className="w-full h-10 px-3 bg-card border border-border rounded-lg text-foreground outline-none transition-colors focus:border-brand cursor-pointer text-sm"
+                    disabled={workspaces.length === 0}
+                    className="w-full h-10 px-3 bg-card border border-border rounded-lg text-foreground outline-none transition-colors focus:border-brand cursor-pointer text-sm disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {workspaces.map((ws) => (
-                      <option key={ws.id} value={ws.id}>
-                        {ws.name}
-                      </option>
-                    ))}
+                    {workspaces.length === 0 ? (
+                      <option value="">暂无可用工作区</option>
+                    ) : (
+                      <>
+                        <option value="">请选择默认工作区</option>
+                        {workspaces.map((ws) => (
+                          <option key={ws.id} value={ws.id}>
+                            {ws.name}
+                          </option>
+                        ))}
+                      </>
+                    )}
                   </select>
                 )}
               />
+              {workspaces.length === 0 && (
+                <span className="text-[10px] text-muted-foreground/60 mt-0.5">
+                  当前账号未归属任何工作区，请联系管理员或重新登录以初始化默认工作区
+                </span>
+              )}
             </div>
           </div>
         </div>

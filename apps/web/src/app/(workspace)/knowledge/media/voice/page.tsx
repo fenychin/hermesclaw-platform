@@ -42,7 +42,7 @@ export default function VoicePage() {
         featureIconColor="text-brand"
         featureIconBg="bg-brand/10"
         featureTitle="关于语音库"
-        featureText="PRD §9.3：语音库是 HermesClaw 多模态资产体系的核心组件，承载品牌声音模型、多语种外呼模板、TTS 音色管理等能力。
+        featureText="PRD §9.3：语音库是 ORRIX 多模态资产体系的核心组件，承载品牌声音模型、多语种外呼模板、TTS 音色管理等能力。
 支持上传企业管理者的声音样本，生成专属品牌音色；内置中/英/日/韩/西/法/德/阿 8 种语言的电商场景外呼模板；
 所有语音资产可按语种、场景、音色标签检索与版本管理。"
         columns={COLUMNS}

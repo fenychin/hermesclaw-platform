@@ -156,6 +156,7 @@ export const ModelName = {
   LoginAttempt: 'LoginAttempt',
   BudgetPolicy: 'BudgetPolicy',
   InviteCampaign: 'InviteCampaign',
+  WaitlistEntry: 'WaitlistEntry',
   InviteToken: 'InviteToken',
   TesterWorkspaceBinding: 'TesterWorkspaceBinding',
   InviteOnboardingOutbox: 'InviteOnboardingOutbox',
@@ -228,6 +229,7 @@ export const UserScalarFieldEnum = {
   image: 'image',
   role: 'role',
   status: 'status',
+  mustChangePassword: 'mustChangePassword',
   createdAt: 'createdAt'
 } as const
 
@@ -2326,6 +2328,25 @@ export const InviteCampaignScalarFieldEnum = {
 export type InviteCampaignScalarFieldEnum = (typeof InviteCampaignScalarFieldEnum)[keyof typeof InviteCampaignScalarFieldEnum]
 
 
+export const WaitlistEntryScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  email: 'email',
+  emailFingerprint: 'emailFingerprint',
+  company: 'company',
+  useCase: 'useCase',
+  status: 'status',
+  source: 'source',
+  appliedAt: 'appliedAt',
+  reviewedAt: 'reviewedAt',
+  reviewerId: 'reviewerId',
+  rejectReason: 'rejectReason',
+  approvedCampaignId: 'approvedCampaignId'
+} as const
+
+export type WaitlistEntryScalarFieldEnum = (typeof WaitlistEntryScalarFieldEnum)[keyof typeof WaitlistEntryScalarFieldEnum]
+
+
 export const InviteTokenScalarFieldEnum = {
   tokenId: 'tokenId',
   campaignId: 'campaignId',
@@ -2409,6 +2430,7 @@ export const InviteEmailOutboxScalarFieldEnum = {
   failureReason: 'failureReason',
   emailSendId: 'emailSendId',
   receiptId: 'receiptId',
+  redeemUrlEncrypted: 'redeemUrlEncrypted',
   idempotencyKey: 'idempotencyKey',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

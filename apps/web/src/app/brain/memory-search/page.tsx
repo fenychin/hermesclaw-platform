@@ -1,7 +1,8 @@
 /**
  * /brain/memory-search —— 跨记忆体 topK 语义检索（§L.10 批次 B P1.3 真实缺口补齐）
  *
- * 数据源：GET /api/memory/search?q=xxx&topK=10&type=short|mid|long
+ * 数据源：GET /api/brain/memory/search?q=xxx&topK=10&type=short|mid|long
+ *        GET/PATCH /api/brain/memory/policy （MemoryPolicy 策略配置）
  *
  * 三域归属：Hermes 控制域（记忆检索属于意图理解的上下文拼装环节）。
  * M12 升级：topK 检索改用向量检索（pgvector / qdrant）。
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { fetchWithWorkspace } from "@/lib/api-client"
 import { toast } from "sonner"
 import { useMemoryPolicy, useUpdateMemoryPolicy } from "@/hooks/use-memory-policy"
+import { useUser } from "@/hooks/use-user"
 
 interface TopKMatch {
   id: string
@@ -68,8 +70,15 @@ export default function MemorySearchPage() {
   const [error, setError] = useState<string | null>(null)
   const [hasSearched, setHasSearched] = useState(false)
 
+  // P0 修复：从 useUser store 读取真实 workspaceId，避免硬编码 "default"
+  // 导致跨 workspace 缓存污染与多 workspace 用户数据错乱。
+  // 参考：apps/web/src/app/brain/_components/memory-view.tsx:246 已采用相同模式。
+  const { workspaceId: currentWorkspaceId } = useUser()
+
   // P2-1：MemoryPolicy 策略配置（topK 默认值 + 检索策略）
-  const { data: policySnapshot, isLoading: policyLoading } = useMemoryPolicy("default")
+  // 仅在 workspaceId 就绪后启用查询（enabled: !!currentWorkspaceId），
+  // 防止 useUser 异步加载期间用 "default" 触发错误请求。
+  const { data: policySnapshot, isLoading: policyLoading } = useMemoryPolicy(currentWorkspaceId ?? "")
   const updatePolicy = useUpdateMemoryPolicy()
   const [policyTopK, setPolicyTopK] = useState<number>(10)
   const [policyStrategy, setPolicyStrategy] = useState<"hybrid" | "semantic" | "keyword">("hybrid")
@@ -83,6 +92,10 @@ export default function MemorySearchPage() {
   }
 
   async function handleSavePolicy() {
+    if (!currentWorkspaceId) {
+      toast.error("工作区未就绪，无法保存策略")
+      return
+    }
     try {
       await updatePolicy.mutateAsync({
         topK: policyTopK,
@@ -162,10 +175,12 @@ export default function MemorySearchPage() {
                     ))}
                   </select>
                 </div>
-                {/* MVP 简化：隐藏「检索策略」select 假开关
-                    后端 /api/brain/memory/search 实际未读取 policy.retrievalStrategy，
-                    无论选择 hybrid/semantic，检索均走 keyword 关键字匹配。
-                    待 M12 pgvector 向量检索落地后再放出此开关。 */}
+                {/* MVP 简化：隐藏「检索策略」select 控件
+                    说明：policy.retrievalStrategy 会被后端 MemoryPolicyService 真实持久化
+                    （Workspace.memoryPolicy JSON + AuditLog），但 /api/brain/memory/search
+                    当前并未消费该字段 —— 检索统一走 keyword 关键字 + 置信度评分。
+                    待 M12 pgvector 向量检索落地、search 路由接入策略分支后再放出此控件，
+                    避免给用户「切换策略即生效」的虚假预期。 */}
                 <Button
                   size="sm"
                   onClick={handleSavePolicy}

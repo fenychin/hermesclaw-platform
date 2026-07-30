@@ -2,7 +2,7 @@
  * Panel1StrategicAwareness — 战略态势感知面板 (P1)
  *
  * 展示 8 维雷达 + 政策热词矩阵 + 战术信号流。
- * Phase 3 使用静态数据 + API 双轨，API 返回后自动切换。
+ * 数据链闭环：API 无数据时显示等待态（不再使用 PLACEHOLDER_RADAR 假数据）。
  */
 "use client"
 
@@ -14,19 +14,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { RadarDimension, IntelSignalDetected } from "@/types/industry-intel"
-
-// ─── 静态占位数据（雷达无 API 数据时使用） ────────────────────────────────
-
-const PLACEHOLDER_RADAR: RadarDimension[] = [
-  { key: "policy-sensitivity", label: "政策敏感性", value: 72, delta: 5 },
-  { key: "market-volatility", label: "市场波动性", value: 58, delta: 0 },
-  { key: "competitor-activity", label: "竞对活跃度", value: 65, delta: 3 },
-  { key: "compliance-risk", label: "合规风险度", value: 43, delta: -8 },
-  { key: "tech-disruption", label: "技术变革速度", value: 81, delta: 12 },
-  { key: "supply-chain-stability", label: "供应链稳定性", value: 55, delta: 0 },
-  { key: "consumer-sentiment", label: "消费者情绪", value: 67, delta: 0 },
-  { key: "capital-liquidity", label: "资本流动性", value: 49, delta: -4 },
-]
 
 // ─── 极坐标雷达图 ────────────────────────────────────────────────────────
 
@@ -175,24 +162,20 @@ export function Panel1StrategicAwareness() {
     React.startTransition(() => setSignals((prev) => [e as IntelSignalDetected, ...prev].slice(0, 50)))
   }), [])
 
-  const radar = snapshot?.radarSection?.dimensions ?? PLACEHOLDER_RADAR
+  // 数据链闭环：API 无数据时 radar 为空数组，显示等待态（不再 fallback 到 PLACEHOLDER_RADAR）
+  const radar = snapshot?.radarSection?.dimensions ?? []
+  const hasRadarData = radar.length > 0
   // P1-14: 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）
   // mode === "db-fallback" → Tavily/LLM 不可用，走 DB 统计降级路径
+  // mode === "no-data" → 无 A1 产出且无 AgentLog，雷达无数据
   const radarMode = snapshot?.radarSection?.mode
   const isDbFallback = radarMode === "db-fallback"
+  const isNoData = radarMode === "no-data" || !hasRadarData
 
   // 热词：从 SSE signals 中提取 title 做词频统计
+  // 数据链闭环：无信号时返回空数组，UI 显示空态（不再使用硬编码默认热词）
   const hotWords = useMemo(() => {
-    if (signals.length === 0) {
-      // 无信号时使用默认热词
-      return [
-        { word: "AI监管", heat: 94 },
-        { word: "碳关税", heat: 87 },
-        { word: "供应链回流", heat: 82 },
-        { word: "数字人民币", heat: 76 },
-        { word: "RCEP", heat: 71 },
-      ]
-    }
+    if (signals.length === 0) return []
     // 从信号 title 中提取关键词
     const wordCount = new Map<string, number>()
     for (const s of signals.slice(0, 20)) {
@@ -247,6 +230,15 @@ export function Panel1StrategicAwareness() {
                 LLM·实时
               </Badge>
             )}
+            {isNoData && !isLoading && (
+              <Badge
+                variant="outline"
+                className="h-4 px-1.5 text-[9px] font-medium border-zinc-700 text-zinc-500"
+                title="等待 A1 Agent 产出雷达评分"
+              >
+                等待数据
+              </Badge>
+            )}
           </div>
           {isLoading ? (
             <div className="space-y-1.5">
@@ -254,8 +246,12 @@ export function Panel1StrategicAwareness() {
                 <Skeleton key={i} className="h-4 w-full bg-zinc-800" />
               ))}
             </div>
-          ) : (
+          ) : hasRadarData ? (
             <PolarRadar dimensions={radar} />
+          ) : (
+            <div className="h-40 flex items-center justify-center text-[10px] text-zinc-600 italic">
+              等待 A1 Agent 产出
+            </div>
           )}
         </section>
 
@@ -263,17 +259,21 @@ export function Panel1StrategicAwareness() {
         <section aria-label="政策热词矩阵">
           <h4 className="text-[11px] text-zinc-500 mb-1.5">政策热词</h4>
           <div className="flex flex-wrap gap-1.5" role="list">
-            {hotWords.map((hw) => (
-              <span
-                key={hw.word}
-                className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-zinc-800 text-zinc-300"
-                role="listitem"
-                aria-label={`${hw.word} 热度${hw.heat}`}
-              >
-                {hw.word}
-                <span className="ml-1 text-zinc-600">{hw.heat}</span>
-              </span>
-            ))}
+            {hotWords.length === 0 ? (
+              <p className="text-[10px] text-zinc-600 italic">等待信号事件…</p>
+            ) : (
+              hotWords.map((hw) => (
+                <span
+                  key={hw.word}
+                  className="inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-zinc-800 text-zinc-300"
+                  role="listitem"
+                  aria-label={`${hw.word} 热度${hw.heat}`}
+                >
+                  {hw.word}
+                  <span className="ml-1 text-zinc-600">{hw.heat}</span>
+                </span>
+              ))
+            )}
           </div>
         </section>
 

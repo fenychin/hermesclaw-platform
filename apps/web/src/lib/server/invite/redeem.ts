@@ -128,7 +128,7 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
       select: {
         campaignId: true,
         campaign: {
-          select: { campaignId: true, workspaceId: true, status: true },
+          select: { campaignId: true, workspaceId: true, status: true, expiresAt: true },
         },
       },
     })
@@ -143,6 +143,15 @@ export async function redeemTransaction(input: RedeemInput): Promise<RedeemResul
         kind: "campaign-not-active",
         campaignId: tokenRow.campaignId,
         status: tokenRow.campaign.status,
+      }
+    }
+
+    // 二次校验 campaign 是否已过期（弥补 sweep-expiry 定时任务窗口期）
+    if (tokenRow.campaign.expiresAt.getTime() < Date.now()) {
+      return {
+        kind: "campaign-not-active",
+        campaignId: tokenRow.campaignId,
+        status: "EXPIRED",
       }
     }
 

@@ -1,17 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDistributed, getClientIp } from "@/lib/rate-limit";
+import { passwordSchema } from "@/lib/password-policy";
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
+import { hashToken, fingerprintEmail } from "@/lib/server/invite/token-hash";
+import { normalizeEmail } from "@hermesclaw/event-contracts";
+import { AuditAction } from "@hermesclaw/event-contracts";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma-v3/client";
 
+// 邀约注册制：注册 API 强制要求有效邀约 token
+//   - inviteToken 必填（raw token，sha256 哈希后比对 tokenHash）
+//   - token 必须存在 + status=ISSUED + 未过期
+//   - campaign.status=ACTIVE
+//   - 注册 email 必须与 token.email 严格一致（normalize 后比较）
+//   - 注册 API 不消费 token（不调 redeemTransaction），让用户注册后跳回
+//     /invite/redeem?token=xxx 由 redeem API 完成六步事务，避免双重消费
 const registerSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
-  password: z.string().min(6, "密码长度不能少于 6 位"),
+  // P3 N-01 修复：使用 passwordSchema 强制密码强度（8位+大小写+数字+特殊字符）
+  // —— 原仅 min(6) 允许弱密码注册，与 reset-password / settings/security 不一致
+  password: passwordSchema,
   confirmPassword: z.string(),
   turnstileToken: z.string().optional(),
-  inviteCode: z.string().optional(), // 接收可选的邀请码
+  inviteToken: z.string().min(20, "邀约 token 无效"),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "两次输入的密码不一致",
   path: ["confirmPassword"],
@@ -39,16 +52,55 @@ async function validateTurnstile(token: string): Promise<boolean> {
   }
 }
 
+/**
+ * 邀约 token 前置校验：返回 { ok: true; tokenRow } 或 { ok: false; error }
+ * 与 /api/governance/invite-tokens/redeem 校验逻辑一致，但 register 不消费 token。
+ */
+async function validateInviteToken(rawToken: string, email: string) {
+  const tokenHash = hashToken(rawToken);
+  const tokenRow = await prisma.inviteToken.findUnique({
+    where: { tokenHash },
+    include: {
+      campaign: {
+        select: { campaignId: true, workspaceId: true, status: true, expiresAt: true },
+      },
+    },
+  });
+
+  if (!tokenRow) {
+    return { ok: false as const, error: "INVITE_INVALID_OR_EXPIRED", message: "邀约链接无效或已过期" };
+  }
+  if (tokenRow.status !== "ISSUED") {
+    return { ok: false as const, error: "INVITE_INVALID_OR_EXPIRED", message: "邀约链接无效或已过期" };
+  }
+  if (tokenRow.expiresAt.getTime() <= Date.now()) {
+    return { ok: false as const, error: "INVITE_INVALID_OR_EXPIRED", message: "邀约链接无效或已过期" };
+  }
+  if (tokenRow.campaign.status !== "ACTIVE") {
+    // P3 N-05 修复：统一错误消息防 token 枚举（原返回不同消息泄露 token 有效性）
+    return { ok: false as const, error: "INVITE_INVALID_OR_EXPIRED", message: "邀约链接无效或已过期" };
+  }
+  if (tokenRow.campaign.expiresAt.getTime() < Date.now()) {
+    return { ok: false as const, error: "INVITE_INVALID_OR_EXPIRED", message: "邀约链接无效或已过期" };
+  }
+  if (normalizeEmail(tokenRow.email) !== normalizeEmail(email)) {
+    // P3 N-05 修复：email 不匹配也返回统一消息，防止攻击者通过不同错误消息判断 token 有效性
+    return { ok: false as const, error: "INVITE_INVALID_OR_EXPIRED", message: "邀约链接无效或已过期" };
+  }
+  return { ok: true as const, tokenRow };
+}
+
 export async function POST(req: NextRequest) {
   try {
     // Rate limit: 每分钟 3 次注册尝试（防批量注册）
-    const ip = req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "127.0.0.1";
-    if (!rateLimit(`register:${ip}`, 3, 60_000)) {
+    // H-02/H-03 修复：使用 getClientIp 防 IP 伪造 + rateLimitDistributed 支持多实例
+    const ip = getClientIp(req);
+    if (!(await rateLimitDistributed(`register:${ip}`, 3, 60_000))) {
       return NextResponse.json({ error: "注册请求过于频繁，请稍后重试" }, { status: 429 });
     }
 
     const body = await req.json();
-    
+
     // Zod 数据格式校验
     const validation = registerSchema.safeParse(body);
     if (!validation.success) {
@@ -56,7 +108,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: firstError }, { status: 400 });
     }
 
-    const { email, password, turnstileToken, inviteCode } = validation.data;
+    const { email, password, turnstileToken, inviteToken } = validation.data;
+
+    // 邀约注册制：强制校验邀约 token（在 Turnstile 之前，避免无效邀约消耗人机验证配额）
+    const inviteCheck = await validateInviteToken(inviteToken, email);
+    if (!inviteCheck.ok) {
+      // 审计：邀约校验失败
+      try {
+        await createAuditEntry({
+          workspaceId: "system",
+          actor: email,
+          action: AuditAction.INVITE_TOKEN_REDEEM,
+          targetType: "InviteToken",
+          targetId: "register-reject",
+          detail: `注册拒绝: reason=${inviteCheck.error}`,
+          riskLevel: "medium",
+          triggeredBy: "user",
+          contextSnapshot: {
+            emailFingerprint: fingerprintEmail(email),
+            reason: inviteCheck.error,
+          },
+        });
+      } catch {
+        // 审计失败不阻断主流程
+      }
+      return NextResponse.json({ error: inviteCheck.message }, { status: 403 });
+    }
 
     // Turnstile 验证：生产环境强制验证；开发/测试环境可通过 DISABLE_TURNSTILE=true 跳过
     let isTurnstileValid = false;
@@ -89,9 +166,7 @@ export async function POST(req: NextRequest) {
     //   - 作为 OWNER 加入新 workspace（保留原 user.role 字段的语义）
     //   - admin / 老用户的 default workspace 关系由 seed-workspace.ts 独立维护，不动
     const defaultRole = process.env.DEFAULT_USER_ROLE || "member"
-    // 暂时用 STANDARD kind，USER kind 需要 schema migration（避免本次改动扩散）
     const userWorkspaceKind = "STANDARD"
-    // 预生成 workspaceId，让响应也能拿到（cuid 之外的稳定格式：ws-user-${userId}）
     let userWorkspaceId = ""
 
     // 写入数据库（含独立 workspace + workspace member）
@@ -138,7 +213,6 @@ export async function POST(req: NextRequest) {
       }
 
       // 4. 给新用户 workspace 注入一份最基础的引导包
-      //    避免空白体验：1 个示例 Agent + 1 个示例 Workflow（最低成本）
       try {
         await seedUserOnboardingInTx(tx, userWorkspaceId, created.id, email)
       } catch (seedErr) {
@@ -149,79 +223,24 @@ export async function POST(req: NextRequest) {
       return created
     })
 
-    // 如果带有邀请码，进行营销激励归因
-    if (inviteCode) {
-      try {
-        const invite = await prisma.invite.findFirst({
-          where: { inviteCode, status: "pending" },
-        });
-
-        if (invite) {
-          // 获取邀请人所属的主工作空间 ID
-          const inviterMember = await prisma.workspaceMember.findFirst({
-            where: { userId: invite.inviterId },
-            select: { workspaceId: true },
-          });
-          const workspaceId = inviterMember?.workspaceId || "default";
-
-          // 1. 创建二阶段审计日志预记录：邀请积分发放
-          const auditEntry = await createAuditEntry({
-            actor: "system",
-            action: "invite.bonus.awarded",
-            targetType: "invite",
-            targetId: invite.id,
-            detail: `受邀用户 ${email} 注册成功，发起增发邀请人与被邀请人积分`,
-            workspaceId,
-            riskLevel: "medium",
-          });
-
-          // 2. 在 Prisma 事务中原子化发放双方积分与状态变更
-          await prisma.$transaction([
-            // 给邀请人 +50 积分
-            prisma.creditLedger.create({
-              data: {
-                userId: invite.inviterId,
-                workspaceId,
-                amount: 50,
-                type: "invite_bonus",
-                description: `邀请奖励：受邀人 ${email} 注册成功`,
-                referenceId: invite.id,
-              },
-            }),
-            // 给被邀请人 +20 积分
-            prisma.creditLedger.create({
-              data: {
-                userId: user.id,
-                workspaceId,
-                amount: 20,
-                type: "invite_bonus",
-                description: "受邀注册新人礼包积分",
-                referenceId: invite.id,
-              },
-            }),
-            // 更新邀请关系状态为已注册
-            prisma.invite.update({
-              where: { id: invite.id },
-              data: {
-                status: "registered",
-                pointsAwarded: 50,
-                registeredAt: new Date(),
-                inviteeEmail: email,
-              },
-            }),
-          ]);
-
-          // 更新审计日志为成功
-          await updateAuditEntry({
-            auditId: auditEntry.auditId,
-            status: "success",
-            detail: `成功向邀请人(${invite.inviterId})发放 50 积分，向受邀人(${user.id})发放 20 积分`,
-          });
-        }
-      } catch (inviteErr) {
-        console.error("Failed to process invite referral:", inviteErr);
-        // 归因失败不应阻断注册主流程
-      }
+    // 注册成功审计
+    try {
+      await createAuditEntry({
+        workspaceId: "system",
+        actor: email,
+        action: AuditAction.INVITE_TOKEN_REDEEM,
+        targetType: "InviteToken",
+        targetId: inviteCheck.tokenRow.tokenId,
+        detail: `邀约注册成功: campaignId=${inviteCheck.tokenRow.campaignId}`,
+        riskLevel: "low",
+        triggeredBy: "user",
+        contextSnapshot: {
+          emailFingerprint: fingerprintEmail(email),
+          campaignId: inviteCheck.tokenRow.campaignId,
+        },
+      });
+    } catch {
+      // 审计失败不阻断主流程
     }
 
     return NextResponse.json({
@@ -231,7 +250,9 @@ export async function POST(req: NextRequest) {
         email: user.email,
       },
       workspaceId: userWorkspaceId,
-      note: "数据隔离：新用户已分配独立 USER workspace（与 admin 的 default workspace 物理隔离）",
+      // 提示前端：注册成功后跳回 redeem 页完成兑换（前端需保留 inviteToken）
+      redeemUrl: `/invite/redeem?token=${encodeURIComponent(inviteToken)}`,
+      note: "邀约注册制：注册成功，请继续完成邀约兑换",
     });
   } catch (error) {
     console.error("Register API error:", error);
@@ -258,10 +279,6 @@ async function seedUserOnboardingInTx(
   email: string,
 ): Promise<void> {
   // 1. 引导 Agent —— 一个简单问候 agent
-  //    注意：Agent model 实际字段（prisma/schema.prisma L184-212）：
-  //      必填：id / workspaceId / name / role / description / category(JSON) / bindSkills(JSON) /
-  //            bindConnectors(JSON) / canDo(JSON) / cannotDo(JSON) / statsJson(JSON)
-  //      无 avatar / systemPrompt / model / createdBy 字段
   const onboardingAgentId = `agent-onboarding-${userId}`
   try {
     await tx.agent.create({
@@ -269,18 +286,18 @@ async function seedUserOnboardingInTx(
         id: onboardingAgentId,
         workspaceId,
         name: "欢迎助手",
-        role: "onboarding", // 标识化来源，前端可识别为引导内容
+        role: "onboarding",
         description: `新用户引导助手，可与你打个招呼并介绍本工作区是物理隔离的（用户：${email}）。`,
-        category: "[]", // JSON 数组
-        bindSkills: "[]", // JSON 数组
-        bindConnectors: "[]", // JSON 数组
+        category: "[]",
+        bindSkills: "[]",
+        bindConnectors: "[]",
         source: "onboarding",
         memoryPermission: "read",
         harnessVersion: "v1.0.0",
         automationLevel: "L1",
-        canDo: '["greet", "introduce_workspace"]', // JSON 数组
-        cannotDo: '["send_email", "modify_data", "connect_external"]', // JSON 数组
-        statsJson: "{}", // JSON 对象
+        canDo: '["greet", "introduce_workspace"]',
+        cannotDo: '["send_email", "modify_data", "connect_external"]',
+        statsJson: "{}",
       },
     })
   } catch (err: any) {
@@ -288,9 +305,6 @@ async function seedUserOnboardingInTx(
   }
 
   // 2. 引导 Workflow —— 一个最小可用的问候工作流（不挂任何 connector）
-  //    Workflow model 字段（prisma/schema.prisma L903-921）：
-  //      必填：id / workspaceId / name / description / status / nodes(JSON) / edges(JSON)
-  //      无 version / createdBy 字段；nodes/edges 是 JSON 字符串
   const onboardingWorkflowId = `workflow-onboarding-${userId}`
   try {
     await tx.workflow.create({
