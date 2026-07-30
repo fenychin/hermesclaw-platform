@@ -97,6 +97,9 @@ export async function POST(req: NextRequest) {
           where: { id: user.id },
           data: { password: hashedPassword },
         });
+        // I-P1-3 修复：session 失效纳入事务内，避免密码更新成功但 session 失效失败的安全窗口
+        // —— 原事务外执行，若 session 删除失败，旧密码的 session 仍可登录，形成安全漏洞
+        await tx.session.deleteMany({ where: { userId: user.id } });
         return { kind: "success" as const };
       });
 
@@ -109,9 +112,6 @@ export async function POST(req: NextRequest) {
       console.error("[reset-password] 事务失败:", txErr);
       return NextResponse.json({ error: "重置密码失败，请稍后重试" }, { status: 500 });
     }
-
-    // 撤销该用户所有 session（强制重新登录）
-    await prisma.session.deleteMany({ where: { userId: user.id } });
 
     // P3 N-11 修复：添加审计日志（重置密码是高风险操作，必须可溯源）
     try {

@@ -45,6 +45,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   python3 python3-venv ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*
 
+# D-P0-3 修复：添加 non-root user，避免容器以 root 运行
+# —— 原配置无 USER 指令，容器以 root 运行；与 read_only: true + openclaw_state:/root/.openclaw
+#    卷配套，逃逸风险高
+# —— 新增 hermes 用户（UID 1001），后续 WORKDIR / 卷路径 / 文件归属均切换到此用户
+RUN groupadd -g 1001 hermes && useradd -m -u 1001 -g 1001 -s /bin/bash hermes
+
 # 从 builder 复制 OpenClaw（全局 npm 包）
 COPY --from=builder /usr/local/lib/node_modules/openclaw /usr/local/lib/node_modules/openclaw
 COPY --from=builder /usr/local/bin/openclaw /usr/local/bin/openclaw
@@ -76,6 +82,14 @@ COPY scripts/m10-verify-tables.js scripts/m10-verify-tables.js
 # COPY 自动化调度 Workflow seed 脚本（migrate deploy 后、app 启动前执行）
 COPY scripts/seed-auto-workflow.js scripts/seed-auto-workflow.js
 
+# D-P0-3 修复：将 /app 目录归属切换到 hermes 用户，允许 non-root 进程写入
+# —— .next 缓存目录、tmpfs /tmp、openclaw_state 卷均需 hermes 可写
+RUN chown -R hermes:hermes /app
+
+# D-P0-3 修复：切换到 non-root 用户
+# —— 后续所有进程（next start / openclaw gateway / prisma migrate）均以 hermes 身份运行
+USER hermes
+
 # ── Hermes Agent Adapters 完成度（L2 级）──
 # ProcessProvisioner / mcp-client / session-adapter / memory-adapter /
 # skill-invoke 当前为 L2 级完成度（沙盒/单元测试验证），未接入生产 chat
@@ -103,7 +117,9 @@ COPY scripts/seed-auto-workflow.js scripts/seed-auto-workflow.js
 # 环境变量（部署时覆盖）
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/hermesclaw
+# D-P0-4 修复：移除硬编码 DATABASE_URL 默认值
+# —— 原默认 postgresql://postgres:postgres@localhost:5432/hermesclaw 是弱密码且 localhost 在容器内不可达
+# —— DATABASE_URL 必须由 docker-compose env 注入（prod 文件已用 ${DATABASE_URL:?} 强制必填）
 ENV OPENCLAW_GATEWAY_URL=ws://127.0.0.1:18789
 
 EXPOSE 3000

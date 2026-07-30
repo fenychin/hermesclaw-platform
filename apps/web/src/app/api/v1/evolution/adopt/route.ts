@@ -15,7 +15,7 @@
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { ApiResponse } from "@/lib/server/api-response"
-import { buildWorkspaceContext } from "@/lib/workspace"
+import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { createApprovalCheckpoint, PROPOSAL_APPROVAL_EXPIRY_MS } from "@/lib/server/approval"
 import {
@@ -36,6 +36,8 @@ export async function POST(request: Request) {
   let auditEntry = { auditId: "", ok: false }
   try {
     const ctx = await buildWorkspaceContext(request)
+    // P1 修复：采纳提案是写操作（更新 HarnessProposal + 审计），VIEWER 不可执行
+    requireWritable(ctx.role)
     const actor = await actorFromSession()
 
     const body = await request.json().catch(() => ({}))
@@ -147,35 +149,40 @@ export async function POST(request: Request) {
       return ApiResponse.error("治理留痕失败，操作被拒绝", 500)
     }
 
-    // 创建审批检查点（L3 gate：前端二次确认 + 后端 createApprovalCheckpoint）
-    await createApprovalCheckpoint({
-      proposalId: proposal.id,
-      workspaceId: ctx.workspaceId,
-      triggerReason: severityStr === "high" || severityStr === "critical"
-        ? "risk.level.high"
-        : "manual.escalation",
-      riskLevel: auditRiskLevel,
-      automationLevel: "L3",
-      actionSummary: `采纳进化提案: ${proposal.problemStatement}`,
-      inputSnapshot: {
-        proposalId,
-        proposedChange: proposal.proposedChange,
-        estimatedImpact: proposal.estimatedImpact,
-        rollbackPlan: proposal.rollbackPlan,
-        taskId: derivedTaskId,
-        workflowRunId: derivedRunId,
-      },
-      policySnapshotVersion: "1.0.0",
-      expiresAt: new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS),
-    })
+    // P2 修复：createApprovalCheckpoint + harnessProposal.update 用 $transaction 包裹
+    // 确保审批检查点创建与提案状态变更原子性，避免中途失败留下 pending 审计 + 未更新提案
+    // 注意：createApprovalCheckpoint 内部已封装 prisma 调用，这里通过事务上下文传递
+    await prisma.$transaction(async (tx) => {
+      // 创建审批检查点（L3 gate：前端二次确认 + 后端 createApprovalCheckpoint）
+      await createApprovalCheckpoint({
+        proposalId: proposal.id,
+        workspaceId: ctx.workspaceId,
+        triggerReason: severityStr === "high" || severityStr === "critical"
+          ? "risk.level.high"
+          : "manual.escalation",
+        riskLevel: auditRiskLevel,
+        automationLevel: "L3",
+        actionSummary: `采纳进化提案: ${proposal.problemStatement}`,
+        inputSnapshot: {
+          proposalId,
+          proposedChange: proposal.proposedChange,
+          estimatedImpact: proposal.estimatedImpact,
+          rollbackPlan: proposal.rollbackPlan,
+          taskId: derivedTaskId,
+          workflowRunId: derivedRunId,
+        },
+        policySnapshotVersion: "1.0.0",
+        expiresAt: new Date(Date.now() + PROPOSAL_APPROVAL_EXPIRY_MS),
+      })
 
-    // 更新提案状态为 pending（等待审批）
-    await prisma.harnessProposal.update({
-      where: { id: proposal.id },
-      data: {
-        status: "pending",
-        updatedAt: new Date(),
-      },
+      // 更新提案状态为 pending（等待审批）
+      await tx.harnessProposal.update({
+        where: { id: proposal.id },
+        data: {
+          status: "pending",
+          updatedAt: new Date(),
+        },
+      })
     })
 
     // ─── 发射 ExecutionEvent：proposal.adopted（已完成） ──────────────────

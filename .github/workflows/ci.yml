@@ -1,6 +1,11 @@
 name: CI — 测试与边界检查
 on: [push, pull_request]
 
+# D-P0-6 修复：添加 concurrency group，同 PR 多次 push 时取消旧的运行
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ── 三域边界检查 ────────────────────────────────
   domain-boundary:
@@ -9,9 +14,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
+          node-version: 22.20
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:boundaries
@@ -20,6 +28,71 @@ jobs:
           cd packages/event-contracts
           node -e "const pkg=require('./package.json'); const deps=Object.keys(pkg.dependencies||{}); if(deps.filter(d=>d!=='zod').length>0) { console.error('❌ event-contracts 有非 zod 依赖！'); process.exit(1); } console.log('✅ 契约包依赖检查通过')"
 
+  # ── D-P0-6 修复：TypeScript 类型检查 ────────────────────────────────
+  typecheck:
+    name: TypeScript 类型检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  # ── D-P0-6 修复：ESLint 检查 ────────────────────────────────
+  lint:
+    name: ESLint 检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+
+  # ── D-P0-6 修复：Next.js 生产构建验证 ────────────────────────────────
+  build:
+    name: Next.js 生产构建
+    runs-on: ubuntu-latest
+    env:
+      # 构建需要 DATABASE_URL 才能 prisma generate，使用占位符
+      DATABASE_URL: "postgresql://placeholder:placeholder@localhost:5432/placeholder"
+      AUTH_SECRET: "ci-build-secret-not-used-in-runtime"
+      NODE_ENV: "production"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      - name: Next.js build
+        run: pnpm -F @hermesclaw/web build
+      - name: 上传构建产物（失败诊断用）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            apps/web/.next/build-manifest.json
+            apps/web/tsc-full.txt
+          retention-days: 7
+
   # ── 全局测试 ─────────────────────────────────────
   test:
     name: 全局测试 (vitest)
@@ -27,9 +100,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
+          node-version: 22.20
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
@@ -59,9 +135,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
+          node-version: 22.20
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
 

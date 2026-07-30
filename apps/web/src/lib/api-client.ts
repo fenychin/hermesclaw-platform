@@ -21,6 +21,8 @@ interface ApiResponse<T> {
   success: boolean
   data?: T
   error?: string
+  /** 后端友好说明（如 L4_FORBIDDEN 的人话文案），UI 优先展示 */
+  message?: string
   /** 高危操作护栏：为 true 时需二次确认后重试 */
   requiresConfirmation?: boolean
 }

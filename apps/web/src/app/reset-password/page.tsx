@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
+import { validatePasswordStrength } from "@/lib/password-policy";
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -33,8 +34,11 @@ function ResetPasswordForm() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("密码长度不能少于 6 位");
+    // I-P0-1 修复：前端密码校验对齐后端 passwordSchema（8 位+大小写+数字+特殊字符）
+    // —— 原校验 min(6) 与后端不一致，用户可能设置弱密码被前端通过但后端拒绝
+    const passwordError = validatePasswordStrength(password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -88,9 +92,9 @@ function ResetPasswordForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={8}
                 className="w-full h-10 px-3 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                placeholder="至少 6 位"
+                placeholder="至少 8 位，含大小写字母、数字和特殊字符"
               />
             </div>
             <div>
@@ -100,7 +104,7 @@ function ResetPasswordForm() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={8}
                 className="w-full h-10 px-3 text-sm bg-transparent border border-input rounded-md text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
                 placeholder="再次输入新密码"
               />

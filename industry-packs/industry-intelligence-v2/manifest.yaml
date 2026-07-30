@@ -176,3 +176,64 @@ routeConfig:
     - param: alert=:alertId
       panel: P1
       description: 从告警跳入并高亮板块
+
+# ─── P3 修复：图谱实体关键词配置 ────────────────────────────────────────
+# 从 industry-intel-service.ts 的硬编码 CATEGORY_KEYWORDS 迁移到 manifest
+# 数据链闭环：行业包配置不侵入核心代码（AGENTS.md §2.3）
+# buildDynamicGraph 通过 loadIndustryManifest(packId) 读取此配置
+graphKeywords:
+  company:
+    - 企业
+    - 公司
+    - 集团
+    - BYD
+    - 华为
+    - 阿里
+    - 腾讯
+    - 特斯拉
+    - 苹果
+  product:
+    - 产品
+    - 组件
+    - 芯片
+    - 电池
+    - 光伏
+    - 新能源
+    - AI
+  policy:
+    - 政策
+    - 法规
+    - 关税
+    - 制裁
+    - 补贴
+    - 监管
+    - 合规
+  market:
+    - 市场
+    - 欧盟
+    - 美国
+    - 东南亚
+    - 出口
+    - 进口
+    - 贸易
+  region:
+    - 中国
+    - CN
+    - EU
+    - US
+    - SEA
+    - 中东
+    - 拉美
+  capital:
+    - 资金
+    - 投资
+    - 融资
+    - 汇率
+    - 利率
+  tech:
+    - 技术
+    - 5G
+    - AI
+    - 区块链
+    - 云计算
+    - 大数据

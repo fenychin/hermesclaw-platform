@@ -191,7 +191,8 @@ export function useEvolutionProposals(): UseEvolutionProposalsReturn {
   }, [loadAll])
 
   // 审批中心 URL（跳转用，不在大盘直接批准）
-  const approvalCenterUrl = "/settings/harness?tab=proposals"
+  // API2.0.md §2.6 约定审批跳转 /approval-center，项目实际路由为 /approvals
+  const approvalCenterUrl = "/approvals"
 
   return {
     dna,

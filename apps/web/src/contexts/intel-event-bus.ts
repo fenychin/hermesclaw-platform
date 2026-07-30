@@ -35,6 +35,7 @@ import {
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
 } from "@/lib/streaming-constants";
+import { IntelSSEEventSchema } from "@hermesclaw/event-contracts";
 
 class IntelEventBus {
   private listeners = new Map<string, Set<EventHandler>>();
@@ -217,18 +218,27 @@ class IntelEventBus {
 
             if (dataStr) {
               try {
-                const parsed = JSON.parse(dataStr);
-                const type = (parsed.eventType as string) ?? eventType;
-                if (type) {
-                  this.emit(type, parsed);
-                  // 同时发射简化别名
-                  if (type === "intel.flow.tick") this.emit("flow.tick", parsed);
-                  if (type === "intel.signal.detected") this.emit("signal", parsed);
-                  if (type === "intel.topology.updated") this.emit("topology", parsed);
-                  if (type === "intel.alert.tactical") this.emit("alert", parsed);
-                  if (type === "intel.agent.heartbeat") this.emit("heartbeat", parsed);
-                  if (type === "intel.evolution.proposal-created") this.emit("proposal", parsed);
+                const raw = JSON.parse(dataStr);
+                // P3 修复：通过 zod schema 校验 SSE 帧，防止脏数据污染前端状态
+                const result = IntelSSEEventSchema.safeParse(raw);
+                if (!result.success) {
+                  const type = (raw?.eventType as string) ?? eventType ?? "unknown";
+                  console.warn("[IntelEventBus] SSE 帧校验失败，已跳过", {
+                    eventType: type,
+                    issues: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+                  });
+                  continue;
                 }
+                const parsed = result.data;
+                const type = parsed.eventType;
+                this.emit(type, parsed);
+                // 同时发射简化别名
+                if (type === "intel.flow.tick") this.emit("flow.tick", parsed);
+                if (type === "intel.signal.detected") this.emit("signal", parsed);
+                if (type === "intel.topology.updated") this.emit("topology", parsed);
+                if (type === "intel.alert.tactical") this.emit("alert", parsed);
+                if (type === "intel.agent.heartbeat") this.emit("heartbeat", parsed);
+                if (type === "intel.evolution.proposal-created") this.emit("proposal", parsed);
               } catch { /* 解析失败跳过 */ }
             }
           }
@@ -276,7 +286,11 @@ class IntelEventBus {
     }, jitter);
   }
 
-  /** 降级到 polling 模式（30s 间隔） */
+  /**
+   * 降级到 polling 模式（30s 间隔）
+   * P1 修复：原实现 emit "polling-update" 无消费者订阅，且读 json.data.logs 但 route 返回 { items, total, limit }。
+   * 改为 emit "proposal" 事件（Panel5 已订阅），用 json.data.items 作为 payload。
+   */
   private fallbackToPolling(): void {
     console.warn(
       `[IntelEventBus] SSE 重连 ${this.reconnectAttempt} 次失败，降级到 polling 模式（30s）`,
@@ -289,12 +303,14 @@ class IntelEventBus {
         this.stopPolling();
         return;
       }
-      // P1-9 修复：原 /api/v1/harness/evolution-log 端点不存在，改为已有的 evolution-proposals
+      // P1 修复：fetch evolution-proposals，emit "proposal" 事件（Panel5 已订阅）
       fetch("/api/v1/harness/evolution-proposals?limit=5")
         .then((r) => r.json().catch(() => null))
         .then((json) => {
-          if (json?.data?.logs?.length) {
-            this.emit("polling-update", { logs: json.data.logs });
+          const items = json?.data?.items;
+          if (Array.isArray(items) && items.length > 0) {
+            // emit "proposal" 事件，与 SSE intel.evolution.proposal-created 同一订阅通道
+            this.emit("proposal", { proposals: items, source: "polling" });
           }
         })
         .catch(() => { /* 静默 */ });

@@ -4,8 +4,28 @@ docker-compose.*.yml
 Dockerfile
 .dockerignore
 
+# D-P0-2 修复：禁止 .env* 文件进入构建上下文
+# —— 原配置未排除 .env*，docker build 时 .env.local（含真实密钥）会被 COPY . . 复制进镜像层
+# —— 仅保留测试用 example 文件作为构建上下文的一部分（不含敏感信息）
+.env
+.env.*
+!.env.test.example
+!apps/research-service/.env.example
+
 # 构建产物（不进入 build context）
 apps/web/.next/
 packages/*/dist/
 .turbo/
 node_modules/
+
+# D-P0-2 补充：减小构建上下文体积
+.git/
+.gitignore
+.github/
+docs/
+tests/
+apps/web/__tests__/
+apps/web/e2e/
+apps/web/tests/
+*.md
+!apps/research-service/README.md

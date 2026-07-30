@@ -169,8 +169,9 @@ export async function GET(request: Request) {
       riskLevel: auditRiskLevel,
       workspaceId: "system",
       contextSnapshot: {
-        traceId,
         ...summary,
+        // traceId 显式置后,避免被 summary 展开覆盖
+        traceId,
         // 错误详情限制 ≤ 50 条,避免 AuditLog 膨胀
         errors: summary.errors.slice(0, 50),
       },

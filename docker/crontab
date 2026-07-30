@@ -1,5 +1,5 @@
 # HermesClaw Docker cron — supercronic crontab
-# 镜像 vercel.json 中定义的 9 个 cron（schedule 与 vercel.json 完全一致）。
+# D-P0-7 修复：镜像 vercel.json 中定义的 16 个 cron（schedule 与 vercel.json 完全一致）。
 # 调用 app 容器的 HTTP 端点，使用 CRON_SECRET Bearer 鉴权
 # （与 app 的 CRON_SECRET 同源，支持 Authorization: Bearer 或 ?secret=）。
 # APP_URL / CRON_SECRET 由 docker-compose 注入，supercronic 继承容器环境。
@@ -35,3 +35,29 @@
 # /api/cron/memory-consolidation — 每天 02:00 UTC（北京 10:00）（vercel: "0 2 * * *"）
 # P0-1 修复:激活记忆体自我进化,mid → long 升格 + long 去重融合
 0 2 * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/memory-consolidation || true"
+
+# ── D-P0-7 修复：补全邀约闭环 + 监控类 cron（6 个）──
+
+# /api/cron/user-cron-tick — 每分钟（vercel: "* * * * *"）
+# 用户级 consumer tick，驱动 outbox/引导进度等用户维度状态机推进
+* * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/user-cron-tick || true"
+
+# /api/cron/invite-email-outbox — 每分钟（vercel: "* * * * *"）
+# 邀约邮件 outbox 投递（幂等，idempotencyKey 防重）
+* * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/invite-email-outbox || true"
+
+# /api/cron/invite-onboarding-outbox — 每分钟（vercel: "* * * * *"）
+# 邀约引导进度 outbox 推进（工作区隔离后的引导任务派发）
+* * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/invite-onboarding-outbox || true"
+
+# /api/cron/invite-sweep-expiry — 每小时（vercel: "0 * * * *"）
+# 邀约过期清理：过期活动不可兑换，状态归档/撤销
+0 * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/invite-sweep-expiry || true"
+
+# /api/cron/session-dualwrite-check — 每天 09:00 UTC（北京 17:00）（vercel: "0 9 * * *"）
+# 会话双写一致性校验（DB ↔ 工作区隔离层）
+0 9 * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/session-dualwrite-check || true"
+
+# /api/cron/tavily-quota-check — 每天 08:00 UTC（北京 16:00）（vercel: "0 8 * * *"）
+# Tavily 搜索配额监控，超阈值告警
+0 8 * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/tavily-quota-check || true"

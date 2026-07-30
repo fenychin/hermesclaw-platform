@@ -1,7 +1,8 @@
 /**
  * useSandboxSubmit — 沙盘推演提交与结果轮询 Hook
  *
- * 流程：submit → 获取 taskId → 轮询 scenario-results/:id → 返回 ScenarioResult
+ * P0 修复：流程改为 submit → 获取 { runId, taskId } → 用 runId 轮询 scenario-results/:id
+ * 之前只用 taskId 轮询，但 service 层按 runId 查询 WorkflowRun，导致永远 404。
  */
 "use client"
 
@@ -45,7 +46,8 @@ export function useSandboxSubmit(): UseSandboxSubmitReturn {
       setError(null)
 
       try {
-        const { taskId } = await submitSandbox(request)
+        // P0 修复：用 runId 轮询（service 层 WorkflowRun.runId 字段查询）
+        const { runId } = await submitSandbox(request)
 
         // 轮询获取结果（每 2s 一次，最多 60s）
         const maxAttempts = 30
@@ -54,7 +56,7 @@ export function useSandboxSubmit(): UseSandboxSubmitReturn {
         pollingRef.current = setInterval(async () => {
           attempts++
           try {
-            const scenarioResult = await fetchScenarioResult(taskId)
+            const scenarioResult = await fetchScenarioResult(runId)
             if (pollingRef.current) clearInterval(pollingRef.current)
             pollingRef.current = null
             setResult(scenarioResult)

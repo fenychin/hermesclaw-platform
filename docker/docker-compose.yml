@@ -90,7 +90,9 @@ services:
       OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?OPENCLAW_GATEWAY_TOKEN 必须设置（生成方式：openssl rand -hex 32）}
 
     volumes:
-      - openclaw_state:/root/.openclaw
+      # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
+      # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
+      - openclaw_state:/home/hermes/.openclaw
 
   # ── Cron sidecar（supercronic）──────────────────────────────────────────
   # Docker 部署无 Vercel cron，用 supercronic 定时调用 app 的 HTTP 端点。

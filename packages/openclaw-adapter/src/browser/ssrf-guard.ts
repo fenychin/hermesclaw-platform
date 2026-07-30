@@ -15,7 +15,8 @@
  * 不侵入 Hermes 控制逻辑，仅在 OpenClaw 执行层拦截。
  */
 
-import { lookup as dnsLookup, type LookupAddress } from "node:dns/promises"
+import { lookup as dnsLookup } from "node:dns/promises"
+import type { LookupAddress } from "node:dns"
 
 /** SSRF 校验结果 */
 export interface SsrfCheckResult {
