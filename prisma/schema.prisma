@@ -168,6 +168,8 @@ model Account {
   user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+  // DB-R1 修复：userId 独立索引（next-auth PrismaAdapter 按 userId 查询 Account）
+  @@index([userId])
 }
 
 model Session {
@@ -176,6 +178,8 @@ model Session {
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // DB-R1 修复：userId 独立索引（next-auth PrismaAdapter 按 userId 查询/删除 Session）
+  @@index([userId])
 }
 
 // ============================================================
@@ -3530,6 +3534,8 @@ model InviteToken {
   @@index([email])
   @@index([status])
   @@index([expiresAt])
+  // DB-R2 修复：(status, expiresAt) 复合索引（cron 扫描过期 token 用 WHERE status='ISSUED' AND expiresAt < NOW()）
+  @@index([status, expiresAt])
 }
 
 /// 测试来源与 Campaign 关系记录（Stage 1 P0）

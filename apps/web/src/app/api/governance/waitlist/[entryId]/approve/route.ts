@@ -320,8 +320,12 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
           data: {
             campaignId,
             workspaceId,
-            // P3 N-03 修复：Campaign name 不含明文 email 片段（原 slice(0,16) 对短邮箱近乎完整泄露）
-            name: `Waitlist 邀约 (${entry.id.slice(-8)})`,
+            // I-P2-4 修复：Campaign name 友好化，使用 company 或 emailFingerprint 前 8 位
+            // —— 原 `Waitlist 邀约 (entry.id 后 8 位)` 对管理员无意义，无法区分不同申请
+            // —— 优先使用 company（如有），否则用 emailFingerprint 前 8 位（与 P3 N-03 PII 保护一致）
+            name: entry.company
+              ? `邀约-${entry.company.slice(0, 20)} (${entry.emailFingerprint.slice(0, 8)})`
+              : `邀约-用户${entry.emailFingerprint.slice(0, 8)}`,
             targetScenarioIds: JSON.stringify(targetScenarioIds),
             budgetPolicyId,
             // P3 N-02 修复：emailRecipients 存储 fingerprint 而非明文 email
@@ -350,29 +354,10 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
           },
         })
 
-        // 4.4 创建 InviteEmailOutbox
-        // M-11 修复：outbox 不再存储 defaultPassword，仅存储 redeemUrl
-        // —— 密钥复用会扩大泄露影响面，密码由管理员口头告知即可
-        // —— outbox 仅保留 redeemUrl 作为审计 + 后期邮件通知可选启用
-        const outboxId = `email-${crypto.randomUUID()}`
-        const emailTaskId = `task-email-${crypto.randomUUID()}`
-        const redeemUrl = `${baseUrl}/invite/redeem?token=${encodeURIComponent(rawToken)}`
-        const outboxPayload = JSON.stringify({ redeemUrl })
-        await tx.inviteEmailOutbox.create({
-          data: {
-            outboxId,
-            workspaceId,
-            campaignId,
-            tokenId: tokenRow.tokenId,
-            recipientFingerprint: fingerprintEmail(normalizedEmail),
-            recipientEncrypted: encryptRecipient(normalizedEmail),
-            redeemUrlEncrypted: encryptRecipient(outboxPayload),
-            taskId: emailTaskId,
-            status: "PENDING",
-            attemptCount: 0,
-            idempotencyKey: `waitlist-approve:${entryId}:${tokenRow.tokenId}`,
-          },
-        })
+        // I-P2-2 修复：移除 InviteEmailOutbox 创建逻辑
+        // —— 邀约制已改为管理员口头告知初始密码（不再邮件投递），outbox 记录成为孤儿
+        // —— redeemUrl 已无意义（invite/[code] 跳转 /login 而非 /invite/redeem）
+        // —— 如未来重新启用邮件投递，可从 git 历史恢复此段逻辑
 
         // 4.5 更新 WaitlistEntry
         await tx.waitlistEntry.update({

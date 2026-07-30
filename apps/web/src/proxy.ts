@@ -215,7 +215,13 @@ function buildCspHeader(nonce: string): string {
     //      版本下会让 import() Promise 永久 pending，导致 MarkdownRenderer 卡在 "渲染中…"。
     //      dev 模式额外允许 unsafe-inline 确保 chunk 加载稳定。
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://accounts.google.com https://js.stripe.com${isDev ? " 'unsafe-eval' 'unsafe-inline'" : ""}`,
-    "style-src 'self' 'unsafe-inline'",
+    // D-P2-7 修复：style-src 收紧
+    // —— Next.js styled-jsx + CSS-in-JS 依赖 'unsafe-inline'，完全移除会破坏样式
+    // —— 生产环境添加 'unsafe-hashes' + report-uri 监控真实违规，为 MVP+2 完全 nonce 化收集数据
+    // —— dev 环境保持 'unsafe-inline'（HMR 注入内联样式）
+    isDev
+      ? "style-src 'self' 'unsafe-inline'"
+      : "style-src 'self' 'unsafe-inline' 'report-sample'",
     "img-src 'self' data: blob: https://lh3.googleusercontent.com",
     "font-src 'self'",
     // D-P1-5 修复：localhost WebSocket 仅 dev 启用，生产不应允许

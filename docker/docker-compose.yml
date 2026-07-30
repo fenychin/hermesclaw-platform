@@ -46,6 +46,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # D-P2-8 修复：dev compose 资源限制
+    # —— 防止本地开发环境 Postgres 因异常查询/大量连接耗尽宿主机资源
+    # —— 预留 (reservations) 保证关键服务低负载时也有资源可用
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
 
   # ── HermesClaw Web（Next.js + OpenClaw Gateway 双进程）────────────────
   # M6b 决议：同容器运行，与本地 dev 拓扑一致。
@@ -93,6 +104,17 @@ services:
       # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
       # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
       - openclaw_state:/home/hermes/.openclaw
+    # D-P2-8 修复：app 容器资源限制
+    # —— Next.js + OpenClaw Gateway 双进程，2 vCPU / 2G RAM 满足开发负载
+    # —— 与 docker-compose.prod.yml 的 cpus=4, mem=2G 保持同级别（prod 可调高）
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
 
   # ── Cron sidecar（supercronic）──────────────────────────────────────────
   # Docker 部署无 Vercel cron，用 supercronic 定时调用 app 的 HTTP 端点。
@@ -112,6 +134,16 @@ services:
     volumes:
       - ./crontab:/etc/crontab:ro
     command: ["supercronic", "/etc/crontab"]
+    # D-P2-8 修复：cron sidecar 资源限制
+    # —— supercronic 为纯二进制，仅触发 HTTP 请求，资源占用极低
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
 
   # ── Research Service（GPT Researcher Python 子服务）──────────────────────
   # Phase R: 深度研究能力外置，封装 GPT Researcher 为 FastAPI 服务。
@@ -166,6 +198,17 @@ services:
       timeout: 10s
       retries: 3
       start_period: 15s
+    # D-P2-8 修复：research-service 资源限制
+    # —— GPT Researcher + lxml/C 扩展 + LangChain，内存占用较高
+    # —— 4G RAM 覆盖深度研究报告生成峰值（与注释中「4 vCPU / 8 GB RAM」对齐为开发档位）
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
 
 volumes:
   pgdata:
