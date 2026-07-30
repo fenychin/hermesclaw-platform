@@ -124,6 +124,12 @@ ENV OPENCLAW_GATEWAY_URL=ws://127.0.0.1:18789
 
 EXPOSE 3000
 
+# S3/P2-1 修复：添加 Dockerfile HEALTHCHECK（独立 docker run 时也有健康检查）
+# —— docker-compose.prod.yml 已有更细粒度的 healthcheck，此处为 docker run 兜底
+# —— curl 已在启动镜像安装（见上方 apt-get install curl）
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=60s \
+  CMD curl -f http://localhost:3000/api/health || exit 1
+
 # 启动流程：
 #   1. prisma migrate deploy（使用 Task 0 修复后的完整 16 migration chain）
 #   2. m10-verify-tables.js — 核对表数量 = 80（set -e，失败时终止）
