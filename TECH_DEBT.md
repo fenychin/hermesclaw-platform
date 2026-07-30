@@ -231,3 +231,48 @@ OpenClaw Gateway 真实接入
 - **实际修复**：2026-06-30 v2.20.12-beta
   - 7 个目标文件已逐个运行单文件测试验证通过。
   - `pnpm test` 全量套件通过，apps/web 套件 0 failed。
+
+---
+
+## MVP+1 技术债 (2026-07-31)
+
+> 来源：MVP_RELEASE_REVIEW.md §8.5 P2 + §5.3 数据库风险点
+> Stage 4 已处理：15 项 P2 中的代码/基础设施修复项（I-P2-1/2/3/4/6、D-P2-1/2/3/4/5/6/7/8/9）
+> 与 DB-R1/R2 索引迁移。本节登记剩余的设计决策与部署校验项。
+
+### TD-2026-07-31-001 — I-P2-5: 邀约审计是否独立建模（设计决策：保持统一 AuditLog）
+
+- **位置**：`prisma/schema.prisma#AuditLog`
+- **类型**：设计决策登记（非缺陷）
+- **风险**：低
+- **背景**：MVP_RELEASE_REVIEW §8.3 I-P2-5 提出「AuditLog 无独立 InviteAuditLog 模型」。
+  评审建议确认是否需要为邀约链路新建独立 `InviteAuditLog` 表。
+- **决策**：**保持统一 AuditLog，不新建独立模型**。理由：
+  1. AuditLog 已有 9 个索引（含 `(workspaceId, action, createdAt)` 复合索引），按 `action LIKE 'INVITE_%'` 查询高效，无需独立表。
+  2. 邀约制 14 类审计 action 已全部纳入 `AuditAction` 枚举（`packages/event-contracts/src/audit-action.ts`），治理侧可通过枚举强类型查询。
+  3. 独立 InviteAuditLog 将引入双写一致性负担（跨表事务）与查询联合（UNION）成本，违反「避免过度设计」原则。
+  4. AuditLog 的 `contextSnapshot Json?` + `traceId` 字段已能承载邀约链路的上下文快照与跨实体追溯。
+- **跟进条件**：若未来邀约审计写入速率 > 1k/s 且与主业务审计产生锁竞争，可再评估按 action 前缀做表分区（PostgreSQL declarative partitioning），而非独立建表。
+
+### TD-2026-07-31-002 — DB-R3: WaitlistEntry 历史漂移修复迁移顺序校验（部署门禁）
+
+- **位置**：`prisma/migrations/20260730200000_c03_waitlist_workspace_isolation/migration.sql`
+- **类型**：部署校验项（非代码缺陷）
+- **风险**：中（若某环境漏应用此 migration，WaitlistEntry 仍为旧 schema，跨 workspace 越权审批防护失效）
+- **背景**：MVP_RELEASE_REVIEW §5.3 DB-R3 指出「WaitlistEntry 历史漂移修复依赖 migration 顺序」。
+  该 migration（C-03 修复）为邀约 workspace 隔离的关键 DDL，必须在发布前确认所有环境已应用。
+- **校验清单**（部署 Staging/Prod 前必须逐项确认）：
+  1. 执行 `pnpm -F @hermesclaw/web exec prisma migrate status`，退出码 0 且无 `not applied` 记录。
+  2. 确认 `_prisma_migrations` 表中包含 `20260730200000_c03_waitlist_workspace_isolation` 记录。
+  3. 确认 `WaitlistEntry` 表已含 `workspaceId` 列及 `(workspaceId, email)` 复合唯一约束。
+  4. 确认后续 migration（`20260731000000_add_login_attempt_ip_created_index`、`20260731010000_add_db_r1_r2_indexes`）已在同一环境应用。
+- **目标完成日期**：每次环境部署前由 release owner 执行校验，长期有效。
+
+### TD-2026-07-31-003 — P1-7 残留 TODO: event-contracts 包导出修复后全环境严格 ignoreBuildErrors
+
+- **位置**：`apps/web/next.config.ts:20`
+- **类型**：构建配置收紧（非阻塞）
+- **风险**：低（生产环境已严格：`ignoreBuildErrors: process.env.NODE_ENV !== "production"`，仅 dev 模式宽松）
+- **背景**：MVP_RELEASE_REVIEW 附录 C 遗留项。`event-contracts` 包导出问题修复后，可将 dev 模式也改为 `false`，实现全环境严格类型检查。
+- **解决方案**：修复 `event-contracts` 包 `exports` 字段后，将 `ignoreBuildErrors: false`（无条件），并跑一次 `pnpm -F @hermesclaw/web build` 验证 dev 构建也通过。
+- **目标修复日期**：MVP+1 下一迭代。
