@@ -128,9 +128,9 @@ function MemoryCard({ memory, onEdit, onViewRevisions, onDelete, onUpgrade, onFr
 
         {memory.tags && memory.tags.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-1.5">
-            {memory.tags.map((tag) => (
+            {memory.tags.map((tag, index) => (
               <span
-                key={tag}
+                key={`${tag}-${index}`}
                 className="bg-accent text-hint rounded-md px-2 py-0.5 text-[10px]"
               >
                 #{tag}

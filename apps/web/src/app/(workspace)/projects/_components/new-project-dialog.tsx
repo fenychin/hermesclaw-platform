@@ -132,7 +132,7 @@ export function NewProjectDialog({
             >
               取消
             </Button>
-            <Button type="submit" className="bg-primary text-white rounded-xl">
+            <Button type="submit" className="bg-primary text-primary-foreground rounded-xl">
               创建
             </Button>
           </DialogFooter>

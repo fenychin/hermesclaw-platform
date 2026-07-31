@@ -67,6 +67,34 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // 主题色对比度守护：禁止在 className 中硬写 text-white/text-black 配对设计 token 背景
+  // 深色主题下 bg-primary(#e5e5e5)/bg-card/bg-secondary 等"近白"背景若配 text-white 会完全不可见；
+  // bg-success(#62d178)/bg-warning(#f5a623) 浅色背景配 text-white 也对比度不足。
+  // 正确做法：使用对应 *-foreground token（text-primary-foreground、text-success-foreground 等），
+  // 让主题切换时背景与文字色协同变化。
+  // 注：bg-brand / bg-brand-blue 的 *-foreground 本就是 #ffffff，text-white 视觉等价，故不拦截。
+  {
+    files: ["src/**/*.tsx", "src/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        // 顺序 1：bg-X 在前，text-white 在后
+        {
+          selector:
+            "Literal[value=/bg-(primary|foreground|sidebar-primary|card|popover|secondary|muted|accent|background|success|warning)[^\"']*\\btext-white\\b/]",
+          message:
+            "禁止硬写 text-white 配对 bg-primary/bg-card/bg-success/bg-warning 等设计 token 背景：深色主题下会不可见或对比度不足。请改用对应 *-foreground token（如 text-primary-foreground、text-success-foreground）。",
+        },
+        // 顺序 2：text-white 在前，bg-X 在后（cn() / 模板字符串中常见）
+        {
+          selector:
+            "Literal[value=/\\btext-white\\b[^\"']*bg-(primary|foreground|sidebar-primary|card|popover|secondary|muted|accent|background|success|warning)/]",
+          message:
+            "禁止硬写 text-white 配对 bg-primary/bg-card/bg-success/bg-warning 等设计 token 背景：深色主题下会不可见或对比度不足。请改用对应 *-foreground token（如 text-primary-foreground、text-success-foreground）。",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

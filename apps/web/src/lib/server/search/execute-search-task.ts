@@ -103,18 +103,19 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
   //    根据 envelope.browserSessionProfile 创建隔离的浏览器上下文
   //    Playwright Browser 类型从 playwright-core（runtime-only）派生；
   //    使用 ReturnType 同步推导；调用方在 finally 块通过 as 断言访问 .close()。
-  let browserInstance: Awaited<ReturnType<typeof createPlaywrightBrowser>> | null = null
+  let browserHandle: Awaited<ReturnType<typeof createPlaywrightBrowser>> | null = null
   const sessionManager = createSessionManager({
     createSession: async (profile) => {
       // 懒加载浏览器实例（避免每次任务都启动新浏览器）
-      if (!browserInstance) {
-        browserInstance = await createPlaywrightBrowser()
+      if (!browserHandle) {
+        browserHandle = await createPlaywrightBrowser()
       }
       // 从代理池获取当前任务的代理 URL
       const proxyUrl = proxyRouter.selectProxy(envelope)
       return createPlaywrightSession({
-        // PlaywrightBrowserHandle 缺少 Browser 的事件方法；运行时为同一对象
-        browser: browserInstance as any,
+        // createPlaywrightBrowser 返回 PlaywrightBrowserHandle { browser: Browser, port, cdpHttpEndpoint }
+        // 这里必须取出内层 .browser 字段传给 createPlaywrightSession，否则 browser.newContext 不存在
+        browser: browserHandle.browser,
         profile,
         proxyUrl,
       })
@@ -275,10 +276,9 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
     })
   } finally {
     // Phase 2.1: 清理浏览器实例（避免内存泄漏）
-    // Playwright Browser 类型在编辑器 IDE 中可能折叠为 never（playwright-core 解析失败）；
-    // 这里用 unknown 断言收窄到带 close() 的结构类型，确保 finally 块始终能正确关闭浏览器。
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const browserToClose: { close: () => Promise<void> } | null = browserInstance as any
+    // browserHandle 是 PlaywrightBrowserHandle { browser: Browser, ... }，
+    // 必须取内层 .browser 字段调用 close()，否则 handle 本身没有 .close() 方法
+    const browserToClose: { close: () => Promise<void> } | null = browserHandle?.browser ?? null
     if (browserToClose) {
       try {
         await browserToClose.close()

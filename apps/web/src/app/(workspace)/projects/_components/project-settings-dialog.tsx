@@ -130,7 +130,7 @@ export function ProjectSettingsDialog({
                 placeholder="指派新任务，例如：整理海运报关单..."
                 className="h-9 text-xs"
               />
-              <Button type="submit" size="sm" className="bg-primary text-white h-9 rounded-xl text-xs flex items-center gap-1 shrink-0">
+              <Button type="submit" size="sm" className="bg-primary text-primary-foreground h-9 rounded-xl text-xs flex items-center gap-1 shrink-0">
                 <Plus className="size-3.5" />
                 指派
               </Button>
@@ -252,7 +252,7 @@ export function ProjectSettingsDialog({
               </div>
 
               <div className="flex justify-end pt-1">
-                <Button type="submit" size="xs" className="bg-primary text-white h-8 px-4 rounded-xl text-xs">
+                <Button type="submit" size="xs" className="bg-primary text-primary-foreground h-8 px-4 rounded-xl text-xs">
                   保存配置
                 </Button>
               </div>

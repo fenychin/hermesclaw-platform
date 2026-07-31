@@ -34,6 +34,35 @@ import { withRBAC } from "@/lib/server/api-handler"
 import { env } from "@/lib/env"
 import type { WorkspaceContext } from "@/lib/workspace"
 
+// ─── 代理隔离：Next.js 路由层到 Python 子服务的内部调用强制直连 ───────────
+// 背景：系统环境变量可能设置了 HTTP_PROXY=http://127.0.0.1:10808，
+//       指向本地代理软件，代理未运行时所有 upstream fetch 会立即失败
+//       （ECONNREFUSED）。由于 localhost 直连走环回网卡完全可靠，
+//       这里为 internal fetch 构造 custom dispatcher，强制 no proxy。
+import type { Dispatcher } from "undici-types"
+
+let _noProxyDispatcher: Dispatcher | undefined
+function getNoProxyDispatcher(): Dispatcher | undefined {
+  if (_noProxyDispatcher) return _noProxyDispatcher
+  // Node.js 22+ 的 fetch 通过 undici dispatcher 控制代理。
+  // 创建一个显式不走代理的 dispatcher：仅影响"调用处 fetch 传入 dispatcher"。
+  try {
+    // 动态 require undici，避免与 undici-types 冲突
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const undici = require("undici")
+    const { ProxyAgent, Agent: UndiciAgent } = undici
+    // 不带 ProxyAgent 配置的 Agent 等价于直连
+    _noProxyDispatcher = new UndiciAgent({
+      connections: 64,
+      pipelining: 10,
+    })
+    return _noProxyDispatcher
+  } catch (e) {
+    // undici 加载失败走系统默认 fetch
+    return undefined
+  }
+}
+
 /**
  * Next.js 路由最大执行时长（秒）。
  * GPT Researcher 深度研究可能运行 3-5 分钟，设为 330s（5.5 分钟），
@@ -102,6 +131,8 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
 
     try {
       // Phase R: 代理到 GPT Researcher Python 子服务
+      // dispatcher: 不走任何代理（绕过 HTTP_PROXY 环境变量），内部环回直连
+      const noProxyDispatcher = getNoProxyDispatcher()
       const upstreamRes = await fetch(`${serviceUrl}/research`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -112,7 +143,8 @@ export const POST = withRBAC<{ params: Promise<Record<string, string>> }>(
         }),
         // 超时保护（GPT Researcher 可能运行 3-5 分钟）
         signal: AbortSignal.timeout(330_000),
-      })
+        ...(noProxyDispatcher ? { dispatcher: noProxyDispatcher } : {}),
+      } as RequestInit & { dispatcher?: Dispatcher })
 
       if (!upstreamRes.ok) {
         const errText = await upstreamRes.text().catch(() => "")

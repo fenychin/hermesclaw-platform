@@ -50,8 +50,8 @@ export function createPatchrightEngine(deps: PatchrightEngineDeps): BrowserEngin
         const pageContent = await session.getContent()
         const results = deps.entityExtractor.extract(pageContent, task.target)
 
-        if (detectAntiBot(pageContent)) {
-          const ab = classifyAntiBot(pageContent)
+        if (detectAntiBot(pageContent, pageContent.url)) {
+          const ab = classifyAntiBot(pageContent, pageContent.url)
           return {
             success: false,
             failureReason: ab.reason,
@@ -83,8 +83,8 @@ export function createPatchrightEngine(deps: PatchrightEngineDeps): BrowserEngin
 }
 
 // SEARCH-P2-#101：复用 playwright-stealth 的分级识别
-function detectAntiBot(content: BrowserPageContent): boolean {
-  return classifyAntiBot(content).detected
+function detectAntiBot(content: BrowserPageContent, url?: string): boolean {
+  return classifyAntiBot(content, url).detected
 }
 
 function classifyError(err: unknown): SearchFailureReason {

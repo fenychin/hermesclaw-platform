@@ -5,15 +5,16 @@
  * 1. target.query 本身就是合法 http(s) URL → 直接返回（如 https://acme.example.com）
  * 2. target.allowedDomains[0] 存在 + query 非空 → 拼成 https://<domain>/<query>
  *    （query 会被追加为 path 或 q 参数；按 domain 是否已带 path 区分）
- * 3. 以上都不满足 → 视为搜索词，构造 https://www.google.com/search?q=...
+ * 3. 以上都不满足 → 视为搜索词，构造 https://www.bing.com/search?q=...
+ *    （默认用 Bing 而非 Google，适配阿里云国内节点无代理场景）
  *
  * 三域边界：OpenClaw 内部 utility。
  * 不引入额外依赖（用原生 URL 解析做合法性校验）。
  */
 import type { SearchTarget } from "@hermesclaw/event-contracts"
 
-/** 默认搜索引擎；上层可通过 deps.defaultSearchEngine 覆盖 */
-const DEFAULT_SEARCH_ENGINE = "https://www.google.com/search"
+/** 默认搜索引擎；用 Bing 适配国内节点（无需代理也能直连） */
+const DEFAULT_SEARCH_ENGINE = "https://www.bing.com/search"
 
 /** 允许的 URL scheme（白名单防注入） */
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:"])

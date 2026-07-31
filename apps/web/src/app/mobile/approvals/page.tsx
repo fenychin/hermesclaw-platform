@@ -266,10 +266,10 @@ export default function MobileApprovalsPage() {
                     {proposal.changes.map((change, idx) => (
                       <li
                         key={idx}
-                        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0"
                       >
                         <ArrowUpRight className="size-3 text-primary shrink-0" />
-                        {change}
+                        <span className="break-words">{change}</span>
                       </li>
                     ))}
                   </ul>

@@ -231,7 +231,7 @@ export function WorkflowGeneratorPanel() {
           disabled={!intent.trim() || mutation.isPending}
           className={cn(
             "w-full flex items-center justify-center gap-2 py-2.5 rounded-xl",
-            "bg-primary text-white text-sm font-medium",
+            "bg-primary text-primary-foreground text-sm font-medium",
             "hover:bg-primary/90 active:scale-[0.99] transition-all",
             "disabled:opacity-50 disabled:cursor-not-allowed",
           )}

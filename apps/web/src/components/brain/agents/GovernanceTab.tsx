@@ -476,7 +476,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
               size="sm"
               onClick={() => handleCanaryDecide("approve")}
               disabled={canarySubmitting}
-              className="h-8 text-xs bg-success hover:bg-success/90 text-white"
+              className="h-8 text-xs bg-success hover:bg-success/90 text-success-foreground"
             >
               {canarySubmitting ? <Loader2 className="size-3.5 mr-1 animate-spin" /> : <CheckCircle2 className="size-3.5 mr-1" />}
               批准晋级

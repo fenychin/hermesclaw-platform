@@ -189,6 +189,35 @@ export function createRealCaptchaHandoff(deps: Partial<RealCaptchaHandoffDeps> =
       }
 
       if (!handled) {
+        // handoff 60s 超时未响应：自动 reject 对应的 pending checkpoint，避免留下无意义的待审批
+        try {
+          const staleCheckpoint = await prisma.approvalCheckpoint.findFirst({
+            where: {
+              taskId: searchTask.taskId,
+              actionSummary: { startsWith: "search.handoff:" },
+              decision: "pending",
+            },
+            orderBy: { createdAt: "desc" },
+            select: { checkpointId: true },
+          })
+          if (staleCheckpoint) {
+            const { decideApprovalCheckpoint } = await import("@/lib/server/approval")
+            await decideApprovalCheckpoint(
+              staleCheckpoint.checkpointId,
+              "rejected",
+              "system",
+              "搜索人工接管 60s 超时未响应，自动拒绝",
+            )
+            logger.info("[captcha-handoff] 超时后已自动 reject checkpoint", {
+              checkpointId: staleCheckpoint.checkpointId,
+              taskId: searchTask.taskId,
+            })
+          }
+        } catch (err) {
+          logger.warn("[captcha-handoff] 超时后自动 reject checkpoint 失败", {
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
         return {
           handled: false,
           message: "等待用户接管超时",

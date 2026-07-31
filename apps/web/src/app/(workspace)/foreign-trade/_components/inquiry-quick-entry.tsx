@@ -187,7 +187,7 @@ export function InquirySmartTrigger({
         "w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium transition-all",
         isTriggering
           ? "bg-primary/40 text-primary/60 cursor-not-allowed"
-          : "bg-primary text-white hover:bg-primary/90 active:scale-[0.99]",
+          : "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.99]",
       )}
     >
       {isTriggering ? (

@@ -44,7 +44,7 @@ export function LetterPreview({
         </div>
         <button
           onClick={() => copyBody(body)}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-success text-white hover:bg-success/90 transition-colors text-sm font-medium shadow-sm"
+          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-success text-success-foreground hover:bg-success/90 transition-colors text-sm font-medium shadow-sm"
         >
           {bodyCopied ? <Check className="size-4" /> : <Copy className="size-4" />}
           {bodyCopied ? '已复制' : '复制全文'}
@@ -118,7 +118,7 @@ export function LetterPreview({
 
         <button
           onClick={onConfirm}
-          className="px-6 py-2 rounded-xl bg-primary text-white text-sm font-medium hover:bg-primary/90 active:scale-95 transition-all shadow-sm shrink-0 ml-4"
+          className="px-6 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 active:scale-95 transition-all shadow-sm shrink-0 ml-4"
         >
           确认使用
         </button>

@@ -113,7 +113,7 @@ export function PackUpgradeModal() {
           {/* 精美拟态图标环 */}
           <div className="relative flex size-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-brand to-purple-500 text-white shadow-lg shadow-brand/20">
             <Sparkles className="size-7 animate-bounce" />
-            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-success text-[10px] font-bold border-2 border-card text-white">
+            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-success text-[10px] font-bold border-2 border-card text-success-foreground">
               v2
             </span>
           </div>

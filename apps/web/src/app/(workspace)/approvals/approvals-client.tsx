@@ -518,7 +518,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                     <div
                       key={proposal.id}
                       className={cn(
-                        "bg-card border border-border rounded-xl p-5",
+                        "bg-card border border-border rounded-xl p-5 overflow-hidden",
                         "hover:border-primary/30 hover:shadow-md transition-all duration-200",
                         "flex flex-col justify-between space-y-4"
                       )}
@@ -537,20 +537,20 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                         </div>
 
                         <div>
-                          <h4 className="text-foreground text-sm font-semibold line-clamp-1">
+                          <h4 className="text-foreground text-sm font-semibold line-clamp-1 break-words">
                             {proposal.problemStatement}
                           </h4>
-                          <p className="text-muted-foreground text-xs mt-1 line-clamp-2">
+                          <p className="text-muted-foreground text-xs mt-1 line-clamp-2 break-words">
                             {proposal.proposedChange?.description || "暂无描述"}
                           </p>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 bg-accent/20 rounded-lg p-2.5 text-[10px]">
-                          <div>
+                          <div className="min-w-0">
                             <span className="text-hint">升级组件：</span>
-                            <span className="text-foreground font-medium">{proposal.proposedChange?.targetComponent}</span>
+                            <span className="text-foreground font-medium break-words">{proposal.proposedChange?.targetComponent}</span>
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <span className="text-hint">授权等级：</span>
                             <span className="text-foreground font-medium">{proposal.proposedChange?.automationLevel || "L2"}</span>
                           </div>
@@ -695,16 +695,16 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                     <div 
                       key={cp.id}
                       className={cn(
-                        "bg-card border border-border rounded-2xl p-5",
+                        "bg-card border border-border rounded-2xl p-5 overflow-hidden",
                         "hover:border-primary/20 transition-all flex flex-col justify-between space-y-4",
                         isPending && isUrgent && "border-danger/30 hover:border-danger/50"
                       )}
                     >
-                      <div className="space-y-4">
+                      <div className="space-y-4 min-w-0">
                         {/* 顶部标题与 Badges */}
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono font-bold text-muted-foreground select-all">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-xs font-mono font-bold text-muted-foreground select-all break-all">
                               {cp.checkpointId}
                             </span>
                             {isPending && (
@@ -749,21 +749,21 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                         </div>
 
                         {/* 拦截说明 */}
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="space-y-1 flex-1">
+                        <div className="flex items-start justify-between gap-4 min-w-0">
+                          <div className="space-y-1 flex-1 min-w-0">
                             <div className="text-foreground text-sm font-semibold flex items-center gap-1.5">
-                              <span className="bg-foreground/5 border border-border px-2 py-0.5 rounded text-xs text-muted-foreground font-mono">
+                              <span className="bg-foreground/5 border border-border px-2 py-0.5 rounded text-xs text-muted-foreground font-mono break-all">
                                 {cp.actionType}
                               </span>
                             </div>
-                            <p className="text-muted-foreground text-xs mt-1 leading-relaxed">
+                            <p className="text-muted-foreground text-xs mt-1 leading-relaxed break-all">
                               {cp.actionSummary}
                             </p>
                           </div>
-                          
+
                           <div className="flex items-center gap-2 text-xs bg-accent/20 px-3 py-1.5 rounded-xl border border-border/40 select-all shrink-0">
                             <User className="size-3.5 text-hint" />
-                            <span className="text-foreground font-medium font-mono text-[11px]">
+                            <span className="text-foreground font-medium font-mono text-[11px] break-all">
                               {cp.requestedBy}
                             </span>
                           </div>
@@ -903,12 +903,12 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                         {isExpanded && (
                           <div className="mt-4 bg-accent/10 border border-border/50 rounded-xl p-4 space-y-3.5 text-xs text-muted-foreground">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              <div className="space-y-1.5">
+                              <div className="space-y-1.5 min-w-0">
                                 <span className="text-hint">关联子任务 ID：</span>
                                 <div className="flex items-center gap-1.5 bg-card px-2.5 py-1 rounded-lg border border-border/40 font-mono text-[11px] text-foreground max-w-full overflow-x-auto select-all">
-                                  <span>{cp.taskId || "N/A"}</span>
+                                  <span className="break-all">{cp.taskId || "N/A"}</span>
                                   {cp.taskId && (
-                                    <button 
+                                    <button
                                       onClick={() => handleCopyText(cp.taskId!, "task")}
                                       className="hover:text-foreground hover:bg-accent/40 p-0.5 rounded transition-all shrink-0"
                                       title="复制"
@@ -922,10 +922,10 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                                   )}
                                 </div>
                               </div>
-                              <div className="space-y-1.5">
+                              <div className="space-y-1.5 min-w-0">
                                 <span className="text-hint">工作流执行 ID：</span>
                                 <div className="flex items-center gap-1.5 bg-card px-2.5 py-1 rounded-lg border border-border/40 font-mono text-[11px] text-foreground max-w-full overflow-x-auto select-all">
-                                  <span>{cp.workflowRunId || "N/A"}</span>
+                                  <span className="break-all">{cp.workflowRunId || "N/A"}</span>
                                   {cp.workflowRunId && (
                                     <button 
                                       onClick={() => handleCopyText(cp.workflowRunId!, "workflow")}

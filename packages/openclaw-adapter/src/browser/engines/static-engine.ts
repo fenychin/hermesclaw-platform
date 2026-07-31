@@ -234,14 +234,15 @@ export function createStaticEngine(deps: StaticEngineDeps): BrowserEngine {
         }
 
         // ─── Step 7: 内容质量评估 ────────────────────────────────
-        const quality = evaluateContentQuality(extracted, html)
+        // 传入 finalUrl，便于 content-quality 对 Bing/Google/DuckDuckGo 等 SERP 页放宽阈值
+        const quality = evaluateContentQuality(extracted, html, finalUrl)
 
         // 7a. 如果质量低（JS 空壳/拦截页/高模板占比），返回 parse_failed 触发 L1 降级
-        if (isLowQuality(quality)) {
+        if (isLowQuality(quality, finalUrl)) {
           return {
             success: false,
             failureReason: "parse_failed" as SearchFailureReason,
-            errorMessage: `内容质量不达标: readableChars=${quality.readableChars}, boilerplateRatio=${quality.boilerplateRatio}, isLikelyBlockedPage=${quality.isLikelyBlockedPage}`,
+            errorMessage: `内容质量不达标: readableChars=${quality.readableChars}, boilerplateRatio=${quality.boilerplateRatio}, isLikelyBlockedPage=${quality.isLikelyBlockedPage}, isSerp=${quality.isSerp}`,
             pageContent,
             results: [],
             durationMs: Date.now() - startedAt,

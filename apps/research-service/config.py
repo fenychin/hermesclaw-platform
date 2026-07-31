@@ -57,7 +57,8 @@ class ResearchServiceConfig:
     llm_api_key: str               # API key
 
     # ── 搜索配置 ──
-    search_provider: str           # 搜索引擎 provider
+    search_provider: str           # 搜索引擎 provider: duckduckgo / tavily
+    tavily_api_key: str            # Tavily API key（SEARCH_PROVIDER=tavily 时必填）
 
     # ── 报告配置 ──
     report_type: str               # 报告类型：research_report / detailed_report / outline
@@ -91,8 +92,11 @@ def load_config() -> ResearchServiceConfig:
         ),
         llm_api_key=deepseek_key,
 
-        # 搜索配置：DuckDuckGo 无需 API key
+        # 搜索配置：
+        #   - duckduckgo: 免费无需 API key，但在中国大陆需代理
+        #   - tavily: 免费 1000 次/月，在中国大陆可直连，需 TAVILY_API_KEY
         search_provider=os.getenv("SEARCH_PROVIDER", "duckduckgo"),
+        tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
 
         # 报告配置：research_report = 长篇研究报告
         report_type=os.getenv("REPORT_TYPE", "research_report"),

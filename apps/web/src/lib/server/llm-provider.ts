@@ -134,17 +134,32 @@ const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
 const MINIMAX_CHAT_URL = "https://api.minimax.chat/v1/chat/completions"
 
 /**
- * 某个 Provider 的 API Key 是否已配置。
+ * 密钥轮换后的占位符标记（D-P0-1 修复引入）。
+ * Stage 1 密钥轮换后将 .env.local 中的真实密钥替换为此占位符，
+ * isProviderAvailable 必须识别占位符并视为"未配置"，否则会被误判为可用，
+ * 导致实际调用时返回 401 并向用户暴露密钥未配置的内部细节。
+ */
+const PLACEHOLDER_MARKERS = ["REPLACE_ME_AFTER_ROTATION", "REPLACE_ME", "placeholder", "your-api-key", "xxx"]
+
+/** 检查 key 值是否为占位符（轮换后未填入真实密钥） */
+function isPlaceholderKey(key: string | undefined): boolean {
+  if (!key || !key.trim()) return true
+  const normalized = key.trim().toLowerCase()
+  return PLACEHOLDER_MARKERS.some((marker) => normalized.includes(marker.toLowerCase()))
+}
+
+/**
+ * 某个 Provider 的 API Key 是否已配置（且非占位符）。
  * 统一 key 可用性判定，供 resolveLlmProvider / model-router 等复用，
  * 避免在多处重复 process.env 检查。
  */
 export function isProviderAvailable(provider: LlmProvider): boolean {
-  if (provider === "anthropic") return Boolean(process.env.ANTHROPIC_API_KEY?.trim())
-  if (provider === "deepseek") return Boolean(process.env.DEEPSEEK_API_KEY?.trim())
-  if (provider === "minimax") return Boolean(process.env.MINIMAX_API_KEY?.trim())
+  if (provider === "anthropic") return !isPlaceholderKey(process.env.ANTHROPIC_API_KEY)
+  if (provider === "deepseek") return !isPlaceholderKey(process.env.DEEPSEEK_API_KEY)
+  if (provider === "minimax") return !isPlaceholderKey(process.env.MINIMAX_API_KEY)
   // M11.2 #11: openai / gemini 占位——返回 env 配置状态即可，实际调用路径尚未接入。
-  if (provider === "openai") return Boolean(process.env.OPENAI_API_KEY?.trim())
-  if (provider === "gemini") return Boolean(process.env.GEMINI_API_KEY?.trim())
+  if (provider === "openai") return !isPlaceholderKey(process.env.OPENAI_API_KEY)
+  if (provider === "gemini") return !isPlaceholderKey(process.env.GEMINI_API_KEY)
   return false
 }
 
@@ -316,7 +331,9 @@ export interface CallDeepSeekTextOptions {
 export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promise<string> {
   const { systemPrompt, userPrompt, model = DEFAULT_DEEPSEEK_MODEL, maxTokens = 2048, signal } = options
   const apiKey = process.env.DEEPSEEK_API_KEY
-  if (!apiKey) throw new Error("DEEPSEEK_API_KEY 未配置")
+  if (isPlaceholderKey(apiKey)) {
+    throw new Error("DEEPSEEK_API_KEY 未配置或为占位符（请将 .env.local 中的 REPLACE_ME_AFTER_ROTATION 替换为真实密钥）")
+  }
 
   const res = await fetch(DEEPSEEK_CHAT_URL, {
     method: "POST",
@@ -369,7 +386,9 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
 export async function callMiniMaxText(options: CallDeepSeekTextOptions): Promise<string> {
   const { systemPrompt, userPrompt, model = DEFAULT_MINIMAX_MODEL, maxTokens = 2048, signal } = options
   const apiKey = process.env.MINIMAX_API_KEY
-  if (!apiKey) throw new Error("MINIMAX_API_KEY 未配置")
+  if (isPlaceholderKey(apiKey)) {
+    throw new Error("MINIMAX_API_KEY 未配置或为占位符（请将 .env.local 中的 REPLACE_ME_AFTER_ROTATION 替换为真实密钥）")
+  }
 
   const res = await fetch(MINIMAX_CHAT_URL, {
     method: "POST",

@@ -35,7 +35,7 @@ export default function GlobalError({
           <div className="flex gap-3 justify-center">
             <button
               onClick={reset}
-              className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded-xl text-sm transition-colors"
+              className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-xl text-sm transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
               重试

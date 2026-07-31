@@ -29,8 +29,9 @@ langchain-openai>=0.2.0          # OpenAI-compatible Adapter，用于 DeepSeek
 langchain-community>=0.3.0       # DuckDuckGo Search 集成
 
 # ── 搜索引擎 ──
-duckduckgo-search>=6.2.0         # DuckDuckGo 搜索（无需 API key）
+duckduckgo-search>=6.2.0         # DuckDuckGo 搜索（无需 API key，中国大陆需代理）
 ddgs>=9.0.0                      # LangChain community DuckDuckGo 适配器的新依赖
+tavily-python>=0.5.0             # Tavily 搜索 API（中国大陆可直连，免费 1000 次/月）
 
 # ── Web 抓取（execution agent 抓取搜索结果页面正文）──
 beautifulsoup4>=4.12.0

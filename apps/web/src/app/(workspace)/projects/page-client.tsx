@@ -137,7 +137,7 @@ export default function ProjectsPage() {
           actions={
             <Button
               onClick={() => setDialogOpen(true)}
-              className="bg-primary hover:bg-primary/95 text-white rounded-xl px-4 py-2 flex items-center gap-1.5 h-10 shadow-sm"
+              className="bg-primary hover:bg-primary/95 text-primary-foreground rounded-xl px-4 py-2 flex items-center gap-1.5 h-10 shadow-sm"
             >
               <Plus className="size-4" />
               新建空间
@@ -319,7 +319,7 @@ function adaptProject(project: any): ProjectListItem {
       const activeAgents = project.activeAgents
         ? (typeof project.activeAgents === "string" ? JSON.parse(project.activeAgents) : project.activeAgents)
         : ["Quincy", "Leon"];
-      const colors = ["bg-primary text-white", "bg-brand-blue text-white", "bg-success text-white"];
+      const colors = ["bg-primary text-primary-foreground", "bg-brand-blue text-white", "bg-success text-success-foreground"];
       return activeAgents.map((name: string, index: number) => ({
         id: `agent-${index}`,
         name,

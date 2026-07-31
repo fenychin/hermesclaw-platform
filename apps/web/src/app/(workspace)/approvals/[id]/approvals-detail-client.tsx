@@ -197,7 +197,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                    proposal.status}
                 </span>
               </div>
-              <h1 className="text-foreground text-xl font-bold tracking-tight">
+              <h1 className="text-foreground text-xl font-bold tracking-tight break-words">
                 {proposal.problemStatement}
               </h1>
               <p className="text-hint text-xs">
@@ -441,7 +441,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                       <div className="grid grid-cols-2 gap-4 border-t border-border/40 pt-3">
                         <div className="space-y-1">
                           <span className="text-[10px] text-hint">绑定的连接器 (Connectors)</span>
-                          <div className="text-[10px] text-foreground font-mono space-y-0.5">
+                          <div className="text-[10px] text-foreground font-mono space-y-0.5 break-words">
                             {(snapshot.bindConnectors ?? []).length === 0 ? "暂无" : snapshot.bindConnectors.map((c, i) => (
                               <div key={i}>· {c}</div>
                             ))}
@@ -449,7 +449,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                         </div>
                         <div className="space-y-1">
                           <span className="text-[10px] text-hint">绑定的技能集 (Skills)</span>
-                          <div className="text-[10px] text-foreground font-mono space-y-0.5">
+                          <div className="text-[10px] text-foreground font-mono space-y-0.5 break-words">
                             {(snapshot.bindSkills ?? []).length === 0 ? "暂无" : snapshot.bindSkills.map((s, i) => (
                               <div key={i}>· {s}</div>
                             ))}
@@ -478,7 +478,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                     <div className="space-y-1.5">
                       <h5 className="text-xs text-primary/80 font-medium">调整变更方案</h5>
                       <div className="bg-background border border-primary/20 rounded-xl p-3">
-                        <p className="text-foreground text-xs leading-relaxed font-semibold">
+                        <p className="text-foreground text-xs leading-relaxed font-semibold break-words">
                           {proposal.proposedChange?.description}
                         </p>
                       </div>
@@ -487,7 +487,7 @@ export default function ApprovalsDetailClient({ initialProposal, id, canaryThres
                     <div className="space-y-1.5">
                       <h5 className="text-xs text-primary/80 font-medium">回滚补偿方案 (Rollback Plan)</h5>
                       <div className="bg-background border border-border rounded-xl p-3">
-                        <p className="text-muted-foreground text-xs leading-relaxed">
+                        <p className="text-muted-foreground text-xs leading-relaxed break-words">
                           {proposal.rollbackPlan || "如遇不可控运行失败，触发一键回撤快照版本机制。"}
                         </p>
                       </div>

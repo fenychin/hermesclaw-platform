@@ -46,7 +46,7 @@ export function createPlaywrightCoreEngine(deps: PlaywrightCoreEngineDeps): Brow
         const pageContent = await session.getContent()
 
         // anti-bot 检测
-        const ab = classifyAntiBot(pageContent)
+        const ab = classifyAntiBot(pageContent, pageContent.url)
         if (ab.detected) {
           return {
             success: false,
