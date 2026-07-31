@@ -187,7 +187,14 @@ export function Panel2DataFlux() {
               {snapshotLoading ? (
                 <Skeleton className="h-14 w-full bg-zinc-800" />
               ) : (
-                <p className="text-[10px] text-zinc-600 italic">等待 flow tick 事件…</p>
+                <div className="text-center">
+                  <p className="text-[10px] text-zinc-600 italic">
+                    等待 A2 Agent 产出 flow tick 事件…
+                  </p>
+                  <p className="text-[9px] text-zinc-700 mt-0.5">
+                    已缓冲 {tickBuffer.length}/6 条，需 6 条以上才绘制曲线
+                  </p>
+                </div>
               )}
             </div>
           )}

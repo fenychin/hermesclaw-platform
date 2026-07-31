@@ -153,11 +153,18 @@ export async function getKpiSnapshot(
   const systemStatus: IndustryIntelSnapshot["systemStatus"] =
     lastHourFailures > 10 ? "DEGRADED" : lastHourFailures > 20 ? "OFFLINE" : "OPERATIONAL"
 
+  // 新问题1 修复：generatedAt 使用数据实际更新时间（A1 WorkflowRun.completedAt），
+  // 而非 API 调用时间。这样前端"更新于"显示的是数据真实时间，用户能判断数据是否过时。
+  // 如果没有 A1 产出，则用最近 AgentLog 的时间；都没有则用当前时间。
+  const dataUpdatedAt = latestA1Run?.completedAt
+    ?? recentLogs[0]?.createdAt
+    ?? new Date()
+
   const snapshot: IndustryIntelSnapshot = {
     snapshotId: `snap-${Date.now()}`,
     industryId: input.industryId,
     workspaceId: input.workspaceId,
-    generatedAt: new Date().toISOString(),
+    generatedAt: dataUpdatedAt.toISOString(),
     modelConfidence,
     evolutionGeneration,
     threatLevel,
@@ -849,11 +856,19 @@ function parseScenarioResult(ctx: unknown): ScenarioResult | null {
   if (!ctx || typeof ctx !== "object") return null
   const top = ctx as Record<string, unknown>
 
-  // 顶层直接是 ScenarioResult
+  // P0 修复：submitSandbox 写入 DB 的真实 ScenarioResult 顶层结构
+  // { runId, paths, recommendations, disclaimer, generatedAt, version }
+  // 之前只识别 { branches, paths } 或 { treeNodes, paths }，导致永远返回 null
+  if (Array.isArray(top.paths) && top.runId && typeof top.runId === "string") {
+    return top as unknown as ScenarioResult
+  }
+
+  // 兼容历史结构 A：顶层含 branches + paths
   if (top.branches && top.paths) return top as ScenarioResult
+  // 兼容历史结构 B：顶层含 treeNodes + paths
   if (top.treeNodes && top.paths) return top as unknown as ScenarioResult
 
-  // 遍历 nodeId 嵌套
+  // 遍历 nodeId 嵌套（A4 skill 原始产出可能包在 nodeId 下）
   for (const value of Object.values(top)) {
     if (!value || typeof value !== "object") continue
     const nodeOutput = value as Record<string, unknown>
@@ -861,6 +876,10 @@ function parseScenarioResult(ctx: unknown): ScenarioResult | null {
     for (const cand of candidates) {
       if (cand && typeof cand === "object") {
         const c = cand as Record<string, unknown>
+        // 真实 ScenarioResult 结构
+        if (Array.isArray(c.paths) && c.runId && typeof c.runId === "string") {
+          return c as unknown as ScenarioResult
+        }
         if (c.treeNodes && c.paths) return c as unknown as ScenarioResult
         if (c.branches && c.paths) return c as ScenarioResult
       }

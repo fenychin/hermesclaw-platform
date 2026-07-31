@@ -67,30 +67,45 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // 主题色对比度守护：禁止在 className 中硬写 text-white/text-black 配对设计 token 背景
-  // 深色主题下 bg-primary(#e5e5e5)/bg-card/bg-secondary 等"近白"背景若配 text-white 会完全不可见；
+  // 主题色对比度守护：禁止在 className 中硬写 text-white/text-foreground 配对设计 token 背景
+  // 深色主题下 bg-primary(#e5e5e5)/bg-sidebar-primary(#e5e5e5) 等"近白"背景若配 text-foreground(#fafafa)/text-white 会完全不可见；
   // bg-success(#62d178)/bg-warning(#f5a623) 浅色背景配 text-white 也对比度不足。
   // 正确做法：使用对应 *-foreground token（text-primary-foreground、text-success-foreground 等），
   // 让主题切换时背景与文字色协同变化。
-  // 注：bg-brand / bg-brand-blue 的 *-foreground 本就是 #ffffff，text-white 视觉等价，故不拦截。
+  // 注 1：bg-brand / bg-brand-blue 的 *-foreground 本就是 #ffffff，text-white 视觉等价，故不拦截。
+  // 注 2：bg-primary/N（带透明度修饰符）会让 primary 落到深底上变深灰，配 text-foreground 可读，故排除。
+  // 注 3：bg-foreground 作为 hover 态替换 bg-primary 时，配 text-primary-foreground 是合法设计，故不拦截 text-foreground。
   {
     files: ["src/**/*.tsx", "src/**/*.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
-        // 顺序 1：bg-X 在前，text-white 在后
+        // —— text-white 配对浅色 token 背景（两种顺序）——
         {
           selector:
             "Literal[value=/bg-(primary|foreground|sidebar-primary|card|popover|secondary|muted|accent|background|success|warning)[^\"']*\\btext-white\\b/]",
           message:
             "禁止硬写 text-white 配对 bg-primary/bg-card/bg-success/bg-warning 等设计 token 背景：深色主题下会不可见或对比度不足。请改用对应 *-foreground token（如 text-primary-foreground、text-success-foreground）。",
         },
-        // 顺序 2：text-white 在前，bg-X 在后（cn() / 模板字符串中常见）
         {
           selector:
             "Literal[value=/\\btext-white\\b[^\"']*bg-(primary|foreground|sidebar-primary|card|popover|secondary|muted|accent|background|success|warning)/]",
           message:
             "禁止硬写 text-white 配对 bg-primary/bg-card/bg-success/bg-warning 等设计 token 背景：深色主题下会不可见或对比度不足。请改用对应 *-foreground token（如 text-primary-foreground、text-success-foreground）。",
+        },
+        // —— text-foreground 配对近白 token 背景（bg-primary / bg-sidebar-primary）——
+        // 仅拦截不透明背景（bg-primary 后不跟 /数字 透明度修饰符），避免误伤 bg-primary/10 等可读组合
+        {
+          selector:
+            "Literal[value=/bg-(primary|sidebar-primary)(?!\\/\\d)[^\"']*\\btext-foreground\\b/]",
+          message:
+            "禁止硬写 text-foreground 配对 bg-primary/bg-sidebar-primary：深色主题下两者都是近白色，文字完全不可见。请改用 text-primary-foreground。",
+        },
+        {
+          selector:
+            "Literal[value=/\\btext-foreground\\b[^\"']*bg-(primary|sidebar-primary)(?!\\/\\d)/]",
+          message:
+            "禁止硬写 text-foreground 配对 bg-primary/bg-sidebar-primary：深色主题下两者都是近白色，文字完全不可见。请改用 text-primary-foreground。",
         },
       ],
     },

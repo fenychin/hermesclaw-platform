@@ -1350,7 +1350,7 @@ function AgentSpecCard({ spec, requirement, onActivate }: AgentSpecCardProps) {
             "rounded-xl text-xs px-4 h-8 flex items-center gap-1.5 shadow-sm font-semibold transition-all",
             success 
               ? "bg-success/20 text-success border border-success/30 hover:bg-success/20" 
-              : "bg-primary hover:bg-primary/80 text-foreground"
+              : "bg-primary hover:bg-primary/80 text-primary-foreground"
           )}
         >
           {loading ? (

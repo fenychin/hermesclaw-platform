@@ -59,20 +59,27 @@ export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
       const payload = event as unknown as {
         agentId: string
         status?: string
+        heartbeatAt?: string
         lastRunAt?: string
         nextRunAt?: string
       }
       if (!payload?.agentId) return
 
-      const status = payload.status === "online" || payload.status === "running"
+      // SSE 契约 status 枚举：running | degraded | error | idle
+      // store status 枚举：online | degraded | offline
+      // idle 表示 Agent 在线但空闲，应映射为 online（与 use-dashboard-heartbeat.ts 一致）
+      const status = payload.status === "online" || payload.status === "running" || payload.status === "idle"
         ? "online"
         : payload.status === "degraded" || payload.status === "error"
           ? "degraded"
           : "offline"
 
+      // 优先使用 heartbeatAt（SSE 契约必填字段），其次 lastRunAt，最后用当前时间
+      const lastHeartbeatAt = payload.heartbeatAt ?? payload.lastRunAt ?? new Date().toISOString()
+
       store.updateAgentHeartbeat(payload.agentId, {
         status,
-        lastHeartbeatAt: payload.lastRunAt ?? new Date().toISOString(),
+        lastHeartbeatAt,
       })
     })
     return unsubscribe

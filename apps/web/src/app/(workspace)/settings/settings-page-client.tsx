@@ -476,7 +476,7 @@ export function ModelRoutingSettings() {
                 type="button"
                 onClick={handleSave}
                 disabled={updateMutation.isPending}
-                className="bg-primary text-foreground hover:bg-primary/90 px-5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 px-5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {updateMutation.isPending ? "保存中…" : "保存更改"}
               </button>
@@ -778,7 +778,7 @@ function BrowserProfilesSettings() {
             onClick={handleCreate}
             disabled={creating || !newName.trim()}
             data-testid="browser-profile-create-btn"
-            className="flex items-center gap-1.5 bg-primary text-foreground hover:bg-primary/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {creating ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
             {creating ? "创建中…" : "创建画像"}
