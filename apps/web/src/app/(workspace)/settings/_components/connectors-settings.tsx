@@ -170,7 +170,7 @@ export function ConnectorsSettings() {
         <p className="text-sm text-danger">加载连接器配置失败</p>
         <button
           onClick={() => refetch()}
-          className="mt-4 bg-primary text-foreground rounded-lg px-4 py-2 text-xs font-medium"
+          className="mt-4 bg-primary text-primary-foreground rounded-lg px-4 py-2 text-xs font-medium"
         >
           重试
         </button>
@@ -252,7 +252,7 @@ export function ConnectorsSettings() {
                         type="button"
                         disabled={isPending}
                         onClick={() => toggleConnection(c.id, false)}
-                        className="bg-primary text-foreground rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+                        className="bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
                       >
                         {isPending ? "连接中…" : "连接"}
                       </button>

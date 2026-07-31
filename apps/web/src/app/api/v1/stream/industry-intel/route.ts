@@ -97,8 +97,11 @@ function inlineFallbackStream(
       })
 
       // 开发/测试阶段：启动内联 Agent 心跳调度
+      // P1 修复：不再根据 NODE_ENV 隐式推断 mock，改为 INTEL_ENABLE_MOCK 显式控制
+      // 未设置 INTEL_ENABLE_MOCK 时默认使用真实 Agent（enableMock=false）
       if (process.env.NODE_ENV !== "production" && !isSchedulerRunning()) {
-        startHeartbeatScheduler(industryId ?? "industry-intelligence-v2", true)
+        const enableMock = process.env.INTEL_ENABLE_MOCK === "true"
+        startHeartbeatScheduler(industryId ?? "industry-intelligence-v2", enableMock)
       }
 
       // 连接确认
@@ -161,7 +164,9 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   // 降级：内联模式
   logger.warn("[Intel SSE] 沙盒不可用，降级到内联模式")
-  const isInlineMock = process.env.NODE_ENV !== "production"
+  // P1 修复：不再根据 NODE_ENV 隐式推断 mock，改为 INTEL_ENABLE_MOCK 显式控制
+  // 未设置 INTEL_ENABLE_MOCK 时默认为 real（使用真实 Agent 心跳数据）
+  const isInlineMock = process.env.INTEL_ENABLE_MOCK === "true"
   return new Response(inlineFallbackStream(workspaceId, industryId), {
     status: 200,
     headers: {
@@ -170,7 +175,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
       "X-Intel-Sandbox": "fallback",
-      // v3.43: 数据源模式标识 — 降级内联模式非生产环境均为 mock
+      // v3.43: 数据源模式标识 — 由 INTEL_ENABLE_MOCK 显式控制
       "X-Intel-Data-Mode": isInlineMock ? "mock" : "real",
     },
   })

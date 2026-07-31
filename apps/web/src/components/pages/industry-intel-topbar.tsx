@@ -1,7 +1,7 @@
 /**
  * IntelTopBar — 情报中心顶栏
  *
- * 显示：系统状态、SSE 连接/mock 标识、五个 Agent 心跳点、GEN-N 代数、行业切换。
+ * 显示：系统状态、SSE 连接/mock 标识、五个 Agent 心跳点、研究报告入口、行业切换。
  * 不在此组件做任何威胁等级判定——只展示服务端结果。
  *
  * v3.43 升级：添加 MOCK DATA 红色 badge + 重连中 badge + 数据源模式检测
@@ -9,9 +9,9 @@
 "use client"
 
 import React, { useEffect, useState } from "react"
+import { FileText } from "lucide-react"
 import { useIndustryIntelStore } from "@/stores/industry-intel-store"
 import { useAgentHeartbeat } from "@/hooks/use-agent-heartbeat"
-import { useIntelSnapshot } from "@/hooks/use-intel-snapshot"
 import { intelEventBus, type SSEDataMode, type IntelEventBusStatus } from "@/contexts/intel-event-bus"
 import type { AgentHeartbeatState } from "@/types/industry-intel"
 import {
@@ -34,6 +34,8 @@ function heartbeatColor(status: AgentHeartbeatState["status"]): string {
     case "online": return "bg-emerald-500"
     case "degraded": return "bg-amber-500"
     case "offline": return "bg-zinc-600"
+    // 兜底：未知 status 值显示灰色，防止 switch 未命中导致样式丢失
+    default: return "bg-zinc-600"
   }
 }
 
@@ -59,7 +61,6 @@ export function IntelTopBar() {
   const industryOptions = useIndustryIntelStore((s) => s.industryOptions)
   const setActiveIndustry = useIndustryIntelStore((s) => s.setActiveIndustry)
   const { onlineCount, agentList } = useAgentHeartbeat()
-  const { snapshot } = useIntelSnapshot({ packId: activeIndustryId })
 
   // ─── SSE 连接状态 + 数据源模式（从 IntelEventBus 订阅） ─────
   const [busStatus, setBusStatus] = useState<IntelEventBusStatus>("disconnected")
@@ -98,9 +99,6 @@ export function IntelTopBar() {
       clearInterval(timer)
     }
   }, [])
-
-  // GEN-N 从 KPI 快照动态读取
-  const genN = snapshot?.evolutionGeneration ?? 2
 
   // ─── 连接状态文本 ──────────────────────────────────────────────
   const statusLabel = (() => {
@@ -192,7 +190,7 @@ export function IntelTopBar() {
         ))}
       </nav>
 
-      {/* 右侧：行业标识 + GEN-N
+      {/* 右侧：行业标识 + 研究报告入口
           数据链闭环：当前仅单一行业包 industry-intelligence-v2，不暴露单选项下拉（虚拟入口）。
           当 industryOptions.length > 1 时才渲染下拉切换器，否则仅展示当前行业名。 */}
       <div className="flex items-center gap-4">
@@ -215,9 +213,15 @@ export function IntelTopBar() {
           </span>
         )}
 
-        <span className="text-[11px] text-zinc-600 font-mono tracking-wider" aria-label="进化代数">
-          GEN-{genN}
-        </span>
+        <a
+          href="/workspace/research"
+          className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200 transition-colors"
+          aria-label="研究报告资料库"
+          title="深度研究报告资料库 —— 市场分析 / 竞品对标 / 行业趋势"
+        >
+          <FileText className="h-3.5 w-3.5" />
+          研究报告
+        </a>
       </div>
     </header>
   )

@@ -241,7 +241,7 @@ function AddChannelDialog({
               type="submit"
               size="sm"
               disabled={submitting || !token.trim()}
-              className="h-8 text-xs bg-primary hover:bg-primary/90 text-foreground"
+              className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {submitting ? (
                 <><Loader2 className="size-3.5 animate-spin mr-1" />提交中</>
@@ -506,7 +506,7 @@ export default function ChannelsPage() {
             <Button
               onClick={() => setAddOpen(true)}
               size="sm"
-              className="h-9 text-xs bg-primary hover:bg-primary/90 text-foreground"
+              className="h-9 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               <Plus className="size-3.5 mr-1" />
               添加渠道

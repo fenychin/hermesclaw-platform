@@ -73,11 +73,18 @@ function PathCard({
             {labels[index]}
           </span>
           {path.isRecommended && (
-            <span className="text-[10px] text-emerald-400 shrink-0">★</span>
+            <span className="text-[10px] text-emerald-400 shrink-0">★ 推荐</span>
           )}
         </div>
         <WinRateBadge rate={path.winRate} />
       </div>
+
+      {/* 路径描述（P0 补全：之前完全未显示） */}
+      {path.description && (
+        <p className="text-[10px] text-zinc-400 mb-2 leading-relaxed line-clamp-2">
+          {path.description}
+        </p>
+      )}
 
       {/* 胜率条 */}
       <div className="h-1.5 bg-zinc-800 rounded-full mb-2 overflow-hidden">
@@ -108,6 +115,54 @@ function PathCard({
   )
 }
 
+// ─── 子组件：行动建议卡片（P0 补全：之前完全未渲染） ────────────────────
+
+function RecommendationCard({
+  rec,
+  index,
+}: {
+  rec: NonNullable<ScenarioResult["recommendations"]>[number]
+  index: number
+}) {
+  const priorityLabels = ["紧急", "重要", "可选"]
+  const priorityColors = [
+    "border-red-500/30 bg-red-500/5 text-red-400",
+    "border-amber-500/30 bg-amber-500/5 text-amber-400",
+    "border-zinc-600/30 bg-zinc-600/5 text-zinc-400",
+  ]
+  const priorityIdx = Math.min(Math.max(rec.priority - 1, 0), 2)
+
+  return (
+    <div
+      className={`border rounded-lg px-3 py-2 ${priorityColors[priorityIdx]}`}
+      role="article"
+      aria-label={`建议 ${index + 1}：${rec.title}，优先级 ${priorityLabels[priorityIdx]}`}
+    >
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-[11px] font-medium text-zinc-300 truncate">
+          {rec.title}
+        </span>
+        <span className="text-[10px] font-mono shrink-0 ml-2">
+          P{rec.priority} · {priorityLabels[priorityIdx]}
+        </span>
+      </div>
+      {rec.description && (
+        <p className="text-[10px] text-zinc-400 leading-relaxed mb-1">
+          {rec.description}
+        </p>
+      )}
+      <div className="flex items-center gap-3 text-[10px] text-zinc-500">
+        {rec.linkedPath && (
+          <span className="font-mono">→ {rec.linkedPath}</span>
+        )}
+        {rec.estimatedImpact && (
+          <span>预计影响：{rec.estimatedImpact}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ─── 主组件 ────────────────────────────────────────────────────────────
 
 export function Panel4SimulationSandbox() {
@@ -116,7 +171,7 @@ export function Panel4SimulationSandbox() {
   const [timeHorizon, setTimeHorizon] = useState("30d")
   const [submitted, setSubmitted] = useState(false)
 
-  const { isRunning, result, error, submit, reset } = useSandboxSubmit()
+  const { isRunning, result, error, progress, submit, reset } = useSandboxSubmit()
   const sandboxPreFill = useIndustryIntelStore((s) => s.sandboxPreFill)
   const clearSandboxPreFill = useIndustryIntelStore((s) => s.clearSandboxPreFill)
 
@@ -240,7 +295,7 @@ export function Panel4SimulationSandbox() {
           </form>
         ) : null}
 
-        {/* 推演进度 */}
+        {/* 推演进度（P0 优化：显示轮询进度） */}
         {isRunning && (
           <div
             className="flex flex-col items-center justify-center py-6 space-y-2"
@@ -249,6 +304,11 @@ export function Panel4SimulationSandbox() {
           >
             <div className="h-8 w-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
             <p className="text-xs text-zinc-500">推演中… 正在生成 3 条预测路径</p>
+            {progress && (
+              <p className="text-[10px] text-zinc-600 font-mono">
+                轮询 {progress.current}/{progress.total}
+              </p>
+            )}
           </div>
         )}
 
@@ -265,27 +325,51 @@ export function Panel4SimulationSandbox() {
           </div>
         )}
 
-        {/* 结果：带路径高亮 + 胜率 Badge */}
+        {/* 结果：预测路径 + 行动建议（P0 补全） */}
         {result && (
-          <section aria-label="推演结果">
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-[11px] text-zinc-500">
-                预测路径 ({result.paths.length})
-              </h4>
-              <Button variant="outline" size="sm" className="h-6 text-[10px]" onClick={handleReset}>
-                新推演
-              </Button>
+          <section aria-label="推演结果" className="space-y-3">
+            {/* 预测路径 */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-[11px] text-zinc-500">
+                  预测路径 ({result.paths.length})
+                </h4>
+                <Button variant="outline" size="sm" className="h-6 text-[10px]" onClick={handleReset}>
+                  新推演
+                </Button>
+              </div>
+              <div className="space-y-2">
+                {result.paths.map((path, i) => (
+                  <PathCard
+                    key={path.label ?? i}
+                    path={path}
+                    index={i}
+                    highlighted={recommendedIndex === i}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="space-y-2">
-              {result.paths.map((path, i) => (
-                <PathCard
-                  key={path.label ?? i}
-                  path={path}
-                  index={i}
-                  highlighted={recommendedIndex === i}
-                />
-              ))}
-            </div>
+
+            {/* 行动建议（P0 补全：之前完全未渲染） */}
+            {result.recommendations && result.recommendations.length > 0 && (
+              <div>
+                <h4 className="text-[11px] text-zinc-500 mb-2">
+                  行动建议 ({result.recommendations.length})
+                </h4>
+                <div className="space-y-1.5">
+                  {result.recommendations.map((rec, i) => (
+                    <RecommendationCard key={rec.recommendationId ?? i} rec={rec} index={i} />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 免责声明 */}
+            {result.disclaimer && (
+              <p className="text-[10px] text-zinc-600 italic border-t border-zinc-800 pt-2">
+                ⚠️ {result.disclaimer}
+              </p>
+            )}
           </section>
         )}
       </CardContent>

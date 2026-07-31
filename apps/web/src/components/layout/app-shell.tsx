@@ -48,7 +48,9 @@ export function AppShell({
   useEffect(() => {
     if (workspaceId) setWorkspaceId(workspaceId);
   }, [workspaceId, setWorkspaceId]);
-  const showIntelBanner = !pathname.startsWith("/industry-intelligence");
+  // MVP 阶段暂时隐藏行业舆情 Banner：技术指标未达标，避免影响用户体验
+  // 后续达标后恢复：const showIntelBanner = !pathname.startsWith("/industry-intelligence");
+  const showIntelBanner = false;
 
   // P2-2 修复：挂载技能事件桥，订阅 SkillCreated/Updated/Deleted 等事件自动失效缓存
   useSkillEventBridge();
