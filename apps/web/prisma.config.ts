@@ -5,6 +5,9 @@ loadEnvConfig(process.cwd());
 
 export default defineConfig({
   schema: "../../prisma/schema.prisma",
+  migrations: {
+    seed: "npx tsx ../../prisma/seed.ts",
+  },
   datasource: {
     url: env("DATABASE_URL") || "postgresql://postgres:postgres@localhost:5432/hermesclaw",
     // 临时：migrate diff 需要 shadowDatabaseUrl 生成 migration SQL

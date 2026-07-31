@@ -1,21 +1,14 @@
 """
 GPT Researcher 风格深度研究子服务 —— LangChain 实现。
 
-设计参考：GPT Researcher (https://github.com/assafelovic/gpt-researcher)
 架构：planner + execution agents + aggregator
+搜索引擎降级链：Tavily → Bing HTML → DuckDuckGo（3 层容错，阿里云万无一失）
 
-为什么不用 gpt-researcher PyPI 包：
-- gpt-researcher 依赖 litellm，litellm 在 Windows 无预编译 wheel，
-  需 Rust 工具链编译，本地环境不支持。
-- 改用 LangChain 标准链实现等价架构，依赖全部为纯 Python wheel。
-
-流程：
-1. Planner: LLM 拆解研究主题为 3-5 个子问题
-2. Execution agents（并行）: 对每个子问题用 DuckDuckGo 搜索 + 抓取 Top N 页面摘要
-3. Aggregator: LLM 基于所有摘要 + 来源 URL 生成完整 Markdown 报告
-
-LLM: DeepSeek (deepseek-chat) via OpenAI-compatible LangChain Adapter
-搜索: DuckDuckGo（无需 API key）
+LLM: DeepSeek via OpenAI-compatible LangChain Adapter
+搜索引擎：
+  - Tavily: 官方 API，中国大陆可直连，免费额度 1000 次/月（主引擎）
+  - Bing HTML: 抓取 bing.com/search，无需 API key，中国大陆可直连（备用引擎）
+  - DuckDuckGo: DuckDuckGoSearchAPIWrapper，无需 API key（末位引擎）
 """
 
 import asyncio
@@ -23,9 +16,12 @@ import os
 import re
 import time
 import traceback
+import urllib.parse
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx
+from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from loguru import logger
@@ -41,10 +37,40 @@ if CONFIG.llm_api_key:
     os.environ["LLM_BASE_URL"] = CONFIG.llm_base_url
 
 
+# ─── 代理隔离：清除代理环境变量，所有连接直连 ─────────────────────────────
+# 背景：
+#   - 系统环境变量可能设置了 HTTP_PROXY/HTTPS_PROXY 指向本地代理（如 127.0.0.1:10808）
+#   - DeepSeek API（api.deepseek.com）在中国大陆可直连，走代理反而会因代理未运行而失败
+#   - DuckDuckGo 搜索在清除代理后也可直连（实测验证，走代理反而失败）
+#   - 页面抓取（httpx）同样需要直连
+# 方案：
+#   启动时清除所有代理环境变量，所有连接均直连
+#   这样在阿里云服务器（无代理环境）和本地开发环境（有代理变量但代理可能未运行）都能正常工作
+def _clear_proxy_env() -> None:
+    """清除所有代理环境变量，确保所有连接直连。"""
+    proxy_vars = [
+        "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy",
+        "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
+    ]
+    cleared = []
+    for var in proxy_vars:
+        val = os.environ.pop(var, None)
+        if val:
+            cleared.append(f"{var}={val}")
+    if cleared:
+        logger.info(f"已清除代理环境变量（所有连接直连）: {', '.join(cleared)}")
+    else:
+        logger.info("无代理环境变量需要清除（所有连接直连）")
+
+
+_clear_proxy_env()
+
+
 # ─── 延迟导入 LangChain 组件 ─────────────────────────────────────────────
 _langchain_available = False
 ChatOpenAI = None
 DuckDuckGoSearchAPIWrapper = None
+TavilyClient = None
 AsyncChromiumLoader = None
 
 try:
@@ -54,6 +80,13 @@ try:
     logger.info("LangChain 组件已加载")
 except ImportError as e:
     logger.warning(f"LangChain 未完整安装，服务将以降级模式启动: {e}")
+
+# Tavily SDK（独立于 LangChain，在中国大陆可直连）
+try:
+    from tavily import TavilyClient  # type: ignore
+    logger.info("Tavily SDK 已加载")
+except ImportError:
+    logger.warning("Tavily SDK 未安装，DuckDuckGo 失败时将无法降级到 Tavily")
 
 
 # ─── 请求/响应模型 ────────────────────────────────────────────────────────
@@ -134,16 +167,284 @@ async def planner_decompose(query: str, llm: ChatOpenAI) -> list[str]:
     return questions[:5]
 
 
+# ─── Tavily 搜索适配器 ───────────────────────────────────────────────────
+# 包装 Tavily SDK，提供与 DuckDuckGoSearchAPIWrapper.results() 兼容的接口
+
+class TavilySearchAdapter:
+    """Tavily 搜索适配器，提供统一的 results(title/link/snippet/href) 接口。"""
+
+    def __init__(self, api_key: str, max_results: int = 20):
+        self._client = TavilyClient(api_key=api_key)
+        self._max_results = max_results
+
+    def results(self, query: str, max_results: int) -> list[dict[str, str]]:
+        """执行搜索，返回统一格式结果列表。"""
+        response = self._client.search(
+            query=query,
+            max_results=min(max_results, self._max_results),
+            search_depth="basic",
+        )
+        results: list[dict[str, str]] = []
+        for item in response.get("results", []):
+            url = item.get("url", "")
+            results.append({
+                "title": item.get("title", ""),
+                "link": url,
+                "snippet": item.get("content", ""),
+                "href": url,
+            })
+        return results
+
+
+# ─── Bing HTML 搜索适配器 ─────────────────────────────────────────────────
+# 直接抓取 bing.com/search HTML 页面并用 BeautifulSoup 解析，
+# 无需 API key，中国大陆可直连，作为 Tavily 失败时的核心备用引擎
+
+_BING_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/120.0.0.0 Safari/537.36"
+)
+
+
+class BingHTMLSearchAdapter:
+    """Bing HTML 抓取适配器。无需 API key，中国大陆可直连。
+
+    通过 httpx 抓取 https://www.bing.com/search?q=xxx 的 HTML，
+    用 BeautifulSoup 解析 <li class="b_algo"> 条目。
+    """
+
+    BASE_URL = "https://www.bing.com/search"
+
+    def __init__(self, max_results: int = 20):
+        self._max_results = max_results
+
+    def results(self, query: str, max_results: int) -> list[dict[str, str]]:
+        """执行 Bing HTML 搜索并解析。"""
+        limit = min(max_results, self._max_results)
+        params = {
+            "q": query,
+            "setlang": "zh-CN",
+            "mkt": "zh-CN",
+            "count": max(limit, 30),
+        }
+        url = f"{self.BASE_URL}?{urllib.parse.urlencode(params)}"
+
+        try:
+            resp = httpx.get(
+                url,
+                headers={
+                    "User-Agent": _BING_UA,
+                    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+                    "Accept": (
+                        "text/html,application/xhtml+xml,"
+                        "application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+                    ),
+                },
+                follow_redirects=True,
+                timeout=20.0,
+            )
+            if resp.status_code != 200:
+                logger.warning(f"Bing HTTP {resp.status_code}: {url[:100]}")
+                return []
+            html = resp.text
+        except Exception as e:
+            logger.warning(f"Bing 请求失败: {e}")
+            return []
+
+        soup = BeautifulSoup(html, "html.parser")
+        results: list[dict[str, str]] = []
+
+        for li in soup.select("li.b_algo"):
+            if len(results) >= limit:
+                break
+            h2 = li.select_one("h2 a")
+            if not h2:
+                continue
+            title = h2.get_text(" ", strip=True)
+            href = h2.get("href", "")
+            # Bing 有时把 URL 包在 /ck/a? 重定向中，优先取原始目标
+            real_url = href
+            if href.startswith("/") or "bing.com" in href or "microsoft.com" in href:
+                # 尝试从 URL 参数中提取 u=
+                try:
+                    parsed = urllib.parse.urlparse(href if href.startswith("http") else f"https://www.bing.com{href}")
+                    u_param = urllib.parse.parse_qs(parsed.query).get("u", [None])[0]
+                    if u_param and u_param.startswith("http"):
+                        real_url = u_param
+                except Exception:
+                    pass
+            if not real_url.startswith("http"):
+                continue
+            # 摘要：优先 .b_caption p，其次 .b_snippet p，再次 p
+            caption = (
+                li.select_one(".b_caption p")
+                or li.select_one(".b_snippet p")
+                or li.select_one("p")
+            )
+            snippet = caption.get_text(" ", strip=True) if caption else ""
+            results.append({
+                "title": title,
+                "link": real_url,
+                "snippet": snippet,
+                "href": real_url,
+            })
+        return results
+
+
+# ─── 搜索引擎连通性检测 ───────────────────────────────────────────────────
+# 启动时对每个引擎做一次轻量连通性测试，确定"引擎链"的实际可用性顺序，
+# 避免把不可达引擎放在前面导致每次搜索都先超时再降级。
+
+_engine_health: dict[str, dict[str, Any]] = {}   # name -> {reachable, error, latency_ms}
+
+
+def _probe_engine(name: str, probe_fn) -> dict[str, Any]:
+    """对单个引擎执行连通性探测。返回 {reachable, error, latency_ms}。"""
+    t0 = time.time()
+    try:
+        ok = probe_fn()
+        lat = int((time.time() - t0) * 1000)
+        if ok:
+            logger.info(f"搜索引擎连通性 {name}: ✅ 可达 ({lat}ms)")
+            return {"reachable": True, "error": None, "latency_ms": lat}
+        else:
+            logger.warning(f"搜索引擎连通性 {name}: ❌ 空结果 ({lat}ms)")
+            return {"reachable": False, "error": "empty_results", "latency_ms": lat}
+    except Exception as e:
+        lat = int((time.time() - t0) * 1000)
+        err = f"{type(e).__name__}: {str(e)[:120]}"
+        logger.warning(f"搜索引擎连通性 {name}: ❌ 失败 ({lat}ms) {err}")
+        return {"reachable": False, "error": err, "latency_ms": lat}
+
+
+def probe_all_engines() -> dict[str, dict[str, Any]]:
+    """启动时探测所有可用搜索引擎的连通性。结果写入 _engine_health 并返回。"""
+    global _engine_health
+    _engine_health = {}
+
+    # 1. Tavily（如果配置了 API key + SDK）
+    if CONFIG.tavily_api_key and TavilyClient:
+        def _tavily_probe() -> bool:
+            c = TavilyClient(api_key=CONFIG.tavily_api_key)
+            r = c.search(query="connectivity test", max_results=1, search_depth="basic")
+            return len(r.get("results", [])) > 0
+        _engine_health["tavily"] = _probe_engine("tavily", _tavily_probe)
+    else:
+        _engine_health["tavily"] = {
+            "reachable": False,
+            "error": "missing_api_key_or_sdk",
+            "latency_ms": 0,
+        }
+        logger.info("搜索引擎连通性 tavily: ⏭  跳过（缺 API key 或 SDK）")
+
+    # 2. Bing HTML（无需 key，直接 HTTP）
+    def _bing_probe() -> bool:
+        bing = BingHTMLSearchAdapter(max_results=1)
+        return len(bing.results("connectivity test", 1)) > 0
+    _engine_health["bing"] = _probe_engine("bing", _bing_probe)
+
+    # 3. DuckDuckGo（LangChain wrapper）
+    if DuckDuckGoSearchAPIWrapper:
+        def _ddg_probe() -> bool:
+            w = DuckDuckGoSearchAPIWrapper(max_results=1)
+            return len(w.results("connectivity test", 1)) > 0
+        _engine_health["duckduckgo"] = _probe_engine("duckduckgo", _ddg_probe)
+    else:
+        _engine_health["duckduckgo"] = {
+            "reachable": False,
+            "error": "missing_langchain",
+            "latency_ms": 0,
+        }
+        logger.info("搜索引擎连通性 duckduckgo: ⏭  跳过（缺 LangChain）")
+
+    # 统计可用引擎
+    available = [k for k, v in _engine_health.items() if v.get("reachable")]
+    logger.info(
+        f"搜索引擎连通性汇总: 可用 {len(available)} / {len(_engine_health)} "
+        f"→ {available if available else '（全部不可达）'}"
+    )
+    return _engine_health
+
+
+def _build_search_wrappers(
+    primary: str,
+    max_results: int,
+) -> list[dict[str, Any]]:
+    """构造搜索引擎列表（3 层降级链），按连通性 + 配置优先级排序。
+
+    优先级规则：
+      1. 用户配置的 SEARCH_PROVIDER（primary）若可达 → 放在第 1 位
+      2. 其余已被探测为可达的引擎 → 按预置顺序（tavily > bing > duckduckgo）排在后面
+      3. 不可达引擎仍然追加到末尾（万一某次突然可用，不至于完全跳过）
+    """
+    # 预置顺序：tavily → bing → duckduckgo（按中国大陆/阿里云环境的可靠性排序）
+    PREF_ORDER = ["tavily", "bing", "duckduckgo"]
+
+    def _make(name: str) -> dict[str, Any] | None:
+        if name == "tavily" and CONFIG.tavily_api_key and TavilyClient:
+            return {
+                "name": "tavily",
+                "wrapper": TavilySearchAdapter(
+                    api_key=CONFIG.tavily_api_key, max_results=max_results
+                ),
+            }
+        if name == "bing":
+            return {
+                "name": "bing",
+                "wrapper": BingHTMLSearchAdapter(max_results=max_results),
+            }
+        if name == "duckduckgo" and DuckDuckGoSearchAPIWrapper:
+            return {
+                "name": "duckduckgo",
+                "wrapper": DuckDuckGoSearchAPIWrapper(max_results=max_results),
+            }
+        return None
+
+    wrappers: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    # Step 1: 主引擎（若可达）
+    if primary in PREF_ORDER and _engine_health.get(primary, {}).get("reachable"):
+        w = _make(primary)
+        if w:
+            wrappers.append(w)
+            seen.add(primary)
+
+    # Step 2: 其余可达引擎（按 PREF_ORDER，排除已加入的）
+    for n in PREF_ORDER:
+        if n in seen:
+            continue
+        if _engine_health.get(n, {}).get("reachable"):
+            w = _make(n)
+            if w:
+                wrappers.append(w)
+                seen.add(n)
+
+    # Step 3: 不可达引擎兜底（最后尝试，即使探测失败也有可能某次偶然可用）
+    for n in PREF_ORDER:
+        if n in seen:
+            continue
+        w = _make(n)
+        if w:
+            wrappers.append(w)
+            seen.add(n)
+
+    return wrappers
+
+
 # ─── Execution Agent: 搜索 + 抓取 + 摘要 ─────────────────────────────────
 
 async def execution_agent(
     sub_query: str,
-    search_wrapper: DuckDuckGoSearchAPIWrapper,
+    search_wrappers: list[Any],
     llm: ChatOpenAI,
     max_results: int,
 ) -> dict[str, Any]:
     """
     Execution agent：对单个子问题执行 搜索 + 抓取 + 摘要。
+
+    search_wrappers 是搜索引擎列表，按优先级排序，失败时自动降级到下一个。
 
     返回：
     {
@@ -153,12 +454,25 @@ async def execution_agent(
     }
     """
 
-    # 1. DuckDuckGo 搜索（同步 API，用 to_thread 避免阻塞事件循环）
-    try:
-        results = await asyncio.to_thread(search_wrapper.results, sub_query, max_results)
-    except Exception as e:
-        logger.warning(f"DuckDuckGo 搜索失败 ({sub_query}): {e}")
-        results = []
+    # 1. 搜索（按优先级尝试多个搜索引擎，失败时降级）
+    results: list[dict[str, str]] = []
+    search_engine_used = ""
+    for wrapper in search_wrappers:
+        engine_name = wrapper.get("name", "unknown")
+        search_instance = wrapper.get("wrapper")
+        if not search_instance:
+            continue
+        try:
+            results = await asyncio.to_thread(search_instance.results, sub_query, max_results)
+            if results:
+                search_engine_used = engine_name
+                logger.info(f"搜索成功 ({engine_name}): {sub_query[:50]}... ({len(results)} 条结果)")
+                break
+            else:
+                logger.warning(f"搜索返回空结果 ({engine_name}): {sub_query[:50]}...")
+        except Exception as e:
+            logger.warning(f"搜索失败 ({engine_name}) ({sub_query[:50]}...): {e}")
+            results = []
 
     if not results:
         return {"sub_query": sub_query, "summaries": [], "urls": []}
@@ -364,7 +678,7 @@ async def aggregator_synthesize(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI 生命周期钩子。"""
+    """FastAPI 生命周期钩子：启动前探测搜索引擎连通性。"""
 
     logger.info(
         "Research Service 启动",
@@ -376,6 +690,11 @@ async def lifespan(app: FastAPI):
             "langchain_available": _langchain_available,
         },
     )
+    # 启动时搜索引擎连通性探测（一次性，用于健康检查与降级链排序）
+    try:
+        probe_all_engines()
+    except Exception as e:
+        logger.warning(f"启动时搜索引擎连通性探测异常（不阻塞服务启动）: {e}")
     yield
     logger.info("Research Service 关闭")
 
@@ -392,15 +711,20 @@ app = FastAPI(
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    """健康检查端点。"""
+    """健康检查端点。包含搜索引擎连通性状态。"""
 
+    available_engines = [
+        k for k, v in _engine_health.items() if v.get("reachable")
+    ]
     return {
         "status": "ok",
         "service": "research-service",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "langchain_available": _langchain_available,
         "llm_model": CONFIG.llm_model,
-        "search_provider": CONFIG.search_provider,
+        "search_provider_primary": CONFIG.search_provider,
+        "search_engines_available": available_engines,
+        "search_engines": _engine_health,
     }
 
 
@@ -420,9 +744,6 @@ async def research(req: ResearchRequest) -> ResearchResponse:
             detail="DEEPSEEK_API_KEY 未配置，无法调用 LLM",
         )
 
-    # 延迟导入 httpx（用于页面抓取）
-    import httpx  # type: ignore
-
     start_time = time.time()
     logger.info(f"开始深度研究: {req.query}")
 
@@ -437,8 +758,20 @@ async def research(req: ResearchRequest) -> ResearchResponse:
             timeout=120,
         )
 
-        # 构造 DuckDuckGo 搜索器
-        search_wrapper = DuckDuckGoSearchAPIWrapper(max_results=CONFIG.max_results)
+        # 构造 3 层搜索引擎降级链（连通性 + 配置优先级排序）
+        # 顺序：Tavily（主引擎，若可达）→ Bing HTML（无 key，阿里云直连）→ DuckDuckGo（末位兜底）
+        search_wrappers = _build_search_wrappers(
+            primary=CONFIG.search_provider,
+            max_results=CONFIG.max_results,
+        )
+        engine_chain_names = [w["name"] for w in search_wrappers]
+        logger.info(f"搜索引擎降级链: {engine_chain_names}")
+        # 如果所有引擎探测不可达，输出警告（仍降级追加，不会为空）
+        if not any(_engine_health.get(n, {}).get("reachable") for n in engine_chain_names):
+            logger.warning(
+                "所有搜索引擎启动探测均不可达，仍按降级链依次尝试，"
+                "但搜索大概率失败。建议检查网络或更换 SEARCH_PROVIDER"
+            )
 
         # 1. Planner: 拆解子问题
         logger.info("Planner: 拆解子问题")
@@ -448,7 +781,7 @@ async def research(req: ResearchRequest) -> ResearchResponse:
         # 2. Execution agents: 并行搜索 + 抓取 + 摘要
         logger.info("Execution agents: 并行搜索")
         execution_tasks = [
-            execution_agent(sq, search_wrapper, llm, CONFIG.max_results)
+            execution_agent(sq, search_wrappers, llm, CONFIG.max_results)
             for sq in sub_queries
         ]
         sub_results = await asyncio.gather(*execution_tasks, return_exceptions=True)
@@ -500,12 +833,7 @@ async def research(req: ResearchRequest) -> ResearchResponse:
     except Exception as e:
         duration_ms = int((time.time() - start_time) * 1000)
         logger.error(
-            f"深度研究失败: {req.query}",
-            extra={
-                "duration_ms": duration_ms,
-                "error": str(e),
-                "traceback": traceback.format_exc(),
-            },
+            f"深度研究失败: {req.query} ({duration_ms}ms): {e}\n{traceback.format_exc()}"
         )
         raise HTTPException(
             status_code=500,

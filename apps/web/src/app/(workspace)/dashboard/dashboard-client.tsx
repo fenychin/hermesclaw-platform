@@ -343,7 +343,7 @@ export default function DashboardClient({
             </div>
             <button
               onClick={() => router.push("/workspace/approvals")}
-              className="bg-warning hover:bg-warning/90 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-colors shadow-sm shrink-0 ml-4"
+              className="bg-warning hover:bg-warning/90 text-warning-foreground text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-colors shadow-sm shrink-0 ml-4"
             >
               <ClipboardCheck className="size-3.5" />
               立即处理

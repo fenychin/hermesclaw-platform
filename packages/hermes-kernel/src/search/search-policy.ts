@@ -64,11 +64,13 @@ const INTENT_ENGINE_MAP: Record<SearchIntentType, SearchEngineType[]> = {
   social_footprint_search: ["social", "general"],
 }
 
+// 阿里云国内环境下 Google 不可直连，行业/公司搜索改为先跑 static HTTP 抓取（L0），
+// 仅在 L0 判定失败（拦截页/低质量）时才降级到 Playwright（L1/L2），避免默认强制浏览器导致 30s 超时。
 const INTENT_BROWSER_MAP: Record<SearchIntentType, boolean> = {
   direct_url_fetch: false,
-  official_website_validation: true,
-  company_discovery: true,
-  industry_research: true,
+  official_website_validation: false,
+  company_discovery: false,
+  industry_research: false,
   social_footprint_search: true,
 }
 

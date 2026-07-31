@@ -444,7 +444,7 @@ function DraftCard({
                 onClick={onApprove}
                 disabled={actionPending}
                 data-testid={`approve-btn-${draft.skillDraftId}`}
-                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-success text-white hover:bg-success/90 transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-success text-success-foreground hover:bg-success/90 transition-colors disabled:opacity-50"
               >
                 {actionPending ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
                 批准

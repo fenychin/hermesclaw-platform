@@ -337,14 +337,14 @@ export default function RuntimeApprovalsPage() {
                 </div>
 
                 {/* 操作摘要 + 发起人 */}
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-3 min-w-0">
                   <div className="space-y-1 flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="bg-foreground/5 border border-border px-2 py-0.5 rounded text-xs text-muted-foreground font-mono">
+                      <span className="bg-foreground/5 border border-border px-2 py-0.5 rounded text-xs text-muted-foreground font-mono break-words">
                         {a.operationType}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">{a.actionSummary}</p>
+                    <p className="text-xs text-muted-foreground break-words">{a.actionSummary}</p>
                   </div>
                   <div className="text-xs bg-accent/20 px-3 py-1.5 rounded-lg border border-border/40 shrink-0">
                     <div className="text-hint text-[10px]">发起人</div>

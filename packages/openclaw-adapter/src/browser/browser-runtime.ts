@@ -75,7 +75,8 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
         receipts.push(staticReceipt)
         if (staticResult.success) {
           const snippets = staticResult.results ?? []
-          const summary = buildSummary(task, "success", mapEngineId(deps.staticEngine.id, task.engineType), staticReceipt.sourceUrls, undefined, "静态路径执行成功", startedAt)
+          const srcUrls = collectSourceUrls(staticReceipt.sourceUrls, snippets)
+          const summary = buildSummary(task, "success", mapEngineId(deps.staticEngine.id, task.engineType), srcUrls, undefined, "静态路径执行成功", startedAt)
           const evidencePack = deps.evidencePackBuilder.buildPack({ task, receipts, resultSnippets: snippets })
           emit(makeEvent("tool.call.completed", task, "completed", { stage: "static-fast-path", resultCount: snippets.length }))
           return { summary, receipts, evidencePack, events }
@@ -113,7 +114,8 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
 
         if (l1Result.success) {
           const snippets = l1Result.results ?? []
-          const summary = buildSummary(task, "success", mapEngineId(deps.primaryEngine.id, task.engineType), l1Receipt.sourceUrls, undefined, "L1 引擎执行成功", startedAt)
+          const srcUrls = collectSourceUrls(l1Receipt.sourceUrls, snippets)
+          const summary = buildSummary(task, "success", mapEngineId(deps.primaryEngine.id, task.engineType), srcUrls, undefined, "L1 引擎执行成功", startedAt)
           const evidencePack = deps.evidencePackBuilder.buildPack({ task, receipts, resultSnippets: snippets })
           emit(makeEvent("tool.call.completed", task, "completed", { stage: "playwright-stealth", resultCount: snippets.length }))
           return { summary, receipts, evidencePack, events }
@@ -129,7 +131,8 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
 
         if (l2Result.success) {
           const snippets = l2Result.results ?? []
-          const summary = buildSummary(task, "success", mapEngineId(deps.fallbackEngine.id, task.engineType), l2Receipt.sourceUrls, undefined, "L2 引擎执行成功", startedAt)
+          const srcUrls = collectSourceUrls(l2Receipt.sourceUrls, snippets)
+          const summary = buildSummary(task, "success", mapEngineId(deps.fallbackEngine.id, task.engineType), srcUrls, undefined, "L2 引擎执行成功", startedAt)
           const evidencePack = deps.evidencePackBuilder.buildPack({ task, receipts, resultSnippets: snippets })
           emit(makeEvent("tool.call.completed", task, "completed", { stage: "patchright", resultCount: snippets.length }))
           return { summary, receipts, evidencePack, events }
@@ -160,7 +163,8 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
 
         if (handoffResult.handled && handoffResult.pageContent) {
           const snippets = deps.entityExtractor.extract(handoffResult.pageContent, task.target)
-          const summary = buildSummary(task, "success", task.engineType, handoffReceipt.sourceUrls, undefined, "人工接管后执行成功", startedAt)
+          const srcUrls = collectSourceUrls(handoffReceipt.sourceUrls, snippets)
+          const summary = buildSummary(task, "success", task.engineType, srcUrls, undefined, "人工接管后执行成功", startedAt)
           const evidencePack = deps.evidencePackBuilder.buildPack({ task, receipts, resultSnippets: snippets })
           emit(makeEvent("tool.call.completed", task, "completed", { stage: "captcha-handoff", resultCount: snippets.length }))
           return { summary, receipts, evidencePack, events }
@@ -179,17 +183,47 @@ export function createBrowserRuntime(deps: BrowserRuntimeDeps): BrowserRuntime {
   }
 
   function resultToReceipt(task: SearchTaskEnvelope, engineId: string, result: EngineResult): SearchActionReceipt {
+    // 合并 pageContent.url 与 results 中解析出来的真实搜索结果 URL
+    // 修复：之前只放 SERP 本身 URL，导致 evidencePack 没有真实来源链接
+    const urls: string[] = []
+    const seen = new Set<string>()
+    if (result.pageContent?.url) {
+      seen.add(result.pageContent.url)
+      urls.push(result.pageContent.url)
+    }
+    for (const r of result.results ?? []) {
+      if (r.url && !seen.has(r.url)) {
+        seen.add(r.url)
+        urls.push(r.url)
+      }
+    }
     return deps.receiptWriter.writeReceipt({
       task,
       engineType: mapEngineId(engineId, task.engineType),
       outcome: result.success ? "success" : "failure",
-      sourceUrls: result.pageContent ? [result.pageContent.url] : [],
+      sourceUrls: urls,
       screenshot: result.pageContent?.screenshot,
       htmlSnapshot: result.pageContent?.html,
       failureReason: result.failureReason,
       errorMessage: result.errorMessage,
       durationMs: result.durationMs,
     })
+  }
+
+  /**
+   * 合并 receipt.sourceUrls（页面级）+ snippets.url（每条搜索结果 URL）并去重。
+   * 作为 summary.sourceUrls 与 evidencePack.sourceUrls 的权威来源集合。
+   */
+  function collectSourceUrls(receiptUrls: string[] | undefined, snippets: { url?: string }[]): string[] {
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (const u of receiptUrls ?? []) {
+      if (u && !seen.has(u)) { seen.add(u); out.push(u) }
+    }
+    for (const s of snippets) {
+      if (s.url && !seen.has(s.url)) { seen.add(s.url); out.push(s.url) }
+    }
+    return out
   }
 
   function mapEngineId(engineId: string, fallbackEngineType: SearchEngineType): SearchEngineType {

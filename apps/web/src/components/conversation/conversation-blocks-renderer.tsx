@@ -606,7 +606,7 @@ function ApprovalActivityCard({ block }: { block: ApprovalActivityBlockType }) {
           {" · "}
           自动化: <span className="text-foreground/80">{block.automationLevel}</span>
         </div>
-        <div>
+        <div className="break-words">
           动作摘要: <span className="text-foreground/80">{block.actionSummary}</span>
         </div>
         {block.expiresAt && block.decision === "pending" && (

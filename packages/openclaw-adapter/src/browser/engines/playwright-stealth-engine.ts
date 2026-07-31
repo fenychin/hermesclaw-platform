@@ -49,8 +49,8 @@ export function createPlaywrightStealthEngine(deps: PlaywrightStealthEngineDeps)
         const pageContent = await session.getContent()
         const results = deps.entityExtractor.extract(pageContent, task.target)
 
-        if (detectAntiBot(pageContent)) {
-          const ab = classifyAntiBot(pageContent)
+        if (detectAntiBot(pageContent, pageContent.url)) {
+          const ab = classifyAntiBot(pageContent, pageContent.url)
           return {
             success: false,
             failureReason: ab.reason,
@@ -93,23 +93,67 @@ export function classifyAntiBot(
   content: BrowserPageContent,
   url?: string,
 ): AntiBotClassification {
-  const haystack = (content.html + " " + content.title + " " + (url ?? "")).toLowerCase()
+  const u = url ?? content.url
+  const haystack = (content.html + " " + content.title + " " + (u ?? "")).toLowerCase()
+
+  // 判断是否为搜索引擎 SERP 页（Bing/Google/DuckDuckGo）
+  // SERP 页面会包含 cf-turnstile/g-recaptcha 等框架脚本埋点，但不是实际挑战页
+  let isSerp = false
+  try {
+    if (u) {
+      const parsed = new URL(u)
+      const serpHosts = new Set([
+        "www.bing.com", "cn.bing.com", "www.duckduckgo.com", "duckduckgo.com",
+        "html.duckduckgo.com", "lite.duckduckgo.com", "www.google.com", "www.google.com.hk",
+        "www.google.cn", "search.yahoo.com", "sg.search.yahoo.com",
+        "www.baidu.com", "m.baidu.com", "www.so.com", "www.sogou.com", "swisscows.com",
+      ])
+      isSerp = serpHosts.has(parsed.hostname) ||
+        (parsed.pathname.toLowerCase().includes("/search") && (parsed.searchParams.has("q") || parsed.searchParams.has("query") || parsed.searchParams.has("wd")))
+    }
+  } catch {
+    // ignore
+  }
+
   // 优先识别 CF challenge（精确到 "Just a moment…" 等关键字）
-  const cfSignals = ["just a moment", "cf-browser-verification", "cf-chl-bypass", "challenge-platform", "cf-mitigated"]
+  const cfSignals = ["just a moment", "cf-browser-verification", "cf-chl-bypass", "challenge-platform/h/b", "cf-mitigated: challenge", "attention required!"]
   for (const sig of cfSignals) {
     if (haystack.includes(sig)) {
       return { detected: true, reason: "cloudflare_challenge", signal: sig }
     }
   }
+
   // 通用 captcha（reCAPTCHA / hCaptcha / turnstile）
-  const captchaSignals = ["g-recaptcha", "h-captcha", "grecaptcha", "cf-turnstile", "turnstile"]
+  // 仅当 captcha 框架信号 + 实际动作/要求/挑战 词同时存在时才判定，避免 SERP 脚本埋点误报
+  const captchaSignals = ["g-recaptcha", "h-captcha", "grecaptcha.execute", "cf-turnstile", "turnstile"]
+  const actionWords = ["verify", "required", "solve", "challenge", "security check", "verification", "validate", "complete", "robot"]
   for (const sig of captchaSignals) {
     if (haystack.includes(sig)) {
+      // 如果是 SERP 页，只在搭配 challenge/verify 等动作词（紧邻上下文）时才判定
+      if (isSerp) {
+        const hasActionNear = actionWords.some(w => {
+          const idx = haystack.indexOf(sig)
+          if (idx < 0) return false
+          const before = haystack.substring(Math.max(0, idx - 200), idx)
+          const after = haystack.substring(idx, Math.min(haystack.length, idx + sig.length + 400))
+          return (before + " " + after).includes(w)
+        })
+        if (!hasActionNear) continue
+      }
       return { detected: true, reason: "captcha_required", signal: sig }
     }
   }
+
   // 其它 anti-bot（保留为 parse_failed）
-  const otherSignals = ["captcha", "recaptcha", "challenge", "please verify", "are you a robot", "unusual traffic"]
+  const otherSignals = [
+    "please verify you are human",
+    "are you a robot",
+    "unusual traffic from your network",
+    "unusual activity detected",
+    "suspicious activity",
+    "to continue, please",
+    "we have detected some unusual activity",
+  ]
   for (const sig of otherSignals) {
     if (haystack.includes(sig)) {
       return { detected: true, reason: "parse_failed", signal: sig }
@@ -118,8 +162,8 @@ export function classifyAntiBot(
   return { detected: false, reason: "parse_failed", signal: "" }
 }
 
-function detectAntiBot(content: BrowserPageContent): boolean {
-  return classifyAntiBot(content).detected
+function detectAntiBot(content: BrowserPageContent, url?: string): boolean {
+  return classifyAntiBot(content, url).detected
 }
 
 function classifyError(err: unknown): SearchFailureReason {

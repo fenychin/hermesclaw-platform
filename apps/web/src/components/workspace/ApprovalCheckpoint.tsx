@@ -58,12 +58,12 @@ export function ApprovalCheckpoint({ checkpoint }: ApprovalCheckpointProps) {
               <AlertTriangle className="size-3" />
               需要审批 checkpoint
             </span>
-            <span className="text-[10px] text-muted-foreground font-mono">
+            <span className="text-[10px] text-muted-foreground font-mono break-all">
               {checkpoint.checkpointId}
             </span>
           </div>
 
-          <p className="text-foreground text-xs leading-relaxed font-medium">
+          <p className="text-foreground text-xs leading-relaxed font-medium break-words">
             {checkpoint.actionSummary}
           </p>
 

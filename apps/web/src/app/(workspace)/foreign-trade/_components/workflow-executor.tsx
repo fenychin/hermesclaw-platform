@@ -444,7 +444,7 @@ export function WorkflowExecutor({
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all",
               requiredFilled && !isExecuting
-                ? "bg-primary text-white hover:bg-primary/90 active:scale-[0.97]"
+                ? "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97]"
                 : "bg-border/40 text-hint cursor-not-allowed",
             )}
           >
@@ -582,7 +582,7 @@ export function WorkflowExecutor({
                     toast.error(`审批失败: ${err.message}`, { id: toastId })
                   }
                 }}
-                className="bg-primary hover:bg-primary/95 text-white font-semibold px-4 py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                className="bg-primary hover:bg-primary/95 text-primary-foreground font-semibold px-4 py-2 rounded-xl text-xs transition-colors cursor-pointer"
               >
                 批准并继续
               </button>
@@ -787,7 +787,7 @@ export function WorkflowExecutor({
                 }}
                 disabled={grantSubmitting || !approver1.trim() || (missingGrant.riskLevel === "high" && !approver2.trim())}
                 className={cn(
-                  "bg-primary text-white font-medium px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
+                  "bg-primary text-primary-foreground font-medium px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
                   "disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/95"
                 )}
               >

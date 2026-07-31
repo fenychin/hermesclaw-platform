@@ -321,7 +321,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
                 size="xs"
                 onClick={handleSaveInstructions}
                 disabled={savingInstruction}
-                className="bg-primary hover:bg-primary/95 text-white text-xs px-2.5 rounded-md"
+                className="bg-primary hover:bg-primary/95 text-primary-foreground text-xs px-2.5 rounded-md"
               >
                 {savingInstruction ? "保存中..." : "保存"}
               </Button>
@@ -602,7 +602,7 @@ export function ProjectContextPanel({ className }: ProjectContextPanelProps) {
               <Button size="xs" variant="ghost" onClick={() => setActiveInput(null)}>
                 取消
               </Button>
-              <Button size="xs" className="bg-warning text-white" onClick={handleAddConnection}>
+              <Button size="xs" className="bg-warning text-warning-foreground" onClick={handleAddConnection}>
                 链接
               </Button>
             </div>
