@@ -57,6 +57,7 @@ const nextConfig: NextConfig = {
     "playwright-core",
     "chromium-bidi",
     "bcryptjs",
+    "undici",
   ],
 
   // ★ webpack 层显式 external 配置（与 serverExternalPackages 互补，确保 webpack 模式也不会误打包）
@@ -81,6 +82,7 @@ const nextConfig: NextConfig = {
       externalPattern("playwright-core"),
       externalPattern("chromium-bidi"),
       "bcryptjs",
+      externalPattern("undici"),
     ];
 
     // macOS chokidar 可选依赖 fsevents 是 .node 原生二进制，webpack 无法解析。

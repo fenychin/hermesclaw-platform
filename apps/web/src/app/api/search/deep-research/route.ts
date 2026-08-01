@@ -39,7 +39,14 @@ import type { WorkspaceContext } from "@/lib/workspace"
 //       指向本地代理软件，代理未运行时所有 upstream fetch 会立即失败
 //       （ECONNREFUSED）。由于 localhost 直连走环回网卡完全可靠，
 //       这里为 internal fetch 构造 custom dispatcher，强制 no proxy。
-import type { Dispatcher } from "undici-types"
+
+// undici Dispatcher 的最小类型定义（避免引入 undici-types 依赖）
+// undici 在 Node.js 18+ 内置，通过 require("undici") 动态加载
+type Dispatcher = {
+  dispatch: (options: unknown, handler: unknown) => boolean
+  close: () => Promise<void>
+  destroy: () => Promise<void>
+}
 
 let _noProxyDispatcher: Dispatcher | undefined
 function getNoProxyDispatcher(): Dispatcher | undefined {
