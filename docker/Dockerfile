@@ -21,6 +21,8 @@ COPY packages/event-contracts/package.json packages/event-contracts/package.json
 COPY packages/hermes-kernel/package.json packages/hermes-kernel/package.json
 COPY packages/openclaw-adapter/package.json packages/openclaw-adapter/package.json
 COPY packages/industry-pack-sdk/package.json packages/industry-pack-sdk/package.json
+# prisma schema 需在 pnpm install 前复制，apps/web postinstall 依赖它生成客户端
+COPY prisma/schema.prisma prisma/schema.prisma
 
 RUN pnpm install --frozen-lockfile --prod=false
 
