@@ -91,6 +91,12 @@ const RAW_AUDIT_HMAC_SECRET = process.env.AUDIT_HMAC_SECRET;
 const DEV_FALLBACK_HMAC_SECRET = "hermesclaw-audit-hmac-dev-only";
 
 function resolveAuditHmacSecret(): string {
+  // 构建阶段跳过校验：Next.js "Collecting page data" 加载本模块时
+  // 在顶层调用 resolveAuditHmacSecret()，构建阶段缺少 AUDIT_HMAC_SECRET
+  // 会导致构建失败。返回 dev fallback 让模块安全加载。
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return DEV_FALLBACK_HMAC_SECRET;
+  }
   if (RAW_AUDIT_HMAC_SECRET && RAW_AUDIT_HMAC_SECRET.length > 0) {
     return RAW_AUDIT_HMAC_SECRET;
   }
