@@ -15,8 +15,17 @@ import "server-only";
 /**
  * 运行时验证——在 API route handler 内部调用，确保关键变量已配置。
  * 不要在模块顶层（import 阶段）调用，否则会导致 build 阶段失败。
+ *
+ * 构建阶段安全（NEXT_PHASE = phase-production-build）：
+ *   某些路由在模块顶层调用 verifyRequiredEnv()，导致 Next.js "Collecting
+ *   page data" 阶段因缺少环境变量而构建失败。构建阶段跳过校验，仅运行时执行。
  */
 export function verifyRequiredEnv(): string[] {
+  // 构建阶段跳过校验：避免 "Collecting page data" 因缺少运行时密钥而失败
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return [];
+  }
+
   const errors: string[] = [];
   const required = [
     // 核心 API

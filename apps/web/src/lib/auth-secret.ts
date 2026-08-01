@@ -11,6 +11,13 @@
 const MIN_AUTH_SECRET_LENGTH = 32
 
 export function resolveAuthSecret(): string {
+  // 构建阶段跳过校验：Next.js "Collecting page data" 加载 auth.ts 时
+  // 会在模块顶层调用 resolveAuthSecret()，构建阶段缺少 AUTH_SECRET 会导致构建失败。
+  // 返回占位值让模块安全加载，运行时会重新调用（NEXT_PHASE = phase-production-server）。
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return "build-phase-placeholder-secret-not-used-at-runtime"
+  }
+
   const secret = process.env.AUTH_SECRET
   if (secret) {
     if (process.env.NODE_ENV === "production" && secret.length < MIN_AUTH_SECRET_LENGTH) {
