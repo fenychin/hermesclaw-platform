@@ -29,8 +29,8 @@ RUN pnpm install --frozen-lockfile --prod=false
 # ── 源码层 ──
 COPY . .
 
-# Prisma 客户端生成
-RUN cd apps/web && npx prisma generate --schema=../../prisma/schema.prisma
+# Prisma 客户端已在 pnpm install postinstall 阶段生成，无需重复执行
+# （Prisma 7.x config 文件在构建阶段无 DATABASE_URL 会报错）
 
 # 构建所有 monorepo 包
 RUN pnpm build
