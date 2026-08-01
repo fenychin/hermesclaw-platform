@@ -157,7 +157,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-      - /app/apps/web/.next
 
 volumes:
   pgdata:
