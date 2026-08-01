@@ -56,9 +56,10 @@ ENV NEXTAUTH_URL="http://localhost/api/auth"
 ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
 RUN pnpm build
 
-# ── 生产依赖裁剪 ──
-RUN pnpm install --frozen-lockfile --prod --ignore-scripts \
-  && cp -R node_modules/.pnpm node_modules_prod/.pnpm 2>/dev/null || true
+# 注意：不执行 pnpm install --prod 裁剪 dev 依赖。
+# 原因：next.config.ts 顶层 import @next/bundle-analyzer（devDep），
+# prisma.config.ts import @next/env 和 @prisma/config，裁剪后这些包丢失导致运行时崩溃。
+# MVP 阶段镜像体积较大可接受，后续可用 pnpm deploy 或条件加载优化。
 
 # ──────────────────────────────────────────────────────────────
 # 启动镜像
@@ -84,12 +85,16 @@ RUN corepack enable && corepack prepare pnpm@11.5.2 --activate
 WORKDIR /app
 
 # 复制构建产物
-COPY --from=builder /build/node_modules/.pnpm ./node_modules/.pnpm
-COPY --from=builder /build/node_modules/.modules.yaml ./node_modules/.modules.yaml 2>/dev/null || true
+# COPY 完整 node_modules（含 .bin 符号链接和包链接），而非仅 .pnpm
+# 否则 npx/next 找不到本地安装的可执行文件
+COPY --from=builder /build/node_modules ./node_modules
 COPY --from=builder /build/package.json /build/pnpm-lock.yaml /build/pnpm-workspace.yaml ./
 COPY --from=builder /build/apps/web/.next apps/web/.next
+COPY --from=builder /build/apps/web/node_modules apps/web/node_modules
 COPY --from=builder /build/apps/web/package.json apps/web/package.json
 COPY --from=builder /build/apps/web/next.config.* apps/web/
+COPY --from=builder /build/apps/web/prisma.config.* apps/web/
+COPY --from=builder /build/apps/web/tsconfig.json apps/web/tsconfig.json
 COPY --from=builder /build/packages packages
 
 # Prisma client + schema
@@ -160,12 +165,20 @@ HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=60s \
 #   4. OpenClaw Gateway 以 token 模式启动（--auth token）
 #      OPENCLAW_GATEWAY_TOKEN 仅通过 env 注入，不执行 openclaw config set
 #   5. Next.js 生产启动
+#
+# ── NODE_PATH 修复 ──
+# pnpm 生成的 .bin/next 和 .bin/prisma 脚本中硬编码了构建阶段路径
+# NODE_PATH="/build/node_modules/.pnpm/..."，运行时 /build/ 不存在。
+# 直接用 node 执行入口文件绕过 .bin 脚本。
+# 注意：NODE_PATH 只在 prisma 命令中设置（让 @prisma/config 可被解析），
+#   不能全局 export——会干扰 next 的模块解析，导致 "Could not find a production build"。
+#   next start 不需要 NODE_PATH，其依赖通过 pnpm 符号链接正确解析。
 CMD ["sh", "-c", "\
   set -e && \
-  cd apps/web && npx prisma migrate deploy --schema=../../prisma/schema.prisma && \
+  cd apps/web && NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma && \
   cd /app && node scripts/m10-verify-tables.js && \
   (node scripts/seed-auto-workflow.js || true) && \
-  openclaw gateway run --port 18789 --force --allow-unconfigured --auth token & \
-  sleep 5 && \
-  cd apps/web && node node_modules/.bin/next start -p 3000 \
+  (openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
+  sleep 2 && \
+  cd apps/web && node ./node_modules/next/dist/bin/next start -p 3000 \
 "]
