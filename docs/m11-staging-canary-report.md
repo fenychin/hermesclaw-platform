@@ -426,7 +426,7 @@ $ pnpm -F @hermesclaw/web exec prisma db push --schema ../../prisma/schema.prism
 # 1. 登录获取 session cookie（NextAuth v5 Credentials Provider）
 $ curl -c cookies.txt http://localhost:3000/api/auth/csrf
 $ curl -b cookies.txt -c cookies.txt -X POST \
-    -d "csrfToken=...&email=admin@hermesclaw.ai&password=hermesclaw2026&json=true" \
+    -d "csrfToken=...&email=admin@hermesclaw.ai&password=<ADMIN_PASSWORD>&json=true" \
     http://localhost:3000/api/auth/callback/credentials
 → 302 + set-cookie: authjs.session-token=...
 
@@ -1256,7 +1256,7 @@ sudo ./scripts/db-backup.sh
 | P0-1 | `DEV_BYPASS_AUTH=true` 可在生产环境绕过全部认证 | Governance | §6.1、§6.3 | `apps/web/src/middleware.ts:49`、`apps/web/src/lib/workspace.ts:61` |
 | P0-2 | `HERMES_USE_MOCK`/`OPENCLAW_USE_MOCK` 可在生产激活假执行 | Hermes/OpenClaw | §3.2、§9.2 | `apps/web/src/lib/server/config/adapter-config.ts:17-19,29-31`、`apps/web/src/lib/server/adapters/hermes/client.ts:47-49` |
 | P0-3 | `DATABASE_URL` 缺失静默 fallback localhost；`verifyRequiredEnv()` 死代码 | 构建环境/Governance | §6.1 | `apps/web/src/lib/prisma.ts:17`、`apps/web/src/lib/env.ts:14` |
-| P0-4 | seed.ts 仍硬编码已泄露凭据 `hermesclaw2026` | Governance | §6.4 | `prisma/seed.ts:99,104,323` |
+| P0-4 | seed.ts 仍硬编码已泄露凭据 `<ADMIN_PASSWORD>`（已脱敏） | Governance | §6.4 | `prisma/seed.ts:99,104,323` |
 | P0-5 | `AUTH_SECRET` 缺失时生产用空字符串签名 JWT | Governance | §6.1、§6.3 | `apps/web/src/lib/auth.ts:33` |
 | P0-6 | chat/route.ts 直接调用连接器绕过 ConnectorLease 治理 | 前端/Hermes | §3.1、§3.4、§3.5 v3.28、§6.2 | `apps/web/src/app/api/chat/route.ts:16,199-261,279-316` |
 | P0-7 | workflow-runs/[id]/execute 无审计/无审批校验/无归属校验 | Governance | §6.2、§3.5、§6.1、§3.5 v3.11 | `apps/web/src/app/api/workflow-runs/[id]/execute/route.ts:5-14` |
