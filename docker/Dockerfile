@@ -33,9 +33,27 @@ COPY . .
 # （Prisma 7.x config 文件在构建阶段无 DATABASE_URL 会报错）
 
 # 构建所有 monorepo 包
-# 设置占位 DATABASE_URL：pnpm build 内部 runDepsStatusCheck 会触发 postinstall（prisma generate），
-# Prisma 7.x 的 prisma.config.ts 需要此变量，构建阶段用占位值即可
+# 设置占位环境变量：Next.js "Collecting page data" 阶段会加载所有路由模块，
+# 多个模块在顶层检查环境变量（prisma / auth / env / audit-recorder 等），
+# 构建阶段缺少这些变量会导致构建失败。运行时由 docker-compose env 覆盖。
 ENV DATABASE_URL="postgresql://placeholder:placeholder@placeholder:5432/placeholder"
+ENV AUTH_SECRET="build-phase-placeholder-secret-not-used-at-runtime-32chars"
+ENV CRON_SECRET="build-phase-placeholder-cron-secret"
+ENV DEEPSEEK_API_KEY="build-phase-placeholder"
+ENV ANTHROPIC_API_KEY="build-phase-placeholder"
+ENV GOOGLE_CLIENT_ID="build-phase-placeholder.apps.googleusercontent.com"
+ENV GOOGLE_CLIENT_SECRET="build-phase-placeholder"
+ENV TURNSTILE_SECRET_KEY="1x0000000000000000000000000000000AA"
+ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY="1x00000000000000000000AA"
+ENV INVITE_DEFAULT_PASSWORD="build-placeholder"
+ENV INVITE_RECIPIENT_KEY="build-phase-placeholder-recipient-key-32chars"
+ENV ADMIN_PASSWORD="build-phase-placeholder"
+ENV OPENCLAW_GATEWAY_TOKEN="build-phase-placeholder-gateway-token"
+ENV NEXT_PUBLIC_VNC_PASSWORD="buildplaceholder"
+ENV NEXT_PUBLIC_APP_URL="http://localhost"
+ENV AUTH_URL="http://localhost/api/auth"
+ENV NEXTAUTH_URL="http://localhost/api/auth"
+ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
 RUN pnpm build
 
 # ── 生产依赖裁剪 ──
