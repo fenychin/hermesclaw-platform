@@ -47,6 +47,9 @@ const googleConfigured =
 function resolveTrustHost(): boolean {
   // 开发/测试环境始终信任 Host（本地反向代理场景必需）
   if (process.env.NODE_ENV !== "production") return true;
+  // 显式 AUTH_TRUST_HOST=true：反向代理场景（如宝塔 Nginx 改写 Host 头绕过备案拦截）
+  // 必须配合 X-Forwarded-Host 传递原始域名，NextAuth 会优先读取该头
+  if (process.env.AUTH_TRUST_HOST === "true") return true;
   // 生产环境：
   //   - 若 AUTH_URL 已配置，则交由 NextAuth 内部校验请求 Host 与 AUTH_URL 一致
   //     （NextAuth 在 trustHost=false 时会使用 AUTH_URL 作为基准）
