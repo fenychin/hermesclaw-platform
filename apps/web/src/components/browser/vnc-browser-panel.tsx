@@ -111,9 +111,12 @@ export function VncBrowserPanel({ className }: { className?: string }) {
         rfbRef.current = null;
       }
 
+      // VNC 密码从环境变量读取，与容器侧 VNC_PASSWORD 保持一致
+      // 客户端组件须用 NEXT_PUBLIC_ 前缀；未配置时回退空串由服务端拒绝
+      const vncPassword = process.env.NEXT_PUBLIC_VNC_PASSWORD || "";
       const rfb = new RFBClass(containerRef.current, viewerUrl, {
         shared: true,
-        credentials: { password: "hermesclaw" },
+        credentials: { password: vncPassword },
       });
 
       rfb.set_scaleViewport(true);

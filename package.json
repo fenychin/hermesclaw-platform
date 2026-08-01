@@ -1,5 +1,5 @@
 {
-  "name": "hermesclaw-v2",
+  "name": "hermesclaw-platform",
   "version": "3.00.00",
   "packageManager": "pnpm@11.5.2",
   "private": true,

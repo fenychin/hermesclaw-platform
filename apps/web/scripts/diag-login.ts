@@ -25,8 +25,9 @@ async function main() {
     console.log('prefix:', (full?.password || '').slice(0, 30));
     console.log('length:', (full?.password || '').length);
 
-    // Test passwords
-    const candidates = ['admin123456', 'hermesclaw2026'];
+    // Test passwords（仅测历史泄露凭据是否仍有效，确认轮换后即可删除）
+    // 注：'hermesclaw2026' 已于 2026-06-15 泄露事件后强制轮换，不再作为候选
+    const candidates = ['admin123456'];
     for (const c of candidates) {
       const ok = await bcrypt.compare(c, full?.password || '');
       console.log(`bcrypt("${c}") =`, ok);

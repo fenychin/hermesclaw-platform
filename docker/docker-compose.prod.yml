@@ -107,6 +107,23 @@ services:
       AUTH_URL: ${AUTH_URL:?AUTH_URL 必须设置（如 https://hermesclaw.example.com/api/auth）}
       NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL 必须设置（如 https://hermesclaw.example.com/api/auth）}
 
+      # ── VNC 浏览器面板密码（客户端组件用，须 NEXT_PUBLIC_ 前缀）──
+      # 与 docker/browser-vnc 容器侧 VNC_PASSWORD 保持一致；生产务必改为强随机值
+      NEXT_PUBLIC_VNC_PASSWORD: ${NEXT_PUBLIC_VNC_PASSWORD:?NEXT_PUBLIC_VNC_PASSWORD 必须设置}
+
+      # ── Cloudflare Turnstile 人机验证（env.ts verifyRequiredEnv 生产强制）──
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?TURNSTILE_SECRET_KEY 必须设置}
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:?NEXT_PUBLIC_TURNSTILE_SITE_KEY 必须设置}
+
+      # ── 邀约系统（env.ts verifyRequiredEnv 生产强制）──
+      # INVITE_DEFAULT_PASSWORD ≥8 字符；INVITE_RECIPIENT_KEY ≥32 字符（AES-GCM-256 加密）
+      INVITE_DEFAULT_PASSWORD: ${INVITE_DEFAULT_PASSWORD:?INVITE_DEFAULT_PASSWORD 必须设置}
+      INVITE_RECIPIENT_KEY: ${INVITE_RECIPIENT_KEY:?INVITE_RECIPIENT_KEY 必须设置}
+
+      # ── 管理员密码（prisma/seed.ts 创建 admin 账户必填）──
+      # seed 阶段 fail-fast；部署后请立即登录修改
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD 必须设置}
+
     volumes:
       # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
       # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
