@@ -33,6 +33,9 @@ COPY . .
 # （Prisma 7.x config 文件在构建阶段无 DATABASE_URL 会报错）
 
 # 构建所有 monorepo 包
+# 设置占位 DATABASE_URL：pnpm build 内部 runDepsStatusCheck 会触发 postinstall（prisma generate），
+# Prisma 7.x 的 prisma.config.ts 需要此变量，构建阶段用占位值即可
+ENV DATABASE_URL="postgresql://placeholder:placeholder@placeholder:5432/placeholder"
 RUN pnpm build
 
 # ── 生产依赖裁剪 ──
