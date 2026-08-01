@@ -50,6 +50,23 @@ import { createRealCaptchaHandoff } from "./captcha-handoff-impl"
 
 type EnvelopeType = SearchTaskEnvelope
 
+/**
+ * 本地最小 PlaywrightBrowserHandle 类型定义。
+ *
+ * 背景：openclaw-adapter 导出的 PlaywrightBrowserHandle 中 `browser: Browser`（来自 playwright-core），
+ * 但 apps/web 未直接安装 playwright-core（pnpm 严格 node_modules），TypeScript 解析 `Browser` 类型失败，
+ * 导致整个 PlaywrightBrowserHandle 被收窄为 never，.browser 属性访问报错。
+ *
+ * 方案：参考 apps/web/src/app/api/browser/profiles/[id]/session/route.ts 的惯例，
+ * 在 apps/web 集成层用本地结构化类型替代，仅声明实际使用的 close() 方法。
+ * openclaw-adapter 运行时仍然是真实的 Playwright Browser 实例，类型收窄不影响运行时行为。
+ */
+interface LocalPlaywrightBrowserHandle {
+  browser: { close: () => Promise<void> }
+  port: number
+  cdpHttpEndpoint: string
+}
+
 export interface ExecuteSearchTaskInput {
   taskId: string
   envelope: EnvelopeType
@@ -101,21 +118,21 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
 
   // 4. SessionManager：Phase 2.1 真实 Playwright Session 工厂
   //    根据 envelope.browserSessionProfile 创建隔离的浏览器上下文
-  //    Playwright Browser 类型从 playwright-core（runtime-only）派生；
-  //    使用 ReturnType 同步推导；调用方在 finally 块通过 as 断言访问 .close()。
-  let browserHandle: Awaited<ReturnType<typeof createPlaywrightBrowser>> | null = null
+  //    用本地最小类型 LocalPlaywrightBrowserHandle 声明（避免 playwright-core 类型解析失败）；
+  //    createPlaywrightBrowser 运行时返回真实 PlaywrightBrowserHandle，结构兼容。
+  let browserHandle: LocalPlaywrightBrowserHandle | null = null
   const sessionManager = createSessionManager({
     createSession: async (profile) => {
       // 懒加载浏览器实例（避免每次任务都启动新浏览器）
       if (!browserHandle) {
-        browserHandle = await createPlaywrightBrowser()
+        browserHandle = (await createPlaywrightBrowser()) as unknown as LocalPlaywrightBrowserHandle
       }
       // 从代理池获取当前任务的代理 URL
       const proxyUrl = proxyRouter.selectProxy(envelope)
       return createPlaywrightSession({
         // createPlaywrightBrowser 返回 PlaywrightBrowserHandle { browser: Browser, port, cdpHttpEndpoint }
         // 这里必须取出内层 .browser 字段传给 createPlaywrightSession，否则 browser.newContext 不存在
-        browser: browserHandle.browser,
+        browser: browserHandle.browser as never,
         profile,
         proxyUrl,
       })
@@ -276,9 +293,11 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
     })
   } finally {
     // Phase 2.1: 清理浏览器实例（避免内存泄漏）
-    // browserHandle 是 PlaywrightBrowserHandle { browser: Browser, ... }，
-    // 必须取内层 .browser 字段调用 close()，否则 handle 本身没有 .close() 方法
-    const browserToClose: { close: () => Promise<void> } | null = browserHandle?.browser ?? null
+    // browserHandle 在 createSession 闭包内被赋值，TypeScript 在 try/finally 中
+    // 保守收窄为初始值 null，导致 ?. / 三元访问 .browser 时报 never。
+    // 用显式类型断言恢复完整类型，再安全访问 .browser.close()。
+    const handle: LocalPlaywrightBrowserHandle | null = browserHandle as LocalPlaywrightBrowserHandle | null
+    const browserToClose = handle ? handle.browser : null
     if (browserToClose) {
       try {
         await browserToClose.close()
