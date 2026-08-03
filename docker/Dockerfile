@@ -21,7 +21,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN corepack enable && corepack prepare pnpm@11.5.2 --activate
 
 # OpenClaw 2026.6.11（冻结版本）—— 显式指定 registry，避免走海外源
-RUN npm install -g openclaw@2026.6.11 --registry=https://registry.npmmirror.com
+# 修复（2026-08-04）：npm install -g 创建的是文件副本而非符号链接，
+# 导致 openclaw bin 脚本的 import("./dist/entry.js") 相对于 /usr/local/bin/ 解析，
+# 查找 /usr/local/bin/dist/entry.js 不存在。用 ln -sf 创建符号链接指向包内文件，
+# 使 import.meta.url 解析为包目录，相对路径 ./dist/entry.js 正确找到。
+RUN npm install -g openclaw@2026.6.11 --registry=https://registry.npmmirror.com && \
+    ln -sf /usr/local/lib/node_modules/openclaw/openclaw.mjs /usr/local/bin/openclaw
 
 WORKDIR /build
 
