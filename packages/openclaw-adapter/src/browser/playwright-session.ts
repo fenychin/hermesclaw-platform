@@ -494,8 +494,49 @@ export async function createPlaywrightBrowser(
 ): Promise<PlaywrightBrowserHandle> {
   const port = opts.port ?? 0
   const headless = opts.headless ?? true
+
+  // 修复（2026-08-04）：Playwright 1.61 headless:true 默认查找 chrome-headless-shell-XXXX，
+  // 但 npmmirror 镜像可能只同步了 chromium-XXXX 而缺失 chromium_headless_shell-XXXX。
+  // 通过 executablePath 显式指定使用 chromium 二进制（headful 版本以 --headless 模式运行），
+  // 兜底找不到 chrome-headless-shell 的问题。
+  //
+  // 查找顺序：
+  // 1. 环境变量 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH（用户/部署可显式覆盖）
+  // 2. /home/hermes/.cache/ms-playwright/chromium-*/chrome-linux64/chrome（容器内 Playwright 下载路径）
+  // 3. 不指定（让 Playwright 自行解析，可能失败）
+  const fs = await import("node:fs")
+  const path = await import("node:path")
+  let executablePath: string | undefined = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+  if (!executablePath) {
+    const playwrightCacheDir = path.join(
+      process.env.HOME || "/root",
+      ".cache",
+      "ms-playwright",
+    )
+    if (fs.existsSync(playwrightCacheDir)) {
+      const chromiumDirs = fs
+        .readdirSync(playwrightCacheDir)
+        .filter((name) => name.startsWith("chromium-") && !name.includes("headless_shell"))
+        .sort()
+        .reverse() // 取最新版本
+      for (const dir of chromiumDirs) {
+        const chromePath = path.join(
+          playwrightCacheDir,
+          dir,
+          "chrome-linux64",
+          "chrome",
+        )
+        if (fs.existsSync(chromePath)) {
+          executablePath = chromePath
+          break
+        }
+      }
+    }
+  }
+
   const browser = await chromium.launch({
     headless,
+    ...(executablePath ? { executablePath } : {}),
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
@@ -512,6 +553,10 @@ export async function createPlaywrightBrowser(
       "--disable-features=IsolateOrigins,site-per-process",
       "--disable-infobars",
       "--window-size=1920,1080",
+      // 修复（2026-08-04）：read_only 文件系统下 Chromium 用户数据目录可写
+      // 默认 ~/.config/chromium 在 read_only 容器中不可写，启动会失败。
+      // 指定到 /tmp（已挂载 tmpfs），让 Chromium 写入运行时数据。
+      "--user-data-dir=/tmp/chrome-data",
     ],
   })
 

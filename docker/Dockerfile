@@ -163,10 +163,17 @@ RUN mkdir -p apps/web/public/uploads && \
 # builder 阶段设置了 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 跳过下载，
 # 但生产环境 img 模式（默认）需要 Chromium 二进制启动 headless 浏览器。
 # 系统依赖参考：https://playwright.dev/docs/browsers#chromium-1
+#
+# 修复（2026-08-04）：补齐 Chromium 启动所需的全部共享库
+# 之前缺失 libcairo2 / libpango-1.0-0 / libdbus-1-3 / libxext6 等，
+# 导致 chromium 二进制启动时报 "error while loading shared libraries: libcairo.so.2"，
+# 表现为 [playwright-session] Browser disconnected 后立即崩溃。
 RUN apt-get update && apt-get install -y --no-install-recommends \
-  libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
-  libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
-  libgbm1 libasound2 libatspi2.0-0 libxshmfence1 \
+  libnss3 libnspr4 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 \
+  libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
+  libxrandr2 libgbm1 libasound2 libatspi2.0-0 libxshmfence1 \
+  libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 \
+  libgtk-3-0 libglib2.0-0 libx11-xcb1 libxcb-dri3-0 \
   && rm -rf /var/lib/apt/lists/*
 
 # 以 hermes 用户安装 Chromium（二进制存入 ~/.cache/ms-playwright，运行时只读即可）
@@ -179,11 +186,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #   后续构建：cache 命中 → playwright 跳过下载 → cp 从 cache 到镜像层（~2秒）
 #   注意：cache mount 默认所有者是 root，USER hermes 后无法写入
 #   用 uid=1001,gid=1001 指定 cache mount 所有者为 hermes 用户
+#
+# 修复（2026-08-04）：同时下载 chromium 和 chromium-headless-shell
+# Playwright 1.61 headless:true 默认查找 chrome-headless-shell-XXXX，
+# 仅下载 chromium 会导致 "Executable doesn't exist at chromium_headless_shell-XXXX"。
+# `playwright install chromium` 应同时下载两者，但 npmmirror 镜像可能缺失 headless-shell，
+# 显式安装 chromium-headless-shell 作为兜底（即使镜像源缺失，至少 chromium 可用）。
 ENV PLAYWRIGHT_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright
 USER hermes
 RUN --mount=type=cache,target=/tmp/pw-cache,uid=1001,gid=1001 \
     PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-cache \
-    node $(find ./node_modules/.pnpm -path "*/playwright-core/cli.js" | head -1) install chromium && \
+    node $(find ./node_modules/.pnpm -path "*/playwright-core/cli.js" | head -1) install chromium chromium-headless-shell && \
     mkdir -p /home/hermes/.cache/ms-playwright && \
     cp -a /tmp/pw-cache/. /home/hermes/.cache/ms-playwright/
 USER root

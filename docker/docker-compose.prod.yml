@@ -208,6 +208,12 @@ services:
       - /tmp
       # P2-9 修复：Next.js ISR 缓存目录在只读文件系统下需要可写
       - /app/apps/web/.next/cache
+      # 修复（2026-08-04）：Chromium 启动时需要写入配置/用户数据目录
+      # read_only: true 下 ~/.config 默认不可写，Chromium 启动会失败。
+      # 挂载为 tmpfs 后 Chromium 可写入运行时数据（Local State、Crashpad 等）。
+      # 注意：Chromium 二进制位于 ~/.cache/ms-playwright/，是镜像层内容，
+      #       此处挂载 ~/.config 不会影响二进制可读性。
+      - /home/hermes/.config
 
   # ── Cron sidecar（supercronic）—— P0-2 修复 ──────────────────────────────
   # 之前 docker-compose.prod.yml 缺失此服务，导致 16 个定时任务全部不触发：
