@@ -129,16 +129,16 @@ export function WorkflowStepNav({ workflow, onRestart }: WorkflowStepNavProps) {
     <aside className="w-56 shrink-0 h-full flex flex-col bg-sidebar border-r border-border">
       {/* 顶部：返回链接 + 工作流名称 */}
       <div className="p-4 border-b border-border/40 shrink-0">
-        {/* 返回外贸首页 */}
+        {/* 返回工作台 */}
         <Link
-          href="/foreign-trade"
+          href="/workspace/chat"
           className={cn(
             "flex items-center gap-1.5 text-hint text-xs mb-3",
             "hover:text-muted-foreground transition-colors group",
           )}
         >
           <ArrowLeft className="size-3 transition-transform group-hover:-translate-x-0.5" />
-          外贸工作台
+          返回工作台
         </Link>
 
         {/* 工作流名称 */}

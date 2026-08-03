@@ -60,6 +60,10 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+      args:
+        # 构建时注入真实域名：NEXT_PUBLIC_ 变量在构建时内联到客户端代码，
+        # 运行时 env 无法覆盖。缺失会导致 og:image 引用 http://localhost（混合内容）
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
     restart: unless-stopped
     ports:
       - "${APP_PORT:-3000}:3000"
@@ -106,6 +110,13 @@ services:
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?NEXT_PUBLIC_APP_URL 必须设置（如 https://hermesclaw.example.com）}
       AUTH_URL: ${AUTH_URL:?AUTH_URL 必须设置（如 https://hermesclaw.example.com/api/auth）}
       NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL 必须设置（如 https://hermesclaw.example.com/api/auth）}
+      # 反向代理场景（宝塔 Nginx 改写 Host 头绕过阿里云备案拦截）下信任 Host
+      # 配合 Nginx 传递 X-Forwarded-Host，使 Auth.js 在 Host 被改写时仍能正常工作
+      AUTH_TRUST_HOST: "true"
+      # SSL 已配置：cookie Secure 标志由 NODE_ENV=production 自动启用
+      # 如需回退到 HTTP 部署，设为 "false"
+      # 审计日志 HMAC 签名密钥（生产环境强制，env.ts verifyRequiredEnv 校验）
+      AUDIT_HMAC_SECRET: ${AUDIT_HMAC_SECRET:?AUDIT_HMAC_SECRET 必须设置}
 
       # ── VNC 浏览器面板密码（客户端组件用，须 NEXT_PUBLIC_ 前缀）──
       # 与 docker/browser-vnc 容器侧 VNC_PASSWORD 保持一致；生产务必改为强随机值
@@ -124,10 +135,19 @@ services:
       # seed 阶段 fail-fast；部署后请立即登录修改
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD 必须设置}
 
+      # ── 深度研究服务（Python FastAPI 子服务）──
+      # 同主机 docker-compose 内走服务名；不启用深度研究可留空
+      RESEARCH_SERVICE_URL: ${RESEARCH_SERVICE_URL:-http://research-service:8100}
+
     volumes:
       # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
       # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
       - openclaw_state:/home/hermes/.openclaw
+      # 文件上传持久化卷：read_only: true 下唯一可写持久化路径
+      # —— file-upload-service.ts 写入 /app/apps/web/public/uploads/{workspaceId}/
+      # —— Next.js 静态资源服务自动从 public/ 提供访问
+      # —— Dockerfile 预创建该目录并赋权 hermes 用户（避免卷挂载覆盖 public 同级资源）
+      - uploads_data:/app/apps/web/public/uploads
 
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
@@ -158,6 +178,69 @@ services:
     tmpfs:
       - /tmp
 
+  # ── Research Service（GPT Researcher Python 子服务，深度研究能力）──
+  # app（Next.js）通过 RESEARCH_SERVICE_URL=http://research-service:8100 代理到本服务
+  # 搜索引擎降级链：Tavily → Bing HTML（无key，大陆可直连）→ DuckDuckGo
+  # 生产环境默认用 bing（无key，阿里云大陆节点可直连）
+  research-service:
+    build:
+      context: ../apps/research-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # 生产环境不暴露端口到宿主机，仅通过内部网络供 app 访问
+    expose:
+      - "8100"
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      # ── LLM Provider（DeepSeek via OpenAI-compatible 接口，与 app 共享 key）──
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      LLM_PROVIDER: openai
+      LLM_MODEL: ${RESEARCH_LLM_MODEL:-deepseek-chat}
+      LLM_BASE_URL: ${RESEARCH_LLM_BASE_URL:-https://api.deepseek.com/v1}
+
+      # ── 搜索源（bing 无 key 无限额，大陆可直连；tavily 仅作降级备用）──
+      SEARCH_PROVIDER: ${RESEARCH_SEARCH_PROVIDER:-bing}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+
+      # ── 报告配置 ──
+      REPORT_TYPE: research_report
+      REPORT_SOURCE: web
+      REPORT_LANGUAGE: ""
+
+      # ── 行为配置 ──
+      MAX_RESULTS: "20"
+      RESEARCH_TIMEOUT_SECONDS: "300"
+
+      # ── HTTP 服务配置 ──
+      RESEARCH_SERVICE_HOST: "0.0.0.0"
+      RESEARCH_SERVICE_PORT: "8100"
+
+      # ── 上游调用方标识 ──
+      UPSTREAM_CALLER: hermesclaw
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+        reservations:
+          cpus: "0.5"
+          memory: 1G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   pgdata:
     labels:
@@ -166,6 +249,10 @@ volumes:
   openclaw_state:
     labels:
       - "hermesclaw.volume=openclaw_state"
+      - "hermesclaw.environment=production"
+  uploads_data:
+    labels:
+      - "hermesclaw.volume=uploads_data"
       - "hermesclaw.environment=production"
 
 networks:

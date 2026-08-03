@@ -161,7 +161,7 @@ export default function RewardsPage() {
       {/* 返回按钮 */}
       <div className="max-w-6xl mx-auto mb-6">
         <button
-          onClick={() => router.push("/foreign-trade")}
+          onClick={() => router.push("/workspace/chat")}
           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer bg-transparent border-none outline-none font-semibold"
         >
           <ArrowLeft className="size-3.5" />

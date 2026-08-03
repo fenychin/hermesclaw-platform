@@ -234,6 +234,20 @@ const nextConfig: NextConfig = {
         ],
       },
 
+      // ---- 档位二·1：项目空间写后读路径必须 no-store（覆盖档位二）----
+      // 修复：上传文件后 /api/projects/{id}/context 和 /files 必须实时返回最新数据，
+      // 否则前端 reload() 命中 s-maxage=30 缓存，需等 30~90s 后才能看到新文件。
+      // Next.js headers 规则：多个规则匹配同一路径时，后声明的同名 header 覆盖前者。
+      // 覆盖范围：context（含 files/instruction/skills/connections）、files（独立列表）
+      {
+        source: "/api/projects/:projectId/context",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      {
+        source: "/api/projects/:projectId/files",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+
       // ---- 档位三：其余 API 保守兜底（禁止缓存）----
       // 负向匹配：排除档位一、档位二已明确处理的前缀，其余全部 no-store
       {

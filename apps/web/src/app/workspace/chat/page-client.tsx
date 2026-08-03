@@ -903,12 +903,9 @@ function NewTopicPageInner() {
           : isNetworkError
           ? [
               "> ⚠️ **深度研究服务不可达**",
-              "> 无法连接到深度研究服务（localhost:8100）。",
+              `> ${errMsg || "无法连接到深度研究服务"}`,
               "",
-              "请检查：",
-              "1. 深度研究服务是否已启动（`cd apps/research-service && powershell -File run.ps1`）",
-              "2. 端口 8100 是否被占用",
-              "3. 网络连接是否正常",
+              "请稍后重试，或联系管理员检查深度研究服务状态。",
             ].join("\n")
           : [
               "> ⚠️ **深度研究失败**",
