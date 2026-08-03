@@ -134,6 +134,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // —— NextAuth 默认 httpOnly=true / sameSite=lax 已满足基本要求，
   //    此处显式声明以防止未来 NextAuth 版本变更默认值导致回退。
   //    生产环境强制 secure=true（仅 HTTPS 传输）。
+  //    AUTH_COOKIE_SECURE=false 可覆盖：HTTP 反代部署（无 SSL）时必需，
+  //    否则浏览器拒绝保存 Secure cookie → CSRF token 丢失 → 登录失败。
   // ============================================================
   cookies: {
     sessionToken: {
@@ -142,7 +144,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NODE_ENV === "production",
+        secure: process.env.AUTH_COOKIE_SECURE === "false" ? false : process.env.NODE_ENV === "production",
       },
     },
     callbackUrl: {
@@ -151,7 +153,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NODE_ENV === "production",
+        secure: process.env.AUTH_COOKIE_SECURE === "false" ? false : process.env.NODE_ENV === "production",
       },
     },
     csrfToken: {
@@ -160,7 +162,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NODE_ENV === "production",
+        secure: process.env.AUTH_COOKIE_SECURE === "false" ? false : process.env.NODE_ENV === "production",
       },
     },
   },

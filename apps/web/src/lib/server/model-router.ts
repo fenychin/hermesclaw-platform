@@ -73,8 +73,8 @@ export interface RoutingDecision {
 const HIGH_CAPABILITY_MODEL = DEFAULT_ANTHROPIC_MODEL
 /** 工作流等成本敏感任务使用的成本优化模型 */
 const COST_OPTIMIZED_MODEL = DEFAULT_MINIMAX_MODEL
-/** 兜底默认模型 */
-const FALLBACK_MODEL = DEFAULT_MINIMAX_MODEL
+/** 兜底默认模型（用 deepseek 而非 minimax，因为 deepseek key 更常配置） */
+const FALLBACK_MODEL = DEFAULT_DEEPSEEK_MODEL
 /** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级；MiniMax 用户首选） */
 const ALL_PROVIDERS: LlmProvider[] = ["minimax", "anthropic", "deepseek"]
 
@@ -158,10 +158,12 @@ function reconcileAvailability(
   // 遍历降级链中除当前 provider 外第一个可用的 Provider
   for (const p of ALL_PROVIDERS) {
     if (p !== provider && isProviderAvailable(p)) {
+      // 降级时必须使用目标 Provider 的默认模型，不能用原 Provider 的模型
+      // 否则会出现"降级到 deepseek 但 model 仍是 MiniMax-M3"导致 API 400
       const fallbackModel =
         p === "anthropic" ? HIGH_CAPABILITY_MODEL
         : p === "minimax" ? DEFAULT_MINIMAX_MODEL
-        : COST_OPTIMIZED_MODEL
+        : DEFAULT_DEEPSEEK_MODEL
       return { provider: p, model: fallbackModel, degraded: true }
     }
   }

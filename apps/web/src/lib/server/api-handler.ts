@@ -147,16 +147,47 @@ export function checkOriginForCsrf(request: Request): Response | null {
   }
 
   // 比对 Origin 与 Host
+  // 注意：反向代理场景下 request.url 可能是相对路径（如 /api/tasks/dispatch），
+  // new URL(request.url) 会抛 "Invalid URL"，因此不能依赖它作为首选解析源。
   let originHost: string
   let requestHost: string
+  let requestPath: string
   try {
-    const requestUrl = new URL(request.url)
-    requestHost = requestUrl.host // hostname:port
+    // 1. 解析 Origin（必须有效，否则无法比对）
     const originUrl = new URL(origin)
     originHost = originUrl.host
-  } catch {
+
+    // 2. 获取 requestHost：优先 X-Forwarded-Host，其次 AUTH_URL，最后 request.url
+    //    这两个来源都是绝对 URL，不会受 request.url 相对路径影响
+    const xForwardedHost = request.headers.get("x-forwarded-host")
+    if (xForwardedHost) {
+      // X-Forwarded-Host 可能被多层代理重复设置（如 "os.acadai.cn, os.acadai.cn"），
+      // 规范取第一个值；同时去除两端空白
+      requestHost = xForwardedHost.split(",")[0].trim()
+    } else if (process.env.AUTH_URL) {
+      // 反代未传递 X-Forwarded-Host 时，回退到 AUTH_URL 的 host
+      requestHost = new URL(process.env.AUTH_URL).host
+    } else {
+      // 最后回退：用 AUTH_URL 或 localhost 作为 base 解析 request.url（兼容相对路径）
+      const baseUrl = `http://localhost:${process.env.PORT || "3000"}`
+      const requestUrl = new URL(request.url, baseUrl)
+      requestHost = requestUrl.host
+    }
+
+    // 3. 获取 path 用于日志（同样用 base 兼容相对路径）
+    try {
+      requestPath = new URL(request.url, `http://localhost`).pathname
+    } catch {
+      requestPath = request.url
+    }
+  } catch (e) {
+    logger.warn("[withRBAC] CSRF Origin URL 解析失败", {
+      origin,
+      authUrl: process.env.AUTH_URL,
+      error: e instanceof Error ? e.message : String(e),
+    })
     return Response.json(
-      { success: false, error: "CSRF_ORIGIN_INVALID", message: "Origin 头格式无效" },
+      { success: false, error: "CSRF_ORIGIN_INVALID", message: `Origin 头格式无效: ${origin}` },
       { status: 403 },
     )
   }
@@ -164,7 +195,7 @@ export function checkOriginForCsrf(request: Request): Response | null {
   if (originHost !== requestHost) {
     logger.warn("[withRBAC] CSRF Origin 校验失败", {
       method,
-      path: new URL(request.url).pathname,
+      path: requestPath,
       origin,
       requestHost,
       originHost,

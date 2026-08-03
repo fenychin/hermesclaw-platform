@@ -41,7 +41,7 @@ function WorkflowRedirect() {
     if (runId) {
       router.replace(`/workspace/chat?workflowRunId=${encodeURIComponent(runId)}`);
     } else {
-      router.replace("/workspace/foreign-trade");
+      router.replace("/workspace/chat");
     }
   }, [searchParams, router]);
 

@@ -20,6 +20,11 @@ const geistMono = Geist_Mono({
 
 /** 根布局 Metadata：全站 SEO 与 OpenGraph 配置 */
 export const metadata: Metadata = {
+  // metadataBase：解析 OpenGraph / Twitter 图片的相对 URL 基准
+  // 未设置时 Next.js 默认使用 http://localhost:3000，导致 HTTPS 页面出现混合内容（浏览器显示"不安全"）
+  metadataBase: process.env.NEXT_PUBLIC_APP_URL
+    ? new URL(process.env.NEXT_PUBLIC_APP_URL)
+    : undefined,
   title: {
     default: `${siteConfig.name} — AI 数字员工工作台`,
     template: `%s | ${siteConfig.name}`,
