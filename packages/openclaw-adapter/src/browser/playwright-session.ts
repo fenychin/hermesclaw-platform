@@ -144,20 +144,73 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
   })
 
   // 4. 构建 BrowserSession 接口
+  // 跟踪浏览器/Page 是否已关闭（避免在已关闭的 page 上调用方法报 "Target closed"）
+  let pageClosed = false
+  page.on("close", () => {
+    pageClosed = true
+  })
+  // 监听 context 关闭（context.close 会让 page 也失效）
+  context.on("close", () => {
+    pageClosed = true
+  })
+
+  // 浏览器断开连接时也标记 page 为已关闭
+  browser.on("disconnected", () => {
+    pageClosed = true
+  })
+
   const session: BrowserSession = {
     sessionId: profile.sessionId,
     currentUrl: undefined,
     proxyUrl,
 
     async goto(url, options) {
+      // 检测 page 是否已关闭，避免调用 page.goto 报 "Target closed"
+      if (pageClosed || page.isClosed()) {
+        pageClosed = true
+        throw new Error(
+          "浏览器会话已关闭（Page/Context/Browser 已销毁）。请重新打开动态浏览器。",
+        )
+      }
       lastResponseMeta = null
       const timeout = options?.timeoutMs ?? 30_000
       const waitUntil = options?.waitUntil ?? "domcontentloaded"
-      await page.goto(url, { timeout, waitUntil })
-      session.currentUrl = page.url()
+      try {
+        await page.goto(url, { timeout, waitUntil })
+        session.currentUrl = page.url()
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err)
+        // 检测 page 失效错误，标记 pageClosed 防止后续调用继续报错
+        if (
+          errMsg.includes("Target page, context or browser has been closed") ||
+          errMsg.includes("Target closed") ||
+          errMsg.includes("Connection closed") ||
+          errMsg.includes("Browser has been closed") ||
+          errMsg.includes("Page has been closed")
+        ) {
+          pageClosed = true
+          throw new Error(
+            `浏览器会话在导航过程中被关闭。请重新打开动态浏览器。原始错误: ${errMsg}`,
+          )
+        }
+        // 其他错误（如 timeout）原样抛出
+        throw err
+      }
     },
 
     async getContent(): Promise<BrowserPageContent> {
+      // page 已关闭：返回错误占位内容，不抛错（让 AI 工具链路能拿到结构化错误）
+      if (pageClosed || page.isClosed()) {
+        pageClosed = true
+        return {
+          url: "about:blank",
+          title: "浏览器会话已关闭",
+          html: "<html><body><h1>浏览器会话已关闭</h1><p>请重新打开动态浏览器</p></body></html>",
+          screenshot: undefined,
+          statusCode: 500,
+          headers: {},
+        }
+      }
       const url = page.url()
       const title = await page.title()
       const html = await page.content()
@@ -184,16 +237,25 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
     },
 
     async click(selector) {
+      if (pageClosed || page.isClosed()) {
+        throw new Error("浏览器会话已关闭，无法点击。请重新打开动态浏览器。")
+      }
       await page.click(selector)
     },
 
     async fill(selector, value) {
+      if (pageClosed || page.isClosed()) {
+        throw new Error("浏览器会话已关闭，无法输入。请重新打开动态浏览器。")
+      }
       await page.fill(selector, value)
     },
 
     // Phase 5.8：扫描当前页面所有可见 input/textarea，返回结构化清单
     // 用 page.evaluate 在浏览器上下文执行 DOM 查询（含 shadow tree 不穿透；iframe 不穿透）
     async listInputs(): Promise<BrowserInputDescriptor[]> {
+      if (pageClosed || page.isClosed()) {
+        return []
+      }
       const items = await page.evaluate<BrowserInputDescriptor[]>(() => {
         const nodes = Array.from(
           document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
@@ -256,6 +318,9 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
 
     // Phase 5.8：扫描当前页面所有可见可点击元素，返回结构化清单
     async listClickables(): Promise<BrowserClickableDescriptor[]> {
+      if (pageClosed || page.isClosed()) {
+        return []
+      }
       const items = await page.evaluate<BrowserClickableDescriptor[]>(() => {
         const selector = "a, button, input[type=submit], input[type=button], [role=button], [onclick]"
         const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
@@ -311,6 +376,9 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
     },
 
     async waitForSelector(selector, options) {
+      if (pageClosed || page.isClosed()) {
+        throw new Error("浏览器会话已关闭，无法等待选择器。请重新打开动态浏览器。")
+      }
       await page.waitForSelector(selector, { timeout: options?.timeoutMs ?? 30_000 })
     },
 
@@ -318,6 +386,14 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
     // 注：playwright-core 的 PageScreenshotOptions 不支持 encoding；
     // 用 Buffer 路径转 base64
     async screenshot(options?: ScreenshotOptions): Promise<string> {
+      // page 已关闭：返回 1x1 透明 PNG base64（避免前端 img onError 循环闪烁）
+      // 1x1 透明 PNG，长度固定，让前端看到"空白画面"而非"加载失败"
+      const PLACEHOLDER_PNG_BASE64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+      if (pageClosed || page.isClosed()) {
+        pageClosed = true
+        return PLACEHOLDER_PNG_BASE64
+      }
       // P0 修复（2026-07-24）：支持 JPEG 压缩，解决多模态 API 图片过大导致 400 错误。
       const shotOpts: { type: "png" | "jpeg"; quality?: number } = {
         type: options?.type ?? "png",
@@ -325,8 +401,24 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
       if (shotOpts.type === "jpeg" && options?.quality !== undefined) {
         shotOpts.quality = options.quality
       }
-      const buf = await page.screenshot(shotOpts)
-      return Buffer.from(buf).toString("base64")
+      try {
+        const buf = await page.screenshot(shotOpts)
+        return Buffer.from(buf).toString("base64")
+      } catch (err) {
+        // 截图失败：检测是否为 page 失效，标记 pageClosed
+        const errMsg = err instanceof Error ? err.message : String(err)
+        if (
+          errMsg.includes("Target page, context or browser has been closed") ||
+          errMsg.includes("Target closed") ||
+          errMsg.includes("Connection closed") ||
+          errMsg.includes("Browser has been closed") ||
+          errMsg.includes("Page has been closed")
+        ) {
+          pageClosed = true
+        }
+        // 返回占位 PNG，让前端 img onLoad 触发（不会循环闪烁）
+        return PLACEHOLDER_PNG_BASE64
+      }
     },
 
     // Phase 1 改造点 C4：close() 返回 storageState，让上层决定是否回写 BrowserProfile
@@ -369,7 +461,14 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
  * - headless: true（无显示器环境）
  * - --no-sandbox（容器环境需要）
  * - --disable-dev-shm-usage（避免 /dev/shm 空间不足）
- * - --single-process（Serverless 单进程模式）
+ *
+ * 修复（2026-08-03）：
+ * - 移除 --single-process：这是反模式，Chromium 多进程架构在单进程模式下不稳定，
+ *   在 Docker 容器中容易导致浏览器启动后立即崩溃（但 launch 不报错），
+ *   后续 page.goto 调用报 "Target page, context or browser has been closed"。
+ * - 添加启动后健康检查：launch 后立即创建测试 page + 执行 about:blank 导航，
+ *   验证浏览器真正可用，崩溃时立即抛错（避免 registry 持有死的引用）。
+ * - 监听 disconnected 事件：浏览器崩溃时记录日志，便于诊断。
  */
 export interface CreatePlaywrightBrowserOptions {
   /** 远程调试端口；0 = 由 Chromium 自行分配（推荐；Phase 1 不依赖固定端口） */
@@ -402,7 +501,9 @@ export async function createPlaywrightBrowser(
       "--disable-setuid-sandbox",
       "--disable-dev-shm-usage",
       "--disable-gpu",
-      "--single-process",
+      // 注意：移除 --single-process（反模式）
+      //   Chromium 多进程架构在单进程模式下不稳定，Docker 容器中容易崩溃
+      //   详见 https://github.com/microsoft/playwright/issues/8579
       // Phase 1：暴露 CDP，便于 viewer 与外部 devtools 接管
       `--remote-debugging-port=${port}`,
       "--remote-allow-origins=*",
@@ -413,6 +514,28 @@ export async function createPlaywrightBrowser(
       "--window-size=1920,1080",
     ],
   })
+
+  // 监听 disconnected 事件：浏览器崩溃时记录日志
+  browser.on("disconnected", () => {
+    console.error("[playwright-session] Browser disconnected (崩溃或被外部杀掉)")
+  })
+
+  // 启动后健康检查：创建测试 page + 导航 about:blank
+  // 如果浏览器启动后立即崩溃（但 launch 未报错），这里会捕获到
+  try {
+    const testContext = await browser.newContext()
+    const testPage = await testContext.newPage()
+    await testPage.goto("about:blank", { timeout: 5000 })
+    await testPage.close()
+    await testContext.close()
+  } catch (err) {
+    // 健康检查失败：浏览器已死，清理并抛出明确错误
+    try { await browser.close() } catch {}
+    throw new Error(
+      `Chromium 启动后健康检查失败（浏览器可能已崩溃）：${err instanceof Error ? err.message : String(err)}`,
+    )
+  }
+
   return {
     browser,
     port,
