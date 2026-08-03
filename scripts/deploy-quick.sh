@@ -126,10 +126,29 @@ BUILD_TIME=$((BUILD_END - BUILD_START))
 ok "镜像构建完成（${BUILD_TIME}秒）"
 
 # ── Step 3: 重启容器 ──
-log "重启服务：$DEPLOY_SERVICES"
+# 关键修复（2026-08-04）：必须用 --force-recreate 才能让 shm_size / tmpfs / security_opt
+# 等运行时配置变更生效。Docker Compose `up -d` 仅在容器配置 hash 变化时重建容器，
+# 但 shm_size 等运行时配置不被纳入 hash 计算，导致代码已同步但容器仍用旧配置运行
+# （表现为 /dev/shm 仍是 64MB 默认值，Chromium 渲染复杂页面（如 apple.com）时崩溃，
+# 报错 "page.goto: Target page, context or browser has been closed"）
+#
+# 重建容器不会重新构建镜像（镜像已在 Step 2 构建），只是销毁旧容器并以新配置启动，
+# 耗时约 5-10s，不影响服务总可用性（除非健康检查未通过）
+log "重建容器（--force-recreate 让 shm_size 等运行时配置生效）：$DEPLOY_SERVICES"
 # shellcheck disable=SC2086
 ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
-  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d $DEPLOY_SERVICES --no-deps"
+  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d $DEPLOY_SERVICES --no-deps --force-recreate"
+
+# ── Step 3.5: 验证运行时配置（shm_size）──
+# shm_size 是动态浏览器可用的关键配置：默认 64MB 会让 Chromium 渲染复杂页面时崩溃
+log "验证 app 容器 shm_size（应为 512MB，避免 Chromium 渲染崩溃）..."
+SHM_SIZE=$(ssh "$REMOTE_HOST" "docker exec \$(docker compose -f $REMOTE_DIR/$COMPOSE_FILE --env-file $ENV_FILE ps -q app 2>/dev/null) df -h /dev/shm 2>/dev/null | awk 'NR==2 {print \$2}'" 2>/dev/null || echo "unknown")
+if echo "$SHM_SIZE" | grep -qi "512M"; then
+  ok "shm_size 验证通过：$SHM_SIZE（Chromium 可用）"
+else
+  warn "shm_size 异常：$SHM_SIZE（期望 512M）"
+  warn "动态浏览器将出现白屏/导航失败，请检查 docker-compose.prod.yml 中 app.shm_size 配置"
+fi
 
 # ── Step 4: 等待健康检查 ──
 log "等待容器健康检查..."
