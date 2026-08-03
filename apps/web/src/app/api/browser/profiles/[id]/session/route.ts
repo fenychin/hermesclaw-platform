@@ -385,7 +385,18 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             // === img 轮询模式：原有 Playwright 启动 ===
             const adapter = await import("@hermesclaw/openclaw-adapter/browser")
             const { createPlaywrightBrowser, createPlaywrightSession } = adapter
-            const browserHandle = await createPlaywrightBrowser({ headless: true })
+            // P1-2 修复：生产容器以 non-root user hermes 运行，Chromium 启动需要 --no-sandbox
+            // —— 之前未传 args 导致容器内 Chromium 启动失败，前端看到 500 + SVG 占位图反复刷新
+            // —— 频闪问题的真正根因：每次轮询都拿到错误占位图
+            const browserHandle = await createPlaywrightBrowser({
+              headless: true,
+              args: [
+                "--no-sandbox",
+                "--disable-setuid-sandbox",
+                "--disable-dev-shm-usage", // Docker 环境 /dev/shm 默认 64M 不够
+                "--disable-gpu",
+              ],
+            } as never)
             // browserHandle 是 PlaywrightBrowserHandle；apps/web 不引入 playwright-core，
             // 通过 unknown 取出 cdpHttpEndpoint / browser 实例
             const handleRaw = browserHandle as unknown as {
