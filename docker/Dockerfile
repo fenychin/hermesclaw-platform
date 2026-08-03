@@ -209,7 +209,12 @@ USER root
 # D-P0-3 修复：将 /app 目录归属切换到 hermes 用户，允许 non-root 进程写入
 # —— .next 缓存目录、tmpfs /tmp、openclaw_state 卷均需 hermes 可写
 # —— uploads 目录在卷挂载后须可写（file-upload-service 写入文件）
-RUN chown -R hermes:hermes /app
+# 修复（2026-08-04）：预创建 /home/hermes/.openclaw/state 目录
+# —— openclaw_state 命名卷首次挂载时，会从镜像复制此目录结构和权限到卷中
+# —— 不预创建则卷为空归属 root，hermes 用户 mkdir /home/hermes/.openclaw/state 失败（EACCES）
+RUN chown -R hermes:hermes /app && \
+    mkdir -p /home/hermes/.openclaw/state && \
+    chown -R hermes:hermes /home/hermes/.openclaw
 
 # D-P0-3 修复：切换到 non-root 用户
 # —— 后续所有进程（next start / openclaw gateway / prisma migrate）均以 hermes 身份运行
