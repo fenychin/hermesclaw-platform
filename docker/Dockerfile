@@ -14,7 +14,7 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors
 ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-  python3 python3-pip python3-venv git ca-certificates curl \
+  python3 python3-pip python3-venv git ca-certificates curl make g++ \
   && rm -rf /var/lib/apt/lists/*
 
 # pnpm
