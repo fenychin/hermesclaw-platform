@@ -60,13 +60,13 @@ else
 fi
 
 # 4. 文件上传 API 可达
-UPLOAD_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/upload" || echo "000")
+UPLOAD_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/files/upload" || echo "000")
 if [ "$UPLOAD_STATUS" = "401" ] || [ "$UPLOAD_STATUS" = "403" ]; then
-  ok "/api/upload 端点存在（需认证: $UPLOAD_STATUS）"
+  ok "/api/files/upload 端点存在（需认证: $UPLOAD_STATUS）"
 elif [ "$UPLOAD_STATUS" = "200" ] || [ "$UPLOAD_STATUS" = "405" ]; then
-  ok "/api/upload 端点可达 ($UPLOAD_STATUS)"
+  ok "/api/files/upload 端点可达 ($UPLOAD_STATUS)"
 else
-  warn "/api/upload 返回 $UPLOAD_STATUS（可能需要认证或路由变化）"
+  warn "/api/files/upload 返回 $UPLOAD_STATUS（可能需要认证或路由变化）"
 fi
 
 echo ""
