@@ -252,12 +252,18 @@ HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=60s \
 # 注意：NODE_PATH 只在 prisma 命令中设置（让 @prisma/config 可被解析），
 #   不能全局 export——会干扰 next 的模块解析，导致 "Could not find a production build"。
 #   next start 不需要 NODE_PATH，其依赖通过 pnpm 符号链接正确解析。
+#
+# ── P1-3 修复：Node.js 堆内存上限 ──
+# 容器内存 2G，需同时运行 Next.js + OpenClaw Gateway 双进程。
+# Next.js 默认堆上限约 1.5G，与 Gateway 共享容器内存时易 OOMKilled。
+# 显式限制 Next.js 堆上限为 1G，留 1G 给 Gateway + Prisma + WS 服务器 + 系统。
+# —— 此修复针对深度研究长任务（300s）+ 大 Workflow 场景下的 OOM 问题。
 CMD ["sh", "-c", "\
   set -e && \
   cd apps/web && NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma && \
   cd /app && node scripts/m10-verify-tables.js && \
   (node scripts/seed-auto-workflow.js || true) && \
-  (openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
+  (NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
   sleep 2 && \
-  cd apps/web && node ./node_modules/next/dist/bin/next start -p 3000 \
+  cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' node ./node_modules/next/dist/bin/next start -p 3000 \
 "]

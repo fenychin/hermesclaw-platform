@@ -20,9 +20,13 @@
 set -euo pipefail
 
 # ── 配置 ──
-REMOTE_HOST="${DEPLOY_HOST:-root@your-server-ip}"
-REMOTE_DIR="${DEPLOY_DIR:-/opt/hermesclaw}"
+REMOTE_HOST="${DEPLOY_HOST:-root@139.224.245.136}"
+REMOTE_DIR="${DEPLOY_DIR:-/opt/hermesclaw/repo}"
+ENV_FILE="${DEPLOY_ENV_FILE:-/opt/hermesclaw/env/production.env}"
 COMPOSE_FILE="docker/docker-compose.prod.yml"
+# 本次部署涉及新增 cron + browser-vnc 服务，需要构建和启动的服务列表
+# 默认仅 app；通过 DEPLOY_SERVICES 环境变量可扩展（如 "app cron browser-vnc"）
+DEPLOY_SERVICES="${DEPLOY_SERVICES:-app}"
 
 # 颜色
 RED='\033[0;31m'
@@ -102,15 +106,16 @@ fi
 log "在服务器上构建镜像（BuildKit cache mount 加速）..."
 BUILD_START=$(date +%s)
 
+# 构建 DEPLOY_SERVICES 中列出的所有服务（默认仅 app）
+# shellcheck disable=SC2086
 BUILD_CMD="cd $REMOTE_DIR && \
   DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1 \
-  docker compose -f $COMPOSE_FILE build app"
+  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE build $DEPLOY_SERVICES"
 
 if [ "$MODE" = "full" ]; then
   BUILD_CMD="$BUILD_CMD --no-cache"
 fi
 
-# 只构建 app 服务（不重建 postgres / research-service）
 if ! ssh "$REMOTE_HOST" "$BUILD_CMD"; then
   err "镜像构建失败"
   exit 1
@@ -121,9 +126,10 @@ BUILD_TIME=$((BUILD_END - BUILD_START))
 ok "镜像构建完成（${BUILD_TIME}秒）"
 
 # ── Step 3: 重启容器 ──
-log "重启 app 容器..."
+log "重启服务：$DEPLOY_SERVICES"
+# shellcheck disable=SC2086
 ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
-  docker compose -f $COMPOSE_FILE up -d app --no-deps"
+  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d $DEPLOY_SERVICES --no-deps"
 
 # ── Step 4: 等待健康检查 ──
 log "等待容器健康检查..."
@@ -131,7 +137,7 @@ HEALTH_START=$(date +%s)
 MAX_WAIT=90
 while true; do
   HEALTH=$(ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
-    docker compose -f $COMPOSE_FILE ps app --format '{{.Health}}' 2>/dev/null || echo 'unknown'")
+    docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps app --format '{{.Health}}' 2>/dev/null || echo 'unknown'")
   if echo "$HEALTH" | grep -qi "healthy"; then
     ok "容器健康检查通过"
     break

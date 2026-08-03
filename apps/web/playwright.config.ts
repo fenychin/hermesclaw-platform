@@ -68,8 +68,9 @@ export default defineConfig({
     {
       name: "chromium-dynamic-browser",
       // Phase 5.5：动态浏览器面板 E2E（Mock 策略，page.route 拦截 API）
+      // 2026-08-03：同时匹配 dynamic-browser-flicker.spec.ts（频闪诊断/回归测试）
       testDir: "./e2e",
-      testMatch: /dynamic-browser\.spec\.ts$/,
+      testMatch: /dynamic-browser.*\.spec\.ts$/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 1000 },
@@ -77,6 +78,20 @@ export default defineConfig({
         timezoneId: "UTC",
         // Phase 5.5 临时：与 projection project 同样的 baseline 错规避
         ...({ reducedMotion: "reduce" } as Record<string, unknown>),
+      },
+    },
+    {
+      name: "chromium-prod-flicker",
+      // 2026-08-03：生产环境频闪验证（独立脚本，不依赖 DB fixtures）
+      testDir: "./e2e",
+      testMatch: /prod-flicker-check\.spec\.ts$/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 1000 },
+        locale: "zh-CN",
+        timezoneId: "UTC",
+        ...({ reducedMotion: "reduce" } as Record<string, unknown>),
+        // 不设 baseURL，由测试内部 page.goto() 决定
       },
     },
   ],

@@ -139,6 +139,30 @@ services:
       # 同主机 docker-compose 内走服务名；不启用深度研究可留空
       RESEARCH_SERVICE_URL: ${RESEARCH_SERVICE_URL:-http://research-service:8100}
 
+      # ── 反向代理 IP 透传（P1-1 修复）──
+      # Nginx 反代场景：信任 1 跳 X-Forwarded-For；Cloudflare+Nginx 双层设为 2
+      # 默认 0 = 忽略 XFF，仅用 X-Real-IP（直连场景）
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+
+      # ── 动态浏览器配置（P1-2 修复）──
+      # 浏览器模式：img（默认 Playwright 内嵌）/ vnc（外置 browser-vnc 容器）/ screencast（CDP+WS）
+      # 当前默认 img：已修复 --no-sandbox 启动问题 + 双缓冲频闪修复
+      # VNC 模式需配套 Nginx 反代 /vnc 到 browser-vnc:6080，并修改后端返回 wss:// 地址
+      LIVE_BROWSER_MODE: ${LIVE_BROWSER_MODE:-img}
+      # VNC 模式：browser-vnc 容器的 CDP 与 WS 端点
+      BROWSER_VNC_CDP_ENDPOINT: ${BROWSER_VNC_CDP_ENDPOINT:-http://browser-vnc:9222}
+      BROWSER_VNC_WS_URL: ${BROWSER_VNC_WS_URL:-ws://browser-vnc:6080}
+      # Screencast 模式：独立 WS 服务器端口（容器内监听，前端连接走 wss://<域名>）
+      BROWSER_SCREENCAST_WS_PORT: ${BROWSER_SCREENCAST_WS_PORT:-7001}
+      # Screencast 模式：外置 Chrome CDP 端点（如复用 browser-vnc 容器）
+      BROWSER_CDP_ENDPOINT: ${BROWSER_CDP_ENDPOINT:-}
+
+      # ── 生产安全门禁显式注入（P2-10 修复，防止 production.env 漏配）──
+      DEV_BYPASS_AUTH: "false"
+      HERMES_USE_MOCK: "false"
+      OPENCLAW_USE_MOCK: "false"
+      DISABLE_TURNSTILE: "false"
+
     volumes:
       # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
       # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
@@ -177,6 +201,87 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      # P2-9 修复：Next.js ISR 缓存目录在只读文件系统下需要可写
+      - /app/apps/web/.next/cache
+
+  # ── Cron sidecar（supercronic）—— P0-2 修复 ──────────────────────────────
+  # 之前 docker-compose.prod.yml 缺失此服务，导致 16 个定时任务全部不触发：
+  # - 邀约邮件不发送（invite-email-outbox）
+  # - 审批 leaseToken 永不过期（expire-approvals，安全风险）
+  # - 工作流超时不释放（workflow-timeout）
+  # - 审计日志无限增长（maintenance/cleanup）
+  # - 记忆体不演化（memory-consolidation）
+  # 现补齐与 docker-compose.yml 一致的 cron sidecar
+  cron:
+    image: supercronic/supercronic:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      APP_URL: http://app:3000
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
+    volumes:
+      - ./crontab:/etc/crontab:ro
+    command: ["supercronic", "/etc/crontab"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+
+  # ── Browser VNC 容器（P1-2 修复） ────────────────────────────────────────
+  # 之前 docker-compose.prod.yml 缺失此服务，导致 LIVE_BROWSER_MODE=vnc 时
+  # BROWSER_VNC_CDP_ENDPOINT 默认 http://localhost:9222 在 app 容器内不可达。
+  # 现接入独立 browser-vnc 容器，提供完整可交互的 Chromium 环境：
+  # - app 通过 CDP（9222）连接控制浏览器
+  # - 前端通过 noVNC WS（6080）实时显示+交互
+  browser-vnc:
+    build:
+      context: ./browser-vnc
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      # 内部网络暴露，不映射到宿主机（前端通过 wss://<域名> 反代访问）
+      - "6080"
+      - "9222"
+    environment:
+      - DISPLAY=:99
+      - SCREEN_WIDTH=1920
+      - SCREEN_HEIGHT=1080
+      - SCREEN_DEPTH=24
+      - VNC_PASSWORD=${NEXT_PUBLIC_VNC_PASSWORD:?NEXT_PUBLIC_VNC_PASSWORD 必须设置}
+      - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9222/json/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    shm_size: "2g"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   # ── Research Service（GPT Researcher Python 子服务，深度研究能力）──
   # app（Next.js）通过 RESEARCH_SERVICE_URL=http://research-service:8100 代理到本服务
@@ -200,7 +305,9 @@ services:
       LLM_MODEL: ${RESEARCH_LLM_MODEL:-deepseek-chat}
       LLM_BASE_URL: ${RESEARCH_LLM_BASE_URL:-https://api.deepseek.com/v1}
 
-      # ── 搜索源（bing 无 key 无限额，大陆可直连；tavily 仅作降级备用）──
+      # ── 搜索源（P1-5 修复）──
+      # 降级链：tavily > bing > duckduckgo
+      # 默认 bing（无 key，大陆可直连）；用户配置 TAVILY_API_KEY 后可改 tavily
       SEARCH_PROVIDER: ${RESEARCH_SEARCH_PROVIDER:-bing}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
 

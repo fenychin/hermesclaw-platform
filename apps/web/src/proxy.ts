@@ -224,8 +224,38 @@ function buildCspHeader(nonce: string): string {
       : "style-src 'self' 'unsafe-inline' 'report-sample'",
     "img-src 'self' data: blob: https://lh3.googleusercontent.com",
     "font-src 'self'",
-    // D-P1-5 修复：localhost WebSocket 仅 dev 启用，生产不应允许
-    `connect-src 'self' https://api.anthropic.com https://challenges.cloudflare.com https://accounts.google.com https://api.stripe.com${isDev ? " ws://localhost:7001 ws://localhost:6080" : ""}`,
+    // D-P1-5 修复 + P1-4 修复：WebSocket 协议支持
+    // - dev: ws://localhost:7001（screencast）+ ws://localhost:6080（VNC websockify）
+    // - prod: wss://<域名>（NEXT_PUBLIC_WS_URL 或 NEXT_PUBLIC_APP_URL 推导）
+    //   之前生产模式完全禁止 ws://，导致浏览器 screencast/VNC 面板无法连接
+    //   现按 NEXT_PUBLIC_APP_URL 推导同源 wss://，前端实时推送与浏览器面板均依赖此
+    `${(() => {
+      const base = "connect-src 'self' https://api.anthropic.com https://challenges.cloudflare.com https://accounts.google.com https://api.stripe.com"
+      if (isDev) {
+        return `${base} ws://localhost:7001 ws://localhost:6080`
+      }
+      // 生产：从 NEXT_PUBLIC_WS_URL 或 NEXT_PUBLIC_APP_URL 推导 wss:// origin
+      const wsUrl = process.env.NEXT_PUBLIC_WS_URL
+      if (wsUrl) {
+        // 用户显式配置了 WS URL，直接添加 wss:// 和 ws://（兼容两种）
+        try {
+          const u = new URL(wsUrl)
+          return `${base} ${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}`
+        } catch {
+          // URL 解析失败，降级到 APP_URL 推导
+        }
+      }
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL
+      if (appUrl) {
+        try {
+          const u = new URL(appUrl)
+          return `${base} wss://${u.host}`
+        } catch {
+          // ignore
+        }
+      }
+      return base
+    })()}`,
     "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https://newassets.hcaptcha.com",
     "frame-ancestors 'none'",
     // D-P1-4 修复：补全 CSP 缺失指令

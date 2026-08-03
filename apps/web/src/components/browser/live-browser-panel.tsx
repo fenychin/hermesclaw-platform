@@ -134,29 +134,85 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
   // 首帧已加载标记：首次 onLoad 后置 true，之后轮询不再切换 status（频闪修复核心）
   const firstFrameLoadedRef = useRef(false);
 
-  // 轮询：当 isOpen && viewerUrl 时，每 POLL_INTERVAL_MS 刷新一次 <img>
+  // ============================================================
+  // 双缓冲图片加载（2026-08-03 频闪彻底修复）
+  // ============================================================
+  // 真正的频闪根源：<img src> 每秒变化 → 浏览器每秒发新请求 →
+  // 旧请求被 ERR_ABORTED → 图片空白 → 新图加载 → 又被下一个 abort → 频闪
+  //
+  // 修复方案：用后台 Image() 预加载，加载完成后才更新 <img src>
+  // - <img> 的 src 只在后台 Image onLoad 后才更新（旧图一直显示，无空白）
+  // - 后台 Image 被 abort 不影响当前显示的图片
+  // - 保留 loading 指示器但只在首帧未加载时显示
+  const [displaySrc, setDisplaySrc] = useState<string>("");
+  const prefetchImgRef = useRef<HTMLImageElement | null>(null);
+  const currentLoadIdRef = useRef(0); // 用于取消过期的预加载
+
+  /**
+   * 预加载下一帧图片
+   * - 创建后台 Image() 对象加载新 src
+   * - onLoad 成功后才更新 displaySrc（<img> 实际显示的 src）
+   * - onError 不更新 displaySrc，保持旧图显示（避免空白）
+   * - 通过 currentLoadIdRef 取消过期请求（避免乱序）
+   */
+  const prefetchFrame = useCallback((url: string) => {
+    const loadId = ++currentLoadIdRef.current;
+
+    // 复用已有的 Image 对象（避免重复创建）
+    if (!prefetchImgRef.current) {
+      prefetchImgRef.current = new Image();
+      prefetchImgRef.current.decoding = "async";
+    }
+
+    const img = prefetchImgRef.current;
+
+    img.onload = () => {
+      // 检查是否是最新请求（避免乱序覆盖）
+      if (loadId !== currentLoadIdRef.current) return;
+
+      // 更新显示的 src（此时图片已在浏览器缓存，<img> 立即显示）
+      setDisplaySrc(url);
+      consecutiveErrorCountRef.current = 0;
+
+      if (!firstFrameLoadedRef.current) {
+        firstFrameLoadedRef.current = true;
+      }
+      setFrame((f) => ({ ...f, status: "ready" }));
+    };
+
+    img.onerror = () => {
+      if (loadId !== currentLoadIdRef.current) return;
+      consecutiveErrorCountRef.current += 1;
+      // 连续 3 次预加载失败才显示错误状态
+      if (consecutiveErrorCountRef.current >= 3) {
+        setFrame((f) => ({ ...f, status: "error" }));
+      }
+      // 不更新 displaySrc，保持旧图显示（避免空白）
+    };
+
+    // 触发后台加载（不影响当前显示的 <img>）
+    img.src = url;
+  }, []);
+
+  // 轮询：当 isOpen && viewerUrl 时，每 POLL_INTERVAL_MS 预加载一帧
   // Phase 5.5 修复：dev 模式下**只 fetch 一次**——避免 SVG placeholder 反复卸载/挂载导致"闪屏"
   // 生产模式（真实 Chromium）每 1s 轮询才能捕捉到页面变化
   // Phase 5.6：LIVE_BROWSER_REAL=true 时 dev 模式也走真实轮询（用于本地真实环境测试）
   //
-  // 频闪修复（2026-08-03）：
-  // - 稳态轮询**只更新 ts**，不切换 status（避免加载指示器每秒闪烁）
-  // - 首次加载（firstFrameLoadedRef=false）时显示 loading spinner
-  // - 首帧 onLoad 后 firstFrameLoadedRef=true，后续轮询只静默更新 src
+  // 双缓冲修复（2026-08-03）：
+  // - 不再直接更新 <img src>，而是用后台 Image() 预加载
+  // - 预加载成功后才更新 displaySrc，避免浏览器 abort 旧请求导致空白
   const startPolling = useCallback(() => {
     if (intervalRef.current) return;
     if (process.env.NODE_ENV === "development" && process.env.LIVE_BROWSER_REAL !== "true") {
-      // dev 模式（bypass）：仅触发一次 frame.ts 变化让 <img> 加载 placeholder，之后不再轮询
+      // dev 模式（bypass）：仅触发一次预加载
       setFrame({ ts: Date.now(), status: "loading" });
       return;
     }
     intervalRef.current = setInterval(() => {
       // visibility 暂停（用户切到其他 tab 时不再请求）
       if (document.visibilityState === "visible") {
-        // 频闪修复：稳态轮询只更新 ts，不切换 status
-        // - 首帧未加载完：保持 "loading"（spinner 显示中）
-        // - 首帧已加载：保持 "ready"（不切回 loading，避免闪烁）
-        // - 错误状态：保持 "error"（onError 已设置，不被轮询覆盖）
+        // 双缓冲：预加载新帧，不直接更新 <img src>
         setFrame((f) => ({ ts: Date.now(), status: f.status === "error" ? "error" : (firstFrameLoadedRef.current ? "ready" : "loading") }));
       }
     }, POLL_INTERVAL_MS);
@@ -211,6 +267,7 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
       // 让首次加载显示 loading spinner，首帧 onLoad 后进入稳态轮询
       firstFrameLoadedRef.current = false
       consecutiveErrorCountRef.current = 0
+      setDisplaySrc("") // 重置显示图片
       setFrame({ ts: Date.now(), status: "loading" })
       startPolling()
       startHeartbeat()
@@ -224,11 +281,20 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
     }
   }, [isOpen, viewerUrl, startPolling, stopPolling, startHeartbeat, stopHeartbeat])
 
+  // 双缓冲：当 frame.ts 或 viewerUrl 变化时，预加载新帧
+  // 预加载成功后才更新 displaySrc，避免 <img src> 直接变化导致浏览器 abort 旧请求
+  useEffect(() => {
+    if (!isOpen || !viewerUrl) return;
+    const url = `${viewerUrl}${viewerUrl.includes("?") ? "&" : "?"}t=${frame.ts}`;
+    prefetchFrame(url);
+  }, [isOpen, viewerUrl, frame.ts, prefetchFrame]);
+
   const handleRefresh = useCallback(() => {
     // 频闪修复：用户主动刷新时临时显示 loading 反馈
     // 重置 firstFrameLoadedRef 让 loading 指示器显示，onLoad 后自动恢复
     firstFrameLoadedRef.current = false
     consecutiveErrorCountRef.current = 0
+    setDisplaySrc("") // 清空显示，触发 loading 状态
     setFrame({ ts: Date.now(), status: "loading" })
   }, [])
 
@@ -281,6 +347,7 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
     // 频闪修复：重试时重置首帧标记，显示 loading
     firstFrameLoadedRef.current = false
     consecutiveErrorCountRef.current = 0
+    setDisplaySrc("") // 清空显示，触发 loading 状态
     setFrame({ ts: Date.now(), status: "loading" })
   }, [sessionExpired, closeViewer, setError])
 
@@ -797,28 +864,14 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
             */}
             <img
               ref={imgRef}
-              src={`${viewerUrl}${viewerUrl.includes("?") ? "&" : "?"}t=${frame.ts}`}
+              src={displaySrc}
               alt="实时浏览器当前画面"
               data-testid="live-browser-frame"
-              onLoad={() => {
-                consecutiveErrorCountRef.current = 0
-                // 频闪修复：首帧加载完成后标记，后续轮询不再切回 loading
-                if (!firstFrameLoadedRef.current) {
-                  firstFrameLoadedRef.current = true
-                }
-                setFrame((f) => ({ ...f, status: "ready" }))
-              }}
-              onError={() => {
-                consecutiveErrorCountRef.current += 1
-                // 连续 3 次失败才显示错误状态，避免单次网络抖动循环闪烁
-                if (consecutiveErrorCountRef.current >= 3) {
-                  setFrame((f) => ({ ...f, status: "error" }))
-                }
-              }}
-              // 频闪修复：异步解码 + 立即加载，避免阻塞渲染
+              // 双缓冲修复：<img> 只显示 displaySrc，不直接响应 frame.ts 变化
+              // 预加载由后台 Image() 完成，加载成功后才更新 displaySrc
+              // 因此 <img> 的 onLoad/onError 不会再触发（displaySrc 已是缓存命中）
               decoding="async"
               loading="eager"
-              // 频闪修复：避免拖动时浏览器显示拖影闪烁
               draggable={false}
               className="absolute inset-0 w-full h-full object-contain bg-background select-none"
             />
