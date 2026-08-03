@@ -66,7 +66,18 @@ interface DiscoveredClickable {
 interface PreviewFrame {
   /** 时间戳（用于 <img> 缓存破坏） */
   ts: number;
-  /** 加载状态（用于显示 spinner） */
+  /**
+   * 加载状态：
+   * - "loading"：仅用于**首次加载**（viewerUrl 刚出现时）显示 spinner
+   * - "ready"：首帧加载完成，进入稳态轮询
+   * - "error"：连续错误达阈值，显示错误降级
+   *
+   * 频闪修复（2026-08-03）：
+   * 轮询期间**不再**切换 status 为 "loading"——
+   * 之前每秒 `setFrame({ts, status:"loading"})` 触发右上角"加载中"指示器
+   * visible↔hidden 切换，造成每秒一次的视觉频闪。
+   * 现在稳态轮询只更新 ts（让 img src 静默变化），不触发 status 切换。
+   */
   status: "loading" | "ready" | "error";
 }
 
@@ -111,7 +122,7 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
   const [clickableSelector, setClickableSelector] = useState("");
   const [clicking, setClicking] = useState(false);
 
-  const [frame, setFrame] = useState<PreviewFrame>({ ts: Date.now(), status: "ready" });
+  const [frame, setFrame] = useState<PreviewFrame>({ ts: Date.now(), status: "loading" });
   const imgRef = useRef<HTMLImageElement | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -120,11 +131,18 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
   const [sessionExpired, setSessionExpired] = useState(false);
   // 截图连续错误计数（频闪修复）：单次错误不立即切换 UI 状态，避免 onError 循环闪烁
   const consecutiveErrorCountRef = useRef(0);
+  // 首帧已加载标记：首次 onLoad 后置 true，之后轮询不再切换 status（频闪修复核心）
+  const firstFrameLoadedRef = useRef(false);
 
   // 轮询：当 isOpen && viewerUrl 时，每 POLL_INTERVAL_MS 刷新一次 <img>
   // Phase 5.5 修复：dev 模式下**只 fetch 一次**——避免 SVG placeholder 反复卸载/挂载导致"闪屏"
   // 生产模式（真实 Chromium）每 1s 轮询才能捕捉到页面变化
   // Phase 5.6：LIVE_BROWSER_REAL=true 时 dev 模式也走真实轮询（用于本地真实环境测试）
+  //
+  // 频闪修复（2026-08-03）：
+  // - 稳态轮询**只更新 ts**，不切换 status（避免加载指示器每秒闪烁）
+  // - 首次加载（firstFrameLoadedRef=false）时显示 loading spinner
+  // - 首帧 onLoad 后 firstFrameLoadedRef=true，后续轮询只静默更新 src
   const startPolling = useCallback(() => {
     if (intervalRef.current) return;
     if (process.env.NODE_ENV === "development" && process.env.LIVE_BROWSER_REAL !== "true") {
@@ -135,7 +153,11 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
     intervalRef.current = setInterval(() => {
       // visibility 暂停（用户切到其他 tab 时不再请求）
       if (document.visibilityState === "visible") {
-        setFrame({ ts: Date.now(), status: "loading" });
+        // 频闪修复：稳态轮询只更新 ts，不切换 status
+        // - 首帧未加载完：保持 "loading"（spinner 显示中）
+        // - 首帧已加载：保持 "ready"（不切回 loading，避免闪烁）
+        // - 错误状态：保持 "error"（onError 已设置，不被轮询覆盖）
+        setFrame((f) => ({ ts: Date.now(), status: f.status === "error" ? "error" : (firstFrameLoadedRef.current ? "ready" : "loading") }));
       }
     }, POLL_INTERVAL_MS);
   }, []);
@@ -185,6 +207,11 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
 
   useEffect(() => {
     if (isOpen && viewerUrl) {
+      // 频闪修复：每次打开面板 / 新 session（viewerUrl 变化）时重置首帧标记
+      // 让首次加载显示 loading spinner，首帧 onLoad 后进入稳态轮询
+      firstFrameLoadedRef.current = false
+      consecutiveErrorCountRef.current = 0
+      setFrame({ ts: Date.now(), status: "loading" })
       startPolling()
       startHeartbeat()
     } else {
@@ -198,6 +225,10 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
   }, [isOpen, viewerUrl, startPolling, stopPolling, startHeartbeat, stopHeartbeat])
 
   const handleRefresh = useCallback(() => {
+    // 频闪修复：用户主动刷新时临时显示 loading 反馈
+    // 重置 firstFrameLoadedRef 让 loading 指示器显示，onLoad 后自动恢复
+    firstFrameLoadedRef.current = false
+    consecutiveErrorCountRef.current = 0
     setFrame({ ts: Date.now(), status: "loading" })
   }, [])
 
@@ -247,6 +278,9 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
       return
     }
     setError(null)
+    // 频闪修复：重试时重置首帧标记，显示 loading
+    firstFrameLoadedRef.current = false
+    consecutiveErrorCountRef.current = 0
     setFrame({ ts: Date.now(), status: "loading" })
   }, [sessionExpired, closeViewer, setError])
 
@@ -294,7 +328,8 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
       } else {
         pushUrlHistory(targetUrl)
         setUrlInput(targetUrl)
-        // 触发画面刷新
+        // 频闪修复：导航后重置首帧标记，显示 loading（用户主动操作，期望反馈）
+        firstFrameLoadedRef.current = false
         setFrame({ ts: Date.now(), status: "loading" })
       }
     } catch (err) {
@@ -309,7 +344,8 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
     const url = goBackUrl()
     if (url) {
       setUrlInput(url)
-      // 触发导航（不调用 API，仅刷新画面；假设后端浏览器自身有历史栈）
+      // 频闪修复：用户主动操作，显示 loading 反馈
+      firstFrameLoadedRef.current = false
       setFrame({ ts: Date.now(), status: "loading" })
     }
   }, [goBackUrl])
@@ -318,6 +354,8 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
     const url = goForwardUrl()
     if (url) {
       setUrlInput(url)
+      // 频闪修复：用户主动操作，显示 loading 反馈
+      firstFrameLoadedRef.current = false
       setFrame({ ts: Date.now(), status: "loading" })
     }
   }, [goForwardUrl])
@@ -354,7 +392,8 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
         toast.error("输入失败", { description: err.error || `HTTP ${res.status}` })
       } else {
         toast.success("已输入")
-        // 触发画面刷新
+        // 频闪修复：输入后重置首帧标记，显示 loading（用户主动操作，期望反馈）
+        firstFrameLoadedRef.current = false
         setFrame({ ts: Date.now(), status: "loading" })
         // 清空 value 但保留 selector（方便连续输入不同值到同一框）
         setInputValue("")
@@ -460,7 +499,8 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
         toast.error("点击失败", { description: err.error || `HTTP ${res.status}` })
       } else {
         toast.success("已点击")
-        // 触发画面刷新
+        // 频闪修复：点击后重置首帧标记，显示 loading（用户主动操作，期望反馈）
+        firstFrameLoadedRef.current = false
         setFrame({ ts: Date.now(), status: "loading" })
       }
     } catch (err) {
@@ -762,6 +802,10 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
               data-testid="live-browser-frame"
               onLoad={() => {
                 consecutiveErrorCountRef.current = 0
+                // 频闪修复：首帧加载完成后标记，后续轮询不再切回 loading
+                if (!firstFrameLoadedRef.current) {
+                  firstFrameLoadedRef.current = true
+                }
                 setFrame((f) => ({ ...f, status: "ready" }))
               }}
               onError={() => {
@@ -771,9 +815,15 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
                   setFrame((f) => ({ ...f, status: "error" }))
                 }
               }}
-              className="absolute inset-0 w-full h-full object-contain bg-background"
+              // 频闪修复：异步解码 + 立即加载，避免阻塞渲染
+              decoding="async"
+              loading="eager"
+              // 频闪修复：避免拖动时浏览器显示拖影闪烁
+              draggable={false}
+              className="absolute inset-0 w-full h-full object-contain bg-background select-none"
             />
-            {frame.status === "loading" && (
+            {/* 频闪修复：loading 状态只在首帧未加载时显示，稳态轮询不显示 */}
+            {frame.status === "loading" && !firstFrameLoadedRef.current && (
               <div className="absolute top-2 right-2 flex items-center gap-1 text-[10px] text-muted-foreground bg-background/80 px-2 py-1 rounded pointer-events-none">
                 <Loader2 className="size-3 animate-spin" />
                 加载中

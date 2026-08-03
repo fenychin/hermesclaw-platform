@@ -33,7 +33,7 @@
     "build": "tsup",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "postinstall": "npx playwright-core install chromium"
+    "postinstall": "node -e \"if(!process.env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD){require('child_process').execSync('npx playwright-core install chromium',{stdio:'inherit'})}\""
   },
   "dependencies": {
     "@hermesclaw/event-contracts": "workspace:*",
