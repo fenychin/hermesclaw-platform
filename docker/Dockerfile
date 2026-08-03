@@ -1,5 +1,17 @@
+# syntax=docker/dockerfile:1.7
 # ─── HermesClaw 生产构建阶段 ───
+# 优化（2026-08-03）：启用 BuildKit cache mounts 加速增量构建
+#   - pnpm store 持久化 → pnpm install 仅下载新增包（1-2分钟 → 10-20秒）
+#   - Next.js .next/cache 持久化 → next build 增量构建（2-3分钟 → 30-60秒）
+#   - Playwright cache 持久化 → Chromium 不重复下载（1分钟 → 0秒）
+# 使用方式：DOCKER_BUILDKIT=1 docker compose build
 FROM node:22.20-bookworm-slim AS builder
+
+# 国内镜像加速（阿里云服务器直连海外 npm/apt 源慢）
+# apt → 阿里云 Debian 镜像；npm/pnpm/corepack → 淘宝 npmmirror
+# 注意：pnpm 不读 npm_config_registry 环境变量，必须用 .npmrc 配置（见下方）
+RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true
+ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
   python3 python3-pip python3-venv git ca-certificates curl \
@@ -8,10 +20,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # pnpm
 RUN corepack enable && corepack prepare pnpm@11.5.2 --activate
 
-# OpenClaw 2026.6.11（冻结版本）
-RUN npm install -g openclaw@2026.6.11
+# OpenClaw 2026.6.11（冻结版本）—— 显式指定 registry，避免走海外源
+RUN npm install -g openclaw@2026.6.11 --registry=https://registry.npmmirror.com
 
 WORKDIR /build
+
+# .npmrc：pnpm 读这个文件获取 registry（pnpm 不读 npm_config_registry 环境变量）
+# fetch-retries/fetch-retry-factor 提高对慢速 tarball 的容忍度
+RUN printf 'registry=https://registry.npmmirror.com\nfetch-retries=5\nfetch-retry-factor=2\nfetch-retry-mintimeout=20000\nfetch-retry-maxtimeout=120000\n' > /build/.npmrc
+
+# 跳过 Playwright Chromium 下载（177MB 海外 CDN，生产环境不需要浏览器自动化）
+# openclaw-adapter 的 postinstall 钩子会触发下载，设此环境变量跳过
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 # ── 依赖层 ──
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
@@ -24,7 +44,12 @@ COPY packages/industry-pack-sdk/package.json packages/industry-pack-sdk/package.
 # prisma schema 需在 pnpm install 前复制，apps/web postinstall 依赖它生成客户端
 COPY prisma/schema.prisma prisma/schema.prisma
 
-RUN pnpm install --frozen-lockfile --prod=false
+# 优化：--mount=type=cache 持久化 pnpm store
+#   首次构建：正常下载所有依赖（~1-2分钟）
+#   后续构建（lockfile 不变）：命中 cache，仅 link 不下载（~10秒）
+#   后续构建（lockfile 变动）：仅下载新增/变更的包（~20-30秒）
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --prod=false
 
 # ── 源码层 ──
 COPY . .
@@ -50,11 +75,19 @@ ENV INVITE_RECIPIENT_KEY="build-phase-placeholder-recipient-key-32chars"
 ENV ADMIN_PASSWORD="build-phase-placeholder"
 ENV OPENCLAW_GATEWAY_TOKEN="build-phase-placeholder-gateway-token"
 ENV NEXT_PUBLIC_VNC_PASSWORD="buildplaceholder"
-ENV NEXT_PUBLIC_APP_URL="http://localhost"
+# NEXT_PUBLIC_APP_URL 在构建时内联到客户端代码（og:image、metadataBase 等），
+# 必须用真实域名，否则 HTTPS 页面会出现 http://localhost 混合内容
+# 通过 ARG 注入，默认 http://localhost（开发），生产构建时由 docker-compose build.args 传入
+ARG NEXT_PUBLIC_APP_URL="http://localhost"
+ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 ENV AUTH_URL="http://localhost/api/auth"
 ENV NEXTAUTH_URL="http://localhost/api/auth"
 ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
-RUN pnpm build
+# 优化：--mount=type=cache 持久化 Next.js 构建缓存
+#   .next/cache 跨构建复用 → next build 增量编译（2-3分钟 → 30-60秒）
+#   注：cache mount 不会进入最终镜像，不影响镜像体积
+RUN --mount=type=cache,target=/build/apps/web/.next/cache \
+    pnpm build
 
 # 注意：不执行 pnpm install --prod 裁剪 dev 依赖。
 # 原因：next.config.ts 顶层 import @next/bundle-analyzer（devDep），
@@ -64,6 +97,10 @@ RUN pnpm build
 # ──────────────────────────────────────────────────────────────
 # 启动镜像
 FROM node:22.20-bookworm-slim
+
+# 国内镜像加速（启动阶段同样替换 apt 源 + npm 源，corepack prepare 需下载 pnpm）
+RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true
+ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
   python3 python3-venv ca-certificates curl \
@@ -104,14 +141,54 @@ COPY --from=builder /build/prisma prisma
 # 公共资源
 COPY --from=builder /build/apps/web/public apps/web/public
 
+# 行业包（文件系统 manifest，/api/industry-packs/available 运行时读取）
+# 路径解析候选：cwd/industry-packs → cwd/../industry-packs → cwd/../../industry-packs
+# 容器内 cwd=/app/apps/web（next start 工作目录），故放在 /app/industry-packs
+COPY --from=builder /build/industry-packs industry-packs
+
 # COPY 验证脚本（容器内迁移后校验使用）
 COPY scripts/m10-verify-tables.js scripts/m10-verify-tables.js
 
 # COPY 自动化调度 Workflow seed 脚本（migrate deploy 后、app 启动前执行）
 COPY scripts/seed-auto-workflow.js scripts/seed-auto-workflow.js
 
+# 预创建文件上传目录并放置占位文件，确保命名卷首次挂载时复制目录及权限
+# —— read_only: true 下，命名卷挂载点是唯一可写持久化路径
+# —— 首次挂载时 Docker 会将镜像中该目录的内容（含 .gitkeep）复制到卷中并继承权限
+# —— 不放置占位文件会导致目录被视为空，Docker 不会复制权限，卷归属 root → hermes 无法写入
+RUN mkdir -p apps/web/public/uploads && \
+    touch apps/web/public/uploads/.gitkeep
+
+# ── Playwright Chromium 安装（Live Browser 功能依赖）──
+# builder 阶段设置了 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 跳过下载，
+# 但生产环境 img 模式（默认）需要 Chromium 二进制启动 headless 浏览器。
+# 系统依赖参考：https://playwright.dev/docs/browsers#chromium-1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+  libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+  libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+  libgbm1 libasound2 libatspi2.0-0 libxshmfence1 \
+  && rm -rf /var/lib/apt/lists/*
+
+# 以 hermes 用户安装 Chromium（二进制存入 ~/.cache/ms-playwright，运行时只读即可）
+# 使用淘宝 npmmirror 镜像加速下载（直连海外 CDN 在阿里云服务器上极慢）
+# pnpm 顶层符号链接在构建阶段不可用，用 find 定位 .pnpm 中的实际 cli.js 路径
+#
+# 优化（2026-08-03）：用 BuildKit cache mount 加速 Chromium 下载
+#   cache mount 不会进入最终镜像，所以下载后需要 cp 到镜像层路径
+#   首次构建：下载 177MB → cp 到镜像层（~1分钟）
+#   后续构建：cache 命中 → playwright 跳过下载 → cp 从 cache 到镜像层（~2秒）
+ENV PLAYWRIGHT_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright
+USER hermes
+RUN --mount=type=cache,target=/tmp/pw-cache \
+    PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-cache \
+    node $(find ./node_modules/.pnpm -path "*/playwright-core/cli.js" | head -1) install chromium && \
+    mkdir -p /home/hermes/.cache/ms-playwright && \
+    cp -a /tmp/pw-cache/. /home/hermes/.cache/ms-playwright/
+USER root
+
 # D-P0-3 修复：将 /app 目录归属切换到 hermes 用户，允许 non-root 进程写入
 # —— .next 缓存目录、tmpfs /tmp、openclaw_state 卷均需 hermes 可写
+# —— uploads 目录在卷挂载后须可写（file-upload-service 写入文件）
 RUN chown -R hermes:hermes /app
 
 # D-P0-3 修复：切换到 non-root 用户

@@ -17,15 +17,46 @@ apps/web/.next/
 packages/*/dist/
 .turbo/
 node_modules/
+**/node_modules/
 
-# D-P0-2 补充：减小构建上下文体积
+# 优化（2026-08-03）：进一步减小构建上下文体积，加速 docker build context 上传
 .git/
 .gitignore
 .github/
+.workbuddy/
+.agents/
+.claude/
 docs/
 tests/
 apps/web/__tests__/
 apps/web/e2e/
 apps/web/tests/
+apps/web/src/test/
+apps/web/src/**/__tests__/
+apps/web/tsc-full.txt
+apps/web/check-schema.*
 *.md
 !apps/research-service/README.md
+
+# 脚本/工具不参与构建（减少 context 体积）
+scripts/perf/
+scripts/verification/
+scripts/*.ps1
+apps/web/scripts/
+tools/
+
+# 临时文件和诊断脚本
+*.txt
+*.log
+*.tmp
+.tmp-*
+check-search.*
+query-*.*
+test-*.mjs
+test-*.ps1
+field_usage*.cjs
+nengli.md
+hermesclaw-marketing.html
+vercel.json
+caps2.json
+components.json

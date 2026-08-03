@@ -118,6 +118,8 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
   const [stopping, setStopping] = useState(false);
   // Phase 5：错误降级 —— session 过期时显示 "请重新打开"
   const [sessionExpired, setSessionExpired] = useState(false);
+  // 截图连续错误计数（频闪修复）：单次错误不立即切换 UI 状态，避免 onError 循环闪烁
+  const consecutiveErrorCountRef = useRef(0);
 
   // 轮询：当 isOpen && viewerUrl 时，每 POLL_INTERVAL_MS 刷新一次 <img>
   // Phase 5.5 修复：dev 模式下**只 fetch 一次**——避免 SVG placeholder 反复卸载/挂载导致"闪屏"
@@ -744,27 +746,42 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
         ) : viewerUrl ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
+            {/*
+              频闪修复（2026-08-03）：
+              - 去掉 key={frame.ts}：之前每次 frame.ts 变化都强制 React 卸载/挂载 <img>，
+                导致旧图被清空→显示空白→新图加载完成的循环闪烁（每秒一次）。
+              - 去掉 loading 状态的 opacity 切换：opacity 在 70↔100 之间切换也会导致视觉闪烁。
+              - 让浏览器自然替换 src：旧图保留显示，新图在后台加载完成后平滑替换。
+              - 加载中指示器单独放在右上角，不干扰主画面。
+              - onError 仅记录错误计数，达到连续 3 次失败才显示错误状态，避免单次失败循环闪烁。
+            */}
             <img
               ref={imgRef}
-              key={frame.ts}
               src={`${viewerUrl}${viewerUrl.includes("?") ? "&" : "?"}t=${frame.ts}`}
               alt="实时浏览器当前画面"
               data-testid="live-browser-frame"
-              onLoad={() => setFrame((f) => ({ ...f, status: "ready" }))}
-              onError={() => {
-                setFrame((f) => ({ ...f, status: "error" }))
-                // 一次错误不立即关面板；保留让用户手动重试或关闭
+              onLoad={() => {
+                consecutiveErrorCountRef.current = 0
+                setFrame((f) => ({ ...f, status: "ready" }))
               }}
-              className={cn(
-                "absolute inset-0 w-full h-full object-contain bg-background",
-                frame.status === "loading" && "opacity-70",
-                frame.status === "error" && "opacity-40",
-              )}
+              onError={() => {
+                consecutiveErrorCountRef.current += 1
+                // 连续 3 次失败才显示错误状态，避免单次网络抖动循环闪烁
+                if (consecutiveErrorCountRef.current >= 3) {
+                  setFrame((f) => ({ ...f, status: "error" }))
+                }
+              }}
+              className="absolute inset-0 w-full h-full object-contain bg-background"
             />
             {frame.status === "loading" && (
-              <div className="absolute top-2 right-2 flex items-center gap-1 text-[10px] text-muted-foreground bg-background/80 px-2 py-1 rounded">
+              <div className="absolute top-2 right-2 flex items-center gap-1 text-[10px] text-muted-foreground bg-background/80 px-2 py-1 rounded pointer-events-none">
                 <Loader2 className="size-3 animate-spin" />
                 加载中
+              </div>
+            )}
+            {frame.status === "error" && (
+              <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground bg-background/60 pointer-events-none">
+                截图获取失败，正在重试…
               </div>
             )}
           </>
