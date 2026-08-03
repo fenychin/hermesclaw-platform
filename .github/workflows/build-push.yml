@@ -1,0 +1,78 @@
+# 自动构建 Docker 镜像并推送到 GitHub Container Registry (ghcr.io)
+#
+# 解决的问题（2026-08-04）：
+#   之前在服务器上 docker build，存在 3 个根本缺陷：
+#   1. 镜像无标签（Repository: <none>），无法追溯 commit
+#   2. 服务器构建耗时 8-10 分钟，改一行代码就要全量构建
+#   3. 本地 macOS 与服务器 Linux 构建环境不一致
+#
+# 本 workflow 改为 GitHub Actions 构建：
+#   - 每次 push 自动触发
+#   - 镜像标签 = commit SHA，可追溯
+#   - BuildKit cache (gha) 加速后续构建
+#   - 构建产物推到 ghcr.io，服务器只 docker pull
+#
+# 部署方式：
+#   ./scripts/deploy-quick.sh  # 自动读取当前 commit SHA，拉对应镜像
+name: Build and Push to ghcr.io
+
+on:
+  push:
+    branches: [V3.00.18.09-MVP, main]
+
+# 同分支多次 push 取消旧运行
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-push:
+    name: Build and Push Docker Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        run: |
+          echo "sha=${GITHUB_SHA}" >> $GITHUB_OUTPUT
+          echo "short_sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Build and Push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            GIT_SHA=${{ steps.meta.outputs.sha }}
+            BUILD_TIME=${{ github.run_id }}
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'https://os.acadai.cn' }}
+
+      - name: Summary
+        run: |
+          echo "### 镜像构建完成" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- 镜像: \`ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit: \`${{ steps.meta.outputs.short_sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- 部署命令: \`./scripts/deploy-quick.sh\`" >> $GITHUB_STEP_SUMMARY
