@@ -242,6 +242,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # —— DATABASE_URL 必须由 docker-compose env 注入（prod 文件已用 ${DATABASE_URL:?} 强制必填）
 ENV OPENCLAW_GATEWAY_URL=ws://127.0.0.1:18789
 
+# ── 版本可追溯（2026-08-04 修复）──
+# GitHub Actions 构建时传入 GIT_SHA + BUILD_TIME，写入 version.json
+# /api/version 端点读取此文件，部署脚本 smoke test 校验版本一致性
+# 本地 docker build 不传 ARG 时默认 unknown，不影响开发
+ARG GIT_SHA=unknown
+ARG BUILD_TIME=unknown
+RUN echo "{\"sha\":\"$GIT_SHA\",\"time\":\"$BUILD_TIME\",\"image\":\"hermesclaw-app\"}" > /app/version.json
+
 EXPOSE 3000
 
 # S3/P2-1 修复：添加 Dockerfile HEALTHCHECK（独立 docker run 时也有健康检查）

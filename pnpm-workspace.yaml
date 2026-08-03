@@ -1,6 +1,14 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# 统一 playwright-core 版本（2026-08-04 修复）
+# 之前 apps/web 用 1.61.1（期望 chromium-1228），openclaw 全局包用 1.60.0（期望 chromium-1223），
+# 导致运行时找不到匹配的 Chromium 二进制，浏览器功能失败。
+# overrides 强制所有依赖 playwright-core 的包都用 1.61.1，与镜像中下载的 chromium-1228 匹配。
+overrides:
+  playwright-core: 1.61.1
+
 allowBuilds:
   '@embedded-postgres/darwin-arm64': true
   '@embedded-postgres/darwin-x64': true

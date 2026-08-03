@@ -57,6 +57,11 @@ services:
 
   # ── HermesClaw Web（Next.js + OpenClaw Gateway 双进程）────────────────
   app:
+    # 版本可追溯（2026-08-04 修复）：
+    #   - GitHub Actions 构建镜像并推到 ghcr.io，标签 = commit SHA
+    #   - 部署时通过 IMAGE_TAG 环境变量指定要部署的版本
+    #   - 本地开发或无 ghcr 访问时，docker compose build 会构建到本标签
+    image: ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -64,6 +69,9 @@ services:
         # 构建时注入真实域名：NEXT_PUBLIC_ 变量在构建时内联到客户端代码，
         # 运行时 env 无法覆盖。缺失会导致 og:image 引用 http://localhost（混合内容）
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+        # 版本注入（GitHub Actions 构建时传入）
+        GIT_SHA: ${GIT_SHA:-local-build}
+        BUILD_TIME: ${BUILD_TIME:-unknown}
     restart: unless-stopped
     ports:
       - "${APP_PORT:-3000}:3000"
