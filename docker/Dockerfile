@@ -177,9 +177,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #   cache mount 不会进入最终镜像，所以下载后需要 cp 到镜像层路径
 #   首次构建：下载 177MB → cp 到镜像层（~1分钟）
 #   后续构建：cache 命中 → playwright 跳过下载 → cp 从 cache 到镜像层（~2秒）
+#   注意：cache mount 默认所有者是 root，USER hermes 后无法写入
+#   用 uid=1001,gid=1001 指定 cache mount 所有者为 hermes 用户
 ENV PLAYWRIGHT_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright
 USER hermes
-RUN --mount=type=cache,target=/tmp/pw-cache \
+RUN --mount=type=cache,target=/tmp/pw-cache,uid=1001,gid=1001 \
     PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-cache \
     node $(find ./node_modules/.pnpm -path "*/playwright-core/cli.js" | head -1) install chromium && \
     mkdir -p /home/hermes/.cache/ms-playwright && \
