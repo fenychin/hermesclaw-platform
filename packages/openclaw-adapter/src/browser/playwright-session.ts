@@ -553,10 +553,9 @@ export async function createPlaywrightBrowser(
       "--disable-features=IsolateOrigins,site-per-process",
       "--disable-infobars",
       "--window-size=1920,1080",
-      // 修复（2026-08-04）：read_only 文件系统下 Chromium 用户数据目录可写
-      // 默认 ~/.config/chromium 在 read_only 容器中不可写，启动会失败。
-      // 指定到 /tmp（已挂载 tmpfs），让 Chromium 写入运行时数据。
-      "--user-data-dir=/tmp/chrome-data",
+      // 注意：不能传 --user-data-dir 给 launch()，Playwright 会报错。
+      // read_only 文件系统下用户数据目录可写性由 tmpfs /home/hermes/.config 解决。
+      // Playwright 1.61 内部会创建临时 user-data-dir，需要 /tmp 可写（已挂载 tmpfs）。
     ],
   })
 
