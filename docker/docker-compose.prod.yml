@@ -62,6 +62,22 @@ services:
     #   - 部署时通过 IMAGE_TAG 环境变量指定要部署的版本
     #   - 本地开发或无 ghcr 访问时，docker compose build 会构建到本标签
     image: ghcr.io/fenychin/hermesclaw-app:${IMAGE_TAG:-latest}
+    # 临时修复（2026-08-04）：OpenClaw Gateway 启动失败 — bin 脚本用相对路径
+    # tryImport("./dist/entry.js") 查找入口，但 Dockerfile CMD 的 cwd=/app，
+    # 查找 /app/dist/entry.js 不存在（实际在 /usr/local/lib/node_modules/openclaw/dist/）。
+    # 此 command 覆盖 Dockerfile CMD，在执行 openclaw 前先 cd 到包目录。
+    # TODO: Dockerfile CMD 已同步修复，下次镜像构建后可移除此 command 覆盖。
+    command:
+      - sh
+      - -c
+      - |
+        set -e && \
+        cd apps/web && NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma && \
+        cd /app && node scripts/m10-verify-tables.js && \
+        (node scripts/seed-auto-workflow.js || true) && \
+        (cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
+        sleep 2 && \
+        cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' node ./node_modules/next/dist/bin/next start -p 3000
     build:
       context: ..
       dockerfile: docker/Dockerfile
