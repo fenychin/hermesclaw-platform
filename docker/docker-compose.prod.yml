@@ -199,6 +199,11 @@ services:
       - no-new-privileges:true
 
     read_only: true
+    # ── P1-2 修复：扩大 /dev/shm 解决 Chromium 崩溃 ──
+    # Docker 默认 /dev/shm 仅 64MB，Chromium 渲染大页面时共享内存不足会崩溃
+    # 表现：Browser disconnected → page.goto: Target page, context or browser has been closed
+    # 修复：扩大到 512MB（足够 Chromium 渲染常规页面）
+    shm_size: "512m"
     tmpfs:
       - /tmp
       # P2-9 修复：Next.js ISR 缓存目录在只读文件系统下需要可写
