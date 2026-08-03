@@ -213,7 +213,9 @@ services:
   # - 记忆体不演化（memory-consolidation）
   # 现补齐与 docker-compose.yml 一致的 cron sidecar
   cron:
-    image: supercronic/supercronic:latest
+    # alpine + crond 替代 supercronic（supercronic 镜像在国内 Docker Hub 拉取超时）
+    # alpine 仅 8MB，crond 是 busybox 内置功能，无外部依赖
+    image: alpine:latest
     restart: unless-stopped
     depends_on:
       app:
@@ -222,8 +224,12 @@ services:
       APP_URL: http://app:3000
       CRON_SECRET: ${CRON_SECRET:?CRON_SECRET 必须设置}
     volumes:
-      - ./crontab:/etc/crontab:ro
-    command: ["supercronic", "/etc/crontab"]
+      - ./crontab:/etc/crontabs/root:ro
+    # alpine crond 替代 supercronic（supercronic 镜像在国内拉取超时）
+    # alpine 自带 busybox wget，crontab 用 wget 替代 curl，无需安装额外依赖
+    # crond -f 前台运行，-l 8 设置详细日志
+    entrypoint: []
+    command: ["crond", "-f", "-l", "8"]
     deploy:
       resources:
         limits:
