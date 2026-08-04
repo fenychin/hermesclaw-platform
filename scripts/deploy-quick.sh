@@ -118,16 +118,18 @@ if [ "$MODE" = "pull" ]; then
   # 2. 确认本地代码已推送到 GitHub
   log "检查本地是否已推送到 GitHub..."
   LOCAL_SHA=$(git rev-parse HEAD)
-  REMOTE_SHA=$(git ls-remote origin HEAD 2>/dev/null | awk '{print $1}' || echo "")
+  CURRENT_BRANCH=$(git branch --show-current)
+  # 用当前分支名查远程，而非 origin HEAD（origin HEAD 指向默认分支，可能是 main）
+  REMOTE_SHA=$(git ls-remote origin "refs/heads/$CURRENT_BRANCH" 2>/dev/null | awk '{print $1}' || echo "")
   if [ -z "$REMOTE_SHA" ]; then
-    err "无法获取远程仓库 HEAD，请检查网络或 git remote 配置"
+    err "无法获取远程仓库 $CURRENT_BRANCH，请检查网络或 git remote 配置"
     exit 1
   fi
   if [ "$LOCAL_SHA" != "$REMOTE_SHA" ]; then
     err "本地有未推送的 commit！"
     err "  本地 HEAD: $(git log --oneline -1)"
-    err "  远程 HEAD: ${REMOTE_SHA:0:7}"
-    err "请先执行: git push origin $(git branch --show-current)"
+    err "  远程 $CURRENT_BRANCH: ${REMOTE_SHA:0:7}"
+    err "请先执行: git push origin $CURRENT_BRANCH"
     exit 1
   fi
   ok "本地与远程一致"
