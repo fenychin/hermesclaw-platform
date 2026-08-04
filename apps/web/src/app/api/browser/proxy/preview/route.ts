@@ -83,6 +83,24 @@ export const GET = withRBAC<{ params: Promise<Record<string, never>> }>(
 
     try {
       const base64 = await sess.screenshot()
+
+      // 修复 2（2026-08-04）：检测占位 PNG（Chromium 崩溃后 screenshot 返回 1x1 透明 PNG）
+      // 之前占位 PNG 作为 200 + image/png 返回，前端 <img> onLoad 成功，不触发 onError，
+      // 导致 UI 永远显示空白而非 error 状态（白屏根因）。
+      // 现在检测到占位 PNG 时返回 503，让前端 onError 触发 → consecutiveErrorCountRef 增加 → 显示 error UI
+      const PLACEHOLDER_PNG_BASE64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+      if (base64 === PLACEHOLDER_PNG_BASE64) {
+        logger.warn("[browser/proxy/preview] Chromium 会话已关闭，返回 503", { sessionId })
+        return new Response("browser session closed", {
+          status: 503,
+          headers: {
+            "X-Browser-Session-Status": "closed",
+            "Retry-After": "5",
+          },
+        })
+      }
+
       // base64 → Buffer → Uint8Array
       const bytes = Uint8Array.from(Buffer.from(base64, "base64"))
       return new Response(bytes, {
