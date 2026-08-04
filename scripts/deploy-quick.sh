@@ -1,30 +1,36 @@
 #!/usr/bin/env bash
 # ────────────────────────────────────────────────────────────────────────────
-# HermesClaw 部署脚本（v2 — ghcr.io 镜像版本）
+# HermesClaw 部署脚本（v3 — 镜像唯一交付物）
 #
-# 重构（2026-08-04）：
-#   原方案在服务器上 docker build，存在 3 个根本缺陷：
-#   1. 镜像无标签（<none>），无法追溯 commit
-#   2. 构建耗时 8-10 分钟，改一行代码就要全量构建
-#   3. 代码与镜像版本脱节（git pull 了但没 build）
+# 重构（2026-08-04 v3）：
+#   v2 问题：同时 rsync 源码 + docker pull 镜像，造成服务器上源码与容器内代
+#   码版本不一致，导致本地已修复的功能在服务器反复失败。
 #
-# 新流程：
-#   1. 本地 git rev-parse 获取 commit SHA
-#   2. 服务器 docker pull ghcr.io/fenychin/hermesclaw-app:<sha>
-#   3. 同步代码（用于 prisma migrations + 配置文件）
-#   4. 跑 prisma migrate deploy
-#   5. 用 IMAGE_TAG=<sha> 启动容器
+#   根本原因：rsync 源码是旧方案（服务器 docker build）的遗留步骤，在新方案
+#   （ghcr.io 镜像）中变成冗余且有害的双源同步。
+#
+# v3 核心原则：Docker 镜像 = 唯一交付物。服务器文件系统上不存在源码。
+#
+# 新流程（pull 模式）：
+#   1. 部署前校验：git push 状态 / ghcr.io 镜像是否存在 / 本地工作区干净
+#   2. 同步配置文件（仅 docker-compose、crontab、browser-vnc，不含源码）
+#   3. 服务器 docker pull 镜像
+#   4. 用新镜像跑 prisma migrate deploy（非旧容器）
+#   5. 用 IMAGE_TAG=<sha> 启动容器（--force-recreate）
 #   6. 等待健康检查
-#   7. Smoke test 验证版本 + 功能
+#   7. Smoke test 验证版本
+#   8. 写入 deployed.json（可追溯 + 可回滚）
 #
 # 用法：
-#   ./scripts/deploy-quick.sh              # 部署当前 commit
+#   ./scripts/deploy-quick.sh              # 部署当前 HEAD
 #   ./scripts/deploy-quick.sh <commit-sha>  # 部署指定 commit
-#   ./scripts/deploy-quick.sh --build      # 服务器本地构建（无 GitHub Actions 时用）
+#   ./scripts/deploy-quick.sh --build      # 服务器本地构建（仅 ghcr.io 不可用时）
+#   ./scripts/deploy-quick.sh --rollback   # 回滚到上一个版本
 #
 # 前置条件：
-#   - GitHub Actions workflow (.github/workflows/build-push.yml) 已触发构建
-#   - ghcr.io 镜像为 private，服务器需先 docker login ghcr.io
+#   - 本地代码已 git push 到 GitHub
+#   - GitHub Actions build-push.yml 已完成镜像构建
+#   - 服务器已 docker login ghcr.io（私有镜像）
 # ────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -33,10 +39,12 @@ REMOTE_HOST="${DEPLOY_HOST:-root@139.224.245.136}"
 REMOTE_DIR="${DEPLOY_DIR:-/opt/hermesclaw/repo}"
 ENV_FILE="${DEPLOY_ENV_FILE:-/opt/hermesclaw/env/production.env}"
 COMPOSE_FILE="docker/docker-compose.prod.yml"
+DEPLOYED_JSON="${DEPLOYED_JSON:-/opt/hermesclaw/deployed.json}"
 REGISTRY="ghcr.io"
 OWNER="fenychin"
 IMAGE="hermesclaw-app"
 BASE_URL="${BASE_URL:-https://os.acadai.cn}"
+GITHUB_TOKEN="${GITHUB_TOKEN:-}"
 
 # 颜色
 RED='\033[0;31m'
@@ -51,23 +59,98 @@ warn(){ echo -e "${YELLOW}[$(date +%H:%M:%S)] ⚠${NC} $*"; }
 err() { echo -e "${RED}[$(date +%H:%M:%S)] ✗${NC} $*" >&2; }
 
 # ── 参数解析 ──
-MODE="pull"  # 默认拉镜像模式
+MODE="pull"
 TARGET_SHA=""
+SKIP_MIGRATE=false
+ROLLBACK_MODE=false
 for arg in "$@"; do
   case $arg in
-    --build)  MODE="build" ;;  # 服务器本地构建（无 GitHub Actions 时用）
-    --no-migrate) SKIP_MIGRATE=true ;;
-    --*) echo "未知参数: $arg"; exit 1 ;;
-    *) TARGET_SHA="$arg" ;;  # 指定 commit SHA
+    --build)       MODE="build" ;;
+    --rollback)    ROLLBACK_MODE=true ;;
+    --no-migrate)  SKIP_MIGRATE=true ;;
+    --*)           echo "未知参数: $arg"; exit 1 ;;
+    *)             TARGET_SHA="$arg" ;;
   esac
 done
 
-# 如果未指定 SHA，用当前 HEAD
+# ── 回滚模式 ──
+if [ "$ROLLBACK_MODE" = true ]; then
+  log "回滚模式：读取 deployed.json 历史记录..."
+  PREV_SHA=$(ssh "$REMOTE_HOST" "cat $DEPLOYED_JSON 2>/dev/null" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+history=d.get('history',[])
+if len(history)>=2:
+    print(history[-2]['tag'])
+else:
+    print('')
+" 2>/dev/null || echo "")
+  if [ -z "$PREV_SHA" ]; then
+    err "无法找到上一个部署版本（history 记录不足 2 条）"
+    ssh "$REMOTE_HOST" "cat $DEPLOYED_JSON 2>/dev/null || echo '(deployed.json 不存在)'"
+    exit 1
+  fi
+  TARGET_SHA="$PREV_SHA"
+  log "回滚目标: $TARGET_SHA"
+fi
+
+# ── 确定目标 SHA ──
 if [ -z "$TARGET_SHA" ]; then
   TARGET_SHA=$(git rev-parse HEAD)
 fi
 SHORT_SHA=$(echo "$TARGET_SHA" | cut -c1-7)
 FULL_IMAGE="$REGISTRY/$OWNER/$IMAGE:$SHORT_SHA"
+
+# ════════════════════════════════════════════════════════════════════════════
+# 部署前校验（pull 模式）
+# ════════════════════════════════════════════════════════════════════════════
+if [ "$MODE" = "pull" ]; then
+
+  # 1. 确认本地工作区干净
+  log "检查本地 git 状态..."
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    err "本地有未提交的修改，请先 commit 并 push"
+    git status --short
+    exit 1
+  fi
+  ok "本地工作区干净"
+
+  # 2. 确认本地代码已推送到 GitHub
+  log "检查本地是否已推送到 GitHub..."
+  LOCAL_SHA=$(git rev-parse HEAD)
+  REMOTE_SHA=$(git ls-remote origin HEAD 2>/dev/null | awk '{print $1}' || echo "")
+  if [ -z "$REMOTE_SHA" ]; then
+    err "无法获取远程仓库 HEAD，请检查网络或 git remote 配置"
+    exit 1
+  fi
+  if [ "$LOCAL_SHA" != "$REMOTE_SHA" ]; then
+    err "本地有未推送的 commit！"
+    err "  本地 HEAD: $(git log --oneline -1)"
+    err "  远程 HEAD: ${REMOTE_SHA:0:7}"
+    err "请先执行: git push origin $(git branch --show-current)"
+    exit 1
+  fi
+  ok "本地与远程一致"
+
+  # 3. 确认 ghcr.io 镜像存在
+  if [ -n "$GITHUB_TOKEN" ]; then
+    log "检查 ghcr.io 镜像是否存在..."
+    HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+      -H "Authorization: Bearer $GITHUB_TOKEN" \
+      "https://ghcr.io/v2/$OWNER/$IMAGE/manifests/$SHORT_SHA" 2>/dev/null || echo "000")
+    if [ "$HTTP_CODE" != "200" ]; then
+      err "镜像 $FULL_IMAGE 在 ghcr.io 上不存在（HTTP $HTTP_CODE）"
+      err "GitHub Actions 构建可能尚未完成（push 后约 3-5 分钟）"
+      err "可等待后重试，或使用 --build 模式在服务器本地构建"
+      exit 1
+    fi
+    ok "镜像已就绪"
+  else
+    warn "未设置 GITHUB_TOKEN，跳过镜像存在性检查"
+    warn "如果镜像未构建完成，docker pull 阶段会失败"
+  fi
+
+fi
 
 # ── 检查远程连接 ──
 log "检查服务器连接..."
@@ -80,53 +163,64 @@ ok "服务器连接正常"
 log "目标版本: $SHORT_SHA"
 log "镜像: $FULL_IMAGE"
 
-# ── Step 1: 同步代码（用于 prisma migrations + 配置文件）──
-log "同步代码到服务器（rsync 增量）..."
+# ════════════════════════════════════════════════════════════════════════════
+# Step 1: 同步配置文件（非源码）
+# ════════════════════════════════════════════════════════════════════════════
 START_TS=$(date +%s)
 
-RSYNC_EXCLUDES=(
-  --exclude '.git/'
-  --exclude 'node_modules/'
-  --exclude '.next/'
-  --exclude 'apps/web/.next/'
-  --exclude 'packages/*/dist/'
-  --exclude '.turbo/'
-  --exclude 'docs/'
-  --exclude 'tests/'
-  --exclude '.env'
-  --exclude '.env.*'
-  --exclude '*.md'
-  --exclude '.claude/'
-  --exclude '.agents/'
-  --exclude '.workbuddy/'
-)
+if [ "$MODE" = "pull" ]; then
+  # pull 模式：只同步配置文件，不传源码
+  # 镜像 = 唯一交付物，源码在镜像内
+  log "同步配置文件到服务器（仅 docker-compose / crontab / browser-vnc）..."
+  ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/docker/browser-vnc"
+  rsync -az \
+    docker/docker-compose.prod.yml \
+    docker/docker-compose.canary.yml \
+    docker/crontab \
+    docker/browser-vnc/Dockerfile \
+    docker/browser-vnc/docker-compose.yml \
+    docker/browser-vnc/start.sh \
+    docker/browser-vnc/supervisord.conf \
+    "$REMOTE_HOST:$REMOTE_DIR/docker/"
+  ok "配置文件同步完成"
 
-rsync -az "${RSYNC_EXCLUDES[@]}" ./ "$REMOTE_HOST:$REMOTE_DIR/"
+elif [ "$MODE" = "build" ]; then
+  # build 模式：需要全量源码在服务器上构建
+  log "同步源码到服务器（git fetch + reset，build 模式）..."
+  if ! ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+    git fetch origin --tags 2>/dev/null; \
+    git reset --hard $TARGET_SHA"; then
+    err "git reset --hard $TARGET_SHA 失败"
+    exit 1
+  fi
+  ok "源码同步完成 — git reset 到 $SHORT_SHA"
+fi
+
 SYNC_END_TS=$(date +%s)
-ok "代码同步完成（$((SYNC_END_TS - START_TS))秒）"
 
-# ── Step 2: 镜像获取（pull 或 build）──
+# ════════════════════════════════════════════════════════════════════════════
+# Step 2: 镜像获取
+# ════════════════════════════════════════════════════════════════════════════
 if [ "$MODE" = "pull" ]; then
   log "拉取镜像: $FULL_IMAGE"
   if ! ssh "$REMOTE_HOST" "docker pull $FULL_IMAGE"; then
     err "镜像拉取失败: $FULL_IMAGE"
-    err ""
     err "可能原因："
     err "  1. GitHub Actions 构建未完成（push 后约 3-5 分钟）"
-    err "  2. 服务器未 docker login ghcr.io（运行: echo \$GITHUB_PAT | docker login ghcr.io -u fenychin --password-stdin）"
+    err "  2. 服务器未 docker login ghcr.io"
     err "  3. 镜像为 private，需 PAT 有 read:packages 权限"
-    err ""
-    err "临时方案：用 --build 模式在服务器本地构建"
-    err "  ./scripts/deploy-quick.sh --build"
+    err "临时方案：./scripts/deploy-quick.sh --build"
     exit 1
   fi
   ok "镜像拉取完成"
+
 elif [ "$MODE" = "build" ]; then
-  log "服务器本地构建镜像（fallback 模式，无 GitHub Actions 时用）..."
+  log "服务器本地构建镜像（fallback 模式）..."
   BUILD_START=$(date +%s)
   if ! ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
     DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1 \
     GIT_SHA=$TARGET_SHA BUILD_TIME=$(date +%s) \
+    IMAGE_TAG=$SHORT_SHA \
     docker compose -f $COMPOSE_FILE --env-file $ENV_FILE build app"; then
     err "镜像构建失败"
     exit 1
@@ -135,12 +229,14 @@ elif [ "$MODE" = "build" ]; then
   ok "镜像构建完成（$((BUILD_END - BUILD_START))秒）"
 fi
 
-# ── Step 3: 数据库迁移 ──
-if [ "${SKIP_MIGRATE:-false}" != "true" ]; then
-  log "运行数据库迁移（prisma migrate deploy）..."
-  # 用旧镜像跑迁移（避免新镜像启动失败影响迁移）
-  # 迁移幂等：已应用的 migration 不会重复执行
+# ════════════════════════════════════════════════════════════════════════════
+# Step 3: 数据库迁移（用新镜像，非旧容器）
+# ════════════════════════════════════════════════════════════════════════════
+if [ "$SKIP_MIGRATE" != "true" ]; then
+  log "运行数据库迁移（prisma migrate deploy，使用新镜像）..."
+  # 关键修复：用 IMAGE_TAG 指定新镜像跑迁移，确保 prisma 二进制与 migration 文件版本一致
   if ! ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+    IMAGE_TAG=$SHORT_SHA \
     docker compose -f $COMPOSE_FILE --env-file $ENV_FILE run --rm --no-deps app \
     sh -c 'cd apps/web && NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma'"; then
     err "数据库迁移失败"
@@ -150,14 +246,18 @@ if [ "${SKIP_MIGRATE:-false}" != "true" ]; then
   ok "数据库迁移完成"
 fi
 
-# ── Step 4: 重建容器（用指定版本镜像）──
+# ════════════════════════════════════════════════════════════════════════════
+# Step 4: 重建容器（用指定版本镜像）
+# ════════════════════════════════════════════════════════════════════════════
 log "重建容器（版本: $SHORT_SHA）..."
 ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
   IMAGE_TAG=$SHORT_SHA \
   docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d app --no-deps --force-recreate"
 ok "容器重建完成"
 
-# ── Step 5: 等待健康检查 ──
+# ════════════════════════════════════════════════════════════════════════════
+# Step 5: 等待健康检查
+# ════════════════════════════════════════════════════════════════════════════
 log "等待容器健康检查..."
 HEALTH_START=$(date +%s)
 MAX_WAIT=90
@@ -180,9 +280,11 @@ while true; do
 done
 echo ""
 
-# ── Step 6: Smoke test ──
+# ════════════════════════════════════════════════════════════════════════════
+# Step 6: Smoke test
+# ════════════════════════════════════════════════════════════════════════════
 log "运行 smoke test..."
-sleep 5  # 等 Next.js 启动完成
+sleep 5
 
 # 版本校验
 VERSION_RESPONSE=$(ssh "$REMOTE_HOST" "docker exec \$(cd $REMOTE_DIR && IMAGE_TAG=$SHORT_SHA docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps -q app) curl -s http://localhost:3000/api/version 2>/dev/null" || echo '{}')
@@ -192,7 +294,7 @@ if [ "$ACTUAL_SHA" = "unknown" ] || [ -z "$ACTUAL_SHA" ]; then
   warn "版本端点返回异常: $VERSION_RESPONSE"
 elif [ "$(echo "$ACTUAL_SHA" | cut -c1-7)" != "$SHORT_SHA" ]; then
   err "版本不匹配！期望 $SHORT_SHA，实际 $(echo "$ACTUAL_SHA" | cut -c1-7)"
-  err "镜像版本与代码不一致，部署失败"
+  err "镜像版本与运行版本不一致，部署失败"
   exit 1
 else
   ok "版本一致: $SHORT_SHA"
@@ -205,6 +307,43 @@ if [ "$HEALTH_STATUS" = "200" ]; then
 else
   warn "/api/health 返回 $HEALTH_STATUS"
 fi
+
+# ════════════════════════════════════════════════════════════════════════════
+# Step 7: 写入 deployed.json（可追溯 + 可回滚）
+# ════════════════════════════════════════════════════════════════════════════
+log "写入部署记录..."
+IMAGE_SHA256=$(ssh "$REMOTE_HOST" "docker inspect --format='{{.Id}}' $FULL_IMAGE 2>/dev/null" | cut -d: -f2 | cut -c1-12 || echo "unknown")
+DEPLOY_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+ssh "$REMOTE_HOST" "python3 -c \"
+import json, os, sys
+deployed_file = '$DEPLOYED_JSON'
+entry = {
+    'tag': '$SHORT_SHA',
+    'fullSha': '$TARGET_SHA',
+    'imageSha': '$IMAGE_SHA256',
+    'deployedAt': '$DEPLOY_TIME',
+    'mode': '$MODE',
+    'image': '$FULL_IMAGE'
+}
+data = {'current': '$SHORT_SHA', 'history': []}
+if os.path.exists(deployed_file):
+    try:
+        with open(deployed_file) as f:
+            data = json.load(f)
+    except:
+        pass
+# 避免重复记录同一个版本
+if data.get('history') and data['history'][-1].get('tag') == '$SHORT_SHA':
+    data['history'][-1] = entry
+else:
+    data['history'].append(entry)
+data['current'] = '$SHORT_SHA'
+with open(deployed_file, 'w') as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+print('ok')
+\" 2>/dev/null" || warn "deployed.json 写入失败（不影响部署）"
+ok "部署记录已写入"
 
 # ── 总结 ──
 TOTAL_TIME=$(( $(date +%s) - START_TS ))
@@ -219,3 +358,6 @@ log "同步耗时: $((SYNC_END_TS - START_TS))秒"
 echo ""
 ok "访问 $BASE_URL/api/version 验证版本"
 ok "访问 $BASE_URL 验证功能"
+if [ "$ROLLBACK_MODE" = true ]; then
+  ok "已回滚到 $SHORT_SHA"
+fi
