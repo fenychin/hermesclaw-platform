@@ -181,7 +181,11 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
       }
       lastResponseMeta = null
       const timeout = options?.timeoutMs ?? 30_000
-      const waitUntil = options?.waitUntil ?? "domcontentloaded"
+      // 修复（2026-08-04）：默认 waitUntil 从 domcontentloaded 改为 load
+      //   原因：apple.com 等网站会执行地理重定向（apple.com → apple.com/cn），
+      //   domcontentloaded 在重定向发生时被中止，报 net::ERR_ABORTED。
+      //   waitUntil: "load" 等待最终页面（重定向后）的 load 事件，更稳健。
+      const waitUntil = options?.waitUntil ?? "load"
       try {
         await page.goto(url, { timeout, waitUntil })
         session.currentUrl = page.url()
@@ -199,6 +203,18 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
           throw new Error(
             `浏览器会话在导航过程中被关闭。请重新打开动态浏览器。原始错误: ${errMsg}`,
           )
+        }
+        // 修复（2026-08-04）：net::ERR_ABORTED 重试逻辑
+        //   某些网站（apple.com 等）首次导航因重定向/安全策略中止，重试通常成功
+        if (errMsg.includes("ERR_ABORTED")) {
+          try {
+            await page.goto(url, { timeout, waitUntil })
+            session.currentUrl = page.url()
+            return
+          } catch (retryErr) {
+            // 重试仍失败：原样抛出（让 AI 工具拿到明确错误）
+            throw retryErr
+          }
         }
         // 其他错误（如 timeout）原样抛出
         throw err
