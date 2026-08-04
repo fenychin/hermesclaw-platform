@@ -477,9 +477,15 @@ function NewTopicPageInner() {
     // 直接调用 /api/conversations/respond，不经过 /api/tasks/dispatch
     // conversation-orchestrator 内部完成 intent 判定和阻断
     if (useAnswerRuntimePath) {
+      // 修复（2026-08-04）：临时上传文件内容注入 LLM 上下文
+      // answerRuntime.sendMessage 无 systemPrompt 参数，将文件内容拼到 userQuery
+      // 之前 P1-9 清理时错误丢弃了 filesContext，导致 LLM 看不到上传文件内容
+      const userQueryWithFiles = filesContext
+        ? `${trimmedInput}\n\n[用户上传的文件内容]\n${filesContext}`
+        : trimmedInput;
       answerRuntime.sendMessage({
         conversationId: conversationId!,
-        userQuery: trimmedInput,
+        userQuery: userQueryWithFiles,
         selectedModelId: getApiModelId() || undefined,
       });
       clearNewTopicInput();
@@ -628,8 +634,13 @@ function NewTopicPageInner() {
     }
 
     // ═══ 阶段 2: 发送对话消息（answer 无 taskId；deliverable 带 taskId/workflowRunId/traceId） ═══
-    // P1-9：移除 projectContext 参数（filesContext），后端已显式丢弃该字段
-    // 临时上传文件内容由后端 Context Broker 受控路径注入
+    // 修复（2026-08-04）：恢复临时上传文件内容注入 LLM 上下文
+    // P1-9 清理 projectContext 时错误地连 filesContext 一起删除，但 Context Broker 的
+    // projectFileRetriever 只查 relatedProjectId = projectId 的文件，临时上传文件无 projectId，
+    // 永远不会被注入。现将 filesContext 拼接到 systemPrompt，确保 LLM 能看到文件内容。
+    const finalSystemPrompt = filesContext
+      ? `${enhancedSystemPrompt}\n\n[用户上传的文件内容]\n${filesContext}`
+      : enhancedSystemPrompt;
     // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
     // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
     const liveBrowserSessionIdState = useLiveBrowserSessionStore.getState();
@@ -637,7 +648,7 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined);
+    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
