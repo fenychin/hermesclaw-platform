@@ -32,8 +32,17 @@ import { toast } from "sonner";
 import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 
-/** 帧轮询间隔（ms）；与后端 preview 路由 no-store 配合 */
-const POLL_INTERVAL_MS = 1000
+/**
+ * 帧轮询间隔（ms）。
+ *
+ * 频闪修复（2026-08-04 v2）：
+ *   之前 1000ms 太快，导致每秒一次"组件重渲染 + img src 变化 + 图片重新解码"循环，
+ *   视觉上表现为持续闪烁。
+ *   现拉长到 2000ms：在"画面实时性"与"视觉稳定性"之间取平衡。
+ *   配合下方 setInterval 直接调用 prefetchFrame（不再走 setFrame → useEffect 链路），
+ *   彻底消除每秒一次的组件级重渲染。
+ */
+const POLL_INTERVAL_MS = 2000
 /** 心跳间隔（ms）；与后端 heartbeat 路由配合 */
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
@@ -174,10 +183,21 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
       setDisplaySrc(url);
       consecutiveErrorCountRef.current = 0;
 
-      if (!firstFrameLoadedRef.current) {
-        firstFrameLoadedRef.current = true;
+      // 频闪修复（2026-08-04 v2）：
+      // 稳态轮询时不再 setFrame —— setFrame 会触发 useEffect 再次 prefetchFrame，形成循环闪烁。
+      // 只有状态需要切换时才 setFrame：
+      //   - 首次加载（firstFrameLoadedRef 从 false 变 true）
+      //   - 从 error/loading 恢复到 ready
+      // 稳态（已是 ready）时返回相同引用，React bail out 不重渲染。
+      // 用 setFrame 的 updater 函数读取当前 status（避免闭包陷阱：prefetchFrame 依赖数组为空）。
+      // 注：只改 status 不改 ts，避免触发 useEffect(line 321) 监听 frame.ts 形成循环。
+      const wasFirstFrame = !firstFrameLoadedRef.current;
+      firstFrameLoadedRef.current = true;
+      if (wasFirstFrame) {
+        setFrame((f) => ({ ...f, status: "ready" }));
+      } else {
+        setFrame((f) => f.status !== "ready" ? { ...f, status: "ready" } : f);
       }
-      setFrame((f) => ({ ...f, status: "ready" }));
     };
 
     img.onerror = () => {
@@ -205,12 +225,20 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
 
   // 轮询：当 isOpen && viewerUrl 时，每 POLL_INTERVAL_MS 预加载一帧
   // Phase 5.5 修复：dev 模式下**只 fetch 一次**——避免 SVG placeholder 反复卸载/挂载导致"闪屏"
-  // 生产模式（真实 Chromium）每 1s 轮询才能捕捉到页面变化
+  // 生产模式（真实 Chromium）每 2s 轮询才能捕捉到页面变化
   // Phase 5.6：LIVE_BROWSER_REAL=true 时 dev 模式也走真实轮询（用于本地真实环境测试）
   //
-  // 双缓冲修复（2026-08-03）：
-  // - 不再直接更新 <img src>，而是用后台 Image() 预加载
-  // - 预加载成功后才更新 displaySrc，避免浏览器 abort 旧请求导致空白
+  // 频闪彻底修复（2026-08-04 v2）：
+  // - 之前：setInterval → setFrame({ts}) → useEffect 监听 frame.ts → prefetchFrame
+  //   每秒 setFrame 触发整个组件重渲染，是闪烁的根因。
+  // - 现在：setInterval 直接调用 prefetchFrame，用 ref 维护 ts，不触发 React state 更新。
+  //   只有 prefetchFrame.onLoad 成功后才更新 displaySrc（仅 <img> 重渲染，非整个组件）。
+  // - viewerUrl 用 ref 同步，避免闭包陷阱。
+  const viewerUrlRef = useRef<string>("");
+  useEffect(() => {
+    viewerUrlRef.current = viewerUrl ?? "";
+  }, [viewerUrl]);
+
   const startPolling = useCallback(() => {
     if (intervalRef.current) return;
     if (process.env.NODE_ENV === "development" && process.env.LIVE_BROWSER_REAL !== "true") {
@@ -220,12 +248,15 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
     }
     intervalRef.current = setInterval(() => {
       // visibility 暂停（用户切到其他 tab 时不再请求）
-      if (document.visibilityState === "visible") {
-        // 双缓冲：预加载新帧，不直接更新 <img src>
-        setFrame((f) => ({ ts: Date.now(), status: f.status === "error" ? "error" : (firstFrameLoadedRef.current ? "ready" : "loading") }));
-      }
+      if (document.visibilityState !== "visible") return;
+      const url = viewerUrlRef.current;
+      if (!url) return;
+      // 直接预加载新帧，不触发组件级 setFrame
+      const ts = Date.now();
+      const fullUrl = `${url}${url.includes("?") ? "&" : "?"}t=${ts}`;
+      prefetchFrame(fullUrl);
     }, POLL_INTERVAL_MS);
-  }, []);
+  }, [prefetchFrame]);
 
   const stopPolling = useCallback(() => {
     if (intervalRef.current) {
