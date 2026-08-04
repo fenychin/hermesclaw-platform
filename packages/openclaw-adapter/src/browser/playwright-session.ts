@@ -113,6 +113,9 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
 
   // Phase 5.5 修复：page 默认 about:blank → screenshot 纯白（用户看到"白屏/闪屏"误以为浏览器不可用）
   // 加载一个友好占位 HTML，让 panel 截图非空白；不影响后续 navigate 真实 URL
+  // 修复（2026-08-04）：waitUntil 从 domcontentloaded 改为 load，确保字体渲染完成后再截图
+  //   之前 domcontentloaded 只等 DOM 解析，headless Chromium 字体渲染延迟导致文字未绘制就截图
+  //   用户看到灰白背景但无文字，误以为"白屏无法使用"
   await page
     .setContent(
       `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
@@ -121,11 +124,15 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
         `p{margin:0;color:#666;font-size:14px}</style></head>` +
         `<body><h1>🌐 实时浏览器已就绪</h1>` +
         `<p>请在对话框输入目标网址，或等待 AI 工具驱动浏览器。</p></body></html>`,
-      { waitUntil: "domcontentloaded" },
+      { waitUntil: "load" },
     )
     .catch(() => {
       // setContent 失败 best-effort（不影响 session 创建）
     })
+
+  // 修复（2026-08-04）：headless Chromium 字体渲染延迟，setContent 完成后文字可能尚未绘制
+  // 等待 300ms 让浏览器完成布局和绘制，避免截图时文字缺失（用户看到灰白背景无文字的"白屏"）
+  await page.waitForTimeout(300).catch(() => {})
 
   // 2.5 注入已解密的 Cookie（实现登录态复用；解密由 apps/web 层负责）
   if (profile.decryptedCookies && profile.decryptedCookies.length > 0) {
