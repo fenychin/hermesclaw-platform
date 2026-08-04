@@ -187,6 +187,15 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
       if (consecutiveErrorCountRef.current >= 3) {
         setFrame((f) => ({ ...f, status: "error" }));
       }
+      // 修复（2026-08-04）：连续 5 次失败 → session 可能已过期（registry 被清空/容器重启）
+      // 触发 sessionExpired 状态，引导用户重新创建 session，而不是无限闪烁重试
+      // 典型场景：部署后容器重启，globalThis.__browserSessionRegistry 丢失，
+      // 旧 sessionId 的 preview 持续 404，前端无限闪烁
+      // 注：只设置 sessionExpired，现有 useEffect 检测到 sessionExpired 会自动停止 polling/heartbeat
+      if (consecutiveErrorCountRef.current >= 5) {
+        setSessionExpired(true);
+        setError("实时浏览器会话已失效（可能因服务器重启），请重新打开");
+      }
       // 不更新 displaySrc，保持旧图显示（避免空白）
     };
 
@@ -262,6 +271,12 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
   }, []);
 
   useEffect(() => {
+    // 修复（2026-08-04）：sessionExpired 时停止 polling/heartbeat（避免无限重试闪烁）
+    if (sessionExpired) {
+      stopPolling()
+      stopHeartbeat()
+      return
+    }
     if (isOpen && viewerUrl) {
       // 频闪修复：每次打开面板 / 新 session（viewerUrl 变化）时重置首帧标记
       // 让首次加载显示 loading spinner，首帧 onLoad 后进入稳态轮询
@@ -279,7 +294,7 @@ export function LiveBrowserPanel({ className }: { className?: string }) {
       stopPolling()
       stopHeartbeat()
     }
-  }, [isOpen, viewerUrl, startPolling, stopPolling, startHeartbeat, stopHeartbeat])
+  }, [isOpen, viewerUrl, sessionExpired, startPolling, stopPolling, startHeartbeat, stopHeartbeat])
 
   // 双缓冲：当 frame.ts 或 viewerUrl 变化时，预加载新帧
   // 预加载成功后才更新 displaySrc，避免 <img src> 直接变化导致浏览器 abort 旧请求
