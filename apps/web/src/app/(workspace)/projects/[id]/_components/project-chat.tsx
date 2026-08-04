@@ -174,9 +174,13 @@ function ProjectChatInner({
       enhancedSystemPrompt += `当用户需求与上述技能匹配时，请主动建议用户使用 /技能名 触发，或在回答中按技能职责进行处理。\n\n`;
     }
 
-    // P1-8：移除 finalProjectContext 构造与截断逻辑（45KB 死参数，后端已显式丢弃）
-    // filesContextForSystem 参数保留但不再用于构造 projectContext
-    // （临时上传文件内容由后端 projectFileRetriever 经 Context Broker 注入）
+    // 修复（2026-08-04）：恢复临时上传文件内容注入 LLM 上下文
+    // P1-8 清理 projectContext 时错误地连 filesContextForSystem 一起忽略，但 Context Broker
+    // 的 projectFileRetriever 只查 relatedProjectId = projectId 的文件，对话临时上传的文件无 projectId，
+    // 永远不会被注入。现将 filesContextForSystem 拼接到 systemPrompt，确保 LLM 能看到文件内容。
+    const finalSystemPrompt = filesContextForSystem
+      ? `${enhancedSystemPrompt}\n\n[用户上传的文件内容]\n${filesContextForSystem}`
+      : enhancedSystemPrompt;
 
     // Fix 4: 优先连接真正生效 — 追加到用户消息，让服务端 injectExternalContext 自动抓取
     // 注：优先链接同时也由后端 projectPriorityLinkRetriever 经 Context Broker 注入 system prompt
@@ -193,7 +197,7 @@ function ProjectChatInner({
     // Phase 5.7：从 useLiveBrowserSessionStore 读取当前右侧动态浏览器 sessionId，
     // 透传给 /api/chat 激活 LLM 工具调用闭环（navigate/screenshot/extract_text/click）
     const liveBrowserSessionId = useLiveBrowserSessionStore.getState().sessionId ?? undefined;
-    sendMessage(finalUserPrompt, enhancedSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, undefined, liveBrowserSessionId);
+    sendMessage(finalUserPrompt, finalSystemPrompt || undefined, apiModelId, undefined, undefined, projectId, undefined, undefined, liveBrowserSessionId);
     clearNewTopicInput();
   }, [
     input,
