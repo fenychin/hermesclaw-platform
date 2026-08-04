@@ -10,7 +10,11 @@ FROM node:22.20-bookworm-slim AS builder
 # 国内镜像加速（阿里云服务器直连海外 npm/apt 源慢）
 # apt → 阿里云 Debian 镜像；npm/pnpm/corepack → 淘宝 npmmirror
 # 注意：pnpm 不读 npm_config_registry 环境变量，必须用 .npmrc 配置（见下方）
-RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true
+# 修复（2026-08-04）：阿里云镜像 GPG 签名可能过期，跳过有效期检查完成切换
+RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-valid-until && \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true && \
+    apt-get update && apt-get install -y debian-archive-keyring && \
+    rm /etc/apt/apt.conf.d/99check-valid-until
 ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -104,7 +108,11 @@ RUN --mount=type=cache,target=/build/apps/web/.next/cache \
 FROM node:22.20-bookworm-slim
 
 # 国内镜像加速（启动阶段同样替换 apt 源 + npm 源，corepack prepare 需下载 pnpm）
-RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true
+# 修复：阿里云镜像 GPG 签名可能过期，跳过有效期检查完成切换
+RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-valid-until && \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true && \
+    apt-get update && apt-get install -y debian-archive-keyring && \
+    rm /etc/apt/apt.conf.d/99check-valid-until
 ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
