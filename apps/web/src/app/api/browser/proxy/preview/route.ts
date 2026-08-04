@@ -82,7 +82,11 @@ export const GET = withRBAC<{ params: Promise<Record<string, never>> }>(
     const sess = handle.browserSession
 
     try {
-      const base64 = await sess.screenshot()
+      // 修复（2026-08-04 v3）：截图改用 JPEG quality=80，减少内存压力和传输大小
+      //   之前 PNG 1920x1080 约 2-4MB，每 2s 一次频繁分配大 Buffer，加剧容器内存压力
+      //   JPEG quality=80 约 100-300KB，减少 90% 内存占用，且与 ai-bridge.ts 的截图逻辑一致
+      const screenshotResult = await (sess as { screenshot(options?: { type?: "png" | "jpeg"; quality?: number }): Promise<string> }).screenshot({ type: "jpeg", quality: 80 })
+      const base64 = screenshotResult
 
       // 修复 2（2026-08-04）：检测占位 PNG（Chromium 崩溃后 screenshot 返回 1x1 透明 PNG）
       // 之前占位 PNG 作为 200 + image/png 返回，前端 <img> onLoad 成功，不触发 onError，
@@ -106,7 +110,8 @@ export const GET = withRBAC<{ params: Promise<Record<string, never>> }>(
       return new Response(bytes, {
         status: 200,
         headers: {
-          "Content-Type": "image/png",
+          // 修复（2026-08-04 v3）：Content-Type 从 image/png 改为 image/jpeg
+          "Content-Type": "image/jpeg",
           "Cache-Control": "no-store, max-age=0",
           // Phase 1：明确告诉前端这是实时浏览器帧（非缓存）
           "X-Browser-Source": "live-preview",
