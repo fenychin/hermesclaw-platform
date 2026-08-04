@@ -180,12 +180,16 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
         )
       }
       lastResponseMeta = null
-      const timeout = options?.timeoutMs ?? 30_000
-      // 修复（2026-08-04）：默认 waitUntil 从 domcontentloaded 改为 load
-      //   原因：apple.com 等网站会执行地理重定向（apple.com → apple.com/cn），
-      //   domcontentloaded 在重定向发生时被中止，报 net::ERR_ABORTED。
-      //   waitUntil: "load" 等待最终页面（重定向后）的 load 事件，更稳健。
-      const waitUntil = options?.waitUntil ?? "load"
+      // 修复（2026-08-04 v3）：超时从 30s 延长到 60s
+      //   原因：国内服务器访问国外网站（example.com / apple.com）网络延迟大，
+      //   30s 不够。60s 给足够的缓冲，配合 domcontentloaded（不等所有资源）通常 5-15s 完成。
+      const timeout = options?.timeoutMs ?? 60_000
+      // 修复（2026-08-04 v3）：waitUntil 改回 "domcontentloaded"
+      //   v2 改为 "load" 导致国外网站（带 Google Analytics 等被墙资源）永远等不到 load 事件，
+      //   30s 超时后 navigate 失败 → 只能打开 baidu.com（国内网站资源加载快）。
+      //   "domcontentloaded" 只等 DOM 解析完成，不等第三方资源，更适合国内服务器访问国外网站。
+      //   ERR_ABORTED 问题由下方的重试逻辑处理（已有）。
+      const waitUntil = options?.waitUntil ?? "domcontentloaded"
       try {
         await page.goto(url, { timeout, waitUntil })
         session.currentUrl = page.url()
@@ -204,11 +208,20 @@ export async function createPlaywrightSession(deps: PlaywrightSessionDeps): Prom
             `浏览器会话在导航过程中被关闭。请重新打开动态浏览器。原始错误: ${errMsg}`,
           )
         }
-        // 修复（2026-08-04）：net::ERR_ABORTED 重试逻辑
-        //   某些网站（apple.com 等）首次导航因重定向/安全策略中止，重试通常成功
-        if (errMsg.includes("ERR_ABORTED")) {
+        // 修复（2026-08-04 v3）：扩展重试策略
+        //   - ERR_ABORTED：重定向/安全策略中止，重试通常成功
+        //   - ERR_TIMED_OUT：网络慢导致超时，重试可能成功（用更短 waitUntil）
+        //   - ERR_CONNECTION_RESET：连接被重置，重试可能成功
+        //   重试时改用 "domcontentloaded"（更快），不等所有资源
+        const shouldRetry =
+          errMsg.includes("ERR_ABORTED") ||
+          errMsg.includes("ERR_TIMED_OUT") ||
+          errMsg.includes("ERR_CONNECTION_RESET") ||
+          errMsg.includes("net::ERR_NETWORK_CHANGED")
+        if (shouldRetry) {
           try {
-            await page.goto(url, { timeout, waitUntil })
+            // 重试：缩短超时到 30s，waitUntil 用 domcontentloaded（更快）
+            await page.goto(url, { timeout: Math.min(timeout, 30_000), waitUntil: "domcontentloaded" })
             session.currentUrl = page.url()
             return
           } catch (retryErr) {
@@ -576,6 +589,22 @@ export async function createPlaywrightBrowser(
       "--disable-features=IsolateOrigins,site-per-process",
       "--disable-infobars",
       "--window-size=1920,1080",
+      // 修复（2026-08-04 v3）：容器优化参数，防止 Chromium 后台请求被墙资源 + 减少内存
+      //   --disable-background-networking：禁用 Safe Browsing / Component Updater 等后台请求
+      //     这些请求访问 Google 服务器，国内服务器会 hang 住，长跑下堆积连接导致崩溃
+      //   --disable-background-timer-throttling：禁用后台计时器节流
+      //   --disable-renderer-backgrounding：防止渲染进程被降优先级
+      //   --memory-pressure-off：禁用内存压力通知，防止 Chromium 自杀 tab
+      //   --disable-component-update：禁用组件更新
+      //   --disable-extensions：禁用扩展
+      //   --disable-default-apps：禁用默认应用
+      "--disable-background-networking",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--memory-pressure-off",
+      "--disable-component-update",
+      "--disable-extensions",
+      "--disable-default-apps",
       // 注意：不能传 --user-data-dir 给 launch()，Playwright 会报错。
       // read_only 文件系统下用户数据目录可写性由 tmpfs /home/hermes/.config 解决。
       // Playwright 1.61 内部会创建临时 user-data-dir，需要 /tmp 可写（已挂载 tmpfs）。
@@ -583,6 +612,8 @@ export async function createPlaywrightBrowser(
   })
 
   // 监听 disconnected 事件：浏览器崩溃时记录日志
+  // 注：pageClosed 标记由 createPlaywrightSession 中的 disconnected 监听设置（行 165-167），
+  //     这里仅记录日志，避免重复设置（pageClosed 在 createPlaywrightBrowser 作用域不可见）。
   browser.on("disconnected", () => {
     console.error("[playwright-session] Browser disconnected (崩溃或被外部杀掉)")
   })

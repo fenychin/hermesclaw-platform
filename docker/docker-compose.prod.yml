@@ -195,7 +195,11 @@ services:
       resources:
         limits:
           cpus: "4.0"
-          memory: 2G
+          # 修复（2026-08-04 v3）：内存从 2G 提升到 4G
+          #   原因：Next.js(~400MB) + OpenClaw Gateway(~200MB) + Chromium(~800MB+渲染大页面)
+          #   2G 上限容易被 OOM Killer 杀掉 Chromium 进程（日志显示 Browser disconnected）
+          #   4G 给足够缓冲，避免渲染 apple.com/youtube.com 等复杂页面时 OOM
+          memory: 4G
         reservations:
           cpus: "1.0"
           memory: 512M

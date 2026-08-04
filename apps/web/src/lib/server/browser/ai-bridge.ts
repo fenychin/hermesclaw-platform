@@ -154,12 +154,13 @@ async function invokeBrowserSessionImpl<T>(
       // 这里只接收 session 调用；URL 校验在 handler 层
       const url = payload?.url
       if (!url) throw new Error("navigate 需要 url")
-      // 修复（2026-08-04）：waitUntil 从 "domcontentloaded" 改为 "load"
-      //   原因：apple.com 等网站执行地理重定向（apple.com → apple.com/cn），
-      //   domcontentloaded 在重定向发生时被中止，报 net::ERR_ABORTED。
-      //   waitUntil: "load" 等待最终页面（重定向后）的 load 事件，更稳健。
-      //   与 playwright-session.ts 的 goto 默认值保持一致（6be0445 修复）。
-      await session.goto(url, { timeoutMs: 30_000, waitUntil: "load" })
+      // 修复（2026-08-04 v3）：waitUntil 改回 "domcontentloaded"
+      //   v2 改为 "load" 导致国外网站（带 Google Analytics 等被墙资源）永远等不到 load 事件，
+      //   30s 超时后 navigate 失败 → 只能打开 baidu.com。
+      //   "domcontentloaded" 只等 DOM 解析完成，不等第三方资源。
+      //   ERR_ABORTED 由 playwright-session.ts 的重试逻辑处理。
+      //   超时延长到 60s 给国外网站足够时间。
+      await session.goto(url, { timeoutMs: 60_000, waitUntil: "domcontentloaded" })
       const content = await session.getContent()
       // P0 修复（2026-07-24）：navigate 后自动附带页面文本摘要，让 AI 立即"看到"页面内容。
       //   之前 navigate 只返回 URL/title，AI 无法知道页面实际内容，导致反复追问用户。
