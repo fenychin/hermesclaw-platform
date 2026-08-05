@@ -110,9 +110,17 @@ export async function startScreencastServer(): Promise<void> {
   if (!WebSocketServer) {
     throw new Error("ws 模块导出格式不兼容：无法找到 WebSocketServer 构造函数")
   }
-  const wss = new WebSocketServer({ port })
+
+  // 修复（2026-08-05）：用 noServer 模式，附加到 HTTP server 处理 WS upgrade
+  //   根因：之前用独立端口 7001，生产环境前端无法访问（容器端口未映射 + mixed content）
+  //   修复：用 noServer 模式，由 custom server 的 upgrade 事件转发到 WS 服务器
+  //   路径：/api/browser/screencast/ws?sessionId=xxx
+  const wss = new WebSocketServer({ noServer: true })
 
   const registry = new Map<string, ScreencastSessionHandle>()
+
+  // 存储 wss 到 globalThis，供 custom server 的 upgrade 事件使用
+  globalThis.__screencastServer = { wss, registry, port }
 
   wss.on("connection", (ws: WebSocket, req: { url?: string }) => {
     // 从 URL query string 解析 sessionId
@@ -147,15 +155,21 @@ export async function startScreencastServer(): Promise<void> {
     })
   })
 
-  wss.on("listening", () => {
-    console.log(`[screencast-server] WebSocket 服务器已启动，端口 ${port}`)
-  })
-
   wss.on("error", (err: Error) => {
     console.error("[screencast-server] WebSocket 服务器错误:", err)
   })
 
-  globalThis.__screencastServer = { wss, registry, port }
+  console.log(`[screencast-server] WebSocket 服务器已启动（noServer 模式，等待 HTTP server upgrade）`)
+}
+
+/**
+ * 获取 WS 服务器实例（供 custom server 的 upgrade 事件使用）。
+ *
+ * 路径匹配：/api/browser/screencast/ws?sessionId=xxx
+ * 匹配时调 wss.handleUpgrade 升级连接
+ */
+export function getScreencastWss() {
+  return globalThis.__screencastServer?.wss ?? null
 }
 
 /**

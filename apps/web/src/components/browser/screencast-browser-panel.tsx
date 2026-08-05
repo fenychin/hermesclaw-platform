@@ -260,7 +260,15 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
     setErrorMsg("")
 
     try {
-      const ws = new WebSocket(viewerUrl)
+      // 修复（2026-08-05）：支持相对路径 viewerUrl
+      //   后端返回 /api/browser/screencast/ws?sessionId=xxx
+      //   前端根据当前页面协议自动构造 ws:// 或 wss:// 绝对 URL
+      let wsUrl = viewerUrl
+      if (wsUrl.startsWith("/")) {
+        const proto = window.location.protocol === "https:" ? "wss:" : "ws:"
+        wsUrl = `${proto}//${window.location.host}${wsUrl}`
+      }
+      const ws = new WebSocket(wsUrl)
       wsRef.current = ws
 
       ws.onopen = () => {
