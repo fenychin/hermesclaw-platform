@@ -22,6 +22,9 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
   try {
     const { searchParams } = new URL(req.url)
     const workspaceId = ctx.workspaceId
+    if (!workspaceId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403)
+    }
     const status = searchParams.get("status") as any
     const type = searchParams.get("type") || undefined
 
@@ -50,6 +53,9 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
 export const POST = withRBAC(async (req: Request, ctx: any) => {
   try {
     const workspaceId = ctx.workspaceId
+    if (!workspaceId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403)
+    }
     const body = await req.json()
     const actor = ctx.userId || "system"
 

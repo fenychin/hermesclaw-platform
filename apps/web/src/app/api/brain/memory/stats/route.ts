@@ -20,7 +20,10 @@ export const dynamic = "force-dynamic"
 
 export const GET = withRBAC(async (_req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId
+    const workspaceId = ctx.workspaceId;
+    if (!workspaceId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403);
+    }
     const stats = await MemoryService.getMemoryStats(workspaceId)
 
     // PERF(L2): 4 次 count 合并为 1 次 groupBy(by type) + 1 次 count(frozen)

@@ -330,8 +330,15 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
     if (membership) {
       workspaceId = membership.workspaceId;
       role = membership.role;
+    } else {
+      // 安全警告：用户无 workspace 成员关系，回退到 "default"
+      // 正常情况下不应发生（新用户审批时应创建独立 workspace），
+      // 若出现此日志说明存在历史遗留用户或审批流程异常
+      logger.warn("[workspace] 用户无 workspace 成员关系，回退到 default", {
+        userId: session.userId,
+        headerWorkspaceId,
+      })
     }
-    // membership 为 null：workspaceId 保持 headerWorkspaceId 或 "default"，role 保持 "VIEWER"
   }
 
   // ── 开发环境 bypass（仅 DEV_BYPASS_AUTH=true 时激活）──────────

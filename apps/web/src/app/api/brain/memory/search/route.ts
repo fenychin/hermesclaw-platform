@@ -70,6 +70,9 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
 
     const queryLower = query.toLowerCase()
     const workspaceId = ctx.workspaceId
+    if (!workspaceId) {
+      return ApiResponse.apiError("未加入任何工作空间，请联系管理员", 403)
+    }
 
     // 1. 先用 contains 粗筛(DB 端),避免全表加载
     const where: Record<string, unknown> = {
