@@ -313,13 +313,56 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
           }
         }
 
-        // 4.2 创建 InviteCampaign（直接 ACTIVE）
+        // 4.1.1 为用户创建独立 Workspace（数据隔离：禁止新用户共享 default workspace）
+        // —— 安全修复：此前 approve 仅创建用户但不创建 workspace，用户登录后
+        //   buildWorkspaceContext 回退到 "default" workspace，导致新用户可看到
+        //   管理员 seed 的全部演示数据（记忆、智能体、技能等），造成跨用户数据泄露。
+        // —— 与 redeem 流程一致：每个用户拥有独立 workspace（ws-user-{uuid}），OWNER 角色。
+        const userWorkspaceId = `ws-user-${crypto.randomUUID()}`
+        await tx.workspace.create({
+          data: {
+            id: userWorkspaceId,
+            name: entry.company
+              ? `${entry.company.slice(0, 30)} 工作空间`
+              : `用户工作空间`,
+            plan: "free",
+            kind: "TESTER",
+            automationLevel: "L1",
+            status: "active",
+          },
+        })
+
+        // 4.1.2 将用户添加为 workspace OWNER
+        await tx.workspaceMember.create({
+          data: {
+            workspaceId: userWorkspaceId,
+            userId,
+            role: "OWNER",
+          },
+        })
+
+        // 4.1.3 为用户 workspace 创建默认 BudgetPolicy
+        const userBudgetPolicyId = `bp-${crypto.randomUUID()}`
+        await tx.budgetPolicy.create({
+          data: {
+            policyId: userBudgetPolicyId,
+            workspaceId: userWorkspaceId,
+            dailyTaskQuota: 100,
+            dailyRealLlmCallQuota: 50,
+            connectorCallQuota: 200,
+            llmNodeWhitelist: JSON.stringify(["llm_summarize", "llm_classify", "llm_generate"]),
+            isDefault: true,
+            createdBy: userId,
+          },
+        })
+
+        // 4.2 创建 InviteCampaign（直接 ACTIVE，使用用户 workspace）
         const campaignId = `camp-${crypto.randomUUID()}`
         const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
         await tx.inviteCampaign.create({
           data: {
             campaignId,
-            workspaceId,
+            workspaceId: userWorkspaceId,
             // I-P2-4 修复：Campaign name 友好化，使用 company 或 emailFingerprint 前 8 位
             // —— 原 `Waitlist 邀约 (entry.id 后 8 位)` 对管理员无意义，无法区分不同申请
             // —— 优先使用 company（如有），否则用 emailFingerprint 前 8 位（与 P3 N-03 PII 保护一致）
@@ -327,7 +370,7 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
               ? `邀约-${entry.company.slice(0, 20)} (${entry.emailFingerprint.slice(0, 8)})`
               : `邀约-用户${entry.emailFingerprint.slice(0, 8)}`,
             targetScenarioIds: JSON.stringify(targetScenarioIds),
-            budgetPolicyId,
+            budgetPolicyId: userBudgetPolicyId,
             // P3 N-02 修复：emailRecipients 存储 fingerprint 而非明文 email
             // —— 与 invite-campaigns/route.ts 一致，防止通过 Campaign 列表接口泄露 PII
             emailRecipients: JSON.stringify([fingerprintEmail(entry.email)]),
@@ -370,21 +413,22 @@ export const POST = withRBAC<RouteContext<{ entryId: string }>>(
           },
         })
 
-        // 4.6 写审计
+        // 4.6 写审计（用户 workspace + 管理员 workspace 双记录）
         await tx.auditLog.create({
           data: {
-            workspaceId,
+            workspaceId: userWorkspaceId,
             actor: reviewerId,
             action: AuditAction.INVITE_CAMPAIGN_CREATE,
             targetType: "InviteCampaign",
             targetId: campaignId,
-            detail: `Waitlist 审批通过：自动创建用户 + Campaign + Token + outbox`,
+            detail: `Waitlist 审批通过：自动创建用户 + Workspace + Campaign + Token`,
             riskLevel: "medium",
             status: "success",
             contextSnapshot: {
               waitlistEntryId: entryId,
               campaignId,
               userId,
+              userWorkspaceId,
             },
           },
         })
