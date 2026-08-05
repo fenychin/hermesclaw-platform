@@ -145,6 +145,9 @@ COPY --from=builder /build/apps/web/package.json apps/web/package.json
 COPY --from=builder /build/apps/web/next.config.* apps/web/
 COPY --from=builder /build/apps/web/prisma.config.* apps/web/
 COPY --from=builder /build/apps/web/tsconfig.json apps/web/tsconfig.json
+# 修复（2026-08-06）：复制 custom server 入口（CMD 中 node server.js 启动）
+#   缺少此行导致容器启动时 MODULE_NOT_FOUND 崩溃重启
+COPY --from=builder /build/apps/web/server.js apps/web/server.js
 COPY --from=builder /build/packages packages
 
 # Prisma client + schema
