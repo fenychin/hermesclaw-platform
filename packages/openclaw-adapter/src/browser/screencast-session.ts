@@ -132,6 +132,23 @@ function findBrowserPath(): BrowserPathResult | null {
       { path: "/usr/bin/chromium", type: "chromium", displayName: "Chromium" },
       { path: "/usr/bin/chromium-browser", type: "chromium", displayName: "Chromium" },
     )
+    // 修复（2026-08-04 v3）：Docker 容器环境支持
+    //   容器内通常没有系统级 chrome，但有 Playwright 自带的 Chromium。
+    //   按优先级查找 PLAYWRIGHT_BROWSERS_PATH 下的 chromium。
+    //   注：screencast 模式用 CDP Page.startScreencast 抓帧推送到前端 canvas，
+    //   不需要桌面显示器，headless 容器也能正常工作。
+    const pwCache = process.env.PLAYWRIGHT_BROWSERS_PATH
+    const pwPaths = [
+      // 环境变量指定路径
+      ...(pwCache ? [path.join(pwCache, "chromium-1228", "chrome-linux64", "chrome")] : []),
+      // 默认路径（容器内 hermes 用户）
+      "/home/hermes/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome",
+      // root 用户路径
+      "/root/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome",
+    ]
+    for (const p of pwPaths) {
+      candidates.push({ path: p, type: "chromium", displayName: "Playwright Chromium" })
+    }
   }
 
   for (const candidate of candidates) {
@@ -377,8 +394,18 @@ async function spawnChrome(
     "--disable-sync",
     // Phase 8.7：固定 DPI 缩放为 1，确保前端计算的屏幕坐标与浏览器窗口坐标一致
     "--force-device-scale-factor=1",
+    // 修复（2026-08-04 v3）：Docker 容器环境必需参数
+    //   --no-sandbox：容器内不能使用 sandbox（无 SYS_ADMIN 权限）
+    //   --disable-dev-shm-usage：避免 /dev/shm 不足导致崩溃
+    //   --disable-gpu：容器内无 GPU，避免 GPU 进程崩溃
+    //   --headless=new：容器内无显示器，用 headless 模式（CDP screencast 仍可工作）
+    //   注：screencast 模式用 CDP Page.startScreencast 抓帧，不依赖显示器
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    "--headless=new",
     // 注意：不加 --enable-automation（这是 Google 检测的关键）
-    // 注意：不加 --headless（Google 拒绝 headless 浏览器登录）
     // 注意：不加 --disable-extensions（保留扩展，让指纹更真实）
   ]
 
