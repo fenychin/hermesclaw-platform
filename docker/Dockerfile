@@ -304,5 +304,5 @@ CMD ["sh", "-c", "\
   (node scripts/seed-auto-workflow.js || true) && \
   (cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
   sleep 2 && \
-  cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' node ./node_modules/next/dist/bin/next start -p 3000 \
+  cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' node server.js \
 "]

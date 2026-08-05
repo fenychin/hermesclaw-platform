@@ -159,14 +159,18 @@ function NewTopicPageInner() {
   // 同时获取 viewerUrl 用于区分 VNC / Screencast / img 轮询模式
   const { isOpen: isLiveBrowserOpen, viewerUrl: liveViewerUrl } = useLiveBrowserPanel();
   // Phase 5.8 / 5.8.1：根据 viewerUrl 协议 + query 判断模式
-  // ws:// 或 wss:// 开头 → 交互模式（VNC 或 Screencast）
+  // 修复（2026-08-05）：支持相对路径 /api/browser/screencast/ws?sessionId=xxx
+  //   - ws:// 或 wss:// 开头 → 交互模式（VNC 或 Screencast）
+  //   - /api/browser/screencast/ws 开头 → Screencast 模式（相对路径，前端自动转 wss://）
   //   - 带 ?sessionId= query → Screencast 模式（CDP 双向转发）
-  //   - 不带 query → VNC 模式（noVNC RFB）
+  //   - 不带 query 的 ws:// → VNC 模式（noVNC RFB）
   // 其他 → img 轮询模式（原有 Playwright 截图）
   const isWsMode =
     isLiveBrowserOpen &&
     !!liveViewerUrl &&
-    (liveViewerUrl.startsWith("ws://") || liveViewerUrl.startsWith("wss://"));
+    (liveViewerUrl.startsWith("ws://") ||
+      liveViewerUrl.startsWith("wss://") ||
+      liveViewerUrl.startsWith("/api/browser/screencast/ws"));
   const isScreencastMode = isWsMode && liveViewerUrl.includes("sessionId=");
   const isVncMode = isWsMode && !isScreencastMode;
 

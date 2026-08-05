@@ -337,10 +337,13 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
               detachViewer: browserSession.detachViewer.bind(browserSession),
             })
 
-            // viewerWsUrl 指向 screencast WS 服务器（前端据此选择 ScreencastBrowserPanel）
-            const wsPort = getScreencastServerPort()
-            viewerWsUrl = `ws://localhost:${wsPort}?sessionId=${encodeURIComponent(sessionId)}`
+            // viewerWsUrl 指向 screencast WS 端点（前端据此选择 ScreencastBrowserPanel）
+            // 修复（2026-08-05）：用相对路径，前端自动构造 wss://当前域名/api/browser/screencast/ws
+            //   之前用 ws://localhost:7001，生产环境前端无法访问（端口未映射 + mixed content）
+            //   现在通过 custom server 的 HTTP upgrade 处理 WS，走标准 443 端口
+            viewerWsUrl = `/api/browser/screencast/ws?sessionId=${encodeURIComponent(sessionId)}`
             // liveViewerUrl 也设为 ws:// 协议（前端判断 ws:// 前缀切换交互面板）
+            //   前端收到相对路径会自动转换为 wss://当前域名/api/browser/screencast/ws
             liveViewerUrl = viewerWsUrl
             cdpEndpoint = undefined // screencast 模式不暴露 CDP 端点（内部使用）
             cookiesInjected = Boolean(profile.encryptedCookies)
