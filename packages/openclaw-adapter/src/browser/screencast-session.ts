@@ -369,6 +369,49 @@ function killStaleChromeProcesses(profileId: string): void {
  * - launch() 会加 --enable-automation → navigator.webdriver = true → Google 检测到
  * - spawn() 启动的浏览器和用户手动启动的完全一样 → Google 信任
  */
+/**
+ * 检测当前是否运行在 Docker 容器内。
+ *
+ * 用于决定 Chrome 是否需要 headless 模式：
+ *   - 容器内（无显示器）→ 必须 headless
+ *   - 桌面环境（macOS/Linux/Windows）→ 弹出可见窗口
+ *
+ * 检测方法：
+ *   1. /.dockerenv 文件存在（Docker 容器特征文件）
+ *   2. /proc/1/cgroup 包含 docker / kubepods 字符串
+ */
+function isRunningInDockerContainer(): boolean {
+  try {
+    if (fs.existsSync("/.dockerenv")) return true
+  } catch {}
+  try {
+    if (fs.existsSync("/proc/1/cgroup")) {
+      const cgroup = fs.readFileSync("/proc/1/cgroup", "utf8")
+      if (cgroup.includes("docker") || cgroup.includes("kubepods")) return true
+    }
+  } catch {}
+  return false
+}
+
+/**
+ * 决定 Chrome 是否使用 headless 模式。
+ *
+ * 优先级：
+ *   1. 环境变量 LIVE_BROWSER_HEADLESS 显式控制（"true" / "false"）
+ *   2. Docker 容器内 → 默认 headless=true（容器无显示器）
+ *   3. 桌面环境 → 默认 headless=false（弹出可见 Chrome 窗口，便于本地调试和人工操作）
+ *
+ * 注：screencast 模式用 CDP Page.startScreencast 抓帧推送前端 canvas，
+ *     headless 与否不影响 frame 推送，但影响用户能否看到独立 Chrome 窗口。
+ */
+function resolveHeadlessPreference(): boolean {
+  const envVal = process.env.LIVE_BROWSER_HEADLESS
+  if (envVal === "true") return true
+  if (envVal === "false") return false
+  // 默认：Docker 容器内 headless；桌面环境弹窗
+  return isRunningInDockerContainer()
+}
+
 async function spawnChrome(
   userDataDir: string,
   port: number,
@@ -381,7 +424,12 @@ async function spawnChrome(
     )
   }
 
-  console.log(`[screencast-session] spawn 启动 ${browserInfo.displayName}: ${browserInfo.path}`)
+  // 决定是否使用 headless 模式
+  // - 桌面环境（macOS/Linux/Windows）：false → 弹出可见 Chrome 窗口
+  // - Docker 容器：true → headless 模式（容器内无显示器）
+  // - 可通过 LIVE_BROWSER_HEADLESS 环境变量显式覆盖
+  const useHeadless = resolveHeadlessPreference()
+  console.log(`[screencast-session] spawn 启动 ${browserInfo.displayName}: ${browserInfo.path} (headless=${useHeadless})`)
   // Phase 8.7 阶段2：原生窗口贴附模式
   //   浏览器窗口初始位置不重要（前端连接后会通过 set_window_bounds 精准贴附到右栏）
   //   保留 --force-device-scale-factor=1 避免 DPI 缩放导致坐标偏移
@@ -394,17 +442,18 @@ async function spawnChrome(
     "--disable-sync",
     // Phase 8.7：固定 DPI 缩放为 1，确保前端计算的屏幕坐标与浏览器窗口坐标一致
     "--force-device-scale-factor=1",
-    // 修复（2026-08-04 v3）：Docker 容器环境必需参数
+    // 修复（2026-08-04 v3 → 2026-08-05 v4）：容器环境必需参数 + headless 动态化
     //   --no-sandbox：容器内不能使用 sandbox（无 SYS_ADMIN 权限）
     //   --disable-dev-shm-usage：避免 /dev/shm 不足导致崩溃
     //   --disable-gpu：容器内无 GPU，避免 GPU 进程崩溃
-    //   --headless=new：容器内无显示器，用 headless 模式（CDP screencast 仍可工作）
-    //   注：screencast 模式用 CDP Page.startScreencast 抓帧，不依赖显示器
+    //   --headless=new：仅在容器内或显式 LIVE_BROWSER_HEADLESS=true 时启用
+    //     桌面环境默认不加，让 Chrome 弹出可见独立窗口（用户期望的行为）
+    //     注：screencast 模式用 CDP Page.startScreencast 抓帧，headless 与否都能工作
     "--no-sandbox",
     "--disable-setuid-sandbox",
     "--disable-dev-shm-usage",
     "--disable-gpu",
-    "--headless=new",
+    ...(useHeadless ? ["--headless=new"] : []),
     // 注意：不加 --enable-automation（这是 Google 检测的关键）
     // 注意：不加 --disable-extensions（保留扩展，让指纹更真实）
   ]
