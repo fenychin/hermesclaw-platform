@@ -911,6 +911,15 @@ export async function createScreencastBrowserSession(
     console.warn("[screencast-session] 获取主 page targetId 失败:", err)
   }
 
+  // 修复（2026-08-05）：强制设置 Chrome viewport = screencast 默认尺寸
+  //   根因：spawn + connectOverCDP 模式没有设置 viewport。
+  //   - 桌面 macOS：Chrome 创建真实窗口，默认 viewport ~1200x800，点击基本能用
+  //   - Docker headless：Chrome 默认 viewport 800x600，但 screencast 抓帧 1600x900
+  //     → 前端 mapCoordinates 按 1600x900 反推坐标，落到 Chrome viewport 之外 → 点击无效
+  //   修复：调用 Page.setDeviceMetricsOverride 让 viewport = 1600x900（与 screencastWidth/Height 一致）
+  //   注：仅 connectOverCDP 模式需要（launchPersistentContext 在 options 中已设 viewport）
+  //   注意：实际调用移到 screencastWidth/Height 声明之后（避免 use-before-declaration）
+
   // 5. 跟踪 HTTP 状态
   let lastResponseMeta: ResponseMeta | null = null
   activePage.on("response", (response: Response) => {
@@ -932,6 +941,28 @@ export async function createScreencastBrowserSession(
   // 当前 screencast 帧尺寸（由 resize 消息动态更新，匹配前端 canvas 比例）
   let screencastWidth = 1600
   let screencastHeight = 900
+
+  // 修复（2026-08-05）：强制设置 Chrome viewport = screencast 默认尺寸
+  //   根因：spawn + connectOverCDP 模式没有设置 viewport。
+  //   - 桌面 macOS：Chrome 创建真实窗口，默认 viewport ~1200x800，点击基本能用
+  //   - Docker headless：Chrome 默认 viewport 800x600，但 screencast 抓帧 1600x900
+  //     → 前端 mapCoordinates 按 1600x900 反推坐标，落到 Chrome viewport 之外 → 点击无效
+  //   修复：调用 Page.setDeviceMetricsOverride 让 viewport = 1600x900（与 screencastWidth/Height 一致）
+  //   注：仅 connectOverCDP 模式需要（launchPersistentContext 在 options 中已设 viewport）
+  if (isConnectMode) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await activeCdp.send("Page.setDeviceMetricsOverride", {
+        width: screencastWidth,
+        height: screencastHeight,
+        deviceScaleFactor: 1,
+        mobile: false,
+      } as any)
+      console.log(`[screencast-session] viewport 已设置为 ${screencastWidth}x${screencastHeight}`)
+    } catch (err) {
+      console.warn("[screencast-session] 设置 viewport 失败:", err)
+    }
+  }
 
   /**
    * 绑定 CDP 监听 + URL/title 变化通知。
@@ -1220,12 +1251,10 @@ export async function createScreencastBrowserSession(
           break
         }
         case "resize": {
-          // 前端 canvas 尺寸变化 → 只调整 screencast 抓帧尺寸，不改变 Chrome viewport
-          // 关键修复（2026-07-24）：
-          //   - 移除 Page.setDeviceMetricsOverride：强制设 439x1072 极窄竖屏会导致
-          //     YouTube 等 SPA 渲染异常 + Chrome 窗口内容变形 + 可能中断 screencast
-          //   - Chrome 保持桌面尺寸，screencast 按 maxWidth/maxHeight 抓帧，
-          //     前端 canvas 做 contain 等比缩放即可
+          // 前端 canvas 尺寸变化 → 同步更新 Chrome viewport + screencast 抓帧尺寸
+          // 修复（2026-08-05）：之前只更新 screencast 不更新 viewport，导致
+          //   鼠标坐标按新 screencast 尺寸映射，但 Chrome viewport 仍是旧值 → 坐标错位
+          // 现在 viewport 与 screencast 保持一致，确保 mapCoordinates 的坐标始终在 viewport 内
           // 节流 300ms，防止拖动分割线时频繁 resize
           if (resizeTimer) clearTimeout(resizeTimer)
           const targetW = Math.max(320, Math.min(1920, Math.round(msg.width)))
@@ -1234,9 +1263,17 @@ export async function createScreencastBrowserSession(
             try {
               screencastWidth = targetW
               screencastHeight = targetH
+              // 同步更新 Chrome viewport，确保鼠标坐标映射正确
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              await activeCdp.send("Page.setDeviceMetricsOverride", {
+                width: targetW,
+                height: targetH,
+                deviceScaleFactor: 1,
+                mobile: false,
+              } as any)
               await stopScreencast()
               await startScreencast()
-              console.log(`[screencast-session] resize 成功: ${targetW}x${targetH}`)
+              console.log(`[screencast-session] resize 成功: ${targetW}x${targetH} (viewport+screencast 同步)`)
             } catch (err) {
               console.warn("[screencast-session] resize 失败:", err instanceof Error ? err.message : err)
             }
