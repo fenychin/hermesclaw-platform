@@ -518,11 +518,17 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
   }, [sessionId, closeViewer])
 
   // === 鼠标事件转发 ===
+  // 修复（2026-08-06）：headless Chrome 需要先 mouseMoved 再 mousePressed 才能正确点击。
+  //   之前只发 mousePressed，Chrome 不知道鼠标位置 → 点击无效。
+  //   修复：mousePressed 前先发 mouseMoved；mouseReleased 的 buttons 修正为 1（表示左键释放中）。
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     e.preventDefault()
     canvasRef.current?.focus()
     if (e.button === 2 || e.button === 1) return // 右键/中键不转发
     const { x, y } = mapCoordinates(e.clientX, e.clientY)
+    // 先发送 mouseMoved，让 Chrome 知道鼠标位置（headless 模式必需）
+    sendMessage({ type: "mouse", action: "move", x, y })
+    // 再发送 mousePressed
     sendMessage({ type: "mouse", action: "down", x, y, button: "left", clickCount: 1 })
   }, [mapCoordinates, sendMessage])
 
@@ -542,7 +548,17 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
 
   const handleWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
     const { x, y } = mapCoordinates(e.clientX, e.clientY)
-    sendMessage({ type: "mouse", action: "wheel", x, y, deltaX: e.deltaX, deltaY: e.deltaY })
+    // 修复（2026-08-06）：React WheelEvent deltaMode 0=像素, 1=行, 2=页
+    //   CDP mouseWheel 需要像素值，行模式乘以 40（约一行高度），页模式乘以 800
+    //   之前直接传 deltaY，如果是行模式值很小（±3），滚动不明显
+    const deltaMultiplier = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1
+    sendMessage({
+      type: "mouse",
+      action: "wheel",
+      x, y,
+      deltaX: Math.round(e.deltaX * deltaMultiplier),
+      deltaY: Math.round(e.deltaY * deltaMultiplier),
+    })
   }, [mapCoordinates, sendMessage])
 
   // === 键盘事件转发 ===
