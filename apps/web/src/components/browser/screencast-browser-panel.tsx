@@ -79,6 +79,7 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
   const renderTokenRef = useRef(0)
 
   // 鼠标 move 节流
+  // 修复（2026-08-06）：从 16ms(60fps) 改为 50ms(20fps)，减少 WS 消息泛滥导致的延迟
   const lastMouseMoveRef = useRef(0)
 
   // 上次发送的窗口坐标（人工介入模式用）
@@ -285,8 +286,8 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
         for (const msg of pending) {
           try { ws.send(JSON.stringify(msg)) } catch {}
         }
-        // 连接成功后立即发送 canvas 尺寸，让后端调整 Chrome viewport 匹配右栏比例
-        // 这样 screencast 帧比例 = canvas 比例 → contain 缩放后画面填满右栏，无黑边
+        // 连接成功后发送 canvas 尺寸，让后端调整 screencast 抓帧尺寸匹配右栏比例
+        // 注意：后端保持 viewport 固定 1280x720（桌面布局），仅 screencast 抓帧尺寸跟随 canvas
         const canvas = canvasRef.current
         if (canvas) {
           const cw = Math.round(canvas.clientWidth)
@@ -540,7 +541,7 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const now = Date.now()
-    if (now - lastMouseMoveRef.current < 16) return // 60fps 节流
+    if (now - lastMouseMoveRef.current < 50) return // 20fps 节流（降低 WS 消息量）
     lastMouseMoveRef.current = now
     const { x, y } = mapCoordinates(e.clientX, e.clientY)
     sendMessage({ type: "mouse", action: "move", x, y })
@@ -665,7 +666,7 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
               : "text-emerald-400 hover:bg-emerald-500/10"
           }`}
         >
-          {controlMode === "ai" ? "人工介入" : "交还 AI"}
+          {controlMode === "ai" ? "手动操作" : "交还 AI"}
         </button>
         <button
           type="button"
@@ -699,19 +700,6 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
               重新连接
             </button>
           </div>
-        ) : controlMode === "human" ? (
-          /* 人工介入模式：提示用户在桌面 Chrome 窗口操作 */
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-center px-6">
-            <div className="size-10 rounded-full bg-amber-500/20 flex items-center justify-center">
-              <svg className="size-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-            </div>
-            <p className="text-xs text-amber-400 font-medium">人工介入模式</p>
-            <p className="text-[11px] text-neutral-500 leading-relaxed">
-              请在屏幕上的 Chrome 窗口中操作<br/>
-              （登录、表单填写等）<br/>
-              完成后点"交还 AI"返回
-            </p>
-          </div>
         ) : (
           <>
             <canvas
@@ -727,10 +715,15 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
               className="absolute inset-0 h-full w-full cursor-default outline-none"
               style={{ imageRendering: "auto" }}
             />
-            {/* AI 控制时显示小标签 */}
-            {(aiControlling && controlMode === "ai") && (
+            {/* 控制状态标签 */}
+            {aiControlling && controlMode === "ai" && (
               <div className="pointer-events-none absolute left-2 top-2 rounded bg-neutral-800/90 px-2 py-1 text-[10px] text-emerald-400 border border-emerald-500/30">
                 AI 控制中
+              </div>
+            )}
+            {controlMode === "human" && (
+              <div className="pointer-events-none absolute left-2 top-2 rounded bg-amber-500/20 px-2 py-1 text-[10px] text-amber-400 border border-amber-500/30">
+                手动操作模式（直接在画面上点击/输入）
               </div>
             )}
           </>

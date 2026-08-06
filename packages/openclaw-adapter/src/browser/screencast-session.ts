@@ -939,8 +939,9 @@ export async function createScreencastBrowserSession(
   // 7. Screencast 状态
   let screencastActive = false
   // 当前 screencast 帧尺寸（由 resize 消息动态更新，匹配前端 canvas 比例）
-  let screencastWidth = 1600
-  let screencastHeight = 900
+  // 修复（2026-08-06）：默认尺寸与典型 canvas 比例匹配，避免初始 viewport 过大或过小
+  let screencastWidth = 1280
+  let screencastHeight = 720
 
   // 修复（2026-08-05）：强制设置 Chrome viewport = screencast 默认尺寸
   //   根因：spawn + connectOverCDP 模式没有设置 viewport。
@@ -1047,14 +1048,15 @@ export async function createScreencastBrowserSession(
       }
       // Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
       // 使用当前 screencastWidth/Height（可能已被 resize 消息更新，匹配前端 canvas 比例）
+      // 优化（2026-08-06）：降低帧率 + JPEG 质量（与 startScreencast 保持一致）
       screencastActive = true
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await newCdp.send("Page.startScreencast", {
         format: "jpeg",
-        quality: 85,
+        quality: 60,
         maxWidth: screencastWidth,
         maxHeight: screencastHeight,
-        everyNthFrame: 1,
+        everyNthFrame: 2,
       } as any)
     } catch (err) {
       console.error("[screencast-session] switchToPage 失败:", err)
@@ -1155,6 +1157,10 @@ export async function createScreencastBrowserSession(
 
   // 10. 启动 / 停止 screencast
   //   Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
+  //   优化（2026-08-06）：降低帧率（everyNthFrame=2）+ 降低 JPEG 质量（quality=60）
+  //     原因：服务器 CPU 紧张（AgentRunner 后台任务），高帧率+高质量导致帧率骤降（22fps→1fps）
+  //     everyNthFrame=2：每 2 帧抓 1 帧（~10fps），CPU 负担减半
+  //     quality=60：JPEG 体积减半，WS 传输延迟降低
   async function startScreencast() {
     if (screencastActive) return
     screencastActive = true
@@ -1162,10 +1168,10 @@ export async function createScreencastBrowserSession(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await activeCdp.send("Page.startScreencast", {
         format: "jpeg",
-        quality: 85,
+        quality: 60,
         maxWidth: screencastWidth,
         maxHeight: screencastHeight,
-        everyNthFrame: 1,
+        everyNthFrame: 2,
       } as any)
     } catch (err) {
       console.error("[screencast-session] startScreencast 失败:", err)
@@ -1256,29 +1262,26 @@ export async function createScreencastBrowserSession(
           break
         }
         case "resize": {
-          // 前端 canvas 尺寸变化 → 同步更新 Chrome viewport + screencast 抓帧尺寸
-          // 修复（2026-08-05）：之前只更新 screencast 不更新 viewport，导致
-          //   鼠标坐标按新 screencast 尺寸映射，但 Chrome viewport 仍是旧值 → 坐标错位
-          // 现在 viewport 与 screencast 保持一致，确保 mapCoordinates 的坐标始终在 viewport 内
-          // 节流 300ms，防止拖动分割线时频繁 resize
+          // 前端 canvas 尺寸变化 → 仅更新 screencast 抓帧尺寸，不改变 Chrome viewport
+          // 修复（2026-08-06）：
+          //   之前把 viewport 设成 canvas CSS 尺寸（如 419x755），导致页面按移动端布局渲染。
+          //   现在保持 viewport 固定为桌面尺寸（1280x720），页面始终按桌面布局渲染。
+          //   screencast 抓帧尺寸跟随 canvas 比例（无黑边），前端 contain 缩放显示。
+          //   坐标映射通过 mapCoordinates 自动处理（canvas 坐标 → 帧坐标）。
+          // 注意：viewport 不变，所以不需要重启 screencast（maxWidth/maxHeight 变化会自动适应）
           if (resizeTimer) clearTimeout(resizeTimer)
           const targetW = Math.max(320, Math.min(1920, Math.round(msg.width)))
           const targetH = Math.max(240, Math.min(1080, Math.round(msg.height)))
           resizeTimer = setTimeout(async () => {
             try {
-              screencastWidth = targetW
-              screencastHeight = targetH
-              // 同步更新 Chrome viewport，确保鼠标坐标映射正确
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              await activeCdp.send("Page.setDeviceMetricsOverride", {
-                width: targetW,
-                height: targetH,
-                deviceScaleFactor: 1,
-                mobile: false,
-              } as any)
-              await stopScreencast()
-              await startScreencast()
-              console.log(`[screencast-session] resize 成功: ${targetW}x${targetH} (viewport+screencast 同步)`)
+              // 仅当尺寸真正变化时才重启 screencast（避免不必要的重启）
+              if (screencastWidth !== targetW || screencastHeight !== targetH) {
+                screencastWidth = targetW
+                screencastHeight = targetH
+                await stopScreencast()
+                await startScreencast()
+                console.log(`[screencast-session] resize: screencast=${targetW}x${targetH}, viewport 保持 1280x720`)
+              }
             } catch (err) {
               console.warn("[screencast-session] resize 失败:", err instanceof Error ? err.message : err)
             }
