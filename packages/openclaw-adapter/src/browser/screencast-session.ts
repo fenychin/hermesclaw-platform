@@ -1204,14 +1204,19 @@ export async function createScreencastBrowserSession(
             msg.action === "up" ? "mouseReleased" :
             msg.action === "wheel" ? "mouseWheel" :
             "mouseMoved"
+          // 修复（2026-08-06）：
+          //   1. mouseReleased 的 buttons 应为 1（表示左键释放中），之前为 0 导致部分页面不触发 click 事件
+          //   2. mouseWheel 的 clickCount 应为 0（wheel 不涉及点击计数）
+          const buttonsMask = (msg.action === "down" || msg.action === "up") ? 1 : 0
+          const clickCount = msg.action === "wheel" ? 0 : (msg.clickCount ?? 1)
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           await activeCdp.send("Input.dispatchMouseEvent", {
             type: cdpType,
             x: msg.x,
             y: msg.y,
             button: msg.button ?? "left",
-            buttons: msg.action === "down" ? 1 : 0,
-            clickCount: msg.clickCount ?? 1,
+            buttons: buttonsMask,
+            clickCount,
             deltaX: msg.deltaX ?? 0,
             deltaY: msg.deltaY ?? 0,
           } as any)
