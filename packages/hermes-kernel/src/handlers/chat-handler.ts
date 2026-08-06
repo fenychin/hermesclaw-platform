@@ -748,15 +748,15 @@ export const BROWSER_TOOLS_SYSTEM_PROMPT = `
 7. list_clickables(): 扫描当前页面所有可见可点击元素（a/button/[role=button]），返回结构化清单。当需要点击按钮或链接但不知道选择器时，先调用此工具发现可点击元素。
 
 使用规则（重要）：
-- 您可以通过工具真实地查看右侧浏览器中的页面内容。当前使用 MiniMax-M3 多模态模型，支持图片理解。
-- screenshot 工具会返回页面截图（作为图片传递给您），您能真正"看见"页面的视觉内容（布局、图片、视频缩略图、颜色等），请基于截图进行视觉分析。
-- navigate 和 screenshot 都会返回 textSummary 字段（页面可见纯文本），extract_text 返回 text 字段（完整纯文本），这些文本与截图互补，请结合使用。
+- 您可以通过工具真实地查看右侧浏览器中的页面内容。
+- screenshot 工具会返回页面的 textSummary（文本摘要），请基于文本内容分析页面。如果当前模型支持多模态，screenshot 还会附带页面截图供您进行视觉分析。
+- navigate 和 screenshot 都会返回 textSummary 字段（页面可见纯文本），extract_text 返回 text 字段（完整纯文本），请结合使用。
 - 当用户要求打开网页时，必须调用 navigate 工具，不要回复"无法打开网页"或"无法查看内容"。navigate 返回的 textSummary 就是页面内容。
-- 当用户要求您"看看浏览器里有什么"、"查看当前页面"、"分析博主内容"、"分析页面视觉布局"时，调用 screenshot 获取页面截图，然后基于真实看到的视觉内容回答，不要回复"无法查看"。
-- 工具调用后，系统会执行并把结果返回给您，您应基于截图和文本内容继续回答用户（如"已为您打开 YouTube，我从截图中看到页面显示..."）。
+- 当用户要求您"看看浏览器里有什么"、"查看当前页面"、"分析博主内容"、"分析页面视觉布局"时，调用 screenshot 获取页面信息，然后基于返回的文本内容回答，不要回复"无法查看"。
+- 工具调用后，系统会执行并把结果返回给您，您应基于文本内容继续回答用户（如"已为您打开 YouTube，页面显示..."）。
 - 不要编造工具结果，必须等待工具执行后的真实结果再回答。
 - 如果返回结果显示 isLoginPage/isCaptchaPage/isCloudflarePage 为 true，说明页面需要登录/验证，请告知用户切换到人工介入模式操作。
-- 一次可以调用多个工具，但建议按顺序执行（如先 navigate 再 screenshot 截图分析，或先 extract_text 获取更多文本）。
+- 一次可以调用多个工具，但建议按顺序执行（如先 navigate 再 screenshot 分析，或先 extract_text 获取更多文本）。
 - 填写表单前优先调 list_inputs 发现可用输入框，避免猜测 selector。
 - 点击按钮/链接前优先调 list_clickables 发现可点击元素，避免猜测 selector。
 
@@ -999,58 +999,93 @@ export async function executeChatStream(
     rawArguments: string;
   }> = [];
 
+  // Provider 降级标志：MiniMax 失败后切换到 DeepSeek，避免后续轮次重复失败
+  let providerDegraded = false;
+
   try {
     // 工具循环：最多 MAX_TOOL_CALL_ROUNDS 轮
     for (let round = 0; round <= MAX_TOOL_CALL_ROUNDS; round++) {
       pendingToolCalls = [];
 
-      await deps.openStream(
-        {
-          provider: routing.provider,
-          model: routing.model,
-          system: effectiveSystem,
-          messages: loopMessages,
-          maxTokens: 8192,
-          // 启用工具时注入 tools 定义和 onToolCall 回调
-          ...(enableBrowserTools
-            ? {
-                tools: BROWSER_TOOLS_DEFINITION,
-                onToolCall: async (toolCalls: Array<{
-                  id: string;
-                  name: string;
-                  arguments: Record<string, unknown>;
-                  rawArguments: string;
-                }>) => {
-                  pendingToolCalls = toolCalls;
-                },
-              }
-            : {}),
-        } as Parameters<typeof deps.openStream>[0],
-        (text, isReasoning) => {
-          if (isReasoning) {
-            // reasoning 不经过守卫（reasoning 本身是内部数据，由前端 reasoning panel 控制）
-            enqueue(
-              `data: ${JSON.stringify({ reasoning: text })}\n\n`,
-            );
-          } else {
-            // 流式守卫：检测到敏感内容后停止转发
-            if (streamBlocked) return;
+      try {
+        await deps.openStream(
+          {
+            provider: routing.provider,
+            model: routing.model,
+            system: effectiveSystem,
+            messages: loopMessages,
+            maxTokens: 8192,
+            // 启用工具时注入 tools 定义和 onToolCall 回调
+            ...(enableBrowserTools
+              ? {
+                  tools: BROWSER_TOOLS_DEFINITION,
+                  onToolCall: async (toolCalls: Array<{
+                    id: string;
+                    name: string;
+                    arguments: Record<string, unknown>;
+                    rawArguments: string;
+                  }>) => {
+                    pendingToolCalls = toolCalls;
+                  },
+                }
+              : {}),
+          } as Parameters<typeof deps.openStream>[0],
+          (text, isReasoning) => {
+            if (isReasoning) {
+              // reasoning 不经过守卫（reasoning 本身是内部数据，由前端 reasoning panel 控制）
+              enqueue(
+                `data: ${JSON.stringify({ reasoning: text })}\n\n`,
+              );
+            } else {
+              // 流式守卫：检测到敏感内容后停止转发
+              if (streamBlocked) return;
 
-            if (deps.onStreamDelta) {
-              const guardResult = deps.onStreamDelta(text, false);
-              if (guardResult.blocked) {
-                streamBlocked = true;
-                // 推送安全占位符替代剩余内容
-                enqueue(`data: ${JSON.stringify({ text: "\n\n---\n[内容已安全拦截：检测到内部数据泄露，请联系管理员]" })}\n\n`);
-                return;
+              if (deps.onStreamDelta) {
+                const guardResult = deps.onStreamDelta(text, false);
+                if (guardResult.blocked) {
+                  streamBlocked = true;
+                  // 推送安全占位符替代剩余内容
+                  enqueue(`data: ${JSON.stringify({ text: "\n\n---\n[内容已安全拦截：检测到内部数据泄露，请联系管理员]" })}\n\n`);
+                  return;
+                }
               }
+
+              fullContent += text;
+              enqueue(`data: ${JSON.stringify({ text })}\n\n`);
             }
+          },
+        );
+      } catch (streamErr) {
+        // MiniMax → DeepSeek 降级：MiniMax 额度耗尽(429)或请求格式不支持(400)时，
+        // 自动切换到 DeepSeek（纯文本模式，不支持图片识别，但仍可控制浏览器）。
+        // 关键修复（2026-08-06）：解决动态浏览器无法与 LLM 互动的问题。
+        if (!providerDegraded && routing.provider === "minimax") {
+          const errStatus = (streamErr as { classified?: { status: number }; upstreamStatus?: number })?.classified?.status
+            ?? (streamErr as { upstreamStatus?: number })?.upstreamStatus;
+          console.warn(`[chat-handler] MiniMax 调用失败 (status=${errStatus})，降级到 DeepSeek`);
 
-            fullContent += text;
-            enqueue(`data: ${JSON.stringify({ text })}\n\n`);
+          providerDegraded = true;
+          routing.provider = "deepseek" as typeof routing.provider;
+          routing.model = "deepseek-chat";
+          routing.reason += "；MiniMax 降级到 DeepSeek（纯文本模式）";
+
+          // 清除 loopMessages 中的多模态消息（image_url 数组 content），
+          // DeepSeek 不支持多模态格式，保留会导致后续调用也 400。
+          for (let i = loopMessages.length - 1; i >= 0; i--) {
+            if (Array.isArray((loopMessages[i] as { content: unknown }).content)) {
+              loopMessages.splice(i, 1);
+            }
           }
-        },
-      );
+
+          // 通知用户降级
+          enqueue(`data: ${JSON.stringify({ text: "\n\n> ⚠️ MiniMax 多模态模型暂时不可用，已自动降级到 DeepSeek 文本模式（仍可控制浏览器，但无法识别截图）。\n\n" })}\n\n`);
+
+          // 重试当前轮次（round-- + for 的 round++ = 原值）
+          round--;
+          continue;
+        }
+        throw streamErr;
+      }
 
       // 无工具调用或未启用工具 → 流程结束
       if (!enableBrowserTools || pendingToolCalls.length === 0) {
@@ -1110,7 +1145,9 @@ export async function executeChatStream(
           // 携带截图，让 MiniMax-M3 真正"看见"页面视觉内容。
           // OpenAI 多模态格式要求图片必须放在 user 消息的 content 数组中（tool 消息 content 只能是 string）。
           // tool 消息已携带 textSummary（文本摘要），user 消息补充视觉图片，两者配合让 AI 全面理解页面。
-          if (tc.name === "screenshot") {
+          // 关键修复（2026-08-06）：仅当当前模型是 MiniMax-M3（支持多模态）时才注入 image_url 消息，
+          // 避免降级到 DeepSeek 等非多模态模型时因格式不兼容导致 400 错误。
+          if (tc.name === "screenshot" && routing.provider === "minimax" && routing.model === "MiniMax-M3") {
             try {
               const parsed = JSON.parse(result) as {
                 ok?: boolean;
