@@ -833,16 +833,14 @@ export async function openChatStream(
     //   2. dev 模式下不再 Mock 降级（Mock 降级会掩盖真实错误，导致反复出现），
     //      而是把真实错误通过 onDelta 推给前端，让用户和开发者看到实际错误
     //   3. 只有在 isProviderAvailable 返回 false 时才走 Mock（第 750 行的检查）
+    // 关键修复（2026-08-06）：
+    //   4. 始终 throw err（不再在 dev 模式下吞掉错误），使调用方（chat-handler）
+    //      能捕获错误并实现 provider 降级（MiniMax→DeepSeek）。
+    //      chat-handler 的外层 try-catch 会把错误推给前端，用户体验不受影响。
     const errMsg = err instanceof Error ? err.message : String(err)
     const errStack = err instanceof Error ? err.stack?.split("\n").slice(0, 5).join(" | ") : undefined
     console.error(`[openChatStream] LLM 调用失败: provider=${provider}, model=${model}, error=${errMsg}` + (errStack ? `, stack=${errStack}` : ""))
-    if (process.env.NODE_ENV !== "production") {
-      // dev 模式：把真实错误推给前端，不再 Mock 降级
-      const errorText = `⚠️ **[LLM 调用失败]** \n\nProvider: ${provider}\nModel: ${model}\nError: ${errMsg}\n\n请检查：\n1. API Key 是否正确（非 placeholder 值）\n2. 网络是否可达\n3. 模型名是否支持\n\n查看 dev server 日志获取完整错误信息。`
-      await onDelta(errorText)
-    } else {
-      throw err
-    }
+    throw err
   }
 }
 
