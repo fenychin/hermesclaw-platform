@@ -13,6 +13,8 @@ import { prisma } from '@/lib/prisma'
  *
  * 修复前问题：原版仅返回 200，DB 故障 / Gateway 崩溃时容器仍标记 healthy，
  *            Docker 不重启，用户调用相关功能才暴露错误。
+ *
+ * 注：增量构建基准测试用（2026-08-06）—— 仅注释变更，不影响运行时行为。
  */
 export async function GET(request: Request) {
   const basic = {
