@@ -163,8 +163,6 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
     const ctx = canvas.getContext("2d")
     if (!ctx) return
 
-    frameSizeRef.current = { width: frame.width, height: frame.height }
-
     // canvas 内部分辨率 = CSS 尺寸（取整，避免浮点数导致每帧重设 canvas.width → 清空画布 → 闪烁）
     const cw = Math.round(canvas.clientWidth)
     const ch = Math.round(canvas.clientHeight)
@@ -173,16 +171,6 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
       canvas.width = cw
       canvas.height = ch
     }
-
-    // 计算 contain 等比缩放（基于 canvas 内部坐标）
-    const fw = frame.width
-    const fh = frame.height
-    const scale = Math.min(cw / fw, ch / fh)
-    const dw = Math.round(fw * scale)
-    const dh = Math.round(fh * scale)
-    const dx = Math.round((cw - dw) / 2)
-    const dy = Math.round((ch - dh) / 2)
-    destRectRef.current = { x: dx, y: dy, width: dw, height: dh }
 
     // 令牌防过期帧：新帧到达时令牌+1，旧帧解码完成后令牌不匹配则丢弃
     const myToken = ++renderTokenRef.current
@@ -193,6 +181,20 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
         bitmap.close?.()
         return
       }
+      // 修复（2026-08-06）：用位图真实尺寸计算 contain 矩形，而非后端上报的 frame.width/height。
+      //   根因：resize 后 Chrome viewport 与 screencast 抓帧尺寸同步的瞬时窗口内，
+      //   后端元数据可能仍是旧值（如 1600x900），导致画布用错误比例缩放 → 画面变形/尺寸不对。
+      //   位图解码尺寸即实际抓帧像素，用它计算保证画面始终以真实宽高比 contain 显示、填满 canvas。
+      //   同时 frameSizeRef 一并更新，保证 mapCoordinates 的坐标映射与绘制区域一致。
+      const fw = bitmap.width
+      const fh = bitmap.height
+      frameSizeRef.current = { width: fw, height: fh }
+      const scale = Math.min(cw / fw, ch / fh)
+      const dw = Math.round(fw * scale)
+      const dh = Math.round(fh * scale)
+      const dx = Math.round((cw - dw) / 2)
+      const dy = Math.round((ch - dh) / 2)
+      destRectRef.current = { x: dx, y: dy, width: dw, height: dh }
       // 原子清屏+绘制（同一微任务内，浏览器不会中间绘制黑屏）
       ctx.fillStyle = "#000"
       ctx.fillRect(0, 0, cw, ch)
@@ -556,10 +558,10 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
       keyCode: e.keyCode,
       modifiers: getModifiers(e.nativeEvent),
     })
-    // 可打印字符额外发送 text 事件（确保输入法/粘贴正常）
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      sendMessage({ type: "text", text: e.key })
-    }
+    // 修复（2026-08-06）：不再对每个可打印字符额外发送 text（Input.insertText）。
+    //   根因：后端 key 分支已对可打印字符补发 CDP char 事件产生文字；
+    //   此处再发 text → 每个字符被输入两次 → 页面上出现重复字母。
+    //   text 类型仅保留给未来的输入法/粘贴专用路径，普通键盘输入走 key 分支即可。
   }, [getModifiers, sendMessage])
 
   const handleKeyUp = useCallback((e: React.KeyboardEvent<HTMLCanvasElement>) => {
