@@ -748,8 +748,8 @@ export const BROWSER_TOOLS_SYSTEM_PROMPT = `
 7. list_clickables(): 扫描当前页面所有可见可点击元素（a/button/[role=button]），返回结构化清单。当需要点击按钮或链接但不知道选择器时，先调用此工具发现可点击元素。
 
 使用规则（重要）：
-- 您可以通过工具真实地查看右侧浏览器中的页面内容。
-- screenshot 工具会返回页面的 textSummary（文本摘要），请基于文本内容分析页面。如果当前模型支持多模态，screenshot 还会附带页面截图供您进行视觉分析。
+- 您通过工具的文本返回值来理解右侧浏览器中的页面内容（creao.ai browser-use 设计）。
+- screenshot 工具返回页面的 textSummary（纯文本摘要，最多 6000 字符）和页面状态（是否登录墙/CAPTCHA/付费墙）。请基于文本内容分析页面。
 - navigate 和 screenshot 都会返回 textSummary 字段（页面可见纯文本），extract_text 返回 text 字段（完整纯文本），请结合使用。
 - 当用户要求打开网页时，必须调用 navigate 工具，不要回复"无法打开网页"或"无法查看内容"。navigate 返回的 textSummary 就是页面内容。
 - 当用户要求您"看看浏览器里有什么"、"查看当前页面"、"分析博主内容"、"分析页面视觉布局"时，调用 screenshot 获取页面信息，然后基于返回的文本内容回答，不要回复"无法查看"。
@@ -1057,8 +1057,9 @@ export async function executeChatStream(
         );
       } catch (streamErr) {
         // MiniMax → DeepSeek 降级：MiniMax 额度耗尽(429)或请求格式不支持(400)时，
-        // 自动切换到 DeepSeek（纯文本模式，不支持图片识别，但仍可控制浏览器）。
-        // 关键修复（2026-08-06）：解决动态浏览器无法与 LLM 互动的问题。
+        // 自动切换到 DeepSeek（纯文本模式，仍可控制浏览器）。
+        // 彻底修复（2026-08-06）：由于不再向 LLM 注入 image_url 多模态消息，
+        // 降级时无需清理多模态内容（loopMessages 中已不存在数组 content）。
         if (!providerDegraded && routing.provider === "minimax") {
           const errStatus = (streamErr as { classified?: { status: number }; upstreamStatus?: number })?.classified?.status
             ?? (streamErr as { upstreamStatus?: number })?.upstreamStatus;
@@ -1069,16 +1070,8 @@ export async function executeChatStream(
           routing.model = "deepseek-chat";
           routing.reason += "；MiniMax 降级到 DeepSeek（纯文本模式）";
 
-          // 清除 loopMessages 中的多模态消息（image_url 数组 content），
-          // DeepSeek 不支持多模态格式，保留会导致后续调用也 400。
-          for (let i = loopMessages.length - 1; i >= 0; i--) {
-            if (Array.isArray((loopMessages[i] as { content: unknown }).content)) {
-              loopMessages.splice(i, 1);
-            }
-          }
-
           // 通知用户降级
-          enqueue(`data: ${JSON.stringify({ text: "\n\n> ⚠️ MiniMax 多模态模型暂时不可用，已自动降级到 DeepSeek 文本模式（仍可控制浏览器，但无法识别截图）。\n\n" })}\n\n`);
+          enqueue(`data: ${JSON.stringify({ text: "\n\n> ⚠️ MiniMax 模型暂时不可用，已自动降级到 DeepSeek（仍可正常控制浏览器）。\n\n" })}\n\n`);
 
           // 重试当前轮次（round-- + for 的 round++ = 原值）
           round--;
@@ -1141,39 +1134,12 @@ export async function executeChatStream(
             tool_call_id: tc.id,
           } as (typeof loopMessages)[number]);
 
-          // P0 多模态扩展（2026-07-24）：screenshot 工具执行后，追加一条多模态 user 消息
-          // 携带截图，让 MiniMax-M3 真正"看见"页面视觉内容。
-          // OpenAI 多模态格式要求图片必须放在 user 消息的 content 数组中（tool 消息 content 只能是 string）。
-          // tool 消息已携带 textSummary（文本摘要），user 消息补充视觉图片，两者配合让 AI 全面理解页面。
-          // 关键修复（2026-08-06）：仅当当前模型是 MiniMax-M3（支持多模态）时才注入 image_url 消息，
-          // 避免降级到 DeepSeek 等非多模态模型时因格式不兼容导致 400 错误。
-          if (tc.name === "screenshot" && routing.provider === "minimax" && routing.model === "MiniMax-M3") {
-            try {
-              const parsed = JSON.parse(result) as {
-                ok?: boolean;
-                screenshotBase64?: string;
-                screenshotMimeType?: string;
-                textSummary?: string;
-                url?: string;
-                title?: string;
-              };
-              if (parsed.ok && parsed.screenshotBase64) {
-                const dataUrl = `data:${parsed.screenshotMimeType || "image/png"};base64,${parsed.screenshotBase64}`;
-                const textPart = `以下是右侧动态浏览器当前页面的截图（URL: ${parsed.url || "未知"}, 标题: ${parsed.title || "未知"}）。请基于截图和上方的 textSummary 文本摘要，分析页面视觉内容。`;
-                // 多模态消息 content 为数组，需经 unknown 中转以通过 TS 类型检查
-                (loopMessages as Array<{ role: string; content: unknown }>).push({
-                  role: "user",
-                  content: [
-                    { type: "text", text: textPart },
-                    { type: "image_url", image_url: { url: dataUrl, detail: "high" } },
-                  ],
-                });
-              }
-            } catch (parseErr) {
-              // screenshot 结果解析失败不影响主流程（tool 消息已包含 textSummary）
-              console.warn(`[chat-handler] screenshot 结果解析多模态失败:`, parseErr instanceof Error ? parseErr.message : String(parseErr));
-            }
-          }
+          // 彻底修复（2026-08-06，creao.ai browser-use 设计）：
+          //   不再向 LLM 注入 image_url 多模态消息。
+          //   LLM 通过 tool 消息中的 textSummary（纯文本摘要）理解页面内容，
+          //   截图仅供用户通过 screencast 面板实时查看浏览器画面。
+          //   这使任何 LLM（DeepSeek/MiniMax/Anthropic）均可正常驱动浏览器，
+          //   无需多模态模型支持，也避免了 base64 截图导致 400 错误。
         } catch (toolErr) {
           // 工具执行失败 → 追加错误结果，让 LLM 知道并降级回答
           const errMsg = toolErr instanceof Error ? toolErr.message : String(toolErr);

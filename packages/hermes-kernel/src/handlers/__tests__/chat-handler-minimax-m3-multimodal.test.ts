@@ -1,10 +1,16 @@
 /**
- * 动态浏览器 MiniMax-M3 多模态冒烟测试（2026-07-24）
+ * 动态浏览器工具循环冒烟测试（2026-08-06 重构）
  *
- * 覆盖本次三项核心改动：
+ * 彻底修复（creao.ai browser-use 设计）：LLM 通过纯文本（textSummary）理解页面，
+ * 不再向 LLM 注入 image_url 多模态消息。截图仅供用户通过 screencast 面板查看。
+ *
+ * 覆盖：
  * 1. 动态浏览器场景强制覆写 routing 为 minimax/MiniMax-M3（优先于客户端 modelId）
- * 2. screenshot 工具执行后追加多模态 user 消息（含 image_url）
- * 3. 多模态 content 数组正确透传给 openStream
+ * 2. 非动态浏览器场景保持客户端 modelId 覆写
+ * 3. screenshot 工具执行后只追加 tool 消息（含 textSummary），不追加多模态 user 消息
+ * 4. navigate 工具不追加多模态消息
+ * 5. screenshot 工具结果解析失败时不影响主流程
+ * 6. MiniMax provider 不可用时降级到默认路由（不阻塞流程）
  */
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -92,7 +98,7 @@ async function collectSse(input: ChatInput, deps: ChatHandlerDeps): Promise<stri
   return chunks;
 }
 
-describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
+describe("动态浏览器工具循环冒烟测试", () => {
   // ============================================================
   // 测试 1：动态浏览器场景强制覆写 routing 为 minimax/MiniMax-M3
   // ============================================================
@@ -142,16 +148,16 @@ describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
   });
 
   // ============================================================
-  // 测试 3：screenshot 工具执行后追加多模态 user 消息（含 image_url）
+  // 测试 3：screenshot 工具执行后只追加 tool 消息（含 textSummary），
+  //         不追加多模态 user 消息（creao.ai 纯文本设计）
   // ============================================================
-  it("screenshot 工具执行后追加含 image_url 的多模态 user 消息", async () => {
-    const fakeBase64 = "iVBORw0KGgoAAAANSUhEUg=="; // 模拟 base64 截图
+  it("screenshot 工具执行后追加 tool 消息含 textSummary，不追加多模态 user 消息", async () => {
     const { deps, calls } = makeDeps({
       behaviors: [
         // 第一轮：LLM 返回 screenshot tool_call
         { type: "tool_calls", toolCalls: [{ id: "tc-1", name: "screenshot", arguments: {}, rawArguments: "{}" }] },
-        // 第二轮：LLM 返回文本（基于截图分析）
-        { type: "text", text: "我从截图中看到页面是 YouTube 首页" },
+        // 第二轮：LLM 返回文本（基于 textSummary 分析）
+        { type: "text", text: "我从页面文本中看到这是 YouTube 首页" },
       ],
       invokeBrowserTool: vi.fn(async () =>
         JSON.stringify({
@@ -159,8 +165,6 @@ describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
           url: "https://www.youtube.com",
           title: "YouTube",
           textSummary: "YouTube 首页推荐视频列表",
-          screenshotBase64: fakeBase64,
-          screenshotMimeType: "image/png",
           isLoginPage: false,
           isCaptchaPage: false,
           isCloudflarePage: false,
@@ -177,7 +181,7 @@ describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
 
     await collectSse(input, deps);
 
-    // 第二轮 openStream 调用的 messages 应包含多模态 user 消息
+    // 第二轮 openStream 调用的 messages 应包含 tool 消息但无多模态 user 消息
     expect(calls.length).toBe(2);
     const secondCallMessages = calls[1].messages;
 
@@ -186,28 +190,18 @@ describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
     expect(toolMsg).toBeDefined();
     expect(typeof toolMsg!.content).toBe("string");
     expect(toolMsg!.content).toContain("textSummary");
+    // tool 消息内容不应包含 base64 截图数据
+    expect(toolMsg!.content).not.toContain("screenshotBase64");
 
-    // 应有一条 role="user" 的多模态消息（含 image_url）
+    // 不应有 role="user" 的多模态消息（纯文本设计，不注入 image_url）
     const multimodalMsg = secondCallMessages.find(
       (m) => m.role === "user" && Array.isArray(m.content),
     );
-    expect(multimodalMsg).toBeDefined();
-    const contentArr = multimodalMsg!.content as Array<{ type: string; [k: string]: unknown }>;
-    expect(contentArr.length).toBe(2);
-
-    // 第一部分是 text
-    expect(contentArr[0].type).toBe("text");
-    expect(contentArr[0].text).toContain("YouTube");
-
-    // 第二部分是 image_url
-    expect(contentArr[1].type).toBe("image_url");
-    const imgUrl = (contentArr[1].image_url as { url: string }).url;
-    expect(imgUrl).toContain("data:image/png;base64,");
-    expect(imgUrl).toContain(fakeBase64);
+    expect(multimodalMsg).toBeUndefined();
   });
 
   // ============================================================
-  // 测试 4：navigate 工具不追加多模态消息（只有 screenshot 追加）
+  // 测试 4：navigate 工具不追加多模态消息
   // ============================================================
   it("navigate 工具执行后不追加多模态 user 消息", async () => {
     const { deps, calls } = makeDeps({
@@ -245,7 +239,7 @@ describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
   });
 
   // ============================================================
-  // 测试 5：screenshot 工具结果解析失败时不影响主流程（降级到 textSummary）
+  // 测试 5：screenshot 工具结果解析失败时不影响主流程（降级到纯 tool 消息）
   // ============================================================
   it("screenshot 结果非合法 JSON 时降级，不追加多模态消息但保留 tool 消息", async () => {
     const { deps, calls } = makeDeps({
@@ -271,7 +265,7 @@ describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
     const toolMsg = secondCallMessages.find((m) => m.role === "tool" && m.tool_call_id === "tc-1");
     expect(toolMsg).toBeDefined();
 
-    // 不应有多模态 user 消息（解析失败降级）
+    // 不应有多模态 user 消息
     const multimodalMsg = secondCallMessages.find(
       (m) => m.role === "user" && Array.isArray(m.content),
     );
@@ -289,7 +283,7 @@ describe("动态浏览器 MiniMax-M3 多模态冒烟测试", () => {
       ],
       isProviderAvailable: (p) => p !== "minimax", // minimax 不可用
       invokeBrowserTool: vi.fn(async () =>
-        JSON.stringify({ ok: true, screenshotBase64: "abc", textSummary: "summary" }),
+        JSON.stringify({ ok: true, textSummary: "summary" }),
       ) as any,
     });
 
