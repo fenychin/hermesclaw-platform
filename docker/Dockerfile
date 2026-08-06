@@ -225,11 +225,14 @@ USER root
 
 # D-P0-3 修复：/app 目录归属已通过各 COPY --chown=hermes:hermes 直接设置，
 # 无需再 chown -R /app（该操作在 4.85GB 目录树上递归需 ~3 分钟，已移除）。
-# 此处仅处理 /home/hermes/.openclaw/state（copy 自镜像层，需预创建并设归属）
+# 但 WORKDIR /app 创建的目录本身仍属 root，需单独 chown 该目录，
+# 否则 hermes 无法在 /app 根目录写入 version.json（仅此一个目录，成本可忽略）。
+# 此处同时处理 /home/hermes/.openclaw/state（copy 自镜像层，需预创建并设归属）
 # 修复（2026-08-04）：预创建 /home/hermes/.openclaw/state 目录
 # —— openclaw_state 命名卷首次挂载时，会从镜像复制此目录结构和权限到卷中
 # —— 不预创建则卷为空归属 root，hermes 用户 mkdir /home/hermes/.openclaw/state 失败（EACCES）
-RUN mkdir -p /home/hermes/.openclaw/state && \
+RUN chown hermes:hermes /app && \
+    mkdir -p /home/hermes/.openclaw/state && \
     chown -R hermes:hermes /home/hermes/.openclaw
 
 # D-P0-3 修复：切换到 non-root 用户
