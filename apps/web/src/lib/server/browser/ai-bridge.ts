@@ -178,14 +178,12 @@ async function invokeBrowserSessionImpl<T>(
       } as unknown as T
     }
     case "screenshot": {
-      // P0 修复（2026-07-24）：
-      //   1) 默认 AI 模型（MiniMax/DeepSeek）不支持视觉输入 → 返回 textSummary 让 AI 基于文本分析
-      //   2) 动态浏览器场景强制使用 MiniMax-M3 多模态模型 → 需要返回截图让 AI 真正"看见"页面
-      //   3) PNG 截图 base64 过大（1-3MB）导致 MiniMax-M3 API 返回 400 → 改用 JPEG quality=80 压缩
-      //      压缩后约 100-300KB，满足 OpenAI 兼容 API 请求体限制。
-      //   chat-handler.ts 会把 screenshotBase64 拼成 data:image/jpeg;base64,... 的 image_url 传给 MiniMax-M3。
-      // dist BrowserSession 类型未更新 screenshot(options) 签名（源码 types.ts 已声明 ScreenshotOptions）
-      const data = await (session as { screenshot(options?: { type?: "png" | "jpeg"; quality?: number }): Promise<string> }).screenshot({ type: "jpeg", quality: 80 })
+      // 彻底修复（2026-08-06，creao.ai browser-use 设计）：
+      //   LLM 通过纯文本（textSummary）理解页面，截图只给用户看（通过 screencast 面板）。
+      //   之前把 screenshotBase64（100-300KB JPEG）放在 tool 消息内容中发给 LLM，
+      //   导致 LLM 收到巨大 base64 字符串 → 400 错误（token 超限/格式不兼容）。
+      //   现在只返回 textSummary + 页面状态，任何 LLM（DeepSeek/MiniMax/Anthropic）均可正常处理。
+      //   截图通过 screencast WebSocket 实时推送给前端面板，用户可实时看到浏览器画面。
       const content = await session.getContent()
       const extracted = extractMainContent(content.html ?? "")
       return {
@@ -197,9 +195,6 @@ async function invokeBrowserSessionImpl<T>(
         isCaptchaPage: extracted.isCaptchaPage,
         isCloudflarePage: extracted.isCloudflarePage,
         isPaywallPage: extracted.isPaywallPage,
-        // JPEG 压缩截图：供 MiniMax-M3 多模态识别（image_url）+ 前端展示
-        screenshotBase64: data,
-        screenshotMimeType: "image/jpeg",
       } as unknown as T
     }
     case "extract_text": {
