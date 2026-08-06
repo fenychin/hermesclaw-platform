@@ -139,43 +139,47 @@ WORKDIR /app
 # 复制构建产物
 # COPY 完整 node_modules（含 .bin 符号链接和包链接），而非仅 .pnpm
 # 否则 npx/next 找不到本地安装的可执行文件
-COPY --from=builder /build/node_modules ./node_modules
-COPY --from=builder /build/package.json /build/pnpm-lock.yaml /build/pnpm-workspace.yaml ./
-COPY --from=builder /build/apps/web/.next apps/web/.next
-COPY --from=builder /build/apps/web/node_modules apps/web/node_modules
-COPY --from=builder /build/apps/web/package.json apps/web/package.json
-COPY --from=builder /build/apps/web/next.config.* apps/web/
-COPY --from=builder /build/apps/web/prisma.config.* apps/web/
-COPY --from=builder /build/apps/web/tsconfig.json apps/web/tsconfig.json
+# 优化（2026-08-06）：所有 COPY 用 --chown=hermes:hermes 直接设置归属，
+#   省去构建末尾的 chown -R /app（在 4.85GB 目录树上递归 chown 需 ~3 分钟）
+COPY --from=builder --chown=hermes:hermes /build/node_modules ./node_modules
+COPY --from=builder --chown=hermes:hermes /build/package.json /build/pnpm-lock.yaml /build/pnpm-workspace.yaml ./
+COPY --from=builder --chown=hermes:hermes /build/apps/web/.next apps/web/.next
+COPY --from=builder --chown=hermes:hermes /build/apps/web/node_modules apps/web/node_modules
+COPY --from=builder --chown=hermes:hermes /build/apps/web/package.json apps/web/package.json
+COPY --from=builder --chown=hermes:hermes /build/apps/web/next.config.* apps/web/
+COPY --from=builder --chown=hermes:hermes /build/apps/web/prisma.config.* apps/web/
+COPY --from=builder --chown=hermes:hermes /build/apps/web/tsconfig.json apps/web/tsconfig.json
 # 修复（2026-08-06）：复制 custom server 入口（CMD 中 node server.js 启动）
 #   缺少此行导致容器启动时 MODULE_NOT_FOUND 崩溃重启
-COPY --from=builder /build/apps/web/server.js apps/web/server.js
-COPY --from=builder /build/packages packages
+COPY --from=builder --chown=hermes:hermes /build/apps/web/server.js apps/web/server.js
+COPY --from=builder --chown=hermes:hermes /build/packages packages
 
 # Prisma client + schema
-COPY --from=builder /build/apps/web/src/generated apps/web/src/generated
-COPY --from=builder /build/prisma prisma
+COPY --from=builder --chown=hermes:hermes /build/apps/web/src/generated apps/web/src/generated
+COPY --from=builder --chown=hermes:hermes /build/prisma prisma
 
 # 公共资源
-COPY --from=builder /build/apps/web/public apps/web/public
+COPY --from=builder --chown=hermes:hermes /build/apps/web/public apps/web/public
 
 # 行业包（文件系统 manifest，/api/industry-packs/available 运行时读取）
 # 路径解析候选：cwd/industry-packs → cwd/../industry-packs → cwd/../../industry-packs
 # 容器内 cwd=/app/apps/web（next start 工作目录），故放在 /app/industry-packs
-COPY --from=builder /build/industry-packs industry-packs
+COPY --from=builder --chown=hermes:hermes /build/industry-packs industry-packs
 
 # COPY 验证脚本（容器内迁移后校验使用）
-COPY scripts/m10-verify-tables.js scripts/m10-verify-tables.js
+COPY --chown=hermes:hermes scripts/m10-verify-tables.js scripts/m10-verify-tables.js
 
 # COPY 自动化调度 Workflow seed 脚本（migrate deploy 后、app 启动前执行）
-COPY scripts/seed-auto-workflow.js scripts/seed-auto-workflow.js
+COPY --chown=hermes:hermes scripts/seed-auto-workflow.js scripts/seed-auto-workflow.js
 
 # 预创建文件上传目录并放置占位文件，确保命名卷首次挂载时复制目录及权限
 # —— read_only: true 下，命名卷挂载点是唯一可写持久化路径
 # —— 首次挂载时 Docker 会将镜像中该目录的内容（含 .gitkeep）复制到卷中并继承权限
 # —— 不放置占位文件会导致目录被视为空，Docker 不会复制权限，卷归属 root → hermes 无法写入
+# —— mkdir 以 root 创建，需 chown 该目录给 hermes（仅此目录，非 /app 全树）
 RUN mkdir -p apps/web/public/uploads && \
-    touch apps/web/public/uploads/.gitkeep
+    touch apps/web/public/uploads/.gitkeep && \
+    chown hermes:hermes apps/web/public/uploads
 
 # ── Playwright Chromium 安装（Live Browser 功能依赖）──
 # builder 阶段设置了 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 跳过下载，
@@ -219,14 +223,13 @@ RUN --mount=type=cache,target=/tmp/pw-cache,uid=1001,gid=1001 \
     cp -a /tmp/pw-cache/. /home/hermes/.cache/ms-playwright/
 USER root
 
-# D-P0-3 修复：将 /app 目录归属切换到 hermes 用户，允许 non-root 进程写入
-# —— .next 缓存目录、tmpfs /tmp、openclaw_state 卷均需 hermes 可写
-# —— uploads 目录在卷挂载后须可写（file-upload-service 写入文件）
+# D-P0-3 修复：/app 目录归属已通过各 COPY --chown=hermes:hermes 直接设置，
+# 无需再 chown -R /app（该操作在 4.85GB 目录树上递归需 ~3 分钟，已移除）。
+# 此处仅处理 /home/hermes/.openclaw/state（copy 自镜像层，需预创建并设归属）
 # 修复（2026-08-04）：预创建 /home/hermes/.openclaw/state 目录
 # —— openclaw_state 命名卷首次挂载时，会从镜像复制此目录结构和权限到卷中
 # —— 不预创建则卷为空归属 root，hermes 用户 mkdir /home/hermes/.openclaw/state 失败（EACCES）
-RUN chown -R hermes:hermes /app && \
-    mkdir -p /home/hermes/.openclaw/state && \
+RUN mkdir -p /home/hermes/.openclaw/state && \
     chown -R hermes:hermes /home/hermes/.openclaw
 
 # D-P0-3 修复：切换到 non-root 用户
