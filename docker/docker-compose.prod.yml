@@ -116,6 +116,13 @@ services:
       # —— dev 默认仍为 10（见 .env.local），避免本地测试慢
       BCRYPT_SALT_ROUNDS: ${BCRYPT_SALT_ROUNDS:-12}
 
+      # ── 服务监听地址（健康检查修复）──
+      # Next.js server.js 用 process.env.HOSTNAME || "0.0.0.0" 决定绑定地址。
+      # 容器内 HOSTNAME 恒为容器 ID，导致 app 只绑定到容器内网 IP，
+      # 而健康检查用 curl localhost:3000 会 connection refused → 状态 unhealthy。
+      # 显式覆盖为 0.0.0.0，让 app 监听所有网卡（含 loopback）。
+      HOSTNAME: "0.0.0.0"
+
       # ── 域名 / HTTPS（用于 CORS 和回调 URL）──
       # D-P1-1 修复：URL 改为必填，避免生产环境误用 localhost 导致 OAuth 回调失败
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?NEXT_PUBLIC_APP_URL 必须设置（如 https://hermesclaw.example.com）}
