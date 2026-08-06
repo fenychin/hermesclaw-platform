@@ -22,9 +22,9 @@
 #   8. 写入 deployed.json（可追溯 + 可回滚）
 #
 # 用法：
-#   ./scripts/deploy-quick.sh              # 部署当前 HEAD
+#   ./scripts/deploy-quick.sh              # 部署当前 HEAD（默认 build，服务器本地增量构建）
 #   ./scripts/deploy-quick.sh <commit-sha>  # 部署指定 commit
-#   ./scripts/deploy-quick.sh --build      # 服务器本地构建（仅 ghcr.io 不可用时）
+#   ./scripts/deploy-quick.sh --pull       # 改用 ghcr.io 预构建镜像（CI 构建 + 跨洋拉取，较慢）
 #   ./scripts/deploy-quick.sh --rollback   # 回滚到上一个版本
 #
 # 前置条件：
@@ -59,16 +59,16 @@ warn(){ echo -e "${YELLOW}[$(date +%H:%M:%S)] ⚠${NC} $*"; }
 err() { echo -e "${RED}[$(date +%H:%M:%S)] ✗${NC} $*" >&2; }
 
 # ── 参数解析 ──
-MODE="pull"
+MODE="build"
 TARGET_SHA=""
 SKIP_MIGRATE=false
 ROLLBACK_MODE=false
 for arg in "$@"; do
   case $arg in
-    --build)       MODE="build" ;;
+    --pull)        MODE="pull" ;;
     --rollback)    ROLLBACK_MODE=true ;;
     --no-migrate)  SKIP_MIGRATE=true ;;
-    --*)           echo "未知参数: $arg"; exit 1 ;;
+    --*)           echo "未知参数: $arg（可用: --pull, --rollback, --no-migrate）"; exit 1 ;;
     *)             TARGET_SHA="$arg" ;;
   esac
 done
@@ -188,10 +188,19 @@ if [ "$MODE" = "pull" ]; then
 
 elif [ "$MODE" = "build" ]; then
   # build 模式：需要全量源码在服务器上构建
-  log "同步源码到服务器（git fetch + reset，build 模式）..."
-  if ! ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
-    git fetch origin --tags 2>/dev/null; \
-    git reset --hard $TARGET_SHA"; then
+  log "同步源码到服务器（build 模式）..."
+  # 优化：若服务器已有目标 commit，跳过 fetch，仅 reset
+  REMOTE_HAS=$(ssh "$REMOTE_HOST" "cd $REMOTE_DIR && git cat-file -t $TARGET_SHA 2>/dev/null" || echo "")
+  if [ "$REMOTE_HAS" != "commit" ]; then
+    log "服务器缺少目标 commit，正在 fetch..."
+    if ! ssh "$REMOTE_HOST" "cd $REMOTE_DIR && git fetch origin '$TARGET_SHA:refs/remotes/origin/$(git branch --show-current)'"; then
+      warn "git fetch 失败，尝试全量 fetch..."
+      ssh "$REMOTE_HOST" "cd $REMOTE_DIR && git fetch origin"
+    fi
+  else
+    ok "服务器已有目标 commit，跳过 fetch"
+  fi
+  if ! ssh "$REMOTE_HOST" "cd $REMOTE_DIR && git reset --hard $TARGET_SHA"; then
     err "git reset --hard $TARGET_SHA 失败"
     exit 1
   fi
@@ -211,20 +220,31 @@ if [ "$MODE" = "pull" ]; then
     err "  1. GitHub Actions 构建未完成（push 后约 3-5 分钟）"
     err "  2. 服务器未 docker login ghcr.io"
     err "  3. 镜像为 private，需 PAT 有 read:packages 权限"
-    err "临时方案：./scripts/deploy-quick.sh --build"
+    err "临时方案：去掉 --pull 参数，使用默认 build 模式"
     exit 1
   fi
   ok "镜像拉取完成"
 
 elif [ "$MODE" = "build" ]; then
-  log "服务器本地构建镜像（fallback 模式）..."
+  log "服务器本地构建镜像（BuildKit 缓存加速）..."
+  # 构建前暂停 app 容器释放内存（Next.js Turbopack 编译需要大量内存，
+  # 与运行中的 app 容器争抢资源会导致 OOM 宕机）
+  log "暂停 app 容器释放内存..."
+  ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+    IMAGE_TAG=$SHORT_SHA \
+    docker compose -f $COMPOSE_FILE --env-file $ENV_FILE stop app" 2>/dev/null || true
   BUILD_START=$(date +%s)
+  # BUILD_TIME 使用服务器时间（\$ 转义，在 SSH 远端计算）
   if ! ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
     DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1 \
-    GIT_SHA=$TARGET_SHA BUILD_TIME=$(date +%s) \
+    GIT_SHA=$TARGET_SHA BUILD_TIME=\$(date +%s) \
     IMAGE_TAG=$SHORT_SHA \
     docker compose -f $COMPOSE_FILE --env-file $ENV_FILE build app"; then
     err "镜像构建失败"
+    # 构建失败时尝试恢复旧容器
+    ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+      IMAGE_TAG=$SHORT_SHA \
+      docker compose -f $COMPOSE_FILE --env-file $ENV_FILE start app" 2>/dev/null || true
     exit 1
   fi
   BUILD_END=$(date +%s)
