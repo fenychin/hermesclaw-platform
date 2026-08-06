@@ -1,0 +1,48 @@
+# ── 依赖目录：勿打进构建上下文（构建上下文应只含源码）──
+node_modules
+**/node_modules
+.pnp
+.pnp.*
+
+# ── 构建产物 ──
+.next
+**/.next
+out
+**/out
+build
+**/build
+coverage
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# ── 版本控制 / CI ──
+.git
+.gitignore
+.dockerignore
+.github
+.vscode
+.idea
+
+# ── 本地环境 ──
+.env
+.env.*
+!.env.example
+.devcontainer
+.tmp
+dev.db
+dev.db-journal
+*.local
+
+# ── macOS ──
+.DS_Store
+
+# ── 用户上传 / 运行时数据 ──
+public/uploads
+apps/web/public/uploads
+*.pem
+
+# ── 文档 / 设计稿（不需要进运行时镜像）──
+# 注意：scripts/m10-verify-tables.js 和 seed-auto-workflow.js 会被 Dockerfile
+# 显式 COPY 进运行时镜像，【不能】在此排除
+*.md
+docs

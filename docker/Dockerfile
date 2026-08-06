@@ -95,8 +95,10 @@ ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
 # 优化：--mount=type=cache 持久化 Next.js 构建缓存
 #   .next/cache 跨构建复用 → next build 增量编译（2-3分钟 → 30-60秒）
 #   注：cache mount 不会进入最终镜像，不影响镜像体积
+#   修复（2026-08-06）：限制 Node.js 堆内存 2GB，避免构建时内存耗尽导致服务器 OOM
+#     7.3GB 服务器跑完整 next build 时曾导致内存耗尽 SSH 失联
 RUN --mount=type=cache,target=/build/apps/web/.next/cache \
-    pnpm build
+    NODE_OPTIONS="--max-old-space-size=2048" pnpm build
 
 # 注意：不执行 pnpm install --prod 裁剪 dev 依赖。
 # 原因：next.config.ts 顶层 import @next/bundle-analyzer（devDep），
