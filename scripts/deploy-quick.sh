@@ -194,8 +194,9 @@ if [ "$MODE" = "pull" ]; then
   # pull 模式：只同步配置文件，不传源码
   # 镜像 = 唯一交付物，源码在镜像内
   log "同步配置文件到服务器（仅 docker-compose / crontab / browser-vnc）..."
+  # 修复：服务器未安装 rsync，改用 tar+ssh 管道传输
   ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/docker/browser-vnc"
-  rsync -az -e "$RSYNC_SSH" \
+  tar -czf - \
     docker/docker-compose.prod.yml \
     docker/docker-compose.canary.yml \
     docker/crontab \
@@ -203,7 +204,7 @@ if [ "$MODE" = "pull" ]; then
     docker/browser-vnc/docker-compose.yml \
     docker/browser-vnc/start.sh \
     docker/browser-vnc/supervisord.conf \
-    "$REMOTE_HOST:$REMOTE_DIR/docker/"
+    | ssh "$REMOTE_HOST" "tar -xzf - -C $REMOTE_DIR/docker/"
   ok "配置文件同步完成"
 
 elif [ "$MODE" = "build" ]; then
