@@ -1259,7 +1259,7 @@ export async function createScreencastBrowserSession(
           //   遍历所有 frame（包括 iframe），在每个 frame 中用 elementFromPoint 查找 input 并 focus。
           if (msg.action === "down") {
             try {
-              await activePage.evaluate((clickX, clickY) => {
+              await activePage.evaluate((coords: { x: number; y: number }) => {
                 // 递归查找所有 frame（包括嵌套 iframe）中点击位置的 input/textarea
                 function focusInputAtPoint(win: Window & typeof globalThis, x: number, y: number): boolean {
                   try {
@@ -1308,8 +1308,8 @@ export async function createScreencastBrowserSession(
                     return false
                   }
                 }
-                focusInputAtPoint(window, clickX, clickY)
-              }, msg.x, msg.y).catch(() => {})
+                focusInputAtPoint(window, coords.x, coords.y)
+              }, { x: msg.x, y: msg.y }).catch(() => {})
             } catch {}
           }
           break

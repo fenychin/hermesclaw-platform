@@ -18,5 +18,13 @@ echo "[start.sh] 启动 Browser VNC 容器..."
 echo "[start.sh] DISPLAY=${DISPLAY}"
 echo "[start.sh] 分辨率: ${SCREEN_WIDTH}x${SCREEN_HEIGHT}x${SCREEN_DEPTH}"
 
+# 清理 Chromium profile 锁文件（容器重启时旧锁会残留，导致 Chromium 无法启动）
+# 根因：Chromium 用 SingletonLock 防止多实例同时使用同一 profile，
+#   容器被 force-recreate 时旧进程没机会清理锁，新进程启动时检测到锁就退出（exit 21）
+rm -f /root/.chromium-profile/SingletonLock \
+      /root/.chromium-profile/SingletonSocket \
+      /root/.chromium-profile/SingletonCookie 2>/dev/null || true
+echo "[start.sh] 已清理 Chromium profile 锁文件"
+
 # 启动 supervisor（它会按配置启动 Xvfb/fluxbox/x11vnc/websockify/chromium）
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
