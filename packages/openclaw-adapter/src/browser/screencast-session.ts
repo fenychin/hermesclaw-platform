@@ -962,9 +962,10 @@ export async function createScreencastBrowserSession(
   // 7. Screencast 状态
   let screencastActive = false
   // 当前 screencast 帧尺寸（由 resize 消息动态更新，匹配前端 canvas 比例）
-  // 修复（2026-08-06）：默认尺寸与典型 canvas 比例匹配，避免初始 viewport 过大或过小
-  let screencastWidth = 1280
-  let screencastHeight = 720
+  // 修复（2026-08-06）：从 1280x720 增大到 1600x900，确保登录界面完整显示
+  //   1280x720 部分网站登录界面会被裁切，1600x900 是大多数电商网站的标准桌面视口
+  let screencastWidth = 1600
+  let screencastHeight = 900
 
   // 修复（2026-08-05）：强制设置 Chrome viewport = screencast 默认尺寸
   //   根因：spawn + connectOverCDP 模式没有设置 viewport。
@@ -1285,11 +1286,11 @@ export async function createScreencastBrowserSession(
           break
         }
         case "resize": {
-          // 修复（2026-08-06）：忽略前端 resize 消息，screencast 抓帧尺寸始终 = viewport 尺寸（1280x720）
+          // 修复（2026-08-06）：忽略前端 resize 消息，screencast 抓帧尺寸始终 = viewport 尺寸（1600x900）
           //   之前把抓帧尺寸设成 canvas CSS 尺寸（如 419x755），导致两个问题：
           //   1. 帧只截取 viewport 的一部分 → 页面显示不完整
           //   2. mapCoordinates 映射到帧坐标（0-419），但 CDP 需要 viewport 坐标（0-1280）→ 鼠标点击位置错误
-          //   现在抓帧尺寸 = viewport 尺寸 = 1280x720，前端 contain 缩放显示，坐标自动正确
+          //   现在抓帧尺寸 = viewport 尺寸 = 1600x900，前端 contain 缩放显示，坐标自动正确
           break
         }
         case "set_window_bounds": {
