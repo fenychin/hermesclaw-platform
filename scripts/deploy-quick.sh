@@ -22,9 +22,9 @@
 #   8. 写入 deployed.json（可追溯 + 可回滚）
 #
 # 用法：
-#   ./scripts/deploy-quick.sh              # 部署当前 HEAD（默认 pull，从 ghcr.io 拉取预构建镜像）
+#   ./scripts/deploy-quick.sh              # 部署当前 HEAD（默认 build，服务器本地构建）
 #   ./scripts/deploy-quick.sh <commit-sha>  # 部署指定 commit
-#   ./scripts/deploy-quick.sh --build      # 改用服务器本地构建（占用服务器资源，较慢）
+#   ./scripts/deploy-quick.sh --pull       # 改用从 ghcr.io 拉取预构建镜像（南大镜像加速）
 #   ./scripts/deploy-quick.sh --rollback   # 回滚到上一个版本
 #   ./scripts/deploy-quick.sh --migrate    # 强制执行 prisma migrate（默认跳过，CMD 自动执行）
 #
@@ -73,11 +73,13 @@ RSYNC_SSH="ssh -o ControlMaster=auto -o ControlPath=$SSH_CONTROL_PATH -o Control
 trap 'command ssh -o ControlPath="$SSH_CONTROL_PATH" -O exit "$REMOTE_HOST" 2>/dev/null || true' EXIT
 
 # ── 参数解析 ──
-# 优化（2026-08-07）：默认从 build 改为 pull。
-#   build 模式在服务器上跑 next build，2vCPU/4GB 服务器 swap 严重时需 5-8 分钟；
-#   pull 模式从 ghcr.io 拉取 GitHub Actions 预构建镜像，跨洋拉 3GB 约 2-3 分钟，
-#   且不占服务器 CPU/内存，避免构建期间服务不可用。
-MODE="pull"
+# 实测对比（2026-08-07）：
+#   build 模式（优化后）：增量构建 3-4 分钟（apt/PLAYWRIGHT 已 CACHED，只重建 .next）
+#   pull 模式（南大镜像）：9 分钟（3.2GB / ~60Mbps 带宽）
+#   pull 模式（ghcr.io 直连）：1 小时+（CDN 跨洋不稳定，多次 retry）
+# 结论：build 模式利用 BuildKit 缓存，只重建变化的 .next 产物，比 pull 全量 3.2GB 更快。
+# pull 模式作为备选（适合回滚到旧版本或服务器资源极度不足时）。
+MODE="build"
 TARGET_SHA=""
 SKIP_MIGRATE=true  # CMD 已自动执行 prisma migrate deploy，默认跳过避免重复
 ROLLBACK_MODE=false
@@ -234,17 +236,27 @@ SYNC_END_TS=$(date +%s)
 # Step 2: 镜像获取
 # ════════════════════════════════════════════════════════════════════════════
 if [ "$MODE" = "pull" ]; then
-  log "拉取镜像: $FULL_IMAGE"
-  if ! ssh "$REMOTE_HOST" "docker pull $FULL_IMAGE"; then
-    err "镜像拉取失败: $FULL_IMAGE"
-    err "可能原因："
-    err "  1. GitHub Actions 构建未完成（push 后约 3-5 分钟）"
-    err "  2. 服务器未 docker login ghcr.io"
-    err "  3. 镜像为 private，需 PAT 有 read:packages 权限"
-    err "临时方案：去掉 --pull 参数，使用默认 build 模式"
-    exit 1
+  # 优化（2026-08-07）：ghcr.io 直连跨洋不稳定（实测 1 小时+），改用南大镜像加速。
+  # 南大镜像实测 9 分钟拉 3.2GB（~60Mbps），ghcr.io 直连因 CDN retry 几乎不可用。
+  # 策略：先从南大镜像拉取，失败后回退 ghcr.io 直连。
+  NJU_IMAGE="ghcr.nju.edu.cn/$OWNER/$IMAGE:$SHORT_SHA"
+  log "拉取镜像（南大镜像加速）: $NJU_IMAGE"
+  if ssh "$REMOTE_HOST" "docker pull $NJU_IMAGE && docker tag $NJU_IMAGE $FULL_IMAGE"; then
+    ok "镜像拉取完成（南大镜像）"
+  else
+    warn "南大镜像拉取失败，回退到 ghcr.io 直连..."
+    log "拉取镜像: $FULL_IMAGE"
+    if ! ssh "$REMOTE_HOST" "docker pull $FULL_IMAGE"; then
+      err "镜像拉取失败: $FULL_IMAGE"
+      err "可能原因："
+      err "  1. GitHub Actions 构建未完成（push 后约 3-5 分钟）"
+      err "  2. 镜像为 private，需 PAT 有 read:packages 权限"
+      err "  3. 网络问题（ghcr.io CDN 跨洋不稳定）"
+      err "临时方案：去掉 --pull 参数，使用默认 build 模式"
+      exit 1
+    fi
+    ok "镜像拉取完成（ghcr.io 直连）"
   fi
-  ok "镜像拉取完成"
 
 elif [ "$MODE" = "build" ]; then
   log "服务器本地构建镜像（BuildKit 缓存加速）..."
