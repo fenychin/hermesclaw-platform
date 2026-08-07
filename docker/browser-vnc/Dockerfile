@@ -36,7 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
     fluxbox \
     supervisor \
-    socat \
+    nginx \
     fonts-noto-cjk \
     fonts-noto-color-emoji \
     dbus-x11 \
@@ -49,6 +49,7 @@ WORKDIR /app
 
 # 拷贝配置文件
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY nginx-cdp.conf /etc/nginx/sites-available/default
 COPY start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 
