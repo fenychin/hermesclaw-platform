@@ -15,6 +15,10 @@
 
 FROM debian:bookworm-slim
 
+# 阿里云镜像加速（服务器在阿里云上海，直连海外 Debian 源很慢）
+RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-valid-until && \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true
+
 # 安装系统依赖：
 # - xvfb：虚拟帧缓冲（提供 X11 显示）
 # - x11vnc：VNC 服务器（绑定 Xvfb 显示）
