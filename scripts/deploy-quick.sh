@@ -22,12 +22,13 @@
 #   8. 写入 deployed.json（可追溯 + 可回滚）
 #
 # 用法：
-#   ./scripts/deploy-quick.sh              # 部署当前 HEAD（默认 build，服务器本地增量构建）
+#   ./scripts/deploy-quick.sh              # 部署当前 HEAD（默认 pull，从 ghcr.io 拉取预构建镜像）
 #   ./scripts/deploy-quick.sh <commit-sha>  # 部署指定 commit
-#   ./scripts/deploy-quick.sh --pull       # 改用 ghcr.io 预构建镜像（CI 构建 + 跨洋拉取，较慢）
+#   ./scripts/deploy-quick.sh --build      # 改用服务器本地构建（占用服务器资源，较慢）
 #   ./scripts/deploy-quick.sh --rollback   # 回滚到上一个版本
+#   ./scripts/deploy-quick.sh --migrate    # 强制执行 prisma migrate（默认跳过，CMD 自动执行）
 #
-# 前置条件：
+# 前置条件（pull 模式）：
 #   - 本地代码已 git push 到 GitHub
 #   - GitHub Actions build-push.yml 已完成镜像构建
 #   - 服务器已 docker login ghcr.io（私有镜像）
@@ -58,17 +59,36 @@ ok()  { echo -e "${GREEN}[$(date +%H:%M:%S)] ✓${NC} $*"; }
 warn(){ echo -e "${YELLOW}[$(date +%H:%M:%S)] ⚠${NC} $*"; }
 err() { echo -e "${RED}[$(date +%H:%M:%S)] ✗${NC} $*" >&2; }
 
+# ── SSH ControlMaster 复用连接 ──
+# 优化（2026-08-07）：脚本内有 10+ 个独立 ssh 调用，每个都要 TCP 握手 + 认证（1-2 秒）。
+# ControlMaster 复用第一条连接，后续 ssh 调用零延迟，累计节省 10-20 秒。
+SSH_CONTROL_PATH="/tmp/ssh-hermesclaw-deploy-%C"
+# 覆盖 ssh 命令，所有调用自动复用连接
+ssh() {
+  command ssh -o ControlMaster=auto -o ControlPath="$SSH_CONTROL_PATH" -o ControlPersist=300 "$@"
+}
+# rsync 的 ssh 选项
+RSYNC_SSH="ssh -o ControlMaster=auto -o ControlPath=$SSH_CONTROL_PATH -o ControlPersist=300"
+# 脚本退出时关闭 ControlMaster 连接
+trap 'command ssh -o ControlPath="$SSH_CONTROL_PATH" -O exit "$REMOTE_HOST" 2>/dev/null || true' EXIT
+
 # ── 参数解析 ──
-MODE="build"
+# 优化（2026-08-07）：默认从 build 改为 pull。
+#   build 模式在服务器上跑 next build，2vCPU/4GB 服务器 swap 严重时需 5-8 分钟；
+#   pull 模式从 ghcr.io 拉取 GitHub Actions 预构建镜像，跨洋拉 3GB 约 2-3 分钟，
+#   且不占服务器 CPU/内存，避免构建期间服务不可用。
+MODE="pull"
 TARGET_SHA=""
-SKIP_MIGRATE=false
+SKIP_MIGRATE=true  # CMD 已自动执行 prisma migrate deploy，默认跳过避免重复
 ROLLBACK_MODE=false
 for arg in "$@"; do
   case $arg in
     --pull)        MODE="pull" ;;
+    --build)       MODE="build" ;;
     --rollback)    ROLLBACK_MODE=true ;;
     --no-migrate)  SKIP_MIGRATE=true ;;
-    --*)           echo "未知参数: $arg（可用: --pull, --rollback, --no-migrate）"; exit 1 ;;
+    --migrate)     SKIP_MIGRATE=false ;;
+    --*)           echo "未知参数: $arg（可用: --build, --rollback, --no-migrate, --migrate）"; exit 1 ;;
     *)             TARGET_SHA="$arg" ;;
   esac
 done
@@ -175,7 +195,7 @@ if [ "$MODE" = "pull" ]; then
   # 镜像 = 唯一交付物，源码在镜像内
   log "同步配置文件到服务器（仅 docker-compose / crontab / browser-vnc）..."
   ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/docker/browser-vnc"
-  rsync -az \
+  rsync -az -e "$RSYNC_SSH" \
     docker/docker-compose.prod.yml \
     docker/docker-compose.canary.yml \
     docker/crontab \
@@ -252,8 +272,11 @@ elif [ "$MODE" = "build" ]; then
 fi
 
 # ════════════════════════════════════════════════════════════════════════════
-# Step 3: 数据库迁移（用新镜像，非旧容器）
+# Step 3: 数据库迁移（可选 — 默认跳过）
 # ════════════════════════════════════════════════════════════════════════════
+# 优化（2026-08-07）：Dockerfile CMD 已自动执行 prisma migrate deploy + m10-verify-tables.js，
+#   此步骤默认跳过（SKIP_MIGRATE=true），避免启动临时容器重复执行（节省 15-30 秒）。
+#   如需在容器启动前预检 migration，用 --migrate 参数强制执行。
 if [ "$SKIP_MIGRATE" != "true" ]; then
   log "运行数据库迁移（prisma migrate deploy，使用新镜像）..."
   # 关键修复：用 IMAGE_TAG 指定新镜像跑迁移，确保 prisma 二进制与 migration 文件版本一致
@@ -262,10 +285,12 @@ if [ "$SKIP_MIGRATE" != "true" ]; then
     docker compose -f $COMPOSE_FILE --env-file $ENV_FILE run --rm --no-deps app \
     sh -c 'cd apps/web && NODE_PATH=/app/node_modules/.pnpm/node_modules:/app/node_modules:/app/apps/web/node_modules node ./node_modules/prisma/build/index.js migrate deploy --schema=../../prisma/schema.prisma'"; then
     err "数据库迁移失败"
-    err "可加 --no-migrate 跳过迁移（不推荐）"
+    err "可加 --no-migrate 跳过迁移"
     exit 1
   fi
   ok "数据库迁移完成"
+else
+  log "跳过数据库迁移（CMD 自动执行，--migrate 可强制预检）"
 fi
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -282,7 +307,9 @@ ok "容器重建完成"
 # ════════════════════════════════════════════════════════════════════════════
 log "等待容器健康检查..."
 HEALTH_START=$(date +%s)
-MAX_WAIT=90
+# 优化（2026-08-07）：docker-compose.prod.yml 的 interval 已从 30s 降到 10s、start_period 从 60s 降到 20s
+#   MAX_WAIT 从 90 降到 60，sleep 从 5 降到 3
+MAX_WAIT=60
 while true; do
   HEALTH=$(ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
     IMAGE_TAG=$SHORT_SHA \
@@ -298,7 +325,7 @@ while true; do
     break
   fi
   printf "."
-  sleep 5
+  sleep 3
 done
 echo ""
 

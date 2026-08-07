@@ -193,10 +193,13 @@ services:
 
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
-      interval: 30s
+      # 优化（2026-08-07）：interval 30s→10s、start_period 60s→20s
+      #   原 interval 30s 意味着应用 ready 后最多等 30s 才被检测到，部署脚本白白等待
+      #   Next.js 生产启动约 5-10 秒（含 prisma migrate），20s start_period 足够覆盖
+      interval: 10s
       timeout: 10s
       retries: 3
-      start_period: 60s
+      start_period: 20s
 
     deploy:
       resources:
