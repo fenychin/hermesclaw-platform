@@ -36,6 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
     fluxbox \
     supervisor \
+    socat \
     fonts-noto-cjk \
     fonts-noto-color-emoji \
     dbus-x11 \
