@@ -880,8 +880,31 @@ export async function createScreencastBrowserSession(
     mainPage = await ctx.newPage()
   }
 
-  // 加载友好占位页（仅 launch 模式，connect 模式不打扰用户已打开的页面）
-  if (!isConnectMode) {
+  // 加载友好占位页
+  // 修复（2026-08-06）：connect 模式（spawn Chrome + connectOverCDP）也需要加载起始页
+  //   之前只 launch 模式加载，connect 模式下 Chrome 停留在 chrome://new-tab-page/
+  //   问题：chrome://new-tab-page/ 是 Chrome 内部页面，CDP 交互受限，且无法保存 Cookie
+  //   修复：connect 模式下如果当前是 chrome://new-tab-page/ 或 about:blank，导航到起始页
+  //   好处：
+  //   1. 用户看到"已就绪"提示，可以立即操作
+  //   2. 起始页是真实 HTML 页面，Cookie 能正确保存到 user-data-dir
+  //   3. 下次 LLM 交互时能利用保存的 Cookie 搜索相关信息
+  //   4. 如果用户之前已导航到其他网站（非 new-tab-page），不打扰，保持当前页面
+  const currentUrl = mainPage.url()
+  const isBlankPage = !currentUrl || currentUrl === "about:blank" || currentUrl.startsWith("chrome://")
+  if (isConnectMode && isBlankPage) {
+    await mainPage
+      .setContent(
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
+          `<style>body{font-family:system-ui,sans-serif;padding:48px;background:#f6f6f6;color:#222;text-align:center}` +
+          `h1{font-weight:600;margin:0 0 12px;font-size:20px}` +
+          `p{margin:0;color:#666;font-size:14px}</style></head>` +
+          `<body><h1>🌐 实时浏览器已就绪</h1>` +
+          `<p>请在对话框输入目标网址，或等待 AI 工具驱动浏览器。</p></body></html>`,
+        { waitUntil: "domcontentloaded" },
+      )
+      .catch(() => {})
+  } else if (!isConnectMode) {
     await mainPage
       .setContent(
         `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
