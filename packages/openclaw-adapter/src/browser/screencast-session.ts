@@ -1072,15 +1072,15 @@ export async function createScreencastBrowserSession(
       }
       // Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
       // 使用当前 screencastWidth/Height（可能已被 resize 消息更新，匹配前端 canvas 比例）
-      // 优化（2026-08-06）：降低帧率 + JPEG 质量（与 startScreencast 保持一致）
+      // 优化（2026-08-06 v2）：quality=40 + everyNthFrame=1（与 startScreencast 保持一致）
       screencastActive = true
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await newCdp.send("Page.startScreencast", {
         format: "jpeg",
-        quality: 60,
+        quality: 40,
         maxWidth: screencastWidth,
         maxHeight: screencastHeight,
-        everyNthFrame: 2,
+        everyNthFrame: 1,
       } as any)
     } catch (err) {
       console.error("[screencast-session] switchToPage 失败:", err)
@@ -1181,10 +1181,11 @@ export async function createScreencastBrowserSession(
 
   // 10. 启动 / 停止 screencast
   //   Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
-  //   优化（2026-08-06）：降低帧率（everyNthFrame=2）+ 降低 JPEG 质量（quality=60）
-  //     原因：服务器 CPU 紧张（AgentRunner 后台任务），高帧率+高质量导致帧率骤降（22fps→1fps）
-  //     everyNthFrame=2：每 2 帧抓 1 帧（~10fps），CPU 负担减半
-  //     quality=60：JPEG 体积减半，WS 传输延迟降低
+  //   优化（2026-08-06 v2）：quality=40 + everyNthFrame=1
+  //     之前 quality=60 + everyNthFrame=2 在 1600x900 下帧体积仍太大（200-500KB），
+  //     WS 传输排队导致严重延迟。
+  //     现在降低 quality 到 40（帧体积约 80-150KB），everyNthFrame=1（每帧都抓），
+  //     虽然抓帧频率提高，但每帧体积小，CPU 编码快，WS 传输快，总体延迟更低。
   async function startScreencast() {
     if (screencastActive) return
     screencastActive = true
@@ -1192,10 +1193,10 @@ export async function createScreencastBrowserSession(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await activeCdp.send("Page.startScreencast", {
         format: "jpeg",
-        quality: 60,
+        quality: 40,
         maxWidth: screencastWidth,
         maxHeight: screencastHeight,
-        everyNthFrame: 2,
+        everyNthFrame: 1,
       } as any)
     } catch (err) {
       console.error("[screencast-session] startScreencast 失败:", err)
