@@ -79,8 +79,9 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
   const renderTokenRef = useRef(0)
 
   // 鼠标 move 节流
-  // 修复（2026-08-06）：从 16ms(60fps) 改为 50ms(20fps)，减少 WS 消息泛滥导致的延迟
+  // 修复（2026-08-06）：只在鼠标按下时发送 move（拖拽），不发 hover → 大幅减少消息量
   const lastMouseMoveRef = useRef(0)
+  const mouseButtonRef = useRef(false) // 当前是否有鼠标按钮按下
 
   // 上次发送的窗口坐标（人工介入模式用）
   const lastBoundsRef = useRef<{ x: number; y: number; width: number; height: number }>({ x: 0, y: 0, width: 0, height: 0 })
@@ -350,21 +351,28 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
       }
 
       ws.onerror = () => {
+        // 修复（2026-08-06）：onerror 不立即 setState("error")，交给 onclose 处理重连
+        //   之前 onerror 立即显示错误界面 → 看起来像"闪退"
+        //   onerror 后通常会紧跟 onclose，在 onclose 中统一处理重连逻辑
         if (connectIdRef.current !== myConnectId) return
-        setErrorMsg("WebSocket 连接错误")
-        setState("error")
+        console.warn("[screencast-panel] WS onerror（等待 onclose 重连）")
       }
 
       ws.onclose = () => {
         if (connectIdRef.current !== myConnectId) return
-        setState("disconnected")
-        if (reconnectAttemptRef.current < 3) {
+        // 修复（2026-08-06）：重连期间保持 "connected" 状态，不显示断开界面（避免闪烁）
+        //   只有重连彻底失败（3 次后）才显示断开
+        if (reconnectAttemptRef.current < 5) {
           reconnectAttemptRef.current++
+          console.log(`[screencast-panel] WS onclose, 重连第 ${reconnectAttemptRef.current} 次`)
           setTimeout(() => {
             if (connectIdRef.current === myConnectId) {
               connect()
             }
-          }, 2000 * reconnectAttemptRef.current)
+          }, 1000 * Math.min(reconnectAttemptRef.current, 3))
+        } else {
+          setState("disconnected")
+          setErrorMsg("连接已断开（重连失败）")
         }
       }
     } catch (err) {
@@ -527,6 +535,7 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
     canvasRef.current?.focus()
     if (e.button === 2 || e.button === 1) return // 右键/中键不转发
     const { x, y } = mapCoordinates(e.clientX, e.clientY)
+    mouseButtonRef.current = true
     // 先发送 mouseMoved，让 Chrome 知道鼠标位置（headless 模式必需）
     sendMessage({ type: "mouse", action: "move", x, y })
     // 再发送 mousePressed
@@ -536,12 +545,17 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
   const handleMouseUp = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (e.button === 2 || e.button === 1) return
     const { x, y } = mapCoordinates(e.clientX, e.clientY)
+    mouseButtonRef.current = false
     sendMessage({ type: "mouse", action: "up", x, y, button: "left", clickCount: 1 })
   }, [mapCoordinates, sendMessage])
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    // 修复（2026-08-06）：只在鼠标按下时发送 move（拖拽），不发 hover
+    //   之前每次 mousemove 都发送 → 消息泛滥（30+ msg/s）→ WS 排队 → 延迟
+    //   现在只有拖拽时才发送（点击/选择文本），hover 不发（不影响功能）
+    if (!mouseButtonRef.current) return
     const now = Date.now()
-    if (now - lastMouseMoveRef.current < 50) return // 20fps 节流（降低 WS 消息量）
+    if (now - lastMouseMoveRef.current < 50) return // 20fps 节流
     lastMouseMoveRef.current = now
     const { x, y } = mapCoordinates(e.clientX, e.clientY)
     sendMessage({ type: "mouse", action: "move", x, y })

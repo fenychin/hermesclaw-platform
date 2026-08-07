@@ -196,6 +196,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   libxrandr2 libgbm1 libasound2 libatspi2.0-0 libxshmfence1 \
   libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 \
   libgtk-3-0 libglib2.0-0 libx11-xcb1 libxcb-dri3-0 \
+  fonts-noto-cjk \
   && rm -rf /var/lib/apt/lists/*
 
 # 以 hermes 用户安装 Chromium（二进制存入 ~/.cache/ms-playwright，运行时只读即可）
