@@ -284,6 +284,21 @@ elif [ "$MODE" = "build" ]; then
   ok "镜像构建完成（$((BUILD_END - BUILD_START))秒）"
 fi
 
+# ── 清理旧镜像（保留最近 3 个用于回滚） ──
+# 优化（2026-08-07）：每次部署后清理旧镜像，避免磁盘 99% 满导致构建极慢。
+# 历史问题：15 个旧镜像 × 3.23GB = 48GB，磁盘仅剩 1.3GB，exporting layers 从 30s 暴增到 133s。
+log "清理旧镜像（保留最近 3 个）..."
+ssh "$REMOTE_HOST" "
+  # 删除 dangling 镜像
+  docker image prune -f >/dev/null 2>&1
+  # 删除 buildkit 缓存
+  docker builder prune -a -f >/dev/null 2>&1
+  # 保留最近 3 个 hermesclaw-app 镜像，删除更早的
+  docker images --format '{{.ID}} {{.Repository}}:{{.Tag}}' | grep 'hermesclaw-app' | tail -n +4 | awk '{print \$1}' | xargs -r docker rmi -f >/dev/null 2>&1
+  # 报告磁盘剩余
+  df -h / | tail -1 | awk '{print \"磁盘可用: \" \$4 \" (\" \$5 \" 已用)\"}'
+" 2>/dev/null && ok "旧镜像清理完成" || warn "清理失败（不影响部署）"
+
 # ════════════════════════════════════════════════════════════════════════════
 # Step 3: 数据库迁移（可选 — 默认跳过）
 # ════════════════════════════════════════════════════════════════════════════
