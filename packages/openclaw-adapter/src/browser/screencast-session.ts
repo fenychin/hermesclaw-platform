@@ -880,42 +880,39 @@ export async function createScreencastBrowserSession(
     mainPage = await ctx.newPage()
   }
 
-  // 加载友好占位页
-  // 修复（2026-08-06）：connect 模式（spawn Chrome + connectOverCDP）也需要加载起始页
-  //   之前只 launch 模式加载，connect 模式下 Chrome 停留在 chrome://new-tab-page/
-  //   问题：chrome://new-tab-page/ 是 Chrome 内部页面，CDP 交互受限，且无法保存 Cookie
-  //   修复：connect 模式下如果当前是 chrome://new-tab-page/ 或 about:blank，导航到起始页
+  // 加载真实起始页（确保 Cookie 保存 + headless 下正常渲染）
+  // 修复（2026-08-07 v3）：
+  //   之前用 setContent 设置自定义 HTML 占位页，存在两个问题：
+  //   1. headless 模式下 chrome://new-tab-page/ 渲染为空白页，用户以为浏览器没启动
+  //   2. 自定义 HTML 页面虽然能保存 Cookie，但缺乏真实网站的 Cookie 上下文，
+  //      下次 LLM 交互搜索时无法利用起始页 Cookie
+  //   修复：导航到真实网站 https://www.baidu.com
   //   好处：
-  //   1. 用户看到"已就绪"提示，可以立即操作
-  //   2. 起始页是真实 HTML 页面，Cookie 能正确保存到 user-data-dir
-  //   3. 下次 LLM 交互时能利用保存的 Cookie 搜索相关信息
-  //   4. 如果用户之前已导航到其他网站（非 new-tab-page），不打扰，保持当前页面
+  //   1. 真实页面 headless 下正常渲染，用户看到百度首页知道浏览器已就绪
+  //   2. baidu.com 的 Cookie 正确保存到 user-data-dir
+  //   3. 下次 LLM 交互时能利用 baidu.com Cookie 进行搜索
+  //   4. 如果用户之前已导航到其他网站（非空白页），不打扰，保持当前页面
   const currentUrl = mainPage.url()
   const isBlankPage = !currentUrl || currentUrl === "about:blank" || currentUrl.startsWith("chrome://")
-  if (isConnectMode && isBlankPage) {
+  if (isBlankPage) {
+    console.log("[screencast-session] 起始页为空白，导航到 baidu.com 确保 Cookie 保存")
     await mainPage
-      .setContent(
-        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
-          `<style>body{font-family:system-ui,sans-serif;padding:48px;background:#f6f6f6;color:#222;text-align:center}` +
-          `h1{font-weight:600;margin:0 0 12px;font-size:20px}` +
-          `p{margin:0;color:#666;font-size:14px}</style></head>` +
-          `<body><h1>🌐 实时浏览器已就绪</h1>` +
-          `<p>请在对话框输入目标网址，或等待 AI 工具驱动浏览器。</p></body></html>`,
-        { waitUntil: "domcontentloaded" },
-      )
-      .catch(() => {})
-  } else if (!isConnectMode) {
-    await mainPage
-      .setContent(
-        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
-          `<style>body{font-family:system-ui,sans-serif;padding:48px;background:#f6f6f6;color:#222;text-align:center}` +
-          `h1{font-weight:600;margin:0 0 12px;font-size:20px}` +
-          `p{margin:0;color:#666;font-size:14px}</style></head>` +
-          `<body><h1>🌐 实时浏览器已就绪</h1>` +
-          `<p>请在对话框输入目标网址，或等待 AI 工具驱动浏览器。</p></body></html>`,
-        { waitUntil: "domcontentloaded" },
-      )
-      .catch(() => {})
+      .goto("https://www.baidu.com/", { timeout: 15000, waitUntil: "domcontentloaded" })
+      .catch((err: unknown) => {
+        console.warn("[screencast-session] 起始页导航失败，回退到 setContent:", err instanceof Error ? err.message : err)
+        // 回退方案：如果 baidu.com 不可达，用 setContent 设置占位页
+        return mainPage
+          .setContent(
+            `<!DOCTYPE html><html><head><meta charset="utf-8"><title>实时浏览器 已就绪</title>` +
+              `<style>body{font-family:system-ui,sans-serif;padding:48px;background:#f6f6f6;color:#222;text-align:center}` +
+              `h1{font-weight:600;margin:0 0 12px;font-size:20px}` +
+              `p{margin:0;color:#666;font-size:14px}</style></head>` +
+              `<body><h1>🌐 实时浏览器已就绪</h1>` +
+              `<p>请在对话框输入目标网址，或等待 AI 工具驱动浏览器。</p></body></html>`,
+            { waitUntil: "domcontentloaded" },
+          )
+          .catch(() => {})
+      })
   }
 
   // 4. 活跃 page / CDP session 管理（可切换：弹窗创建时切到弹窗，弹窗关闭后切回主 page）
@@ -1072,15 +1069,15 @@ export async function createScreencastBrowserSession(
       }
       // Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
       // 使用当前 screencastWidth/Height（可能已被 resize 消息更新，匹配前端 canvas 比例）
-      // 优化（2026-08-06 v2）：quality=40 + everyNthFrame=1（与 startScreencast 保持一致）
+      // 优化（2026-08-07 v4）：quality=30 + everyNthFrame=2（与 startScreencast 保持一致）
       screencastActive = true
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await newCdp.send("Page.startScreencast", {
         format: "jpeg",
-        quality: 40,
+        quality: 30,
         maxWidth: screencastWidth,
         maxHeight: screencastHeight,
-        everyNthFrame: 1,
+        everyNthFrame: 2,
       } as any)
     } catch (err) {
       console.error("[screencast-session] switchToPage 失败:", err)
@@ -1181,11 +1178,12 @@ export async function createScreencastBrowserSession(
 
   // 10. 启动 / 停止 screencast
   //   Phase 8.7 阶段3：恢复 screencast（混合模式，右栏 canvas 显示画面）
-  //   优化（2026-08-06 v2）：quality=40 + everyNthFrame=1
-  //     之前 quality=60 + everyNthFrame=2 在 1600x900 下帧体积仍太大（200-500KB），
-  //     WS 传输排队导致严重延迟。
-  //     现在降低 quality 到 40（帧体积约 80-150KB），everyNthFrame=1（每帧都抓），
-  //     虽然抓帧频率提高，但每帧体积小，CPU 编码快，WS 传输快，总体延迟更低。
+  //   优化（2026-08-07 v4）：quality=30 + everyNthFrame=2
+  //     v2 用 quality=40 + everyNthFrame=1，实测 19fps × 100KB = 1.9MB/s，
+  //     公网链路（用户→反代→app）WS 缓冲累积导致 2-5 秒端到端延迟。
+  //     v4 降到 quality=30（帧体积 ~50KB）+ everyNthFrame=2（实际 ~10fps），
+  //     总带宽 ~500KB/s（降低 75%），大幅减少 WS 排队延迟。
+  //     10fps 对浏览/登录足够，画面略有停顿但点击位置准确（延迟低）。
   async function startScreencast() {
     if (screencastActive) return
     screencastActive = true
@@ -1193,10 +1191,10 @@ export async function createScreencastBrowserSession(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await activeCdp.send("Page.startScreencast", {
         format: "jpeg",
-        quality: 40,
+        quality: 30,
         maxWidth: screencastWidth,
         maxHeight: screencastHeight,
-        everyNthFrame: 1,
+        everyNthFrame: 2,
       } as any)
     } catch (err) {
       console.error("[screencast-session] startScreencast 失败:", err)
@@ -1251,6 +1249,69 @@ export async function createScreencastBrowserSession(
             deltaX: msg.deltaX ?? 0,
             deltaY: msg.deltaY ?? 0,
           } as any)
+          // 修复（2026-08-07）：鼠标按下后用 JS 在点击位置 focus input/textarea
+          //   根因：淘宝等网站登录框在 iframe 中，CDP Input.dispatchMouseEvent 能穿透 iframe
+          //   点击到 iframe 内元素，但焦点不会自动进入 iframe 内的 input。
+          //   后续 key 事件派发到 main frame 的 body，input 收不到字符 → 无法输入账号密码。
+          //   修复：mousePressed 后用 document.elementFromPoint + focus 让点击位置的 input 获得焦点。
+          //   此 JS 在 main frame 执行，elementFromPoint 会返回 iframe 元素（不是 iframe 内的 input），
+          //   需要进一步用 contentDocument 查找 iframe 内的 input。但更简单可靠的方案是：
+          //   遍历所有 frame（包括 iframe），在每个 frame 中用 elementFromPoint 查找 input 并 focus。
+          if (msg.action === "down") {
+            try {
+              await activePage.evaluate((clickX, clickY) => {
+                // 递归查找所有 frame（包括嵌套 iframe）中点击位置的 input/textarea
+                function focusInputAtPoint(win: Window & typeof globalThis, x: number, y: number): boolean {
+                  try {
+                    const doc = win.document
+                    // 检查当前文档中点击位置的元素
+                    const el = doc.elementFromPoint(x, y)
+                    if (el) {
+                      // 如果是 input/textarea/select/contenteditable，直接 focus
+                      const tag = el.tagName.toLowerCase()
+                      if (tag === "input" || tag === "textarea" || tag === "select" ||
+                          (el as HTMLElement).isContentEditable) {
+                        ;(el as HTMLElement).focus()
+                        return true
+                      }
+                      // 如果是 iframe，递归查找 iframe 内的 input
+                      if (tag === "iframe") {
+                        const iframe = el as HTMLIFrameElement
+                        try {
+                          const iframeDoc = iframe.contentDocument
+                          const iframeWin = iframe.contentWindow
+                          if (iframeDoc && iframeWin) {
+                            // 计算点击位置在 iframe 内的相对坐标
+                            const rect = iframe.getBoundingClientRect()
+                            const relX = x - rect.left
+                            const relY = y - rect.top
+                            if (relX >= 0 && relY >= 0 && relX <= rect.width && relY <= rect.height) {
+                              if (focusInputAtPoint(iframeWin as Window & typeof globalThis, relX, relY)) {
+                                return true
+                              }
+                            }
+                          }
+                        } catch {} // 跨域 iframe 会抛错，忽略
+                      }
+                    }
+                    // 遍历所有 frames 递归查找（覆盖点击位置不在 iframe 容器上的情况）
+                    for (let i = 0; i < win.frames.length; i++) {
+                      try {
+                        const childFrame = win.frames[i]
+                        if (childFrame && focusInputAtPoint(childFrame as Window & typeof globalThis, x, y)) {
+                          return true
+                        }
+                      } catch {}
+                    }
+                    return false
+                  } catch {
+                    return false
+                  }
+                }
+                focusInputAtPoint(window, clickX, clickY)
+              }, msg.x, msg.y).catch(() => {})
+            } catch {}
+          }
           break
         }
         case "key": {
