@@ -1262,30 +1262,11 @@ export async function createScreencastBrowserSession(
           break
         }
         case "resize": {
-          // 前端 canvas 尺寸变化 → 仅更新 screencast 抓帧尺寸，不改变 Chrome viewport
-          // 修复（2026-08-06）：
-          //   之前把 viewport 设成 canvas CSS 尺寸（如 419x755），导致页面按移动端布局渲染。
-          //   现在保持 viewport 固定为桌面尺寸（1280x720），页面始终按桌面布局渲染。
-          //   screencast 抓帧尺寸跟随 canvas 比例（无黑边），前端 contain 缩放显示。
-          //   坐标映射通过 mapCoordinates 自动处理（canvas 坐标 → 帧坐标）。
-          // 注意：viewport 不变，所以不需要重启 screencast（maxWidth/maxHeight 变化会自动适应）
-          if (resizeTimer) clearTimeout(resizeTimer)
-          const targetW = Math.max(320, Math.min(1920, Math.round(msg.width)))
-          const targetH = Math.max(240, Math.min(1080, Math.round(msg.height)))
-          resizeTimer = setTimeout(async () => {
-            try {
-              // 仅当尺寸真正变化时才重启 screencast（避免不必要的重启）
-              if (screencastWidth !== targetW || screencastHeight !== targetH) {
-                screencastWidth = targetW
-                screencastHeight = targetH
-                await stopScreencast()
-                await startScreencast()
-                console.log(`[screencast-session] resize: screencast=${targetW}x${targetH}, viewport 保持 1280x720`)
-              }
-            } catch (err) {
-              console.warn("[screencast-session] resize 失败:", err instanceof Error ? err.message : err)
-            }
-          }, 300)
+          // 修复（2026-08-06）：忽略前端 resize 消息，screencast 抓帧尺寸始终 = viewport 尺寸（1280x720）
+          //   之前把抓帧尺寸设成 canvas CSS 尺寸（如 419x755），导致两个问题：
+          //   1. 帧只截取 viewport 的一部分 → 页面显示不完整
+          //   2. mapCoordinates 映射到帧坐标（0-419），但 CDP 需要 viewport 坐标（0-1280）→ 鼠标点击位置错误
+          //   现在抓帧尺寸 = viewport 尺寸 = 1280x720，前端 contain 缩放显示，坐标自动正确
           break
         }
         case "set_window_bounds": {
