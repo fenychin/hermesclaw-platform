@@ -293,9 +293,11 @@ services:
       context: ./browser-vnc
       dockerfile: Dockerfile
     restart: unless-stopped
+    # 6080 映射到宿主机 127.0.0.1（Nginx /vnc 反代到此端口）
+    # 9222 仅内部网络（app 容器通过 browser-vnc:9222 访问 CDP）
+    ports:
+      - "127.0.0.1:6080:6080"
     expose:
-      # 内部网络暴露，不映射到宿主机（前端通过 wss://<域名> 反代访问）
-      - "6080"
       - "9222"
     environment:
       - DISPLAY=:99
@@ -304,6 +306,9 @@ services:
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=${NEXT_PUBLIC_VNC_PASSWORD:?NEXT_PUBLIC_VNC_PASSWORD 必须设置}
       - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized
+    volumes:
+      # 持久化 Chromium user-data-dir（保存 Cookie/登录状态，跨 session 保留）
+      - browser_vnc_data:/root/.chromium-profile
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9222/json/version"]
       interval: 10s
@@ -402,6 +407,10 @@ volumes:
   uploads_data:
     labels:
       - "hermesclaw.volume=uploads_data"
+      - "hermesclaw.environment=production"
+  browser_vnc_data:
+    labels:
+      - "hermesclaw.volume=browser_vnc_data"
       - "hermesclaw.environment=production"
 
 networks:
