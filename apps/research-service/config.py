@@ -60,6 +60,12 @@ class ResearchServiceConfig:
     search_provider: str           # 搜索引擎 provider: duckduckgo / tavily
     tavily_api_key: str            # Tavily API key（SEARCH_PROVIDER=tavily 时必填）
 
+    # ── 统一搜索接口配置（2026-08-08）──
+    # 通过 TS /api/search/internal 端点调用 multiSearch（10 引擎 + Exa）
+    # 统一 Python research-service 与 TS chat 搜索的数据源
+    internal_search_url: str       # TS 内部搜索 API URL（如 http://app:3000/api/search/internal）
+    internal_search_token: str     # CRON_SECRET（用于内部 API 认证）
+
     # ── 报告配置 ──
     report_type: str               # 报告类型：research_report / detailed_report / outline
     report_source: str             # 报告来源：web / local / hybrid
@@ -97,6 +103,16 @@ def load_config() -> ResearchServiceConfig:
         #   - tavily: 免费 1000 次/月，在中国大陆可直连，需 TAVILY_API_KEY
         search_provider=os.getenv("SEARCH_PROVIDER", "duckduckgo"),
         tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
+
+        # 统一搜索接口（2026-08-08）：
+        #   通过 TS /api/search/internal 调用 multiSearch（10 引擎 + Exa）
+        #   默认 http://app:3000/api/search/internal（docker 内部网络）
+        #   CRON_SECRET 与 TS app 共享（docker-compose 注入）
+        internal_search_url=os.getenv(
+            "INTERNAL_SEARCH_URL",
+            "http://app:3000/api/search/internal",
+        ),
+        internal_search_token=os.getenv("CRON_SECRET", ""),
 
         # 报告配置：research_report = 长篇研究报告
         report_type=os.getenv("REPORT_TYPE", "research_report"),

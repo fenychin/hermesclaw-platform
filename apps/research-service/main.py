@@ -222,6 +222,89 @@ _BING_UA = (
 )
 
 
+class InternalSearchAdapter:
+    """统一搜索适配器 —— 调用 TS multiSearch（10 引擎 + Exa）。
+
+    搜索引擎统一方案（2026-08-08）：
+      之前 Python research-service 有独立的 3 引擎降级链（Tavily→Bing→DDG），
+      与 TS multiSearch 完全独立，导致数据源不一致。
+
+      现通过此适配器调用 TS /api/search/internal 端点，复用 multiSearch 的
+      10 引擎并行搜索 + Exa 语义搜索，统一数据源。
+
+      认证：CRON_SECRET（与 cron 任务一致，Bearer token）
+      降级：TS 不可用时，降级到 Tavily/Bing/DDG（保留原有降级链）
+    """
+
+    def __init__(self, url: str, token: str, max_results: int = 20):
+        self._url = url
+        self._token = token
+        self._max_results = max_results
+
+    def results(self, query: str, max_results: int) -> list[dict[str, str]]:
+        """调用 TS /api/search/internal 执行统一搜索。"""
+        if not self._url or not self._token:
+            logger.warning("InternalSearch: URL 或 token 未配置，跳过")
+            return []
+
+        limit = min(max_results, self._max_results)
+        try:
+            resp = httpx.post(
+                self._url,
+                json={
+                    "query": query,
+                    "maxEngines": 3,
+                    "fetchContent": False,
+                },
+                headers={
+                    "Authorization": f"Bearer {self._token}",
+                    "Content-Type": "application/json",
+                },
+                timeout=30.0,  # multiSearch 最坏 30s（Exa 30s 超时）
+            )
+            if resp.status_code != 200:
+                logger.warning(f"InternalSearch HTTP {resp.status_code}: {resp.text[:200]}")
+                return []
+
+            data = resp.json()
+            if not data.get("success"):
+                logger.warning(f"InternalSearch 失败: {data.get('error', {})}")
+                return []
+
+            payload = data.get("data", {})
+            raw_results = payload.get("results", [])
+            engines_used = payload.get("enginesUsed", [])
+            engines_failed = payload.get("enginesFailed", [])
+
+            logger.info(
+                f"InternalSearch 成功 ({query[:50]}...): "
+                f"{len(raw_results)} 条结果, "
+                f"engines_used={engines_used}, "
+                f"engines_failed={engines_failed}"
+            )
+
+            # 转换为 Python 统一格式 { title, link, snippet, href }
+            results: list[dict[str, str]] = []
+            for r in raw_results[:limit]:
+                url = r.get("link", "") or r.get("href", "")
+                if not url:
+                    continue
+                results.append({
+                    "title": r.get("title", ""),
+                    "link": url,
+                    "snippet": r.get("snippet", ""),
+                    "href": url,
+                })
+            return results
+
+        except httpx.TimeoutException:
+            logger.warning(f"InternalSearch 超时 ({query[:50]}...)")
+            return []
+        except Exception as e:
+            logger.warning(f"InternalSearch 异常 ({query[:50]}...): {e}")
+            return []
+
+
 class BingHTMLSearchAdapter:
     """Bing HTML 抓取适配器。无需 API key，中国大陆可直连。
 
@@ -386,17 +469,32 @@ def _build_search_wrappers(
     primary: str,
     max_results: int,
 ) -> list[dict[str, Any]]:
-    """构造搜索引擎列表（3 层降级链），按连通性 + 配置优先级排序。
+    """构造搜索引擎列表（统一搜索 + 3 层降级链），按连通性 + 配置优先级排序。
+
+    搜索引擎统一方案（2026-08-08）：
+      首选引擎改为 InternalSearchAdapter（调用 TS multiSearch，10 引擎 + Exa），
+      统一 Python research-service 与 TS chat 搜索的数据源。
+      TS 不可用时降级到 Tavily/Bing/DDG（保留原有降级链）。
 
     优先级规则：
-      1. 用户配置的 SEARCH_PROVIDER（primary）若可达 → 放在第 1 位
-      2. 其余已被探测为可达的引擎 → 按预置顺序（tavily > bing > duckduckgo）排在后面
-      3. 不可达引擎仍然追加到末尾（万一某次突然可用，不至于完全跳过）
+      1. InternalSearchAdapter（TS multiSearch）—— 首选，统一数据源
+      2. 用户配置的 SEARCH_PROVIDER（primary）若可达 → 第 2 位
+      3. 其余已被探测为可达的引擎 → 按预置顺序（tavily > bing > duckduckgo）
+      4. 不可达引擎仍然追加到末尾（万一某次突然可用，不至于完全跳过）
     """
     # 预置顺序：tavily → bing → duckduckgo（按中国大陆/阿里云环境的可靠性排序）
     PREF_ORDER = ["tavily", "bing", "duckduckgo"]
 
     def _make(name: str) -> dict[str, Any] | None:
+        if name == "internal" and CONFIG.internal_search_url and CONFIG.internal_search_token:
+            return {
+                "name": "internal",
+                "wrapper": InternalSearchAdapter(
+                    url=CONFIG.internal_search_url,
+                    token=CONFIG.internal_search_token,
+                    max_results=max_results,
+                ),
+            }
         if name == "tavily" and CONFIG.tavily_api_key and TavilyClient:
             return {
                 "name": "tavily",
@@ -419,7 +517,24 @@ def _build_search_wrappers(
     wrappers: list[dict[str, Any]] = []
     seen: set[str] = set()
 
-    # Step 1: 主引擎（若可达）
+    # Step 0: InternalSearchAdapter（TS multiSearch）—— 首选，统一数据源
+    #   不参与启动时连通性探测（TS app 可能还没启动）
+    #   直接放入第 1 位，运行时失败自动降级到后续引擎
+    internal_w = _make("internal")
+    if internal_w:
+        wrappers.append(internal_w)
+        seen.add("internal")
+        logger.info(
+            f"统一搜索引擎已启用: {CONFIG.internal_search_url} "
+            f"(TS multiSearch: 10 引擎 + Exa)"
+        )
+    else:
+        logger.warning(
+            "统一搜索引擎未配置（INTERNAL_SEARCH_URL 或 CRON_SECRET 缺失），"
+            "将使用降级链 Tavily→Bing→DDG"
+        )
+
+    # Step 1: 主引擎（若可达，且不是 internal）
     if primary in PREF_ORDER and _engine_health.get(primary, {}).get("reachable"):
         w = _make(primary)
         if w:

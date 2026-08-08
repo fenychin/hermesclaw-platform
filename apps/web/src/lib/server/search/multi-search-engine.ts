@@ -274,13 +274,10 @@ const GLOBAL_ENGINES: SearchEngine[] = [
     buildUrl: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`,
     parseResults: parseGoogle,
   },
-  {
-    name: "DuckDuckGo",
-    region: "global",
-    // SEARCH-GEO-#1: 加 kl=cn-zh 区域参数,默认 kl=wt-wt(全球)会返回法语等非中文结果
-    buildUrl: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&kl=cn-zh`,
-    parseResults: parseDuckDuckGo,
-  },
+  // 稳定性修复（2026-08-08）：DuckDuckGo 从第 3 位移到末尾
+  //   原因：DuckDuckGo 在阿里云上海不可直连（被墙），maxEngines=3 时第 3 引擎必失败
+  //   调整后：maxEngines=3 时用 必应RSS + Google + Brave，都是可通过代理访问的
+  //   DuckDuckGo 移到第 5 位，仅作为最后备用
   {
     name: "Brave",
     region: "global",
@@ -292,6 +289,13 @@ const GLOBAL_ENGINES: SearchEngine[] = [
     region: "global",
     buildUrl: (q) => `https://search.yahoo.com/search?p=${encodeURIComponent(q)}`,
     parseResults: parseYahoo,
+  },
+  {
+    name: "DuckDuckGo",
+    region: "global",
+    // SEARCH-GEO-#1: 加 kl=cn-zh 区域参数,默认 kl=wt-wt(全球)会返回法语等非中文结果
+    buildUrl: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&kl=cn-zh`,
+    parseResults: parseDuckDuckGo,
   },
 ];
 
@@ -462,6 +466,23 @@ export async function multiSearch(
     }
   }
 
+  // 稳定性修复 3（2026-08-08）：部分引擎失败时记录日志（可观测性）
+  //   仅在有成功结果但部分引擎失败时记录，便于排查引擎稳定性问题
+  if (enginesFailed.length > 0 && allResults.length > 0) {
+    try {
+      const { logger } = await import("@/lib/logger");
+      logger.info("multiSearch 部分引擎失败", {
+        query: query.slice(0, 100),
+        enginesUsed,
+        enginesFailed,
+        resultCount: allResults.length,
+        durationMs: Date.now() - start,
+      });
+    } catch {
+      // logger 导入失败时静默降级
+    }
+  }
+
   // 4.5 Exa 语义搜索结果合并（与现有引擎并行执行，此处 await 结果）
   //     Exa 在阿里云上海免代理可达、免 API Key，返回高质量语义搜索结果
   //     失败时静默降级（不加入 enginesFailed，避免触发上层 onError 抛错）
@@ -488,13 +509,31 @@ export async function multiSearch(
     // Exa 失败不影响现有搜索流程
   }
 
-  // 5. 所有引擎全部失败时抛错，触发上层 onError 降级到 DuckDuckGo
-  //    修复降级链断裂 bug：原实现只返回空结果不抛错，导致 multiSearchWithLease
-  //    的 onError（降级到 DuckDuckGo）永远不会被触发
+  // 5. 所有引擎全部失败时的稳定性修复（2026-08-08）
+  //    原实现：抛错 → 上层 catch 后显示"搜索失败"，但注释声称的"降级到 DuckDuckGo"
+  //    在 chat-search-bridge.ts 和 chat-connector-service.ts 中均未实现
+  //    修复方案：不抛错，返回空结果 + enginesFailed 列表
+  //    原因：
+  //    a) 抛错会导致 chat 对话中断，用户体验差
+  //    b) 上层调用方（deep-research-engine.ts）有自己的降级链（multiSearch→Tavily→DDG）
+  //    c) 返回空结果让上层决定如何处理（显示"无结果"或降级到其他引擎）
+  //    d) 不破坏现有功能：上层调用方原本就 catch 了 multiSearch 的错误
   if (allResults.length === 0) {
-    throw new Error(
-      `所有搜索引擎均无结果或抓取失败: ${enginesFailed.join(", ") || "无引擎响应"}`
-    );
+    // 稳定性修复 3：记录失败日志（可观测性）
+    //   之前 enginesFailed 不落库、不日志，无法排查搜索失败原因
+    //   现在通过 logger.warn 记录，便于后续添加失败率告警
+    try {
+      const { logger } = await import("@/lib/logger");
+      logger.warn("multiSearch 所有引擎无结果", {
+        query: query.slice(0, 100),
+        enginesFailed,
+        enginesUsed,
+        durationMs: Date.now() - start,
+      });
+    } catch {
+      // logger 导入失败时降级到 console.warn
+      console.warn(`[multiSearch] 所有引擎无结果: query="${query.slice(0, 50)}" failed=[${enginesFailed.join(",")}]`);
+    }
   }
 
   // 6. 自动抓取 Top 结果的页面正文（可选；Bing RSS 描述已是高质量摘要，
