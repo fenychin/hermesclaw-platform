@@ -60,8 +60,10 @@ EXPOSE 6080 9222
 
 # 默认环境变量（可被 docker-compose 覆盖）
 ENV DISPLAY=:99
-ENV SCREEN_WIDTH=1920
-ENV SCREEN_HEIGHT=1080
+# 分辨率 1280x720（2026-08-08 优化：从 1920x1080 降低，减少 56% 像素数据，
+# 显著降低 VNC 带宽和卡顿，公网环境下流畅度提升明显）
+ENV SCREEN_WIDTH=1280
+ENV SCREEN_HEIGHT=720
 ENV SCREEN_DEPTH=24
 ENV VNC_PASSWORD=hermesclaw
 ENV CHROMIUM_ARGS="--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --start-maximized"

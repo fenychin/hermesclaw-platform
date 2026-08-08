@@ -304,8 +304,8 @@ services:
       - "9222"
     environment:
       - DISPLAY=:99
-      - SCREEN_WIDTH=1920
-      - SCREEN_HEIGHT=1080
+      - SCREEN_WIDTH=1280
+      - SCREEN_HEIGHT=720
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=${NEXT_PUBLIC_VNC_PASSWORD:?NEXT_PUBLIC_VNC_PASSWORD 必须设置}
       - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized
