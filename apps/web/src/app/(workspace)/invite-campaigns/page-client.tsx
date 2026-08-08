@@ -37,6 +37,7 @@ import {
   Plus,
   Archive,
   ArchiveRestore,
+  Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +58,8 @@ interface CampaignSummary {
   archivedPrevStatus: string | null;
   tokens: Array<{
     tokenId: string;
+    // 修复 M-05 过度：恢复 email 字段，让管理员能在卡片上看到被邀用户账号
+    email: string;
     emailFingerprint: string;
     status: string;
     expiresAt: string;
@@ -374,6 +377,11 @@ function CampaignCard({
     !isArchived && ARCHIVABLE_STATUSES.has(campaign.status);
   const canRestore = isArchived;
 
+  // 被邀用户账号列表（email/手机号）—— 单用户邀约直接展示账号，
+  // 多用户邀约展示前 2 个 + 剩余数量。每个账号配状态色点。
+  const visibleTokens = campaign.tokens.slice(0, 2);
+  const remainingCount = campaign.tokens.length - visibleTokens.length;
+
   // 卡片整张可点击跳详情，但归档/恢复按钮需要阻止冒泡触发 Link 跳转
   function stopAndRun(handler: () => void) {
     return (e: React.MouseEvent) => {
@@ -424,10 +432,57 @@ function CampaignCard({
               <p className="text-muted-foreground text-xs mt-1">
                 目标场景 {campaign.targetScenarioIds.length} 个
               </p>
+
+              {/* 被邀用户账号列表 —— 管理员可在卡片上直接看到 email/手机号 */}
+              {visibleTokens.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  {visibleTokens.map((t) => (
+                    <div
+                      key={t.tokenId}
+                      className="flex items-center gap-1.5 text-[11px]"
+                      title={`账号：${t.email} · 状态：${t.status}`}
+                    >
+                      <span
+                        className={cn(
+                          "size-1.5 shrink-0 rounded-full",
+                          t.status === "REDEEMED"
+                            ? "bg-emerald-500"
+                            : t.status === "ISSUED"
+                              ? "bg-amber-500"
+                              : t.status === "EXPIRED" || t.status === "REVOKED"
+                                ? "bg-zinc-400"
+                                : "bg-blue-500",
+                        )}
+                      />
+                      <Mail className="size-3 shrink-0 text-muted-foreground" />
+                      <span className="font-mono text-foreground truncate">
+                        {t.email}
+                      </span>
+                      <span className="ml-auto text-[10px] text-muted-foreground shrink-0">
+                        {t.status === "REDEEMED"
+                          ? "已激活"
+                          : t.status === "ISSUED"
+                            ? "待激活"
+                            : t.status === "EXPIRED"
+                              ? "已过期"
+                              : t.status === "REVOKED"
+                                ? "已撤销"
+                                : t.status}
+                      </span>
+                    </div>
+                  ))}
+                  {remainingCount > 0 && (
+                    <div className="text-[10px] text-muted-foreground pl-4">
+                      还有 {remainingCount} 个用户…
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center gap-2 mt-3 text-[10px] text-muted-foreground">
                 <span>签发 {tokenStats.issued}</span>
                 <span>·</span>
-                <span>已兑换 {tokenStats.redeemed}</span>
+                <span>已激活 {tokenStats.redeemed}</span>
                 {tokenStats.expired > 0 && (
                   <>
                     <span>·</span>
