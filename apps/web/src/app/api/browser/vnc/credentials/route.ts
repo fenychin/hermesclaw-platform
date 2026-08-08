@@ -34,6 +34,11 @@ const VNC_CRED_RATE_LIMIT = 10
 const VNC_CRED_RATE_WINDOW = 60_000
 
 export const GET = withRBAC(async (req, ctx) => {
+  // ── 显式登录检查（防御性：VIEWER 可能是未登录的匿名用户）──
+  if (!ctx.userId) {
+    return errorResponse("未登录", 401)
+  }
+
   // ── 限流 ──
   const ip = getClientIp(req)
   if (!(await rateLimitDistributed(`vnc-cred:${ip}`, VNC_CRED_RATE_LIMIT, VNC_CRED_RATE_WINDOW))) {
@@ -92,4 +97,4 @@ export const GET = withRBAC(async (req, ctx) => {
   logger.info("[VNC-cred] 凭证签发", { userId: ctx.userId, ip })
 
   return successResponse({ password, token })
-}, "VIEWER")
+}, "MEMBER")
