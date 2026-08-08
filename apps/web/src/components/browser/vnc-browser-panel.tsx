@@ -32,6 +32,7 @@ import { useLiveBrowserPanel } from "@/hooks/use-live-browser-panel";
 import { useLiveBrowserSessionStore } from "@/hooks/use-live-browser-session-store";
 
 // noVNC RFB 动态导入（避免 SSR 问题）
+// noVNC 1.7+ 用属性赋值（scaleViewport = true）而非 setter 方法（set_scaleViewport）
 type RFBInstance = {
   disconnect: () => void;
   sendCredentials: (creds: { password: string }) => void;
@@ -43,10 +44,6 @@ type RFBInstance = {
   resizeSession: boolean;
   showDotCursor: boolean;
   touchKeyboard: boolean;
-  set_scaleViewport: (v: boolean) => void;
-  set_resizeSession: (v: boolean) => void;
-  set_showDotCursor: (v: boolean) => void;
-  set_touchKeyboard: (v: boolean) => void;
 };
 
 type RFBConstructor = new (target: HTMLElement, url: string, options: {
@@ -119,9 +116,9 @@ export function VncBrowserPanel({ className }: { className?: string }) {
         credentials: { password: vncPassword },
       });
 
-      rfb.set_scaleViewport(true);
-      rfb.set_resizeSession(false);
-      rfb.set_showDotCursor(true);
+      rfb.scaleViewport = true;
+      rfb.resizeSession = false;
+      rfb.showDotCursor = true;
 
       rfbRef.current = rfb;
 
