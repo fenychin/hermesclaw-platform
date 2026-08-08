@@ -22,10 +22,30 @@ export const GET = withRBAC(
     const { campaignId } = await routeContext.params
     const workspaceId = ctx.workspaceId
 
-    const campaign = await prisma.inviteCampaign.findUnique({
+    // 修复 workspace 隔离过度：审批通过的邀约存在于用户独立 workspace 下，
+    // 管理员通过 WaitlistEntry 关联访问。先按本 workspace 查，找不到则校验跨 workspace 权限。
+    let campaign = await prisma.inviteCampaign.findUnique({
       where: { campaignId, workspaceId },
-      select: { targetScenarioIds: true },
+      select: { targetScenarioIds: true, workspaceId: true },
     })
+    if (!campaign && (ctx.role === "ADMIN" || ctx.role === "OWNER")) {
+      // ADMIN 跨 workspace 访问：通过 WaitlistEntry.approvedCampaignId 关联校验
+      const crossCampaign = await prisma.inviteCampaign.findUnique({
+        where: { campaignId },
+        select: { targetScenarioIds: true, workspaceId: true },
+      })
+      if (crossCampaign && crossCampaign.workspaceId !== workspaceId) {
+        const link = await prisma.waitlistEntry.findFirst({
+          where: {
+            workspaceId,
+            approvedCampaignId: campaignId,
+            status: "APPROVED",
+          },
+          select: { id: true },
+        })
+        if (link) campaign = crossCampaign
+      }
+    }
 
     if (!campaign) {
       return NextResponse.json(

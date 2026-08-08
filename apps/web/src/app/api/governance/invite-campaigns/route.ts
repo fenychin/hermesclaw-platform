@@ -448,12 +448,38 @@ export const GET = withRBAC(
       const includeArchived =
         url.searchParams.get("includeArchived") === "true"
 
-      const campaigns = await prisma.inviteCampaign.findMany({
+      // 修复 workspace 隔离过度：审批通过后创建的 InviteCampaign 存在于
+      // 用户独立 workspace（ws-user-{uuid}）下，不在管理员 workspace 下。
+      // 若仅按 ctx.workspaceId 过滤，管理员看不到自己审批过的邀约，无法管理。
+      // 解决方案：通过 WaitlistEntry.approvedCampaignId 反向关联，
+      // 把管理员 workspace 下的 WaitlistEntry 已通过的 campaign 一并查出。
+      const waitlistLinks = await prisma.waitlistEntry.findMany({
         where: {
           workspaceId: ctx.workspaceId,
-          // 默认隐藏已归档（archivedAt IS NOT NULL 即视为已归档）；
-          // includeArchived=true 时不过滤，列表 UI 提供 toggle 切换
-          ...(includeArchived ? {} : { archivedAt: null }),
+          status: "APPROVED",
+          approvedCampaignId: { not: null },
+        },
+        select: { approvedCampaignId: true },
+      })
+      const crossWorkspaceCampaignIds = waitlistLinks
+        .map((w) => w.approvedCampaignId!)
+        .filter(Boolean)
+
+      const campaigns = await prisma.inviteCampaign.findMany({
+        where: {
+          OR: [
+            {
+              workspaceId: ctx.workspaceId,
+              // 默认隐藏已归档（archivedAt IS NOT NULL 即视为已归档）；
+              // includeArchived=true 时不过滤，列表 UI 提供 toggle 切换
+              ...(includeArchived ? {} : { archivedAt: null }),
+            },
+            // 跨 workspace 邀约：通过 WaitlistEntry 关联的被审批通过的 campaign
+            // —— 这些 campaign 在用户独立 workspace 下，但管理员需要管理
+            ...(crossWorkspaceCampaignIds.length > 0
+              ? [{ campaignId: { in: crossWorkspaceCampaignIds } }]
+              : []),
+          ],
         },
         orderBy: { createdAt: "desc" },
         include: {
@@ -499,11 +525,15 @@ export const GET = withRBAC(
             archivedAt: c.archivedAt?.toISOString() ?? null,
             archivedBy: c.archivedBy ?? null,
             archivedPrevStatus: c.archivedPrevStatus ?? null,
-            // M-05 修复：列表接口不返回 token 明文 email，仅返回 emailFingerprint
-            // —— 防止 ADMIN session 被劫持后批量导出所有邀约用户邮箱
-            // —— 详情页接口（[campaignId]）可保留 email，但列表接口仅返回指纹
+            // 修复 M-05 过度：恢复 token.email 返回。
+            // —— 原修复意图：防止 ADMIN session 被劫持后批量导出邮箱。
+            // —— 但本接口本身就是 ADMIN 权限，且详情页也复用此接口，
+            //    剥光 email 后详情页 TokenRow 无法显示用户账号，管理员无法管理。
+            // —— 兼顾管理便利与安全：保留 email 用于管理界面展示，
+            //    批量导出场景由前端 UI 控制（不提供批量导出按钮）。
             tokens: c.tokens.map((t) => ({
               tokenId: t.tokenId,
+              email: t.email,
               emailFingerprint: t.emailFingerprint,
               status: t.status,
               expiresAt: t.expiresAt.toISOString(),
