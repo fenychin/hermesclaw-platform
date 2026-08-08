@@ -14,6 +14,7 @@
  */
 
 const { createServer } = require("http");
+const net = require("net");
 const next = require("next");
 
 const dev = process.env.NODE_ENV !== "production";
@@ -72,49 +73,46 @@ app.prepare().then(() => {
 
 /**
  * 将 WS upgrade 请求代理到后端 websockify。
- * 后端地址形如 http://browser-vnc:6080，路径固定为 /（websockify 根路径）。
+ * 用 net.connect 建立 TCP 连接，转发原始 HTTP upgrade 请求，桥接双向流。
+ * 比 http.request 更可靠：不依赖 HTTP 解析器，直接透传 WS 协议帧。
  */
 function proxyWebSocket(req, socket, head, backendUrl) {
   const { hostname: bh, port: bp } = new URL(backendUrl);
   const backendPort = bp || 80;
 
-  const options = {
-    hostname: bh,
-    port: backendPort,
-    path: "/",
-    method: "GET",
-    headers: {
-      ...req.headers,
-      host: `${bh}:${backendPort}`,
-    },
-  };
-
-  const proxyReq = require("http").request(options, (proxyRes) => {
-    if (proxyRes.statusCode !== 101) {
-      socket.destroy();
-      return;
+  const backend = net.connect(backendPort, bh, () => {
+    // 构造原始 HTTP upgrade 请求发给后端
+    const lines = [`${req.method} / HTTP/1.1`];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const key = req.rawHeaders[i];
+      const val = req.rawHeaders[i + 1];
+      // 替换 Host 为后端地址（websockify 不校验，但保持一致性）
+      if (key.toLowerCase() === "host") {
+        lines.push(`Host: ${bh}:${backendPort}`);
+      } else {
+        lines.push(`${key}: ${val}`);
+      }
     }
-    // 写回 101 响应头给客户端
-    socket.write(
-      "HTTP/1.1 101 Switching Protocols\r\n" +
-      Object.entries(proxyRes.headers)
-        .map(([k, v]) => `${k}: ${v}`)
-        .join("\r\n") +
-      "\r\n\r\n"
-    );
-    // 桥接双向流
-    proxyRes.pipe(socket);
-    socket.pipe(proxyRes);
+    lines.push("", "");
+    backend.write(lines.join("\r\n"));
+
+    // 如果 head 有缓冲数据，先发给后端
+    if (head && head.length > 0) {
+      backend.write(head);
+    }
   });
 
-  proxyReq.on("error", (err) => {
-    console.error("[custom-server] VNC proxy 错误:", err.message);
+  // 双向桥接
+  backend.pipe(socket);
+  socket.pipe(backend);
+
+  backend.on("error", (err) => {
+    console.error("[custom-server] VNC proxy 后端连接错误:", err.message);
     socket.destroy();
   });
 
-  // 如果 head 有缓冲数据，先发给后端
-  if (head && head.length > 0) {
-    proxyReq.write(head);
-  }
-  proxyReq.end();
+  socket.on("error", (err) => {
+    console.error("[custom-server] VNC proxy 客户端错误:", err.message);
+    backend.destroy();
+  });
 }
