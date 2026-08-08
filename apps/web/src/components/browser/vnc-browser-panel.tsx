@@ -114,15 +114,24 @@ export function VncBrowserPanel({ className }: { className?: string }) {
         rfbRef.current = null;
       }
 
-      // 安全（企业级）：VNC 密码通过已认证 API 获取，不暴露在客户端 JS bundle
-      // API 路由 /api/browser/vnc/credentials 验证 NextAuth session 后返回密码
+      // 安全（企业级）：VNC 密码 + 连接 token 通过已认证 API 获取
+      // - password: VNC Auth 密码（第四层认证）
+      // - token: 短时效签名 token（第三层认证，server.js 在 WS upgrade 时验证）
       const credRes = await fetch("/api/browser/vnc/credentials");
       if (!credRes.ok) {
         throw new Error(`获取 VNC 凭证失败: ${credRes.status}`);
       }
       const credData = await credRes.json();
       const vncPassword = credData?.data?.password || "";
-      const rfb = new RFBClass(containerRef.current, viewerUrl, {
+      const vncToken = credData?.data?.token || "";
+
+      // 将 token 附加到 WS URL 的 query 参数
+      // server.js 在 WS upgrade 时验证此 token（HMAC-SHA256 签名，60 秒有效）
+      const tokenizedUrl = vncToken
+        ? `${viewerUrl}${viewerUrl.includes("?") ? "&" : "?"}token=${encodeURIComponent(vncToken)}`
+        : viewerUrl;
+
+      const rfb = new RFBClass(containerRef.current, tokenizedUrl, {
         shared: true,
         credentials: { password: vncPassword },
       });
