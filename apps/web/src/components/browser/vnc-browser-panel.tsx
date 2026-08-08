@@ -131,6 +131,9 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       rfbAny.addEventListener("connect", () => {
         setConnState("connected");
         setRetryCount(0);
+        // 连接成功后立即聚焦 canvas，确保键盘事件能被接收
+        // noVNC 的键盘事件监听在 canvas 上，canvas 没有焦点时按键不会触发
+        try { rfb.focus(); } catch {}
         toast.success("VNC 浏览器已连接", {
           description: "可在此面板中直接操作浏览器（登录、验证码等）",
         });
@@ -320,7 +323,14 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       )}
 
       {/* VNC 画面容器 */}
-      <div className="flex-1 min-h-0 relative bg-black">
+      <div
+        className="flex-1 min-h-0 relative bg-black"
+        onMouseDown={() => {
+          // 点击 VNC 画面区域时聚焦 canvas（确保键盘事件能被接收）
+          // 用户从其他区域（如聊天输入框）切回来时，canvas 可能失去焦点
+          try { rfbRef.current?.focus(); } catch {}
+        }}
+      >
         {/* noVNC 渲染目标 */}
         <div
           ref={containerRef}
