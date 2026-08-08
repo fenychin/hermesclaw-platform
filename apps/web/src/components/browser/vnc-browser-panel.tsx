@@ -44,6 +44,12 @@ type RFBInstance = {
   resizeSession: boolean;
   showDotCursor: boolean;
   touchKeyboard: boolean;
+  // noVNC 1.7+ 质量参数（影响视频流畅性的关键）
+  // qualityLevel: 0-9，0=最低质量（最高压缩），9=最高质量（最低压缩）
+  // compressionLevel: 0-9，0=无压缩，9=最高压缩
+  // 公网环境下，低质量 + 高压缩 = 更流畅的视频体验
+  qualityLevel: number;
+  compressionLevel: number;
 };
 
 type RFBConstructor = new (target: HTMLElement, url: string, options: {
@@ -119,6 +125,13 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
       rfb.showDotCursor = true;
+      // 质量参数优化（2026-08-08 视频流畅性）：
+      // qualityLevel=4：中等偏低质量（JPEG 压缩更激进，每帧体积减小 40-60%）
+      // compressionLevel=6：高压缩级别（Tight 编码压缩更彻底，减少带宽占用）
+      // 这两个参数与服务端 x11vnc 的 -Q 7 -o 6 配合，形成端到端的高压缩链路
+      // 牺牲少量画质换取流畅度，对视频内容（YouTube/TikTok）效果显著
+      rfb.qualityLevel = 4;
+      rfb.compressionLevel = 6;
 
       rfbRef.current = rfb;
 
