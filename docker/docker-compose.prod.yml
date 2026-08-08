@@ -293,7 +293,7 @@ services:
       context: ./browser-vnc
       dockerfile: Dockerfile
     restart: unless-stopped
-    # 6080 映射到宿主机 127.0.0.1（Nginx /vnc 反代到此端口）
+    # 6080 映射到宿主机 127.0.0.1（仅供 139 nginx /vnc 反代；VNC WS 由 server.js 代理）
     # 9222 仅内部网络（app 容器通过 browser-vnc:9222 访问 CDP）
     ports:
       - "127.0.0.1:6080:6080"
