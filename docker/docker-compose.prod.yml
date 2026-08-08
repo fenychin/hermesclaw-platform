@@ -184,6 +184,12 @@ services:
       OPENCLAW_USE_MOCK: "false"
       DISABLE_TURNSTILE: "false"
 
+      # ── 出站代理（用于访问 YouTube/TikTok/X/Reddit 等被墙网站）──
+      # 格式：socks5://host:port 或 http://host:port
+      # 为空时所有连接直连（不破坏现有功能）
+      # 配置后：fetchWithCurl 和 research-service 的所有出站请求走代理
+      OUTBOUND_PROXY: ${OUTBOUND_PROXY:-}
+
     volumes:
       # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
       # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
@@ -309,6 +315,10 @@ services:
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=${NEXT_PUBLIC_VNC_PASSWORD:?NEXT_PUBLIC_VNC_PASSWORD 必须设置}
       - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized
+      # 浏览器代理（用于访问 YouTube/TikTok/X/Reddit 等被墙网站）
+      # 格式：socks5://host:port 或 http://host:port
+      # 为空时 Chromium 直连（不破坏现有功能）
+      - BROWSER_PROXY=${BROWSER_PROXY:-}
     volumes:
       # 持久化 Chromium user-data-dir（保存 Cookie/登录状态，跨 session 保留）
       - browser_vnc_data:/root/.chromium-profile
@@ -376,6 +386,10 @@ services:
 
       # ── 上游调用方标识 ──
       UPSTREAM_CALLER: hermesclaw
+
+      # ── 出站代理（与 app 共享，用于访问被墙网站）──
+      # 为空时所有连接直连（不破坏现有功能）
+      OUTBOUND_PROXY: ${OUTBOUND_PROXY:-}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
       interval: 30s

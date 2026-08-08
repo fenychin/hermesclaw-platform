@@ -36,5 +36,14 @@ else
   echo "[start.sh] 警告：VNC_PASSWORD 未设置，VNC 认证将失败"
 fi
 
+# 注入浏览器代理配置（用于访问 YouTube/TikTok/X/Reddit 等被墙网站）
+# Chromium --proxy-server 支持 socks5:// 和 http:// 协议
+if [ -n "$BROWSER_PROXY" ]; then
+  export CHROMIUM_ARGS="$CHROMIUM_ARGS --proxy-server=$BROWSER_PROXY"
+  echo "[start.sh] 已启用浏览器代理: $BROWSER_PROXY"
+else
+  echo "[start.sh] 浏览器直连（未设置 BROWSER_PROXY）"
+fi
+
 # 启动 supervisor（它会按配置启动 Xvfb/fluxbox/x11vnc/websockify/chromium）
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf

@@ -263,29 +263,55 @@ export async function fetchWithCurl(url: string): Promise<string> {
 }
 
 /**
- * 使用 Node.js native fetch 抓取 URL（curl.exe 不可用时的降级方案）。
+ * 使用 Node.js native fetch 抓取 URL（curl 不可用时的降级方案）。
  *
  * SEARCH-V3-#C3：保障在 serverless/cron 环境中搜索功能可用。
  * Node.js 18+ 内置 fetch API，无需外部依赖。
+ *
+ * 如果设置了 OUTBOUND_PROXY 且为 HTTP 代理，使用 undici ProxyAgent。
+ * SOCKS5 代理由 curl 命令行处理（fetchWithCurlExe），此处不支持。
  */
 async function fetchWithNodeFetch(url: string): Promise<string> {
+  const outboundProxy = process.env.OUTBOUND_PROXY?.trim();
+  const isHttpProxy = outboundProxy && (outboundProxy.startsWith("http://") || outboundProxy.startsWith("https://"));
+
   const controller = new AbortController();
   const timeoutMs = 15_000;
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
+  const headers = {
+    "User-Agent": ua,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+  };
+
   try {
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        "User-Agent": ua,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-      },
-      signal: controller.signal,
-      redirect: "follow",
-    });
+    let response: Response;
+
+    if (isHttpProxy) {
+      // HTTP 代理：用 undici ProxyAgent（require 动态加载，避免 TS 类型声明问题）
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const undici = require("undici");
+      const { ProxyAgent, fetch: undiciFetch } = undici;
+      const dispatcher = new ProxyAgent({ uri: outboundProxy! });
+      response = await undiciFetch(url, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+        redirect: "follow",
+        dispatcher,
+      } as Parameters<typeof undiciFetch>[1]) as Response;
+    } else {
+      // 直连（或 SOCKS5 代理由 curl 处理）
+      response = await fetch(url, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+        redirect: "follow",
+      });
+    }
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -296,7 +322,7 @@ async function fetchWithNodeFetch(url: string): Promise<string> {
       throw new Error("Empty response body");
     }
 
-    console.log(`[Scraper] Node.js fetch 成功抓取 URL: ${url} (${text.length} 字节)`);
+    console.log(`[Scraper] Node.js fetch 成功抓取 URL: ${url} (${text.length} 字节)${isHttpProxy ? " [via OUTBOUND_PROXY]" : ""})`);
     return text;
   } finally {
     clearTimeout(timeout);
@@ -304,11 +330,19 @@ async function fetchWithNodeFetch(url: string): Promise<string> {
 }
 
 /**
- * 使用系统 curl.exe 抓取 URL（原 fetchWithCurl 实现）。
+ * 使用系统 curl 抓取 URL（原 fetchWithCurl 实现）。
+ *
+ * 代理优先级：
+ * 1. OUTBOUND_PROXY 环境变量（显式配置，最高优先级，Linux/Windows 通用）
+ * 2. Windows 注册表系统代理（仅 Windows）
+ * 3. 直连（最后降级）
  */
 async function fetchWithCurlExe(url: string): Promise<string> {
 
-  // 1. 自动从注册表读取系统代理设置
+  // 0. 检查 OUTBOUND_PROXY 环境变量（最高优先级，用于阿里云服务器访问被墙网站）
+  const outboundProxy = process.env.OUTBOUND_PROXY?.trim();
+
+  // 1. 自动从注册表读取系统代理设置（Windows only）
   let proxyServer = "";
   try {
     const { stdout: regOut } = await execAsync(
@@ -320,11 +354,17 @@ async function fetchWithCurlExe(url: string): Promise<string> {
       proxyServer = proxyMatch[1].trim();
     }
   } catch {
-    // 忽略注册表读取失败
+    // 忽略注册表读取失败（Linux 上必然失败，正常）
   }
 
   // 解析并构建代理列表：优先使用 socks5h (远程 DNS 解析防 DNS 污染)，其次使用 http 代理，最后直连
   const proxyAttempts: string[] = [];
+
+  // OUTBOUND_PROXY 优先（显式配置的代理，用于服务器环境）
+  if (outboundProxy) {
+    proxyAttempts.push(outboundProxy);
+  }
+
   if (proxyServer) {
     if (proxyServer.includes(";")) {
       const parts = proxyServer.split(";");
@@ -348,20 +388,23 @@ async function fetchWithCurlExe(url: string): Promise<string> {
   // 始终尝试直连作为最后的降级方案
   proxyAttempts.push("");
 
+  // Linux 上用 curl，Windows 上用 curl.exe
+  const curlCmd = process.platform === "win32" ? "curl.exe" : "curl";
   const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-  
+
   let lastError: any = null;
   for (const proxy of proxyAttempts) {
     try {
       const proxyParam = proxy ? `-x ${proxy}` : "";
       // 对代理通道，设置连接超时 --connect-timeout 3 秒，防止被死代理卡死
-      const timeoutParam = proxy ? "--connect-timeout 3 --max-time 8" : "--max-time 12";
-      // 核心参数：-k 允许不安全证书，-L 跟随重定向，--tlsv1.2 强制 TLS 1.2，--max-time 12 限制单次时长
-      const command = `curl.exe ${proxyParam} -k -L ${timeoutParam} --tlsv1.2 -A "${ua}" "${url}"`;
-      
+      const timeoutParam = proxy ? "--connect-timeout 5 --max-time 15" : "--max-time 12";
+      // 核心参数：-k 允许不安全证书，-L 跟随重定向，--tlsv1.2 强制 TLS 1.2
+      const command = `${curlCmd} ${proxyParam} -k -L ${timeoutParam} --tlsv1.2 -A "${ua}" "${url}"`;
+
       const { stdout } = await execAsync(command, { maxBuffer: 10 * 1024 * 1024 });
       if (stdout && stdout.trim().length > 0) {
-        console.log(`[Scraper] 成功通过 [${proxy || "直连"}] 抓取 URL: ${url} (${stdout.length} 字节)`);
+        const proxyLabel = proxy === outboundProxy ? `OUTBOUND_PROXY` : (proxy || "直连");
+        console.log(`[Scraper] 成功通过 [${proxyLabel}] 抓取 URL: ${url} (${stdout.length} 字节)`);
         return stdout;
       }
     } catch (err: any) {

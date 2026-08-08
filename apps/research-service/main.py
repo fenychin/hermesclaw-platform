@@ -37,17 +37,21 @@ if CONFIG.llm_api_key:
     os.environ["LLM_BASE_URL"] = CONFIG.llm_base_url
 
 
-# ─── 代理隔离：清除代理环境变量，所有连接直连 ─────────────────────────────
+# ─── 代理配置：根据 OUTBOUND_PROXY 环境变量决定是否使用代理 ─────────────
 # 背景：
 #   - 系统环境变量可能设置了 HTTP_PROXY/HTTPS_PROXY 指向本地代理（如 127.0.0.1:10808）
 #   - DeepSeek API（api.deepseek.com）在中国大陆可直连，走代理反而会因代理未运行而失败
 #   - DuckDuckGo 搜索在清除代理后也可直连（实测验证，走代理反而失败）
 #   - 页面抓取（httpx）同样需要直连
 # 方案：
-#   启动时清除所有代理环境变量，所有连接均直连
-#   这样在阿里云服务器（无代理环境）和本地开发环境（有代理变量但代理可能未运行）都能正常工作
-def _clear_proxy_env() -> None:
-    """清除所有代理环境变量，确保所有连接直连。"""
+#   - 未设置 OUTBOUND_PROXY 时：清除所有代理环境变量，所有连接直连（原有行为）
+#   - 设置了 OUTBOUND_PROXY 时：注入到 HTTP_PROXY/HTTPS_PROXY，httpx/LangChain 走代理
+#     用于阿里云服务器访问 YouTube/TikTok/X/Reddit 等被墙网站
+def _setup_proxy_env() -> None:
+    """根据 OUTBOUND_PROXY 配置代理环境变量。"""
+    outbound_proxy = os.environ.get("OUTBOUND_PROXY", "").strip()
+
+    # 先清除所有现有代理变量（避免系统遗留的无效代理）
     proxy_vars = [
         "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy",
         "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
@@ -57,13 +61,24 @@ def _clear_proxy_env() -> None:
         val = os.environ.pop(var, None)
         if val:
             cleared.append(f"{var}={val}")
-    if cleared:
-        logger.info(f"已清除代理环境变量（所有连接直连）: {', '.join(cleared)}")
+
+    if outbound_proxy:
+        # 设置了 OUTBOUND_PROXY：注入到标准代理环境变量
+        # httpx 会自动读取 HTTP_PROXY/HTTPS_PROXY 环境变量
+        os.environ["HTTP_PROXY"] = outbound_proxy
+        os.environ["HTTPS_PROXY"] = outbound_proxy
+        os.environ["http_proxy"] = outbound_proxy
+        os.environ["https_proxy"] = outbound_proxy
+        logger.info(f"已配置出站代理: {outbound_proxy}（清除遗留变量: {len(cleared)} 个）")
     else:
-        logger.info("无代理环境变量需要清除（所有连接直连）")
+        # 未设置 OUTBOUND_PROXY：所有连接直连（原有行为）
+        if cleared:
+            logger.info(f"已清除代理环境变量（所有连接直连）: {', '.join(cleared)}")
+        else:
+            logger.info("无代理环境变量需要清除（所有连接直连）")
 
 
-_clear_proxy_env()
+_setup_proxy_env()
 
 
 # ─── 延迟导入 LangChain 组件 ─────────────────────────────────────────────
