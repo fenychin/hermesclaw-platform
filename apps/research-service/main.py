@@ -69,7 +69,16 @@ def _setup_proxy_env() -> None:
         os.environ["HTTPS_PROXY"] = outbound_proxy
         os.environ["http_proxy"] = outbound_proxy
         os.environ["https_proxy"] = outbound_proxy
-        logger.info(f"已配置出站代理: {outbound_proxy}（清除遗留变量: {len(cleared)} 个）")
+        # NO_PROXY：排除 docker 内部网络与本地地址，避免对 app 容器的
+        # InternalSearch 请求（http://app:3000/api/search/internal）走代理导致 503
+        # - app：docker compose 网络中 app 容器的 service name
+        # - localhost/127.0.0.1：本机回环
+        # - 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16：RFC1918 私有网段
+        # - .internal：云厂商内部元数据服务
+        no_proxy = "app,localhost,127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.internal"
+        os.environ["NO_PROXY"] = no_proxy
+        os.environ["no_proxy"] = no_proxy
+        logger.info(f"已配置出站代理: {outbound_proxy}（NO_PROXY 排除内部网络，清除遗留变量: {len(cleared)} 个）")
     else:
         # 未设置 OUTBOUND_PROXY：所有连接直连（原有行为）
         if cleared:
