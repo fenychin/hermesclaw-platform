@@ -361,6 +361,27 @@ function extractTextFromHtml(html: string): string {
  * 抓取指定 URL 的页面正文内容。
  */
 async function fetchPageContent(url: string): Promise<string | null> {
+  // 1. 优先用 Exa web_fetch_exa（免代理，高质量 Markdown，阿里云直连）
+  //    10s 超时：Exa 服务端抓取通常 1-3s，10s 足够，超时则降级
+  try {
+    const { exaFetch, isExaAvailable } = await import("./exa-mcp-client");
+    if (isExaAvailable()) {
+      const results = await Promise.race([
+        exaFetch([url], 3000),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Exa fetch 超时 10s")), 10000),
+        ),
+      ]);
+      if (results.length > 0 && results[0].content.length > 50) {
+        const content = results[0].content;
+        return content.length > 3000 ? content.substring(0, 3000) + "..." : content;
+      }
+    }
+  } catch {
+    // Exa 失败或超时，降级到 curl
+  }
+
+  // 2. 降级：curl + HTML 解析（原有逻辑，保持不变）
   try {
     const html = await fetchWithCurl(url);
     const text = extractTextFromHtml(html);
@@ -392,7 +413,18 @@ export async function multiSearch(
   // 2. 选取前 N 个引擎
   const selected = pool.slice(0, maxEngines);
 
-  // 3. 并行抓取（curl 并发）
+  // 3. 并行抓取（curl 并发）+ Exa 语义搜索并行启动
+  //    Exa 与现有引擎同时执行，不串行等待，总延迟由最慢的引擎决定
+  const exaSearchPromise = (async () => {
+    try {
+      const { exaSearch, isExaAvailable } = await import("./exa-mcp-client");
+      if (!isExaAvailable()) return [];
+      return await exaSearch(query, 5);
+    } catch {
+      return [];
+    }
+  })();
+
   const fetchPromises = selected.map(async (engine) => {
     try {
       const url = engine.buildUrl(query);
@@ -430,33 +462,27 @@ export async function multiSearch(
     }
   }
 
-  // 4.5 Exa 语义搜索增强（并行追加，不阻塞现有引擎）
+  // 4.5 Exa 语义搜索结果合并（与现有引擎并行执行，此处 await 结果）
   //     Exa 在阿里云上海免代理可达、免 API Key，返回高质量语义搜索结果
   //     失败时静默降级（不加入 enginesFailed，避免触发上层 onError 抛错）
-  //     降级冷却期内跳过（isExaAvailable 返回 false）
+  //     Exa 结果优先排序（unshift 到前面），因为语义搜索质量高于 RSS
   try {
-    const { exaSearch, isExaAvailable } = await import("./exa-mcp-client");
-    if (isExaAvailable()) {
-      const exaResults = await exaSearch(query, 5);
-      // Exa 语义搜索质量高于必应 RSS，将 Exa 结果插入到列表前面
-      // 但保留部分现有引擎结果，避免 Exa 失败时结果全空
-      const exaToAdd: SearchResult[] = [];
-      for (const r of exaResults) {
-        if (!seenLinks.has(r.url)) {
-          seenLinks.add(r.url);
-          exaToAdd.push({
-            title: r.title,
-            link: r.url,
-            snippet: r.snippet,
-            engine: "Exa",
-          });
-        }
+    const exaResults = await exaSearchPromise;
+    const exaToAdd: SearchResult[] = [];
+    for (const r of exaResults) {
+      if (!seenLinks.has(r.url)) {
+        seenLinks.add(r.url);
+        exaToAdd.push({
+          title: r.title,
+          link: r.url,
+          snippet: r.snippet,
+          engine: "Exa",
+        });
       }
-      // Exa 结果插入到 allResults 前面（语义搜索质量更高）
-      if (exaToAdd.length > 0) {
-        allResults.unshift(...exaToAdd);
-        enginesUsed.push("Exa");
-      }
+    }
+    if (exaToAdd.length > 0) {
+      allResults.unshift(...exaToAdd);
+      enginesUsed.push("Exa");
     }
   } catch {
     // Exa 失败不影响现有搜索流程
