@@ -268,6 +268,20 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+
+      // ---- HTML 页面缓存控制（修复 2026-08-08）----
+      // 问题：force-static 页面（如营销页 /）默认 s-maxage=31536000（一年），
+      //   部署后 CDN 仍返回旧 HTML → 引用的旧 CSS hash 已不存在 → 404 → 样式丢失。
+      // 修复：覆盖为短缓存 s-maxage=60，CDN 最多缓存 60 秒，
+      //   部署后 60 秒内用户获取新版本。stale-while-revalidate 允许过期后静默重取。
+      // 注意：此规则放最后，确保覆盖前面所有规则的 Cache-Control。
+      //   _next/static/* 仍由 Next.js 默认设置 immutable 一年缓存（不受此规则影响）。
+      {
+        source: "/((?!_next/static|_next/image|favicon|api|manifest|.*\\..*).*)",
+        headers: [
+          { key: "Cache-Control", value: "public, s-maxage=60, stale-while-revalidate=300" },
+        ],
+      },
     ];
   },
 
