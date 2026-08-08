@@ -13,6 +13,11 @@
 # ── Stage 1: builder（安装编译工具 + 编译 C 扩展到虚拟环境）──
 FROM python:3.11-slim AS builder
 
+# 阿里云镜像加速（服务器在阿里云上海，直连 Debian/PyPI 源很慢）
+# python:3.11-slim 基于 debian trixie，源在 /etc/apt/sources.list.d/debian.sources
+RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-valid-until && \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true
+
 # 编译依赖：gcc/g++/libxml2-dev/libxslt1-dev 用于构建 lxml 等 C 扩展
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
@@ -29,11 +34,18 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
+# pip 阿里云镜像加速（直连 PyPI 在阿里云服务器上很慢，实测 14-23 kB/s）
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+    -i https://mirrors.aliyun.com/pypi/simple/ \
+    && pip install --no-cache-dir -r requirements.txt \
+    -i https://mirrors.aliyun.com/pypi/simple/
 
 # ── Stage 2: runtime（仅运行时依赖，无编译工具）──
 FROM python:3.11-slim AS runtime
+
+# 阿里云镜像加速（与 builder 阶段一致）
+RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-valid-until && \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources || true
 
 # 运行时依赖：
 #   - curl: GPT Researcher 部分 retriever 抓取 + 健康检查
