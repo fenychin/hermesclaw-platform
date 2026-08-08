@@ -26,5 +26,15 @@ rm -f /root/.chromium-profile/SingletonLock \
       /root/.chromium-profile/SingletonCookie 2>/dev/null || true
 echo "[start.sh] 已清理 Chromium profile 锁文件"
 
+# 替换 supervisord.conf 中的 VNC 密码占位符
+# 根因：supervisord 的 %(ENV_VNC_PASSWORD)s 展开为空字符串，导致 x11vnc -passwd 为空，
+# VNC 认证失败。改用 sed 在 supervisord 启动前直接替换占位符。
+if [ -n "$VNC_PASSWORD" ]; then
+  sed -i "s/__VNC_PASSWORD__/$VNC_PASSWORD/" /etc/supervisor/conf.d/supervisord.conf
+  echo "[start.sh] 已注入 VNC 密码到 supervisord.conf"
+else
+  echo "[start.sh] 警告：VNC_PASSWORD 未设置，VNC 认证将失败"
+fi
+
 # 启动 supervisor（它会按配置启动 Xvfb/fluxbox/x11vnc/websockify/chromium）
 exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
