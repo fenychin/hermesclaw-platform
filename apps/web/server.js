@@ -53,8 +53,19 @@ app.prepare().then(() => {
           socket.destroy();
         }
       } else if (url.pathname === VNC_WS_PATH) {
-        // VNC：代理到 browser-vnc:6080（websockify）
-        // 用原生 http.request 发起 WS upgrade，手动桥接双向流
+        // 安全（企业级）：VNC WS 连接必须携带 NextAuth session cookie
+        // 第一层认证：检查 session cookie 存在（挡住未登录用户）
+        // 第二层认证：VNC Auth 密码（密码通过已认证 API /api/browser/vnc/credentials 获取）
+        const cookieHeader = req.headers.cookie || "";
+        const hasSessionCookie = cookieHeader
+          .split(";")
+          .map((c) => c.trim())
+          .some((c) => c.startsWith("next-auth.session-token="));
+        if (!hasSessionCookie) {
+          console.warn("[custom-server] VNC upgrade 拒绝：无 session cookie");
+          socket.destroy();
+          return;
+        }
         proxyWebSocket(req, socket, head, VNC_BACKEND);
       } else {
         // 其他路径：关闭连接（Next.js 本身不支持 WS upgrade）

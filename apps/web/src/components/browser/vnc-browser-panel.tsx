@@ -114,9 +114,14 @@ export function VncBrowserPanel({ className }: { className?: string }) {
         rfbRef.current = null;
       }
 
-      // VNC 密码从环境变量读取，与容器侧 VNC_PASSWORD 保持一致
-      // 客户端组件须用 NEXT_PUBLIC_ 前缀；未配置时回退空串由服务端拒绝
-      const vncPassword = process.env.NEXT_PUBLIC_VNC_PASSWORD || "";
+      // 安全（企业级）：VNC 密码通过已认证 API 获取，不暴露在客户端 JS bundle
+      // API 路由 /api/browser/vnc/credentials 验证 NextAuth session 后返回密码
+      const credRes = await fetch("/api/browser/vnc/credentials");
+      if (!credRes.ok) {
+        throw new Error(`获取 VNC 凭证失败: ${credRes.status}`);
+      }
+      const credData = await credRes.json();
+      const vncPassword = credData?.data?.password || "";
       const rfb = new RFBClass(containerRef.current, viewerUrl, {
         shared: true,
         credentials: { password: vncPassword },
@@ -125,11 +130,9 @@ export function VncBrowserPanel({ className }: { className?: string }) {
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
       rfb.showDotCursor = true;
-      // 质量参数优化（2026-08-08 视频流畅性）：
+      // 质量参数优化：
       // qualityLevel=4：中等偏低质量（JPEG 压缩更激进，每帧体积减小 40-60%）
       // compressionLevel=6：高压缩级别（Tight 编码压缩更彻底，减少带宽占用）
-      // 这两个参数与服务端 x11vnc 的 -Q 7 -o 6 配合，形成端到端的高压缩链路
-      // 牺牲少量画质换取流畅度，对视频内容（YouTube/TikTok）效果显著
       rfb.qualityLevel = 4;
       rfb.compressionLevel = 6;
 
