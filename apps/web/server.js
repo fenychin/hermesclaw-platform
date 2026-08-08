@@ -80,7 +80,15 @@ function proxyWebSocket(req, socket, head, backendUrl) {
   const { hostname: bh, port: bp } = new URL(backendUrl);
   const backendPort = bp || 80;
 
+  // 禁用 Nagle 算法：VNC 是交互式协议，鼠标/键盘事件是小数据包，
+  // Nagle 会缓冲小包导致严重延迟（公网环境尤其明显）
+  socket.setNoDelay(true);
+  socket.setKeepAlive(true);
+
   const backend = net.connect(backendPort, bh, () => {
+    backend.setNoDelay(true);
+    backend.setKeepAlive(true);
+
     // 构造原始 HTTP upgrade 请求发给后端
     const lines = [`${req.method} / HTTP/1.1`];
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
