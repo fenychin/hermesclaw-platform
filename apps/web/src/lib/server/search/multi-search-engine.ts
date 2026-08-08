@@ -430,6 +430,38 @@ export async function multiSearch(
     }
   }
 
+  // 4.5 Exa 语义搜索增强（并行追加，不阻塞现有引擎）
+  //     Exa 在阿里云上海免代理可达、免 API Key，返回高质量语义搜索结果
+  //     失败时静默降级（不加入 enginesFailed，避免触发上层 onError 抛错）
+  //     降级冷却期内跳过（isExaAvailable 返回 false）
+  try {
+    const { exaSearch, isExaAvailable } = await import("./exa-mcp-client");
+    if (isExaAvailable()) {
+      const exaResults = await exaSearch(query, 5);
+      // Exa 语义搜索质量高于必应 RSS，将 Exa 结果插入到列表前面
+      // 但保留部分现有引擎结果，避免 Exa 失败时结果全空
+      const exaToAdd: SearchResult[] = [];
+      for (const r of exaResults) {
+        if (!seenLinks.has(r.url)) {
+          seenLinks.add(r.url);
+          exaToAdd.push({
+            title: r.title,
+            link: r.url,
+            snippet: r.snippet,
+            engine: "Exa",
+          });
+        }
+      }
+      // Exa 结果插入到 allResults 前面（语义搜索质量更高）
+      if (exaToAdd.length > 0) {
+        allResults.unshift(...exaToAdd);
+        enginesUsed.push("Exa");
+      }
+    }
+  } catch {
+    // Exa 失败不影响现有搜索流程
+  }
+
   // 5. 所有引擎全部失败时抛错，触发上层 onError 降级到 DuckDuckGo
   //    修复降级链断裂 bug：原实现只返回空结果不抛错，导致 multiSearchWithLease
   //    的 onError（降级到 DuckDuckGo）永远不会被触发
