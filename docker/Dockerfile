@@ -83,11 +83,11 @@ ENV INVITE_DEFAULT_PASSWORD="build-placeholder"
 ENV INVITE_RECIPIENT_KEY="build-phase-placeholder-recipient-key-32chars"
 ENV ADMIN_PASSWORD="build-phase-placeholder"
 ENV OPENCLAW_GATEWAY_TOKEN="build-phase-placeholder-gateway-token"
-# NEXT_PUBLIC_VNC_PASSWORD 在构建时内联到客户端代码（noVNC RFB credentials），
-# 必须与 browser-vnc 容器侧 VNC_PASSWORD 一致，否则 VNC 认证失败。
-# 通过 ARG 注入，默认 buildplaceholder（开发），生产构建时由 docker-compose build.args 传入
-ARG NEXT_PUBLIC_VNC_PASSWORD="buildplaceholder"
-ENV NEXT_PUBLIC_VNC_PASSWORD=$NEXT_PUBLIC_VNC_PASSWORD
+# VNC_PASSWORD 是运行时环境变量（非 NEXT_PUBLIC_），不内联到客户端 JS bundle
+# 通过 /api/browser/vnc/credentials API（需登录认证）返回给前端
+# browser-vnc 容器侧也用同名环境变量配置 x11vnc 密码
+ARG VNC_PASSWORD="buildplaceholder"
+ENV VNC_PASSWORD=$VNC_PASSWORD
 # NEXT_PUBLIC_APP_URL 在构建时内联到客户端代码（og:image、metadataBase 等），
 # 必须用真实域名，否则 HTTPS 页面会出现 http://localhost 混合内容
 # 通过 ARG 注入，默认 http://localhost（开发），生产构建时由 docker-compose build.args 传入
