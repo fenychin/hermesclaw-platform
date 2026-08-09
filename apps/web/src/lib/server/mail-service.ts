@@ -40,10 +40,43 @@ export interface SendMailResult {
 export async function sendMail(params: SendMailParams): Promise<SendMailResult> {
   const { to, subject, html, workspaceId, traceId, taskId } = params;
 
-  // 生产环境：通过 Email Connector 发送
+  // 生产环境：优先 SMTP（163/QQ 等），回退 Resend
   if (process.env.NODE_ENV === "production") {
-    // 使用项目中已有的 Email Connector 基础设施
-    // 或接入 Resend / SendGrid
+    const smtp = {
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 465),
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASSWORD,
+      tls: process.env.SMTP_TLS === "true",
+      ssl: process.env.SMTP_SSL === "true",
+      fromName: process.env.EMAILS_FROM_NAME || "HermesClaw",
+    };
+
+    // ── SMTP 路径（163/QQ 等国内邮箱，走授权码）──
+    if (smtp.host && smtp.user && smtp.pass) {
+      try {
+        const { createTransport } = await import("nodemailer");
+        const transporter = createTransport({
+          host: smtp.host,
+          port: smtp.port,
+          secure: smtp.ssl || smtp.port === 465,
+          auth: { user: smtp.user, pass: smtp.pass },
+        });
+        const { fromName } = smtp;
+        await transporter.sendMail({
+          from: `"${fromName}" <${smtp.user}>`,
+          to,
+          subject,
+          html,
+        });
+        return { success: true, mode: "live" as const };
+      } catch (error) {
+        logger.error("SMTP 发送失败", { error: error instanceof Error ? error.message : String(error) });
+        return { success: false, mode: "live" as const };
+      }
+    }
+
+    // ── Resend 路径 ──
     if (process.env.RESEND_API_KEY) {
       try {
         const response = await fetch("https://api.resend.com/emails", {

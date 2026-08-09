@@ -78,7 +78,11 @@ ENV ANTHROPIC_API_KEY="build-phase-placeholder"
 ENV GOOGLE_CLIENT_ID="build-phase-placeholder.apps.googleusercontent.com"
 ENV GOOGLE_CLIENT_SECRET="build-phase-placeholder"
 ENV TURNSTILE_SECRET_KEY="1x0000000000000000000000000000000AA"
-ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY="1x00000000000000000000AA"
+# NEXT_PUBLIC_TURNSTILE_SITE_KEY 在构建时内联到前端 JS bundle，运行时无法覆盖，
+# 必须通过 ARG 注入真实站点密钥（默认官方测试密钥，仅用于开发/未配置场景）。
+# 生产由 docker-compose.prod.yml build.args / CI build-args 显式传入。
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY="1x00000000000000000000AA"
+ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY
 ENV INVITE_DEFAULT_PASSWORD="build-placeholder"
 ENV INVITE_RECIPIENT_KEY="build-phase-placeholder-recipient-key-32chars"
 ENV ADMIN_PASSWORD="build-phase-placeholder"
