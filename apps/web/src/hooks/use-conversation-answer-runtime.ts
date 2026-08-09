@@ -21,9 +21,10 @@
  */
 "use client"
 
-import { useState, useCallback, useMemo } from "react"
+import { useState, useCallback, useMemo, useRef, useEffect } from "react"
 import { useAnswerRuntimeStream } from "./use-answer-runtime-stream"
 import { getAnswerRuntimeGate } from "@/lib/answer-runtime-gate"
+import { apiClient } from "@/lib/api-client"
 import {
   createPlanningStreamState,
   type AnswerCardMessage,
@@ -82,6 +83,14 @@ export function useConversationAnswerRuntime(
   const [messages, setMessages] = useState<ConversationRenderableMessage[]>([])
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null)
   const stream = useAnswerRuntimeStream()
+
+  // 修复（深度研究报告丢失 bug）：维护 conversationIdRef，供 addAssistantMessage
+  // 在 sendMessage 之外被调用时（如深度研究最终报告推送）持久化 legacy 消息。
+  // 之前 addAssistantMessage 完全不持久化，导致刷新/切页后报告永久丢失。
+  const conversationIdRef = useRef<string | null>(conversationId)
+  useEffect(() => {
+    conversationIdRef.current = conversationId
+  }, [conversationId])
 
   const sendMessage = useCallback(
     async (params: {
@@ -220,6 +229,10 @@ export function useConversationAnswerRuntime(
    *
    * 将消息作为 LegacyChatMessage 推到 renderableMessages，
    * ConversationArea 按 kind="legacy-chat" 渲染（MarkdownRenderer）。
+   *
+   * 修复（深度研究报告丢失 bug）：同步持久化到后端 ConversationMessage 表。
+   * 之前仅更新 React state，导致用户刷新页面或从【最近】列表返回查找时
+   * 深度研究最终报告永久丢失（连进度消息也丢失）。
    */
   const addAssistantMessage = useCallback(
     async (content: string, userContent?: string): Promise<LegacyChatMessage | null> => {
@@ -247,6 +260,35 @@ export function useConversationAnswerRuntime(
       newMessages.push(assistantMessage)
 
       setMessages((prev) => [...prev, ...newMessages])
+
+      // 持久化到后端：深度研究进度消息、最终报告、错误消息都需要落库，
+      // 否则用户刷新页面或从【最近】返回查找时报告会永久丢失。
+      // 关键：必须 await 持久化完成再返回，否则调用方立刻刷新页面会导致
+      // 进行中的 fetch 被中止（"Failed to fetch"），报告仍然丢失。
+      const convId = conversationIdRef.current
+      if (convId) {
+        const safeUser = userContent?.trim() || ""
+        const safeAssistant = content || "（空）"
+        try {
+          if (safeUser) {
+            await apiClient.addMessage(convId, "user", safeUser)
+          }
+          await apiClient.addMessage(
+            convId,
+            "assistant",
+            safeAssistant,
+            undefined,
+            { taskId: null, workflowRunId: null, traceId: null },
+          )
+          window.dispatchEvent(new CustomEvent("conversation-saved"))
+        } catch (err) {
+          console.error(
+            "[useConversationAnswerRuntime] addAssistantMessage 持久化失败",
+            err,
+          )
+        }
+      }
+
       return assistantMessage
     },
     [],
