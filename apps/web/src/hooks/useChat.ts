@@ -1137,10 +1137,35 @@ export function useChat() {
       setMessages((prev) => [...prev, assistantMessage]);
       if (userContent) {
         void persistConversation(userContent, content);
+      } else if (conversationIdRef.current) {
+        // 修复（深度研究报告丢失 bug）：当未提供 userContent 但已存在会话时，
+        // 仅追加 assistant 消息到现有会话。
+        // 之前此处不持久化，导致深度研究最终报告只活在 React state，
+        // 用户刷新页面或从【最近】列表返回查找时报告永久丢失。
+        // 典型场景：handleUpgradeToDeepResearch 拿到 synthesis 后调用
+        //   addAssistantMessage(report) —— user 消息已在进度阶段持久化。
+        //
+        // 关键：必须 await 持久化完成再返回，否则调用方立刻刷新页面会导致
+        // 进行中的 fetch 被中止（"Failed to fetch"），报告仍然丢失。
+        const convId = conversationIdRef.current;
+        const safeContent = content || "（空）";
+        try {
+          await apiClient.addMessage(
+            convId,
+            "assistant",
+            safeContent,
+            undefined,
+            { taskId: null, workflowRunId: null, traceId: null },
+          );
+          await flush().catch(() => {});
+          window.dispatchEvent(new CustomEvent("conversation-saved"));
+        } catch (err) {
+          console.error("[useChat] addAssistantMessage 追加持久化失败", err);
+        }
       }
       return assistantMessage;
     },
-    [persistConversation],
+    [persistConversation, flush],
   );
 
   return {
