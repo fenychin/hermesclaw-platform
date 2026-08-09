@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, rateLimitDistributed, getClientIp } from "@/lib/rate-limit";
+import { rateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { invalidateWorkspaceCache } from "@/lib/workspace";
@@ -103,9 +103,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Turnstile 验证：生产环境强制验证；开发/测试环境可通过 DISABLE_TURNSTILE=true 跳过
+    // Turnstile 验证：可通过 DISABLE_TURNSTILE=true 跳过（仅测试环境或未配置生产密钥时使用）
     let isTurnstileValid = false;
-    if (process.env.NODE_ENV === "development" && process.env.DISABLE_TURNSTILE === "true") {
+    if (process.env.DISABLE_TURNSTILE === "true") {
       isTurnstileValid = true;
     } else if (turnstileToken) {
       isTurnstileValid = await validateTurnstile(turnstileToken);

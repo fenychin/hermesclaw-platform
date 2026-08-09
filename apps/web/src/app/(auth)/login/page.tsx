@@ -84,8 +84,7 @@ export default function LoginPage() {
         // 无 Turnstile siteKey = 未配置 = 自动跳过
         // 或 NEXT_PUBLIC_DISABLE_TURNSTILE=true = 显式禁用
         if (
-          process.env.NODE_ENV === "development" &&
-          (!siteKey || process.env.NEXT_PUBLIC_DISABLE_TURNSTILE === "true")
+          !siteKey || process.env.NEXT_PUBLIC_DISABLE_TURNSTILE === "true"
         ) {
           token = "dev-skip";
         } else {
