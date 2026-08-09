@@ -72,6 +72,10 @@ services:
         # 构建时注入真实域名：NEXT_PUBLIC_ 变量在构建时内联到客户端代码，
         # 运行时 env 无法覆盖。缺失会导致 og:image 引用 http://localhost（混合内容）
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+        # Turnstile 站点密钥（构建期内联到前端 bundle，运行时无法覆盖）：
+        # 必须与运行时 TURNSTILE_SECRET_KEY 配套（同一 Turnstile 站点）。
+        # 未设置时回退官方测试密钥（Always passes，仅用于未启用人机验证的阶段）
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-1x00000000000000000000AA}
         # VNC 密码（运行时环境变量，非 NEXT_PUBLIC_，不内联到客户端 JS bundle）
         # 通过 /api/browser/vnc/credentials API（需登录认证）返回给前端
         VNC_PASSWORD: ${VNC_PASSWORD}
@@ -152,6 +156,17 @@ services:
       # INVITE_DEFAULT_PASSWORD ≥8 字符；INVITE_RECIPIENT_KEY ≥32 字符（AES-GCM-256 加密）
       INVITE_DEFAULT_PASSWORD: ${INVITE_DEFAULT_PASSWORD:?INVITE_DEFAULT_PASSWORD 必须设置}
       INVITE_RECIPIENT_KEY: ${INVITE_RECIPIENT_KEY:?INVITE_RECIPIENT_KEY 必须设置}
+
+      # ── 系统邮件（SMTP 发信：密码重置 / 邀约 / 通知）──
+      # mail-service 生产分支优先走 SMTP（163/QQ 授权码），未配置则回退 Resend。
+      # SMTP_PASSWORD 建议填 163 SMTP 授权码（非登录密码）。
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-false}
+      SMTP_SSL: ${SMTP_SSL:-true}
+      EMAILS_FROM_NAME: ${EMAILS_FROM_NAME:-HermesClaw}
 
       # ── 管理员密码（prisma/seed.ts 创建 admin 账户必填）──
       # seed 阶段 fail-fast；部署后请立即登录修改
