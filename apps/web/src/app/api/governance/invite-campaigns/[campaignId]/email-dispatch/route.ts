@@ -29,6 +29,7 @@ import { encryptRecipient } from "@/lib/server/invite/recipient-crypto"
 import { emailConsumerTick } from "@/lib/server/invite/email-consumer"
 // P0-E.8 修复：统一审计入口（替代 prisma.auditLog.create 直写）
 import { writeAuditLog } from "@/lib/server/audit"
+import { resolveInviteCampaignAccess } from "@/lib/server/invite/campaign-access"
 
 function resolveBaseUrl(req: NextRequest | Request): string {
   if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL
@@ -43,21 +44,14 @@ export const POST = withRBAC(
     routeContext: RouteContext<{ campaignId: string }>,
   ) => {
     const { campaignId } = await routeContext.params
-    const workspaceId = ctx.workspaceId
     const actor = ctx.userId ?? "system"
 
-    // 检查 campaign 存在且为 ACTIVE
-    const campaign = await prisma.inviteCampaign.findUnique({
-      where: { campaignId, workspaceId },
-      select: { status: true, name: true },
-    })
-
-    if (!campaign) {
-      return NextResponse.json(
-        { success: false, error: "CAMPAIGN_NOT_FOUND", message: "Campaign 不存在" },
-        { status: 404 },
-      )
-    }
+    // 校验 Campaign 存在并拥有访问权（支持 ADMIN 跨 workspace 管理审批邀约）
+    const access = await resolveInviteCampaignAccess(campaignId, ctx)
+    if (!access.ok) return access.response
+    const campaign = access.campaign
+    // outbox 归属 campaign 实际 workspace（跨 workspace 管理时非 ctx.workspaceId）
+    const workspaceId = campaign.campaignWorkspaceId
 
     if (campaign.status !== "ACTIVE") {
       return NextResponse.json(

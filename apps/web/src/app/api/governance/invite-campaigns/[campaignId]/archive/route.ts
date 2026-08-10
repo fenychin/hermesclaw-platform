@@ -32,6 +32,7 @@ import {
 } from "@/lib/server/api-handler"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { writeAuditLog } from "@/lib/server/audit"
+import { resolveInviteCampaignAccess } from "@/lib/server/invite/campaign-access"
 
 const ARCHIVABLE_STATUSES = ["CLOSED", "EXPIRED", "REJECTED"] as const
 
@@ -62,26 +63,10 @@ export const POST = withRBAC(
     }
     const reason = parsed.data.reason
 
-    // 1. 校验 Campaign 存在并属于当前 workspace
-    const campaign = await prisma.inviteCampaign.findUnique({
-      where: { campaignId },
-      select: {
-        campaignId: true,
-        workspaceId: true,
-        status: true,
-        archivedAt: true,
-      },
-    })
-    if (!campaign || campaign.workspaceId !== ctx.workspaceId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "CAMPAIGN_NOT_FOUND",
-          message: "InviteCampaign 不存在或不属于当前 workspace",
-        },
-        { status: 404 },
-      )
-    }
+    // 1. 校验 Campaign 存在并拥有访问权（支持 ADMIN 跨 workspace 管理审批邀约）
+    const access = await resolveInviteCampaignAccess(campaignId, ctx)
+    if (!access.ok) return access.response
+    const campaign = access.campaign
 
     // 2. 校验可归档：必须在业务终态
     if (!ARCHIVABLE_STATUSES.includes(campaign.status as typeof ARCHIVABLE_STATUSES[number])) {
