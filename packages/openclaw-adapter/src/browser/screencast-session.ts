@@ -545,6 +545,23 @@ export interface ScreencastSessionDeps {
    * 自动检测顺序（见 findBrowserPath）：Chrome → Edge → Brave → Chromium
    */
   cdpEndpoint?: string
+  /**
+   * 当前 profile 的已解密 Cookie（可选，来自 BrowserProfile.encryptedCookies）。
+   *
+   * user-data-dir 按 profileId 隔离，登录态在多次会话间持久保留。
+   * 提供 cookies 时会在 context 建立后通过 `context.addCookies` 注入，
+   * 让新会话直接携带该 profile 的登录态（与 img 模式的 decryptedCookies 语义一致）。
+   */
+  cookies?: Array<{
+    name: string
+    value: string
+    domain: string
+    path: string
+    expires?: number
+    httpOnly?: boolean
+    secure?: boolean
+    sameSite?: "Strict" | "Lax" | "None"
+  }>
 }
 
 /**
@@ -843,6 +860,28 @@ export async function createScreencastBrowserSession(
     throw new Error("BrowserContext 初始化失败")
   }
   const ctx: BrowserContext = context
+
+  // 注入当前 profile 的已解密 Cookie（实现登录态复用；解密由 apps/web 层负责）
+  // 安全：user-data-dir 已按 profileId 隔离，再注入 cookie 即会话只携带本 profile 登录态。
+  if (deps.cookies && deps.cookies.length > 0) {
+    try {
+      await ctx.addCookies(
+        deps.cookies.map((c) => ({
+          name: c.name,
+          value: c.value,
+          domain: c.domain,
+          path: c.path,
+          expires: c.expires,
+          httpOnly: c.httpOnly,
+          secure: c.secure,
+          sameSite: c.sameSite,
+        })),
+      )
+      console.log(`[screencast-session] 已注入 profile cookie ${deps.cookies.length} 条 (sessionId=${sessionId})`)
+    } catch (err) {
+      console.warn("[screencast-session] 注入 profile cookie 失败（best-effort）:", err)
+    }
+  }
 
   // 创建 browser-level CDP session（用于 Browser.setWindowBounds 等浏览器级命令）
   // 注意：Browser.* 命令必须在 browser-level session 上调用，page-level session 不支持

@@ -42,9 +42,13 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   }
 
   // 3. 检查是否有关联工作空间，如果没有，强制重定向至引导页
-  const member = await prisma.workspaceMember.findFirst({
+  // 2026-08-10 租户隔离修复：优先选择非 "default" 的独立 workspace（同 (workspace)/layout.tsx）
+  const memberships = await prisma.workspaceMember.findMany({
     where: { userId: session.user.id },
+    select: { workspaceId: true },
+    orderBy: { createdAt: "desc" },
   });
+  const member = memberships.find((m) => m.workspaceId !== "default") ?? memberships[0] ?? null;
 
   if (!member) {
     redirect("/onboarding");

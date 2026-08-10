@@ -122,19 +122,29 @@ async function resolveWorkspaceMembershipFull(
       // v3.44.x 修复：header 与 DB 不一致时回退 findFirst
       // —— 防止前端 store 是初始值 "default" 或过期值时，后端直接返回 null
       //   导致 workspaceId 保持 "default" + role=VIEWER，引发死亡螺旋
-      const fallback = await prisma.workspaceMember.findFirst({
+      // 2026-08-10 租户隔离修复：fallback 也优先非 "default" 的独立 workspace，
+      // 避免同时持有 default + ws-user-* memberships 的用户被路由到共享 default。
+      const fallback = await prisma.workspaceMember.findMany({
         where: { userId: session.userId },
-        orderBy: { workspaceId: "asc" },
+        orderBy: { createdAt: "desc" },
       });
-      return fallback
-        ? { workspaceId: fallback.workspaceId, role: fallback.role as WorkspaceRole }
+      const chosen =
+        fallback.find((m) => m.workspaceId !== "default")
+        ?? fallback[0]
+        ?? null;
+      return chosen
+        ? { workspaceId: chosen.workspaceId, role: chosen.role as WorkspaceRole }
         : null;
     } else {
       // 未知 workspaceId → findFirst，同时取回 workspaceId 和 role（原来两次查询合并为一次）
-      const membership = await prisma.workspaceMember.findFirst({
+      const memberships = await prisma.workspaceMember.findMany({
         where: { userId: session.userId },
-        orderBy: { workspaceId: "asc" },
+        orderBy: { createdAt: "desc" },
       });
+      const membership =
+        memberships.find((m) => m.workspaceId !== "default")
+        ?? memberships[0]
+        ?? null;
       return membership
         ? { workspaceId: membership.workspaceId, role: membership.role as WorkspaceRole }
         : null;

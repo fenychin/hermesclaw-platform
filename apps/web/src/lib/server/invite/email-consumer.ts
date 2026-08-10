@@ -253,7 +253,9 @@ async function processEmailOne(
             workspaceId: row.workspaceId,
             from: {
               address:
-                process.env.SMTP_FROM_ADDRESS ?? "noreply@hermesclaw.dev",
+                process.env.SMTP_FROM_ADDRESS ??
+                process.env.SMTP_USER ??
+                "noreply@hermesclaw.dev",
               name: "ORRIX",
             },
             to: [{ address: normalizedRecipientEmail }],

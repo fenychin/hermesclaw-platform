@@ -42,12 +42,21 @@ export default async function WorkspaceLayout({
   }
 
   // 3. 检查是否完成 Onboarding（是否有关联工作空间）
+  // 2026-08-10 租户隔离修复：优先选择非 "default" 的独立 workspace。
+  // 原实现 findFirst 无排序，DB 返回第一条（审批建号用户同时持有 default + ws-user-* 时，
+  // 常选到 default），导致新用户被路由到共享 default workspace，看到管理员数据。
+  // 显式排序：非 default 优先，其余按创建时间倒序（最近加入的 workspace 排前）。
   let member: { workspaceId: string } | null = null;
   try {
-    member = await prisma.workspaceMember.findFirst({
+    const memberships = await prisma.workspaceMember.findMany({
       where: { userId },
       select: { workspaceId: true },
+      orderBy: { createdAt: "desc" },
     });
+    member =
+      memberships.find((m) => m.workspaceId !== "default")
+      ?? memberships[0]
+      ?? null;
   } catch {
     redirect("/login");
   }

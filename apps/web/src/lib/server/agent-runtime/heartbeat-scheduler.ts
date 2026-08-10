@@ -64,6 +64,8 @@ async function executeAgent(agentId: string): Promise<void> {
     const result = await runAgent({
       agentId,
       packId: activePackId,
+      // FIXME(2026-08-10): 当前仅对 default workspace 执行 Agent，多租户环境需遍历全部活跃 workspace。
+      //   租户隔离后 runAgent 的事件 emit 已携带 workspaceId，仅需扩展调度器按 workspace 循环执行即可。
       workspaceId: "default",
     })
     const duration = Date.now() - startTime

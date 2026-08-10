@@ -20,8 +20,9 @@ export async function POST(request: Request) {
     }
 
     // 查找 Agent 关联 of industryId
-    const agent = await prisma.agent.findUnique({
-      where: { id: agentId },
+    // 2026-08-10 安全加固：按 workspaceId 过滤，防止凭任意 agentId 读取他租户 agent 的 industryId
+    const agent = await prisma.agent.findFirst({
+      where: { id: agentId, workspaceId: ctx.workspaceId },
       select: { industryId: true }
     });
 

@@ -75,11 +75,19 @@ function formatSSEFrame(eventType: string, data: unknown): Uint8Array {
 }
 
 function matchesIntelFilter(event: IntelSSEEvent, filter: IntelStreamFilter): boolean {
-  // IntelSSEEvent 本身不携带 workspaceId/industryId 顶层字段，
-  // 但部分子类型在 payload 中携带。订阅过滤基于 URL query 参数。
-  // 当前实现：无过滤条件时广播所有事件；有过滤条件时保留（Phase 2 精细化）。
-  if (!filter.workspaceId && !filter.industryId) return true
-  // Phase 2: 按 workspace/industry 精细化过滤
+  // 2026-08-10 租户隔离修复：真正按 workspaceId 过滤。
+  // 原实现无条件 return true，导致订阅 A workspace 的用户收到 B workspace 的事件。
+  // 事件必须携带 workspaceId（生产 emitter 由 skill-executor 从 ctx 注入）；
+  // 无 workspaceId 的事件（如历史 mock 帧）仅广播给未指定 workspaceId 的订阅者，
+  // 避免污染任何租户流。
+  const eventWsId = (event as IntelSSEEvent & { workspaceId?: string }).workspaceId
+  if (filter.workspaceId) {
+    return eventWsId === filter.workspaceId
+  }
+  // 无 workspaceId 过滤条件（开发/默认流）：不广播任何租户事件，防止跨租户泄漏
+  if (eventWsId) {
+    return false
+  }
   return true
 }
 

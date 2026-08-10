@@ -334,6 +334,7 @@ ${searchSummary}
         source: "radar-score-compute",
         detectedAt: nowISO(),
         version: "1.0.0",
+        workspaceId: ctx.workspaceId,
       })
       emitIntelEvent(signal)
       events.push(signal.signalId)
@@ -400,6 +401,7 @@ async function execRadarFallback(
         source: "radar-score-compute-fallback",
         detectedAt: nowISO(),
         version: "1.0.0",
+        workspaceId: ctx.workspaceId,
       })
       emitIntelEvent(signal)
       events.push(signal.signalId)
@@ -464,7 +466,7 @@ export async function execPolicyNlpScan(
 
   if (!tavilyOk || !llmOk) {
     logger.warn("[PolicyNlpScan] Tavily/LLM Key 未配置，降级到字典模式", { tavilyOk, llmOk })
-    return execPolicyNlpFallback()
+    return execPolicyNlpFallback(ctx)
   }
 
   // ─── Step 1: 多区域政策新闻搜索（3 条 query 控 quota）─────────
@@ -499,7 +501,7 @@ export async function execPolicyNlpScan(
 
   if (newsItems.length === 0) {
     logger.warn("[PolicyNlpScan] 搜索结果为空，降级到字典模式")
-    return execPolicyNlpFallback()
+    return execPolicyNlpFallback(ctx)
   }
 
   // ─── Step 2: LLM 抽取热词 ────────────────────────────────────
@@ -542,7 +544,7 @@ ${newsSummary}
     logger.error("[PolicyNlpScan] LLM 抽词失败，降级到字典模式", {
       error: err instanceof Error ? err.message : String(err),
     })
-    return execPolicyNlpFallback()
+    return execPolicyNlpFallback(ctx)
   }
 
   // ─── Step 3: 高热度热词发射 IntelSignal ──────────────────────
@@ -559,6 +561,7 @@ ${newsSummary}
         detectedAt: nowISO(),
         region: hw.region,
         version: "1.0.0",
+        workspaceId: ctx.workspaceId,
       })
       emitIntelEvent(signal)
       events.push(signal.signalId)
@@ -579,7 +582,7 @@ ${newsSummary}
 }
 
 /** 降级：随机选字典里的词 */
-function execPolicyNlpFallback(): SkillExecResult {
+function execPolicyNlpFallback(ctx?: SkillExecContext): SkillExecResult {
   const keyword = pick(POLICY_KEYWORDS)
   const region = pick(REGIONS)
   const heatScore = randInt(40, 95)
@@ -593,6 +596,7 @@ function execPolicyNlpFallback(): SkillExecResult {
     detectedAt: nowISO(),
     region,
     version: "1.0.0",
+    workspaceId: ctx?.workspaceId,
   })
   emitIntelEvent(signal)
   return {
@@ -645,7 +649,7 @@ const SIGNAL_LLM_SCHEMA = {
 } as const
 
 /** 降级：随机生成信号（Phase 1 桩） */
-function execEventSignalFallback(): SkillExecResult {
+function execEventSignalFallback(ctx?: SkillExecContext): SkillExecResult {
   const category = pick([...SIGNAL_CATEGORIES])
   const region = pick(REGIONS)
 
@@ -659,6 +663,7 @@ function execEventSignalFallback(): SkillExecResult {
     detectedAt: nowISO(),
     region,
     version: "1.0.0",
+    workspaceId: ctx?.workspaceId,
   })
   emitIntelEvent(signal)
 
@@ -678,7 +683,7 @@ export async function execEventSignalClassify(
 
   if (!tavilyOk || !llmOk) {
     logger.warn("[EventSignalClassify] Tavily 或 LLM Key 未配置，降级到随机模式", { tavilyOk, llmOk })
-    return execEventSignalFallback()
+    return execEventSignalFallback(ctx)
   }
 
   // Step 1: 3 维度并发搜索（市场异常 / 竞对动向 / 合规风险）
@@ -750,7 +755,7 @@ ${searchSummary}
     logger.error("[EventSignalClassify] LLM 分类失败，降级到随机模式", {
       error: err instanceof Error ? err.message : String(err),
     })
-    return execEventSignalFallback()
+    return execEventSignalFallback(ctx)
   }
 
   // Step 3: 发射 SSE 事件
@@ -766,6 +771,7 @@ ${searchSummary}
       detectedAt: nowISO(),
       region: sig.region,
       version: "1.0.0",
+      workspaceId: ctx.workspaceId,
     })
     emitIntelEvent(signal)
     events.push(signal.signalId)
@@ -978,6 +984,7 @@ export async function execMarketFlowTick(
     volumeIndex,
     region,
     version: "1.0.0",
+    workspaceId: ctx.workspaceId,
   })
   emitIntelEvent(tick)
 
@@ -1232,6 +1239,7 @@ ${newsSummary}
     updated: edges,
     timestamp: nowISO(),
     version: "1.0.0",
+    workspaceId: ctx.workspaceId,
   })
   emitIntelEvent(event)
 
@@ -1320,6 +1328,7 @@ async function execEntityGraphFallback(ctx: SkillExecContext): Promise<SkillExec
     updated: edges,
     timestamp: nowISO(),
     version: "1.0.0",
+    workspaceId: ctx.workspaceId,
   })
   emitIntelEvent(event)
 
@@ -1758,7 +1767,7 @@ export async function execHarnessEvalReportRead(
   const prisma = ctx.prisma
   const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
   if (!llmOk) {
-    return execEvalReportFallback(null)
+    return execEvalReportFallback(null, ctx.workspaceId)
   }
 
   // ─── Step 1: 收集 HermesClaw 内部审计信号 ──────────────────────
@@ -1853,7 +1862,7 @@ ${riskSummary}
       recentHighRiskLogs: recentHighRiskLogs.length,
       recentAuditAlerts,
       activeApprovals,
-    })
+    }, ctx.workspaceId)
   }
 
   const proposal: IntelEvolutionProposalCreated = IntelEvolutionProposalCreatedSchema.parse({
@@ -1864,6 +1873,7 @@ ${riskSummary}
     createdAt: nowISO(),
     evolutionProposalId: `ev-proposal-${Date.now()}`,
     version: "1.0.0",
+    workspaceId: ctx.workspaceId,
   })
   emitIntelEvent(proposal)
 
@@ -1917,7 +1927,10 @@ ${riskSummary}
   }
 }
 
-async function execEvalReportFallback(stats?: { recentFailedRuns: number; recentHighRiskLogs: number; recentAuditAlerts: number; activeApprovals: number } | null): Promise<SkillExecResult> {
+async function execEvalReportFallback(
+  stats?: { recentFailedRuns: number; recentHighRiskLogs: number; recentAuditAlerts: number; activeApprovals: number } | null,
+  workspaceId?: string,
+): Promise<SkillExecResult> {
   // 有无 Key 的降级消息不同
   const noKeyMsg = !stats
   const fallbackMsg = noKeyMsg
@@ -1933,6 +1946,7 @@ async function execEvalReportFallback(stats?: { recentFailedRuns: number; recent
     createdAt: nowISO(),
     evolutionProposalId: `ev-proposal-${Date.now()}`,
     version: "1.0.0",
+    workspaceId,
   })
   emitIntelEvent(proposal)
 
@@ -1991,7 +2005,7 @@ export async function execProposalDraftGenerate(
   const prisma = ctx.prisma
   const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
   if (!llmOk) {
-    return execProposalDraftFallback(null)
+    return execProposalDraftFallback(null, ctx.workspaceId)
   }
 
   // 找最近一条 A5 eval 提案作为输入（连贯进化闭环）
@@ -2039,7 +2053,7 @@ export async function execProposalDraftGenerate(
     logger.error("[ProposalDraft] LLM 失败，降级", {
       error: err instanceof Error ? err.message : String(err),
     })
-    return execProposalDraftFallback(recentEvalProposal)
+    return execProposalDraftFallback(recentEvalProposal, ctx.workspaceId)
   }
 
   const proposal: IntelEvolutionProposalCreated = IntelEvolutionProposalCreatedSchema.parse({
@@ -2049,6 +2063,7 @@ export async function execProposalDraftGenerate(
     confidence: Math.max(0, Math.min(1, llmResult.confidence)),
     createdAt: nowISO(),
     version: "1.0.0",
+    workspaceId: ctx.workspaceId,
   })
   emitIntelEvent(proposal)
 
@@ -2102,6 +2117,7 @@ export async function execProposalDraftGenerate(
 
 async function execProposalDraftFallback(
   recentEvalProposal?: { proposalType: string; title: string; problemStatement: string | null; triggerReason: string | null } | null,
+  workspaceId?: string,
 ): Promise<SkillExecResult> {
   const noKeyMsg = !recentEvalProposal
   const seedType = recentEvalProposal?.proposalType ?? pick(["AgentPolicy", "WorkflowTemplate", "ContextPolicy"])
@@ -2117,6 +2133,7 @@ async function execProposalDraftFallback(
     confidence: noKeyMsg ? rand(0.4, 0.6) : 0.7,
     createdAt: nowISO(),
     version: "1.0.0",
+    workspaceId,
   })
   emitIntelEvent(proposal)
   return {
@@ -2253,6 +2270,7 @@ export const SKILL_EXEC_MAP: Record<string, (
 export function emitAgentHeartbeat(
   agentId: "A1" | "A2" | "A3" | "A4" | "A5",
   status: "running" | "degraded" | "error" | "idle" = "running",
+  workspaceId?: string,
 ): void {
   const hb: IntelAgentHeartbeat = IntelAgentHeartbeatSchema.parse({
     eventType: "intel.agent.heartbeat",
@@ -2262,6 +2280,7 @@ export function emitAgentHeartbeat(
     nextRunAt: new Date(Date.now() + 30_000).toISOString(),
     heartbeatAt: nowISO(),
     version: "1.0.0",
+    workspaceId,
   })
   emitIntelEvent(hb)
 }

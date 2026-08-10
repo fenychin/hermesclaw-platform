@@ -18,7 +18,7 @@
  *   - BROWSER_VNC_WS_URL：noVNC WebSocket 端点（默认 ws://localhost:6080）
  */
 
-import type { Browser, BrowserContext, Page } from "playwright-core"
+import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core"
 import { chromium } from "playwright-core"
 import type {
   BrowserSession,
@@ -36,6 +36,37 @@ export interface VncSessionDeps {
   vncWsUrl: string
   /** 会话 ID（由调用方注入，默认空字符串） */
   sessionId?: string
+  /**
+   * BrowserProfile ID（用于区分不同用户/画像的隔离前缀与审计）。
+   * 传入后会在会话建立时清空共享容器内残留的全局 Cookie，并按需注入
+   * 当前 profile 自己的 cookie，阻断「共享容器导致的跨用户登录态残留」。
+   */
+  profileId?: string
+  /**
+   * 是否清空共享容器内残留的全局 Cookie（默认 true）。
+   *
+   * VNC 容器内的 Chromium 是全局共享实例 + 共享 user-data-dir，
+   * 上一个用户 / 管理员登录的站点 Cookie 会残留在容器内。
+   * 会话建立时通过 CDP `Network.clearBrowserCookies` 清空，避免新用户
+   * 直接看到他人登录态。此操作会同时清掉容器内持久化的全部 Cookie，
+   * 属于 VNC 共享模式的必要隔离手段。
+   */
+  clearSharedState?: boolean
+  /**
+   * 当前 profile 的已解密 Cookie（可选，来自 BrowserProfile.encryptedCookies）。
+   * 提供时通过 `Storage.setCookies` 注入到默认 context，替代对共享容器
+   * 持久化状态的依赖，让每个用户的会话只携带自己的登录态。
+   */
+  cookies?: Array<{
+    name: string
+    value: string
+    domain: string
+    path: string
+    expires?: number
+    httpOnly?: boolean
+    secure?: boolean
+    sameSite?: "Strict" | "Lax" | "None"
+  }>
 }
 
 /**
@@ -61,6 +92,47 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
   const context: BrowserContext = contexts[0] ?? (await browser.newContext())
   const pages = context.pages()
   const page: Page = pages[0] ?? (await context.newPage())
+
+  // 3. 安全隔离：清空共享容器内残留的全局 Cookie（阻断跨用户登录态残留）
+  //    VNC 容器的 Chromium 是全局共享实例 + 共享 user-data-dir，
+  //    上一个用户登录的站点 Cookie 若不清理，会直接暴露给下一个连接的用户。
+  //    通过 browser-level CDP `Network.clearBrowserCookies` 清空全部 Cookie。
+  if (deps.clearSharedState !== false) {
+    try {
+      const cdp: CDPSession = await browser.newBrowserCDPSession()
+      await cdp.send("Network.clearBrowserCookies", {})
+      await cdp.send("Network.clearBrowserCache", {})
+      await cdp.detach()
+      console.log(
+        `[vnc-session] 已清空共享容器全局 Cookie/Cache (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+      )
+    } catch (err) {
+      console.warn("[vnc-session] 清空共享容器 Cookie 失败（best-effort）:", err)
+    }
+  }
+
+  // 4. 按当前 profile 注入其自己的 cookie（替代对共享容器持久化状态的依赖）
+  if (deps.cookies && deps.cookies.length > 0) {
+    try {
+      await context.addCookies(
+        deps.cookies.map((c) => ({
+          name: c.name,
+          value: c.value,
+          domain: c.domain,
+          path: c.path,
+          expires: c.expires,
+          httpOnly: c.httpOnly,
+          secure: c.secure,
+          sameSite: c.sameSite,
+        })),
+      )
+      console.log(
+        `[vnc-session] 已注入 profile cookie ${deps.cookies.length} 条 (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
+      )
+    } catch (err) {
+      console.warn("[vnc-session] 注入 profile cookie 失败（best-effort）:", err)
+    }
+  }
 
   // 3. 跟踪当前 URL（Playwright 的 connectOverCDP 不会自动更新 page.url()）
   let _currentUrl: string = page.url()

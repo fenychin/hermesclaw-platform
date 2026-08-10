@@ -169,7 +169,26 @@
       "Bash(powershell -Command \"Stop-Process -Id 14544 -Force; echo 'killed'\")",
       "Bash(git ls-tree *)",
       "Bash(git log *)",
-      "Bash(git commit -m 'feat\\(v3.00.09-beta\\): 审批数据链 P0+P1 修复与全栈功能增强 *)"
+      "Bash(git commit -m 'feat\\(v3.00.09-beta\\): 审批数据链 P0+P1 修复与全栈功能增强 *)",
+      "Bash(ssh root@139.224.245.136 'curl -s -o /dev/null -w \"HTTP %{http_code} %{time_total}s\\\\n\" -k https://os.acadai.cn/login')",
+      "Bash(awk -F'@' '{print $1\"@HOST\"$2}')",
+      "Read(//Users/Feng/**)",
+      "Bash(command -v pm2)",
+      "Bash(pg_isready -h localhost -p 5432)",
+      "Bash(pnpm typecheck *)",
+      "Bash(awk '/export \\(async \\)?function releaseLease/,/^}/' src/lib/server/connectors.ts)",
+      "Bash(npx vitest *)",
+      "Bash(node -e \"const p=require\\('./src/lib/prisma'\\); \")",
+      "Bash(git -C /Users/Feng/Desktop/hermesclaw-v3 diff --stat -- apps/web/src/app/api/auth/login/route.ts)",
+      "Bash(node -e \"const {Pool}=require\\('pg'\\); const p=new Pool\\({connectionString:process.env.DATABASE_URL, max:1}\\); p.query\\('select current_database\\(\\), current_user'\\).then\\(r=>{console.log\\(r.rows\\); return p.end\\(\\)}\\).catch\\(e=>{console.error\\('ERR',e.message\\); process.exit\\(1\\)}\\)\")",
+      "Bash(echo \"EXIT=$?\")",
+      "Bash(git -C /Users/Feng/Desktop/hermesclaw-v3 diff --stat -- packages/openclaw-adapter/src/browser/vnc-session.ts packages/openclaw-adapter/src/browser/screencast-session.ts apps/web/src/app/api/browser/profiles/\\\\[id\\\\]/session/route.ts apps/web/src/lib/server/browser-screencast-server.ts apps/web/server.js apps/web/src/app/api/openclaw/events/route.ts apps/web/src/app/api/v1/stream/industry-intel/route.ts apps/web/src/lib/server/sandbox/server.ts apps/web/src/app/api/auth/login/route.ts apps/web/src/app/api/search/cost-stats/route.ts apps/web/src/app/api/connectors/\\\\[id\\\\]/leases/route.ts apps/web/src/app/api/sessions/route.ts apps/web/src/app/api/browser/proxy/preview/route.ts)",
+      "Bash(git diff *)",
+      "Bash(pnpm --filter @hermesclaw/web build)",
+      "Bash(grep -iE \"\\\\.env|secret|credential|password$\")",
+      "Bash(git ls-remote *)",
+      "Bash(./scripts/deploy-quick.sh bc91eeb *)",
+      "Bash(./scripts/deploy-quick.sh bc91eeb3846388c7496e9a9236ee5882ec459eb5 *)"
     ],
     "additionalDirectories": [
       "/Users/Feng/Desktop/Hermesclaw-v2/src/components/pages",
@@ -177,7 +196,8 @@
       "/Users/Feng/Desktop/Hermesclaw-v2/src/app/api/projects/[id]/memory",
       "/private/tmp/claude-503/-Users-Feng-Desktop-Hermesclaw-v2/38516823-45ae-42aa-bb16-c9403b3b6fac/tasks",
       "/private/tmp/claude-503",
-      "/Users/Feng/Desktop/Hermesclaw-v2/src/app/api/industry/[packId]/workflows"
+      "/Users/Feng/Desktop/Hermesclaw-v2/src/app/api/industry/[packId]/workflows",
+      "/tmp"
     ]
   }
 }

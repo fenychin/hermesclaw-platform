@@ -11,6 +11,8 @@
  */
 import "server-only";
 
+import { isTurnstileTestSecret } from "@/lib/turnstile";
+
 
 /**
  * 运行时验证——在 API route handler 内部调用，确保关键变量已配置。
@@ -65,7 +67,12 @@ export function verifyRequiredEnv(): string[] {
       errors.push("OPENCLAW_USE_MOCK must not be enabled in production");
     }
     if (process.env.DISABLE_TURNSTILE === "true") {
-      errors.push("DISABLE_TURNSTILE must not be enabled in production");
+      // 仅当配置的是 Cloudflare 官方测试密钥（在真实域名上本就不提供验证能力）
+      // 时允许禁用；真实密钥下禁用视为安全违规。
+      const usingTestSecret = isTurnstileTestSecret(process.env.TURNSTILE_SECRET_KEY);
+      if (!usingTestSecret) {
+        errors.push("DISABLE_TURNSTILE must not be enabled in production");
+      }
     }
     // P0-005: AUTH_SECRET 强度校验（启动期 fail-fast，非首次请求失败）
     const authSecret = process.env.AUTH_SECRET

@@ -16,7 +16,7 @@
  *   VNC WS 连接（/vnc 路径）实施五层安全认证：
  *   1. Origin 校验 — 防止 CSWSH（跨站 WebSocket 劫持）攻击
  *   2. Session cookie 存在性检查 — 挡住未登录用户
- *   3. 短时效签名 token 验证 — 防止 cookie 窃取后的重放攻击（60 秒有效）
+ *   3. 短时效签名 token 验证 — 防止 cookie 窃取后的重放攻击（与 session 同 TTL 30min）
  *   4. 并发连接数限制 — 防止单 IP 耗尽资源（每 IP 最多 3 个并发连接）
  *   5. VNC Auth 密码认证 — 密码通过 /api/browser/vnc/credentials API 获取
  *   所有连接/拒绝事件均输出审计日志。
@@ -46,6 +46,44 @@ const MAX_VNC_CONNECTIONS_PER_IP = 3;
 
 // 活跃 VNC 连接追踪：ip -> Set<socket>
 const vncConnections = new Map();
+
+/**
+ * 验证 Screencast 连接 token（HMAC-SHA256，与 session 同 TTL 30min）
+ *
+ * token 由 route.ts 的 signScreencastWsToken 签发，payload: { sid, uid, exp }
+ * 与 VNC token 同算法（AUTH_SECRET HMAC-SHA256），但 payload 字段不同。
+ *
+ * @returns 有效时返回 payload 对象，无效时返回 null
+ */
+function validateScreencastToken(token) {
+  if (!token) return null;
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) return null;
+
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+
+  const [payloadB64, sigB64] = parts;
+
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(payloadB64)
+    .digest("base64url");
+
+  const expectedBuf = Buffer.from(expectedSig);
+  const actualBuf = Buffer.from(sigB64);
+  if (expectedBuf.length !== actualBuf.length) return null;
+  if (!crypto.timingSafeEqual(expectedBuf, actualBuf)) return null;
+
+  try {
+    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString());
+    if (!payload.exp || Date.now() > payload.exp) return null;
+    if (!payload.sid || !payload.uid) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 获取允许的 Origin 列表（防止 CSWSH）
@@ -169,7 +207,68 @@ app.prepare().then(() => {
       const url = new URL(req.url, `http://${req.headers.host}`);
 
       if (url.pathname === SCRECAST_WS_PATH) {
-        // Screencast：转发给进程内 WS 服务器（由 instrumentation.ts 启动）
+        // Screencast WS 安全加固（2026-08-10）——与 VNC 相同的认证模式
+        // 此前该路径零鉴权，任何拿到 sessionId 的连接者都能接管他人实时浏览器。
+        // 现在实施三层认证：
+        //   1. Origin 校验（防 CSWSH）
+        //   2. Session cookie 存在性检查（挡住未登录）
+        //   3. 短时效 HMAC token 校验（绑定 sessionId + userId，与 session 同 TTL 30min，防重放/伪造）
+        const clientIp = getClientIpFromReq(req);
+
+        // 第一层：Origin 校验（防 CSWSH）
+        const origin = req.headers.origin;
+        if (!isAllowedOrigin(origin)) {
+          console.warn(`[Screencast-security] 拒绝：非法 Origin`, {
+            origin,
+            ip: clientIp,
+          });
+          socket.destroy();
+          return;
+        }
+
+        // 第二层：Session cookie 存在性检查
+        const cookieHeader = req.headers.cookie || "";
+        const hasSessionCookie = cookieHeader
+          .split(";")
+          .map((c) => c.trim())
+          .some((c) => c.startsWith("next-auth.session-token="));
+        if (!hasSessionCookie) {
+          console.warn(`[Screencast-security] 拒绝：无 session cookie`, { ip: clientIp });
+          socket.destroy();
+          return;
+        }
+
+        // 第三层：短时效 HMAC token 校验（绑定 sessionId + userId）
+        const screencastToken = url.searchParams.get("token");
+        const tokenPayload = validateScreencastToken(screencastToken);
+        const sessionId = url.searchParams.get("sessionId");
+        if (!tokenPayload) {
+          console.warn(`[Screencast-security] 拒绝：token 无效或已过期`, {
+            ip: clientIp,
+            hasToken: !!screencastToken,
+          });
+          socket.destroy();
+          return;
+        }
+        // token 内的 sessionId 必须与 URL 一致（防止重放到其他 session）
+        if (tokenPayload.sid !== sessionId) {
+          console.warn(`[Screencast-security] 拒绝：token sessionId 与 URL 不一致`, {
+            ip: clientIp,
+            tokenSid: tokenPayload.sid,
+            urlSid: sessionId,
+          });
+          socket.destroy();
+          return;
+        }
+
+        console.log(`[Screencast-audit] 连接允许`, {
+          ip: clientIp,
+          userId: tokenPayload.uid,
+          sessionId,
+          time: new Date().toISOString(),
+        });
+
+        // 转发给进程内 WS 服务器（由 instrumentation.ts 启动）
         const wss = globalThis.__screencastServer?.wss;
         if (wss) {
           wss.handleUpgrade(req, socket, head, (ws) => {

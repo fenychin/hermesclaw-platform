@@ -69,10 +69,13 @@ const sseConnections = new Map<string, SseConnection>()
 function addSseConnection(
   connectionId: string,
   controller: ReadableStreamDefaultController,
+  workspaceId?: string,
 ): void {
   // 注册到 openclaw-adapter 的事件总线
+  // 2026-08-10 安全加固：workspaceId 由 web proxy 从登录 ctx 传入，
+  // 禁止硬编码 "default" —— 否则所有租户共享同一事件流，新用户可看到管理员数据。
   subscribeIntelStream(connectionId, controller, {
-    workspaceId: "default",
+    workspaceId,
     industryId: "industry-intelligence-v2",
   })
 
@@ -119,6 +122,10 @@ function handleHealth(_req: IncomingMessage, res: ServerResponse): void {
 function handleStream(req: IncomingMessage, res: ServerResponse): void {
   const connectionId = `sse-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const isMock = isIntelMockRunning()
+  // 2026-08-10 安全加固：workspaceId 由 web proxy（已登录 ctx）经 query 传入。
+  // 沙盒仅监听 localhost，且 web proxy 已做登录鉴权，此处按实际租户订阅事件流。
+  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`)
+  const workspaceId = url.searchParams.get("workspaceId") ?? undefined
 
   // 安全：校验 Origin 头，拒绝跨域非授权请求
   const allowedOrigin = getAllowedOrigin(req)
@@ -163,7 +170,7 @@ function handleStream(req: IncomingMessage, res: ServerResponse): void {
     },
   }
 
-  addSseConnection(connectionId, streamController)
+  addSseConnection(connectionId, streamController, workspaceId)
 
   // 客户端断开时清理
   req.on("close", () => {
@@ -239,7 +246,7 @@ export function startSandbox(): void {
     }
   })
 
-  server.listen(PORT, () => {
+  server.listen(PORT, "127.0.0.1", () => {
     logger.info(`[Sandbox] 情报中心沙盒已启动`, {
       port: PORT,
       pid: process.pid,
