@@ -101,4 +101,5 @@ export const GET = withRBAC(
     )
   },
   "VIEWER",
+  { requireGlobalAdmin: true },
 )

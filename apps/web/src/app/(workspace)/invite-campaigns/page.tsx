@@ -9,8 +9,10 @@ import InviteCampaignsClient from "./page-client";
  * 显示所有 InviteCampaign 列表，按状态筛选，含 scenario 解析状态、邮件
  * 投递指标、Onboarding 进度等汇总。
  *
- * 鉴权：ADMIN+（页面层 RBAC 守卫，API 层同样要求 ADMIN）
- * —— MEMBER/VIEWER 不允许访问此页面，重定向到 /invite-onboarding
+ * 鉴权：全局管理员（User.role === "admin"）
+ * —— 邀约管理是全局管理员功能，不能使用 per-workspace 角色判定，
+ *    否则普通邀约用户在其独立 workspace 中的 OWNER 角色会误放行。
+ *    （安全漏洞修复：2026-08-10）
  */
 export default async function InviteCampaignsPage() {
   const session = await auth();
@@ -18,16 +20,14 @@ export default async function InviteCampaignsPage() {
     redirect("/login");
   }
 
-  // 查询用户在任意 workspace 中的最高角色
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: session.user.id },
+  // 全局管理员判定：User.role 是全局角色标记（默认 "member"，管理员 "admin"）
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
     select: { role: true },
-    orderBy: { role: "asc" }, // OWNER < ADMIN < MEMBER < VIEWER 字母序，OWNER 最前
   });
 
-  const role = membership?.role ?? "VIEWER";
-  if (role !== "ADMIN" && role !== "OWNER") {
-    // 非 ADMIN/OWNER 重定向到测试中心
+  if (user?.role !== "admin") {
+    // 非全局管理员重定向到测试中心
     redirect("/invite-onboarding");
   }
 

@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import CampaignDetailClient from "./page-client";
 
 /**
@@ -10,13 +13,30 @@ import CampaignDetailClient from "./page-client";
  *   - Onboarding 进度：绑定 → WorkflowRun 状态
  *   - 审计 Trace：完整 AuditLog timeline
  *
- * 鉴权：VIEWER+
+ * 鉴权：全局管理员（User.role === "admin"）
+ * —— 修复（2026-08-10）：详情页原先无任何服务端 RBAC，任何登录用户
+ *    知道 campaignId 即可访问。与列表页保持一致，使用全局角色判定。
  */
 export default async function CampaignDetailPage({
   params,
 }: {
   params: Promise<{ campaignId: string }>;
 }) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/login");
+  }
+
+  // 全局管理员判定（与列表页一致，防止普通邀约用户用独立 workspace OWNER 角色绕过）
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { role: true },
+  });
+
+  if (user?.role !== "admin") {
+    redirect("/invite-onboarding");
+  }
+
   const { campaignId } = await params;
   return <CampaignDetailClient campaignId={campaignId} />;
 }

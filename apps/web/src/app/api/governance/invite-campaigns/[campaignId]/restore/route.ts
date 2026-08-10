@@ -166,4 +166,5 @@ export const POST = withRBAC(
     )
   },
   "ADMIN",
+  { requireGlobalAdmin: true },
 )

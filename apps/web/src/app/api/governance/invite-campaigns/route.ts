@@ -439,6 +439,7 @@ export const POST = withRBAC(
     }
   },
   "ADMIN",
+  { requireGlobalAdmin: true },
 )
 
 export const GET = withRBAC(
@@ -560,4 +561,5 @@ export const GET = withRBAC(
     }
   },
   "ADMIN",
+  { requireGlobalAdmin: true },
 )
