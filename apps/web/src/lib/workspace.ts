@@ -117,6 +117,22 @@ async function resolveWorkspaceMembershipFull(
         },
       });
       if (membership) {
+        // 2026-08-10 租户隔离修复：header == "default" 时，若用户有独立 workspace 则拒绝
+        // default 路由——优先返回用户的独立 ws-user-* workspace。
+        // 客户端 store 初始值为 ""（空），WorkspaceProvider mount 后才会同步真实值，
+        // 但 login 成功后 setWorkspaceId 会先一步覆盖。若仍有 race 导致 header=default，
+        // 这里做最后一道防线。
+        if (headerWorkspaceId !== "default") {
+          return { workspaceId: headerWorkspaceId, role: membership.role as WorkspaceRole };
+        }
+        // header=default：检查是否有独立 workspace，有则优先使用
+        const nonDefaultMembership = await prisma.workspaceMember.findFirst({
+          where: { userId: session.userId, workspaceId: { not: "default" } },
+          orderBy: { createdAt: "desc" },
+        });
+        if (nonDefaultMembership) {
+          return { workspaceId: nonDefaultMembership.workspaceId, role: nonDefaultMembership.role as WorkspaceRole };
+        }
         return { workspaceId: headerWorkspaceId, role: membership.role as WorkspaceRole };
       }
       // v3.44.x 修复：header 与 DB 不一致时回退 findFirst

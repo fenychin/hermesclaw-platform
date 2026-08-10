@@ -108,7 +108,7 @@ export const POST = withRBAC(
           userAgent: input.userAgent,
           javaScriptEnabled: input.javaScriptEnabled ?? true,
           encryptedCookies: input.encryptedCookies
-            ? encryptCookies(input.encryptedCookies, ctx.workspaceId)
+            ? encryptCookies(input.encryptedCookies, ctx.workspaceId, ctx.userId!)
             : null,
           status: "active",
         },

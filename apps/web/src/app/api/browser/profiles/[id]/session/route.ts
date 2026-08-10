@@ -279,7 +279,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             }> = []
             if (profile.encryptedCookies) {
               try {
-                const raw = decryptCookies(profile.encryptedCookies, ctx.workspaceId)
+                const raw = decryptCookies(profile.encryptedCookies, profile.workspaceId, profile.ownerUserId)
                 const parsed = JSON.parse(raw)
                 if (Array.isArray(parsed?.cookies)) {
                   decryptedCookies = parsed.cookies as typeof decryptedCookies
@@ -368,7 +368,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             }> = []
             if (profile.encryptedCookies) {
               try {
-                const raw = decryptCookies(profile.encryptedCookies, ctx.workspaceId)
+                const raw = decryptCookies(profile.encryptedCookies, profile.workspaceId, profile.ownerUserId)
                 const parsed = JSON.parse(raw)
                 if (Array.isArray(parsed?.cookies)) {
                   screencastCookies = parsed.cookies as typeof screencastCookies
@@ -468,7 +468,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             }> = []
             if (profile.encryptedCookies) {
               try {
-                const raw = decryptCookies(profile.encryptedCookies, ctx.workspaceId)
+                const raw = decryptCookies(profile.encryptedCookies, profile.workspaceId, profile.ownerUserId)
                 const parsed = JSON.parse(raw)
                 // Playwright storageState { cookies: [...], origins: [...] }；
                 // 我们约定 encryptedCookies 存的是 storageState 序列化（与 close() 返回格式一致）
