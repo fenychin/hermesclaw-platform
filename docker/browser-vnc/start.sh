@@ -24,7 +24,15 @@ echo "[start.sh] 分辨率: ${SCREEN_WIDTH}x${SCREEN_HEIGHT}x${SCREEN_DEPTH}"
 rm -f /root/.chromium-profile/SingletonLock \
       /root/.chromium-profile/SingletonSocket \
       /root/.chromium-profile/SingletonCookie 2>/dev/null || true
-echo "[start.sh] 已清理 Chromium profile 锁文件"
+
+# 2026-08-10 隐私隔离修复：删除持久化 Cookie 文件。
+# VNC 容器内 Chromium 是全局共享实例 + 共享 user-data-dir，
+# CDP Network.clearBrowserCookies 只能清内存 Cookie，磁盘上的
+# SQLite Cookies 文件会在页面刷新后重新加载，导致跨用户登录态泄漏。
+# 每次容器重建时彻底删除 Cookies/Cookies-journal，确保无存量残留。
+rm -f /root/.chromium-profile/Default/Cookies \
+      /root/.chromium-profile/Default/Cookies-journal 2>/dev/null || true
+echo "[start.sh] 已清理 Chromium Cookie 持久化文件"
 
 # 替换 supervisord.conf 中的 VNC 密码占位符
 # 根因：supervisord 的 %(ENV_VNC_PASSWORD)s 展开为空字符串，导致 x11vnc -passwd 为空，

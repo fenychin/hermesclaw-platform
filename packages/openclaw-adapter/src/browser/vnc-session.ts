@@ -96,7 +96,9 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
   // 3. 安全隔离：清空共享容器内残留的全局 Cookie（阻断跨用户登录态残留）
   //    VNC 容器的 Chromium 是全局共享实例 + 共享 user-data-dir，
   //    上一个用户登录的站点 Cookie 若不清理，会直接暴露给下一个连接的用户。
-  //    通过 browser-level CDP `Network.clearBrowserCookies` 清空全部 Cookie。
+  //    通过 browser-level CDP `Network.clearBrowserCookies` 清空内存 Cookie，
+  //    然后导航到 about:blank 阻止 Chrome 从磁盘 SQLite 重新加载旧 cookie。
+  //    注意：磁盘 Cookie 文件的清理由容器启动脚本 start.sh 在每次重建时负责。
   if (deps.clearSharedState !== false) {
     try {
       const cdp: CDPSession = await browser.newBrowserCDPSession()
@@ -106,6 +108,12 @@ export async function createVncBrowserSession(deps: VncSessionDeps): Promise<Bro
       console.log(
         `[vnc-session] 已清空共享容器全局 Cookie/Cache (sessionId=${sessionId ?? "?"}, profileId=${deps.profileId ?? "?"})`,
       )
+      // 阻止 Chrome 立即从磁盘 SQLite 重新加载持久化 cookie：
+      // 清空内存 cookie 后若页面立即发起请求，Chrome 会从磁盘读回旧 cookie。
+      // 导航到 about:blank 确保当前 page 不触发任何域名请求。
+      if (page.url() !== "about:blank") {
+        await page.goto("about:blank", { timeout: 5000 }).catch(() => {})
+      }
     } catch (err) {
       console.warn("[vnc-session] 清空共享容器 Cookie 失败（best-effort）:", err)
     }

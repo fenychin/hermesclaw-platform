@@ -190,7 +190,21 @@
       "Bash(./scripts/deploy-quick.sh bc91eeb *)",
       "Bash(./scripts/deploy-quick.sh bc91eeb3846388c7496e9a9236ee5882ec459eb5 *)",
       "Bash(bash scripts/deploy-quick.sh build)",
-      "Bash(bash scripts/deploy-quick.sh)"
+      "Bash(bash scripts/deploy-quick.sh)",
+      "Bash(ssh root@139.224.245.136 'docker exec $\\(docker ps --format '\\\\''{{.Names}}'\\\\'' | grep -i app | head -1\\) find /app -name '\\\\''prisma'\\\\'' -type f 2>/dev/null | head -10; echo '\\\\''---'\\\\''; echo $PATH')",
+      "Bash(ssh root@139.224.245.136 'docker exec $\\(docker ps --format '\\\\''{{.Names}}'\\\\'' | grep -i app | head -1\\) node -e \" *)",
+      "Bash(ssh root@139.224.245.136 'docker exec $\\(docker ps --format '\\\\''{{.Names}}'\\\\'' | grep -i app | head -1\\) curl -sv https://os.acadai.cn/api/auth/login   -H '\\\\''Content-Type: application/json'\\\\''   -H '\\\\''Origin: https://os.acadai.cn'\\\\''   -d '\\\\''{\"email\":\"18578793222\",\"password\":\"Orrix@NewPass2026!\",\"turnstileToken\":\"dev-skip\"}'\\\\''   2>&1 | tail -20')",
+      "Bash(ssh root@139.224.245.136 \"docker exec docker-app-1 sh -c 'find /app/apps/web/src/generated/prisma-v2/ -type f | head -20'\")",
+      "Bash(ssh root@139.224.245.136 \"cd /opt/hermesclaw/repo && docker compose -f docker/docker-compose.prod.yml --env-file /opt/hermesclaw/env/production.env stop browser-vnc && docker compose -f docker/docker-compose.prod.yml --env-file /opt/hermesclaw/env/production.env rm -f browser-vnc && rm -rf /var/lib/docker/volumes/hermesclaw_browser_vnc_data/_data/Default/Cookies* && echo 'Cookie files deleted' && docker compose -f docker/docker-compose.prod.yml --env-file /opt/hermesclaw/env/production.env up -d browser-vnc\")",
+      "Bash(ssh root@139.224.245.136 \"docker stop hermesclaw-browser-vnc && docker rm hermesclaw-browser-vnc && find /var/lib/docker/volumes -path '*browser_vnc*' -name 'Cookies*' -delete 2>/dev/null; find /var/lib/docker/volumes -path '*browser_vnc*' -name 'Cookies*' 2>/dev/null; echo '---COOKIE FILES AFTER CLEANUP---'; find /var/lib/docker/volumes -path '*browser*' -type f 2>/dev/null | head -20\")",
+      "Bash(grep -rn \"mustChangePassword\\\\|force.*change\\\\|force.*password\\\\|redirect.*security\" --include=\"*.ts\" --include=\"*.tsx\" /Users/Feng/Desktop/hermesclaw-v3/apps/web/src/ --include-dir=\"app\")",
+      "Bash(ssh root@139.224.245.136 \"docker stop docker-browser-vnc-1 2>/dev/null; docker rm docker-browser-vnc-1 2>/dev/null; rm -f /var/lib/docker/volumes/docker_browser_vnc_data/_data/Default/Cookies /var/lib/docker/volumes/docker_browser_vnc_data/_data/Default/Cookies-journal; echo 'COOKIE FILES CLEANED'; ls /var/lib/docker/volumes/docker_browser_vnc_data/_data/Default/Cookies* 2>&1; echo '---'; ls /var/lib/docker/volumes/docker_browser_vnc_data/_data/Default/ | head -10\")",
+      "Bash(ssh root@139.224.245.136 \"docker ps --filter 'name=vnc\\\\|name=browser' --format '{{.Names}} {{.Status}}'\")",
+      "Bash(ssh root@139.224.245.136 \"docker ps -a --filter 'name=browser' --format '{{.Names}} {{.State}}'\")",
+      "Bash(ssh root@139.224.245.136 \"cd /opt/hermesclaw/repo/docker/browser-vnc && docker compose up -d\")",
+      "Bash(ssh root@139.224.245.136 \"echo '=== VNC CONTAINER ===' && docker ps --filter 'name=browser' --format '{{.Names}} {{.Status}}' && echo && echo '=== COOKIE FILES IN VOLUME ===' && ls -la /var/lib/docker/volumes/docker_browser_vnc_data/_data/Default/Cookies* 2>&1 && echo && echo '=== START.SH LOGS ===' && docker logs hermesclaw-browser-vnc 2>&1 | grep -i 'cookie\\\\|清理' | head -5\")",
+      "Bash(ssh root@139.224.245.136 \"curl -s http://localhost:9222/json/version 2>&1 && echo && docker ps --filter 'name=browser' --format '{{.Names}} {{.Status}}'\")",
+      "Bash(ssh -o ConnectTimeout=8 -o ControlMaster=auto -o ControlPath=\"/tmp/ssh-hermesclaw-%C\" -o ControlPersist=120 root@139.224.245.136 \"docker ps --format '{{.Names}} {{.Image}}' | grep -i hermesclaw\")"
     ],
     "additionalDirectories": [
       "/Users/Feng/Desktop/Hermesclaw-v2/src/components/pages",
