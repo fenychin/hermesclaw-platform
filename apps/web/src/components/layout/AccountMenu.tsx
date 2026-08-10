@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/hooks/use-user";
-import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -106,8 +105,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   // Zustand 全局状态
   const { points, subscriptionPoints, dailyRewardPoints, maxDailyRewardPoints, plan } = useUser();
 
-  // 角色过滤：邀约管理仅 ADMIN/OWNER 可见
-  const { isAdmin } = useCurrentWorkspaceRole();
+  // 全局管理员判定：邀约管理 / 用户反馈 仅全局管理员可见
+  // —— 修复（2026-08-10）：改用 session.user.role（User.role 全局角色），
+  //    不能使用 useCurrentWorkspaceRole() 的 per-workspace 判定，否则普通邀约用户
+  //    在其独立 workspace 中的 OWNER 角色会误显示管理员菜单项。
+  const isGlobalAdmin = session?.user?.role === "admin";
 
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -272,8 +274,8 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             <span className="flex-1 text-left">测试中心</span>
           </button>
 
-          {/* 邀约管理（仅 ADMIN/OWNER 可见） */}
-          {isAdmin && (
+          {/* 邀约管理（仅全局管理员可见） */}
+          {isGlobalAdmin && (
             <button
               onClick={() => {
                 closeMenu();
@@ -286,8 +288,8 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
             </button>
           )}
 
-          {/* 用户反馈（仅 ADMIN/OWNER 可见）—— 查看普通用户提交的意见反馈 */}
-          {isAdmin && (
+          {/* 用户反馈（仅全局管理员可见）—— 查看普通用户提交的意见反馈 */}
+          {isGlobalAdmin && (
             <button
               onClick={() => {
                 closeMenu();

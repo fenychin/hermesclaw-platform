@@ -37,6 +37,7 @@ services:
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=hermesclaw
       - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized
+      - BROWSER_PROXY=${BROWSER_PROXY:-}
     # 健康检查：CDP 端口可访问则认为容器就绪
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9222/json/version"]

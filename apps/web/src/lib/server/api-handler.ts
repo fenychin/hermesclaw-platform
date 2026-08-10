@@ -21,6 +21,7 @@ import {
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import { AppException } from "@/lib/server/exceptions"
+import { auth } from "@/lib/auth"
 import { NextRequest, NextResponse } from 'next/server'
 
 /**
@@ -237,14 +238,20 @@ export type RbacHandler<C> = (
  *
  * @param handler 业务处理函数，仅在角色校验通过后执行
  * @param requiredRole 该路由要求的最低角色
+ * @param options 可选配置：
+ *   - requireGlobalAdmin: 是否额外要求全局管理员（User.role === "admin"）。
+ *     用于治理类路由（如邀约管理），普通用户在个人 workspace 中的 OWNER
+ *     角色不应视为全局管理员（安全漏洞修复 2026-08-10）。
  * @returns 标准 Next.js Route Handler
  *
  * @example
  *   export const POST = withRBAC(async (req, ctx) => { ... }, "MEMBER")
+ *   export const POST = withRBAC(async (req, ctx) => { ... }, "ADMIN", { requireGlobalAdmin: true })
  */
 export function withRBAC<C = unknown>(
   handler: RbacHandler<C>,
   requiredRole: WorkspaceRole,
+  options: { requireGlobalAdmin?: boolean } = {},
 ): (request: Request, routeContext: C) => Promise<Response> {
   return async (request: Request, routeContext: C): Promise<Response> => {
     // P1-6 修复：写操作 CSRF Origin 校验（在任何业务逻辑前执行）
@@ -267,6 +274,42 @@ export function withRBAC<C = unknown>(
         { success: false, error: "服务器内部错误" },
         { status: 500 },
       )
+    }
+
+    // 全局管理员判定（可选）：治理类路由要求 User.role === "admin"
+    // —— 防止普通邀约用户用个人 workspace 的 OWNER 角色绕过 per-workspace 检查
+    if (options.requireGlobalAdmin) {
+      const session = await auth()
+      const globalRole = (session?.user as { role?: string } | undefined)?.role
+      if (globalRole !== "admin") {
+        try {
+          await writeAuditLog({
+            actor: await actorFromSession(),
+            action: "RBAC_DENIED",
+            targetType: "rbac",
+            targetId: new URL(request.url).pathname,
+            detail: `非全局管理员访问治理接口（${request.method}）`,
+            riskLevel: "medium",
+            workspaceId: ctx.workspaceId,
+            contextSnapshot: {
+              requiredRole: "GLOBAL_ADMIN",
+              method: request.method,
+              path: new URL(request.url).pathname,
+            },
+          })
+        } catch {
+          // 静默吞错，不阻断 RBAC 拒绝响应
+        }
+
+        return Response.json(
+          {
+            success: false,
+            error: "RBAC_DENIED",
+            message: `权限不足，需要全局管理员权限`,
+          },
+          { status: 403 },
+        )
+      }
     }
 
     if (!hasMinRole(ctx.role, requiredRole)) {
