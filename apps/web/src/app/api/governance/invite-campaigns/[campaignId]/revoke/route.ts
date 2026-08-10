@@ -78,7 +78,7 @@ export const POST = withRBAC(
         targetId: campaignId,
         detail: `InviteCampaign revoke 被门禁拦截（workspace level=${workspaceAutomationLevel}）`,
         riskLevel: "high",
-        workspaceId: ctx.workspaceId,
+        workspaceId: campaign.campaignWorkspaceId,
         contextSnapshot: {
           campaignId,
           previousStatus: campaign.status,
@@ -110,7 +110,7 @@ export const POST = withRBAC(
         })
         await tx.auditLog.create({
           data: {
-            workspaceId: ctx.workspaceId,
+            workspaceId: campaign.campaignWorkspaceId,
             actor,
             action: AuditAction.INVITE_CAMPAIGN_CLOSE,
             targetType: "InviteCampaign",
@@ -139,7 +139,7 @@ export const POST = withRBAC(
         if (revokedTokens.count > 0) {
           await tx.auditLog.create({
             data: {
-              workspaceId: ctx.workspaceId,
+              workspaceId: campaign.campaignWorkspaceId,
               actor: "system",
               action: AuditAction.INVITE_TOKEN_REVOKE,
               targetType: "InviteToken",
@@ -170,7 +170,7 @@ export const POST = withRBAC(
         if (cancelledEmails.count > 0) {
           await tx.auditLog.create({
             data: {
-              workspaceId: ctx.workspaceId,
+              workspaceId: campaign.campaignWorkspaceId,
               actor: ctx.userId ?? "system",
               action: AuditAction.INVITE_EMAIL_OUTBOX_CANCELLED,
               targetType: "InviteEmailOutbox",
@@ -215,7 +215,7 @@ export const POST = withRBAC(
 
           await tx.auditLog.create({
             data: {
-              workspaceId: ctx.workspaceId,
+              workspaceId: campaign.campaignWorkspaceId,
               actor: "system",
               action: AuditAction.TESTER_BINDING_REVOKE,
               targetType: "TesterWorkspaceBinding",
@@ -240,7 +240,7 @@ export const POST = withRBAC(
           for (const userId of disabledUserIds) {
             await tx.auditLog.create({
               data: {
-                workspaceId: ctx.workspaceId,
+                workspaceId: campaign.campaignWorkspaceId,
                 actor,
                 action: AuditAction.TESTER_BINDING_REVOKE,
                 targetType: "User",

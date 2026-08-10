@@ -21,6 +21,7 @@ import {
   revokeAllLeases,
   releaseLease,
 } from "@/lib/server/connectors";
+import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/server/audit";
 import { createApprovalCheckpoint } from "@/lib/server/approval";
 import crypto from "crypto";
@@ -233,6 +234,17 @@ export const DELETE = withRBAC(async (req: Request, ctx: any) => {
 
   try {
     if (leaseId) {
+      // 2026-08-10 安全加固：吊销单租约前先校验租约归属当前 workspace，
+      // 防止 ADMIN 凭他租户的 leaseId 越权吊销他人租约。
+      // 原实现直接 releaseLease(leaseId) 仅按 leaseId 查，无 workspace 校验。
+      const owned = await prisma.connectorLease.findFirst({
+        where: { leaseId, workspaceId },
+        select: { leaseId: true },
+      });
+      if (!owned) {
+        return ApiResponse.apiError("租约不存在或无权访问", 404);
+      }
+
       // 吊销单个租约
       const lease = await releaseLease(leaseId);
       if (!lease) {

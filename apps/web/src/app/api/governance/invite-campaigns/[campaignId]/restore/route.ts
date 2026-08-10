@@ -93,7 +93,7 @@ export const POST = withRBAC(
         targetId: campaignId,
         detail: `InviteCampaign restore 被门禁拦截（workspace level=${workspaceAutomationLevel}）`,
         riskLevel: "low",
-        workspaceId: ctx.workspaceId,
+        workspaceId: campaign.campaignWorkspaceId,
         contextSnapshot: {
           campaignId,
           previousArchivedAt: campaign.archivedAt?.toISOString() ?? null,
@@ -124,7 +124,7 @@ export const POST = withRBAC(
         })
         await tx.auditLog.create({
           data: {
-            workspaceId: ctx.workspaceId,
+            workspaceId: campaign.campaignWorkspaceId,
             actor,
             action: AuditAction.INVITE_CAMPAIGN_RESTORE,
             targetType: "InviteCampaign",

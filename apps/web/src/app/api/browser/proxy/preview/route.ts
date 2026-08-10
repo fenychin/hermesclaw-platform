@@ -73,8 +73,9 @@ export const GET = withRBAC<{ params: Promise<Record<string, never>> }>(
     if (!handle) {
       return new Response("session not found", { status: 404 })
     }
-    // 鉴权：只能查看本 workspace 的 session
-    if (handle.workspaceId !== ctx.workspaceId) {
+    // 鉴权：只能查看本 workspace + 本 user 的 session
+    // 2026-08-10 安全加固：增加 userId 校验，防止同 workspace 用户越权查看他人实时浏览器
+    if (handle.workspaceId !== ctx.workspaceId || handle.userId !== ctx.userId) {
       return errorResponse("无权访问该 session", 403)
     }
 
@@ -141,7 +142,9 @@ export const HEAD = withRBAC<{ params: Promise<Record<string, never>> }>(
     const registry = getSessionRegistry()
     const handle = registry.get(sessionId)
     if (!handle) return new Response(null, { status: 404 })
-    if (handle.workspaceId !== ctx.workspaceId) return new Response(null, { status: 403 })
+    if (handle.workspaceId !== ctx.workspaceId || handle.userId !== ctx.userId) {
+      return new Response(null, { status: 403 })
+    }
     return new Response(null, {
       status: 200,
       headers: { "Content-Type": "image/png" },

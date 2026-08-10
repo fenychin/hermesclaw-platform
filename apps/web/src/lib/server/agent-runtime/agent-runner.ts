@@ -389,6 +389,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   emitAgentHeartbeat(
     agentId as "A1" | "A2" | "A3" | "A4" | "A5",
     finalStatus,
+    workspaceId,
   )
 
   logger.info("[AgentRunner] Agent 执行完成", {

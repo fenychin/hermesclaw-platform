@@ -22,6 +22,7 @@
  */
 
 import type { WebSocketServer, WebSocket } from "ws"
+import crypto from "crypto"
 
 /** Screencast session 句柄（由 openclaw-adapter 创建） */
 interface ScreencastSessionHandle {
@@ -29,12 +30,24 @@ interface ScreencastSessionHandle {
   detachViewer: () => void
 }
 
+/** Screencast session 归属（2026-08-10 安全加固：WS connection 校验越权接管） */
+export interface ScreencastSessionOwner {
+  workspaceId: string
+  userId: string
+}
+
+/** 注册的 session 条目（handle + 归属） */
+interface ScreencastRegistryEntry {
+  handle: ScreencastSessionHandle
+  owner: ScreencastSessionOwner
+}
+
 /** globalThis 单例（避免 dev hot reload 重建） */
 declare global {
   // eslint-disable-next-line no-var
   var __screencastServer: {
     wss: WebSocketServer
-    registry: Map<string, ScreencastSessionHandle>
+    registry: Map<string, ScreencastRegistryEntry>
     port: number
   } | undefined
 }
@@ -117,7 +130,7 @@ export async function startScreencastServer(): Promise<void> {
   //   路径：/api/browser/screencast/ws?sessionId=xxx
   const wss = new WebSocketServer({ noServer: true })
 
-  const registry = new Map<string, ScreencastSessionHandle>()
+  const registry = new Map<string, ScreencastRegistryEntry>()
 
   // 存储 wss 到 globalThis，供 custom server 的 upgrade 事件使用
   globalThis.__screencastServer = { wss, registry, port }
@@ -135,18 +148,34 @@ export async function startScreencastServer(): Promise<void> {
       return
     }
 
-    const session = registry.get(sessionId)
-    if (!session) {
+    const entry = registry.get(sessionId)
+    if (!entry) {
       console.warn(`[screencast-server] session 不存在: ${sessionId}（registry 中有 ${registry.size} 个 session）`)
       ws.send(JSON.stringify({ type: "error", message: `session ${sessionId} 不存在或已过期` }))
       ws.close(4001, "session not found")
       return
     }
 
+    // 2026-08-10 安全加固：校验连接者身份与 session 归属一致，防止越权接管他人浏览器
+    // HMAC token 由 route.ts 签发并随 viewerWsUrl 返回（60 秒有效，绑定 sessionId + userId），
+    // server.js 在 upgrade 阶段已校验 token 签名；这里兜底校验 token 内的 sessionId 与归属。
+    const token = parseTokenFromUrl(url)
+    const owner = entry.owner
+    if (!token || !verifyScreencastToken(token, sessionId, owner.userId)) {
+      console.warn(`[screencast-server] 拒绝：连接 token 无效或与 session 归属不符`, {
+        sessionId,
+        hasToken: !!token,
+        ownerUserId: owner.userId,
+      })
+      ws.send(JSON.stringify({ type: "error", message: "连接未授权" }))
+      ws.close(4003, "unauthorized")
+      return
+    }
+
     console.log(`[screencast-server] session 匹配成功，attachViewer: ${sessionId}`)
     // 包装 WS 为 ScreencastViewer，注入 session
     const viewer = new WsViewerAdapter(ws)
-    session.attachViewer(viewer)
+    entry.handle.attachViewer(viewer)
 
     // WS 关闭时从 registry 清理（如果 session 已被 route.ts 清理则无操作）
     ws.on("close", () => {
@@ -177,17 +206,25 @@ export function getScreencastWss() {
  *
  * 由 session/route.ts 创建 screencast session 后调用。
  * 前端 WS 连接时按 sessionId 查找。
+ *
+ * @param sessionId 会话 ID
+ * @param session session 句柄（attachViewer / detachViewer）
+ * @param owner session 归属（workspaceId + userId，2026-08-10 安全加固）
  */
 export function registerScreencastSession(
   sessionId: string,
   session: ScreencastSessionHandle,
+  owner?: ScreencastSessionOwner,
 ): void {
   if (!globalThis.__screencastServer) {
     // WS 服务器未启动（可能是 instrumentation 未运行或环境不支持）
     console.warn("[screencast-server] WS 服务器未启动，无法注册 session")
     return
   }
-  globalThis.__screencastServer.registry.set(sessionId, session)
+  globalThis.__screencastServer.registry.set(sessionId, {
+    handle: session,
+    owner: owner ?? { workspaceId: "", userId: "" },
+  })
 }
 
 /**
@@ -197,11 +234,54 @@ export function registerScreencastSession(
  */
 export function unregisterScreencastSession(sessionId: string): void {
   if (!globalThis.__screencastServer) return
-  const session = globalThis.__screencastServer.registry.get(sessionId)
-  if (session) {
-    try { session.detachViewer() } catch {}
+  const entry = globalThis.__screencastServer.registry.get(sessionId)
+  if (entry) {
+    try { entry.handle.detachViewer() } catch {}
   }
   globalThis.__screencastServer.registry.delete(sessionId)
+}
+
+/** 从 URL query string 解析 token 参数 */
+function parseTokenFromUrl(url: string): string | null {
+  try {
+    const queryStart = url.indexOf("?")
+    if (queryStart < 0) return null
+    const query = url.substring(queryStart + 1)
+    const params = new URLSearchParams(query)
+    return params.get("token")
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 校验 Screencast WS 连接 token（HMAC-SHA256，AUTH_SECRET 签名，与 session 同 TTL 30min）。
+ * 与 server.js 的 VNC token 校验同算法；这里额外校验 token 内绑定的 sessionId + userId
+ * 与本次连接目标一致，防止 token 被重放到其他 session。
+ */
+function verifyScreencastToken(token: string, sessionId: string, userId: string): boolean {
+  try {
+    const secret = process.env.AUTH_SECRET
+    if (!secret) return false
+    const parts = token.split(".")
+    if (parts.length !== 2) return false
+    const [payloadB64, sigB64] = parts
+    const expectedSig = crypto
+      .createHmac("sha256", secret)
+      .update(payloadB64)
+      .digest("base64url")
+    const expectedBuf = Buffer.from(expectedSig)
+    const actualBuf = Buffer.from(sigB64)
+    if (expectedBuf.length !== actualBuf.length) return false
+    if (!crypto.timingSafeEqual(expectedBuf, actualBuf)) return false
+    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString())
+    if (!payload.exp || Date.now() > payload.exp) return false
+    if (payload.sid !== sessionId) return false
+    if (payload.uid !== userId) return false
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** 获取 screencast WS 服务器的端口（供 route.ts 拼接 viewerWsUrl） */

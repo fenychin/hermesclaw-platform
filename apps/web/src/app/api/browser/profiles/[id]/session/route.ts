@@ -52,6 +52,33 @@ const CreateSessionSchema = z.object({
   ttlMs: z.number().int().min(60_000).max(4 * 60 * 60 * 1000).optional(),
 })
 
+/**
+ * 签发 Screencast WS 短时效连接 token（HMAC-SHA256，AUTH_SECRET 签名）。
+ *
+ * 安全加固（2026-08-10）：
+ *   - server.js 的 /api/browser/screencast/ws 升级路径此前零鉴权，任何拿到 sessionId
+ *     的连接者都能接管他人实时浏览器。
+ *   - token payload 绑定 sessionId + userId + 过期时间，不可伪造、不可重放到其他 session。
+ *   - token 随 viewerWsUrl 一并返回前端，前端 `new WebSocket(wsUrl)` 零改动。
+ *   - TTL 与 session 生命周期一致（DEFAULT_TTL_MS = 30min）：前端网络抖动重连时，
+ *     60s 内未重连成功的连接会因 token 过期被 4003 拒绝且永久断开（功能不可用）。
+ *     30min TTL 覆盖正常重连窗口，同时保持绑定 sid+uid 的防重放核心（upgrade 路径
+ *     另有 Origin + session cookie 两层前置鉴权）。
+ */
+function signScreencastWsToken(sessionId: string, userId: string): string | null {
+  const secret = process.env.AUTH_SECRET
+  if (!secret) return null
+  const payload = Buffer.from(
+    JSON.stringify({
+      sid: sessionId,
+      uid: userId,
+      exp: Date.now() + 30 * 60_000,
+    }),
+  ).toString("base64url")
+  const signature = crypto.createHmac("sha256", secret).update(payload).digest("base64url")
+  return `${payload}.${signature}`
+}
+
 type CreateSessionInput = z.infer<typeof CreateSessionSchema>
 
 const DEFAULT_TTL_MS = 30 * 60 * 1000
@@ -266,27 +293,30 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
               }
             }
 
-            // 创建 VNC BrowserSession（通过 CDP 连接容器，sessionId 由 deps 注入）
+            // 创建 VNC BrowserSession（通过 CDP 连接容器）
+            // 安全加固（2026-08-10）：
+            //   1. 传入 profileId + cookies：会话建立时清空共享容器内残留的全局 Cookie，
+            //      并按当前 profile 注入其自己的 cookie（替代对共享容器持久化状态的依赖）。
+            //      阻断「新用户看到管理员 cookie 登录态」的共享泄漏闭环。
+            //   2. cookiesInjected 仅在有 cookie 时置 true；无 cookie 时也因清空共享状态
+            //      保证新会话不会暴露他人登录态。
             const browserSession = await createVncBrowserSession({
               ...vncConfig,
               sessionId,
+              profileId: profile.profileId,
+              cookies: decryptedCookies,
             })
 
-            // 如果有 cookies，通过 CDP context 注入
             if (decryptedCookies.length > 0) {
-              try {
-                // BrowserSession 接口不直接暴露 context，通过 CDP 注入 cookies
-                // 这里用 evaluate 方式简化（实际 cookies 已在容器内 Chromium 持久化）
-                logger.info("[browser/profiles/session] VNC 模式：cookies 已注入（依赖容器内持久化）", {
-                  sessionId,
-                  cookieCount: decryptedCookies.length,
-                })
-              } catch (err) {
-                logger.warn("[browser/profiles/session] VNC 模式：cookies 注入失败", {
-                  sessionId,
-                  error: err instanceof Error ? err.message : String(err),
-                })
-              }
+              // cookie 注入已在 createVncBrowserSession 内完成（通过 context.addCookies）
+              logger.info("[browser/profiles/session] VNC 模式：cookies 已注入到会话 context", {
+                sessionId,
+                cookieCount: decryptedCookies.length,
+              })
+            } else {
+              logger.info("[browser/profiles/session] VNC 模式：无 profile cookie，已清空共享容器状态", {
+                sessionId,
+              })
             }
 
             // 写入进程内 registry（供 preview / stop API 反查）
@@ -325,40 +355,23 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             if (screencastCdpEndpoint) {
               logger.info("[browser/profiles/session] screencast 模式：connect_over_cdp", { sessionId, cdpEndpoint: screencastCdpEndpoint })
             }
-            const browserSession = await createScreencastBrowserSession({
-              sessionId,
-              profileId: profile.profileId,  // 透传 profileId 实现 Cookie 持久化
-              cdpEndpoint: screencastCdpEndpoint,
-            })
-
-            // 注册到 WS 服务器 registry（前端连接 ws://localhost:7001?sessionId=xxx）
-            registerScreencastSession(sessionId, {
-              attachViewer: browserSession.attachViewer.bind(browserSession),
-              detachViewer: browserSession.detachViewer.bind(browserSession),
-            })
-
-            // viewerWsUrl 指向 screencast WS 端点（前端据此选择 ScreencastBrowserPanel）
-            // 修复（2026-08-05）：用相对路径，前端自动构造 wss://当前域名/api/browser/screencast/ws
-            //   之前用 ws://localhost:7001，生产环境前端无法访问（端口未映射 + mixed content）
-            //   现在通过 custom server 的 HTTP upgrade 处理 WS，走标准 443 端口
-            viewerWsUrl = `/api/browser/screencast/ws?sessionId=${encodeURIComponent(sessionId)}`
-            // liveViewerUrl 也设为 ws:// 协议（前端判断 ws:// 前缀切换交互面板）
-            //   前端收到相对路径会自动转换为 wss://当前域名/api/browser/screencast/ws
-            liveViewerUrl = viewerWsUrl
-            cdpEndpoint = undefined // screencast 模式不暴露 CDP 端点（内部使用）
-            cookiesInjected = Boolean(profile.encryptedCookies)
-
-            // 如有 cookies，通过 BrowserContext 注入（createScreencastBrowserSession 内部已创建 context，
-            // 这里通过 session 接口无法直接注入；cookies 注入依赖后续 profile 升级，当前 best-effort）
+            // 解密 profile cookie 传给 screencast session，注入到按 profileId 隔离的 context
+            let screencastCookies: Array<{
+              name: string
+              value: string
+              domain: string
+              path: string
+              expires?: number
+              httpOnly?: boolean
+              secure?: boolean
+              sameSite?: "Strict" | "Lax" | "None"
+            }> = []
             if (profile.encryptedCookies) {
               try {
                 const raw = decryptCookies(profile.encryptedCookies, ctx.workspaceId)
                 const parsed = JSON.parse(raw)
-                if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) {
-                  logger.info("[browser/profiles/session] screencast 模式：cookies 待注入", {
-                    sessionId,
-                    cookieCount: parsed.cookies.length,
-                  })
+                if (Array.isArray(parsed?.cookies)) {
+                  screencastCookies = parsed.cookies as typeof screencastCookies
                 }
               } catch (err) {
                 logger.warn("[browser/profiles/session] screencast 模式：解密 cookies 失败", {
@@ -367,6 +380,36 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
                 })
               }
             }
+            const browserSession = await createScreencastBrowserSession({
+              sessionId,
+              profileId: profile.profileId,  // 透传 profileId 实现 Cookie 持久化
+              cdpEndpoint: screencastCdpEndpoint,
+              cookies: screencastCookies,    // 注入本 profile 登录态（2026-08-10 安全加固）
+            })
+
+            // 注册到 WS 服务器 registry（前端连接 wss://域名/api/browser/screencast/ws?sessionId=xxx）
+            registerScreencastSession(sessionId, {
+              attachViewer: browserSession.attachViewer.bind(browserSession),
+              detachViewer: browserSession.detachViewer.bind(browserSession),
+            }, {
+              // 2026-08-10 安全加固：记录 session 归属，供 WS connection 校验防止越权接管
+              workspaceId: ctx.workspaceId,
+              userId: ctx.userId!,
+            })
+
+            // viewerWsUrl 指向 screencast WS 端点（前端据此选择 ScreencastBrowserPanel）
+            // 修复（2026-08-05）：用相对路径，前端自动构造 wss://当前域名/api/browser/screencast/ws
+            //   之前用 ws://localhost:7001，生产环境前端无法访问（端口未映射 + mixed content）
+            //   现在通过 custom server 的 HTTP upgrade 处理 WS，走标准 443 端口
+            // 安全加固（2026-08-10）：追加 60 秒有效 HMAC token（绑定 sessionId+userId），
+            //   server.js 升级时校验，防止未授权者凭 sessionId 接管他人浏览器
+            const wsToken = signScreencastWsToken(sessionId, ctx.userId!)
+            viewerWsUrl = `/api/browser/screencast/ws?sessionId=${encodeURIComponent(sessionId)}${wsToken ? `&token=${encodeURIComponent(wsToken)}` : ""}`
+            // liveViewerUrl 也设为 ws:// 协议（前端判断 ws:// 前缀切换交互面板）
+            //   前端收到相对路径会自动转换为 wss://当前域名/api/browser/screencast/ws
+            liveViewerUrl = viewerWsUrl
+            cdpEndpoint = undefined // screencast 模式不暴露 CDP 端点（内部使用）
+            cookiesInjected = screencastCookies.length > 0
 
             // 写入进程内 registry（供 preview / stop API 反查）
             const registry = getSessionRegistry()

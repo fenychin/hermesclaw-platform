@@ -42,13 +42,18 @@ async function isSandboxAvailable(): Promise<boolean> {
 }
 
 /** 沙盒模式：代理沙盒的 SSE 流到客户端 */
-function sandboxProxyStream(packId: string): { stream: ReadableStream; headers: HeadersInit } {
+function sandboxProxyStream(packId: string, workspaceId: string | undefined): { stream: ReadableStream; headers: HeadersInit } {
   let sandboxHeaders: HeadersInit = {}
 
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        const res = await fetch(`${SANDBOX_STREAM_URL}?packId=${encodeURIComponent(packId)}`)
+        // 2026-08-10 安全加固：把登录 ctx 的 workspaceId 透传给沙盒，
+        // 让沙盒按实际租户订阅事件流，不再硬编码 "default"。
+        const query = new URLSearchParams()
+        if (packId) query.set("packId", packId)
+        if (workspaceId) query.set("workspaceId", workspaceId)
+        const res = await fetch(`${SANDBOX_STREAM_URL}?${query.toString()}`)
         if (!res.ok || !res.body) {
           throw new Error(`Sandbox stream 返回 ${res.status}`)
         }
@@ -148,7 +153,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
 
     logger.info("[Intel SSE] 使用沙盒代理模式")
-    const { stream, headers: sandboxHeaders } = sandboxProxyStream(industryId ?? "")
+    const { stream, headers: sandboxHeaders } = sandboxProxyStream(industryId ?? "", workspaceId)
     return new Response(stream, {
       status: 200,
       headers: {

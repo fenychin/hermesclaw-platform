@@ -28,6 +28,11 @@ export const IntelFlowTickSchema = z.object({
   region: z.string().optional(),
   /** 事件协议版本。 */
   version: VersionSchema,
+  /**
+   * 2026-08-10 租户隔离修复：事件所属 workspaceId（生产 emitter 必填）。
+   * SSE 订阅过滤据此按租户隔离，禁止跨 workspace 接收事件。
+   */
+  workspaceId: z.string().optional(),
 })
 export type IntelFlowTick = z.infer<typeof IntelFlowTickSchema>
 
@@ -55,6 +60,8 @@ export const IntelSignalDetectedSchema = z.object({
   detectedAt: TimestampSchema,
   /** 事件协议版本。 */
   version: VersionSchema,
+  /** 2026-08-10 租户隔离修复：事件所属 workspaceId（生产 emitter 必填）。 */
+  workspaceId: z.string().optional(),
 })
 export type IntelSignalDetected = z.infer<typeof IntelSignalDetectedSchema>
 
@@ -112,6 +119,8 @@ export const IntelTopologyUpdatedSchema = z.object({
   timestamp: TimestampSchema,
   /** 事件协议版本。 */
   version: VersionSchema,
+  /** 2026-08-10 租户隔离修复：事件所属 workspaceId（生产 emitter 必填）。 */
+  workspaceId: z.string().optional(),
 })
 export type IntelTopologyUpdated = z.infer<typeof IntelTopologyUpdatedSchema>
 
@@ -143,6 +152,8 @@ export const IntelAlertTacticalSchema = z.object({
   linkedSignalIds: z.array(IdSchema).default([]),
   /** 事件协议版本。 */
   version: VersionSchema,
+  /** 2026-08-10 租户隔离修复：事件所属 workspaceId（生产 emitter 必填）。 */
+  workspaceId: z.string().optional(),
 })
 export type IntelAlertTactical = z.infer<typeof IntelAlertTacticalSchema>
 
@@ -176,6 +187,8 @@ export const IntelEvolutionProposalCreatedSchema = z.object({
   evolutionProposalId: IdSchema.optional(),
   /** 事件协议版本。 */
   version: VersionSchema,
+  /** 2026-08-10 租户隔离修复：事件所属 workspaceId（生产 emitter 必填）。 */
+  workspaceId: z.string().optional(),
 })
 export type IntelEvolutionProposalCreated = z.infer<
   typeof IntelEvolutionProposalCreatedSchema
@@ -202,6 +215,8 @@ export const IntelAgentHeartbeatSchema = z.object({
   heartbeatAt: TimestampSchema,
   /** 事件协议版本。 */
   version: VersionSchema,
+  /** 2026-08-10 租户隔离修复：事件所属 workspaceId（生产 emitter 必填）。 */
+  workspaceId: z.string().optional(),
 })
 export type IntelAgentHeartbeat = z.infer<typeof IntelAgentHeartbeatSchema>
 
