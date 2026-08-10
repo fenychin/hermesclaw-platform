@@ -82,6 +82,31 @@ export interface VncSessionDeps {
 export async function createVncBrowserSession(deps: VncSessionDeps): Promise<BrowserSession> {
   const { cdpEndpoint, vncWsUrl, sessionId } = deps
 
+  // 0. 安全隔离（2026-08-11 彻底修复）：每个 session 建立前，通过 VNC 容器内的
+  //    HTTP 清理服务（clear-cookies.py）删除 Chromium 持久化 Cookie 文件并重启浏览器。
+  //    CDP Network.clearBrowserCookies 只能清内存 cookie，Chrome 在页面导航时
+  //    会从磁盘 SQLite 重新加载旧 cookie，导致跨用户登录态泄漏。
+  //    必须物理删除 Cookies 文件 + 重启 Chromium 才能彻底解决。
+  if (deps.clearSharedState !== false) {
+    try {
+      const res = await fetch("http://browser-vnc:8081/clear", { method: "POST", signal: AbortSignal.timeout(10_000) })
+      if (res.ok) {
+        const result = await res.json() as { ok: boolean; deleted: string[]; chromium_killed: boolean }
+        console.log(
+          `[vnc-session] VNC cookie 清理服务: deleted=${result.deleted?.length ?? 0} files, chromium killed=${result.chromium_killed} (sessionId=${sessionId ?? "?"})`,
+        )
+        // 等待 supervisor 重启 Chromium（autorestart=true，通常 2-3 秒）
+        if (result.chromium_killed) {
+          await new Promise((r) => setTimeout(r, 3000))
+        }
+      } else {
+        console.warn(`[vnc-session] VNC cookie 清理服务返回 ${res.status} (sessionId=${sessionId ?? "?"})`)
+      }
+    } catch (err) {
+      console.warn("[vnc-session] VNC cookie 清理服务调用失败（best-effort，VNC 容器可能未部署清理服务）:", err)
+    }
+  }
+
   // 1. 通过 CDP 连接容器内 Chromium
   const browser: Browser = await chromium.connectOverCDP(cdpEndpoint, {
     timeout: 15_000,
