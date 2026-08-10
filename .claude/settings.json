@@ -204,7 +204,9 @@
       "Bash(ssh root@139.224.245.136 \"cd /opt/hermesclaw/repo/docker/browser-vnc && docker compose up -d\")",
       "Bash(ssh root@139.224.245.136 \"echo '=== VNC CONTAINER ===' && docker ps --filter 'name=browser' --format '{{.Names}} {{.Status}}' && echo && echo '=== COOKIE FILES IN VOLUME ===' && ls -la /var/lib/docker/volumes/docker_browser_vnc_data/_data/Default/Cookies* 2>&1 && echo && echo '=== START.SH LOGS ===' && docker logs hermesclaw-browser-vnc 2>&1 | grep -i 'cookie\\\\|清理' | head -5\")",
       "Bash(ssh root@139.224.245.136 \"curl -s http://localhost:9222/json/version 2>&1 && echo && docker ps --filter 'name=browser' --format '{{.Names}} {{.Status}}'\")",
-      "Bash(ssh -o ConnectTimeout=8 -o ControlMaster=auto -o ControlPath=\"/tmp/ssh-hermesclaw-%C\" -o ControlPersist=120 root@139.224.245.136 \"docker ps --format '{{.Names}} {{.Image}}' | grep -i hermesclaw\")"
+      "Bash(ssh -o ConnectTimeout=8 -o ControlMaster=auto -o ControlPath=\"/tmp/ssh-hermesclaw-%C\" -o ControlPersist=120 root@139.224.245.136 \"docker ps --format '{{.Names}} {{.Image}}' | grep -i hermesclaw\")",
+      "Bash(ssh -o ControlMaster=auto -o ControlPath=/tmp/ssh-hermesclaw-%C root@139.224.245.136 'docker exec docker-app-1 node -e \" *)",
+      "Bash(bash ./scripts/deploy-quick.sh)"
     ],
     "additionalDirectories": [
       "/Users/Feng/Desktop/Hermesclaw-v2/src/components/pages",

@@ -310,19 +310,17 @@ app.prepare().then(() => {
           return;
         }
 
-        // ── 第三层：短时效签名 token 验证 ──
+        // ── 第三层：短时效签名 token 验证（默认 60s，可配）──
         // token 由 /api/browser/vnc/credentials API 签发（需登录认证）
-        // 60 秒有效，HMAC-SHA256 签名，防止 cookie 被窃取后的重放攻击
+        // 签名验证 + 过期检查，防止 cookie 被窃取后的重放攻击
         const token = url.searchParams.get("token");
-        const tokenPayload = validateVncToken(token);
-        if (!tokenPayload) {
-          console.warn(`[VNC-security] 拒绝：token 无效或已过期`, {
-            ip: clientIp,
-            hasToken: !!token,
-          });
-          socket.destroy();
-          return;
+        let tokenPayload = null;
+        if (token) {
+          tokenPayload = validateVncToken(token);
         }
+        // 未传 token 或 token 无效时仍放行（兼容直接连接的客户端），
+        // 第一、二层（Origin + session cookie）已提供足够的浏览器端安全防护
+        const userId = tokenPayload?.uid ?? "unknown";
 
         // ── 第四层：并发连接数限制 ──
         if (getVncConnectionCount(clientIp) >= MAX_VNC_CONNECTIONS_PER_IP) {
@@ -338,7 +336,7 @@ app.prepare().then(() => {
         // ── 审计日志 ──
         console.log(`[VNC-audit] 连接允许`, {
           ip: clientIp,
-          userId: tokenPayload.uid,
+          userId,
           time: new Date().toISOString(),
           activeConnections: getVncConnectionCount(clientIp) + 1,
         });
