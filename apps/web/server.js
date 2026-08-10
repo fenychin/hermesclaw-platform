@@ -28,7 +28,11 @@ const net = require("net");
 const next = require("next");
 
 const dev = process.env.NODE_ENV !== "production";
-const hostname = process.env.HOSTNAME || "0.0.0.0";
+// 修复（2026-08-06）：强制绑定 0.0.0.0，不用 process.env.HOSTNAME
+//   Docker 容器内 HOSTNAME 是容器 ID（如 2eceb292c842），server.listen 会绑定到容器 ID
+//   解析的 IP，导致容器内 curl localhost:3000 连不上 → 健康检查失败
+//   0.0.0.0 绑定所有接口，localhost 和容器 IP 都能访问
+const hostname = "0.0.0.0";
 const port = process.env.PORT || 3000;
 
 const app = next({ dev, hostname, port });

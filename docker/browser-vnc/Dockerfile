@@ -68,4 +68,7 @@ ENV SCREEN_DEPTH=24
 ENV VNC_PASSWORD=hermesclaw
 ENV CHROMIUM_ARGS="--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --start-maximized"
 
+# 复制 VNC Cookie 隔离清理服务
+COPY clear-cookies.py /app/clear-cookies.py
+
 CMD ["/app/start.sh"]
