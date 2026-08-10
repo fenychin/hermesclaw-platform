@@ -188,7 +188,9 @@
       "Bash(grep -iE \"\\\\.env|secret|credential|password$\")",
       "Bash(git ls-remote *)",
       "Bash(./scripts/deploy-quick.sh bc91eeb *)",
-      "Bash(./scripts/deploy-quick.sh bc91eeb3846388c7496e9a9236ee5882ec459eb5 *)"
+      "Bash(./scripts/deploy-quick.sh bc91eeb3846388c7496e9a9236ee5882ec459eb5 *)",
+      "Bash(bash scripts/deploy-quick.sh build)",
+      "Bash(bash scripts/deploy-quick.sh)"
     ],
     "additionalDirectories": [
       "/Users/Feng/Desktop/Hermesclaw-v2/src/components/pages",

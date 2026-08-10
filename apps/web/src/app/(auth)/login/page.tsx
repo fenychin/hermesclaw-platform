@@ -110,6 +110,16 @@ export default function LoginPage() {
       }
 
       // 2. 校验成功，在 next-auth 中登录并写入 session cookie
+      //   2026-08-10 租户隔离修复：在此步骤前先同步 workspaceId 到 Zustand store，
+      //   消除 useUser store 默认值 "" 到 WorkspaceProvider mount 之间的 race window。
+      //   login API 返回的 workspaceId 与 buildWorkspaceContext 解析一致（优先非 default）。
+      if (result.workspaceId) {
+        try {
+          const { useUser } = await import("@/hooks/use-user")
+          useUser.getState().setWorkspaceId(result.workspaceId)
+        } catch {}
+      }
+
       const signInRes = await signIn("credentials", {
         email: data.email,
         password: data.password,

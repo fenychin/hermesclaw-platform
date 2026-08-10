@@ -118,7 +118,7 @@ export const DELETE = withRBAC<{ params: Promise<{ sessionId: string }> }>(
           const parsed = JSON.parse(storageState) as { cookies?: unknown[] }
           const cookies = Array.isArray(parsed.cookies) ? parsed.cookies : []
           if (cookies.length > 0) {
-            const encrypted = encryptCookies(JSON.stringify(parsed), session.workspaceId)
+            const encrypted = encryptCookies(JSON.stringify(parsed), session.workspaceId, session.userId)
             await prisma.browserProfile.update({
               where: { id: session.profileId },
               data: { encryptedCookies: encrypted },

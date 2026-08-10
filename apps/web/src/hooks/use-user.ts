@@ -27,7 +27,12 @@ interface UserState {
 
 export const useUser = create<UserState>((set, get) => ({
   // 默认值（由 WorkspaceProvider 在客户端 mount 后同步真实值）
-  workspaceId: "default",
+  // 2026-08-10 租户隔离修复：初始化为空字符串而非 "default"。
+  // "default" 作为初始值会被 api-client 注入 x-workspace-id: default header，
+  // 在 WorkspaceProvider mount 前的 race window 中把用户路由到共享 default workspace，
+  // 导致 BrowserProfile/Cookie 等操作走到管理员所在的老 workspace。
+  // 空字符串时 api-client 不发送 x-workspace-id header → 服务端走 findMany 优先非 default 路径。
+  workspaceId: "",
   industryId: null,
   points: 0,
   subscriptionPoints: 0,
