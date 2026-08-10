@@ -4,7 +4,7 @@ import { rateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { invalidateWorkspaceCache } from "@/lib/workspace";
-import { emailOrPhoneSchema } from "@/lib/account-id";
+import { emailOrPhoneSchema, normalizeAccountId } from "@/lib/account-id";
 
 // ─── 账户锁定配置 ───────────────────────────────────────────────────────
 const MAX_FAILED_ATTEMPTS = 5;
@@ -91,7 +91,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: firstError }, { status: 400 });
     }
 
-    const { email, password, turnstileToken } = validation.data;
+    const { email: rawEmail, password, turnstileToken } = validation.data;
+
+    // 账号归一化：与 waitlist/approve 持久化一致（trim + toLowerCase），
+    // 否则手机号/邮箱带空格时 findUnique 查不到用户（报"邮箱或密码错误"）
+    const email = normalizeAccountId(rawEmail);
 
     // H-10 修复：基于 email 的速率限制（独立于 IP，防账户锁定 DoS）
     // —— 攻击者可伪造不同 IP 对同一 email 发起 5 次失败登录触发锁定，
@@ -183,17 +187,23 @@ export async function POST(req: NextRequest) {
     //      - 不再有"登录即升级"路径
     //
     // 影响范围：仅 default workspace；多租户工作空间不受影响。
-    const defaultWorkspaceId = "default"
-    const existingMember = await prisma.workspaceMember.findUnique({
-      where: {
-        workspaceId_userId: {
-          workspaceId: defaultWorkspaceId,
-          userId: user.id,
-        },
-      },
-      select: { role: true },
+
+    // 2026-08-10 租户隔离修复：优先使用用户已拥有的独立 workspace（审批建号时创建
+    // `ws-user-*` 且角色 OWNER），禁止每次登录把用户强制塞进共享 "default" workspace。
+    // 原实现无条件 upsert default 成员，导致：
+    //   - 审批流程为新用户创建的独立 workspace 完全失效（成员表里同时存在 default + ws-user-*）
+    //   - buildWorkspaceContext 按 workspaceId 升序 findFirst → "default" 排最前 → 新用户
+    //     永远被路由到共享 default workspace，看到管理员 seed 的全部数据（记忆/智能体/技能）
+    //   - 用户无法通过 onboarding 创建独立 workspace（防重入判断 workspaceMemberships>0 恒为真）
+    //
+    // 现在改为：先查询用户全部成员关系；仅当用户没有任何 workspace 时（历史遗留/MVP 单人场景）
+    // 才回退绑定 default。已有独立 workspace 的用户登录后落回自己的 workspace。
+    const existingMemberships = await prisma.workspaceMember.findMany({
+      where: { userId: user.id },
+      select: { workspaceId: true, role: true },
     })
-    if (!existingMember) {
+    if (existingMemberships.length === 0) {
+      const defaultWorkspaceId = "default"
       // 显式 env 开关：仅当 MVP_DEFAULT_WORKSPACE_ROLE=ADMIN 时才创建 ADMIN
       // —— 生产环境默认创建 MEMBER，避免登录即获 ADMIN 的提权路径
       const defaultRole = process.env.MVP_DEFAULT_WORKSPACE_ROLE === "ADMIN" ? "ADMIN" : "MEMBER"
@@ -205,11 +215,19 @@ export async function POST(req: NextRequest) {
         },
       })
     }
-    // 已存在成员：保持现有角色不变（不再有 VIEWER/MEMBER → ADMIN 自动升级）
+    // 已有独立 workspace（或已有 default 成员）的用户：保持不变，登录后由
+    // buildWorkspaceContext 从成员表解析真实 workspaceId，不再强制归入 default。
 
     // 根治 RBAC 缓存污染：清除该用户的所有 WorkspaceContext 缓存条目
     // —— 防止 DB 重播种 / 角色变更后，5 分钟 TTL 内仍持有旧角色导致写操作被拒
     invalidateWorkspaceCache(user.id)
+
+    // 返回当前用户实际解析到的 workspaceId（优先独立 workspace，其次 default）
+    // —— 与 buildWorkspaceContext 的解析一致，供前端会话持久化使用
+    const resolvedWorkspaceId =
+      existingMemberships.find((m) => m.workspaceId !== "default")?.workspaceId
+      ?? existingMemberships[0]?.workspaceId
+      ?? "default"
 
     return NextResponse.json({
       success: true,
@@ -218,11 +236,13 @@ export async function POST(req: NextRequest) {
         email: user.email,
         name: user.name,
       },
-      workspaceId: defaultWorkspaceId,
+      workspaceId: resolvedWorkspaceId,
       // 邀约闭环：审批通过创建的账号必须改密码才能继续使用
       // 前端检测到此标志后强制跳转 /settings/security?force=1
       mustChangePassword,
-      note: "MVP: 已绑定到 default workspace（角色由 DB 现状决定，不再自动升级）",
+      note: existingMemberships.length > 0
+        ? `已登录到 workspace ${resolvedWorkspaceId}（角色由 DB 现状决定，不再自动升级）`
+        : "MVP: 已绑定到 default workspace（角色由 DB 现状决定，不再自动升级）",
     });
   } catch (error) {
     console.error("Login API error:", error);

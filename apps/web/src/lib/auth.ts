@@ -10,6 +10,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { resolveAuthSecret } from "@/lib/auth-secret";
+import { normalizeAccountId } from "@/lib/account-id";
 
 // ============================================================
 // 扩展 Session 类型，加入自定义字段（id / role）
@@ -71,7 +72,7 @@ const providers: any[] = [
         return null;
       }
 
-      const email = credentials.email as string;
+      const email = normalizeAccountId(credentials.email as string);
       const password = credentials.password as string;
 
       const user = await prisma.user.findUnique({

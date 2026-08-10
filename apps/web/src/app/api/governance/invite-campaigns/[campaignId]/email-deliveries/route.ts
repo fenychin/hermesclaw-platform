@@ -11,6 +11,7 @@ import { NextResponse } from "next/server"
 import type { RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
 import { withRBAC } from "@/lib/server/api-handler"
+import { resolveInviteCampaignAccess } from "@/lib/server/invite/campaign-access"
 
 export const GET = withRBAC(
   async (
@@ -19,7 +20,12 @@ export const GET = withRBAC(
     routeContext: RouteContext<{ campaignId: string }>,
   ) => {
     const { campaignId } = await routeContext.params
-    const workspaceId = ctx.workspaceId
+
+    // 校验 Campaign 存在并拥有访问权（支持 ADMIN 跨 workspace 查看审批邀约投递）
+    const access = await resolveInviteCampaignAccess(campaignId, ctx)
+    if (!access.ok) return access.response
+    // outbox 归属 campaign 实际 workspace（跨 workspace 管理时非 ctx.workspaceId）
+    const workspaceId = access.campaign.campaignWorkspaceId
 
     // 汇总统计
     const [total, pending, dispatching, dispatched, completed, failed] =

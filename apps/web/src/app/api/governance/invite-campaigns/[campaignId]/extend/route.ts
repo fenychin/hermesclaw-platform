@@ -19,6 +19,7 @@ import {
 import { AuditAction } from "@hermesclaw/event-contracts"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { writeAuditLog } from "@/lib/server/audit"
+import { resolveInviteCampaignAccess } from "@/lib/server/invite/campaign-access"
 
 const ExtendRequestSchema = z.object({
   extendDays: z.number().int().min(1).max(365),
@@ -45,17 +46,10 @@ export const POST = withRBAC(
     const { extendDays, confirm } = parsed.data
     const confirmed = confirm === true
 
-    // 1. 校验 Campaign 存在并属于当前 workspace
-    const campaign = await prisma.inviteCampaign.findUnique({
-      where: { campaignId },
-      select: { campaignId: true, workspaceId: true, status: true, expiresAt: true },
-    })
-    if (!campaign || campaign.workspaceId !== ctx.workspaceId) {
-      return NextResponse.json(
-        { success: false, error: "CAMPAIGN_NOT_FOUND", message: "邀约不存在" },
-        { status: 404 },
-      )
-    }
+    // 1. 校验 Campaign 存在并拥有访问权（支持 ADMIN 跨 workspace 管理审批邀约）
+    const access = await resolveInviteCampaignAccess(campaignId, ctx)
+    if (!access.ok) return access.response
+    const campaign = access.campaign
 
     if (campaign.status !== "ACTIVE") {
       return NextResponse.json(
