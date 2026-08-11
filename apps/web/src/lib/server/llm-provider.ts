@@ -137,8 +137,16 @@ const MINIMAX_CHAT_URL = "https://api.minimax.chat/v1/chat/completions"
 /** 智谱 GLM Chat API 端点（OpenAI 兼容） */
 const ZHIPU_CHAT_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
 
-/** Moonshot Kimi Chat API 端点（OpenAI 兼容） */
+/** Moonshot Kimi Chat API 端点（OpenAI 兼容，temperature 必须为 1） */
 const MOONSHOT_CHAT_URL = "https://api.moonshot.cn/v1/chat/completions"
+
+/** */
+const ALL_PROVIDER_DEFAULTS: Record<string, { model: string; maxTokens: number; temperature: number }> = {
+  deepseek: { model: DEFAULT_DEEPSEEK_MODEL, maxTokens: 2048, temperature: 0.4 },
+  minimax: { model: DEFAULT_MINIMAX_MODEL, maxTokens: 2048, temperature: 0.4 },
+  zai: { model: "glm-5.2", maxTokens: 2048, temperature: 0.4 },
+  moonshot: { model: "kimi-k3", maxTokens: 2048, temperature: 1.0 },
+}
 
 /**
  * 密钥轮换后的占位符标记（D-P0-1 修复引入）。
@@ -325,9 +333,9 @@ export async function callLlmText(options: CallLlmTextOptions): Promise<string> 
   } else if (provider === "minimax") {
     result = await callMiniMaxText({ systemPrompt, userPrompt, model, maxTokens, signal })
   } else if (provider === "zai") {
-    result = await callOpenAICompatText({ endpoint: ZHIPU_CHAT_URL, apiKey: process.env.ZHIPU_API_KEY!, providerName: "Z.AI", systemPrompt, userPrompt, model, maxTokens, signal })
+    result = await callOpenAICompatText({ endpoint: ZHIPU_CHAT_URL, apiKey: process.env.ZHIPU_API_KEY!, providerName: "Z.AI", systemPrompt, userPrompt, model, maxTokens, temperature: 0.4, signal })
   } else if (provider === "moonshot") {
-    result = await callOpenAICompatText({ endpoint: MOONSHOT_CHAT_URL, apiKey: process.env.MOONSHOT_API_KEY!, providerName: "Moonshot", systemPrompt, userPrompt, model, maxTokens, signal })
+    result = await callOpenAICompatText({ endpoint: MOONSHOT_CHAT_URL, apiKey: process.env.MOONSHOT_API_KEY!, providerName: "Moonshot", systemPrompt, userPrompt, model, maxTokens, temperature: 1.0, signal })
   } else {
     // M11.2 stub providers
     throw new Error(
@@ -488,9 +496,10 @@ async function callOpenAICompatText(options: {
   userPrompt: string
   model: string
   maxTokens?: number
+  temperature?: number
   signal?: AbortSignal
 }): Promise<string> {
-  const { endpoint, apiKey, providerName, systemPrompt, userPrompt, model, maxTokens = 2048, signal } = options
+  const { endpoint, apiKey, providerName, systemPrompt, userPrompt, model, maxTokens = 2048, temperature = 0.4, signal } = options
   if (isPlaceholderKey(apiKey)) {
     throw new Error(`${providerName} API Key 未配置或为占位符`)
   }
@@ -501,7 +510,7 @@ async function callOpenAICompatText(options: {
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
-      temperature: 0.4,
+      temperature,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
@@ -950,6 +959,7 @@ export async function openChatStream(
         onDelta,
         tools,
         onToolCall,
+        temperature: 1.0,
       })
       return
     }
@@ -1005,6 +1015,8 @@ interface OpenAICompatStreamArgs {
   onDelta: TextDeltaCallback
   tools?: ChatToolDefinition[]
   onToolCall?: (toolCalls: ChatToolCall[]) => void | Promise<void | string>
+  /** 采样温度，moonshot 要求 temperature=1 */
+  temperature?: number
 }
 
 /**
@@ -1073,6 +1085,7 @@ async function streamOpenAICompatShared({
   onDelta,
   tools,
   onToolCall,
+  temperature: streamTemperature,
 }: OpenAICompatStreamArgs): Promise<void> {
   // 构造请求体：tools 存在时附加 tools + tool_choice=auto，
   // 并把 messages 中的 tool_calls / tool_call_id / role="tool" 透传（回传给 LLM）
@@ -1087,6 +1100,7 @@ async function streamOpenAICompatShared({
   //   当 content 是数组时，直接透传给 API（OpenAI 兼容多模态格式），
   //   用于向 MiniMax-M3 等多模态模型传递图片（如浏览器截图）。
   //   当 content 是字符串时，做非空兜底。
+  const resolveTemperature = streamTemperature ?? 0.7
   const ensureNonEmptyContent = (c: unknown): string => {
     if (typeof c === "string" && c.length > 0) return c
     // 空 content 占位符（不用空格 " "，避免被某些 API 的 trim 逻辑过滤）
@@ -1096,7 +1110,7 @@ async function streamOpenAICompatShared({
   const body: Record<string, unknown> = {
     model,
     max_tokens: maxTokens,
-    temperature: 0.7,
+    temperature: resolveTemperature,
     stream: true,
     messages: [
       { role: "system", content: ensureNonEmptyContent(system) },
