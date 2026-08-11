@@ -47,3 +47,11 @@ services:
       start_period: 15s
     # 安全配置（Chromium 需要 --no-sandbox，不能加 security-opt no-new-privileges）
     shm_size: "2g"
+    # 接入 app 主网络，使 app 容器可通过 browser-vnc 主机名访问 CDP
+    networks:
+      - default
+      - hermesclaw_prod
+
+networks:
+  hermesclaw_prod:
+    external: true
