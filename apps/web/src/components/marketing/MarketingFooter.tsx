@@ -77,16 +77,6 @@ export function MarketingFooter() {
             <a href="/api" style={footerLink} onMouseEnter={linkHover} onMouseLeave={linkRest}>
               API 参考
             </a>
-            <a
-              href="https://github.com/fenychin/HermesClaw-v2"
-              target="_blank"
-              rel="noopener"
-              style={footerLink}
-              onMouseEnter={linkHover}
-              onMouseLeave={linkRest}
-            >
-              GitHub
-            </a>
           </div>
 
           {/* 法律链接 */}
