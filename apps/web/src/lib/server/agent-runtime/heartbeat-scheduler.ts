@@ -45,6 +45,7 @@ interface AgentState {
   lastRunAt: number
   lastDurationMs: number
   runCount: number
+  running: boolean
   timer: ReturnType<typeof setInterval>
 }
 
@@ -59,6 +60,9 @@ let dispatchTimer: ReturnType<typeof setInterval> | null = null
 // ─── 调度执行 ───────────────────────────────────────────────────────
 
 async function executeAgent(agentId: string): Promise<void> {
+  const state = agentStates.get(agentId)
+  if (state) state.running = true
+
   const startTime = Date.now()
   try {
     const result = await runAgent({
@@ -75,6 +79,7 @@ async function executeAgent(agentId: string): Promise<void> {
       state.lastRunAt = Date.now()
       state.lastDurationMs = duration
       state.runCount++
+      state.running = false
     }
 
     logger.info(`[Scheduler] Agent ${agentId} 执行完成`, {
@@ -104,6 +109,13 @@ async function executeAgent(agentId: string): Promise<void> {
     logger.error(`[Scheduler] Agent ${agentId} 执行异常`, {
       error: err instanceof Error ? err.message : String(err),
     })
+
+    // P0 修复：失败时更新 lastRunAt 防止每 10s 重试风暴，并清除 running 标志
+    if (state) {
+      state.lastRunAt = Date.now()
+      state.lastDurationMs = Date.now() - startTime
+      state.running = false
+    }
 
     // P1-002 修复：写入失败审计日志
     void writeAuditLog({
@@ -136,7 +148,7 @@ async function checkAndDispatch(): Promise<void> {
       const elapsed = Date.now() - state.lastRunAt
       const intervalMs = binding.heartbeatIntervalSec * 1000
 
-      if (elapsed >= intervalMs) {
+      if (elapsed >= intervalMs && !state.running) {
         executeAgent(binding.agentId).catch((err) =>
           logger.error(`[Scheduler] dispatch ${binding.agentId} 失败`, { error: String(err) })
         )
@@ -199,6 +211,7 @@ export function startHeartbeatScheduler(
         lastRunAt: 0,
         lastDurationMs: 0,
         runCount: 0,
+        running: false,
         timer: setInterval(() => {}, 0) as unknown as ReturnType<typeof setInterval>, // placeholder
       })
 

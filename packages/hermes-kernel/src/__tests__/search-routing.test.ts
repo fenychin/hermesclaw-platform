@@ -131,7 +131,7 @@ describe("Search Workflow Planner", () => {
     expect(plan.plan.requiresApproval).toBe(false)
   })
 
-  it("公司发现生成 L1→L2 执行序列（无 L0）", () => {
+  it("公司发现从 L0 静态抓取起步（阿里云环境 Google 不可直连）", () => {
     const router = createSearchIntentRouter()
     const policy = createSearchPolicy()
     const planner = createSearchWorkflowPlanner()
@@ -141,9 +141,12 @@ describe("Search Workflow Planner", () => {
     const plan = planner.plan(intent, p)
 
     const tiers = plan.steps.map((s) => s.tier)
-    expect(tiers[0]).toBe("L1")
+    // V3.00.18.09: company_discovery requiresBrowser 改为 false
+    // 原因：阿里云国内环境 Google 不可直连，先跑 L0 静态 HTTP 抓取，失败再降级 L1/L2
+    expect(tiers[0]).toBe("L0")
+    expect(tiers).toContain("L1")
     expect(tiers).toContain("L2")
-    expect(plan.plan.requiresBrowser).toBe(true)
+    expect(plan.plan.requiresBrowser).toBe(false)
   })
 
   it("社媒足迹生成 L1→L2→L3（含人工接管）", () => {

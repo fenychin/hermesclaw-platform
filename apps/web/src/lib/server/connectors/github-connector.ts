@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { exec } from "child_process";
+import { exec, spawn } from "child_process";
 import { promisify } from "util";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
@@ -8,8 +8,43 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
 import type { ConnectorLease } from "@hermesclaw/event-contracts";
 import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
+import { checkSsrf } from "@hermesclaw/openclaw-adapter/browser";
 
 const execAsync = promisify(exec);
+
+/** spawn 包装 — 参数数组执行，杜绝 shell 命令注入 */
+function spawnAsync(
+  cmd: string,
+  args: string[],
+  maxBuffer = 10 * 1024 * 1024,
+): Promise<{ stdout: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    child.stdout.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > maxBuffer) {
+        child.kill();
+        reject(new Error(`stdout maxBuffer exceeded (${size} > ${maxBuffer})`));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    let errMsg = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      errMsg += chunk.toString();
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve({ stdout: Buffer.concat(chunks).toString("utf-8") });
+      } else {
+        reject(new Error(errMsg || `进程退出码 ${code}`));
+      }
+    });
+  });
+}
 
 export interface FetchExternalUrlInput {
   url: string;
@@ -242,10 +277,10 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
  * 并强制使用 TLS 1.2 以规避 Windows schannel 库的 TLS 1.3 协商握手失败问题。
  */
 export async function fetchWithCurl(url: string): Promise<string> {
-  const parsedUrl = new URL(url);
-  const isInternal = /^(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(parsedUrl.hostname);
-  if (isInternal) {
-    throw new Error("Access Denied: Internal network access is blocked.");
+  // P0 修复：复用 OpenClaw SSRF 网关替代手工正则（覆盖 169.254、IPv6、元数据 hostname、DNS rebinding）
+  const ssrfCheck = checkSsrf(url);
+  if (!ssrfCheck.ok) {
+    throw new Error(`Access Denied: ${ssrfCheck.reason}`);
   }
 
   // SEARCH-V3-#C3：先尝试 curl.exe，失败后降级到 Node.js native fetch
@@ -395,13 +430,16 @@ async function fetchWithCurlExe(url: string): Promise<string> {
   let lastError: any = null;
   for (const proxy of proxyAttempts) {
     try {
-      const proxyParam = proxy ? `-x ${proxy}` : "";
-      // 对代理通道，设置连接超时 --connect-timeout 3 秒，防止被死代理卡死
-      const timeoutParam = proxy ? "--connect-timeout 5 --max-time 15" : "--max-time 12";
-      // 核心参数：-k 允许不安全证书，-L 跟随重定向，--tlsv1.2 强制 TLS 1.2
-      const command = `${curlCmd} ${proxyParam} -k -L ${timeoutParam} --tlsv1.2 -A "${ua}" "${url}"`;
+      // P0 修复：spawn 参数数组替代 shell 字符串，杜绝 $(cmd) 命令注入
+      const args = ["-k", "-L", "--tlsv1.2", "-A", ua];
+      if (proxy) {
+        args.push("-x", proxy, "--connect-timeout", "5", "--max-time", "15");
+      } else {
+        args.push("--max-time", "12");
+      }
+      args.push(url);
 
-      const { stdout } = await execAsync(command, { maxBuffer: 10 * 1024 * 1024 });
+      const { stdout } = await spawnAsync(curlCmd, args);
       if (stdout && stdout.trim().length > 0) {
         const proxyLabel = proxy === outboundProxy ? `OUTBOUND_PROXY` : (proxy || "直连");
         console.log(`[Scraper] 成功通过 [${proxyLabel}] 抓取 URL: ${url} (${stdout.length} 字节)`);
@@ -551,10 +589,10 @@ export async function fetchExternalUrl(input: FetchExternalUrlInput | string): P
   } = input;
 
   const parsedUrl = new URL(url);
-  // 防止 SSRF 漏洞，不准读取内网
-  const isInternal = /^(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(parsedUrl.hostname);
-  if (isInternal) {
-    throw new Error("Access Denied: Internal network access is blocked.");
+  // P0 修复：复用 OpenClaw SSRF 网关替代手工正则
+  const ssrfCheck = checkSsrf(url);
+  if (!ssrfCheck.ok) {
+    throw new Error(`Access Denied: ${ssrfCheck.reason}`);
   }
 
   const effectiveTaskId = lease?.taskId ?? `task-web-${crypto.randomUUID()}`;

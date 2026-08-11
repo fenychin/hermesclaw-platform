@@ -95,7 +95,8 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     const buffer = Buffer.from(await zipFile.arrayBuffer())
     tmpDir = path.join(os.tmpdir(), `skill-${Date.now()}`)
     fs.mkdirSync(tmpDir, { recursive: true })
-    const zipPath = path.join(tmpDir, zipFile.name)
+    // P0 修复：使用固定安全文件名，杜绝用户原始文件名中的 shell 特殊字符注入
+    const zipPath = path.join(tmpDir, "upload.zip")
     fs.writeFileSync(zipPath, buffer)
 
     // P0-2 修复（2026-07-19）：zip 解压跨平台化
@@ -118,6 +119,26 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
       }
     } catch (unzipErr: any) {
       logger.warn(`zip 解压失败（platform=${process.platform}）：${unzipErr?.message ?? "unknown"}，使用 formData 中的元数据`)
+    }
+
+    // P0 修复：zip-slip 落点检查 — 确保所有解压文件都在 tmpDir 内
+    try {
+      const checkDir = (dir: string) => {
+        const entries = fs.readdirSync(dir, { withFileTypes: true })
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry.name)
+          const resolved = path.resolve(fullPath)
+          if (!resolved.startsWith(path.resolve(tmpDir))) {
+            throw new Error(`Zip-slip detected: ${entry.name} 解析到 ${resolved}，不在 ${tmpDir} 内`)
+          }
+          if (entry.isDirectory()) checkDir(fullPath)
+        }
+      }
+      checkDir(tmpDir)
+    } catch (slipErr: any) {
+      logger.error(`Zip-slip 检测: ${slipErr.message}`)
+      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `Zip-slip 攻击检测: ${slipErr.message}` })
+      return errorResponse("ZIP 文件包含非法路径穿越，已被拒绝", 400)
     }
 
     // 在解压目录中查找 SKILL.md
@@ -161,13 +182,20 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     if (sdkFm && sdkFm.name) skillName = sdkFm.name
     if (sdkFm && sdkFm.description) skillDescription = sdkFm.description
 
+    // P0 修复：skillName 安全校验 — 防止路径穿越与特殊字符
+    const SAFE_SKILL_NAME_RE = /^[a-zA-Z0-9一-鿿_-]{1,64}$/
+    if (!SAFE_SKILL_NAME_RE.test(skillName)) {
+      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `skill name 包含非法字符或长度异常: ${skillName}` })
+      return errorResponse(`skill name 不合法（仅允许字母、数字、中文、下划线、连字符，1-64 字符）: ${skillName}`, 400)
+    }
+
     // P1-3 修复：拷贝解压后的文件包至持久物理路径 .agents/skills/[skillName]
     //   保留物理文件以便后续 SkillDetailPanel 的 fileTree / file-content 读取
     const targetDir = path.join(process.cwd(), ".agents", "skills", skillName)
     try {
       copyFolderSync(tmpDir, targetDir)
       // 删掉复制过去的临时 zip 文件
-      const zipInTarget = path.join(targetDir, zipFile.name)
+      const zipInTarget = path.join(targetDir, "upload.zip")
       if (fs.existsSync(zipInTarget)) {
         fs.unlinkSync(zipInTarget)
       }
