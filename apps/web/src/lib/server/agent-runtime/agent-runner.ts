@@ -29,6 +29,7 @@ import type {
 } from "@hermesclaw/hermes-kernel/orchestration"
 import { logger } from "../../logger"
 import { writeAgentLog } from "../agent-log"
+import { writeAuditLog } from "../audit"
 import {
   SKILL_EXEC_MAP,
   emitAgentHeartbeat,
@@ -104,9 +105,12 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   const { agentId, packId, workspaceId } = input
   const runId = `run-${agentId}-${Date.now()}`
   const taskId = `task-${agentId}-${Date.now()}`
+  const startTime = Date.now()
 
   logger.info("[AgentRunner] 开始执行 Agent", { agentId, runId })
 
+  // P0 修复：try/catch 包裹全流程，异常时兜底更新 WorkflowRun 为 failed
+  try {
   // 1. 加载资产
   const manifest = loadIndustryManifest(packId)
   const agents = loadIndustryAgents(packId)
@@ -406,5 +410,51 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     durationMs: dagResult.durationMs,
     nodeCount: dagResult.nodeResults.size,
     workflowRunId: runId,
+  }
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err)
+    logger.error("[AgentRunner] 执行异常，兜底置 failed", {
+      agentId,
+      runId,
+      error: errorMessage,
+      stack: err instanceof Error ? err.stack : undefined,
+    })
+
+    // 兜底更新 WorkflowRun 状态为 failed，防止永久卡 "running"
+    await prisma.workflowRun.update({
+      where: { runId },
+      data: {
+        status: "failed",
+        completedAt: new Date(),
+        durationMs: Date.now() - startTime,
+        outputContext: JSON.stringify({ error: errorMessage }),
+      },
+    }).catch((updateErr) =>
+      logger.error("[AgentRunner] WorkflowRun failed 更新也失败", {
+        runId,
+        error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+      }),
+    )
+
+    // 写失败审计
+    void writeAuditLog({
+      actor: "system",
+      action: "agent.run.failed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Agent ${agentId} run ${runId} failed: ${errorMessage}`,
+      riskLevel: "medium",
+      workspaceId,
+      contextSnapshot: { agentId, runId, error: errorMessage },
+    }).catch(() => {})
+
+    return {
+      agentId,
+      runId,
+      status: "failed",
+      durationMs: Date.now() - startTime,
+      nodeCount: 0,
+      workflowRunId: runId,
+    }
   }
 }

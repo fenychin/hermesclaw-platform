@@ -384,6 +384,9 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
     throw new Error("DEEPSEEK_API_KEY 未配置或为占位符（请将 .env.local 中的 REPLACE_ME_AFTER_ROTATION 替换为真实密钥）")
   }
 
+  // P0 修复：默认 120s 超时防止无限挂起，调用方 signal 优先
+  const effectiveSignal = signal ?? AbortSignal.timeout(120_000)
+
   const res = await fetch(DEEPSEEK_CHAT_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -396,7 +399,7 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
         { role: "user", content: userPrompt },
       ],
     }),
-    signal,
+    signal: effectiveSignal,
   })
 
   if (!res.ok) {
@@ -439,6 +442,9 @@ export async function callMiniMaxText(options: CallDeepSeekTextOptions): Promise
     throw new Error("MINIMAX_API_KEY 未配置或为占位符（请将 .env.local 中的 REPLACE_ME_AFTER_ROTATION 替换为真实密钥）")
   }
 
+  // P0 修复：默认 120s 超时防止无限挂起
+  const effectiveSignal = signal ?? AbortSignal.timeout(120_000)
+
   const res = await fetch(MINIMAX_CHAT_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -451,7 +457,7 @@ export async function callMiniMaxText(options: CallDeepSeekTextOptions): Promise
         { role: "user", content: userPrompt },
       ],
     }),
-    signal,
+    signal: effectiveSignal,
   })
 
   if (!res.ok) {
@@ -504,6 +510,9 @@ async function callOpenAICompatText(options: {
     throw new Error(`${providerName} API Key 未配置或为占位符`)
   }
 
+  // P0 修复：默认 120s 超时防止无限挂起
+  const effectiveSignal = signal ?? AbortSignal.timeout(120_000)
+
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -516,7 +525,7 @@ async function callOpenAICompatText(options: {
         { role: "user", content: userPrompt },
       ],
     }),
-    signal,
+    signal: effectiveSignal,
   })
 
   if (!res.ok) {
