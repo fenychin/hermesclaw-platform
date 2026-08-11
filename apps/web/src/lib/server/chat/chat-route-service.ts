@@ -363,15 +363,44 @@ export async function handleChatPost(
         const { createBrowserAIDepsHandle } = await import("@/lib/server/browser/ai-bridge");
         const { browserNavigate, browserScreenshot, browserExtractText, browserClick, browserInputText, browserListInputs, browserListClickables } = await import("@hermesclaw/hermes-kernel");
         const handle = createBrowserAIDepsHandle({ workspaceId: ctx.workspaceId });
-        switch (toolName) {
-          case "navigate": { handle.setPayload({ url: String(args.url ?? "") }); const r = await browserNavigate(handle.build(), { sessionId, url: String(args.url ?? ""), workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
+
+        // 2026-08-11 平台搜索预处理：search_platform 工具转为 navigate URL
+        let resolvedToolName = toolName;
+        let resolvedArgs = args;
+        if (toolName === "search_platform") {
+          resolvedToolName = "navigate";
+          const platform = String(args.platform ?? "");
+          const query = String(args.query ?? "");
+          const encoded = encodeURIComponent(query);
+          const PLATFORM_URLS: Record<string, string> = {
+            reddit: `https://www.reddit.com/search/?q=${encoded}`,
+            youtube: `https://www.youtube.com/results?search_query=${encoded}`,
+            xiaohongshu: `https://www.xiaohongshu.com/search_result?keyword=${encoded}`,
+            x: `https://x.com/search?q=${encoded}`,
+            twitter: `https://x.com/search?q=${encoded}`,
+            tiktok: `https://www.tiktok.com/search?q=${encoded}`,
+            google: `https://www.google.com/search?q=${encoded}`,
+            baidu: `https://www.baidu.com/s?wd=${encoded}`,
+            bilibili: `https://search.bilibili.com/all?keyword=${encoded}`,
+            weibo: `https://s.weibo.com/weibo?q=${encoded}`,
+            zhihu: `https://www.zhihu.com/search?type=content&q=${encoded}`,
+            quora: `https://www.quora.com/search?q=${encoded}`,
+            medium: `https://medium.com/search?q=${encoded}`,
+            instagram: `https://www.instagram.com/explore/search/keyword/?q=${encoded}`,
+          };
+          resolvedArgs = { url: PLATFORM_URLS[platform] ?? `https://www.google.com/search?q=${encoded}` };
+          console.log(`[chat-route] search_platform: platform=${platform}, query=${query.slice(0, 60)}, url=${(resolvedArgs as {url:string}).url.slice(0, 80)}`);
+        }
+
+        switch (resolvedToolName) {
+          case "navigate": { handle.setPayload({ url: String(resolvedArgs.url ?? "") }); const r = await browserNavigate(handle.build(), { sessionId, url: String(resolvedArgs.url ?? ""), workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
           case "screenshot": { handle.setPayload({}); const r = await browserScreenshot(handle.build(), { sessionId, workspaceId: ctx.workspaceId, screenshot: null }); return JSON.stringify(r); }
-          case "extract_text": { const maxChars = typeof args.maxChars === "number" ? args.maxChars : 8000; handle.setPayload({ maxChars }); const r = await browserExtractText(handle.build(), { sessionId, workspaceId: ctx.workspaceId, maxChars }); return JSON.stringify(r); }
-          case "click": { const selector = String(args.selector ?? ""); handle.setPayload({ selector }); const r = await browserClick(handle.build(), { sessionId, workspaceId: ctx.workspaceId, selector }); return JSON.stringify(r); }
-          case "input_text": { const selector = String(args.selector ?? ""); const value = String(args.value ?? ""); handle.setPayload({ selector, value }); const r = await browserInputText(handle.build(), { sessionId, workspaceId: ctx.workspaceId, selector, value }); return JSON.stringify(r); }
+          case "extract_text": { const maxChars = typeof resolvedArgs.maxChars === "number" ? resolvedArgs.maxChars : 8000; handle.setPayload({ maxChars }); const r = await browserExtractText(handle.build(), { sessionId, workspaceId: ctx.workspaceId, maxChars }); return JSON.stringify(r); }
+          case "click": { const selector = String(resolvedArgs.selector ?? ""); handle.setPayload({ selector }); const r = await browserClick(handle.build(), { sessionId, workspaceId: ctx.workspaceId, selector }); return JSON.stringify(r); }
+          case "input_text": { const selector = String(resolvedArgs.selector ?? ""); const value = String(resolvedArgs.value ?? ""); handle.setPayload({ selector, value }); const r = await browserInputText(handle.build(), { sessionId, workspaceId: ctx.workspaceId, selector, value }); return JSON.stringify(r); }
           case "list_inputs": { handle.setPayload({}); const r = await browserListInputs(handle.build(), { sessionId, workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
           case "list_clickables": { handle.setPayload({}); const r = await browserListClickables(handle.build(), { sessionId, workspaceId: ctx.workspaceId }); return JSON.stringify(r); }
-          default: return JSON.stringify({ ok: false, error: `未知工具: ${toolName}` });
+          default: return JSON.stringify({ ok: false, error: `未知工具: ${resolvedToolName}` });
         }
       },
 
