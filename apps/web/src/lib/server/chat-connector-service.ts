@@ -30,6 +30,8 @@ import {
   bridgeChatSearch,
   isChatSearchTaskEnabled,
 } from "@/lib/server/search/chat-search-bridge";
+// 时间敏感查询检测（纯规则引擎）
+import { detectTemporalQuery } from "@/lib/server/search/temporal-query-detector";
 // P0 上下文安全边界 · 第二批架构修复（p0-2-6 阶段 E）：入口处接入熔断器
 import { assertContextInjectionAllowed } from "@/lib/server/context-security/emergency-circuit-breaker";
 const BUILTIN_WEB_SCRAPER_ID = "conn-builtin-web-scraper";
@@ -39,8 +41,8 @@ const CHAT_CONNECTOR_POLICY_VERSION = "chat-default-v1";
 
 /** 深度研究关键词正则 */
 const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/;
-/** 普通搜索关键词正则 */
-const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率/;
+/** 普通搜索关键词正则（含外贸即时信息触发词 + 英文搜索触发词） */
+const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率|汇率|实时|报价|行情|运费|政策|制裁|禁令|反倾销|反补贴|search|look\s*up|find|latest|news|rate|price|tariff/i;
 /** 定时任务创建确认关键词 — 检测到后触发 OpenClaw Cron 执行 */
 const CRON_SCHEDULE_CONFIRM_RE = /(?:确认执行|确认创建定时任务|创建这个定时任务|方案\d.*创建|执行方案\d|就按方案\d|按这个方案|就这个方案)/;
 /** 从文本中提取 cron 表达式（5 段 Unix cron） */
@@ -199,12 +201,14 @@ export async function injectExternalContext(
     }
   }
 
-  // 搜索意图识别（优先级：frontendPrimary 信号 > 深度研究关键词 > 普通搜索关键词）
+  // 搜索意图识别（优先级：frontendPrimary 信号 > 深度研究关键词 > 普通搜索关键词 > 时间敏感检测）
   // frontendPrimary 来自用户在搜索模式下拉菜单中的选择，是最可靠的意图信号
   const isDeepResearch = frontendPrimary === "deep_research" || DEEP_RESEARCH_RE.test(content);
+  const temporalResult = detectTemporalQuery(content);
   const isSearchQuery = !isDeepResearch && (
     NORMAL_SEARCH_RE.test(content) ||
-    content.includes("Web 浏览器搜索")
+    content.includes("Web 浏览器搜索") ||
+    temporalResult.isTemporallySensitive
   );
 
   if (isDeepResearch) {

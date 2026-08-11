@@ -30,6 +30,7 @@ import { executeSearchTask } from "@/lib/server/search/execute-search-task"
 import { multiSearch, formatMultiSearchResult, type MultiSearchResult } from "@/lib/server/search/multi-search-engine"
 import { executeDeepResearch, type DeepResearchResult } from "@/lib/server/search/deep-research-engine"
 import { createSocialConnector } from "@/lib/server/search/social-connector"
+import { detectTemporalQuery } from "@/lib/server/search/temporal-query-detector"
 import {
   lookupSearchQueryCache,
   writeSearchQueryCache,
@@ -84,7 +85,7 @@ export interface ChatSearchBridgeResult {
 
 const CHAT_SEARCH_POLICY_VERSION = "chat-search-v3-v1"
 const DEEP_RESEARCH_RE = /深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/
-const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率/
+const NORMAL_SEARCH_RE = /搜索|查一下|查找|最新消息|时事|关税率|汇率|实时|报价|行情|运费|政策|制裁|禁令|反倾销|反补贴|search|look\s*up|find|latest|news|rate|price|tariff/i
 
 // ─── 主入口 ──────────────────────────────────────────────────────────────
 
@@ -328,8 +329,8 @@ export async function bridgeChatSearch(
       const result = await executeDeepResearchForChat(taskId, workspaceId, workflowRunId, traceId, topic)
       userText = result.userText
       systemContext = result.systemContext
-    } else if (NORMAL_SEARCH_RE.test(content) || content.includes("Web 浏览器搜索") || fp === "search") {
-      // 普通搜索：走 multiSearch（6 引擎聚合）
+    } else if (NORMAL_SEARCH_RE.test(content) || content.includes("Web 浏览器搜索") || fp === "search" || detectTemporalQuery(content).isTemporallySensitive) {
+      // 普通搜索：走 multiSearch（6 引擎聚合）— 含正则匹配 + 时间敏感检测
       const searchQuery = content
         .replace(/\[🔌 关联连接器: Web 浏览器搜索( \(api\))?\]/gi, "")
         .replace(/搜索|帮我查一下|查一下|查找|找一下/g, "")
@@ -569,8 +570,9 @@ async function executeSearchForChat(
     workflowRunId,
   }).catch(() => {})
 
-  // 格式化结果
-  return { userText: formattedText }
+  // 格式化结果（带系统自动搜索前缀，告知 LLM 这是实时数据而非训练数据）
+  const SEARCH_RESULT_PREFIX = `\n\n[系统自动联网搜索 — 以下为实时网络搜索结果，非 LLM 训练数据。请基于此回答用户问题，每条关键信息必须标注来源链接]\n`;
+  return { userText: SEARCH_RESULT_PREFIX + formattedText }
 }
 
 // ─── 深度研究（通过 executeDeepResearch Tavily+LLM）──────────────────────
@@ -649,7 +651,7 @@ async function executeDeepResearchForChat(
     ? `，预算 ${result.budget.actualTokens}/${result.budget.plannedTokens} tokens`
     : ""
   const stopTag = result.stopReason ? `，停止原因: ${result.stopReason}` : ""
-  const userText = `\n\n[系统已为您完成深度研究（${modeLabel}${degradedTag}，${result.totalRounds} 轮，耗时 ${Math.round(result.totalDurationMs / 1000)}s${budgetTag}${stopTag}），结果已注入上下文]`
+  const userText = `\n\n[系统自动联网搜索 — 以下为深度研究实时结果，非 LLM 训练数据。请基于此回答用户问题，每条关键信息必须标注来源 URL。${modeLabel}${degradedTag}，${result.totalRounds} 轮，耗时 ${Math.round(result.totalDurationMs / 1000)}s${budgetTag}${stopTag}]`
 
   const roundsSummary = result.rounds.length > 0
     ? `\n\n研究过程：共 ${result.totalRounds} 轮迭代` +
