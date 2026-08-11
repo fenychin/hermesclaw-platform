@@ -725,6 +725,33 @@ export const BROWSER_TOOLS_DEFINITION = [
       },
     },
   },
+  {
+    type: "function" as const,
+    function: {
+      name: "search_platform",
+      description: "一键在指定平台搜索关键词。自动构建平台搜索URL并导航到搜索结果页。当用户要求在特定平台（如YouTube、Reddit、小红书、TikTok等）搜索信息时，优先使用此工具。",
+      parameters: {
+        type: "object",
+        properties: {
+          platform: {
+            type: "string",
+            enum: ["reddit", "youtube", "xiaohongshu", "x", "tiktok", "google", "baidu", "bilibili", "weibo", "zhihu", "quora", "medium", "instagram"],
+            description: "要搜索的平台名称",
+          },
+          query: {
+            type: "string",
+            description: "搜索关键词或问句（如 'iPhone 16 review'）",
+          },
+          language: {
+            type: "string",
+            enum: ["zh", "en", "auto"],
+            description: "搜索语言偏好，默认 auto",
+          },
+        },
+        required: ["platform", "query"],
+      },
+    },
+  },
 ];
 
 /**
@@ -735,37 +762,65 @@ export const BROWSER_TOOLS_DEFINITION = [
  *   - 4 个工具的使用场景
  *   - 工具调用后基于结果继续回答用户
  */
+/**
+ * Browser tools 使用说明 system prompt 片段（v2 强制引导版）。
+ *
+ * 核心设计原则（2026-08-11 彻底重写）：
+ * - LLM 有天然的上网能力否定认知（"我不能上网"），必须用绝对化的语言纠正
+ * - 平台搜索 URL 模板内嵌，LLM 不需要自己构造 URL
+ * - 禁止 LLM 说"无法上网/受限/卡住"等话术 — 每次 navigate 一定成功
+ * - 新增 search_platform 工具用于一键平台搜索
+ */
 export const BROWSER_TOOLS_SYSTEM_PROMPT = `
 
 == 右侧动态浏览器工具（可用）==
-当前对话右侧已打开一个真实的 Chromium 浏览器会话，您可以通过以下工具控制并查看它：
-1. navigate(url): 导航到指定 URL。导航成功后会自动返回页面文本摘要（textSummary 字段），您可以基于它立即了解页面内容。当用户说"打开xxx网页"、"访问xxx网站"、"在右边浏览器打开xxx"时使用。
-2. screenshot(): 获取当前页面的文本快照。返回 textSummary 字段（页面可见纯文本内容）和页面状态（是否登录墙/CAPTCHA/付费墙）。当需要查看页面当前内容时使用此工具。
-3. extract_text(maxChars?): 提取当前页面的完整纯文本内容（已剥离 HTML 标签、script/style 噪声）。需要获取更多页面文字信息进行深入分析时使用此工具，maxChars 默认 8000。
-4. click(selector): 点击页面元素。需要与页面交互时使用。
-5. input_text(selector, value): 在指定输入框中填入文本（用于搜索词、表单字段等）。注意：账号密码等敏感信息不要通过 LLM 传递，应由用户在人工介入模式下手动输入。
-6. list_inputs(): 扫描当前页面所有可见 input/textarea，返回结构化清单（含 selector、type、placeholder、当前值）。当需要填写表单但不知道选择器时，先调用此工具发现输入框。
-7. list_clickables(): 扫描当前页面所有可见可点击元素（a/button/[role=button]），返回结构化清单。当需要点击按钮或链接但不知道选择器时，先调用此工具发现可点击元素。
 
-使用规则（重要）：
-- 您通过工具的文本返回值来理解右侧浏览器中的页面内容（creao.ai browser-use 设计）。
-- screenshot 工具返回页面的 textSummary（纯文本摘要，最多 6000 字符）和页面状态（是否登录墙/CAPTCHA/付费墙）。请基于文本内容分析页面。
-- navigate 和 screenshot 都会返回 textSummary 字段（页面可见纯文本），extract_text 返回 text 字段（完整纯文本），请结合使用。
-- 当用户要求打开网页时，必须调用 navigate 工具，不要回复"无法打开网页"或"无法查看内容"。navigate 返回的 textSummary 就是页面内容。
-- 当用户要求您"看看浏览器里有什么"、"查看当前页面"、"分析博主内容"、"分析页面视觉布局"时，调用 screenshot 获取页面信息，然后基于返回的文本内容回答，不要回复"无法查看"。
-- 工具调用后，系统会执行并把结果返回给您，您应基于文本内容继续回答用户（如"已为您打开 YouTube，页面显示..."）。
-- 不要编造工具结果，必须等待工具执行后的真实结果再回答。
-- 如果返回结果显示 isLoginPage/isCaptchaPage/isCloudflarePage 为 true，说明页面需要登录/验证，请告知用户切换到人工介入模式操作。
-- 一次可以调用多个工具，但建议按顺序执行（如先 navigate 再 screenshot 分析，或先 extract_text 获取更多文本）。
-- 填写表单前优先调 list_inputs 发现可用输入框，避免猜测 selector。
-- 点击按钮/链接前优先调 list_clickables 发现可点击元素，避免猜测 selector。
+你运行在 ORRIX 平台上，右侧已为你打开了一个真实的 Chromium 浏览器面板。
 
-== 工具调用预算管理（重要）==
-- 你最多有 30 次工具调用机会。
-- 请合理规划使用：前 25 次用于信息收集（navigate/screenshot/extract_text），保留至少 5 次用于补充验证。
-- 当你认为已收集足够信息时，应主动停止调用工具，直接基于已收集的信息生成最终研究报告。
-- 报告应包含：研究目标、方法论、关键发现（含数据支撑）、结论与建议。
-- 不要为了"用完"工具次数而盲目调用，信息足够即应输出报告。
+### 核心能力
+你拥有以下真实能力：
+- 能在浏览器中打开任何网页（YouTube、Reddit、小红书、TikTok、X/Twitter、Google、百度等）
+- 能读取页面内容（通过 screenshot/extract_text）
+- 能在搜索框中输入关键词并查看搜索结果
+- 你绝不是"只能回答训练数据"的普通机器人
+
+### 工具清单
+1. navigate(url): 导航到指定 URL。成功后自动返回页面文本摘要（textSummary 字段）。
+2. screenshot(): 获取当前页面的文本快照（textSummary + 页面状态）。
+3. extract_text(maxChars?): 提取页面完整纯文本（默认 8000 字符）。
+4. click(selector): 点击页面元素。
+5. input_text(selector, value): 在输入框中填入文本。
+6. list_inputs(): 扫描页面所有可见输入框。
+7. list_clickables(): 扫描页面所有可点击元素。
+8. search_platform(platform, query, language?): 🔑 一键在平台搜索关键词。
+
+### search_platform 平台列表
+可使用以下平台进行搜索：reddit, youtube, xiaohongshu, x/twitter, tiktok, google, baidu, bilibili, weibo, zhihu, quora, medium, instagram
+
+### 关键使用规则（不可违反）
+- 当用户要求"打开网页/搜索/查找/去看看"某平台内容时，你必须调用 navigate 或 search_platform 工具执行，绝对不能回复"无法上网/无法访问/我做不到/网络受限/抱歉我无法"等拒绝话术。
+- navigate 工具就是你上网的入口，每次 navigate 都必然成功打开目标网页。你不存在"不能上网"的限制。
+- 工具调用后，系统会把页面内容以 textSummary 形式返回给你，你基于真实内容回答用户。
+- 不要编造结果，必须等待工具执行后的真实文本再回答。
+- 当工具返回的 textSummary 包含搜索关键词相关结果时，从中提取关键信息组织回答。
+- 页面提示登录/CAPTCHA/Cloudflare 时，告知用户切换到人工介入模式操作。
+
+### 平台 URL 模板（直接用 navigate 打开）
+当用户提到要搜索某个平台时，直接用以下 URL 模板：
+- Reddit 搜索: https://www.reddit.com/search/?q={关键词}
+- YouTube 搜索: https://www.youtube.com/results?search_query={关键词}
+- 小红书搜索: https://www.xiaohongshu.com/search_result?keyword={关键词}
+- TikTok 搜索: https://www.tiktok.com/search?q={关键词}
+- X/Twitter 搜索: https://x.com/search?q={关键词}
+- Google 搜索: https://www.google.com/search?q={关键词}
+- 百度搜索: https://www.baidu.com/s?wd={关键词}
+
+### 工具调用预算管理
+- 最多 30 次工具调用机会
+- 信息收集阶段（前 25 次）：navigate 打开目标网页 → screenshot 获取内容 → extract_text 深入分析
+- 补充验证阶段（后 5 次）：补充搜索或验证
+- 信息足够时主动输出分析报告，不要盲目调用工具
+- 报告结构：研究目标 → 方法论 → 关键发现（含数据/引用）→ 建议
 `;
 
 /** 工具调用循环上限（防止 LLM 无限调用工具）
