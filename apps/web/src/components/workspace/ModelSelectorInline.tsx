@@ -22,6 +22,7 @@ const PROVIDER_ORDER: ModelProvider[] = [
   "google",
   "openai",
   "zai",
+  "moonshot",
   "deepseek",
   "minimax",
 ];
@@ -31,6 +32,7 @@ const PROVIDER_LABELS: Record<ModelProvider, string> = {
   google: "Google",
   openai: "OpenAI",
   zai: "Z.AI",
+  moonshot: "Moonshot",
   deepseek: "DeepSeek",
   minimax: "Minimax",
 };

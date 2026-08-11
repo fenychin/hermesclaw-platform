@@ -4,7 +4,7 @@
  */
 
 /** 支持的 AI 模型提供商 */
-export type ModelProvider = "deepseek" | "openai" | "anthropic" | "gemini" | "minimax";
+export type ModelProvider = "deepseek" | "openai" | "anthropic" | "gemini" | "minimax" | "zai" | "moonshot";
 
 /** 单条对话消息 */
 export interface ChatMessage {

@@ -21,6 +21,7 @@ export type ModelProvider =
   | "google"
   | "openai"
   | "zai"
+  | "moonshot"
   | "deepseek"
   | "minimax";
 
@@ -130,6 +131,20 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     modelId: "glm-5.2",
     available: true,
     tier: "low",
+    badge: "new",
+  },
+
+  // ===== Moonshot =====
+  {
+    id: "kimi-k3",
+    provider: "moonshot",
+    label: "Kimi",
+    version: "K3",
+    feature: "长上下文理解与深度推理",
+    color: "bg-cyan-500",
+    modelId: "kimi-k3",
+    available: true,
+    tier: "mid",
     badge: "new",
   },
 
