@@ -3,9 +3,8 @@ import { successResponse, errorResponse, parseJsonField } from "@/lib/api-utils"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { buildWorkspaceContext, guardRole } from "@/lib/workspace"; import { z } from "zod"
 
-// 与 model-router.ts ALL_PROVIDERS / llm-provider.ts LlmProvider 对齐：
-// 用户首选 minimax，taskProviderMap 必须允许保存 minimax 偏好
-const ProviderEnum = z.enum(["anthropic", "deepseek", "minimax"])
+// 与 model-router.ts ALL_PROVIDERS / llm-provider.ts LlmProvider 对齐
+const ProviderEnum = z.enum(["anthropic", "deepseek", "minimax", "zai", "moonshot"])
 const UpdateSettingsSchema = z.object({ defaultModel: z.string().min(1).max(100), taskProviderMap: z.object({ chat: ProviderEnum.optional(), workflow: ProviderEnum.optional(), analysis: ProviderEnum.optional(), generation: ProviderEnum.optional() }).default({}), workflowEngine: z.enum(["local", "hermes"]).default("local") })
 
 export async function GET(request: Request) {

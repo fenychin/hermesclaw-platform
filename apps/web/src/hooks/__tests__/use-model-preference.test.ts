@@ -43,7 +43,7 @@ describe("SELECTABLE_MODELS 配置", () => {
   });
 
   it("每个模型有有效 provider", () => {
-    const validProviders = ["anthropic", "google", "openai", "zai", "deepseek", "minimax"];
+    const validProviders = ["anthropic", "google", "openai", "zai", "moonshot", "deepseek", "minimax"];
     for (const m of SELECTABLE_MODELS) {
       expect(validProviders).toContain(m.provider);
     }

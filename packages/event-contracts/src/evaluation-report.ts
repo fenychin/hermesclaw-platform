@@ -53,7 +53,7 @@ export type EvaluationTrigger = z.infer<typeof EvaluationTriggerSchema>
  */
 export const AnalysisTraceSchema = z.object({
   /** LLM Provider。 */
-  provider: z.enum(["anthropic", "deepseek", "openai", "gemini", "minimax"]).nullable(),
+  provider: z.enum(["anthropic", "deepseek", "openai", "gemini", "minimax", "zai", "moonshot"]).nullable(),
   /** 实际使用的模型 ID。 */
   model: z.string().nullable(),
   /** 分析耗时（秒）。 */

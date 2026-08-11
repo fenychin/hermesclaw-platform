@@ -72,11 +72,12 @@ export function resetLlmUsageStats(): void {
 
 // ---- 类型 ----
 
-/** LLM Provider 标识（M11.2 #11 扩展 openai/gemini 占位；MiniMax 已接入） */
-export type LlmProvider = "anthropic" | "deepseek" | "openai" | "gemini" | "minimax"
+/** LLM Provider 标识（M11.2 #11 扩展 openai/gemini 占位；MiniMax 已接入；zai/moonshot 国内模型新增） */
+export type LlmProvider = "anthropic" | "deepseek" | "openai" | "gemini" | "minimax" | "zai" | "moonshot"
 
 // 校验 LlmProvider 必须可被赋值给 ModelProvider (Assignable)
 const _assert: LlmProvider extends ModelProvider ? true : never = true
+const _assert2: ModelProvider extends LlmProvider ? true : never = true
 
 /** Provider 选择结果 */
 export interface LlmProviderSelection {
@@ -133,6 +134,12 @@ const DEEPSEEK_CHAT_URL = "https://api.deepseek.com/v1/chat/completions"
 /** MiniMax Chat API 端点（OpenAI 兼容） */
 const MINIMAX_CHAT_URL = "https://api.minimax.chat/v1/chat/completions"
 
+/** 智谱 GLM Chat API 端点（OpenAI 兼容） */
+const ZHIPU_CHAT_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+
+/** Moonshot Kimi Chat API 端点（OpenAI 兼容） */
+const MOONSHOT_CHAT_URL = "https://api.moonshot.cn/v1/chat/completions"
+
 /**
  * 密钥轮换后的占位符标记（D-P0-1 修复引入）。
  * Stage 1 密钥轮换后将 .env.local 中的真实密钥替换为此占位符，
@@ -157,6 +164,8 @@ export function isProviderAvailable(provider: LlmProvider): boolean {
   if (provider === "anthropic") return !isPlaceholderKey(process.env.ANTHROPIC_API_KEY)
   if (provider === "deepseek") return !isPlaceholderKey(process.env.DEEPSEEK_API_KEY)
   if (provider === "minimax") return !isPlaceholderKey(process.env.MINIMAX_API_KEY)
+  if (provider === "zai") return !isPlaceholderKey(process.env.ZHIPU_API_KEY)
+  if (provider === "moonshot") return !isPlaceholderKey(process.env.MOONSHOT_API_KEY)
   // M11.2 #11: openai / gemini 占位——返回 env 配置状态即可，实际调用路径尚未接入。
   if (provider === "openai") return !isPlaceholderKey(process.env.OPENAI_API_KEY)
   if (provider === "gemini") return !isPlaceholderKey(process.env.GEMINI_API_KEY)
@@ -170,6 +179,8 @@ const DEFAULT_MODEL: Record<LlmProvider, string> = {
   minimax: DEFAULT_MINIMAX_MODEL,
   openai: "gpt-4o-mini",
   gemini: "gemini-1.5-flash",
+  zai: "glm-5.2",
+  moonshot: "kimi-k3",
 }
 
 /** 各 Provider 最大上下文窗口（tokens，估算）。openai/gemini 占位值参考文档。 */
@@ -179,6 +190,8 @@ const MAX_CONTEXT: Record<LlmProvider, number> = {
   minimax: 245_760,
   openai: 128_000,
   gemini: 1_000_000,
+  zai: 128_000,
+  moonshot: 128_000,
 }
 
 /**
@@ -187,18 +200,20 @@ const MAX_CONTEXT: Record<LlmProvider, number> = {
  * 不抛异常；openai/gemini 标记为 stub（status="stub"），调用方应据此降级。
  */
 export function listLlmProviders(): LlmProviderMeta[] {
-  return (["anthropic", "deepseek", "minimax", "openai", "gemini"] as LlmProvider[]).map((id) => ({
+  return (["anthropic", "deepseek", "minimax", "openai", "gemini", "zai", "moonshot"] as LlmProvider[]).map((id) => ({
     id,
     displayName:
       id === "anthropic" ? "Anthropic Claude"
       : id === "deepseek" ? "DeepSeek"
       : id === "minimax" ? "MiniMax"
       : id === "openai" ? "OpenAI"
+      : id === "zai" ? "Z.AI GLM"
+      : id === "moonshot" ? "Moonshot Kimi"
       : "Google Gemini",
     available: isProviderAvailable(id),
     maxContextWindow: MAX_CONTEXT[id],
     defaultModel: DEFAULT_MODEL[id],
-    status: id === "anthropic" || id === "deepseek" || id === "minimax" ? "active" : "stub",
+    status: id === "anthropic" || id === "deepseek" || id === "minimax" || id === "zai" || id === "moonshot" ? "active" : "stub",
   }))
 }
 
@@ -210,7 +225,9 @@ export function listLlmProviders(): LlmProviderMeta[] {
  *   2. MINIMAX_API_KEY 已配置 → MiniMax（用户首选）
  *   3. ANTHROPIC_API_KEY 已配置 → Anthropic
  *   4. DEEPSEEK_API_KEY 已配置 → DeepSeek 回退
- *   5. 都未配置 → 抛出错误
+ *   5. ZHIPU_API_KEY 已配置 → Z.AI GLM 回退
+ *   6. MOONSHOT_API_KEY 已配置 → Moonshot Kimi 回退
+ *   7. 都未配置 → 抛出错误
  */
 export function resolveLlmProvider(
   preferredModel?: string,
@@ -219,6 +236,8 @@ export function resolveLlmProvider(
   const hasMiniMax = isProviderAvailable("minimax")
   const hasAnthropic = isProviderAvailable("anthropic")
   const hasDeepSeek = isProviderAvailable("deepseek")
+  const hasZai = isProviderAvailable("zai")
+  const hasMoonshot = isProviderAvailable("moonshot")
 
   if (override === "deepseek") {
     if (!hasDeepSeek) {
@@ -238,6 +257,18 @@ export function resolveLlmProvider(
     }
     return { provider: "minimax", model: preferredModel ?? DEFAULT_MINIMAX_MODEL }
   }
+  if (override === "zai") {
+    if (!hasZai) {
+      throw new Error("HARNESS_LLM_PROVIDER=zai 但未配置 ZHIPU_API_KEY")
+    }
+    return { provider: "zai", model: preferredModel ?? DEFAULT_MODEL.zai }
+  }
+  if (override === "moonshot") {
+    if (!hasMoonshot) {
+      throw new Error("HARNESS_LLM_PROVIDER=moonshot 但未配置 MOONSHOT_API_KEY")
+    }
+    return { provider: "moonshot", model: preferredModel ?? DEFAULT_MODEL.moonshot }
+  }
 
   // 用户首选 MiniMax
   if (hasMiniMax) {
@@ -249,9 +280,15 @@ export function resolveLlmProvider(
   if (hasDeepSeek) {
     return { provider: "deepseek", model: preferredModel ?? DEFAULT_DEEPSEEK_MODEL }
   }
+  if (hasZai) {
+    return { provider: "zai", model: preferredModel ?? DEFAULT_MODEL.zai }
+  }
+  if (hasMoonshot) {
+    return { provider: "moonshot", model: preferredModel ?? DEFAULT_MODEL.moonshot }
+  }
 
   throw new Error(
-    "未配置 MINIMAX_API_KEY、ANTHROPIC_API_KEY 或 DEEPSEEK_API_KEY，无法调用 LLM",
+    "未配置可用 LLM 密钥（MINIMAX_API_KEY / ANTHROPIC_API_KEY / DEEPSEEK_API_KEY / ZHIPU_API_KEY / MOONSHOT_API_KEY），无法调用 LLM",
   )
 }
 
@@ -287,6 +324,10 @@ export async function callLlmText(options: CallLlmTextOptions): Promise<string> 
     result = await callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
   } else if (provider === "minimax") {
     result = await callMiniMaxText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  } else if (provider === "zai") {
+    result = await callOpenAICompatText({ endpoint: ZHIPU_CHAT_URL, apiKey: process.env.ZHIPU_API_KEY!, providerName: "Z.AI", systemPrompt, userPrompt, model, maxTokens, signal })
+  } else if (provider === "moonshot") {
+    result = await callOpenAICompatText({ endpoint: MOONSHOT_CHAT_URL, apiKey: process.env.MOONSHOT_API_KEY!, providerName: "Moonshot", systemPrompt, userPrompt, model, maxTokens, signal })
   } else {
     // M11.2 stub providers
     throw new Error(
@@ -424,6 +465,70 @@ export async function callMiniMaxText(options: CallDeepSeekTextOptions): Promise
   if (data.usage) {
     recordLlmUsage(
       "minimax",
+      model,
+      data.usage.prompt_tokens ?? 0,
+      data.usage.completion_tokens ?? 0,
+    )
+  }
+
+  return content
+}
+
+/**
+ * 通用 OpenAI 兼容 API 调用（纯文本，非流式）。
+ * —— 供 zai / moonshot 等兼容 OpenAI 协议的 Provider 复用。
+ *
+ * 与 callDeepSeekText / callMiniMaxText 逻辑一致，但 endpoint / apiKey / providerName 由参数传入。
+ */
+async function callOpenAICompatText(options: {
+  endpoint: string
+  apiKey: string
+  providerName: string
+  systemPrompt: string
+  userPrompt: string
+  model: string
+  maxTokens?: number
+  signal?: AbortSignal
+}): Promise<string> {
+  const { endpoint, apiKey, providerName, systemPrompt, userPrompt, model, maxTokens = 2048, signal } = options
+  if (isPlaceholderKey(apiKey)) {
+    throw new Error(`${providerName} API Key 未配置或为占位符`)
+  }
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      temperature: 0.4,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+    signal,
+  })
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "")
+    const classified = classifyUpstreamError(res.status)
+    throw Object.assign(
+      new Error(`${providerName} 请求失败 (${res.status})：${errBody.slice(0, 200)}`),
+      { upstreamStatus: res.status, classified },
+    )
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+  }
+  const content = data.choices?.[0]?.message?.content
+  if (!content) throw new Error(`${providerName} 未返回文本内容`)
+
+  if (data.usage) {
+    recordLlmUsage(
+      providerName.toLowerCase(),
       model,
       data.usage.prompt_tokens ?? 0,
       data.usage.completion_tokens ?? 0,
@@ -798,6 +903,46 @@ export async function openChatStream(
         endpoint: MINIMAX_CHAT_URL,
         apiKey: minimaxKey,
         providerName: "MiniMax",
+        model,
+        system,
+        messages,
+        maxTokens,
+        onDelta,
+        tools,
+        onToolCall,
+      })
+      return
+    }
+
+    if (provider === "zai") {
+      const zhipuKey = process.env.ZHIPU_API_KEY
+      if (!zhipuKey) {
+        throw new Error("ZHIPU_API_KEY 未配置")
+      }
+      await streamOpenAICompatShared({
+        endpoint: ZHIPU_CHAT_URL,
+        apiKey: zhipuKey,
+        providerName: "Z.AI",
+        model,
+        system,
+        messages,
+        maxTokens,
+        onDelta,
+        tools,
+        onToolCall,
+      })
+      return
+    }
+
+    if (provider === "moonshot") {
+      const moonshotKey = process.env.MOONSHOT_API_KEY
+      if (!moonshotKey) {
+        throw new Error("MOONSHOT_API_KEY 未配置")
+      }
+      await streamOpenAICompatShared({
+        endpoint: MOONSHOT_CHAT_URL,
+        apiKey: moonshotKey,
+        providerName: "Moonshot",
         model,
         system,
         messages,

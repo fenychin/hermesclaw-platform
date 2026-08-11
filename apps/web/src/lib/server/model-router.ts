@@ -76,7 +76,7 @@ const COST_OPTIMIZED_MODEL = DEFAULT_MINIMAX_MODEL
 /** 兜底默认模型（用 deepseek 而非 minimax，因为 deepseek key 更常配置） */
 const FALLBACK_MODEL = DEFAULT_DEEPSEEK_MODEL
 /** 系统中允许参与评估及决策调度的 Provider 降级链（按顺序降级；MiniMax 用户首选） */
-const ALL_PROVIDERS: LlmProvider[] = ["minimax", "anthropic", "deepseek"]
+const ALL_PROVIDERS: LlmProvider[] = ["minimax", "anthropic", "deepseek", "zai", "moonshot"]
 
 // ==============================
 // 工作空间模型配置
@@ -133,6 +133,8 @@ function providerOf(model: string): LlmProvider {
   const m = model.toLowerCase()
   if (m.startsWith("claude")) return "anthropic"
   if (m.startsWith("abab") || m.includes("minimax")) return "minimax"
+  if (m.startsWith("glm")) return "zai"
+  if (m.startsWith("kimi")) return "moonshot"
   return "deepseek"
 }
 
