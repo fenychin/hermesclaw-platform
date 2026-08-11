@@ -13,8 +13,8 @@
 const URL_REGEX =
   /(https?:\/\/[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(?:\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+[a-zA-Z0-9_.\/?=&%#+!~*:-]*)/g;
 
-// 与 chat/route.ts:123 严格一致（新增深度研究关键词）
-const KEYWORD_REGEX = /搜索|查一下|查找|最新消息|时事|关税率|深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下/;
+// 与 chat/route.ts:123 严格一致（新增深度研究关键词 + 外贸即时信息触发词 + 英文触发词）
+const KEYWORD_REGEX = /搜索|查一下|查找|最新消息|时事|关税率|汇率|实时|报价|行情|运费|政策|制裁|禁令|反倾销|深度研究|深入研究|全面分析|深度调研|详细调研|全面调研|调研一下|研究一下|search|look\s*up|find|latest|news|rate|price|tariff/i;
 
 export type SearchDetectResult =
   | { kind: "none" }
