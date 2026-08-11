@@ -63,9 +63,9 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "日常编程、智能体与专业工作",
     color: "bg-warning",
     modelId: "claude-sonnet-5",
-    available: true,
+    available: false,
     tier: "mid",
-    badge: "new",
+    badge: "locked",
   },
   // ===== Google =====
   {
@@ -76,9 +76,9 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "跨长文档的变式推理",
     color: "bg-blue-500",
     modelId: "gemini-3.1-pro",
-    available: true,
+    available: false,
     tier: "high",
-    badge: null,
+    badge: "locked",
   },
   {
     id: "gemini-3-5-flash",
@@ -88,9 +88,9 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "快速、并发型的智能体工作",
     color: "bg-blue-500",
     modelId: "gemini-3.5-flash",
-    available: true,
+    available: false,
     tier: "low",
-    badge: "new",
+    badge: "locked",
   },
 
   // ===== OpenAI =====
@@ -102,9 +102,9 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "严谨编程与多步推理",
     color: "bg-emerald-500",
     modelId: "gpt-5.6-terra",
-    available: true,
+    available: false,
     tier: "mid",
-    badge: "new",
+    badge: "locked",
   },
   {
     id: "gpt-5-6-luna",
@@ -114,9 +114,9 @@ export const SELECTABLE_MODELS: SelectableModel[] = [
     feature: "创意写作与轻量推理",
     color: "bg-emerald-500",
     modelId: "gpt-5.6-luna",
-    available: true,
+    available: false,
     tier: "low",
-    badge: "new",
+    badge: "locked",
   },
 
   // ===== Z.AI =====
