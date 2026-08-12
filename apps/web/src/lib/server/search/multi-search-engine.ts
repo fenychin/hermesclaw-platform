@@ -268,16 +268,10 @@ const GLOBAL_ENGINES: SearchEngine[] = [
     buildUrl: (q) => `https://www.bing.com/search?format=rss&q=${encodeURIComponent(q)}&cc=CN`,
     parseResults: parseBingRss,
   },
-  {
-    name: "Google",
-    region: "global",
-    buildUrl: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`,
-    parseResults: parseGoogle,
-  },
-  // 稳定性修复（2026-08-08）：DuckDuckGo 从第 3 位移到末尾
-  //   原因：DuckDuckGo 在阿里云上海不可直连（被墙），maxEngines=3 时第 3 引擎必失败
-  //   调整后：maxEngines=3 时用 必应RSS + Google + Brave，都是可通过代理访问的
-  //   DuckDuckGo 移到第 5 位，仅作为最后备用
+  // SEARCH-V3-#C8: Google HTML 抓取已移除 — 从大陆机房/代理 IP 直抓 google.com/search
+  // 会 100% 触发 reCAPTCHA，返回 "Our systems have detected unusual traffic" 页面。
+  // 替代方案：Bing RSS + Brave + Yahoo + DuckDuckGo 四引擎组合覆盖国际搜索需求。
+  // 如需高质量 Google 结果，应使用 Tavily API（已配置）或 Google Custom Search JSON API。
   {
     name: "Brave",
     region: "global",
