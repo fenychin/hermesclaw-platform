@@ -26,16 +26,17 @@ services:
     container_name: hermesclaw-browser-vnc
     restart: unless-stopped
     ports:
-      # noVNC WebSocket（前端连接）
-      - "6080:6080"
-      # Chrome DevTools Protocol（Node app 控制）
-      - "9222:9222"
+      # noVNC WebSocket（前端连接）—— 仅监听本机，由 Nginx /vnc 反代对外暴露
+      - "127.0.0.1:6080:6080"
+      # Chrome DevTools Protocol —— 仅 Docker 内部网络，不暴露公网
+    expose:
+      - "9222"
     environment:
       - DISPLAY=:99
       - SCREEN_WIDTH=1920
       - SCREEN_HEIGHT=1080
       - SCREEN_DEPTH=24
-      - VNC_PASSWORD=hermesclaw
+      - VNC_PASSWORD=${VNC_PASSWORD:?VNC_PASSWORD 必须设置}
       - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized
       - BROWSER_PROXY=${BROWSER_PROXY:-}
     # 健康检查：CDP 端口可访问则认为容器就绪
