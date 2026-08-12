@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "Browser Stealth",
   "version": "1.0.0",
-  "description": "Anti-detection for automated browser access — removes bot fingerprints for X.com/YouTube/Reddit",
+  "incognito": "split",
+  "description": "Anti-detection — removes bot fingerprints. Works in incognito mode.",
   "content_scripts": [
     {
       "matches": ["<all_urls>"],

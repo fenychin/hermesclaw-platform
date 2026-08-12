@@ -74,6 +74,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
 
 if __name__ == "__main__":
-    print("[clear-cookies] 启动清理服务 — 监听 127.0.0.1:8081")
-    server = http.server.HTTPServer(("127.0.0.1", 8081), Handler)
+    print("[clear-cookies] 启动清理服务 — 监听 0.0.0.0:8081（Docker 跨容器通信必须绑定所有接口）")
+    server = http.server.HTTPServer(("0.0.0.0", 8081), Handler)
     server.serve_forever()

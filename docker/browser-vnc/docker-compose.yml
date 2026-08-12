@@ -37,7 +37,7 @@ services:
       - SCREEN_HEIGHT=1080
       - SCREEN_DEPTH=24
       - VNC_PASSWORD=${VNC_PASSWORD:?VNC_PASSWORD 必须设置}
-      - CHROMIUM_ARGS=--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized --disable-features=WebDriver --load-extension=/app/stealth-extension
+      - CHROMIUM_ARGS=--no-sandbox --incognito --disable-blink-features=AutomationControlled --disable-dev-shm-usage --disable-gpu --start-maximized --disable-features=WebDriver --load-extension=/app/stealth-extension
       - BROWSER_PROXY=${BROWSER_PROXY:-}
     # 健康检查：CDP 端口可访问则认为容器就绪
     healthcheck:

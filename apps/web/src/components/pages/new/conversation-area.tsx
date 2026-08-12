@@ -422,10 +422,14 @@ export function ConversationArea({
       const skillName = `sediment-${kebabBase}-${hashSuffix}`;
 
       // 自动生成 SKILL.md(遵循 ft-* 规范:frontmatter + 能力清单 + 约束条件 + 所需工具)
+      // 注：description 值须用双引号包裹并转义，防止 AI 回复中的 YAML 特殊字符
+      // （如 Markdown blockquote "> "）被 gray-matter/js-yaml 误解析为 block scalar
+      const descRaw = aiContent.slice(0, 200).replace(/\n/g, " ") || "从对话中沉淀的技能";
+      const descSafe = descRaw.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       const skillMdContent = [
         "---",
         `name: ${skillName}`,
-        `description: ${aiContent.slice(0, 200).replace(/\n/g, " ") || "从对话中沉淀的技能"}`,
+        `description: "${descSafe}"`,
         "version: 0.1.0",
         "industry: custom",
         `role: 对话沉淀`,
