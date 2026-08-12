@@ -53,6 +53,9 @@ COPY nginx-cdp.conf /etc/nginx/sites-available/default
 COPY start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 
+# Stealth 反检测扩展（抹除自动化浏览器指纹）
+COPY stealth-extension/ /app/stealth-extension/
+
 # 暴露端口
 # 6080：websockify（noVNC WebSocket）
 # 9222：Chromium CDP（Node app 控制）
@@ -66,7 +69,7 @@ ENV SCREEN_WIDTH=1280
 ENV SCREEN_HEIGHT=720
 ENV SCREEN_DEPTH=24
 ENV VNC_PASSWORD=hermesclaw
-ENV CHROMIUM_ARGS="--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --start-maximized"
+ENV CHROMIUM_ARGS="--no-sandbox --disable-blink-features=AutomationControlled --disable-dev-shm-usage --start-maximized --load-extension=/app/stealth-extension --disable-features=WebDriver"
 
 # 复制 VNC Cookie 隔离清理服务
 COPY clear-cookies.py /app/clear-cookies.py
