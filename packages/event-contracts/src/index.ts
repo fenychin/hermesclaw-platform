@@ -943,4 +943,38 @@ export {
   validateAllContractVersions,
 } from "./contract-versions"
 
+// ORRIX Capability Contract v1（N0 契约冻结）
+export {
+  CAPABILITY_LIFECYCLE,
+  CAPABILITY_OWNER_TYPE,
+  SIDE_EFFECT,
+  CONFLICT_RESOLUTION_MODE,
+  CAPABILITY_EXCLUSION_CODE,
+  CapabilityContractError,
+  validateCapabilityContract,
+  validateCapabilityImplementation,
+  validatePolicyBinding,
+  assertImplementationWithinContract,
+  assertLifecycleTransition,
+  satisfiesContractRange,
+  toCapabilityContractV1,
+} from "./capability-contract"
+export type {
+  DataClass,
+  CapabilityLifecycle,
+  CapabilityOwnerType,
+  SideEffect,
+  ConflictResolutionMode,
+  CapabilityExclusionCode,
+  CapabilityContractV1,
+  CapabilityImplementationV1,
+  CapabilityPolicyBindingV1,
+  CapabilityRuntimeStatusV1,
+  CapabilityCandidate,
+  CapabilityCandidateSet,
+  ValidationError,
+  ValidationResult,
+  CapabilityContractAdapterResult,
+} from "./capability-contract"
+
 
