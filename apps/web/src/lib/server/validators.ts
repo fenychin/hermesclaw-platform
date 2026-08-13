@@ -152,6 +152,10 @@ export const ConversationCreateSchema = z.object({
           })
           .optional()
           .nullable(),
+        /** Phase 1: 消息关联的 taskId/workflowRunId/traceId（可查询关联） */
+        taskId: z.string().max(100).optional().nullable(),
+        workflowRunId: z.string().max(100).optional().nullable(),
+        traceId: z.string().max(120).optional().nullable(),
       }),
     )
     .max(100)
@@ -169,6 +173,10 @@ export const ConversationMessageSchema = z.object({
     })
     .optional()
     .nullable(),
+  /** Phase 1: 消息关联的 taskId/workflowRunId/traceId（可查询关联） */
+  taskId: z.string().max(100).optional().nullable(),
+  workflowRunId: z.string().max(100).optional().nullable(),
+  traceId: z.string().max(120).optional().nullable(),
 });
 
 // ==============================
@@ -209,6 +217,14 @@ export const ToolCreateSchema = z.object({
   enabled: z.boolean().optional().default(true),
 });
 
+export const ToolUpdateSchema = z.object({
+  description: z.string().max(500).optional(),
+  category: z.string().max(50).optional(),
+  scopes: z.array(z.string()).optional(),
+  riskLevel: z.enum(["low", "medium", "high"]).optional(),
+  enabled: z.boolean().optional(),
+});
+
 export const ToolGrantSchema = z.object({
   toolId: z.string().min(1),
   agentId: z.string().min(1),
@@ -226,7 +242,7 @@ export const ChatMessageSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(10000),
+        content: z.string().min(1).max(100000),
       }),
     )
     .min(1)
@@ -235,13 +251,17 @@ export const ChatMessageSchema = z.object({
   /** 客户端模型偏好（如 "claude-sonnet-4-6"），用于覆写策略路由的默认模型 */
   modelId: z.string().max(100).optional(),
   /** 关联的 TaskEnvelope ID（Chat → Task 审计链路） */
-  taskId: z.string().max(100).optional(),
+  taskId: z.string().max(100).nullish(),
   /** 关联的 WorkflowRun ID（Chat → WorkflowRun → Task 全链路审计） */
-  workflowRunId: z.string().max(100).optional(),
+  workflowRunId: z.string().max(100).nullish(),
   /** 关联的项目 ID */
-  projectId: z.string().max(100).optional(),
+  projectId: z.string().max(100).nullish(),
   // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
   frontendPrimary: z.enum(["search", "deep_research"]).optional(),
+  /** 项目空间上下文（项目指令/文件/技能/连接，由前端构建，后端注入 system prompt） */
+  projectContext: z.string().max(50000).optional(),
+  /** Phase 1: 端到端 traceId（与 AuditLog/ConversationMessage.traceId 对齐） */
+  traceId: z.string().max(120).nullish(),
 });
 
 export const TaskExecuteSchema = z.object({
@@ -323,6 +343,8 @@ export const TaskDispatchSchema = z.object({
   confirmed: z.boolean().optional(),
   taskId: z.string().max(120).optional(),
   workflowRunId: z.string().max(120).optional(),
+  /** Phase 1: 端到端 traceId（审计/消息关联） */
+  traceId: z.string().max(120).optional(),
 });
 
 // ==============================

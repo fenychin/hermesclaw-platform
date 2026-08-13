@@ -30,6 +30,7 @@ HermesClaw_VibeCoding_Prompts.md
 
 # user uploaded files
 /public/uploads/
+/apps/web/public/uploads/
 
 # tmp / cache
 /.tmp/
@@ -47,6 +48,8 @@ yarn-error.log*
 .env.local
 .env.production
 .env.test.local
+# 保留测试环境变量示例文件（不含敏感信息）
+!.env.test.example
 
 # vercel
 .vercel
@@ -86,3 +89,17 @@ scripts/migrate-once/
 # 代码审查导出工具的本地产物（按需生成，不入仓）
 /output/
 output/review-bundle/
+
+# Playwright 测试产物（截图/trace/video 由 CI artifact 上传，不入仓）
+apps/web/test-results/
+
+# 临时 lint/tsc 调试输出（本地诊断用，不入仓）
+apps/web/lint_*.txt
+apps/web/tsc_*.txt
+apps/web/tsc_output.txt
+
+# 验证产物 JSON（本地按需生成，不入仓）
+artifacts/verification/lint-full-output.json
+
+# v5: scripts 编译产物（由 pnpm build:scripts 生成，Docker 只 COPY dist）
+scripts/dist/

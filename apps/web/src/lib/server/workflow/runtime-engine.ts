@@ -14,6 +14,7 @@ import {
   GuardrailError,
   GuardrailViolationError
 } from "@/lib/server/exceptions"
+import { BudgetExhaustedError } from "@/lib/server/invite/budget-guard"
 import { emitEvent, createExecutionEvent } from "@hermesclaw/openclaw-adapter"
 
 function resolveEngineDeps(deps?: RuntimeEngineDeps) {
@@ -23,7 +24,7 @@ function resolveEngineDeps(deps?: RuntimeEngineDeps) {
 }
 
 // 1. 顶层常量
-export const RUNTIME_ENGINE_VERSION = '1.0'
+export { RUNTIME_ENGINE_CONTRACT_VERSION as RUNTIME_ENGINE_VERSION } from "@/lib/server/contract-versions"
 export const DEFAULT_STEP_TIMEOUT_MS = 60 * 1000          // 单步默认 60s 超时
 export const MAX_PARALLEL_STEPS = 10                       // 并行最多 10 个步骤
 export const MAX_WORKFLOW_RUN_DURATION_MS = 30 * 60 * 1000 // 单次 Run 最长 30 分钟
@@ -128,6 +129,15 @@ export const defaultDeps: RuntimeEngineDeps = {
     const agentExists = await prisma.agent.findUnique({ where: { id: agentId } })
     if (!agentExists) {
       throw new Error(`智能体 ${agentId} 不存在。请在「行业包管理」页面重新安装行业包。`)
+    }
+    // P1-8 增强：workspace 归属校验 — 禁止跨 workspace 调用 agent
+    const expectedWorkspaceId = opts?.workspaceId || ''
+    if (expectedWorkspaceId && agentExists.workspaceId !== expectedWorkspaceId) {
+      throw new Error(`智能体 ${agentId} 不属于 workspace ${expectedWorkspaceId}，跨 workspace 调用被拒绝`)
+    }
+    // P1-8 增强：agent status 校验 — inactive/rolled-back/draft 状态不可执行
+    if (agentExists.status === 'rolled-back' || agentExists.status === 'inactive') {
+      throw new Error(`智能体 ${agentId} 当前状态为 ${agentExists.status}，不可执行`)
     }
     const result = await executeAgentAction({
       agentId,
@@ -932,6 +942,7 @@ export async function executeStep(
           err instanceof ToolGrantMissingException ||
           err instanceof GuardrailError ||
           err instanceof GuardrailViolationError ||
+          err instanceof BudgetExhaustedError ||
           err.name.includes('Grant') ||
           err.name.includes('Policy')
         )
@@ -1197,7 +1208,9 @@ export async function cancelWorkflowRun(
     await prisma.executionEvent.create({
       data: {
         eventId: `evt_cancel_${runId}_${Date.now()}`,
-        taskId: run.taskId ?? '',
+        // WorkflowRun 模型无 taskId 字段（taskId 在 Memory/ConversationMessage 等其他实体上），
+        // ExecutionEvent.taskId 可空，这里传空字符串占位。
+        taskId: '',
         workflowRunId: runId,
         runtimeId: 'hermes-engine',
         eventType: 'run.cancelled',

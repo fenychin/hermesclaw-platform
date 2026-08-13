@@ -16,6 +16,7 @@ import type { AuditRiskLevel } from "@/types"
 import { storeReceipt } from "../receipt-store"
 import { ZodError } from "zod"
 import { logger } from "@/lib/logger"
+import { validateChannelConfig, validateLeaseToken, LeaseTokenValidationError } from "@/lib/server/adapters/openclaw/channel-config"
 
 // ─── SSRF 防护：内网 IP 黑名单 ──────────────────────────────────────────
 const SSRF_BLOCKED_CIDRS = [
@@ -133,33 +134,22 @@ export async function executeHttpConnector(
   const url = resolvedInput.url;
   const body = (resolvedInput.body as Record<string, unknown>) || {};
 
-  // 1.5 高危租约校验（AGENTS.md §3.5 高危租约校验约定）
-  if (lease.leaseId.startsWith('acp-')) {
-    const { prisma } = await import("@/lib/prisma");
-    const checkpoint = await prisma.approvalCheckpoint.findUnique({
-      where: { checkpointId: lease.leaseId }
-    });
-    if (!checkpoint || checkpoint.decision !== 'approved') {
-      throw new Error(`[http-connector] ConnectorLease token is invalid or expired: ${lease.leaseId}`);
-    }
-    if (checkpoint.expiresAt.getTime() < Date.now()) {
-      throw new Error(`[http-connector] ConnectorLease token is invalid or expired: ${lease.leaseId}`);
-    }
-    if (checkpoint.workspaceId !== lease.workspaceId) {
-      throw new Error(`[http-connector] ConnectorLease does not match workspace: ${lease.leaseId}`);
-    }
-    // 写入对账审计日志（M11.1：透传 traceId 以建立"审批-租约-物理执行"可追溯链条）
-    await writeAuditLog({
-      actor: lease.runtimeId || 'system',
-      action: 'approval.verified',
-      targetType: 'approval',
-      targetId: lease.leaseId,
-      detail: `Verified and consumed approval checkpoint token ${lease.leaseId} for HTTP Connector POST execution.`,
-      riskLevel: 'low',
-      workspaceId: lease.workspaceId,
-      workflowRunId: workflowRunId,
+  // 1.5 高危租约校验（AGENTS.md §3.5 / §6.6 物理写连接器租约回校验）
+  // v3.44：委托给 ChannelConfigAdapter.validateLeaseToken（统一 channel registry 与 connector executor）
+  if (lease.leaseId.startsWith('acp-') || lease.leaseId.startsWith('lease-')) {
+    await validateLeaseToken(lease.leaseId, lease.workspaceId, {
+      workflowRunId,
       traceId: lease.traceId ?? undefined,
+      actor: lease.runtimeId || 'system',
     });
+  }
+
+  // 1.6 渠道注册校验（v3.44 — 确保 channelId 有活跃的 ConnectorLease）
+  const isChannelRegistered = await validateChannelConfig(lease.connectorId, lease.workspaceId);
+  if (!isChannelRegistered) {
+    throw new LeaseTokenValidationError(
+      `[http-connector] Channel ${lease.connectorId} has no active ConnectorLease. Register it via POST /api/openclaw/channels first.`
+    );
   }
 
   // 3. 预执行审计（AGENTS.md §3.5 连接器预执行审计约定）

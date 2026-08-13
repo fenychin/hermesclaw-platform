@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import type { HarnessProposal } from "@hermesclaw/event-contracts"
 import type { EvaluationReport } from "@hermesclaw/event-contracts"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 import crypto from "crypto"
 
 /**
@@ -173,15 +173,15 @@ ${stats.knowledgeGaps.map(g => `  * [${g.resolved ? "已解决" : "待补充"}] 
     workspaceId: created.workspaceId,
     proposalId: created.proposalId,
     triggeredBy: created.triggeredBy as "auto" | "manual",
-    triggerReason: created.triggerReason,
-    problemStatement: created.problemStatement,
+    triggerReason: created.triggerReason ?? "",
+    problemStatement: created.problemStatement ?? "",
     evidence: JSON.parse(created.evidence as string) as string[],
     proposedChange: created.proposedChange as unknown as HarnessProposal["proposedChange"],
     targetSkillId: created.targetSkillId,
     requiresHumanApproval: created.requiresHumanApproval,
     estimatedImpact: created.estimatedImpact,
     affectedAgents: JSON.parse(created.affectedAgents as string) as string[],
-    rollbackPlan: created.rollbackPlan,
+    rollbackPlan: created.rollbackPlan ?? "",
     status: (created.status === "rolled_back" ? "rolled-back" : created.status) as unknown as HarnessProposal["status"],
     reviewedBy: created.reviewedBy,
     reviewedAt: created.reviewedAt ? new Date(created.reviewedAt) : null,

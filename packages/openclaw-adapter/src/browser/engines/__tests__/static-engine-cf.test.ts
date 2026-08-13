@@ -59,9 +59,27 @@ describe("createStaticEngine —— CF challenge 识别（SEARCH-P2-#101）", ()
     expect(result.failureReason).toBe("cloudflare_challenge")
   })
 
-  it("HTTP 403/503 → engine_unavailable（保持原行为）", async () => {
+  it("HTTP 403 → authentication_failed（SEARCH-V3-#C2：更精确的状态码分类）", async () => {
     const fetchStub = vi.fn(async () => {
-      return new Response("forbidden", { status: 403 })
+      return new Response("forbidden", { status: 403, headers: { "Content-Type": "text/html" } })
+    })
+    const engine = createStaticEngine({
+      fetch: fetchStub as unknown as typeof globalThis.fetch,
+      entityExtractor: fakeEntityExtractor,
+    })
+    const result = await engine.execute(
+      {
+        target: { query: "https://example.com" },
+        plan: { timeoutMs: 5000 },
+      } as never,
+      {} as never,
+    )
+    expect(result.failureReason).toBe("authentication_failed")
+  })
+
+  it("HTTP 503 → engine_unavailable（服务器错误）", async () => {
+    const fetchStub = vi.fn(async () => {
+      return new Response("service unavailable", { status: 503, headers: { "Content-Type": "text/html" } })
     })
     const engine = createStaticEngine({
       fetch: fetchStub as unknown as typeof globalThis.fetch,

@@ -1,17 +1,21 @@
 "use client";
 
-import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   Bot,
   AlertTriangle,
-  ChevronRight,
   Activity,
+  Plus,
+  RefreshCw,
+  Play,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { EmptyState } from "@/components/common/empty-state";
+import { Button } from "@/components/ui/button";
 import { AutomationLevelBadge } from "./AutomationLevelBadge";
 import { HarnessStatusBadge } from "./HarnessStatusBadge";
+import { NewAgentDialog } from "@/app/workspace/agents/_components/new-agent-dialog";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentRiskLevel } from "@/types";
 
@@ -31,114 +35,186 @@ function RiskLevelIndicator({ level }: { level?: AgentRiskLevel }) {
   );
 }
 
-function AgentRow({ agent }: { agent: Agent }) {
+function AgentCard({ agent }: { agent: Agent }) {
   const initial = agent.name.charAt(0).toUpperCase();
   const hasHarnessStatus =
     agent.harnessStatus && agent.harnessStatus !== "none";
   const hasCanary = !!agent.activeCanaryId;
 
   return (
-    <Link
-      href={`/brain/agents/${agent.id}`}
-      className="bg-card border-border hover:border-brand/40 flex items-center gap-4 rounded-xl border p-4 transition-all group"
+    <div
+      onClick={() => window.location.href = `/brain/agents/${agent.id}`}
+      className="border border-border rounded-xl bg-card p-4 hover:border-primary/40 hover:bg-primary/[0.02] transition-all group cursor-pointer flex flex-col"
     >
-      <div
-        className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold",
-          "bg-accent text-accent-foreground",
-        )}
-      >
-        {initial}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-foreground truncate text-sm font-medium group-hover:text-brand transition-colors">
-            {agent.name}
-          </span>
-          {agent.source === "builtin" && (
-            <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-md shrink-0">
-              官方
-            </span>
+      <div className="flex items-start gap-3">
+        <div
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold",
+            "bg-accent text-accent-foreground",
           )}
-          <AutomationLevelBadge level={agent.automationLevel} />
-          {hasHarnessStatus && (
-            <HarnessStatusBadge
-              status={agent.harnessStatus!}
-              size="sm"
-            />
-          )}
+        >
+          {initial}
         </div>
-        <p className="text-muted-foreground truncate text-xs mt-0.5">
-          {agent.role}
-        </p>
-      </div>
-      <div className="hidden sm:flex items-center gap-3 text-xs text-hint shrink-0">
-        <span>技能 {agent.bindSkills.length}</span>
-        <span>·</span>
-        <span>
-          状态{" "}
-          {agent.status === "running"
-            ? "运行中"
-            : agent.status === "error"
-              ? "异常"
-              : "空闲"}
-        </span>
-        {agent.riskLevel && (
-          <>
-            <span>·</span>
-            <RiskLevelIndicator level={agent.riskLevel} />
-          </>
-        )}
-        {hasCanary && (
-          <>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 text-purple-500">
-              <Activity className="size-3" />
-              <span>灰度中</span>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-foreground truncate text-sm font-medium group-hover:text-primary transition-colors">
+              {agent.name}
             </span>
-          </>
-        )}
+            {(agent.source === "builtin" || agent.source === "pack") && (
+              <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-md shrink-0">
+                官方
+              </span>
+            )}
+            <AutomationLevelBadge level={agent.automationLevel} />
+          </div>
+          <p className="text-muted-foreground truncate text-xs mt-1">
+            {agent.role}
+          </p>
+          <div className="flex items-center gap-2 mt-3 text-[10px] text-muted-foreground">
+            <span>技能 {agent.bindSkills.length}</span>
+            <span>·</span>
+            <span>
+              状态{" "}
+              {agent.status === "running"
+                ? "运行中"
+                : agent.status === "error"
+                  ? "异常"
+                  : "空闲"}
+            </span>
+            {agent.riskLevel && (
+              <>
+                <span>·</span>
+                <RiskLevelIndicator level={agent.riskLevel} />
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2 mt-2">
+            {hasHarnessStatus && (
+              <HarnessStatusBadge
+                status={agent.harnessStatus!}
+                size="sm"
+              />
+            )}
+            {hasCanary && (
+              <span className="inline-flex items-center gap-1 text-[10px] text-purple-500">
+                <Activity className="size-3" />
+                <span>灰度中</span>
+              </span>
+            )}
+          </div>
+        </div>
       </div>
-      <ChevronRight className="size-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-    </Link>
+
+      {/* 底部：运行智能体按钮 */}
+      <div className="flex justify-end mt-auto pt-3">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            window.location.href = `/brain/agents/${agent.id}`;
+          }}
+          className="rounded-full h-7 px-3 text-xs font-medium inline-flex items-center gap-1 shadow-sm border border-border"
+          style={{ backgroundColor: "#a1a1aa", color: "#18181b" }}
+        >
+          <Play className="size-3" fill="#18181b" />
+          进入详情
+        </button>
+      </div>
+    </div>
   );
 }
 
-interface AgentListClientProps {
-  initialAgents: Agent[];
-  fetchError?: string | null;
+/** 骨架屏 */
+function AgentGridSkeleton() {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div
+          key={i}
+          className="border border-border rounded-xl bg-card/30 p-4 h-[140px] animate-pulse"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-accent shrink-0" />
+            <div className="flex-1 space-y-2">
+              <div className="w-24 h-4 rounded bg-accent" />
+              <div className="w-16 h-3 rounded bg-accent" />
+              <div className="w-32 h-3 rounded bg-accent mt-4" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
-export function AgentListClient({ initialAgents, fetchError }: AgentListClientProps) {
+export function AgentListClient() {
+  const {
+    data: agents = [],
+    isLoading,
+    isError,
+    refetch,
+    isRefetching,
+  } = useQuery({
+    queryKey: ["agents"],
+    queryFn: async (): Promise<Agent[]> => {
+      const res = await fetch("/api/agents");
+      if (!res.ok) throw new Error("获取智能体列表失败");
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error ?? "未知错误");
+      return (json.data?.agents || []) as Agent[];
+    },
+    staleTime: 30_000,
+  });
+
   return (
     <PageTransition>
-      <div className="w-full max-w-4xl mx-auto py-6 px-6 space-y-6">
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         <PageHeader
           title="智能体"
-          description="管理 HerneClaw 数字员工 —— 查看、配置与监控智能体运行状态"
-          breadcrumb={[
-            { label: "智慧大脑", href: "/brain/memory" },
-            { label: "智能体" },
-          ]}
+          description="管理 HermeClaw 数字员工 —— 查看、配置与监控智能体运行状态"
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => refetch()}
+                disabled={isLoading || isRefetching}
+                className="bg-card border-border h-9 text-xs flex items-center gap-1.5"
+              >
+                <RefreshCw className={cn("size-3.5", isRefetching && "animate-spin")} />
+                刷新列表
+              </Button>
+              <NewAgentDialog
+                trigger={
+                  <Button className="bg-primary text-primary-foreground hover:bg-primary/90 h-9 text-xs flex items-center gap-1.5">
+                    <Plus className="size-3.5" />
+                    新建智能体
+                  </Button>
+                }
+              />
+            </div>
+          }
         />
 
-        {fetchError && (
+        {isError && (
           <div className="border-danger/30 bg-danger/5 flex items-center gap-2 rounded-xl border px-4 py-3">
             <AlertTriangle className="text-danger size-4 shrink-0" />
-            <p className="text-danger text-sm">{fetchError}</p>
+            <p className="text-danger text-sm">无法加载智能体列表，请检查网络或刷新重试。</p>
           </div>
         )}
 
-        {initialAgents.length === 0 && !fetchError ? (
+        {isLoading ? (
+          <AgentGridSkeleton />
+        ) : agents.length === 0 && !isError ? (
           <EmptyState
             icon={Bot}
             title="暂无智能体"
-            description="尚未创建任何智能体，请前往工作区创建第一个智能体。"
+            description="尚未创建任何智能体，点击右上角「新建智能体」创建第一个。"
           />
         ) : (
-          <div className="space-y-2">
-            {initialAgents.map((agent) => (
-              <AgentRow key={agent.id} agent={agent} />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {agents.map((agent) => (
+              <AgentCard key={agent.id} agent={agent} />
             ))}
           </div>
         )}

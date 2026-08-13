@@ -1,4 +1,5 @@
 // ⚠️ MOBILE PREVIEW — PRD §9.3 暂缓项，UI 在 fixture 数据上演示
+// P0-7 修复：默认关闭 mock 演示，需 NEXT_PUBLIC_ENABLE_MOBILE_PREVIEW=true 才显示
 "use client";
 
 import { useState } from "react";
@@ -61,6 +62,9 @@ function sortTasks(tasks: MobileTask[]): MobileTask[] {
  * —— 外勤销售查看、筛选、执行任务的入口
  */
 export default function MobileTasksPage() {
+  // P0-7 修复：feature flag 门禁，未开启时显示"功能开发中"
+  const isEnabled = process.env.NEXT_PUBLIC_ENABLE_MOBILE_PREVIEW === "true";
+
   const [tasks] = useState<MobileTask[]>(sortTasks(MOCK_TASKS));
   const [filter, setFilter] = useState<TaskStatus | "all">("all");
 
@@ -70,6 +74,17 @@ export default function MobileTasksPage() {
   const pendingCount = tasks.filter(
     (t) => t.status === "pending" || t.status === "in_progress",
   ).length;
+
+  // P0-7 修复：未开启 feature flag 时返回"功能开发中"骨架页面
+  if (!isEnabled) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <ClipboardList className="size-10 text-muted-foreground/40 mb-3" />
+        <h2 className="text-foreground text-sm font-medium mb-1">移动端任务</h2>
+        <p className="text-muted-foreground text-xs">功能开发中，敬请期待</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">

@@ -129,7 +129,7 @@ export default function ProjectsPage() {
 
   return (
     <PageTransition>
-      <div className="flex h-full flex-col p-6 overflow-y-auto">
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
         {/* 顶部栏：使用通用 PageHeader */}
         <PageHeader
           title="项目空间"
@@ -146,7 +146,7 @@ export default function ProjectsPage() {
         />
 
         {/* 分类筛选栏 + 视图切换控件 */}
-        <div className="flex items-center justify-between gap-2 pb-4">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {FILTER_CATEGORIES.map((cat) => (
               <button
@@ -165,7 +165,7 @@ export default function ProjectsPage() {
           </div>
 
           {/* Segmented Control：卡片 | 看板 */}
-          <div className="flex items-center rounded-lg border border-border bg-card/50 p-0.5 shrink-0">
+          <div className="flex items-center rounded-lg border border-border bg-card p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setViewMode("card")}

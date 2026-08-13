@@ -1,0 +1,83 @@
+id: foreign-trade
+version: "1.0.0"
+title: 外贸行业研究报告模板
+description: 面向外贸业务场景的默认研究 profile,突出客户画像、询盘质量、报价策略、履约风险与行业情报对比。
+supportedIntents:
+  - market-research
+  - competitor-analysis
+  - buyer-persona
+  - supplier-due-diligence
+  - trade-policy-impact
+defaultAudience: executive
+sectionTemplates:
+  - id: market-landscape
+    heading: 市场格局
+    question: 目标市场/品类的整体规模、增长趋势与主要玩家是谁?
+    maxTakeaways: 3
+  - id: buyer-intelligence
+    heading: 买家情报
+    question: 目标客户画像、采购决策链与典型痛点是什么?
+    maxTakeaways: 3
+  - id: competitor-benchmark
+    heading: 竞争对标
+    question: 主要竞争对手在产品、价格、渠道、履约上的位置如何?
+    maxTakeaways: 3
+  - id: quotation-strategy
+    heading: 报价策略
+    question: 基于证据的报价区间、付款条件与谈判空间是什么?
+    maxTakeaways: 3
+  - id: fulfillment-risk
+    heading: 履约与合规风险
+    question: 物流、关税、认证、支付与合规方面有哪些风险点?
+    maxTakeaways: 2
+  - id: action-items
+    heading: 行动建议
+    question: 针对不同受众应优先执行哪些可落地的动作?
+    maxTakeaways: 3
+comparisonDimensions:
+  - 价格区间
+  - 最小起订量(MOQ)
+  - 交货周期
+  - 认证覆盖
+  - 服务响应速度
+  - 客户评价
+deprecated: []
+chartRules:
+  - chartType: bar
+    requiredMetrics:
+      - 价格区间
+    forbiddenWithoutEvidence: true
+    rationale: 必须有真实供应商/竞品报价 evidence 才能生成价格对比柱状图。
+  - chartType: timeline
+    requiredMetrics:
+      - 交货周期
+    forbiddenWithoutEvidence: true
+    rationale: 必须有物流或合同数据才能生成履约周期时间线。
+  - chartType: matrix
+    requiredMetrics:
+      - 价格区间
+      - 交货周期
+      - 认证覆盖
+    forbiddenWithoutEvidence: true
+    rationale: 多维度对比矩阵要求所有指标都有 evidence 支持。
+qualityRules:
+  - code: FOREIGN_TRADE_PRICE_NO_EVIDENCE
+    severity: high
+    triggersRewrite: true
+    rationale: 报价相关结论必须引用具体供应商/平台/官网价格 evidence。
+  - code: FOREIGN_TRADE_BUYER_PERSONA_GENERIC
+    severity: medium
+    triggersRewrite: false
+    rationale: 买家画像应避免泛泛而谈,需要具体国家/行业/采购角色 evidence。
+  - code: FOREIGN_TRADE_CERTIFICATION_MISSING
+    severity: medium
+    triggersRewrite: false
+    rationale: 涉及出口合规时必须列出目标市场要求的认证。
+credibilityThreshold: 0.65
+qualityPassScore: 85
+qualityReviewScore: 75
+chartMinSources: 1
+evidenceMinReceipts: 3
+compatibleHermesApi: "^0.44.0"
+createdAt: "2026-07-15T00:00:00Z"
+author: HermesClaw Team

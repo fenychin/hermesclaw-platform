@@ -22,7 +22,19 @@
     "check:boundaries": "pnpm -w lint:domains && echo '✅ 三域边界检查通过'",
     "review:export": "node tools/export-review-bundle/export-bundle.mjs",
     "review:export:staged": "node tools/export-review-bundle/export-bundle.mjs --diff=staged",
-    "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main"
+    "review:export:since": "node tools/export-review-bundle/export-bundle.mjs --diff=base --since=main",
+    "perf:baseline": "tsx --tsconfig tsconfig.scripts.json scripts/perf/baseline.ts",
+    "perf:report": "tsx --tsconfig tsconfig.scripts.json scripts/perf/report.ts",
+    "seed:auto-workflow": "tsx scripts/seed-auto-workflow.ts",
+    "build:scripts": "node -e \"require('fs').rmSync('scripts/dist',{recursive:true,force:true})\" && tsc -p scripts/tsconfig.json",
+    "seed:deliverable-workflows": "tsx scripts/src/seed-deliverable-workflows.ts",
+    "gateway:health-check": "tsx scripts/src/openclaw-gateway-health-check.ts",
+    "typecheck:scripts": "tsc --noEmit -p scripts/tsconfig.json",
+    "test:scripts": "vitest run --config scripts/vitest.config.ts --exclude '**/*.integration.test.ts' --exclude '**/*.preflight.test.ts'",
+    "test:scripts:list": "vitest list --config scripts/vitest.config.ts",
+    "test:scripts:pg": "vitest run --config scripts/vitest.config.ts scripts/__tests__/seed-deliverable-workflows.integration.test.ts",
+    "test:scripts:docker-preflight": "vitest run --config scripts/vitest.config.ts scripts/__tests__/docker-bootstrap-readiness.preflight.test.ts",
+    "test:scripts:docker": "vitest run --config scripts/vitest.config.ts scripts/__tests__/docker-bootstrap-readiness.integration.test.ts"
   },
   "devDependencies": {
     "@types/cookiejar": "^2.1.5",

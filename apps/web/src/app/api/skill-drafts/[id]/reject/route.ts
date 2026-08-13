@@ -22,7 +22,8 @@
 import { withRBAC } from "@/lib/server/api-handler"
 import type { RouteContext } from "@/lib/server/api-handler"
 import { prisma } from "@/lib/prisma"
-import { decideApprovalCheckpoint } from "@/lib/server/approval"
+import { decideApprovalCheckpoint, ApprovalConfirmationRequiredError } from "@/lib/server/approval"
+import { checkAutomationGate } from "@/lib/server/guardrail"
 import { writeAuditLog } from "@/lib/server/audit"
 import { AuditAction } from "@hermesclaw/event-contracts"
 import { logger } from "@/lib/logger"
@@ -30,7 +31,8 @@ import { logger } from "@/lib/logger"
 export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params
   const body = await request.json().catch(() => ({}))
-  const rejectedBy = body.rejectedBy || ctx.userId || "system"
+  // P0-1 修复：强制使用会话身份，忽略 body.rejectedBy，防止前端硬编码污染审计主体
+  const rejectedBy = ctx.userId || "system"
   const rejectedReason = body.reason || body.rejectedReason || ""
 
   // 1. 拒绝原因必填
@@ -101,6 +103,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   }
 
   // 6. 调用 decideApprovalCheckpoint 触发审批决策 + 审计留痕
+  const confirmed = body.confirm === true
   if (draft.approvalCheckpointId) {
     try {
       await decideApprovalCheckpoint(
@@ -109,12 +112,20 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         rejectedBy,
         rejectedReason,
         {
+          runL3Gate: async (input) => {
+            const gate = await checkAutomationGate(input);
+            return gate.ok ? { ok: true } : { ok: false, response: gate.response };
+          },
           writeAuditLog: async (input) => {
             await writeAuditLog(input)
           },
         },
+        { confirmed },
       )
     } catch (err) {
+      if (err instanceof ApprovalConfirmationRequiredError) {
+        return err.response
+      }
       logger.error(
         `[skill-drafts/reject] decideApprovalCheckpoint 失败`,
         { skillDraftId: id, approvalCheckpointId: draft.approvalCheckpointId, error: String(err) },

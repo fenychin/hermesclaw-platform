@@ -170,16 +170,18 @@ export async function GET(request: Request) {
   }
 }
 
+/**
+ * v3.44.x 修复（与 `/api/harness/proposals` 统一）：
+ *  原实现在 `approved/canary/active` 三档折叠为 `approved`，导致
+ *  `/api/harness/proposals` 与本端点对同一记录返回不同 `status`。
+ *  现改为「原样透传 + `rolled_back` 归一化」，与上游端点的 8 档状态完全对齐。
+ */
 function mapEvolutionStatus(dbStatus: string): string {
   switch (dbStatus) {
-    case "draft": return "draft"
-    case "pending": return "pending"
-    case "approved":
-    case "canary":
-    case "active":
-      return "approved"
-    case "rejected": return "rejected"
-    case "rolled_back": return "rolled-back"
-    default: return "pending"
+    case "rolled_back":
+      return "rolled-back";
+    default:
+      // 原样透传 draft / pending / approved / canary / active / rejected / deprecated
+      return dbStatus;
   }
 }

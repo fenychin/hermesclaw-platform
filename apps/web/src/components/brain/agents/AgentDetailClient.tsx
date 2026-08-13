@@ -29,6 +29,8 @@ import {
   ChevronDown,
   ChevronUp,
   Activity,
+  Play,
+  X,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -47,7 +49,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ConfirmationRequiredError } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import type { Agent } from "@/types";
 
 /* ------------------------------------------------------------------ */
@@ -91,7 +93,7 @@ function TabSkeleton({ rows = 4 }: { rows?: number }) {
 const LOG_STATUS_META: Record<string, { label: string; className: string }> = {
   completed: { label: "完成", className: "bg-success/10 text-success" },
   failed: { label: "失败", className: "bg-danger/10 text-danger" },
-  running: { label: "运行中", className: "bg-blue-500/10 text-blue-500" },
+  running: { label: "运行中", className: "bg-slate-500/10 text-slate-400" },
   cancelled: { label: "已取消", className: "bg-muted/50 text-muted-foreground" },
   pending: { label: "等待中", className: "bg-warning/10 text-warning" },
 };
@@ -185,14 +187,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     staleTime: 60_000,
   });
 
-  /* ---- 全部连接器 ---- */
+  /* ---- 全部连接器（§UI.4 P2：改用 apiClient，统一 RBAC 与重试） ---- */
   const { data: allConnectors } = useQuery({
     queryKey: ["brain-connectors"],
     queryFn: async () => {
-      const res = await fetch("/api/brain/connectors");
-      if (!res.ok) throw new Error("加载连接器失败");
-      const json = await res.json();
-      return (json.data?.connectors ?? []) as Array<{
+      const json = await apiClient.getBrainConnectors();
+      return (json?.connectors ?? []) as Array<{
         id: string; name: string; description: string; iconEmoji: string;
         category: string; status: string;
       }>;
@@ -223,6 +223,79 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     long: memoryPerm === "read-write",
     frozen: false,
   });
+  const [memSaving, setMemSaving] = useState(false);
+
+  /**
+   * 4 toggle → 后端单值映射（保守→激进递进）
+   *   frozen 开关仅前端标记，不参与后端枚举
+   *   全关 → none
+   *   仅 short 开 → read
+   *   short+mid+long 全开 → read-write
+   *   其它任意组合 → read-write（更宽容，避免 UI 反推语义不清）
+   */
+  const computeMemoryPermission = useCallback(
+    (toggles: { short: boolean; mid: boolean; long: boolean; frozen: boolean }): "none" | "read" | "read-write" => {
+      if (!toggles.short && !toggles.mid && !toggles.long) return "none";
+      if (toggles.short && !toggles.mid && !toggles.long) return "read";
+      return "read-write";
+    },
+    [],
+  );
+
+  const handleMemoryToggle = useCallback(
+    async (key: "short" | "mid" | "long" | "frozen") => {
+      // frozen 单独走「仅前端标记」语义：不参与后端单值映射
+      if (key === "frozen") {
+        setMemToggles((prev) => ({ ...prev, frozen: !prev.frozen }));
+        return;
+      }
+      const prevToggles = memToggles;
+      const nextToggles = { ...prevToggles, [key]: !prevToggles[key] };
+      const nextValue = computeMemoryPermission(nextToggles);
+      const prevValue = computeMemoryPermission(prevToggles);
+      // 单值未变 → 仅前端状态翻转，不打后端
+      if (nextValue === prevValue) {
+        setMemToggles(nextToggles);
+        return;
+      }
+      // 乐观更新
+      setMemToggles(nextToggles);
+      setMemSaving(true);
+      try {
+        const res = await fetch(`/api/agents/${currentAgent.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ memoryPermission: nextValue }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) {
+          // 回滚
+          setMemToggles(prevToggles);
+          const reason =
+            (json && (json.error || json.message)) || `HTTP ${res.status}`;
+          toast.error("记忆权限更新失败", { description: reason });
+          return;
+        }
+        toast.success("记忆权限已更新", {
+          description:
+            nextValue === "none"
+              ? "智能体不再访问工作区记忆"
+              : nextValue === "read"
+                ? "智能体可读取工作区记忆"
+                : "智能体可读写工作区记忆",
+        });
+        queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
+      } catch (e) {
+        // 回滚
+        setMemToggles(prevToggles);
+        const reason = e instanceof Error ? e.message : "网络异常";
+        toast.error("记忆权限更新失败", { description: reason });
+      } finally {
+        setMemSaving(false);
+      }
+    },
+    [memToggles, computeMemoryPermission, currentAgent.id, queryClient],
+  );
 
   useEffect(() => {
     setMemToggles({
@@ -411,6 +484,141 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     setConfirmTarget(null);
   }, []);
 
+  /* ---- 运行智能体（直达 execute route） ---- */
+  const [runDialogOpen, setRunDialogOpen] = useState(false);
+  const [runInstruction, setRunInstruction] = useState("");
+  const [runSubmitting, setRunSubmitting] = useState(false);
+  const [runResult, setRunResult] = useState<
+    | { kind: "ok"; text: string; model: string }
+    | { kind: "blocked"; reason: string }
+    | null
+  >(null);
+
+  const handleRunExecute = useCallback(async () => {
+    const instruction = runInstruction.trim();
+    if (!instruction || runSubmitting) return;
+    setRunSubmitting(true);
+    try {
+      const res = await fetch(`/api/agents/${currentAgent.id}/execute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: instruction }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        const reason =
+          (json && (json.error || json.message)) || `HTTP ${res.status}`;
+        setRunResult({ kind: "blocked", reason });
+        toast.error("运行被拦截", { description: reason });
+        return;
+      }
+      const data = json.data ?? {};
+      if (data.status === "blocked") {
+        const reason = data.violation ?? "边界校验未通过";
+        setRunResult({ kind: "blocked", reason });
+        toast.error("运行被拦截", { description: reason });
+      } else if (data.status === "ok") {
+        setRunResult({ kind: "ok", text: data.result, model: data.model });
+        toast.success("运行完成", {
+          description: `模型 ${data.model} · 已写入运行日志`,
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["agent-logs", currentAgent.id],
+        });
+      } else {
+        setRunResult({ kind: "blocked", reason: "未知返回状态" });
+      }
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : "网络异常";
+      setRunResult({ kind: "blocked", reason });
+      toast.error("运行失败", { description: reason });
+    } finally {
+      setRunSubmitting(false);
+    }
+  }, [runInstruction, runSubmitting, currentAgent.id, queryClient]);
+
+  /* ---- 升级自动化等级（走 propose route） ---- */
+  const [proposeDialogOpen, setProposeDialogOpen] = useState(false);
+  const [proposeTargetLevel, setProposeTargetLevel] = useState<"L1" | "L2" | "L3" | "L4">(
+    level === "L3" ? "L4" : level === "L2" ? "L3" : level === "L1" ? "L2" : "L3",
+  );
+  const [proposeReason, setProposeReason] = useState("");
+  const [proposeSubmitting, setProposeSubmitting] = useState(false);
+
+  const levelOrder: Record<string, number> = { L1: 0, L2: 1, L3: 2, L4: 3 };
+  const currentLevelOrder = levelOrder[level] ?? 1;
+  const nextLevel = (l: "L1" | "L2" | "L3" | "L4") => {
+    if (levelOrder[l] > currentLevelOrder) return l;
+    if (l === "L4") return "L4";
+    if (l === "L3") return "L3";
+    if (l === "L2") return "L2";
+    return "L1";
+  };
+
+  const handleProposeUpgrade = useCallback(async () => {
+    const reason = proposeReason.trim();
+    if (!reason || proposeSubmitting) return;
+    if (levelOrder[proposeTargetLevel] <= currentLevelOrder) {
+      toast.error("目标等级必须高于当前等级", {
+        description: `当前 ${level}，不允许降级或同级提案`,
+      });
+      return;
+    }
+    const requiresConfirm =
+      proposeTargetLevel === "L3" || proposeTargetLevel === "L4";
+    if (requiresConfirm && !window.confirm(
+      proposeTargetLevel === "L4"
+        ? `【L4 高危】升级到 L4 代表完全自主，系统不再对该智能体的物理写操作进行拦截。确认升级？`
+        : `【L3 中危】升级到 L3 后,执行高危动作会触发人工审批检查点。确认升级？`,
+    )) {
+      return;
+    }
+    setProposeSubmitting(true);
+    try {
+      const res = await fetch(`/api/agents/${currentAgent.id}/propose`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetAutomationLevel: proposeTargetLevel,
+          reason,
+          confirm: true,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        const errMsg =
+          (json && (json.error || json.message)) || `HTTP ${res.status}`;
+        toast.error("提案失败", { description: errMsg });
+        return;
+      }
+      const proposalId = json.data?.proposalId ?? "未知 ID";
+      const isHighRisk =
+        proposeTargetLevel === "L3" || proposeTargetLevel === "L4";
+      toast.success(`升级 ${proposeTargetLevel} 提案已提交`, {
+        description: isHighRisk
+          ? `ID ${proposalId} · 已自动创建审批检查点，请到审批中心处理`
+          : `ID ${proposalId} · 等待系统自动生效`,
+      });
+      setProposeDialogOpen(false);
+      setProposeReason("");
+      queryClient.invalidateQueries({ queryKey: ["agent", currentAgent.id] });
+      queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : "网络异常";
+      toast.error("提案失败", { description: reason });
+    } finally {
+      setProposeSubmitting(false);
+    }
+  }, [
+    proposeReason,
+    proposeSubmitting,
+    proposeTargetLevel,
+    currentLevelOrder,
+    level,
+    currentAgent.id,
+    queryClient,
+  ]);
+
   /* ---- 导出 ---- */
   const level = currentAgent.automationLevel ?? "L2";
   const levelMeta = AUTOMATION_LEVEL_META_V2[level] ?? AUTOMATION_LEVEL_META_V2["L2"];
@@ -421,11 +629,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
       <div className="w-full max-w-5xl mx-auto py-6 px-6 space-y-6">
         {/* 面包屑 */}
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Link href="/brain/memory" className="hover:text-foreground transition-colors">
-            智慧大脑
-          </Link>
-          <span>/</span>
-          <Link href="/brain/agents" className="hover:text-foreground transition-colors">
+          <Link href="/brain/agents" className="hover:text-foreground transition-colors flex items-center gap-1">
+            <ChevronLeft className="size-3.5" />
             智能体
           </Link>
           <span>/</span>
@@ -464,15 +669,47 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               </p>
             </div>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push("/brain/agents")}
-              className="shrink-0"
-            >
-              <ChevronLeft className="size-4 mr-1" />
-              返回列表
-            </Button>
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <Button
+                size="sm"
+                onClick={() => {
+                  setRunResult(null);
+                  setRunInstruction("");
+                  setRunDialogOpen(true);
+                }}
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                <Play className="size-4 mr-1" fill="currentColor" />
+                运行智能体
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setProposeReason("");
+                  setProposeDialogOpen(true);
+                }}
+              >
+                <Zap className="size-4 mr-1" />
+                升级自动化等级
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push(`/workspace/approvals?agent=${currentAgent.id}`)}
+              >
+                <ScrollText className="size-4 mr-1" />
+                查看审批
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push("/brain/agents")}
+              >
+                <ChevronLeft className="size-4 mr-1" />
+                返回列表
+              </Button>
+            </div>
           </div>
 
           {/* 统计栏 */}
@@ -603,7 +840,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-brand/10 text-brand">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-slate-500/10 text-slate-400">
                               当前等级
                             </span>
                           )}
@@ -630,11 +867,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 {boundSkills.map((skill) => (
                   <div
                     key={skill.id}
-                    className="bg-card border-border hover:border-brand/30 rounded-xl border p-4 transition-colors group"
+                    className="bg-card border-border hover:border-slate-500/30 rounded-xl border p-4 transition-colors group"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="size-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0">
-                        <Puzzle className="size-4 text-brand" />
+                      <div className="size-8 rounded-lg bg-slate-500/10 flex items-center justify-center shrink-0">
+                        <Puzzle className="size-4 text-slate-400" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-foreground text-sm font-medium truncate">
@@ -647,7 +884,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                           <span className={cn(
                             "rounded text-[10px] px-1.5 py-px",
                             skill.source === "BUILTIN"
-                              ? "bg-blue-500/10 text-blue-400"
+                              ? "bg-slate-500/10 text-slate-400"
                               : skill.source === "CUSTOM"
                                 ? "bg-green-500/10 text-green-400"
                                 : "bg-purple-500/10 text-purple-400",
@@ -732,11 +969,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   return (
                     <div
                       key={connId}
-                      className="bg-card border-border rounded-xl border p-4 hover:border-brand-blue/30 transition-colors group"
+                      className="bg-card border-border rounded-xl border p-4 hover:border-slate-500/30 transition-colors group"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="size-8 rounded-lg bg-brand-blue/10 flex items-center justify-center shrink-0 text-sm">
-                          {conn?.iconEmoji ?? <Plug className="size-4 text-brand-blue" />}
+                        <div className="size-8 rounded-lg bg-slate-500/10 flex items-center justify-center shrink-0 text-sm">
+                          {conn?.iconEmoji ?? <Plug className="size-4 text-slate-400" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-foreground text-sm font-medium truncate">
@@ -821,7 +1058,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 <span className={cn(
                   "font-mono px-2 py-0.5 rounded text-xs",
                   memoryPerm === "read-write" && "bg-success/10 text-success",
-                  memoryPerm === "read" && "bg-brand-blue/10 text-brand-blue",
+                  memoryPerm === "read" && "bg-slate-500/10 text-slate-400",
                   memoryPerm === "none" && "bg-muted/50 text-muted-foreground",
                 )}>
                   {memoryPerm === "read-write" ? "读写" : memoryPerm === "read" ? "只读" : "无权限"}
@@ -877,16 +1114,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             className={cn(
                               "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors",
                               checked
-                                ? "border-brand bg-brand"
+                                ? "border-slate-500 bg-slate-500"
                                 : "border-muted-foreground/30 bg-muted",
                               memoryPerm === "none" && item.key !== "short" && "opacity-40 pointer-events-none",
                             )}
-                            onClick={() =>
-                              setMemToggles((prev) => ({
-                                ...prev,
-                                [item.key]: !checked,
-                              }))
-                            }
+                            onClick={() => handleMemoryToggle(item.key as "short" | "mid" | "long" | "frozen")}
                           >
                             <span
                               className={cn(
@@ -897,8 +1129,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                           </div>
                         </TooltipTrigger>
                         <TooltipContent side="left" className="text-xs">
-                          {checked ? "已启用" : "已禁用"} — 此开关展示记忆分级概念，
-                          实际权限由后端 Agent.memoryPermission 字段控制
+                          {checked ? "已启用" : "已禁用"} — 切换后立即调用 PATCH 写入后端
                         </TooltipContent>
                       </Tooltip>
                     </div>
@@ -907,9 +1138,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               </div>
 
               <p className="text-hint text-[11px] mt-4 border-t border-border/40 pt-3">
-                提示：以上 Toggle 用于展示记忆分级概念，实际权限由智能体的{" "}
-                <code className="bg-accent px-1 py-0.5 rounded text-[10px]">memoryPermission</code>{" "}
-                字段控制（"read" / "read-write" / "none"）。
+                记忆分级说明：4 个 Toggle 按「保守→激进」递进映射到后端单值字段（仅 short 开 = 只读；short+mid+long 全开 = 读写；其它组合 = 读写以避免语义含糊）。切换时立即发起 PATCH，失败自动回滚。冻结记忆为只读归档，不参与后端枚举。
               </p>
             </div>
           </TabsContent>
@@ -973,8 +1202,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       )}
                       {log.workflowRunId && (
                         <Link
-                          href={`/workspace/agents/${currentAgent.id}`}
-                          className="text-brand hover:underline shrink-0 text-[10px]"
+                          href={`/brain/agents/${currentAgent.id}`}
+                          className="text-slate-400 hover:underline shrink-0 text-[10px]"
                         >
                           <ExternalLink className="size-3 inline mr-0.5" />
                           {log.workflowRunId.slice(0, 8)}…
@@ -1011,7 +1240,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 </div>
                 <div className="flex items-center gap-3">
                   <AutomationLevelBadge level={level} />
-                  <span className="bg-brand/10 text-brand rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
+                  <span className="bg-slate-500/10 text-slate-400 rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
                     v{currentAgent.harnessVersion}
                   </span>
                 </div>
@@ -1051,7 +1280,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-brand/10 text-brand">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-slate-500/10 text-slate-400">
                               当前等级
                             </span>
                           )}
@@ -1144,7 +1373,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                               ? "border-success/40 bg-success/5"
                               : snap.status === "rolled-back-to"
                                 ? "border-warning/30 bg-warning/5"
-                                : "border-border hover:border-brand/30",
+                                : "border-border hover:border-slate-500/30",
                           )}
                         >
                           {/* 头部 */}
@@ -1346,6 +1575,265 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
             <GovernanceTab agentId={currentAgent.id} />
           </TabsContent>
         </Tabs>
+
+        {/* ======================== 运行智能体 Dialog ======================== */}
+        {runDialogOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center">
+            <div
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => !runSubmitting && setRunDialogOpen(false)}
+            />
+            <div className="relative z-10 bg-card border border-border rounded-2xl shadow-2xl w-full max-w-2xl p-6 mx-4 animate-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                    <Play className="size-5 text-primary" fill="currentColor" />
+                  </div>
+                  <div>
+                    <h3 className="text-foreground text-sm font-semibold">
+                      运行「{currentAgent.name}」
+                    </h3>
+                    <p className="text-hint text-xs mt-0.5">
+                      自动化等级 {level} · 实时调用 LLM 并写入运行日志
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !runSubmitting && setRunDialogOpen(false)}
+                  disabled={runSubmitting}
+                  className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="mb-3">
+                <label className="text-xs text-muted-foreground mb-1.5 block">
+                  任务指令
+                </label>
+                <textarea
+                  value={runInstruction}
+                  onChange={(e) => setRunInstruction(e.target.value)}
+                  disabled={runSubmitting}
+                  rows={5}
+                  maxLength={2000}
+                  placeholder={`请输入要交给「${currentAgent.name}」执行的具体任务，例如：分析本周询盘并按优先级排序`}
+                  className="w-full bg-accent/20 border border-border rounded-xl px-4 py-3 text-sm resize-none focus:outline-none focus:border-primary/60 transition-colors"
+                />
+                <p className="text-hint text-[10px] mt-1">
+                  {runInstruction.length} / 2000
+                </p>
+              </div>
+
+              {/* 结果面板 */}
+              {runResult && (
+                <div
+                  className={cn(
+                    "mb-4 rounded-xl border p-4",
+                    runResult.kind === "ok"
+                      ? "border-success/30 bg-success/5"
+                      : "border-danger/30 bg-danger/5",
+                  )}
+                >
+                  <div className="flex items-center gap-2 mb-2">
+                    {runResult.kind === "ok" ? (
+                      <>
+                        <CheckCircle2 className="size-4 text-success" />
+                        <span className="text-success text-xs font-medium">
+                          执行成功 · 模型 {runResult.model}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="size-4 text-danger" />
+                        <span className="text-danger text-xs font-medium">
+                          执行被拦截
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {runResult.kind === "ok" ? (
+                    <div className="text-foreground text-sm whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
+                      {runResult.text}
+                    </div>
+                  ) : (
+                    <div className="text-danger/90 text-sm leading-relaxed">
+                      {runResult.reason}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex gap-3 justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRunDialogOpen(false)}
+                  disabled={runSubmitting}
+                >
+                  关闭
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleRunExecute}
+                  disabled={runSubmitting || runInstruction.trim().length === 0}
+                  className="bg-primary text-primary-foreground hover:bg-primary/90"
+                >
+                  {runSubmitting ? (
+                    <>
+                      <Loader2 className="size-4 mr-1.5 animate-spin" />
+                      执行中...
+                    </>
+                  ) : (
+                    <>
+                      <Play className="size-4 mr-1.5" fill="currentColor" />
+                      立即执行
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ======================== 升级自动化等级 Dialog ======================== */}
+        {proposeDialogOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center">
+            <div
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => !proposeSubmitting && setProposeDialogOpen(false)}
+            />
+            <div className="relative z-10 bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg p-6 mx-4 animate-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="size-10 rounded-xl bg-amber-500/10 flex items-center justify-center shrink-0">
+                    <Zap className="size-5 text-amber-500" />
+                  </div>
+                  <div>
+                    <h3 className="text-foreground text-sm font-semibold">
+                      升级「{currentAgent.name}」自动化等级
+                    </h3>
+                    <p className="text-hint text-xs mt-0.5">
+                      当前 {level} · 升级后将进入 Harness 提案审批闭环
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !proposeSubmitting && setProposeDialogOpen(false)}
+                  disabled={proposeSubmitting}
+                  className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="mb-3">
+                <label className="text-xs text-muted-foreground mb-1.5 block">
+                  目标自动化等级
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(["L1", "L2", "L3", "L4"] as const).map((l) => {
+                    const isCurrent = level === l;
+                    const isHigher = levelOrder[l] > currentLevelOrder;
+                    const isSel = proposeTargetLevel === l;
+                    const disabled = isCurrent || !isHigher;
+                    return (
+                      <button
+                        key={l}
+                        type="button"
+                        disabled={disabled || proposeSubmitting}
+                        onClick={() => setProposeTargetLevel(nextLevel(l))}
+                        className={cn(
+                          "rounded-lg border p-2.5 text-sm font-mono font-semibold transition-all",
+                          isSel
+                            ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                            : disabled
+                              ? "border-border bg-muted/30 text-muted-foreground/50 cursor-not-allowed"
+                              : "border-border hover:border-primary/40 bg-card",
+                        )}
+                      >
+                        {l}
+                        <div className="text-[10px] font-sans font-normal mt-0.5">
+                          {isCurrent
+                            ? "当前"
+                            : !isHigher
+                              ? "低/同级"
+                              : l === "L4"
+                                ? "完全自主"
+                                : l === "L3"
+                                  ? "高危需审批"
+                                  : l === "L2"
+                                    ? "需人工确认"
+                                    : "仅建议"}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mb-4">
+                <label className="text-xs text-muted-foreground mb-1.5 block">
+                  升级原因 <span className="text-red-400">*</span>
+                </label>
+                <textarea
+                  value={proposeReason}
+                  onChange={(e) => setProposeReason(e.target.value)}
+                  disabled={proposeSubmitting}
+                  rows={3}
+                  maxLength={500}
+                  placeholder="例如:该智能体过去 30 天执行 120 次任务成功率达 96%,建议升级到 L3 减少人工确认"
+                  className="w-full bg-accent/20 border border-border rounded-xl px-4 py-3 text-sm resize-none focus:outline-none focus:border-primary/60 transition-colors"
+                />
+                <p className="text-hint text-[10px] mt-1">
+                  {proposeReason.length} / 500 · 该原因将写入审批记录
+                </p>
+              </div>
+
+              {(proposeTargetLevel === "L3" || proposeTargetLevel === "L4") && (
+                <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-[11px] text-amber-700 leading-relaxed">
+                  <strong className="block mb-1">⚠️ 高危操作</strong>
+                  L3 / L4 升级将自动创建人工审批检查点。提交后将跳到「查看审批」按钮所在页面,由你或管理员批准后生效。
+                </div>
+              )}
+
+              <div className="flex gap-3 justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setProposeDialogOpen(false)}
+                  disabled={proposeSubmitting}
+                >
+                  取消
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleProposeUpgrade}
+                  disabled={
+                    proposeSubmitting ||
+                    proposeReason.trim().length === 0 ||
+                    levelOrder[proposeTargetLevel] <= currentLevelOrder
+                  }
+                  className="bg-primary text-primary-foreground hover:bg-primary/90"
+                >
+                  {proposeSubmitting ? (
+                    <>
+                      <Loader2 className="size-4 mr-1.5 animate-spin" />
+                      提交中...
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="size-4 mr-1.5" />
+                      提交升级提案
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </PageTransition>
   );

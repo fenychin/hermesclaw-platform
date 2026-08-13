@@ -11,6 +11,9 @@ import {
   ThumbsDown,
   Share2,
   CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Loader2,
   ExternalLink,
   BookOpen,
 } from 'lucide-react'
@@ -29,6 +32,16 @@ export interface DeliveryReportCardProps {
   content: string
   /** 可选：参考内容来源列表（如 trace 中的 dataSources），无则不渲染参考内容胶囊 */
   references?: Array<{ type: string; label: string; excerpt?: string }>
+  /**
+   * A2 修复：真实交付状态，由 useChat deliverable 分支或 B2 SSE 桥接写入。
+   * 禁止硬编码"任务完成"——底部状态条必须由此字段驱动渲染。
+   * 缺省值 'running' 用于回放历史消息时无法确定状态的兜底。
+   */
+  deliveryStatus?: 'pending' | 'running' | 'completed' | 'failed' | 'partial' | 'rolled_back' | null
+  /** 报告 ID：deliveryStatus='completed' 时可用于跳转查看完整报告 */
+  reportId?: string | null
+  /** 错误信息：deliveryStatus='failed' 时展示给用户 */
+  errorMessage?: string | null
 }
 
 /**
@@ -43,7 +56,7 @@ export interface DeliveryReportCardProps {
  *   5. 文件变更统计卡片（若检测到 diff 统计）
  *   6. 底部状态与操作行
  */
-export function DeliveryReportCard({ content, references }: DeliveryReportCardProps) {
+export function DeliveryReportCard({ content, references, deliveryStatus = 'running', reportId = null, errorMessage = null }: DeliveryReportCardProps) {
   const duration = extractDuration(content)
   const diffStats = extractDiffStats(content)
   const hasReferences = references && references.length > 0
@@ -180,9 +193,54 @@ export function DeliveryReportCard({ content, references }: DeliveryReportCardPr
       {/* ========== 6. 底部状态与操作行 ========== */}
       <Separator className="my-1" />
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CheckCircle2 className="size-3.5 text-green-500 dark:text-green-400" />
-          <span>任务完成</span>
+        {/* A2 修复：底部状态按真实 deliveryStatus 渲染，禁止硬编码"任务完成" */}
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
+          {deliveryStatus === 'completed' && (
+            <>
+              <CheckCircle2 className="size-3.5 text-green-500 dark:text-green-400 shrink-0" />
+              <span>已完成</span>
+              {reportId && (
+                <a
+                  href={`/workspace/research/${reportId}`}
+                  className="text-primary hover:underline truncate"
+                >
+                  查看完整报告
+                </a>
+              )}
+            </>
+          )}
+          {deliveryStatus === 'running' && (
+            <>
+              <Loader2 className="size-3.5 animate-spin text-blue-500 dark:text-blue-400 shrink-0" />
+              <span>执行中…</span>
+            </>
+          )}
+          {deliveryStatus === 'pending' && (
+            <>
+              <Clock className="size-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+              <span>等待审批</span>
+            </>
+          )}
+          {deliveryStatus === 'failed' && (
+            <>
+              <XCircle className="size-3.5 text-red-500 dark:text-red-400 shrink-0" />
+              <span className="truncate">
+                失败{errorMessage ? `：${errorMessage}` : ''}
+              </span>
+            </>
+          )}
+          {deliveryStatus === 'partial' && (
+            <>
+              <AlertTriangle className="size-3.5 text-yellow-500 dark:text-yellow-400 shrink-0" />
+              <span>部分完成</span>
+            </>
+          )}
+          {deliveryStatus === 'rolled_back' && (
+            <>
+              <XCircle className="size-3.5 text-muted-foreground shrink-0" />
+              <span>已回滚</span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <button

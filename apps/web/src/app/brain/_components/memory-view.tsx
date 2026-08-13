@@ -21,6 +21,7 @@ import { PageTransition } from "@/components/common/PageTransition";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SkeletonCard } from "@/components/common/skeleton-card";
 import type { Memory, MemoryType } from "@/types";
+import { MemoryRevisionPanel } from "@/components/pages/brain/memory-revision-panel";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -427,6 +428,9 @@ export function MemoryView({ initialTab }: MemoryViewProps) {
           title="记忆体"
           description="短/中/长期三级记忆体系：实时会话 → 项目沉淀 → 企业知识"
         />
+
+        {/* MemoryPolicy 配置 + 修订历史面板（§8.2 /brain 独立管道） */}
+        <MemoryRevisionPanel />
 
         {/* 统一搜索过滤工具栏 */}
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-2xl backdrop-blur-md">

@@ -7,7 +7,10 @@ import { withRBAC, type RouteContext } from "@/lib/server/api-handler";
 import {
   completeWorkflowRun,
   WorkflowRunNotFoundError,
+  WorkflowRunForbiddenError,
+  WorkflowRunAlreadyCompletedError,
 } from "@/lib/server/workflow-run-completion-service";
+import { evaluateDelivery } from "@/lib/server/delivery-evaluation-service";
 
 export const POST = withRBAC(
   async (request: Request, ctx, routeContext: RouteContext<{ id: string }>) => {
@@ -23,13 +26,30 @@ export const POST = withRBAC(
         taskId: body.taskId,
         agentId: body.agentId,
       });
+
+      // Phase 4 修复闭环：workflow 完成后触发交付裁定，生成 DeliveryRecord + DeliverySummary
+      // 不阻断 complete 主流程；评估失败仅记录，由 status API 兜底显示
+      if (result?.success && result.data?.workflowRunId) {
+        try {
+          await evaluateDelivery(result.data.workflowRunId, ctx.workspaceId);
+        } catch {
+          // 评估失败不阻断 complete；DeliveryRecord 缺失时 status API 返回 null，卡片显示"未评估"
+        }
+      }
+
       return Response.json(result);
     } catch (error) {
       if (error instanceof WorkflowRunNotFoundError) {
         return Response.json({ success: false, error: error.message }, { status: 404 });
       }
+      if (error instanceof WorkflowRunForbiddenError) {
+        return Response.json({ success: false, error: error.message }, { status: 403 });
+      }
+      if (error instanceof WorkflowRunAlreadyCompletedError) {
+        return Response.json({ success: false, error: error.message }, { status: 409 });
+      }
       throw error;
     }
   },
-  "ADMIN"
+  "MEMBER"
 );

@@ -255,8 +255,16 @@ export function AgentCreationWizard({
   };
 
   // SSE 订阅：实时更新 harness / canary 状态
+  // P1-5 修复（2026-07-17，CLAUDE.md §14.2/§14.4）：dev 模式短路 EventSource，
+  //   防止 Agent 创建向导首次访问触发 Turbopack 冷编译 → SSE 超时 → 重连死亡螺旋。
   useEffect(() => {
     if (!result?.agentId) return;
+    // dev 模式短路：仅靠轮询兜底，不建立 SSE
+    if (process.env.NODE_ENV !== "production") {
+      // eslint-disable-next-line no-console
+      console.info("[AgentCreationWizard] dev 模式：跳过 EventSource 连接，仅依赖轮询兜底");
+      return;
+    }
     isMountedRef.current = true;
 
     const url = new URL("/api/openclaw/events", window.location.origin);

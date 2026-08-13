@@ -26,7 +26,7 @@ export const HARNESS_STATUS_META: Record<
   approved: {
     label: "已批准",
     className:
-      "bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-900/40 dark:text-blue-400 dark:border-blue-700",
+      "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-600",
   },
   canary: {
     label: "灰度中",

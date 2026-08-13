@@ -4,6 +4,7 @@ import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { createApprovalCheckpoint, HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS } from "@/lib/server/approval";
 import { getConnectorConfig, type ConnectorConfig } from "@/lib/server/connector-registry";
 import { encryptCredential } from "@/lib/server/crypto";
+import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service";
 import type { AuditRiskLevel } from "@/types";
 
 export const ConnectorSetupSchema = z.object({
@@ -137,6 +138,133 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
     throw new ConnectorSetupValidationError(`缺少必需凭证字段：${missingVars.join(", ")}`, 400);
   }
 
+  // P1-6 修复：从共享服务获取真实 policy snapshot version
+  let policySnapshotVersion: string;
+  try {
+    policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(workspaceId);
+  } catch (err) {
+    if (err instanceof PolicySnapshotMissingError) {
+      throw new ConnectorSetupValidationError(`无 active policy snapshot，无法配置连接器: ${err.message}`, 400);
+    }
+    throw new ConnectorSetupValidationError(`策略快照读取失败: ${err instanceof Error ? err.message : String(err)}`, 500);
+  }
+
+  // P1-4 修复：L3/L4 connector setup 在审批前不做任何外部 I/O（健康检测等），
+  // 但需要将加密凭据冻结写入 ConnectorSetup (status=pending_approval)，
+  // 这样审批通过后 executeApprovedConnectorSetup 可以恢复原始 intent 并执行。
+  if (config.requiresApproval) {
+    // 检查是否已有 pending 审批（幂等）
+    const existingPending = await prisma.approvalCheckpoint.findFirst({
+      where: {
+        taskId: `connector-setup-${connectorId}`,
+        workspaceId,
+        decision: "pending",
+      },
+      orderBy: { requestedAt: "desc" },
+    });
+
+    if (existingPending) {
+      // 已有 pending 审批，返回 202
+      return {
+        success: true,
+        connectorId,
+        status: "pending_approval",
+        requiresApproval: true,
+        message: `连接器配置已有待审批请求 (checkpointId: ${existingPending.checkpointId})，请等待审批完成`,
+      };
+    }
+
+    // P1-4: 冻结 intent — 将加密凭据写入 pending_approval 状态的 ConnectorSetup
+    const encryptedCredentials: Record<string, string> = {};
+    for (const [key, value] of Object.entries(body.credentials)) {
+      encryptedCredentials[key] = await encryptCredential(value);
+    }
+
+    await prisma.connectorSetup.upsert({
+      where: {
+        workspaceId_connectorId: {
+          workspaceId,
+          connectorId,
+        },
+      },
+      create: {
+        workspaceId,
+        connectorId,
+        encryptedCredentials: JSON.stringify(encryptedCredentials),
+        status: "pending_approval",
+        configuredBy: actor,
+        riskLevel: config.riskLevel,
+      },
+      update: {
+        encryptedCredentials: JSON.stringify(encryptedCredentials),
+        status: "pending_approval",
+        updatedAt: new Date(),
+      },
+    });
+
+    // 创建 pending ApprovalCheckpoint
+    try {
+      const checkpoint = await createApprovalCheckpoint({
+        taskId: `connector-setup-${connectorId}`,
+        workspaceId,
+        triggerReason: "risk.level.high",
+        riskLevel: "high",
+        automationLevel: "L3",
+        actionSummary: `高风险连接器 ${connectorId} 配置待审批（配置人: ${actor}）`,
+        inputSnapshot: {
+          connectorId,
+          authType: config.authType,
+          configuredEnvVars: Object.keys(body.credentials),
+          configuredBy: actor,
+        },
+        policySnapshotVersion,
+        expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS),
+        creator: actor,
+      });
+
+      await writeAuditLog({
+        actor,
+        action: "CONNECTOR_SETUP_PENDING_APPROVAL",
+        targetType: "connector",
+        targetId: connectorId,
+        detail: `高风险连接器 ${connectorId} 配置请求已创建，凭据已加密冻结，等待审批 (checkpointId: ${checkpoint.checkpointId})。审批前不执行外部 I/O`,
+        riskLevel: "high" as AuditRiskLevel,
+        workspaceId,
+        contextSnapshot: {
+          connectorId,
+          checkpointId: checkpoint.checkpointId,
+          authType: config.authType,
+          configuredEnvVars: Object.keys(body.credentials),
+          requiresApproval: true,
+          policySnapshotVersion,
+        },
+      });
+
+      return {
+        success: true,
+        connectorId,
+        status: "pending_approval",
+        requiresApproval: true,
+        message: `连接器配置请求已提交，等待审批 (checkpointId: ${checkpoint.checkpointId})`,
+      };
+    } catch (e) {
+      await writeAuditLog({
+        actor,
+        action: "connector.approval_checkpoint_create_failed",
+        targetType: "connector",
+        targetId: connectorId,
+        detail: `ApprovalCheckpoint 创建失败: ${e instanceof Error ? e.message : String(e)}`,
+        riskLevel: "high" as AuditRiskLevel,
+        workspaceId,
+      });
+      throw new ConnectorSetupValidationError(
+        `审批检查点创建失败: ${e instanceof Error ? e.message : String(e)}`,
+        500,
+      );
+    }
+  }
+
+  // L1/L2 低风险路径：可直接执行
   if (body.testBeforeSave && config.healthCheckUrl) {
     await performHealthCheck(config, body.credentials);
   }
@@ -157,74 +285,38 @@ export async function setupConnector(input: ConnectorSetupInput): Promise<Connec
       workspaceId,
       connectorId,
       encryptedCredentials: JSON.stringify(encryptedCredentials),
-      status: config.requiresApproval ? "pending_approval" : "active",
+      status: "active",
       configuredBy: actor,
       riskLevel: config.riskLevel,
     },
     update: {
       encryptedCredentials: JSON.stringify(encryptedCredentials),
-      status: config.requiresApproval ? "pending_approval" : "active",
+      status: "active",
       updatedAt: new Date(),
     },
   });
 
   await writeAuditLog({
     actor,
-    action: config.riskLevel === "high" ? "CONNECTOR_SETUP_HIGH_RISK" : "CONNECTOR_SETUP_COMPLETED",
+    action: "CONNECTOR_SETUP_COMPLETED",
     targetType: "connector",
     targetId: connectorId,
-    detail: config.requiresApproval
-      ? `高风险连接器 ${connectorId} 配置完成，进入待审批状态，等待第二个 ADMIN 审批激活`
-      : `连接器 ${connectorId} 配置完成并激活`,
+    detail: `连接器 ${connectorId} 配置完成并激活`,
     riskLevel: (config.riskLevel === "high" ? "high" : "low") as AuditRiskLevel,
     workspaceId,
     contextSnapshot: {
       connectorId,
       authType: config.authType,
       configuredEnvVars: Object.keys(body.credentials),
-      requiresApproval: config.requiresApproval,
+      policySnapshotVersion,
     },
   });
-
-  if (config.requiresApproval) {
-    try {
-      await createApprovalCheckpoint({
-        taskId: `connector-setup-${connectorId}`,
-        workspaceId,
-        triggerReason: "risk.level.high",
-        riskLevel: "high",
-        automationLevel: "L3",
-        actionSummary: `高风险连接器 ${connectorId} 配置待审批（配置人: ${actor}）`,
-        inputSnapshot: {
-          connectorId,
-          authType: config.authType,
-          configuredEnvVars: Object.keys(body.credentials),
-          configuredBy: actor,
-        },
-        policySnapshotVersion: "v1.0.0",
-        expiresAt: new Date(Date.now() + HIGH_RISK_ACTION_APPROVAL_EXPIRY_MS),
-        creator: actor,
-      });
-    } catch (e) {
-      await writeAuditLog({
-        actor,
-        action: "connector.approval_checkpoint_create_failed",
-        targetType: "connector",
-        targetId: connectorId,
-        detail: `ApprovalCheckpoint 创建失败: ${e instanceof Error ? e.message : String(e)}`,
-        riskLevel: "high" as AuditRiskLevel,
-        workspaceId,
-      });
-    }
-  }
 
   return {
     success: true,
     connectorId,
     status: connectorSetup.status,
-    requiresApproval: config.requiresApproval ?? false,
-    message: config.requiresApproval
-      ? "连接器配置已保存，等待管理员审批激活"
-      : "连接器已激活",
+    requiresApproval: false,
+    message: "连接器已激活",
   };
 }

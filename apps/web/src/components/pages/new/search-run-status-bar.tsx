@@ -99,13 +99,20 @@ const TONE_CLASSES: Record<StatusDisplay["tone"], string> = {
 export interface SearchRunStatusBarProps {
   snapshot: SearchRunSnapshot
   onOpenEvidence?: () => void
-  onClickApproval?: () => void
+  /** P2-3.1: inline 接管按钮 - 用户选择「继续尝试」 */
+  onContinue?: () => void
+  /** P2-3.1: inline 接管按钮 - 用户选择「取消搜索」 */
+  onCancel?: () => void
+  /** P2-3.1: inline 接管按钮 loading 态 */
+  handoffSubmitting?: boolean
 }
 
 export function SearchRunStatusBar({
   snapshot,
   onOpenEvidence,
-  onClickApproval,
+  onContinue,
+  onCancel,
+  handoffSubmitting,
 }: SearchRunStatusBarProps) {
   const display = STATUS_DISPLAY[snapshot.phase]
   const isRunning = [
@@ -170,18 +177,39 @@ export function SearchRunStatusBar({
         </span>
       )}
 
-      {snapshot.phase === "handoff_required" && onClickApproval && (
-        <button
-          type="button"
-          onClick={onClickApproval}
-          className={cn(
-            "rounded-md px-2 py-1 text-xs",
-            "bg-warning/20 text-warning hover:bg-warning/30",
-            "focus:outline-none focus-visible:ring-2 focus-visible:ring-warning/50",
+      {snapshot.phase === "handoff_required" && (onContinue || onCancel) && (
+        <div className="flex items-center gap-2">
+          {onContinue && (
+            <button
+              type="button"
+              onClick={onContinue}
+              disabled={handoffSubmitting}
+              className={cn(
+                "rounded-md px-2 py-1 text-xs",
+                "bg-primary/20 text-primary hover:bg-primary/30",
+                "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                "disabled:opacity-60 disabled:cursor-not-allowed",
+              )}
+            >
+              {handoffSubmitting ? "处理中…" : "继续尝试"}
+            </button>
           )}
-        >
-          查看审批
-        </button>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={handoffSubmitting}
+              className={cn(
+                "rounded-md px-2 py-1 text-xs",
+                "bg-danger/20 text-danger hover:bg-danger/30",
+                "focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/50",
+                "disabled:opacity-60 disabled:cursor-not-allowed",
+              )}
+            >
+              {handoffSubmitting ? "处理中…" : "取消搜索"}
+            </button>
+          )}
+        </div>
       )}
 
       {snapshot.phase === "failed" && onOpenEvidence && (

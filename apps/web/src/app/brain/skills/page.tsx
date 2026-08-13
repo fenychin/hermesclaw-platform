@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Puzzle,
@@ -18,11 +18,12 @@ import {
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageTransition } from "@/components/common/PageTransition";
+import { SkillsCatalog } from "@/components/pages/brain/skills-catalog";
 import { SkillDetailPanel } from "@/components/brain/skills/SkillDetailPanel";
 import { CreateSkillModal } from "@/components/brain/skills/CreateSkillModal";
 import { useSkillStore } from "@/stores/skill-store";
 import { apiClient } from "@/lib/api-client";
-import type { Skill, SkillSource } from "@/types";
+import type { Skill } from "@/types";
 import { cn } from "@/lib/utils";
 
 /** 物理文件树的单项组件 */
@@ -65,14 +66,6 @@ function FileTreeItem({
   );
 }
 
-/** 来源 Tab 配置 */
-const SOURCE_TABS: { key: SkillSource | "ALL"; label: string }[] = [
-  { key: "ALL", label: "全部" },
-  { key: "BUILTIN", label: "内置" },
-  { key: "CUSTOM", label: "自定义" },
-  { key: "EXTERNAL", label: "外部安装" },
-];
-
 /** 智慧大脑 → 技能库页（重构版：折叠式技能文件树结构） */
 export default function SkillsPage() {
   const skills = useSkillStore((s) => s.skills);
@@ -81,8 +74,12 @@ export default function SkillsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  /** 视图模式：tree（文件树）/ catalog（目录卡片 + 绑定） */
+  const [viewMode, setViewMode] = useState<"tree" | "catalog">("tree");
+
+  // 创建按钮的回调：暴露给详情面板顶部右上角使用
+  const handleOpenCreate = useCallback(() => setShowCreateModal(true), []);
 
   // 技能的物理文件树缓存
   const [skillDetails, setSkillDetails] = useState<Record<string, Skill>>({});
@@ -99,9 +96,6 @@ export default function SkillsPage() {
   // 过滤后的技能列表
   const filteredSkills = useMemo(() => {
     let list = skills;
-    if (sourceFilter !== "ALL") {
-      list = list.filter((s) => s.source === sourceFilter);
-    }
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(
@@ -112,7 +106,7 @@ export default function SkillsPage() {
       );
     }
     return list;
-  }, [skills, sourceFilter, search]);
+  }, [skills, search]);
 
   // 有效选中 id
   const effectiveId = selectedId ?? filteredSkills[0]?.id ?? "";
@@ -176,58 +170,73 @@ export default function SkillsPage() {
         <PageHeader
           title="技能库"
           description="行业 / 岗位 / 自定义技能，版本化、可测试、可绑定至智能体"
+          actions={
+            // 搜索框移到标题描述行右侧，与描述同一行展示
+            <div className="relative w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="搜索技能名称、描述、分类…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full bg-accent/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
+              />
+            </div>
+          }
         />
-        <div className="flex items-center gap-4">
-          {/* 搜索 */}
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="搜索技能名称、描述、分类…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-accent/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
-            />
-          </div>
 
-          {/* 来源 Tab */}
+        {/* 视图切换 + 创建技能：同一行水平排列 */}
+        <div className="flex items-center gap-3">
+          {/* 视图切换：文件树 / 目录卡片 */}
           <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
-            {SOURCE_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setSourceFilter(tab.key)}
-                className={cn(
-                  "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
-                  sourceFilter === tab.key
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => setViewMode("tree")}
+              className={cn(
+                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
+                viewMode === "tree"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              文件树
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("catalog")}
+              className={cn(
+                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
+                viewMode === "catalog"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              目录与绑定
+            </button>
           </div>
 
-          {/* 创建入口 */}
+          {/* 创建技能：放在视图切换行最右侧 */}
           <button
             type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-lg px-3.5 py-2 text-sm font-medium hover:bg-brand/90 transition-colors"
+            onClick={handleOpenCreate}
+            className="ml-auto shrink-0 inline-flex items-center gap-1.5 bg-brand text-white rounded-full px-4 py-1.5 text-xs font-medium hover:bg-brand/90 transition-colors shadow-sm"
+            title="新建技能"
           >
-            <Plus className="size-4" />
+            <Plus className="size-3.5" />
             创建技能
           </button>
         </div>
 
-        {/* 双栏布局 */}
+        {/* Catalog 模式：目录卡片 + 绑定操作 */}
+        {viewMode === "catalog" && <SkillsCatalog />}
+
+        {/* 双栏布局（tree 模式） */}
+        {viewMode === "tree" && (
         <div className="flex gap-6 items-start">
           {/* 左侧：折叠式技能文件树 */}
           <div className="w-72 shrink-0 space-y-4 max-h-[75vh] overflow-y-auto pr-2 border-r border-border/40">
             <div className="text-muted-foreground px-1 text-[10px] font-bold uppercase tracking-wider border-b border-border/40 pb-1.5 flex items-center justify-between">
-              <span>
-                {sourceFilter === "ALL" ? "全部技能分类" : SOURCE_TABS.find((t) => t.key === sourceFilter)?.label}
-              </span>
+              <span>全部技能分类</span>
               <span className="text-hint font-mono text-[9px]">{filteredSkills.length}</span>
             </div>
 
@@ -333,34 +342,38 @@ export default function SkillsPage() {
           </div>
 
           {/* 右侧：技能详情 / 物理文件渲染 */}
-          <div className="bg-card border-border min-h-[500px] flex-1 rounded-2xl border p-6 shadow-sm transition-all">
-            {selectedSkill ? (
-              <SkillDetailPanel
-                skill={selectedSkill}
-                selectedFilePath={selectedFilePath}
-                onSelectFilePath={setSelectedFilePath}
-                onSkillUpdated={(updated) => {
-                  setSkillDetails((prev) => ({
-                    ...prev,
-                    [updated.id]: updated,
-                  }));
-                  loadSkills();
-                }}
-                onSkillDeleted={() => {
-                  setSelectedId(null);
-                  setSelectedFilePath(null);
-                  loadSkills();
-                }}
-              />
-            ) : (
-              <EmptyState
-                icon={Puzzle}
-                title="暂无选中技能"
-                description="请从左侧列表选择一个技能以查看详细规格及文件树"
-              />
-            )}
+          <div className="flex flex-1 min-w-0 flex-col">
+            <div className="bg-card border-border min-h-[500px] flex-1 rounded-2xl border p-6 shadow-sm transition-all">
+              {selectedSkill ? (
+                <SkillDetailPanel
+                  skill={selectedSkill}
+                  selectedFilePath={selectedFilePath}
+                  onSelectFilePath={setSelectedFilePath}
+                  onOpenCreate={handleOpenCreate}
+                  onSkillUpdated={(updated) => {
+                    setSkillDetails((prev) => ({
+                      ...prev,
+                      [updated.id]: updated,
+                    }));
+                    loadSkills();
+                  }}
+                  onSkillDeleted={() => {
+                    setSelectedId(null);
+                    setSelectedFilePath(null);
+                    loadSkills();
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  icon={Puzzle}
+                  title="暂无选中技能"
+                  description="请从左侧列表选择一个技能以查看详细规格及文件树"
+                />
+              )}
+            </div>
           </div>
         </div>
+        )}
       </div>
       <CreateSkillModal
         open={showCreateModal}

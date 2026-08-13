@@ -80,7 +80,7 @@ const SYSTEM_PROMPT = `你是 HermesClaw-v2 的 Hermes 智能控制面，面向�
 async function collectSnapshot(): Promise<HermesSystemSnapshot> {
   const since = new Date(Date.now() - WINDOW_HOURS * 60 * 60 * 1000)
   const [pendingProposals, logs, atRiskCount, brainStats] = await Promise.all([
-    prisma.harnessProposal.count({ where: { status: "pending" } }),
+    prisma.harnessProposal.count({ where: { status: { in: ["draft", "pending"] } } }),
     prisma.agentLog.findMany({
       where: { createdAt: { gte: since } },
       select: { status: true },
@@ -337,7 +337,7 @@ export async function generateHermesSuggestions(): Promise<HermesSuggestionsResu
   const result: HermesSuggestionsResult = {
     suggestions: generated.suggestions,
     snapshot,
-    provider: routing.provider,
+    provider: routing.provider === "anthropic" ? "anthropic" : "deepseek",
     model: generated.model,
   }
 

@@ -137,19 +137,28 @@ export async function dispatchWorkflowRunExecution(
   })
 
   // 4. 触发执行；错误必须显式记录，禁止静默吞掉（AGENTS.md §3.5 v3.11）
-  executeWorkflowRun(runId, workspaceId, deps).catch(async (err) => {
-    const errorMessage = err instanceof Error ? err.message : String(err)
-    logger.error("[workflow-execute-service] WorkflowRun 执行失败", {
-      runId,
-      workspaceId,
-      error: errorMessage,
+  // P0-007: 成功和失败都必须更新审计状态
+  executeWorkflowRun(runId, workspaceId, deps)
+    .then(async () => {
+      await updateAuditEntry({
+        auditId: audit.auditId,
+        status: "success",
+        detail: `WorkflowRun 执行完成: ${runId}`,
+      })
     })
-    await updateAuditEntry({
-      auditId: audit.auditId,
-      status: "failed",
-      detail: `执行失败: ${errorMessage}`,
+    .catch(async (err) => {
+      const errorMessage = err instanceof Error ? err.message : String(err)
+      logger.error("[workflow-execute-service] WorkflowRun 执行失败", {
+        runId,
+        workspaceId,
+        error: errorMessage,
+      })
+      await updateAuditEntry({
+        auditId: audit.auditId,
+        status: "failed",
+        detail: `执行失败: ${errorMessage}`,
+      })
     })
-  })
 
   // 预记录审计在同步阶段已创建；异步执行成功后由 runtime-engine 内部再更新为 success
   return { runId, auditId: audit.auditId }

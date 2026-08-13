@@ -47,7 +47,7 @@ export function UpgradeToast() {
   const pendingIds = useMemo(
     () =>
       (harnessProposals || [])
-        .filter((p) => p.status === "pending")
+        .filter((p) => p.status === "draft" || p.status === "pending")
         .map((p) => p.id),
     [harnessProposals],
   );

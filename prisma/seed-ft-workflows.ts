@@ -8,7 +8,11 @@ import { PrismaClient } from '../apps/web/src/generated/prisma-v2/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
 
-const pool = new Pool({ connectionString: process.env['DATABASE_URL'] ?? 'postgresql://postgres:postgres@localhost:5432/hermesclaw', max: 5 })
+const connectionString = process.env['DATABASE_URL']
+if (!connectionString || connectionString.trim() === '') {
+  throw new Error('DATABASE_URL is required for seed scripts. No localhost fallback in production.')
+}
+const pool = new Pool({ connectionString, max: 5 })
 const adapter = new PrismaPg(pool)
 const prisma = new PrismaClient({ adapter, log: ['error'] })
 

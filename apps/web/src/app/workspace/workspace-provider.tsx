@@ -6,15 +6,7 @@ import { TopBar } from "@/components/layout/TopBar";
 import { Toaster } from "@/components/ui/sonner";
 import { WorkspaceOverlays } from "@/components/layout/workspace-overlays";
 import { useUser } from "@/hooks/use-user";
-import dynamic from "next/dynamic";
-
-const OpenClawStreamBridge =
-  process.env.NODE_ENV === "production"
-    ? dynamic(
-        () => import("@/components/layout/openclaw-stream-bridge").then(m => ({ default: m.OpenClawStreamBridge })),
-        { ssr: false }
-      )
-    : () => null;
+import { OpenClawStreamProvider } from "@/contexts/openclaw-stream-context";
 
 export type WorkspaceMode = "session" | "config";
 
@@ -62,18 +54,26 @@ export default function WorkspaceProvider({
     setWorkspaceId(workspaceId);
   }, [workspaceId, setWorkspaceId]);
 
+  // PERF(v3.44): 用 OpenClawStreamProvider 包裹工作台根，全工作台共享单一 SSE 连接
+  const shellContent = (
+    <div className="bg-background flex h-screen overflow-hidden">
+      <Sidebar />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <TopBar />
+        <main className="flex-1 overflow-y-auto">{children}</main>
+      </div>
+      <WorkspaceOverlays />
+      <Toaster richColors closeButton position="bottom-right" />
+    </div>
+  )
+
   return (
     <WorkspaceContext.Provider value={{ mode, setMode, workspaceId }}>
-      <div className="bg-background flex h-screen overflow-hidden">
-        <OpenClawStreamBridge />
-        <Sidebar />
-        <div className="flex flex-1 flex-col overflow-hidden">
-          <TopBar />
-          <main className="flex-1 overflow-y-auto">{children}</main>
-        </div>
-        <WorkspaceOverlays />
-        <Toaster richColors closeButton position="bottom-right" />
-      </div>
+      {process.env.NODE_ENV === "production" ? (
+        <OpenClawStreamProvider>{shellContent}</OpenClawStreamProvider>
+      ) : (
+        shellContent
+      )}
     </WorkspaceContext.Provider>
   );
 }

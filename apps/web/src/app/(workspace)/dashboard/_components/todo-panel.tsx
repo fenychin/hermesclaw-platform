@@ -284,7 +284,7 @@ export function TodoPanel() {
   const totalCount = approvals.length + runs.length + schedules.length;
 
   return (
-    <div className="bg-card/45 border border-border backdrop-blur-md rounded-2xl overflow-hidden">
+    <div className="bg-card border border-border rounded-2xl overflow-hidden">
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}

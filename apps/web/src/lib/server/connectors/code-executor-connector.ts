@@ -19,9 +19,21 @@
  */
 
 import { spawnSync } from "child_process"
-import type { ConnectorLease } from "@hermesclaw/event-contracts"
-import { CodeExecutorInputSchema, type CodeExecutorInput } from "@hermesclaw/event-contracts"
+import crypto from "crypto"
+import type { ConnectorLease, ActionReceipt } from "@hermesclaw/event-contracts"
+import {
+  CodeExecutorInputSchema,
+  type CodeExecutorInput,
+  ConnectorLeaseSchema,
+  ActionReceiptSchema,
+} from "@hermesclaw/event-contracts"
 import { ZodError } from "zod"
+// P0-001 修复：补齐四项合规（leaseToken / 预审计 / ActionReceipt / 渠道校验）
+import { createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { validateChannelConfig, validateLeaseToken, LeaseTokenValidationError } from "@/lib/server/adapters/openclaw/channel-config"
+import { storeReceipt } from "@/lib/server/receipt-store"
+import { logger } from "@/lib/logger"
+import type { AuditRiskLevel } from "@/types"
 
 /** 单次执行最长时长（默认 30 秒，硬上限）。 */
 export const CODE_EXECUTOR_DEFAULT_TIMEOUT_MS = 30_000
@@ -139,31 +151,48 @@ export function executeCode(input: CodeExecutorInput): CodeExecutorResult {
 }
 
 /**
- * CodeExecutorConnector —— 高层封装（含租约校验与风险等级强制）。
+ * CodeExecutorConnector —— 高层封装（含租约校验、预审计、ActionReceipt 回执）。
+ *
+ * P0-001 修复：参照 http-connector.ts 标杆实现，补齐四项合规：
+ *   1. validateLeaseToken（acp-/lease- 前缀触发数据库反向查验 ApprovalCheckpoint）
+ *   2. validateChannelConfig（渠道注册校验）
+ *   3. createAuditEntry / updateAuditEntry（预执行审计 + 二阶段状态更新）
+ *   4. storeReceipt + ActionReceiptSchema.parse（ActionReceipt 持久化 + 强校验）
  *
  * @example
  *   const connector = new CodeExecutorConnector(lease)
- *   const result = await connector.run({
+ *   const receipt = await connector.run({
  *     category: "code-executor",
  *     connectorId: "code-exec-001",
  *     language: "python",
  *     code: "print('hello')",
  *     timeoutMs: 5000,
- *   })
+ *   }, workflowRunId, idempotencyKey)
  */
 export class CodeExecutorConnector {
   constructor(public readonly lease: ConnectorLease) {}
 
   /**
-   * 执行代码片段。
+   * 执行代码片段（含完整治理链路）。
    *
    * —— 默认要求 lease.maxRiskLevel ≥ "high"（L0 + 审批链）。
    * —— 工作目录默认限制为 workingDir || process.cwd()，调用方应自行传入安全目录。
+   * —— 返回 ActionReceipt（AGENTS.md §3.4 幂等与回执）。
+   *
+   * @param input 代码执行入参（zod 校验后）
+   * @param workflowRunId 工作流运行 ID（用于审计顶层关联）
+   * @param idempotencyKey 幂等键（用于回执去重）
+   * @returns ActionReceipt（含 compensationStrategy + version）
    */
-  async run(input: CodeExecutorInput): Promise<CodeExecutorResult> {
-    // 1. 风险等级硬约束：代码执行器必须 L0（高危 + 审批）
-    // —— ConnectorLeaseSchema.maxRiskLevel 在 "critical" 时审计侧映射为 high；
-    //    此处我们要求 maxRiskLevel >= "high" 才能执行。
+  async run(
+    input: CodeExecutorInput,
+    workflowRunId: string,
+    idempotencyKey: string,
+  ): Promise<ActionReceipt> {
+    // 1. 强契约校验（ConnectorLeaseSchema.parse）
+    ConnectorLeaseSchema.parse(this.lease)
+
+    // 1.1 风险等级硬约束：代码执行器必须 L0（高危 + 审批）
     if (!["high", "critical"].includes(this.lease.maxRiskLevel)) {
       throw new Error(
         `[code-executor-connector] 代码执行器是高危操作，要求租约 maxRiskLevel >= "high"。` +
@@ -171,14 +200,133 @@ export class CodeExecutorConnector {
       )
     }
 
-    // 2. 租约状态校验
+    // 1.2 租约状态校验
     if (this.lease.status !== "active") {
       throw new Error(
         `[code-executor-connector] 租约状态非 active（当前: ${this.lease.status}），无法执行代码`,
       )
     }
 
+    // 1.3 高危租约校验（AGENTS.md §6.6 物理写连接器租约回校验）
+    // P0-001 修复：acp-/lease- 前缀触发数据库反向查验 ApprovalCheckpoint
+    if (this.lease.leaseId.startsWith('acp-') || this.lease.leaseId.startsWith('lease-')) {
+      await validateLeaseToken(this.lease.leaseId, this.lease.workspaceId, {
+        workflowRunId,
+        traceId: this.lease.traceId ?? undefined,
+        actor: this.lease.runtimeId || 'system',
+      });
+    }
+
+    // 1.4 渠道注册校验（确保 channelId 有活跃的 ConnectorLease）
+    const isChannelRegistered = await validateChannelConfig(this.lease.connectorId, this.lease.workspaceId);
+    if (!isChannelRegistered) {
+      throw new LeaseTokenValidationError(
+        `[code-executor-connector] Channel ${this.lease.connectorId} has no active ConnectorLease. Register it via POST /api/openclaw/channels first.`
+      );
+    }
+
+    // 2. 预执行审计（AGENTS.md §3.5 连接器预执行审计约定）
+    const actor = await actorFromSession()
+    const auditRiskLevel: AuditRiskLevel =
+      this.lease.maxRiskLevel === "critical" ? "high" : (this.lease.maxRiskLevel as AuditRiskLevel)
+
+    const connectorAudit = await createAuditEntry({
+      actor,
+      action: "connector.execute",
+      targetType: "connector",
+      targetId: this.lease.connectorId,
+      detail: `CodeExecutor executing ${input.language} code (connectorId=${input.connectorId})`,
+      riskLevel: auditRiskLevel,
+      workspaceId: this.lease.workspaceId,
+      workflowRunId,
+      traceId: this.lease.traceId ?? undefined,
+      contextSnapshot: {
+        language: input.language,
+        connectorId: input.connectorId,
+        idempotencyKey,
+      },
+    })
+
     // 3. 执行代码
-    return executeCode(input)
+    let outcome: "success" | "failure" = "success"
+    let errorCode: string | undefined
+    let result: CodeExecutorResult
+
+    try {
+      result = executeCode(input)
+      if (result.exitCode !== 0) {
+        outcome = "failure"
+        errorCode = `CODE_EXIT_${result.exitCode}`
+      }
+    } catch (err) {
+      outcome = "failure"
+      errorCode = "CODE_EXEC_ERROR"
+      result = {
+        stdout: "",
+        stderr: err instanceof Error ? err.message : String(err),
+        exitCode: -1,
+        durationMs: 0,
+        language: input.language,
+        timedOut: false,
+      }
+    }
+
+    // 4. 更新预执行审计状态（AGENTS.md §3.5 两阶段审计）
+    await updateAuditEntry({
+      auditId: connectorAudit.auditId,
+      status: outcome === "success" ? "success" : "failed",
+      detail: outcome === "success"
+        ? `CodeExecutor ${input.language} execution completed (exitCode=${result.exitCode}, durationMs=${result.durationMs})`
+        : `CodeExecutor ${input.language} execution failed: ${errorCode} (exitCode=${result.exitCode})`,
+    })
+
+    // 5. 组装 ActionReceipt（AGENTS.md §3.4 幂等与补偿）
+    const receipt: ActionReceipt = {
+      receiptId: `rcpt-${crypto.randomUUID()}`,
+      taskId: this.lease.taskId,
+      workflowRunId,
+      connectorId: this.lease.connectorId,
+      idempotencyKey,
+      outcome,
+      executedAt: new Date().toISOString(),
+      response: {
+        stdout: result.stdout,
+        stderr: result.stderr,
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        language: result.language,
+        timedOut: result.timedOut,
+      },
+      errorCode,
+      compensationStrategy:
+        "Code execution is inherently non-reversible. Compensation: verify output integrity and " +
+        "manually undo any side effects (file writes, network calls) from the executed code. " +
+        `Original idempotencyKey=${idempotencyKey} for traceability.`,
+      version: "1.0.0",
+    }
+
+    // 5.5 存入数据库（P0 四层日志链贯通；traceId 透传）
+    try {
+      await storeReceipt({
+        receiptId: receipt.receiptId,
+        taskId: receipt.taskId,
+        workflowRunId: receipt.workflowRunId,
+        connectorId: receipt.connectorId,
+        idempotencyKey: receipt.idempotencyKey,
+        outcome: receipt.outcome,
+        executedAt: receipt.executedAt,
+        response: receipt.response,
+        errorCode: receipt.errorCode,
+        compensationStrategy: receipt.compensationStrategy,
+        version: receipt.version,
+        workspaceId: this.lease.workspaceId,
+        traceId: this.lease.traceId ?? undefined,
+      })
+    } catch (storeErr) {
+      logger.error("[code-executor-connector] ActionReceipt 存库失败", { error: storeErr instanceof Error ? storeErr.message : String(storeErr) })
+    }
+
+    // 6. 强校验 ActionReceipt 并返回
+    return ActionReceiptSchema.parse(receipt)
   }
 }

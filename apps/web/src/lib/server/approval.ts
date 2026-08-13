@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma-v2/client";
+import type { Prisma } from "@/generated/prisma-v3/client";
 import { isCheckpointExpired } from "@hermesclaw/event-contracts";
 import { AuditAction } from "@hermesclaw/event-contracts";
 import type {
@@ -42,6 +42,18 @@ export interface ApprovalDeps {
   triggerCanary?: (proposalId: string) => Promise<void>;
   // P1-A 实现：approval 通过后立即触发快照
   recordProposalSnapshot?: (proposalId: string) => Promise<void>;
+  /**
+   * v3.44.x：L3/L4 二次确认门禁。
+   * - 注入后，`decideApprovalCheckpoint` 在校验完存在/已决/过期/越权后、写 DB 之前会调用一次。
+   * - 返回 `{ ok: false, response }` 时抛 `ApprovalConfirmationRequiredError`，调用方需 catch 并把 `response` 原样返回给前端。
+   * - 未注入时视为「已确认」（向后兼容；旧测试与脚本无需修改）。
+   */
+  runL3Gate?: (input: {
+    automationLevel: string;
+    riskLevel: string;
+    confirmed: boolean;
+    actionName: string;
+  }) => Promise<{ ok: true } | { ok: false; response: Response }>;
 }
 
 const defaultDeps: ApprovalDeps = {
@@ -80,6 +92,19 @@ export class UnauthorizedSignerError extends Error {
   constructor(checkpointId: string, signer: string) {
     super(`Signer ${signer} is not authorized for checkpoint ${checkpointId}`);
     this.name = 'UnauthorizedSignerError';
+  }
+}
+
+/**
+ * v3.44.x：L3 高风险动作未携带 confirm=true 时抛出。
+ * 路由层 catch 后直接将 `response` 原样返回给客户端（与 `checkAutomationGate` 的 409+requiresConfirmation 形态保持一致）。
+ */
+export class ApprovalConfirmationRequiredError extends Error {
+  readonly response: Response;
+  constructor(response: Response) {
+    super('需要二次确认');
+    this.name = 'ApprovalConfirmationRequiredError';
+    this.response = response;
   }
 }
 
@@ -215,7 +240,8 @@ export async function decideApprovalCheckpoint(
   decision: 'approved' | 'rejected',
   decidedBy: string,
   reasonOrDeps?: string | ApprovalDeps,
-  deps?: ApprovalDeps
+  deps?: ApprovalDeps,
+  opts?: { confirmed?: boolean },
 ): Promise<HumanApprovalCheckpoint> {
   let reason: string | undefined = undefined;
   let activeDeps = defaultDeps;
@@ -279,6 +305,21 @@ export async function decideApprovalCheckpoint(
     }
   }
 
+  // 3.6 L3/L4 二次确认门禁（v3.44.x）
+  // —— 必须在多签/已决/过期校验之后、DB 写之前。
+  // —— 未注入 runL3Gate 时视为「已确认」（向后兼容），注入后未传 confirm=true 则 409。
+  if (activeDeps.runL3Gate) {
+    const gate = await activeDeps.runL3Gate({
+      automationLevel: checkpoint.automationLevel,
+      riskLevel: checkpoint.riskLevel,
+      confirmed: !!opts?.confirmed,
+      actionName: `审批决策：${checkpoint.actionSummary}`,
+    });
+    if (!gate.ok) {
+      throw new ApprovalConfirmationRequiredError(gate.response);
+    }
+  }
+
   // 4. 一票否决分支：拒绝 (rejected) 直接终止
   if (decision === 'rejected') {
     const updatedRecord = await prisma.approvalCheckpoint.update({
@@ -313,6 +354,9 @@ export async function decideApprovalCheckpoint(
         }
       }
     }
+
+    // v3.44.03-dev: 联动拒绝 L4 SkillBinding（pending → rejected）
+    await rejectSkillBindingByApproval(checkpointId, decidedBy);
 
     return mapDbToCheckpoint(updatedRecord);
   }
@@ -375,6 +419,12 @@ export async function decideApprovalCheckpoint(
 
       // M11.1 发现#3：联动激活 pending_approval 状态的 ConnectorLease
       await activateConnectorLeaseByApproval(checkpointId, decidedBy, activeDeps);
+
+      // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
+      await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
+
+      // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
+      await activateSkillBindingByApproval(checkpointId, decidedBy);
 
       return mapDbToCheckpoint(updatedRecord);
     } else {
@@ -448,6 +498,12 @@ export async function decideApprovalCheckpoint(
     // M11.1 发现#3：联动激活 pending_approval 状态的 ConnectorLease
     await activateConnectorLeaseByApproval(checkpointId, decidedBy, activeDeps);
 
+    // P1-4: 联动执行已审批的 connector setup（恢复冻结的 intent）
+    await executeApprovedConnectorSetupIfAny(checkpointId, checkpoint.workspaceId, decidedBy);
+
+    // v3.44.03-dev: 联动激活 L4 SkillBinding（pending → approved，恢复可调度）
+    await activateSkillBindingByApproval(checkpointId, decidedBy);
+
     return mapDbToCheckpoint(updatedRecord);
   }
 }
@@ -501,6 +557,146 @@ async function activateConnectorLeaseByApproval(
         traceId: lease.traceId ?? null,
       },
     });
+  }
+}
+
+/**
+ * v3.44.03-dev: 审批通过后激活关联的 pending SkillBinding（L4 状态机）。
+ * v3.44.08-dev: 升级为批量激活，从关联的 HarnessProposal 中取出 finalSkillIds，
+ *               用于 PUT /skill-bindings 产生的多技能变更提案。
+ *
+ * - 仅作用于 approvalCheckpointId === checkpointId 且 approvalStatus === 'pending' 的 SkillBinding
+ * - 调用 SkillBindingService.approveBindingsByCheckpoint 批量激活并同步 Agent.bindSkills
+ * - 0 个命中是合法的（审批流可能与 SkillBinding 无关）
+ * - 任何错误不阻断审批主流程（仅 warn 日志）
+ */
+async function activateSkillBindingByApproval(
+  checkpointId: string,
+  decidedBy: string,
+): Promise<void> {
+  try {
+    const { SkillBindingService } = await import('./skill-binding-service')
+
+    // v3.44.08-dev: 从关联的 HarnessProposal 中获取 finalSkillIds
+    // checkpoint.inputSnapshot 包含 { proposalId, agentId, proposedSkills }
+    const checkpoint = await prisma.approvalCheckpoint.findUnique({
+      where: { checkpointId },
+      select: { inputSnapshot: true },
+    })
+    const inputSnapshot = checkpoint?.inputSnapshot as Record<string, unknown> | null
+    const proposalId = inputSnapshot?.proposalId as string | undefined
+
+    let finalSkillIds: string[] = []
+    if (proposalId) {
+      const proposal = await prisma.harnessProposal.findUnique({
+        where: { id: proposalId },
+        select: { proposedChange: true },
+      })
+      if (proposal?.proposedChange) {
+        try {
+          const proposedChange = typeof proposal.proposedChange === 'string'
+            ? JSON.parse(proposal.proposedChange)
+            : proposal.proposedChange
+          finalSkillIds = proposedChange?.skillBindings ?? []
+        } catch {
+          finalSkillIds = []
+        }
+      }
+    }
+
+    await SkillBindingService.approveBindingsByCheckpoint(checkpointId, decidedBy, finalSkillIds)
+  } catch (err: any) {
+    // 未找到匹配的 pending SkillBinding 是合法的（不是所有审批都关联 SkillBinding）
+    // 其他错误也不阻断审批主流程（best-effort 联动）
+    if (!err.message?.includes('未找到')) {
+      console.warn('[approval] activateSkillBindingByApproval failed (non-blocking)', {
+        checkpointId,
+        decidedBy,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+}
+
+/**
+ * v3.44.03-dev: 审批拒绝后将关联的 pending SkillBinding 标记为 rejected。
+ *
+ * - 仅作用于 approvalCheckpointId === checkpointId 且 approvalStatus === 'pending' 的 SkillBinding
+ * - 调用 SkillBindingService.rejectBinding 将状态从 pending → rejected
+ * - 0 个命中是合法的
+ * - 任何错误不阻断审批主流程（仅 warn 日志）
+ */
+async function rejectSkillBindingByApproval(
+  checkpointId: string,
+  rejectedBy: string,
+): Promise<void> {
+  try {
+    const { SkillBindingService } = await import('./skill-binding-service')
+    await SkillBindingService.rejectBinding(checkpointId, rejectedBy)
+  } catch (err: any) {
+    if (!err.message?.includes('未找到')) {
+      console.warn('[approval] rejectSkillBindingByApproval failed (non-blocking)', {
+        checkpointId,
+        rejectedBy,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+}
+
+/**
+ * P1-4: 审批通过后，检查是否有关联的 connector setup 需要恢复执行。
+ * 如果 checkpoint 的 taskId 以 "connector-setup-" 开头，则调用 executeApprovedConnectorSetup。
+ * 0 个命中是合法的（审批流可能与 connector setup 无关）。
+ */
+async function executeApprovedConnectorSetupIfAny(
+  checkpointId: string,
+  workspaceId: string,
+  decidedBy: string,
+): Promise<void> {
+  const checkpoint = await prisma.approvalCheckpoint.findFirst({
+    where: { checkpointId, workspaceId },
+    select: { taskId: true },
+  });
+  if (!checkpoint?.taskId || !checkpoint.taskId.startsWith("connector-setup-")) {
+    return;
+  }
+
+  try {
+    const { executeApprovedConnectorSetup } = await import("@/lib/server/connector-setup-execution-service");
+    await executeApprovedConnectorSetup({
+      checkpointId,
+      workspaceId,
+      decidedBy,
+    });
+  } catch (err) {
+    // 执行失败不阻断审批决策本身，但写审计记录
+    await deps_writeAuditLog_safe(workspaceId, decidedBy, "connector.setup.execution_failed", "connector", checkpointId, err);
+  }
+}
+
+/** 安全写审计 helper（不抛错） */
+async function deps_writeAuditLog_safe(
+  workspaceId: string,
+  actor: string,
+  action: string,
+  targetType: string,
+  targetId: string,
+  err: unknown,
+): Promise<void> {
+  try {
+    const { writeAuditLog } = await import("./audit");
+    await writeAuditLog({
+      workspaceId,
+      actor,
+      action,
+      targetType,
+      targetId,
+      detail: `连接器配置审批后执行失败: ${err instanceof Error ? err.message : String(err)}`,
+      riskLevel: "high",
+    });
+  } catch {
+    // 最终兜底
   }
 }
 

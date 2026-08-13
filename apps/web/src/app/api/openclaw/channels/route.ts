@@ -15,10 +15,14 @@ import { z } from "zod"
 import { createGatewayClient } from "@/lib/server/adapters/openclaw/gateway-client"
 import {
   createChannelConfigAdapter,
+  registerChannelConfig,
   type ChannelType,
   type ChannelConfig,
+  type ConnectorChannelType,
+  type ChannelConfigInput,
 } from "@/lib/server/adapters/openclaw/channel-config"
 import { withRBAC } from "@/lib/server/api-handler"
+import { actorFromSession } from "@/lib/server/audit"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const dynamic = "force-dynamic"
@@ -39,6 +43,30 @@ const AddChannelBodySchema = z.object({
   name: z.string().max(100).optional(),
   token: z.string().min(1).optional(),
   accountId: z.string().max(100).optional(),
+})
+
+/**
+ * Connector Channel 注册 schema（v3.44.03-dev — Hermes 闭环）。
+ *
+ * 当 POST body 包含 `channelType` 字段时，走 register 闭环流程；
+ * 否则回退到旧的 chat channel addChannel 流程（向后兼容）。
+ *
+ * v3.44.03-dev：taskId/workflowRunId/traceId/idempotencyKey/agentId 改为必填
+ * （复审要求：所有执行操作必须绑定 workflowRunId/taskId）。
+ * 若前端未提供，API 路由自动生成。
+ */
+const ConnectorChannelTypeSchema = z.enum(["http", "email", "openclaw-gateway"])
+
+const RegisterChannelBodySchema = z.object({
+  channelId: z.string().min(1),
+  channelType: ConnectorChannelTypeSchema,
+  config: z.record(z.string(), z.unknown()),
+  agentId: z.string().min(1),
+  industryId: z.string().optional(),
+  taskId: z.string().optional(),
+  workflowRunId: z.string().optional(),
+  traceId: z.string().optional(),
+  idempotencyKey: z.string().optional(),
 })
 
 // ------------------------------------------------------------
@@ -77,7 +105,7 @@ export const GET = withRBAC(async (_req: Request, _ctx: WorkspaceContext): Promi
 // POST /api/openclaw/channels
 // ------------------------------------------------------------
 
-export const POST = withRBAC(async (req: Request, _ctx: WorkspaceContext): Promise<Response> => {
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext): Promise<Response> => {
   let raw: unknown
   try {
     raw = await req.json()
@@ -95,6 +123,89 @@ export const POST = withRBAC(async (req: Request, _ctx: WorkspaceContext): Promi
     )
   }
 
+  // ─── 格式分支：channelType 字段存在 → 新 register 流程；否则回退旧 chat channel 流程 ───
+  const isRegisterFormat =
+    typeof raw === "object" && raw !== null && "channelType" in raw
+
+  if (isRegisterFormat) {
+    // ─── 新 register 流程：connector channel 注册 + ConnectorLease 签发 ───
+    const parsed = RegisterChannelBodySchema.safeParse(raw)
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "注册渠道请求参数不合法",
+            reason: parsed.error.issues[0]?.message ?? "字段校验失败",
+            nextStep: "请确认 channelId、channelType、config 字段填写正确",
+          },
+        },
+        { status: 400 }
+      )
+    }
+
+    try {
+      const actor = await actorFromSession()
+      // v3.44.03-dev: 自动生成闭环必填字段（若前端未提供）
+      const crypto = await import("crypto")
+      const taskId = parsed.data.taskId || `task-${crypto.randomUUID()}`
+      const workflowRunId = parsed.data.workflowRunId || `run-${crypto.randomUUID()}`
+      const traceId = parsed.data.traceId || crypto.randomUUID()
+      const idempotencyKey = parsed.data.idempotencyKey || `idem-${crypto.randomUUID()}`
+
+      const input: ChannelConfigInput = {
+        channelId: parsed.data.channelId,
+        channelType: parsed.data.channelType as ConnectorChannelType,
+        config: parsed.data.config,
+        workspaceId: ctx.workspaceId || "default",
+        agentId: parsed.data.agentId,
+        industryId: parsed.data.industryId,
+        taskId,
+        workflowRunId,
+        traceId,
+        idempotencyKey,
+        actor,
+      }
+      const registration = await registerChannelConfig(input)
+
+      if (registration.status === "error") {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              message: `注册「${parsed.data.channelType}」渠道失败`,
+              reason: registration.error ?? "未知原因",
+              nextStep: "请查看 AuditLog channel.config.rollback 排查原因",
+            },
+          },
+          { status: 500 }
+        )
+      }
+
+      const status = registration.status === "active" ? 200 : 202
+      return NextResponse.json(
+        {
+          ok: true,
+          data: registration,
+        },
+        { status }
+      )
+    } catch (err) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            message: "注册渠道失败",
+            reason: err instanceof Error ? err.message : String(err),
+            nextStep: "请稍后重试",
+          },
+        },
+        { status: 500 }
+      )
+    }
+  }
+
+  // ─── 旧 chat channel 流程（向后兼容）───
   const parsed = AddChannelBodySchema.safeParse(raw)
   if (!parsed.success) {
     return NextResponse.json(
@@ -153,4 +264,4 @@ export const POST = withRBAC(async (req: Request, _ctx: WorkspaceContext): Promi
 }, "ADMIN")
 
 // 仅占位：导出 ChannelType 让消费方了解支持范围（不影响运行）
-export type { ChannelType }
+export type { ChannelType, ConnectorChannelType, ChannelConfigInput }

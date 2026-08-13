@@ -17,7 +17,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
 import { logger } from "@/lib/logger";
 import { getProjectWorkflowRunIds } from "@/lib/server/project-service";
-import { getReceiptsByWorkflowRun, type EnrichedReceipt } from "@/lib/server/receipt-store";
+import { getEnrichedReceiptsByWorkflowRun, type EnrichedReceipt } from "@/lib/server/receipt-store";
 
 export const GET = withRBAC(async (req: Request, ctx: any, routeContext: { params: Promise<{ id: string }> }) => {
   const { id: projectId } = await routeContext.params;
@@ -54,7 +54,7 @@ export const GET = withRBAC(async (req: Request, ctx: any, routeContext: { param
     const allReceipts: EnrichedReceipt[] = [];
     const receiptsPerRun = await Promise.all(
       projectRuns.workflowRunIds.map((runId) =>
-        getReceiptsByWorkflowRun(ctx.workspaceId, runId),
+        getEnrichedReceiptsByWorkflowRun(ctx.workspaceId, runId),
       ),
     );
     for (const list of receiptsPerRun) {

@@ -3,7 +3,7 @@
  */
 import { Pool } from "pg"
 import { PrismaPg } from "@prisma/adapter-pg"
-import { PrismaClient } from "@/generated/prisma-v2/client"
+import { PrismaClient } from "@/generated/prisma-v3/client"
 
 async function main() {
   const url = process.env["DATABASE_URL"] || "postgresql://postgres:postgres@localhost:5432/hermesclaw"
@@ -73,7 +73,7 @@ async function main() {
     const expectedHash = createHash("sha256").update(hashPayload).digest("hex").slice(0, 16)
     // 由于 hash 计算时 executedAt 是字符串而非 Date，这里使用真实的 executedAt 重新计算
     // 仅做结构性验证：r1.receiptHash 是 16 字符
-    console.log("✅ receiptHash =", r1.receiptHash, "长度 =", r1.receiptHash.length)
+    console.log("✅ receiptHash =", r1.receiptHash, "长度 =", r1.receiptHash?.length ?? 0)
 
     // 清理
     await prisma.actionReceipt.deleteMany({ where: { workspaceId: wsId } })

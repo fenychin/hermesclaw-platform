@@ -119,7 +119,13 @@ export const MemoryPolicySchema = z.object({
   /** 长期记忆保留策略。 */
   longTermRetention: z.enum(["forever", "prune", "archive"]).default("forever"),
   /** 记忆检索策略。 */
-  retrievalStrategy: z.enum(["recency", "relevance", "hybrid"]).default("hybrid"),
+  retrievalStrategy: z.enum(["hybrid", "semantic", "keyword"]).default("hybrid"),
+  /**
+   * 记忆检索 topK 上限（1-100）。
+   * 控制每次 MemoryService.searchMemory 返回的最大记忆条数。
+   * topK > 50 触发 ApprovalCheckpoint（riskLevel: medium）。
+   */
+  topK: z.number().int().min(1).max(100).default(20),
   /** 策略版本。 */
   version: VersionSchema,
 })

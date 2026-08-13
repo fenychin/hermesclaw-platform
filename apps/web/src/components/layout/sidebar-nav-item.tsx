@@ -13,12 +13,15 @@ interface SidebarNavItemProps {
   collapsed?: boolean;
   /** 当前路由是否激活（由父组件传入，避免子组件自行 usePathname 导致全部 re-render） */
   isActive: boolean;
+  /** 数量 badge（用于审批等需要显示未读计数的导航项） */
+  count?: number;
 }
 
 export const SidebarNavItem = memo(function SidebarNavItem({
   item,
   collapsed = false,
   isActive,
+  count,
 }: SidebarNavItemProps) {
   const router = useRouter();
   const Icon = item.icon;
@@ -28,7 +31,7 @@ export const SidebarNavItem = memo(function SidebarNavItem({
     prewarmWorkspaceRoute(item.href);
   };
 
-  const isAgents = item.href === "/workspace/agents";
+  const isAgents = item.href === "/brain/agents";
 
   return (
     <Link
@@ -63,6 +66,16 @@ export const SidebarNavItem = memo(function SidebarNavItem({
       {isAgents && !collapsed && (
         <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.2 scale-90 origin-right select-none shadow-sm shadow-primary/5 shrink-0 ml-auto">
           CORE
+        </span>
+      )}
+      {!collapsed && count !== undefined && count > 0 && (
+        <span className="text-[10px] font-bold text-danger bg-danger/10 rounded px-1.5 py-0.5 shrink-0 ml-auto">
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+      {collapsed && count !== undefined && count > 0 && (
+        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-white ring-2 ring-sidebar">
+          {count > 99 ? "99+" : count}
         </span>
       )}
     </Link>

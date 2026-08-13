@@ -4,18 +4,32 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { PanelLeftClose, PanelLeftOpen, X, Bell } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { mainNav, bottomNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
+import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { SidebarRecent } from "./sidebar-recent";
 import { SidebarBrain } from "./sidebar-brain";
-import { CommandPaletteTrigger } from "@/components/command-palette";
+import { FeedbackDialog } from "../feedback/feedback-dialog";
 import { cn } from "@/lib/utils";
 import { prewarmWorkspaceRoute } from "@/lib/workspace-route-prewarm";
-import { AccountMenu } from "./AccountMenu";
+
+/** 获取待审批数量 */
+async function fetchPendingApprovalsCount(): Promise<number> {
+  try {
+    const res = await fetch("/api/approvals?status=pending&limit=1");
+    if (!res.ok) return 0;
+    const json = (await res.json()) as Record<string, unknown>;
+    if (json.success === false) return 0;
+    const data = json.data as Record<string, unknown> | undefined;
+    return (data?.total as number) ?? 0;
+  } catch {
+    return 0;
+  }
+}
 
 /** 左侧固定侧边栏：品牌区 + 主导航 + 可展开最近 + 左下角固定设置 */
 export function Sidebar() {
@@ -23,6 +37,15 @@ export function Sidebar() {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const mobileSidebarOpen = useUiStore((s) => s.mobileSidebarOpen);
   const setMobileSidebarOpen = useUiStore((s) => s.setMobileSidebarOpen);
+
+  // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见
+  const { role } = useCurrentWorkspaceRole();
+  const visibleMainNav = mainNav.filter(
+    (item) => !item.roles || item.roles.includes(role),
+  );
+  const visibleBottomNav = bottomNav.filter(
+    (item) => !item.roles || item.roles.includes(role),
+  );
 
   /** 响应式检测：< 1024px 为移动端 */
   const [isMobile, setIsMobile] = useState(false);
@@ -47,20 +70,37 @@ export function Sidebar() {
     }
   }, [isMobile, setMobileSidebarOpen]);
 
+  // ---- 待审批数量（首次加载 + 30s 轮询） ----
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const tick = () => { fetchPendingApprovalsCount().then((n) => { if (!cancelled) setPendingCount(n); }); };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
+
+  // ---- 意见反馈对话框 ----
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+
   // ---- 提升 usePathname 到父组件，减少子组件 context 订阅 re-render ----
   const pathname = usePathname();
 
   // ✅ pathname 变化时一次性计算所有激活项，O(N) 而非每个 item 单独判断
   const activeSet = useMemo(() => {
     const set = new Set<string>();
-    [...mainNav, ...bottomNav].forEach((item) => {
+    [...visibleMainNav, ...visibleBottomNav].forEach((item) => {
       if (item.href === "/workspace/chat") {
         if (pathname.startsWith("/workspace/") && !pathname.startsWith("/workspace/agents")) {
           set.add(item.href);
         }
+      } else if (item.href === "/brain/agents") {
+        if (pathname === "/brain/agents" || pathname.startsWith("/brain/agents/")) {
+          set.add(item.href);
+        }
       } else if (item.href === "/brain/memory") {
         if (
-          pathname.startsWith("/brain/") ||
+          (pathname.startsWith("/brain/") && !pathname.startsWith("/brain/agents")) ||
           pathname.startsWith("/knowledge") ||
           pathname.startsWith("/settings/industry-packs") ||
           pathname.startsWith("/industry-packs")
@@ -80,7 +120,7 @@ export function Sidebar() {
       }
     });
     return set;
-  }, [pathname]);
+  }, [pathname, visibleMainNav, visibleBottomNav]);
 
   // ✅ 稳定引用：activeSet 不变时 isActive 引用不变
   // → SidebarNavItem 收到相同 boolean 时 memo 浅比较通过，跳过重渲染
@@ -135,16 +175,15 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* 主导航 */}
+      {/* 主导航（业务层） */}
       <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-2">
-        {mainNav.map((item) => {
+        {visibleMainNav.map((item) => {
           // "最近"使用可展开面板（SidebarRecent），其余用标准导航项
           if (item.href === "/recent") {
             return (
               <SidebarRecent
                 key={item.href}
                 collapsed={sidebarCollapsed}
-                isActive={isActive(item.href)}
               />
             );
           }
@@ -169,51 +208,57 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* 全局命令面板入口（⌘K） */}
-      <div className={cn("px-3 py-2 shrink-0", sidebarCollapsed && "px-2")}>
-        <CommandPaletteTrigger collapsed={sidebarCollapsed} className="w-full" />
-      </div>
-
-      {/* 审批通知入口（轻量铃铛） */}
-      <div className="px-3 py-2 shrink-0">
-        <Link
-          href="/approvals"
-          className={cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-            "text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-            sidebarCollapsed && "justify-center px-0"
-          )}
-          aria-label="审批通知"
-          title="审批通知"
-        >
-          <div className="relative">
-            <Bell className="size-[18px] shrink-0" />
-            <span className="absolute -right-0.5 -top-0.5 flex size-2 items-center justify-center rounded-full bg-danger ring-2 ring-sidebar" />
-          </div>
-          {!sidebarCollapsed && <span className="truncate">审批通知</span>}
-        </Link>
-      </div>
-
-      {/* 左下角固定设置 */}
+      {/* 底部固定块：意见反馈 + 决策层（审批 / 设置）— mt-auto 贴底 */}
       <div className="mt-auto space-y-1 px-3 py-3 shrink-0">
-        {/* 1. 推荐奖励 */}
-        {(() => {
-          const rewardsItem = bottomNav.find((item) => item.href === "/rewards");
-          if (!rewardsItem) return null;
+        {/* 意见反馈入口（审批上方） */}
+        <button
+          type="button"
+          onClick={() => setFeedbackOpen(true)}
+          title="提交问题或建议"
+          aria-label="意见反馈"
+          className={cn(
+            "flex items-center rounded-xl h-10 text-sm font-medium transition-all duration-150 relative group/feedback w-full",
+            "text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+            sidebarCollapsed ? "gap-0 justify-center px-0" : "gap-3 px-3",
+          )}
+        >
+          <MessageSquarePlus
+            className={cn(
+              "size-[18px] shrink-0 transition-transform duration-200 group-hover/feedback:scale-110 text-muted-foreground",
+            )}
+          />
+          <span
+            className={cn(
+              "truncate overflow-hidden whitespace-nowrap transition-all duration-150 ease-in-out inline-block",
+              sidebarCollapsed ? "opacity-0 w-0" : "opacity-100 w-auto",
+            )}
+          >
+            意见反馈
+          </span>
+        </button>
+
+        {visibleBottomNav.map((item) => {
+          // "审批"项带待处理数量 badge
+          if (item.href === "/approvals") {
+            return (
+              <SidebarNavItem
+                key={item.href}
+                item={item}
+                collapsed={sidebarCollapsed}
+                isActive={isActive(item.href)}
+                count={pendingCount}
+              />
+            );
+          }
           return (
             <SidebarNavItem
-              key={rewardsItem.href}
-              item={rewardsItem}
+              key={item.href}
+              item={item}
               collapsed={sidebarCollapsed}
-              isActive={isActive(rewardsItem.href)}
+              isActive={isActive(item.href)}
             />
           );
-        })()}
-
-        {/* 2. 账号菜单向上展开 (替代原有的设置与升级套餐卡片，避免功能重复) */}
-        <div className={cn("pt-2", sidebarCollapsed ? "px-0" : "px-1")}>
-          <AccountMenu side="top" align="start" collapsed={sidebarCollapsed} />
-        </div>
+        })}
       </div>
     </div>
   );
@@ -274,6 +319,9 @@ export function Sidebar() {
           )}
         </AnimatePresence>
       )}
+
+      {/* 意见反馈对话框（全局唯一实例，桌面/移动端共用） */}
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </>
   );
 }

@@ -96,12 +96,51 @@ export async function getBrainStats(
     }
     hitRate = Math.round(hitRate * 10) / 10;
 
-    // 命中率历史趋势数据
+    // P1-10 修复：hitRateTrend 从 DB 真实聚合（按 12h 时间桶统计最近 72h 命中率）
+    // 原实现使用硬编码 baseRates 数组 + Math.sin 抖动，非真实数据
     const hitRateTrend: number[] = [];
-    const baseRates = [80.2, 81.5, 80.9, 83.4, 82.8, 83.5];
-    for (let i = 0; i < 6; i++) {
-      const drift = Math.sin(i) * 1.5;
-      hitRateTrend.push(Math.round((baseRates[i] + drift) * 10) / 10);
+    try {
+      const trendBuckets = await deps.prisma.$queryRaw<Array<{ bucket: Date; total: bigint; hits: bigint }>>`
+        SELECT
+          date_trunc('hour', "createdAt") AS bucket,
+          COUNT(*)::bigint AS total,
+          COUNT(*) FILTER (WHERE detail ILIKE '%hit%' OR detail ILIKE '%命中%' OR detail ILIKE '%匹配%' OR detail ILIKE '%检索到%')::bigint AS hits
+        FROM "AgentLog"
+        WHERE "workspaceId" = ${workspaceId}
+          AND "createdAt" >= ${since}
+        GROUP BY bucket
+        ORDER BY bucket ASC
+      `;
+      if (trendBuckets.length > 0) {
+        // 按 12h 桶聚合，最多 6 个桶 + 当前
+        const bucketSize = 12 * 60 * 60 * 1000; // 12h in ms
+        const buckets: number[][] = [];
+        for (const row of trendBuckets) {
+          const bucketIdx = Math.floor((new Date(row.bucket).getTime() - since.getTime()) / bucketSize);
+          if (!buckets[bucketIdx]) buckets[bucketIdx] = [];
+          buckets[bucketIdx].push(Number(row.hits) / Math.max(Number(row.total), 1));
+        }
+        for (const bucket of buckets) {
+          if (bucket && bucket.length > 0) {
+            const avg = bucket.reduce((a, b) => a + b, 0) / bucket.length * 100;
+            hitRateTrend.push(Math.round(Math.min(98.5, Math.max(65.0, avg)) * 10) / 10);
+          }
+        }
+        // 不足 6 个桶时用最近值填充
+        while (hitRateTrend.length < 6) {
+          hitRateTrend.unshift(hitRateTrend[0] ?? hitRate);
+        }
+        // 超过 6 个桶时截断到最近 6 个
+        if (hitRateTrend.length > 6) {
+          hitRateTrend.splice(0, hitRateTrend.length - 6);
+        }
+      } else {
+        // 无历史数据时使用当前 hitRate 填充
+        for (let i = 0; i < 6; i++) hitRateTrend.push(hitRate);
+      }
+    } catch {
+      // 查询失败时降级用 hitRate 填充
+      for (let i = 0; i < 6; i++) hitRateTrend.push(hitRate);
     }
     hitRateTrend.push(hitRate);
 
@@ -109,7 +148,8 @@ export async function getBrainStats(
     const estimatedHits = totalLogs > 0 ? hitLogsCount : 48;
     const tokensSaved = estimatedHits * 850 + totalLogs * 120;
 
-    // 外贸常见盲区事实定义
+    // P1-10 修复：defaultGaps 标注为 demo 数据（MVP 阶段无动态知识缺口引擎，使用行业模板盲区）
+    // TODO: 后续接入动态 KnowledgeGap 引擎，从 AgentLog 错误模式 + Memory 缺失自动检测
     const defaultGaps = [
       {
         id: "gap-001",

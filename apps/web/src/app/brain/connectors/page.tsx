@@ -1,8 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/exhaustive-deps */
 "use client";
 
-import { useState, useMemo } from "react";
-import Link from "next/link";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plug,
@@ -24,6 +23,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
+
 import { PageTransition } from "@/components/common/PageTransition";
 import { ConnectorCard, ConnectorIcon } from "@/components/common/connector-card";
 import {
@@ -118,6 +118,111 @@ function formatRelativeTime(iso: string): string {
   return `${days}天前`;
 }
 
+/** v3.44.10-dev：凭据入口面板 — 展示官方申请 URL / env vars / 文档 */
+function ConnectorCredentialPanel({
+  connector,
+}: {
+  connector: Connector & {
+    applyUrl?: string | null;
+    docsUrl?: string | null;
+    applyHint?: string | null;
+    envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>;
+    registryType?: string | null;
+    credentialKind?: string | null;
+  };
+}) {
+  const hasApplyUrl = !!connector.applyUrl;
+  const hasDocsUrl = !!connector.docsUrl;
+  const envVars = connector.envVars ?? [];
+
+  if (!hasApplyUrl && !hasDocsUrl && envVars.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="bg-card rounded-xl border border-border p-4 mt-3 space-y-3">
+      <div className="flex items-center gap-2">
+        <FileCheck className="size-4 text-brand" />
+        <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+          凭据接入指引
+        </h3>
+        {connector.credentialKind && (
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent text-foreground/70 border border-border/60 font-mono">
+            {connector.credentialKind}
+          </span>
+        )}
+      </div>
+
+      {connector.applyHint && (
+        <p className="text-muted-foreground text-xs leading-relaxed">{connector.applyHint}</p>
+      )}
+
+      {/* 官方申请入口 */}
+      {hasApplyUrl && (
+        <a
+          href={connector.applyUrl!}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="bg-brand text-white hover:bg-brand/80 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors"
+        >
+          <ExternalLink className="size-4" />
+          前往官方申请凭据
+        </a>
+      )}
+
+      {/* 文档 */}
+      {hasDocsUrl && (
+        <a
+          href={connector.docsUrl!}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="border-border text-foreground hover:bg-accent inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-medium transition-colors"
+        >
+          <Info className="size-3.5" />
+          查看集成文档
+        </a>
+      )}
+
+      {/* 必填环境变量 */}
+      {envVars.length > 0 && (
+        <div className="pt-2 border-t border-border">
+          <p className="text-foreground text-xs font-semibold mb-2">
+            需配置的环境变量
+            <span className="text-hint ml-1 font-normal">
+              （写入 apps/web/.env.local 或部署环境）
+            </span>
+          </p>
+          <div className="space-y-1.5">
+            {envVars.map((v) => (
+              <div key={v.key} className="flex items-start gap-2 text-xs">
+                <code
+                  className={cn(
+                    "px-1.5 py-0.5 rounded font-mono text-[10px] shrink-0 mt-px",
+                    v.required
+                      ? "bg-danger/10 text-danger border border-danger/30"
+                      : "bg-accent text-foreground/70 border border-border/60",
+                  )}
+                >
+                  {v.required ? "必填" : "可选"}
+                </code>
+                <div className="min-w-0 flex-1">
+                  <code className="text-foreground font-mono text-[11px]">{v.key}</code>
+                  <p className="text-hint text-[10px]">{v.label}</p>
+                  {v.placeholder && (
+                    <p className="text-hint text-[10px] italic">
+                      示例：{v.placeholder}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 连接器详情 Drawer */
 function ConnectorDrawer({
   connector,
@@ -140,6 +245,7 @@ function ConnectorDrawer({
   >("overview");
   const [checkStatus, setCheckStatus] = useState<ConnectorSelfCheck[]>([]);
   const [checking, setChecking] = useState(false);
+  const [checkLatencyMs, setCheckLatencyMs] = useState<number | null>(null);
   const [showApprovalGuide, setShowApprovalGuide] = useState(false);
 
   const { data: usageData } = useQuery({
@@ -253,6 +359,7 @@ function ConnectorDrawer({
   const successRate = connector.successRate;
   const failureRate = connector.failureRate;
 
+  // 真实化（§5.8 P2）：自检耗时记录 + 失败聚合提示
   const runSelfCheck = async () => {
     const items: ConnectorSelfCheck[] = [
       { label: "凭证有效性", key: "credential", status: "running" },
@@ -263,14 +370,18 @@ function ConnectorDrawer({
     ];
     setCheckStatus(items);
     setChecking(true);
+    setCheckLatencyMs(null);
+    const t0 = Date.now();
     try {
       const res = await apiClient.selfCheckConnector(connector.id);
+      setCheckLatencyMs(Date.now() - t0);
       if (res && res.checks) {
         setCheckStatus(res.checks as ConnectorSelfCheck[]);
       } else {
         setCheckStatus(items.map((it) => ({ ...it, status: "pass" as const })));
       }
     } catch {
+      setCheckLatencyMs(Date.now() - t0);
       setCheckStatus(
         items.map((it) => ({ ...it, status: "fail" as const, detail: "检测超时" })),
       );
@@ -416,7 +527,7 @@ function ConnectorDrawer({
 
                 {/* 成功率 */}
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">成功率</p>
+                  <p className="text-hint text-xs mb-1">成功率 · 全部历史</p>
                   <span
                     className={cn(
                       "text-xs font-bold",
@@ -435,7 +546,7 @@ function ConnectorDrawer({
 
                 {/* 失败率 */}
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">失败率</p>
+                  <p className="text-hint text-xs mb-1">失败率 · 全部历史</p>
                   <span
                     className={cn(
                       "text-xs font-bold",
@@ -453,7 +564,7 @@ function ConnectorDrawer({
                 </div>
 
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">总调用</p>
+                  <p className="text-hint text-xs mb-1">总调用 · 全部历史</p>
                   <p className="text-foreground text-xs font-bold">
                     {connector.totalCalls ?? "—"}
                   </p>
@@ -530,12 +641,20 @@ function ConnectorDrawer({
 
                 {/* C.11.2: 连接器治理/审计证据字段 */}
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">策略快照</p>
-                  <PolicySnapshotVersion version={connector.policySnapshotVersion} className="text-[10px]" />
+                  <p className="text-hint text-xs mb-1">当前策略版本</p>
+                  {connector.policySnapshotVersion ? (
+                    <PolicySnapshotVersion version={connector.policySnapshotVersion} className="text-[10px]" />
+                  ) : (
+                    <span className="text-hint text-[10px]">尚未配置策略快照</span>
+                  )}
                 </div>
                 <div className="bg-card rounded-xl border border-border p-3">
-                  <p className="text-hint text-xs mb-1">审计追踪</p>
-                  <AuditTraceId traceId={connector.auditTraceId} className="text-[10px]" />
+                  <p className="text-hint text-xs mb-1">最近审计追踪</p>
+                  {connector.auditTraceId ? (
+                    <AuditTraceId traceId={connector.auditTraceId} className="text-[10px]" />
+                  ) : (
+                    <span className="text-hint text-[10px]">暂无审计记录</span>
+                  )}
                 </div>
               </div>
 
@@ -556,9 +675,12 @@ function ConnectorDrawer({
 
               {/* 用量快照（24h） */}
               <div className="bg-card rounded-xl border border-border p-4">
-                <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide mb-3">
-                  用量快照（24h）
-                </h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+                    用量快照（24h）
+                  </h3>
+                  <span className="text-hint text-[10px]">最近 24 小时窗口</span>
+                </div>
                 {usageData ? (
                   <div className="grid grid-cols-3 gap-4 text-center">
                     <div>
@@ -694,12 +816,17 @@ function ConnectorDrawer({
                 </div>
               )}
 
-              {/* 自检 */}
+              {/* 自检（§5.8 P2 真实化 + §UI.2 耗时反馈） */}
               <div className="bg-card rounded-xl border border-border p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
-                    发布前自检
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-foreground text-xs font-semibold uppercase tracking-wide">
+                      发布前自检
+                    </h3>
+                    {checkLatencyMs != null && !checking && (
+                      <span className="text-hint text-[10px]">耗时 {checkLatencyMs}ms</span>
+                    )}
+                  </div>
                   <button
                     onClick={runSelfCheck}
                     disabled={checking}
@@ -933,6 +1060,10 @@ function ConnectorDrawer({
                   </p>
                 </div>
               </div>
+
+              {/* v3.44.10-dev 上线前：真实凭据入口（官方申请 URL + env vars） */}
+              <ConnectorCredentialPanel connector={connector as Connector & { applyUrl?: string | null; docsUrl?: string | null; applyHint?: string | null; envVars?: Array<{ key: string; label: string; required: boolean; placeholder?: string }>; registryType?: string | null; credentialKind?: string | null }} />
+
               <button
                 onClick={() => {
                   onClose();
@@ -1166,6 +1297,18 @@ function ConnectorDrawer({
                 </div>
               </div>
 
+              {/* §UI.5：跳转该连接器的审计日志 */}
+              <button
+                onClick={() => {
+                  onClose();
+                  router.push(`/settings/audit?targetType=Connector&targetId=${encodeURIComponent(connector.id)}`);
+                }}
+                className="bg-accent hover:bg-accent/80 text-foreground inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-medium transition-colors"
+              >
+                <ReceiptText className="size-3.5" />
+                查看该连接器的完整审计记录
+              </button>
+
               {/* 租约操作按钮 */}
               <div className="space-y-2">
                 {!activeLease || activeLease.status !== "active" ? (
@@ -1230,7 +1373,7 @@ function ConnectorDrawer({
               className="bg-warning/10 text-warning border-warning/30 hover:bg-warning/20 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors"
             >
               <ShieldAlert className="size-4" />
-              需审批授权 — 点击查看流程
+              需审批授权 — 点击发起审批
             </button>
           ) : (
             <button
@@ -1275,6 +1418,22 @@ function ApprovalGuideDialog({
 }) {
   const router = useRouter();
   const autoLevel = connector.requiredAutomationLevel || "L3";
+  const [submitting, setSubmitting] = useState(false);
+
+  // 一键创建审批 checkpoint → 跳转审批中心
+  const handleCreateApproval = async () => {
+    setSubmitting(true);
+    try {
+      const res = await apiClient.requestConnectorActivationApproval(connector.id);
+      toast.success("审批请求已创建，请前往审批中心处理");
+      onClose();
+      router.push(`/approvals?checkpoint=${encodeURIComponent(res.checkpointId)}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "创建审批请求失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <>
@@ -1332,9 +1491,17 @@ function ApprovalGuideDialog({
 
           {/* Actions */}
           <div className="border-border flex items-center justify-end gap-2 border-t px-5 py-4">
-            <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl px-4 py-2 text-sm font-medium transition-colors">取消</button>
-            <button type="button" onClick={() => { onClose(); router.push("/approvals"); }} className="bg-brand text-white hover:bg-brand/80 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors">
-              前往审批中心<ExternalLink className="size-3.5" />
+            <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl px-4 py-2 text-sm font-medium transition-colors">
+              暂不前往
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateApproval}
+              disabled={submitting}
+              className="bg-brand text-white hover:bg-brand/80 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50"
+            >
+              {submitting ? "创建中…" : "创建审批请求"}
+              <ExternalLink className="size-3.5" />
             </button>
           </div>
         </div>
@@ -1501,8 +1668,9 @@ export default function ConnectorsPage() {
     []) as Connector[];
 
   const toggleMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      return apiClient.toggleBrainConnector(id, status);
+    mutationFn: async ({ id, status, approvalCheckpointId }: { id: string; status: string; approvalCheckpointId?: string }) => {
+      // v3.44.10-dev：透传审批 checkpoint id 到 PATCH（高危 connector 激活门禁）
+      return apiClient.toggleBrainConnector(id, status, approvalCheckpointId);
     },
     onMutate: async ({ id, status }) => {
       await queryClient.cancelQueries({ queryKey: ["brain-connectors"] });
@@ -1557,6 +1725,49 @@ export default function ConnectorsPage() {
       }
     },
   });
+
+  // v3.44.10-dev 上线闭环：审批通过后回跳时携带 ?approved=...&connector=...
+  // 解析后自动 PATCH 激活对应 connector → toast 提示 → 清参数
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const approvedCp = params.get("approved");
+    const targetConnectorId = params.get("connector");
+    if (!approvedCp || !targetConnectorId) return;
+    if (connectors.length === 0) return; // 等列表加载
+    if (!connectors.some((c) => c.id === targetConnectorId)) {
+      // 参数错位，清掉即可
+      window.history.replaceState({}, "", "/brain/connectors");
+      return;
+    }
+    // 防重复触发：标记到 sessionStorage
+    const autoKey = `brain-connector-auto:${targetConnectorId}:${approvedCp}`;
+    if (sessionStorage.getItem(autoKey)) {
+      window.history.replaceState({}, "", "/brain/connectors");
+      return;
+    }
+    sessionStorage.setItem(autoKey, "1");
+    toast.loading("正在自动激活连接器…");
+    toggleMutation.mutate(
+      { id: targetConnectorId, status: "connected", approvalCheckpointId: approvedCp },
+      {
+        onSettled: () => {
+          window.history.replaceState({}, "", "/brain/connectors");
+        },
+        onSuccess: () => {
+          toast.dismiss();
+          toast.success("连接器已激活（审批通过 → 状态变更已闭环）");
+          queryClient.invalidateQueries({ queryKey: ["brain-connectors"] });
+        },
+        onError: (err) => {
+          toast.dismiss();
+          toast.error(`自动激活失败：${err instanceof Error ? err.message : "未知错误"}`);
+          sessionStorage.removeItem(autoKey);
+        },
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectors]);
 
   const handleToggle = (id: string, next: "connected" | "available") => {
     toggleMutation.mutate({ id, status: next });
@@ -1684,7 +1895,10 @@ export default function ConnectorsPage() {
             onToggle={handleToggle}
             onDelete={(id) => deleteMutation.mutate(id)}
             isDeleting={deleteMutation.isPending}
-            canDelete={drawerConnector.source !== "builtin"}
+            canDelete={
+              drawerConnector.source !== "builtin" &&
+              drawerConnector.source !== "industry-pack"
+            }
           />
         )}
 
@@ -1700,18 +1914,6 @@ export default function ConnectorsPage() {
             }}
           />
         )}
-
-        {/* 两套并行实现风险提示 */}
-        <div className="mt-8 border-t border-border pt-4">
-          <p className="text-[11px] text-hint/60 leading-relaxed">
-            部分连接器配置与渠道设置存在重叠（channels 体系 vs connectors 体系），统一迁移计划见 M12。
-            当前页面展示的是 Connector 模型数据，渠道状态请前往
-            <Link href="/settings/channels" className="text-brand/70 hover:text-brand underline mx-1">
-              工作区设置 → 渠道
-            </Link>
-            查看。
-          </p>
-        </div>
       </div>
     </PageTransition>
   );

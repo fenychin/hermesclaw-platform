@@ -121,7 +121,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "邮箱或密码错误" }, { status: 400 });
     }
 
+    // 账户状态检查：DISABLED 的账户不允许登录
+    if (user.status === "DISABLED") {
+      return NextResponse.json(
+        { error: "您的账户已被禁用，请升级套餐以恢复使用" },
+        { status: 403 },
+      );
+    }
+
     await recordLoginAttempt(email, true, ip, req.headers.get("user-agent") ?? undefined);
+
+    // P1 MVP 修复：登录后确保用户有 WorkspaceMember 绑定
+    //   解决"跨 workspace 数据访问被拒绝"问题
+    //   旧账户可能因注册流程早期没有自动绑定 WorkspaceMember
+    const defaultWorkspaceId = "default"
+    try {
+      await prisma.workspaceMember.create({
+        data: {
+          workspaceId: defaultWorkspaceId,
+          userId: user.id,
+          role: "MEMBER",
+        },
+      })
+    } catch (err: any) {
+      // 已有记录（unique conflict）→ 静默忽略
+      if (err?.code !== "P2002") throw err
+    }
 
     return NextResponse.json({
       success: true,
@@ -130,6 +155,8 @@ export async function POST(req: NextRequest) {
         email: user.email,
         name: user.name,
       },
+      workspaceId: defaultWorkspaceId,
+      note: "MVP: 已自动绑定到 default workspace",
     });
   } catch (error) {
     console.error("Login API error:", error);

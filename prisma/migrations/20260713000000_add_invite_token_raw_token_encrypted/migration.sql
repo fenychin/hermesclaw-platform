@@ -1,0 +1,28 @@
+-- ============================================================
+-- Stage 1 P1.x 增量 migration — InviteToken.rawTokenEncrypted
+-- 三域归属：Hermes / Governance
+--
+-- 背景：
+--   Stage 1 P0 设计：rawToken 仅在创建时一次性回显给前端，DB 仅存
+--   tokenHash（不可逆）。该设计在「邀约管理 → 邀请凭证」列表中导致
+--   链接只能看一次，后续分享/补发场景下无法重新取回，业务方反馈不符合
+--   实际分享需要。
+--
+-- 方案：
+--   在 InviteToken 表增加 rawTokenEncrypted 字段（nullable String），
+--   存储 AES-GCM(rawToken) base64 blob。复用现有 INVITE_RECIPIENT_KEY
+--   （与 InviteEmailOutbox.recipientEncrypted / InviteRecipientBatch.batchEncrypted
+--   同套加密工具），不引入新密钥。授权人通过专用接口重新取回以生成
+--   redeemUrl。
+--
+-- 安全约束：
+--   - nullable：旧记录（创建时未启用加密存储）保持 null；
+--     null 时重新取回接口返回 410 GONE，前端按"链接已不可恢复"提示
+--   - 不影响 redeem 流程：redeem 仍用 tokenHash 匹配，rawTokenEncrypted
+--     仅用于受控的授权路径
+--   - 加密 key 与 email 加密共享——key 轮换时需同步迁移所有受 PII 保护字段
+--
+-- 不可变：本次 migration 仅做加列；后续如需调整走追加 migration。
+-- ============================================================
+
+ALTER TABLE "InviteToken" ADD COLUMN "rawTokenEncrypted" TEXT;

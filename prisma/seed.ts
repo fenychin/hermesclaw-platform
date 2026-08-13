@@ -6,10 +6,10 @@
  */
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
-import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   mockAgents,
-  mockConnectors,
   mockSkills,
   mockProjects,
   mockMemories,
@@ -17,6 +17,22 @@ import {
 const sharedProposals: any[] = []
 import { createSeedPrisma } from './seed-utils'
 import { foreignTradeSkillTemplates, toSkillDbRecord } from './seed-skills'
+// v5: 复用 scripts/src 共享 bootstrap 状态机（开发环境 tsx 直接 import TS 源码）
+// v5 失败审计单职责：runBootstrap 内部 catch 块负责写 failed audit，
+//   调用方（含 prisma/seed.ts）不得重复 writeFailedAudit。
+//   writeFailedAudit / isWorkspaceMissingError 已从共享状态机移除。
+import {
+  runBootstrap,
+  validateConfig,
+  type BootstrapDbAdapter,
+  type BootstrapTxAdapter,
+  type BootstrapConfig,
+  type WorkflowRecord,
+  type WorkflowSpec,
+  type ExpectedWorkflowFields,
+  type AuditInput,
+  type StructuredLogger,
+} from '../scripts/src/lib/deliverable-workflow-bootstrap'
 
 const L4_DEMO_PROPOSAL = {
   id: "hep-l4-demo",
@@ -80,6 +96,10 @@ async function main() {
     },
   })
 
+  // ---- v5: Hermes 系统级 deliverable workflows bootstrap ----
+  // 必须在 workspace 创建之后调用；复用 scripts/src 共享状态机
+  await bootstrapDeliverableWorkflows()
+
   // ---- 基础工作流（Chat Direct — 新对话入口 TaskEnvelope 外键依赖）----
   console.log('→ 创建基础工作流...')
   await prisma.workflow.upsert({
@@ -96,14 +116,21 @@ async function main() {
   })
 
   // ---- 默认管理员账户 ----
-  console.log('→ 创建默认管理员账户...')
-  const rawAdminPassword = process.env.ADMIN_PASSWORD ?? crypto.randomBytes(16).toString('hex')
+  // P0-004: ADMIN_PASSWORD 缺失时 fail-fast，禁止随机生成并明文打印
+  const rawAdminPassword = process.env.ADMIN_PASSWORD
+  if (!rawAdminPassword || rawAdminPassword.trim() === '') {
+    console.error('❌ ADMIN_PASSWORD 环境变量未设置。Seed 需要该变量来创建管理员账户。')
+    console.error('   请在 .env 或环境中设置 ADMIN_PASSWORD 后重试。')
+    process.exit(1)
+  }
+  // P0-004: admin 邮箱也可配置，默认仍为 admin@hermesclaw.ai 但可通过 ADMIN_EMAIL 覆盖
+  const adminEmail = process.env.ADMIN_EMAIL ?? 'admin@hermesclaw.ai'
   const hashedPassword = await bcrypt.hash(rawAdminPassword, 12)
   await prisma.user.upsert({
-    where: { email: 'admin@hermesclaw.ai' },
+    where: { email: adminEmail },
     update: { password: hashedPassword },
     create: {
-      email: 'admin@hermesclaw.ai',
+      email: adminEmail,
       name: '管理员',
       password: hashedPassword,
       role: 'admin',
@@ -111,7 +138,7 @@ async function main() {
   })
 
   // ---- 默认工作空间成员（admin → OWNER）----
-  const adminUser = await prisma.user.findUnique({ where: { email: 'admin@hermesclaw.ai' } })
+  const adminUser = await prisma.user.findUnique({ where: { email: adminEmail } })
   if (adminUser) {
     await prisma.workspaceMember.upsert({
       where: { workspaceId_userId: { workspaceId: 'default', userId: adminUser.id } },
@@ -119,6 +146,25 @@ async function main() {
       create: { workspaceId: 'default', userId: adminUser.id, role: 'OWNER' },
     })
     console.log('→ 已将管理员添加至默认工作空间 (OWNER)')
+  }
+
+  // ---- 默认预算策略（Stage 1 P0）----
+  const existingDefaultPolicy = await prisma.budgetPolicy.findFirst({
+    where: { workspaceId: 'default', isDefault: true },
+  })
+  if (!existingDefaultPolicy) {
+    await prisma.budgetPolicy.create({
+      data: {
+        workspaceId: 'default',
+        dailyTaskQuota: 100,
+        dailyRealLlmCallQuota: 50,
+        connectorCallQuota: 200,
+        llmNodeWhitelist: JSON.stringify(['llm_summarize', 'llm_classify', 'llm_generate']),
+        isDefault: true,
+        createdBy: adminUser?.id ?? 'seed',
+      },
+    })
+    console.log('→ 已创建默认预算策略 (dailyTask=100, llmCall=50, connector=200)')
   }
 
   // ---- 技能（通用 + 外贸行业模板）----
@@ -154,23 +200,36 @@ async function main() {
     })
   }
 
-  // ---- 连接器 ----
-  console.log('→ 写入连接器（20 条）...')
-  for (const c of mockConnectors) {
-    await prisma.connector.create({
-      data: {
+  // ---- 连接器（v3.44.10-dev：改为 real-connectors 真元数据 upsert） ----
+  console.log('→ 写入连接器（13 条：6 真实可立即接入 + 7 真实可申请 OAuth/API Key）...')
+  const { REAL_CONNECTORS } = await import('../apps/web/src/lib/server/connectors/real-connectors')
+  for (const c of REAL_CONNECTORS) {
+    await prisma.connector.upsert({
+      where: { id: c.id },
+      update: {
+        name: c.name,
+        iconEmoji: c.iconEmoji,
+        description: c.description,
+        // 不在 seed 覆盖 status：保留用户手动切换的状态
+        category: c.category,
+        source: c.source,
+        packId: c.packId ?? null,
+        requiredAutomationLevel: c.requiredAutomationLevel,
+        permissions: JSON.stringify(c.permissions),
+        usedByAgents: JSON.stringify([]),
+      },
+      create: {
         id: c.id,
         name: c.name,
         iconEmoji: c.iconEmoji,
         description: c.description,
-        status: c.status,
+        status: c.defaultStatus,
         category: c.category,
-        source: c.source || 'custom',
-        packId: c.packId || null,
-        requiredAutomationLevel: c.requiredAutomationLevel || 'L1',
-        lastSync: c.lastSync ?? null,
+        source: c.source,
+        packId: c.packId ?? null,
+        requiredAutomationLevel: c.requiredAutomationLevel,
         permissions: JSON.stringify(c.permissions),
-        usedByAgents: JSON.stringify(c.usedByAgents),
+        usedByAgents: JSON.stringify([]),
       },
     })
   }
@@ -322,18 +381,107 @@ async function main() {
   })
 
   console.log('\n✅ 种子数据填充完成！')
-  if (process.env.ADMIN_PASSWORD) {
-    console.log('   - 用户：admin@hermesclaw.ai（密码来自 ADMIN_PASSWORD 环境变量）')
-  } else {
-    console.log(`   - 用户：admin@hermesclaw.ai（随机密码：${rawAdminPassword}，请立即更换）`)
-  }
+  // P0-004: 不打印密码或任何凭据信息
+  console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)
   console.log(`   - 智能体：${mockAgents.length} 条`)
   console.log(`   - 技能：${mockSkills.length} 条通用 + ${foreignTradeSkillTemplates.length} 条外贸模板`)
-  console.log(`   - 连接器：${mockConnectors.length} 条`)
+  console.log(`   - 连接器：${(await import('../apps/web/src/lib/server/connectors/real-connectors')).REAL_CONNECTORS.length} 条（real-connectors.ts）`)
   console.log(`   - 项目：${mockProjects.length} 条`)
   console.log(`   - 记忆：${mockMemories.length} 条`)
   console.log(`   - Harness 提案：${seedProposals.length} 条`)
   console.log('   - 行业包安装记录：1 条 (foreign-trade)')
+
+  // ---- Harness 快照 seed（消除 /brain/agents 详情页 Harness Tab fallback）----
+  console.log('\n→ 写入 Harness 快照...')
+  const HARNESS_SNAPSHOT_PLAN = [
+    { snapshotType: 'pre-active', status: 'superseded', label: '基线快照（v1.0.0）' },
+    { snapshotType: 'pre-active', status: 'active', label: '预激活校验（v1.1.0）' },
+    { snapshotType: 'manual', status: 'rolled-back-to', label: '人工基线（v0.9.0）' },
+  ] as const
+
+  function parseJsonFieldSafe<T>(value: unknown, fallback: T): T {
+    if (typeof value !== 'string') return fallback
+    try {
+      return JSON.parse(value) as T
+    } catch {
+      return fallback
+    }
+  }
+
+  const packAgents = await prisma.agent.findMany({
+    where: { source: 'pack' },
+    select: {
+      id: true,
+      workspaceId: true,
+      name: true,
+      automationLevel: true,
+      bindSkills: true,
+      bindConnectors: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  })
+
+  let snapCreated = 0
+  let snapSkipped = 0
+
+  for (const agent of packAgents) {
+    for (let i = 0; i < HARNESS_SNAPSHOT_PLAN.length; i++) {
+      const plan = HARNESS_SNAPSHOT_PLAN[i]
+      const snapshotId = `${agent.id}-snap-${i}`
+      const policyVersion = `v1.${i}.0`
+      const offsetMs = i * 24 * 60 * 60 * 1000
+      const createdAt = new Date(Date.now() - offsetMs)
+
+      const existing = await prisma.harnessSnapshot.findUnique({
+        where: { snapshotId },
+      })
+      if (existing) {
+        snapSkipped++
+        continue
+      }
+
+      const skills = parseJsonFieldSafe<string[]>(agent.bindSkills, [])
+      const connectors = parseJsonFieldSafe<string[]>(agent.bindConnectors, [])
+
+      await prisma.harnessSnapshot.create({
+        data: {
+          snapshotId,
+          workspaceId: agent.workspaceId,
+          agentId: agent.id,
+          proposalId: i === 2 ? null : `hep-seed-${agent.id}-${i}`,
+          snapshotType: plan.snapshotType,
+          agentConfig: {
+            name: agent.name,
+            automationLevel: agent.automationLevel,
+          },
+          workflowTemplates: [],
+          skillBindings: skills.map((skillId) => ({ skillId, enabled: true })),
+          connectorBindings: connectors.map((connectorId) => ({
+            connectorId,
+            enabled: true,
+          })),
+          memoryPolicy: {
+            permission: 'read',
+            short: true,
+            mid: false,
+            long: false,
+            frozen: false,
+          },
+          policySnapshotVersion: policyVersion,
+          status: plan.status,
+          createdAt,
+          createdBy: 'seed',
+          workflowRunId: null,
+        },
+      })
+      snapCreated++
+    }
+  }
+
+  console.log(
+    `   - Harness 快照：新建 ${snapCreated} 条，跳过 ${snapSkipped} 条（已存在）`,
+  )
+  console.log(`   - 覆盖 ${packAgents.length} 个 pack 智能体 × 3 条快照`)
 }
 
 main()
@@ -345,3 +493,144 @@ main()
     await prisma.$disconnect()
     process.exit(1)
   })
+
+// ──────────────────────────────────────────────────────────────
+// v5: Hermes 系统级 deliverable workflows bootstrap
+// ──────────────────────────────────────────────────────────────
+// 复用 scripts/src/lib/deliverable-workflow-bootstrap.ts 的共享状态机。
+// 用 Prisma client 实现 BootstrapDbAdapter + BootstrapTxAdapter。
+//
+// 硬约束：
+//   - 只调用共享状态机 runBootstrap，不复制编排逻辑
+//   - 用 $queryRaw 参数化执行 pg_advisory_xact_lock(hashtextextended(...))
+//   - SELECT ... FOR UPDATE 读取 Workflow 行
+//   - AuditLog.contextSnapshot 显式写入 NULL
+//   - 失败显式抛出，禁止 || true
+//   - workspace missing 时不写 DB audit
+
+const structuredLog: StructuredLogger = {
+  info(event, fields) {
+    console.log(JSON.stringify({ level: 'info', event, ...fields }))
+  },
+  warn(event, fields) {
+    console.warn(JSON.stringify({ level: 'warn', event, ...fields }))
+  },
+  error(event, fields) {
+    console.error(JSON.stringify({ level: 'error', event, ...fields }))
+  },
+}
+
+/** Prisma 事务内 adapter —— 在 prisma.$transaction 内执行所有事务内操作 */
+class PrismaBootstrapTxAdapter implements BootstrapTxAdapter {
+  constructor(private readonly tx: any) {}
+
+  async acquireAdvisoryLocks(lockKeys: readonly string[]): Promise<void> {
+    // pg_advisory_xact_lock(hashtextextended(key, 0)) —— int8 版本，固定 seed=0
+    // lockKeys 已按排序顺序传入（由 runBootstrap 保证）
+    for (const key of lockKeys) {
+      await this.tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+    }
+  }
+
+  async findWorkflowForUpdate(workflowId: string): Promise<WorkflowRecord | null> {
+    const rows = await this.tx.$queryRaw<WorkflowRecord[]>`
+      SELECT id, "workspaceId", name, description, status, nodes, edges, "industryId", "templateId"
+      FROM "Workflow"
+      WHERE id = ${workflowId}
+      FOR UPDATE
+    `
+    return Array.isArray(rows) && rows.length > 0 ? rows[0] : null
+  }
+
+  async insertWorkflow(
+    spec: WorkflowSpec,
+    expected: ExpectedWorkflowFields,
+  ): Promise<void> {
+    await this.tx.$executeRaw`
+      INSERT INTO "Workflow" (id, "workspaceId", name, description, status, nodes, edges, "industryId", "templateId", "createdAt", "updatedAt")
+      VALUES (${spec.id}, ${expected.workspaceId}, ${expected.name}, ${expected.description}, ${expected.status}, ${expected.nodes}, ${expected.edges}, ${expected.industryId}, ${expected.templateId}, NOW(), NOW())
+    `
+  }
+
+  async insertAuditLog(input: AuditInput): Promise<void> {
+    // v5 P0-4：治理字段显式写入，不依赖 schema default
+    //   - contextSnapshot = NULL
+    //   - automationLevel = NULL
+    //   - triggeredBy = 'system'
+    await this.tx.$executeRaw`
+      INSERT INTO "AuditLog" ("workspaceId", actor, action, "targetType", "targetId", detail, "riskLevel", status, "contextSnapshot", "automationLevel", "triggeredBy", "traceId", "createdAt")
+      VALUES (${input.workspaceId}, ${input.actor}, ${input.action}, ${input.targetType}, ${input.targetId}, ${input.detail}, ${input.riskLevel}, ${input.status}, ${null}, ${null}, 'system', ${input.traceId}, NOW())
+    `
+  }
+}
+
+/** Prisma 外层 adapter —— 负责 workspace 校验、开启事务、事务外 failed audit */
+class PrismaBootstrapAdapter implements BootstrapDbAdapter {
+  constructor(private readonly prismaClient: any) {}
+
+  async workspaceExists(workspaceId: string): Promise<boolean> {
+    const rows = await this.prismaClient.$queryRaw<unknown[]>`
+      SELECT 1 FROM "Workspace" WHERE id = ${workspaceId} LIMIT 1
+    `
+    return Array.isArray(rows) && rows.length > 0
+  }
+
+  async beginTransaction<T>(
+    fn: (tx: BootstrapTxAdapter) => Promise<T>,
+  ): Promise<T> {
+    return await this.prismaClient.$transaction(async (tx: any) => {
+      return await fn(new PrismaBootstrapTxAdapter(tx))
+    })
+  }
+
+  async insertAuditLog(input: AuditInput): Promise<void> {
+    // v5 P0-4：治理字段显式写入，不依赖 schema default
+    await this.prismaClient.$executeRaw`
+      INSERT INTO "AuditLog" ("workspaceId", actor, action, "targetType", "targetId", detail, "riskLevel", status, "contextSnapshot", "automationLevel", "triggeredBy", "traceId", "createdAt")
+      VALUES (${input.workspaceId}, ${input.actor}, ${input.action}, ${input.targetType}, ${input.targetId}, ${input.detail}, ${input.riskLevel}, ${input.status}, ${null}, ${null}, 'system', ${input.traceId}, NOW())
+    `
+  }
+}
+
+async function bootstrapDeliverableWorkflows(): Promise<void> {
+  console.log('→ [deliverable-workflows] 开始 bootstrap...')
+  const configPath = path.resolve(
+    __dirname,
+    '..',
+    'scripts',
+    'config',
+    'deliverable-workflows.config.json',
+  )
+  const raw = fs.readFileSync(configPath, 'utf-8')
+  const config = JSON.parse(raw)
+  validateConfig(config)
+
+  const traceId = `seed-bootstrap-${Date.now()}`
+  const adapter = new PrismaBootstrapAdapter(prisma)
+
+  try {
+    const result = await runBootstrap(adapter, config, traceId, structuredLog)
+    console.log(
+      `   ✅ deliverable-workflows bootstrap: ` +
+        `upserted=[${result.outcomes
+          .filter((o) => o.result === 'created')
+          .map((o) => o.id)
+          .join(',')}] ` +
+        `verified=[${result.outcomes
+          .filter((o) => o.result === 'verified')
+          .map((o) => o.id)
+          .join(',')}] traceId=${traceId}`,
+    )
+  } catch (error) {
+    // v5: runBootstrap 内部已负责写 failed audit（事务外单职责）
+    //   - workspace missing：不写 DB audit，只输出 bootstrap_workspace_missing 结构化日志
+    //   - 其他失败：事务外写 failed audit，失败时记 audit_failure_write_failed
+    // 调用方（含 prisma/seed.ts）不得重复 writeFailedAudit
+    console.error(
+      '   ❌ deliverable-workflows bootstrap 失败:',
+      error instanceof Error ? error.message : String(error),
+    )
+    // seed 失败必须显式退出（禁止 || true）
+    throw error
+  }
+}

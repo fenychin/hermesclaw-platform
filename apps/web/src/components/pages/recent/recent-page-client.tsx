@@ -24,7 +24,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { formatTime } from "@/lib/date-utils";
 import {
   useRecentRecords,
@@ -148,9 +148,23 @@ export function RecentPageClient() {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
   const router = useRouter();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
 
   // 跟踪哪个会话正在进行项目关联编辑
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
+
+  // URL ?types= 多选过滤：侧栏跳转过来时携带的预选 type
+  // 治理型 type（workflow / connector / approval / system）即使出现在 URL 中也会被排除
+  // 例：/recent?types=conversation,project → 仅展示对话 + 项目
+  const allowedTypes = useMemo<Set<RecentType>>(() => {
+    const raw = searchParams.get("types")?.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!raw || raw.length === 0) return new Set(); // 空集 = 不限制
+    const VALID: RecentType[] = [
+      "conversation", "task", "project", "file", "upgrade",
+    ];
+    const filtered = raw.filter((t): t is RecentType => VALID.includes(t as RecentType));
+    return new Set(filtered);
+  }, [searchParams]);
 
   // 获取所有项目列表用于转存选择
   const { data: projectsData } = useQuery({
@@ -211,18 +225,23 @@ export function RecentPageClient() {
   const allRecords = useMemo(() => {
     let filtered = apiRecords;
 
-    // 类型筛选
+    // 1) URL ?types= 预选（侧栏跳转过来时携带的治理型过滤后白名单）
+    if (allowedTypes.size > 0) {
+      filtered = filtered.filter((r) => allowedTypes.has(r.type));
+    }
+
+    // 2) 用户手动选择的 tab
     if (activeFilter !== "all") {
       filtered = filtered.filter((r) => r.type === activeFilter);
     }
 
-    // 时间筛选
+    // 3) 时间筛选
     if (timeFilter !== "all") {
       filtered = filtered.filter((r) => matchTimeFilter(r.timeGroup, timeFilter));
     }
 
     return filtered;
-  }, [apiRecords, activeFilter, timeFilter]);
+  }, [apiRecords, allowedTypes, activeFilter, timeFilter]);
 
   // 按时间组归组
   const groupedRecords = useMemo(() => {

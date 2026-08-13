@@ -15,6 +15,8 @@ type GatewayStub = {
   removeChannel: ReturnType<typeof vi.fn>
   listChannels: ReturnType<typeof vi.fn>
   sendMessage: ReturnType<typeof vi.fn>
+  health: ReturnType<typeof vi.fn>
+  status: ReturnType<typeof vi.fn>
 }
 
 function makeStub(): { client: GatewayClient; stub: GatewayStub } {
@@ -23,6 +25,15 @@ function makeStub(): { client: GatewayClient; stub: GatewayStub } {
     removeChannel: vi.fn(),
     listChannels: vi.fn(),
     sendMessage: vi.fn(),
+    // 默认实现：health 成功、status 返回空结构（避免 P3-1 分支抛错）
+    health: vi.fn().mockResolvedValue({ ok: true, ts: Date.now(), durationMs: 0 }),
+    status: vi.fn().mockResolvedValue({
+      runtimeVersion: "test",
+      channelSummary: [],
+      tasks: { total: 0, active: 0, terminal: 0, failures: 0, byStatus: {} },
+      sessions: { count: 0, recent: [] },
+      eventLoop: { degraded: false, utilization: 0 },
+    }),
   }
   // 将 stub 直接挂在真实 client 实例上，绕过构造逻辑（mock 全部方法）
   const client = new GatewayClient({ timeoutMs: 1000 })
@@ -30,6 +41,8 @@ function makeStub(): { client: GatewayClient; stub: GatewayStub } {
   ;(client as unknown as GatewayStub).removeChannel = stub.removeChannel
   ;(client as unknown as GatewayStub).listChannels = stub.listChannels
   ;(client as unknown as GatewayStub).sendMessage = stub.sendMessage
+  ;(client as unknown as GatewayStub).health = stub.health
+  ;(client as unknown as GatewayStub).status = stub.status
   return { client, stub }
 }
 
@@ -167,6 +180,33 @@ describe("ChannelConfigAdapter", () => {
       const list = await adapter.listChannels()
       expect(list).toHaveLength(1)
       expect(list[0].error).toMatch(/无法解析/)
+    })
+
+    // ─── 快速 health 探测降级（避免 CLI 不可达时 spawnSync 阻塞 30s）───
+    // 回归测试：渠道页面 30s 卡顿 → 修复后应 < 3.5s 内返回占位
+
+    it("health 探测失败 → 立即返回 Gateway 不可达占位（不再走 listChannels）", async () => {
+      stub.health.mockRejectedValue(new Error("spawn ENOENT openclaw"))
+      stub.listChannels.mockResolvedValue('{"channel":"telegram"}') // 不应被调用
+      const list = await adapter.listChannels()
+      expect(list).toHaveLength(1)
+      expect(list[0].channel).toBe("all")
+      expect(list[0].health).toBe("unknown")
+      expect(list[0].error).toMatch(/ENOENT|openclaw/)
+      expect(stub.listChannels).not.toHaveBeenCalled()
+    })
+
+    it("health 探测超时（>3s）→ 3.5s 内降级返回占位", async () => {
+      // 模拟 health 卡住 5s（超过 HEALTH_PROBE_TIMEOUT_MS=3000）
+      stub.health.mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, ts: 0, durationMs: 5000 }), 5000))
+      )
+      const t0 = Date.now()
+      const list = await adapter.listChannels()
+      const elapsed = Date.now() - t0
+      expect(elapsed).toBeLessThan(3500) // < 3.5s 内返回
+      expect(list[0].channel).toBe("all")
+      expect(list[0].error).toMatch(/health-probe timeout/)
     })
   })
 

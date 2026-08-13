@@ -21,7 +21,7 @@ export function AgentRecommendCard({ agent }: { agent: AgentItem }) {
 
   return (
     <Link
-      href={`/workspace/agents/${agent.id}`}
+      href={`/brain/agents/${agent.id}`}
       className={cn(
         "bg-card rounded-xl border border-border p-3.5",
         "hover:border-primary/40 hover:shadow-sm",
@@ -161,13 +161,13 @@ export function RecommendedResourcesCard({
   )
 
   const viewAllLinks = {
-    agents: "/workspace/agents",
+    agents: "/brain/agents",
     skills: "/brain/skills",
     connectors: "/brain/connectors",
   }
 
   return (
-    <section className="bg-card/45 backdrop-blur-md rounded-2xl border border-border p-5 space-y-4">
+    <section className="bg-card rounded-2xl border border-border p-5 space-y-4">
       {/* 头部：标题与 Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div className="flex items-center gap-2">

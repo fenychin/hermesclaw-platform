@@ -10,9 +10,11 @@ import type {
   SearchEngineType,
   SearchFailureReason,
   SearchFrontendPrimary,
+  ResearchBudget,
   SearchRiskLevel,
 } from "@hermesclaw/event-contracts"
 import type { SearchIntent, SearchIntentType } from "./search-intent-router"
+import { createResearchBudget } from "./research-budget"
 
 export interface SearchPolicyResult {
   /** 搜索风险等级 */
@@ -31,6 +33,8 @@ export interface SearchPolicyResult {
   requiresBrowser: boolean
   /** 单次超时毫秒 */
   timeoutMs: number
+  /** 研究预算（SEARCH-V3-#C5，deep_research/高复杂场景注入） */
+  budget?: ResearchBudget
 }
 
 export interface SearchPolicyEngine {
@@ -123,10 +127,10 @@ export function createSearchPolicy(deps: SearchPolicyDeps = {}): SearchPolicyEng
         riskLevel = bumpRiskNTimes(riskLevel, primaryBump)
       }
 
-      // 审批规则：高风险、需认证、强制审批模式、premium primary（SEARCH-P2-#100）
+      // 审批规则：仅 L4_critical、需认证（HTTPS 登录态）、强制审批模式、premium primary 需要审批
+      // L3_high 不再强制审批（避免普通搜索反复中断用户体验）
       const requiresApproval =
         deps.forceApproval === true ||
-        riskLevel === "L3_high" ||
         riskLevel === "L4_critical" ||
         requiresAuthProfile ||
         PRIMARY_REQUIRES_APPROVAL[frontendPrimary]
@@ -139,6 +143,19 @@ export function createSearchPolicy(deps: SearchPolicyDeps = {}): SearchPolicyEng
       const enginePreference =
         PRIMARY_ENGINE_EXPAND[frontendPrimary] ?? INTENT_ENGINE_MAP[intent.type]
 
+      // SEARCH-V3-#C5：为 deep_research / model_committee / 任意 depth=deep 注入研究预算
+      const needsBudget =
+        frontendPrimary === "deep_research" ||
+        frontendPrimary === "model_committee" ||
+        intent.depth === "deep"
+      const budget = needsBudget
+        ? createResearchBudget({
+            intentType: intent.type,
+            frontendPrimary,
+            depth: intent.depth,
+          })
+        : undefined
+
       return {
         riskLevel: effectiveRisk,
         requiresApproval: effectiveApproval,
@@ -148,6 +165,7 @@ export function createSearchPolicy(deps: SearchPolicyDeps = {}): SearchPolicyEng
         allowFallback: intent.type !== "direct_url_fetch",
         requiresBrowser,
         timeoutMs: intent.depth === "deep" ? 60_000 : 30_000,
+        budget,
       }
     },
   }

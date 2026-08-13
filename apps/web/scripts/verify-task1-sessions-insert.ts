@@ -9,7 +9,7 @@
  *   exec:   模拟 route.ts 创建逻辑
  *   after:  再查一次行数，差异必须为 +1
  */
-import { PrismaClient } from "../src/generated/prisma-v2/client";
+import { PrismaClient } from "../src/generated/prisma-v3/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import crypto from "crypto";

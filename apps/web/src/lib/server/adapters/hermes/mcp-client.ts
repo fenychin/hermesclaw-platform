@@ -8,6 +8,13 @@
  *
  * 对齐 MCP 规范 2025-06-18（JSON-RPC 2.0 over stdio）。
  *
+ * ## v3.44 增强：callTool 审计 + ActionReceipt
+ *
+ * - callTool 增加 workflowRunId/taskId/traceId 绑定
+ * - 成功/失败均写 AuditLog `mcp.tool.called`
+ * - 成功/失败均写 ActionReceipt（通过 storeReceipt）
+ * - 符合 AGENTS.md §3.4（所有外部动作必须产生 ActionReceipt）
+ *
  * ## 已知限制
  *
  * - 当前 hermes mcp serve 只暴露约 10 个"消息类"工具
@@ -28,6 +35,7 @@
  */
 
 import type { ChildProcess } from "child_process"
+import crypto from "crypto"
 import { Writable } from "stream"
 
 // ============================================================
@@ -122,6 +130,16 @@ export interface McpClientOptions {
   defaultTimeoutMs?: number
   /** 是否在 stdout 上输出调试日志。 */
   debug?: boolean
+  /** v3.44 工作空间 ID（用于 AuditLog + ActionReceipt 租户隔离）。 */
+  workspaceId?: string
+  /** v3.44 关联任务 ID（§3.4 所有执行操作必须绑定 taskId）。 */
+  taskId?: string
+  /** v3.44 关联工作流运行 ID（§v3.28 四层日志链顶层关联）。 */
+  workflowRunId?: string
+  /** v3.44 端到端追踪 ID。 */
+  traceId?: string
+  /** v3.44 连接器 ID（用于 ActionReceipt.connectorId）。 */
+  connectorId?: string
 }
 
 // ============================================================
@@ -132,6 +150,11 @@ export class HermesMCPClient {
   private readonly child: ChildProcess
   private readonly defaultTimeoutMs: number
   private readonly debug: boolean
+  private readonly workspaceId?: string
+  private readonly taskId?: string
+  private readonly workflowRunId?: string
+  private readonly traceId?: string
+  private readonly connectorId?: string
   private nextId = 1
   private readonly pending = new Map<number | string, PendingRequest>()
   private buffer = ""
@@ -144,6 +167,11 @@ export class HermesMCPClient {
     this.child = child
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 30_000
     this.debug = options.debug ?? false
+    this.workspaceId = options.workspaceId
+    this.taskId = options.taskId
+    this.workflowRunId = options.workflowRunId
+    this.traceId = options.traceId
+    this.connectorId = options.connectorId
     this.stdout = child.stdout
       ? new ReadableStream({
           start: (controller) => {
@@ -216,11 +244,16 @@ export class HermesMCPClient {
   }
 
   // ============================================================
-  // 公开 API：callTool —— 调用 MCP 工具
+  // 公开 API：callTool —— 调用 MCP 工具（v3.44 含审计 + ActionReceipt）
   // ============================================================
 
   /**
    * 调用一个 MCP 工具。
+   *
+   * v3.44 增强：
+   * - 成功/失败均写 AuditLog `mcp.tool.called`
+   * - 成功/失败均写 ActionReceipt（通过 storeReceipt）
+   * - 绑定 workflowRunId/taskId/traceId（§3.4 + §v3.28）
    *
    * @param toolName - 工具名称（如 "messages_send"）
    * @param args - 工具参数
@@ -233,11 +266,99 @@ export class HermesMCPClient {
     args: Record<string, unknown>,
     deadlineMs?: number,
   ): Promise<unknown> {
-    return this.request(
-      "tools/call",
-      { name: toolName, arguments: args },
-      deadlineMs,
-    )
+    const startMs = Date.now()
+    const callTraceId = this.traceId ?? crypto.randomUUID()
+    const wsId = this.workspaceId ?? "default"
+    const tId = this.taskId ?? "mcp-standalone"
+    const wfRunId = this.workflowRunId ?? "mcp-standalone"
+    const connId = this.connectorId ?? `mcp:${toolName}`
+
+    try {
+      const result = await this.request(
+        "tools/call",
+        { name: toolName, arguments: args },
+        deadlineMs,
+      )
+
+      const durationMs = Date.now() - startMs
+
+      // 1. 写 AuditLog mcp.tool.called (success)
+      try {
+        const { writeAuditLog } = await import("@/lib/server/audit")
+        await writeAuditLog({
+          actor: "system",
+          action: "mcp.tool.called",
+          targetType: "mcp_tool",
+          targetId: toolName,
+          detail: `MCP tool ${toolName} called successfully (duration=${durationMs}ms)`,
+          riskLevel: "low",
+          workspaceId: wsId,
+          traceId: callTraceId,
+          workflowRunId: wfRunId,
+        })
+      } catch { /* 审计失败不阻断 */ }
+
+      // 2. 写 ActionReceipt (success)
+      try {
+        const { storeReceipt } = await import("@/lib/server/receipt-store")
+        await storeReceipt({
+          receiptId: `rcpt-${crypto.randomUUID()}`,
+          taskId: tId,
+          workflowRunId: wfRunId,
+          connectorId: connId,
+          idempotencyKey: `mcp-${toolName}-${callTraceId}`,
+          outcome: "success",
+          executedAt: new Date().toISOString(),
+          response: result as Record<string, unknown>,
+          durationMs,
+          workspaceId: wsId,
+          traceId: callTraceId,
+        })
+      } catch { /* Receipt 失败不阻断 */ }
+
+      return result
+    } catch (err) {
+      const durationMs = Date.now() - startMs
+      const errMsg = err instanceof Error ? err.message : String(err)
+
+      // 1. 写 AuditLog mcp.tool.called (failure)
+      try {
+        const { writeAuditLog } = await import("@/lib/server/audit")
+        await writeAuditLog({
+          actor: "system",
+          action: "mcp.tool.called",
+          targetType: "mcp_tool",
+          targetId: toolName,
+          detail: `MCP tool ${toolName} call failed: ${errMsg}`,
+          riskLevel: "medium",
+          workspaceId: wsId,
+          traceId: callTraceId,
+          workflowRunId: wfRunId,
+        })
+      } catch { /* 审计失败不阻断 */ }
+
+      // 2. 写 ActionReceipt (failure)
+      try {
+        const { storeReceipt } = await import("@/lib/server/receipt-store")
+        await storeReceipt({
+          receiptId: `rcpt-${crypto.randomUUID()}`,
+          taskId: tId,
+          workflowRunId: wfRunId,
+          connectorId: connId,
+          idempotencyKey: `mcp-${toolName}-${callTraceId}`,
+          outcome: "failure",
+          executedAt: new Date().toISOString(),
+          failureReason: errMsg,
+          retryable: !errMsg.includes("超时"),
+          durationMs,
+          compensationStrategy: "none",
+          workspaceId: wsId,
+          traceId: callTraceId,
+        })
+      } catch { /* Receipt 失败不阻断 */ }
+
+      throw err
+    }
   }
 
   // ============================================================

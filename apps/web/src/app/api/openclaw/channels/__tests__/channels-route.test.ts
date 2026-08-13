@@ -250,8 +250,9 @@ describe("POST /api/openclaw/channels/webhook/[channel]", () => {
   })
 
   it("不支持的渠道 → 404", async () => {
+    const req = makePathRequest("http://localhost/api/openclaw/channels/webhook/magic")
     const ctx = { params: Promise.resolve({ channel: "magic" }) }
-    const res = await webhookPost({} as never, ctx)
+    const res = await webhookPost(req as unknown as never, ctx)
     expect(res.status).toBe(404)
   })
 

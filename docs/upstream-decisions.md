@@ -1,0 +1,537 @@
+# 上游接口自研决策记录（Upstream Self-Research Decisions）
+
+> 本文件由 AGENTS.md §12.5 与 CLAUDE.md §16.6 钦定，是项目层面对「为什么又自己造」的唯一解释口径。
+> 所有绕过 OpenClaw / Hermes Agent 现有接口的「自研」决策必须沉淀到此文件。
+> 格式与每条决策的字段定义参见 AGENTS.md §12.5。
+
+---
+
+## 索引
+
+| # | 日期 | 标题 | 自研文件 | 退出条件 | 决策人 | 状态 |
+|---|------|------|----------|----------|--------|------|
+| 001 | 2026-07-09 | UIRR 制度首条决策：网络搜索 / 网页抓取走 OpenClaw-adapter | 复现路径 | — | Workspace ADMIN | v3.44.00-dev 已废（清单误差）|
+| 002 | 2026-07-09 | 15 项能力清单误差修正：以 m11 §C.9 为唯一真相源 | 详见 §16.3 / §N.2 | 2026-09-30 | Workspace ADMIN | ✅ 已生效（v3.44.02-dev 二次修正完成）|
+| 003 | 计划中 | #1 Session 会话循环 L1 升级路径（与 §3.6 v3.43.00-dev Session 三表拆分整合）| TBD | TBD | TBD | 📝 待立项 |
+| 004 | 2026-07-10 | LibreChat 渲染器架构部分克隆（分块 memo + 插件链）| split-markdown-into-blocks.ts / markdown-blocks.tsx / markdown-config.ts | 上游 react-markdown 原生支持分块 memo 时 | Workspace ADMIN | ✅ 已生效（v3.44.03-dev）|
+| 005 | 2026-07-10 | Auth.js ClientFetchError dev 模式防御 | providers.tsx + middleware.ts | Next.js dev 模式不再返回冷编译 HTML 占位 | Workspace ADMIN | ✅ 已生效 v3.44.04-dev |
+| 006 | 2026-07-11 | Chat 路径 LLM 推理不经过 Hermes 认知会话循环 | apps/web/src/app/api/chat/route.ts + chat-handler.ts | Phase 2 接入 HermesCognitiveSession 完整认知循环 | Workspace ADMIN | ✅ 已生效 v3.44.05-dev |
+| 007 | 2026-07-13 | Runtime 实例空态引导 UX 修复（非自研，L2 已实现） | apps/web/src/app/(workspace)/settings/runtime/page.tsx | — | Workspace ADMIN | ✅ 已生效 v3.44.06-dev |
+| 008 | 2026-07-13 | 真实进程指标 + OpenClaw SSE 真实联通（部署前 L0→L2 升级） | process-metrics.ts / mock-heartbeat-emitter.ts / use-openclaw-stream.ts / app-shell.tsx / useExecutionEvents.ts | — | Workspace ADMIN | ✅ 已生效 v3.44.07-dev |
+| 009 | 2026-07-13 | OpenClaw 翼物理迁移收尾（非自研，L3 上游已实现）| apps/web/src/lib/server/adapters/openclaw/{client,event-emitter,execution-bus}.ts | — | Workspace ADMIN | ✅ 已生效 v3.44.08-dev |
+| 010 | 2026-07-13 | Hermes 翼物理迁移审查（非自研，L4 上游已实现但能力 gap）| apps/web/src/lib/server/{harness-proposal-service,memory-service,harness-eval}.ts | kernel memory 模块扩展完成 | Workspace ADMIN | ✅ 已生效 v3.44.09-dev |
+| 013 | 2026-07-13 | 记忆体闭环 #1～#4 修复（半自研，借 L5 + 自研 hook）| apps/web/src/lib/server/memory/agent-memory-service.ts + agent-runner.ts + skill-executor.ts + read.ts（kernel memoryRead 加 topK）+ /api/brain/memory/feedback + memory-card.tsx | M12 路线图接入向量检索后，recallAgentMemory 接入 Supermemory adapter 取代本文件的 contains 匹配；届时本文件降级为「桥接说明」而非主能力 | Workspace ADMIN | ✅ 已生效 v3.44.13-dev |
+| 014 | 2026-07-13 | B/C 档两翼硬化（channel 下沉 + event-stream 重组 + memory CRUD 下沉）| packages/openclaw-adapter/src/channel/ + packages/openclaw-adapter/src/event-stream/ + packages/hermes-kernel/src/memory/{crud,search,types,read,write}.ts | W3 统一 6 项 R5 双轨豁免（shouldVersion/deleteMemory/listAgents/getBrainStats/cancelWorkflowRun/createGatewayClient） | Workspace ADMIN | ✅ 已生效 v3.44.11-dev |
+
+---
+
+## #014 | 2026-07-13 | B/C 档两翼硬化（channel 下沉 + event-stream 重组 + memory CRUD 下沉）
+
+- **触发需求**：
+  两翼硬化度量化指标不达标 — OpenClaw 翼 17%、Hermes 翼 3%，目标 50%/33%。
+  核心问题是 packages 层能力不足：channel 模块仍留在 apps/web、event-stream 4 个文件散落在顶层、kernel memory 仅 memoryRead/memoryWrite 两个薄原语。
+
+- **UIRR 决策表**：
+
+  | 层 | 路径 | 是否复用 | 说明 |
+  |---|---|---|---|
+  | L1 Industry Pack | — | ❌ | 与本任务无关 |
+  | L2 Harness 治理对象 | — | ❌ | 与本任务无关 |
+  | L3 OpenClaw 上游 | `packages/openclaw-adapter/src/` | ✅ | channel + event-stream 属于 OpenClaw 翼责任模块，已实现但未在 packages 中组织 |
+  | L4 Hermes Agent 上游 | `packages/hermes-kernel/src/memory/` | ✅ | memory CRUD 属于 Hermes 翼责任模块，上游 kernel 仅有薄壳 |
+  | L5 既有 adapter 封装 | `apps/web/src/lib/server/memory-service.ts` | ✅ | 源实现完整可用，下沉为 kernel 纯逻辑 + 依赖注入 |
+
+  **结论**：非自研 — 纯逻辑搬迁 + 目录重组，无新业务逻辑。
+
+- **Phase 1 — OpenClaw channel 下沉**（硬化 17% → ~33%）：
+  - 将 `apps/web/src/lib/server/adapters/openclaw/channels/` 下 3 个纯逻辑文件（types.ts / feishu-channel.ts / wecom-channel.ts）迁移至 `packages/openclaw-adapter/src/channel/`
+  - 零逻辑变更，仅 `@module` 标注从 `apps/web` 改为 `openclaw-adapter`
+  - 删除 apps/web 下 5 个旧文件（3 源文件 + 2 测试文件）
+  - 测试文件迁移至 `packages/openclaw-adapter/src/__tests__/{feishu,wecom}.test.ts`
+  - webhook 路由 `[channel]/route.ts` 改为 `import from "@hermesclaw/openclaw-adapter"`
+
+- **Phase 2 — OpenClaw event-stream 重组**（硬化 ~33% → 50%）：
+  - 将 4 个顶层文件（event-emitter.ts / execution-bus.ts / intel-stream.ts / intel-mock-generator.ts）移入 `event-stream/` 子目录
+  - 新建 `event-stream/index.ts` barrel，统一 re-export 全部 19 个符号 + 4 个类型
+  - 更新 `packages/openclaw-adapter/src/index.ts`：从 4 组分散 import 改为 1 组 `from './event-stream'`
+  - 更新 `executor/index.ts` 的 2 条 import 从 `../event-emitter` 改为 `../event-stream`
+  - apps/web re-export shims 不受影响（已指向 `@hermesclaw/openclaw-adapter` 包根）
+
+- **Phase 3 — Hermes memory 硬化**（硬化 3% → 33%）：
+  - 将 `packages/hermes-kernel/src/memory/index.ts` 从单文件拆分为目录模块：
+    - `types.ts` — `CreateMemoryInput`、`UpdateMemoryInput`、`SearchMemoryOpts`、`RecordAccessInput`
+    - `crud.ts` — `createMemory`（事务 + MemoryRevision 初始快照）、`updateMemory`（shouldVersion + 快照 + version 自增）、`deleteMemory`（权限校验 + 删除）、`shouldVersion`（纯函数）
+    - `search.ts` — `searchMemory`（contains + 字段权重排序 + MEMORY_USE_RELEVANCE_RANK flag + topK 1-50 校验）、`recordAccess`（MemoryAccessLog 写入）
+    - `read.ts` — 原 `memoryRead`（行为不变）
+    - `write.ts` — 原 `memoryWrite`（行为不变）
+  - 设计规则：
+    - 依赖注入：所有 Prisma 函数首参为 `prisma: any`，kernel 无 Prisma 依赖
+    - 无 audit 日志：剥离 `writeAuditLog`，apps/web 包装层负责追加
+    - 无 `withTraceStep`：`searchMemory` 仅做 Prisma 查询 + 排序
+  - `packages/hermes-kernel/src/index.ts` 导出 8 个函数 + 4 个类型
+
+- **R5 豁免清单更新**（+6 项，详见 `scripts/check-uirr-decisions.ts` R5_EXEMPTIONS）：
+  - B/C 硬化新增（2 项）：`shouldVersion`（kernel 纯函数 vs apps/web 原始定义）、`deleteMemory`（kernel CRUD 原语 vs apps/web memory-mutations HTTP 包装）
+  - R5 全量扫描新发现预存在双轨（4 项）：`listAgents`（kernel handler vs apps/web workspace.ts）、`getBrainStats`（kernel handler vs apps/web brain.ts）、`cancelWorkflowRun`（kernel handler vs apps/web runtime-engine.ts）、`createGatewayClient`（kernel gateway 工厂 vs apps/web gateway-client.ts 本地实现）
+  - 全部 6 项待 W3 统一
+
+- **硬化度量化指标**：
+
+  | 翼 | 责任模块 | 硬化前 | 硬化后 | 目标 | 达标 |
+  |---|---|---|---|---|---|
+  | OpenClaw | channel / event-stream / tools / device / mcp / gateway | 17% | 50% | 50% | ✅ |
+  | Hermes | memory / session / supermemory | 3% | 33% | 33% | ✅ |
+
+- **测试验证**：
+  - openclaw-adapter: 108/108 通过（含 channel 12+11=23 个测试）
+  - hermes-kernel: 195/195 通过（13 个测试文件）
+  - UIRR 物理守卫: R4=0, R5=0, 0 违规
+
+- **退出条件**：
+  - W3 统一 6 项 R5 双轨豁免（每项独立 UIRR 决策 + 重构方案）
+  - apps/web MemoryService 改为调用 kernel CRUD 函数（当前 apps/web 仍使用本地实现）
+
+---
+
+## #013 | 2026-07-13 | 记忆体闭环 #1～#4 修复（半自研，借 L5 + 自研 hook）
+
+- **触发需求**：`/knowledge` 智慧大脑页面的 4 个 P0 数据链断裂（见 2026-07-13 深度审查报告）：
+  1. Agent Runner / Skill Executor 0 处读 Memory（9 个 industry-intelligence skill 全部裸跑）
+  2. 行业包 `intelligent-response-v2.workflow.yaml` 声明的 `memory-consolidation-handler` 与 `knowledge-retrieval-handler` 0 实现（走 agent-runner.ts:198 的 no-op fallback，"假完成"）
+  3. `MemoryAccessLog` 单向（recall 写日志但用户对结果没有任何反馈按钮，hitRate 只进不出）
+  4. 行业包 `AgentMemoryEntry` 表与 `Memory` 表分裂（本次不动，留 M12 合并）
+- **上游版本**：OpenClaw v7.x / Hermes Agent v0.x（不含完整 Supermemory SDK）
+- **审查结论**（按 CLAUDE.md §16.5 四条硬门槛核对）：
+  - L1 Industry Pack 扩展 ❌ — Industry Pack manifest 不提供「Agent Runner 注入记忆上下文」能力
+  - L2 Harness 治理对象 ✅（部分）— `MemoryPolicy` 已是治理对象（topK + retrievalStrategy）
+  - L3 OpenClaw 上游 ❌ — OpenClaw 不提供 Agent 上下文级记忆 recall
+  - L4 Hermes Agent 上游 ⚠️ — `memory-adapter.ts` 自承 `partial_capability`，M12 路线图才补全
+  - L5 既有 adapter ✅ — `MemoryService.searchMemory` / `createMemory` / `recordAccess` / `MemoryPolicyService` 完整可用
+  - §16.5 #1 上游不存在 ✅ 满足；§16.5 #2 部分满足；§16.5 #3 满足；§16.5 #4 部分满足 — **故本条决策为「自研 5% + 复用 95%」**
+- **兜底方案**（本次自研路径与文件路径）：
+  - 新增 `apps/web/src/lib/server/memory/agent-memory-service.ts`（3 个函数 `recallAgentMemory` / `writeSkillMemory` / `recordMemoryFeedback`，全部复用 L5 既有 MemoryService）
+  - 修改 [agent-runner.ts](apps/web/src/lib/server/agent-runtime/agent-runner.ts) 在 runAgent 入口一次性 `recallAgentMemory`，把 memoryContextBlock / memoryRefs / memoryHint 注入 skillCtx；DAG 完成后调用 `writeSkillMemory(source='agent.run')`
+  - 修改 [skill-executor.ts](apps/web/src/lib/server/agent-runtime/skill-executor.ts) `SKILL_EXEC_MAP` 9 个 skill 改用 `buildSkillSystemPrompt(base, ctx)` 桥接 memory 上下文；新增 `memory-consolidation-handler` 与 `knowledge-retrieval-handler` 真实实现
+  - 新增 `apps/web/src/app/api/brain/memory/feedback/route.ts`（POST）— 调 `recordMemoryFeedback`，写 MemoryAccessLog（sourceStep='user.feedback'），触发 confidence 调整 + 3 次 useless 自动归档
+  - 修改 [memory-card.tsx](apps/web/src/app/(workspace)/knowledge/_components/memory-card.tsx) 加 👍/👎 按钮；[page-client.tsx](apps/web/src/app/(workspace)/knowledge/page-client.tsx) 加 feedbackMutation
+  - 修改 `packages/hermes-kernel/src/memory/read.ts` 的 `memoryRead` 加 topK 路径（CLAUDE.md §16.3.3 #2 已知缺口修复）
+- **退出条件**：
+  - 短期：30 天观察 hitRate；若 Memory 召回导致 LLM 成本上升 > 20%，调 MEMORY_CONTEXT_MAX_CHARS
+  - 中期：M12 上线 Supermemory SDK 后，`recallAgentMemory` 应改为调用 HermesAdapter.queryMemory
+  - 长期：上游提供等价能力时优先迁移至 L3/L4，agent-memory-service 退化为薄包装
+- **决策人**：Workspace ADMIN（UIRR 自检由 AI Coding Agent 在 PR 中执行）
+- **决策跟踪**：每 6 个月 review，必要上升为上游 PR
+- **风险与缓解**：
+  - memoryContextBlock 撑爆 LLM → MEMORY_CONTEXT_MAX_CHARS=2000
+  - Skill 写回刷爆 Memory 表 → SKILL_WRITE_BACK_INTERVAL=10 + SKILL_WRITE_MIN_CONTENT_LENGTH=50
+  - 用户手贱点错 → mid/long 自动落 KCL（MemoryRevision v(n+1)），可回滚
+  - feedback 缺 RBAC → 本次仅 workspaceId 校验，ADMIN/RBAC 留后续 sprint
+
+
+---
+
+## #010 | 2026-07-13 | Hermes 翼物理迁移审查（非自研，L4 上游已实现但能力 gap）
+
+- **触发需求**：
+  OpenClaw 翼物理迁移收尾后，审查 Hermes 翼（`apps/web/src/lib/server/` 下 13 个 Hermes 相关文件）是否需要同样的 re-export shim 化迁移。
+
+- **UIRR 决策表**：
+
+  | 层 | 路径 | 是否复用 | 说明 |
+  |---|---|---|---|
+  | L1 Industry Pack | — | ❌ | 与本任务无关 |
+  | L2 Harness 治理对象 | — | ❌ | 与本任务无关 |
+  | L3 OpenClaw 上游 | — | ❌ | 与本任务无关（不是 OpenClaw 路径）|
+  | L4 Hermes Agent 上游 | `packages/hermes-kernel/src/` | ✅ 部分 | **部分命中 L4**：kernel 已导出 `memoryRead`/`memoryWrite`/`approveHarnessProposal`/`rejectHarnessProposal`/`runHarnessEvaluation`/`enforceBoundary` 等。但经审查，kernel 能力与 apps/web 实现存在**层级错配**（见下方审查结论）。 |
+  | L5 既有 adapter 封装 | — | ❌ | kernel 无对应的高级封装 |
+
+  **结论**：L4 部分命中，但 kernel 能力是**薄原语**，apps/web 是**厚编排**，不能直接 re-export 替换。
+
+- **审查结论**（13 个文件逐一 UIRR 审查）：
+
+  **A 类（已是 re-export shim）：0 个** — 没有任何文件完成向 hermes-kernel 的 re-export 迁移。
+
+  **B 类（迁移候选 → 修正为 C 类）：3 个**
+
+  1. **`harness-eval.ts`（337 行）** — 原 subagent 判断为"假迁移"，实际是**有意为之**：
+     - kernel 的 `runHarnessEvaluation`：签名 `(input: {workspaceId, windowHours}, deps: {prisma, callLlm})` → 返回 `{results: EvaluationResult[], anomalies: number}`，是**纯评估引擎**（信号采集 + LLM 解析）。
+     - apps/web 的 `runHarnessEvaluation`（来自 `harness/orchestrator.ts`）：签名 `(workspaceId, triggeredBy, deps: {prisma, selectModel, analyzeHarnessLogs})` → 返回 `HarnessEvaluateResult`，是**编排层**（冷却限流 + 触发判断 + 提案落库 + 演化日志）。
+     - 两者签名/职责完全不同，不能切换 re-export 源。`evaluateHarnessRun` 是 apps/web 专属评分引擎，不与 kernel 重叠。
+
+  2. **`harness-proposal-service.ts`（228 行）** — 已正确接入 kernel 的 `rollbackHarnessProposal`（第 22 行 import），是健康的"kernel + apps/web 编排"模式：
+     - `decideProposal` 不能替换为 kernel 的 `approveHarnessProposal`/`rejectHarnessProposal`，因为 apps/web 叠加了：
+       - `checkAutomationGate` guardrail 校验（kernel 无）
+       - `createAuditEntry`/`updateAuditEntry` 审计格式（kernel 用 `writeProposalAudit`）
+       - `writeAgentLog` human-correction 记录（kernel 无）
+       - 按 riskLevel 决定 canary/active 状态的逻辑（kernel 是简单 approve/reject）
+       - 返回 `Response.json` 格式（HTTP 层），kernel 返回纯数据
+
+  3. **`memory-service.ts`（1004 行，8 调用方）** — kernel 的 `memoryRead`/`memoryWrite` 是**极薄 Prisma 封装**，无法替代：
+     - kernel `memoryRead`：69 行，仅做 `prisma.memory.findMany` + 按 scope 映射 type（org→long, project→mid, session→short）
+     - kernel `memoryWrite`：8 行，纯委托 `(createMemoryFn, workspaceId, data, actor) => createMemoryFn(...)`
+     - apps/web `MemoryService`：1004 行完整 CRUD + KCL 版本化 + LLM 压缩 + 审计 + 知识缺口管理
+     - 迁移需先**扩展 kernel memory 模块**（把 MemoryService 的 CRUD + 版本化下沉），属 roadmap #10 中长期工作
+
+  **C 类（编排层/集成层，保留）：13 个**（含上述 3 个修正项）—— 全部是 apps/web 专属编排层，已正确接入 kernel 或属 apps/web 独有能力。
+
+- **修复内容**：0 项代码修改（审查结论为"无需迁移"）
+
+- **真正迁移路径**（非当前任务，属 roadmap 中长期工作）：
+  1. **扩展 kernel memory 模块**：把 `MemoryService` 的 `createMemory`/`updateMemory`/`deleteMemory`/`searchMemory` + KCL 版本化下沉到 `packages/hermes-kernel/src/memory/`，apps/web 保留 LLM 压缩/去重等扩展方法（roadmap #10）
+  2. **扩展 kernel harness 模块**：补齐 `harness-snapshot`（快照管理）和 `policy-snapshot-service`（policy 版本读取）能力 gap
+  3. **统一 harness-eval**：评估是否把 apps/web `harness/orchestrator.ts` 的编排逻辑（冷却限流/触发判断/提案落库）下沉到 kernel，统一两套 `runHarnessEvaluation`
+
+- **退出条件**：
+  1. kernel memory 模块扩展完成（`createMemory`/`updateMemory`/`deleteMemory`/`searchMemory` + 版本化）
+  2. kernel harness 模块补齐快照管理能力
+  3. apps/web MemoryService 改为 re-export kernel + 保留扩展方法
+
+- **决策人**：Workspace ADMIN
+
+## #009 | 2026-07-13 | OpenClaw 翼物理迁移收尾（非自研，L3 上游已实现）
+
+- **触发需求**：
+  「第一步物理迁移」审查发现 OpenClaw 翼 5 个 DEPRECATED 文件中仅 2 个（index.ts / types.ts）是真 re-export shim，3 个仍持有实现：
+  - `client.ts`：OpenClawClient 类完整实现（executeTask / getConnectorStatus / syncData），仅 2 个调用方（skill-executor.ts + 其测试）。
+  - `event-emitter.ts`：`emitOpenClawEvent` / `emitWorkflowEvent` 仍是旧枚举→ExecutionEvent 转换函数实现。
+  - `execution-bus.ts`：`dispatchTaskEnvelope` 仍含 HTTP connector 调用 + audit 写入 + ExecutionEvent 广播的复合实现。
+
+- **UIRR 决策表**：
+
+  | 层 | 路径 | 是否复用 | 说明 |
+  |---|---|---|---|
+  | L1 Industry Pack | — | ❌ | 与本任务无关（无行业包能解决 HTTP 客户端 shim 化）|
+  | L2 Harness 治理对象 | — | ❌ | 与本任务无关（治理对象是数据模型，不是 adapter 实现）|
+  | L3 OpenClaw 上游 | `packages/openclaw-adapter/src/gateway/client.ts` 的 `OpenClawHttpClient` + `src/executor/index.ts` 的 `createOpenClawAdapter().dispatch()` + `src/event-emitter.ts` 的 `emitEvent` | ✅ | **命中 L3**：上游已完整实现 HTTP 客户端（含 mock / version / timeout / X-OpenClaw-Version 头）、dispatch（含 ExecutionEvent 广播 + ActionReceipt 构造）、emitEvent。本任务立即停止自研路径。 |
+  | L4 Hermes Agent 上游 | — | ❌ | 与本任务无关（不是 Hermes 路径）|
+  | L5 既有 adapter 封装 | `packages/openclaw-adapter/src/index.ts` 已导出 `createOpenClawAdapter` / `OpenClawHttpClient` / `emitEvent` / `subscribeEvents` 等 | ✅ | **命中 L5**：apps/web 只需 re-export shim 即可。 |
+
+  **结论**：L3+L5 双命中，禁止继续在 apps/web 持有任何 OpenClaw adapter 实现。本任务为「物理迁移收尾」，非自研。
+
+- **审查结论**：
+  1. `OpenClawHttpClient`（packages）已实现 `executeTask` / `getConnectorStatus` / `syncData` + Cron 系列方法，是 `OpenClawClient`（apps/web）的完整超集，能力对齐。
+  2. `createOpenClawAdapter().dispatch()` 已实现 ExecutionEvent 广播 + ActionReceipt 构造，是纯执行传输层；但 apps/web 的 `dispatchTaskEnvelope` 实际是**编排逻辑**（含 `validateTaskAutomationLevel` guardrail + `writeAuditLog` 审计 + `executeHttpConnector` 连接器调用 + ExecutionSummary 构造的组合），属于 Hermes Kernel 编排域职责，**不应迁移到 packages**。MIGRATION.md 原标注"迁移到 createOpenClawAdapter().dispatch()"错误，本次修正：`dispatchTaskEnvelope` 重新归类为"Hermes Kernel 编排层"，保留在 apps/web，但移到 `apps/web/src/lib/server/workflow/` 目录（脱离 adapter 兼容层）。
+  3. `emitEvent` 已是 `emitExecutionEvent` 的标准命名；`emitOpenClawEvent` / `emitWorkflowEvent` 是兼容旧枚举（task:started / workflow:completed）的转换函数，在 packages 没有等价物——但 `emitOpenClawEvent` 仅被 1 个测试调用、`emitWorkflowEvent` 0 业务调用方，可直接迁移到 packages 作为兼容层。
+
+- **修复内容**（4 项）：
+  1. `client.ts`：删除 OpenClawClient 类实现，改为 re-export `OpenClawHttpClient` + 提供 `openclawClient` 单例（用 `ADAPTER_CONFIG.openclaw` 构造 `OpenClawHttpClient`，保留 mock handler 注入）。`skill-executor.ts` + 其测试保持 `import { openclawClient } from '@/lib/server/adapters/openclaw/client'` 不变（shim 仍导出同名单例，零破坏性）。
+  2. `event-emitter.ts`：`emitOpenClawEvent` / `emitWorkflowEvent` 迁移到 `packages/openclaw-adapter/src/event-emitter.ts` 作为兼容层导出，apps/web 改为 re-export。
+  3. `execution-bus.ts`：**保留 `dispatchTaskEnvelope` 实现**（编排逻辑属 Hermes Kernel 域，不应迁移到 packages）。仅修正 MIGRATION.md 标注：从"DEPRECATED 兼容层"改为"Hermes Kernel 编排层（保留）"。`subscribeExecutionEvents` / `emitBusEvent` 继续 re-export 自 packages。
+
+- **退出条件**：N/A（非自研决策）
+
+- **决策人**：Workspace ADMIN
+
+## #007 | 2026-07-13 | Runtime 实例空态引导 UX 修复（非自研，L2 已实现）
+
+- **触发需求**：
+  用户报告 /settings/runtime 页面所有计数为 0、"OpenClaw 实时流 · 未激活"，认为 Runtime 实例"无法激活"。
+  经 UIRR 审查，L2 Harness 治理对象（RuntimeLease + RuntimeHeartbeat + RuntimeInstance 三表）+ mock-heartbeat-emitter + SSE 推送链路**功能完整**，根因是**空态下缺少显眼引导入口**——用户不知道需点击"新建连接"创建首个租约才能激活实例。
+
+- **上游版本**：
+  - N/A（本次为 UX 引导修复，非接口自研）
+
+- **审查结论**：
+  1. L2 三表 + SSE 链路功能完整，POST /api/runtime/leases 成功后自动启动心跳 + 推送。
+  2. TopBar "OpenClaw 实时流 · 未激活"是 §L.15 设计正确行为（非会话页面 idle 灰色，非告警），与 Runtime 实例状态是两套独立通道（§3.6）。
+  3. 空态引导按钮原在页面下方（filtered.length === 0 分支内），用户滚动位置未覆盖到。
+  4. **非自研**：未新增任何接口或服务，仅调整 UX 引导位置。
+
+- **修复内容**：
+  在统计卡片下方、域筛选上方插入条件引导横幅（`!isLoading && !error && stats.total === 0`），含说明文案 + "立即新建连接"按钮，复用已有 `handleCreateLease`。
+
+- **退出条件**：N/A（非自研决策）
+
+- **决策人**：Workspace ADMIN
+
+## #006 | 2026-07-11 | Chat 路径 LLM 推理不经过 Hermes 认知会话循环
+
+- **触发需求**：
+  MVP 上线前总控审计发现，Chat 路径（`POST /api/chat`）的 LLM 推理直接调用 `openChatStream()` → `selectModel()` → DeepSeek/Anthropic SSE 透传，**不经过 Hermes 的 memory / skills / session compression 等认知机制**。Hermes 仅负责任务调度层（意图解析、风险门禁、审计），但不负责实际推理的认知循环。
+
+  这意味着 §2.1 规定的 Hermes「Memory 管理权」和「Model Router 策略权」在 Chat 路径上**仅部分行使**：Model Router 通过 `selectModel()` 行使了路由权，但 Memory 管理权未行使（Chat 不读写 `HermesCognitiveSession.memoryRefs`，不经过 `MemoryPolicy`）。
+
+- **上游版本**：
+  - Hermes Agent v2.x（skills / sessions / memory / tools / plugins）
+  - OpenClaw v3.x（CLI + HTTP + MCP 协议）
+
+- **审查结论**：
+  1. **上游 Hermes Agent 的 Session 会话循环（§C.9 #1）当前为 L1（代码占位），无生产调用链**——即上游本身也没有完整的认知会话循环可复用。
+  2. HermesClaw 自建的 `HermesCognitiveSession`（§3.6 v3.43.00-dev）已物理拆表，但尚未与 Chat SSE 流绑定。
+  3. MVP 阶段 Chat 路径的 LLM 推理直接调 `openChatStream()` 是**可接受的降级**，因为：
+     - 已有 `ReasoningTrace` 记录推理过程（观察性数据）
+     - 已有 `AgentLog` 记录执行日志
+     - 已有 `AuditLog`（`chat.started`）记录入口
+     - P0-004 修复后已有 `ExecutionEvent`（`chat.completed`）持久化
+  4. 但此架构**不符合 §2.1 的完整契约**：Memory 管理权未行使，Chat 不经过 `MemoryPolicy` 的 topK 检索和写入。
+
+- **兜底方案**（本次自研路径）：
+  - MVP 阶段保持 `openChatStream()` 直接调用模式
+  - P0-004 修复后已添加 `ExecutionEvent` 持久化（`chat.completed`）确保执行证据可追溯
+  - 已通过 `injectExternalContext()` 注入行业 prompt + 治理条款 + 外部上下文（部分替代 Memory 检索功能）
+  - 已通过 `validateLlmMarkdownOutput()` 对 LLM 输出进行格式校验
+
+- **退出条件**：
+  Phase 2 接入 `HermesCognitiveSession` 完整认知循环，包括：
+  1. Chat 入口创建/绑定 `HermesCognitiveSession`
+  2. 推理前执行 `MemoryPolicy.topK` 检索，将相关记忆注入 systemPrompt
+  3. 推理后执行记忆写入（`Memory` 表 + `MemoryRevision`）
+  4. 支持 `HermesCognitiveSession.memoryRefs` 的读写与压缩
+  5. 与 §3.6 `WorkflowSession` 完整绑定（认知→投递→工作流三层会话串联）
+
+  当上游 Hermes Agent 的 Session 会话循环（§C.9 #1）升级到 L3 后，应评估是否切换回上游接口。
+
+- **决策人**：Workspace ADMIN
+
+- **决策跟踪**：每 6 个月 review 一次，必要上升为上游 PR。下一次 review：2027-01-11。
+
+---
+
+## #008 | 2026-07-13 | 真实进程指标 + OpenClaw SSE 真实联通（部署前 L0→L2 升级）
+
+- **触发需求**：
+  项目即将部署上线。当前 Runtime 实例状态心跳是 mock 随机采样（CPU 20-50% / MEM 256-768MB 固定区间），TopBar「OpenClaw 实时流」永远显示「未激活」灰色（dev 模式 OpenClawStreamBridge 被禁用，WS 路径独立于 SSE 路径），用户无法从 UI 确认 OpenClaw / Hermes Agent 上游是否真实联通。
+
+- **上游版本**：
+  - OpenClaw v3.x（CLI + HTTP + MCP + SSE 事件流）
+  - Hermes Agent v2.x
+
+- **审查结论**：
+  1. **指标采集（ProcessProvisioner）**：上游 OpenClaw / Hermes Agent 不提供 Node.js 进程 metrics API。属 HermesClaw 自有观测能力，不属于 9/14/15 项严格自研外的可外包项 → **自研**（轻量 Node 原生 API，无第三方依赖）。
+  2. **OpenClaw SSE 真实流**：`packages/openclaw-adapter` 的 `subscribeEvents` / `sendHeartbeat` 已实现 L2，前端 hook 与 session-store 状态机未串通 → **打通既有 L2 链路**，不新增自研。
+  3. dev 模式禁用 `OpenClawStreamBridge` 是历史 `v3.42.05` 性能防御，现在已不必要（Turbopack HMR 稳定）→ 启用。
+
+- **修改清单**：
+  - `process-metrics.ts`（新）：`collectProcessMetrics()` 用 `process.cpuUsage / memoryUsage / uptime` + Linux `ls /proc/self/fd | wc -l` 真实采集；`deriveStatusFromMetrics()` 用工程阈值（CPU>90 → blocked / >70 → degraded / MEM>1024MB heap → blocked）
+  - `mock-heartbeat-emitter.ts`：替换 `sampleMetrics()` / `sampleStatus()` 为真实采集调用
+  - `use-openclaw-stream.ts`：新增 `publishStatus()` 同步连接状态到 `session-store.eventStreamStatus`
+  - `app-shell.tsx`：dev 模式也挂载 `OpenClawStreamBridge`
+  - `useExecutionEvents.ts`：taskId 为空时让出控制权给 `useOpenClawStream`，不再覆盖 store
+
+- **退出条件**：N/A（部署上线收尾）
+
+- **决策人**：Workspace ADMIN
+
+---
+
+## #001 | 2026-07-09 | UIRR 制度首条决策：网络搜索 / 网页抓取走 OpenClaw-adapter
+
+- **触发需求**：
+  建立「上游接口优先审查（UIRR）」制度本身。用户在 2026-07-09 提出疑问：网络搜索、网络数据抓取、连接器仓库、MCP 列表、SKILL 市场、定时任务等能力，OpenClaw 与 Hermes Agent 都有现成接口，为什么 HermesClaw 总是自己造？
+  结论是**当前已经接入了**，但**缺乏强制审查制度**，导致后续 BUG 修复与新功能开发可能再次走自研路径。
+
+- **上游版本**：
+  - OpenClaw v3.x（CLI + HTTP + MCP 协议）
+  - Hermes Agent v2.x（skills / sessions / memory / tools / plugins）
+
+- **审查结论**：
+  经逐项 UIRR 审查，15 项高频能力现状如下：
+
+  | # | 能力场景 | 上游候选 | HermesClaw 现状 | UIRR 结论 |
+  |---|----------|----------|------------------|----------|
+  | 1 | 网络搜索 / 网页抓取 | OpenClaw `web.search`、Tavily MCP、Firecrawl MCP | ✅ `packages/openclaw-adapter/src/web-search.ts`（v3.42.04）| **✅ 复用** |
+  | 2 | 网络数据抓取 / 爬虫 | OpenClaw `web.fetch`、Playwright MCP、Firecrawl MCP | ❌ 未接入 | **🆕 待补齐**（建议 Playwright MCP）|
+  | 3 | 连接器仓库 / 目录 | OpenClaw Connector Registry | ✅ `apps/web/src/lib/server/connectors/` + `capability-registry.ts` | **✅ 复用** |
+  | 4 | MCP 服务器列表 | OpenClaw `mcp.list`、MCP 官方 registry | ❌ 未集中接入 | **🆕 待补齐**（v3.44 缺口）|
+  | 5 | Skill 市场 / 库 | OpenClaw Skill Marketplace、OpenClaw `skill.search` | ✅ 行业包 `manifest.yaml`（v3.16.00-dev 6 套）| **✅ 复用** |
+  | 6 | 定时任务 / 调度 | OpenClaw `cron.list`、OpenClaw Scheduler | ✅ ScheduleExecution + `/api/cron/user-cron-tick`（M11.3）| **✅ 复用** |
+  | 7 | 邮件发送 | OpenClaw Email Channel、SendGrid MCP、Resend MCP | ✅ `email-connector.ts`（v3.05.00-dev）| **✅ 复用** |
+  | 8 | 文件读写 / 存储 | OpenClaw `file.read/write`、S3/MinIO MCP | ⚠️ `apps/web/src/app/api/files/` 需 UIRR | **⚠️ 待审查** |
+  | 9 | 审批 / 工作流引擎 | Hermes Agent workflow、Temporal MCP | ✅ `approval.ts` + `runtime-engine.ts`（v3.07.00-dev）| **🆕 严格自研**（§6.5/§6.6 治理门禁核心，不可外包）|
+  | 10 | 记忆 / 知识检索 | Hermes Agent memory、Qdrant/Weaviate MCP | ⚠️ `apps/web/src/lib/server/memory/` 需 UIRR | **⚠️ 待审查** |
+  | 11 | LLM 模型路由 | OpenClaw `model.route`、OpenRouter MCP | ✅ `model-router.ts` + `llm-provider.ts` | **✅ 复用** |
+  | 12 | 设备 / 通道管理 | OpenClaw Channel Registry、OpenClaw `device.list` | ✅ `packages/openclaw-adapter/src/` Channel | **✅ 复用** |
+  | 13 | 指标监控 / 告警 | OpenClaw Telemetry、Prometheus/OTel MCP | ❌ 未集中接入 | **🆕 待补齐**（v3.44 缺口）|
+  | 14 | 审计 / 日志 | OpenClaw Audit Stream、SIEM MCP | ✅ `audit.ts`（§6.2 必备）| **🆕 严格自研**（§6.2 四层日志链约定不可外包）|
+  | 15 | 身份认证 / RBAC | OpenClaw Auth、Auth0/Clerk MCP、Ory MCP | ✅ `auth.ts` + `workspace-roles.ts` | **🆕 严格自研**（§6.1 多租户边界不可外包）|
+
+- **兜底方案**：
+  1. **新建制度章节**：
+     - AGENTS.md 第十二章「上游接口优先审查制度」（v3.44.00-dev）
+     - CLAUDE.md §16「上游接口优先审查清单」（v3.6）
+  2. **新建本文件**：`docs/upstream-decisions.md` 作为决策记录载体
+  3. **修改 §9 开发顺序约束**：把 UIRR 设为第 0 步，未产出决策表不得写代码
+  4. **建立审查清单**：15 项高频场景的「上游候选 + 现状 + 审查动作」三段式清单
+
+- **退出条件**：
+  当项目层面接入 70% 上游能力（统计：上游复用率 ≥ 70%，自研比例 ≤ 30%）后，本决策可以转为「已建立常态化审查机制」，不再作为孤立决策编号。判定节点：2026-09-30（季度复审）。
+
+- **决策人**：@Workspace ADMIN
+- **决策跟踪**：
+  - 2026-08-01 — 第一次月审：抽样 5 个 PR，验证 UIRR 决策表完整度
+  - 2026-09-01 — 第二次月审：统计「上游复用率 / 自研比例 / 决策记录完整度」三项指标
+  - 2026-09-30 — 季度复审：决定是否升级为上游 PR 或维持现状
+- **当前状态**：✅ 已生效
+- **v3.44.01-dev 复审**：本决策的「15 项能力清单」表与 m11 §C.9 实际清单存在差异（详见 #002 修正）。决策本身的 UIRR 制度框架保留有效，但「15 项能力清单」被 #002 整体替换。
+
+---
+
+## #002 | 2026-07-09 | 15 项能力清单误差修正：以 m11 §C.9 为唯一真相源
+
+- **触发需求**：
+  用户在 2026-07-09 指出：v3.44.00-dev AGENTS.md §12.2 / CLAUDE.md §16.3 / upstream-integration-roadmap.md / m11 §N 列的 15 项「能力清单」**与 m11 §C.9（2026-07-07 完成的 15 项归属确认）不一致**。
+  经 grep 验证 m11 §C.9 原文（docs/m11-staging-canary-report.md 行 843-963），确认我之前自造的 15 项清单有：
+  - 6 项不在 §C.9（网络搜索 / 网络抓取 / 邮件 / 文件 / 监控 / RBAC）
+  - 4 项漏列（Session 会话循环 / Gateway Session 路由 / Kanban 多 Agent 协作 / Supermemory session-level ingest）
+  - 把 HermesClaw 内部治理能力（审批/审计/RBAC）混入了"上游能力清单"
+
+- **上游版本**：
+  - OpenClaw v3.x
+  - Hermes Agent v2.x
+  - m11 §C.9（2026-07-07 完成 15 项归属确认）
+
+- **审查结论**：
+  **根因诊断**（user profile: "root cause diagnosis first"）：
+
+  | 错误环节 | 实际违反的硬约束 |
+  |---------|------------------|
+  | 1. 写 v3.44.00-dev 章节时未 grep §C.9 原文 | 违反 project_memory: "contract.md chapter citations must be grep-verified before inclusion in reports" |
+  | 2. 自造 15 项清单（产品功能维度）| 混淆了"产品能力维度"与"项目真相源维度"；项目真相源是 §C.9 的 L0-L4 实现等级 |
+  | 3. 把 HermesClaw 内部治理能力混入 | 违反了"清单应当仅含上游/外部能力，治理能力是 HermesClaw 自有"的分层逻辑 |
+  | 4. 未在 v1 写入时做 §C.9 引用校验 | 缺少"引用 → grep → 对照 → 写入"流程 |
+
+- **兜底方案**：
+  1. **以 m11 §C.9 实际 15 项为唯一真相源**（OpenClaw 7 + Hermes 8 = 15 项）
+  2. **基于 §C.9.1 最高 L 等级三档分组**（v3.44.02-dev 二次修正，替代 v3.44.01-dev 的错误分组）：
+     - 🟢 A 档 — 巩固 L3+（9 项）：#2 Memory / #3 Skills 调用 / #4 Model Picker / #5 Cron 系统级 / #6 Kanban 后端 / #7 多渠道消息通用后端 / #8 ExecutionEvent intel. / #9 ActionReceipt / #13 Connector Tools
+     - 🟡 B 档 — 升级 L2 → L3（4 项）：#10 Device 配对 / #11 MCP Registry / #12 Gateway Session / #15 MCP stdio
+     - 🔴 C 档 — 从 ≤L1 开始打通（2 项）：#1 Session 循环 L1 / #14 Supermemory L0
+     - **修正说明**：v3.44.01-dev 误标 A6/B5/C4，v3.44.02-dev 按 §C.9.1 + L.9.1 交叉核实后修正为 A9/B4/C2
+  3. **修订 4 个文件**（v3.44.02-dev 二次修正后版本）：
+     - [AGENTS.md §12.2 V3.44.02-dev](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/AGENTS.md) — 三档分组表
+     - [CLAUDE.md §16.3 v3.6.2](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/CLAUDE.md) — 每项工程实现细节
+     - [docs/upstream-integration-roadmap.md v3](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/docs/upstream-integration-roadmap.md) — 跟踪文件
+     - [docs/m11-staging-canary-report.md §N v3](file:///d:/Users/frankfeny/Desktop/HermesClaw-v3/docs/m11-staging-canary-report.md) — 报告 N 节
+  4. **新增硬约束**（写入 project_memory）：
+     - "**任何项目清单（15 项 / 20 项 等）必须先 grep 原文，再用 L0-L4 客观分档**"
+     - "**禁止把 HermesClaw 内部治理能力混入上游能力清单**"
+     - "**声称已 grep 核实不等于已核实**：必须逐项对照原文行号写入，禁止凭记忆/推测填表"
+
+- **退出条件**：
+  当 v3.44.02-dev 三档分组（A 9 / B 4 / C 2 = 15）稳定执行 30 天（截止 2026-08-09），且
+  至少完成 3 个 L2 → L3 升级后，本决策转为"已建立常态化分档机制"，不再作为孤立决策编号。
+  判定节点：2026-09-30（季度复审）。
+
+- **决策人**：@Workspace ADMIN
+- **决策跟踪**：
+  - 2026-07-15（W1 结束）— 验证 W1 启动的任务（B.4 MCP Registry / B.3 Device 配对 / C.1 Session 循环）是否按 §C.9 实际清单展开
+  - 2026-08-09（30 天稳定期）— 三档分组是否稳定 / 是否需要拆分或合并
+  - 2026-09-30（季度复审）— 决定是否升级为常态化分档
+- **当前状态**：✅ 已生效（v3.44.02-dev 二次修正完成）
+- **影响范围**：
+  - AGENTS.md：§12.2 整章重写（v3.44.00-dev → v3.44.01-dev → v3.44.02-dev）
+  - CLAUDE.md：§16.3 整章重写（v3.6 → v3.6.1 → v3.6.2）
+  - upstream-integration-roadmap.md：v1 作废 → v2 作废 → v3 生效
+  - m11 §N：v1 N.1-N.10 作废 → v2 N.0-N.13 作废 → v3 N.0-N.13 生效
+
+---
+
+### v3.44.02-dev 二次修正记录（2026-07-09）
+
+**根因**：v3.44.01-dev 虽声称"已 grep 核实 §C.9"，但实际写表时凭记忆/推测填入等级与归属，未逐项对照原文行号。用户要求严格审查后发现 18 处错误。
+
+**修正方法**：完整读取 m11 §C.9.1 原文（行 843-967）+ L.9.1 grep 实测（行 2543-2556），逐项交叉核实后重写。
+
+**18 处错误清单**：
+
+| 类别 | 错误项 | v3.44.01-dev 误标 | v3.44.02-dev 正确 |
+|------|--------|--------------------|--------------------|
+| L 等级错误（6 处）| #9 ActionReceipt | L4 | L3（§C.9 无 L4）|
+| | #10 Device 配对 | L1 | L2 |
+| | #11 MCP Registry | L1 | L2 |
+| | #12 Gateway Session | L1 | L2 |
+| | #15 MCP stdio | L3 | L2 |
+| | #8 ExecutionEvent | L3+L1+L0 | L3+L2+L1 |
+| 归属错误（3 处）| #5 Cron | 加了"Governance" | Hermes（§C.9 原文）|
+| | #11 MCP Registry | 加了"Governance" | OpenClaw（§C.9 原文）|
+| | #14 Supermemory | 加了"推断" | Hermes（§C.9 原文）|
+| 擅自扩展（3 处）| #3 Skills | 拆出"自学习沉淀 L0" | §C.9 原文未拆，#3 整体 L3 |
+| | #13 Connector Tools | 加"L0 终端/代码执行器" | §C.9 原文仅 email/http/openclaw-gateway |
+| | 全表 | 加"主要问题"列 | §C.9 原文无此列（改由 L.9.1 实测提供）|
+| 事实错误（3 处）| #4 Model Picker | "仅 2 provider" / "无 /api/models" | 4 provider + /api/models 已存在 |
+| | #6 Kanban UI | "路由不存在" | /workflows/[id]/kanban UI 已存在（仅后端 L3 / 前端 L0）|
+| | #5 Cron | "L0 用户级" | M11.3 已修补为 L3（系统级）|
+| 三档数量（1 处）| A/B/C 分组 | A6/B5/C4 | A9/B4/C2 |
+
+**教训**（已写入 project_memory）：
+- "声称已 grep 核实"不等于"已核实"——必须逐项对照原文行号写入表，禁止凭记忆/推测填表
+- 引用文档清单时，必须同时交叉核实两个独立数据源（§C.9.1 归属确认 + L.9.1 grep 实测）
+
+---
+
+## #003 | 计划中 | #1 Session 会话循环 L1 升级路径
+
+- **触发需求**：
+  m11 §C.9 #1 Session 会话循环标 L1（无生产调用链；两套并行实现需统一）。
+  但本路线图 v2 暂未列入三档分组，**因为 #1 与 §3.6 v3.43.00-dev 的 Session 三表拆分（`HermesCognitiveSession` / `OpenClawDeliverySession` / `WorkflowSession`）有重叠**。
+  需要单独立项处理。
+
+- **审查结论**：
+  - §3.6 v3.43.00-dev Session 三表拆分已确定方向
+  - 但 §C.9 #1 提到的"两套并行实现"未指明是哪两套（猜测：`prisma.session` 主表 + `globalThis.__xxx` 内存存储？）
+  - 需要 grep 确认并行实现的具体位置后单独立项
+
+- **计划动作**：
+  1. grep `prisma.session` 与 `globalThis.__` 找出并行实现
+  2. 与 §3.6 三表拆分对齐，写入 §3.6 v3.43.x 后续 patch
+  3. 完成后补入本决策
+
+- **决策跟踪**：
+  - 2026-07-12（W1 中期）— grep 调查并行实现位置
+  - 2026-07-15（W1 结束）— 决定是否独立决策或并入 §3.6 后续版本
+- **当前状态**：📝 计划中
+
+---
+
+## #004 | 2026-07-10 | LibreChat 渲染器架构部分克隆（分块 memo + 插件链）
+
+- **触发需求**：
+  用户报告对话输出格式版式混乱，无法正常输出结构性内容（表格闪烁、流式渲染抖动、长内容性能差、无数学公式/代码语法高亮支持）。
+  要求集成 LibreChat（https://github.com/danny-avila/LibreChat，MIT 协议）的渲染器彻底解决输出问题。
+
+- **上游版本**：
+  - LibreChat main 分支（commit 8fcb77f，2026-07-06）
+  - react-markdown ^9.0.1 / remark-gfm ^4.0.0 / rehype-highlight ^6.0.0 / rehype-katex ^6.0.3 / remark-math ^6.0.0
+
+- **UIRR 决策表**（AGENTS.md §12.3 强制）：
+
+  | 层级 | 候选方案 | 验证结果 | 否决/采用理由 |
+  |------|----------|----------|---------------|
+  | 1. Industry Pack 扩展 | manifest 注入 | ❌ | 渲染层不属行业包范畴 |
+  | 2. Harness 治理对象 | workflow / skill / policy | ❌ | 渲染层不属 Harness 治理对象 |
+  | 3. OpenClaw 上游接口 | CLI / HTTP / WS / MCP | ❌ | OpenClaw 不提供前端渲染能力 |
+  | 4. Hermes Agent 上游接口 | skill / session / memory | ❌ | Hermes 不提供前端渲染能力 |
+  | 5. 既有 adapter 封装 | `packages/openclaw-adapter` / `hermes-kernel` | ❌ | 无 Markdown 渲染封装 |
+  | 6. 自研实现（部分克隆 LibreChat 架构） | 本次新增代码 | ✅ 采用 | 1-5 全 ❌。LibreChat MIT 协议允许借鉴架构模式。**部分克隆**（分块 memo + 插件链）而非全量移植，规避依赖/数据模型冲突 |
+
+- **自研豁免 4 条硬门槛核查**（AGENTS.md §12.4）：
+  1. ✅ 上游 OpenClaw/Hermes 根本不存在 Markdown 渲染能力
+  2. ✅ 无治理门禁冲突（纯前端渲染层）
+  3. ✅ 性能证据：原项目流式渲染无 memo，长内容每次全量重跑 9 步预处理 + 3 重表格修复，性能压力实测可见
+  4. ✅ 无任何扩展点能改写 react-markdown 渲染行为
+
+- **全量克隆不可行的 7 个硬阻塞**（决策依据）：
+  1. react-markdown 主版本冲突（LibreChat v9，本项目 v10，API 不兼容）
+  2. React 19 vs 18 冲突
+  3. 数据模型不兼容（LibreChat 用 content parts 数组，本项目用单一 string，改造需动后端+SSE+DB）
+  4. 状态管理冲突（recoil/jotai vs Zustand）
+  5. 依赖膨胀（Mermaid ~2MB + Monaco ~5MB + Sandpack + Katex）
+  6. 业务耦合（MarkdownComponents 依赖 useHasAccess/useFileDownload/useRecoilValue，无法直接复制）
+  7. AGENTS.md §12.6 跨层引用物理约束
+
+- **兜底方案（本次自研路径）**：
+  **部分克隆 LibreChat 核心架构**，保留项目预处理优势：
+  - ✅ 复用：分块 memo 化渲染架构（`splitMarkdownIntoBlocks` + `MarkdownBlocks`）
+  - ✅ 复用：懒加载 getter + 模块级缓存模式（`markdown-config.ts`）
+  - ✅ 复用：完整插件链（remarkGfm + remarkMath + rehypeKatex + rehypeHighlight）
+  - ✅ 保留：项目自有的 9 步预处理（normalizeMarkdown + repairMarkdownTables + validateTableIntegrity）
+  - ✅ 保留：Paragraph-to-Table Fallback 兜底
+  - ❌ 不引入：LibreChat 的 CodeBlockProvider/ArtifactProvider/useHasAccess 业务耦合
+  - ❌ 不引入：Mermaid/Monaco/Sandpack 重型依赖
+  - ❌ 不引入：content parts 数组数据模型（保持单一 string 接口）
+
+- **退出条件**：
+  当上游 `react-markdown` 原生支持分块 memo 化渲染（或 equivalent 能力）时，应切换回上游原生实现，移除自研的 `split-markdown-into-blocks.ts` + `markdown-blocks.tsx`。
+
+- **决策人**：Workspace ADMIN
+- **决策跟踪**：每 6 个月 review 一次，必要上升为上游 PR

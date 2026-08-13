@@ -4,6 +4,8 @@ import { ApiResponse } from '@/lib/server/api-response'
 import { AgentCreateSchema, validateBody } from "@/lib/server/validators"
 import { ForbiddenError, requireWritable } from "@/lib/workspace"
 import { serializeAgent } from "@/lib/server/agent-serializer"; import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
+import { checkAutomationGate } from "@/lib/server/guardrail"
+import { randomUUID } from "crypto"
 
 export const GET = withRBAC(async (req: Request, ctx: any) => {
   try {
@@ -90,9 +92,30 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
     requireWritable(ctx.role); const rawBody = await req.json()
     const parsed = validateBody(rawBody, AgentCreateSchema)
     if (parsed instanceof Response) return parsed; const body = parsed
-    const agentId = crypto.randomUUID()
     const actor = await actorFromSession()
-    
+    // P0-13 修复：创建智能体须经 checkAutomationGate 门禁
+    const traceId = `trace-${randomUUID()}`
+    const gate = await checkAutomationGate({
+      automationLevel: (body.automationLevel as string) ?? "L2",
+      riskLevel: "medium",
+      confirmed: (rawBody as { confirm?: boolean }).confirm === true,
+      actionName: "创建智能体",
+    })
+    if (!gate.ok) {
+      await writeAuditLog({
+        actor,
+        action: "agent.create.gate.blocked",
+        targetType: "agent",
+        targetId: "pending",
+        detail: `创建智能体被 checkAutomationGate 拦截: name=${body.name}, level=${gate.level ?? "unknown"}`,
+        riskLevel: "medium",
+        workspaceId: ctx.workspaceId,
+        traceId,
+      }).catch(() => {})
+      return gate.response
+    }
+    const agentId = crypto.randomUUID()
+
     // 配置与边界变更二阶段审计：预记录 pending
     const auditEntry = await createAuditEntry({
       actor,
@@ -104,6 +127,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
       workspaceId: ctx.workspaceId,
       automationLevel: body.automationLevel as any,
       triggeredBy: "user",
+      traceId,
       contextSnapshot: {
         name: body.name,
         role: body.role,

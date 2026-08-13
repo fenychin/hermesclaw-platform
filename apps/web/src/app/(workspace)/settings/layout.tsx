@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useSyncExternalStore, Suspense } from "react";
+import React, { useState, useSyncExternalStore, Suspense } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useUser } from "@/hooks/use-user";
@@ -27,11 +27,19 @@ import {
   Globe,
   MessageSquare,
   Server,
+  // §L.18：从智慧大脑收回的 4 个治理面入口
+  LayoutGrid,
+  Search,
+  FileEdit,
+  Cloud,
+  ChevronDown,
 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 /** 设置中心 4 大类分组（P1：设置中心重构） */
+/** P2-折叠：默认展开的分组 key；其余分组默认折叠 */
+const DEFAULT_EXPANDED_GROUP_KEYS: ReadonlySet<string> = new Set(["account", "workspace"]);
 const SETTINGS_GROUPS = [
   {
     key: "account",
@@ -66,6 +74,11 @@ const SETTINGS_GROUPS = [
       { label: "行业包管理", href: "/industry-packs", icon: PackageOpen },
       // SEARCH-P2-#101：浏览器画像（用于 L3 实时浏览器接管 + CF / captcha 拦截场景）
       { label: "浏览器画像", href: "/settings/system?section=browser-profiles", icon: Globe },
+      // §L.18：从智慧大脑收回的 4 个治理面入口（合适的时候再提炼为独立分区）
+      { label: "协作看版", href: "/workspace/agents/kanban", icon: LayoutGrid },
+      { label: "topK 检索", href: "/brain/memory-search", icon: Search },
+      { label: "自学习草稿", href: "/brain/skill-drafts", icon: FileEdit },
+      { label: "Supermemory", href: "/brain/supermemory", icon: Cloud },
     ],
   },
   {
@@ -85,6 +98,23 @@ function SettingsSidebarNav() {
   const searchParams = useSearchParams();
   const { data: session } = useSession();
   const { members } = useWorkspaceData();
+
+  // P2-折叠：分组展开/折叠状态；初始默认仅展开「账户与计费」「工作空间」
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
+    () => new Set(DEFAULT_EXPANDED_GROUP_KEYS),
+  );
+
+  const toggleGroup = (key: string) => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
 
   const currentRole: WorkspaceRole | undefined = members.find(
     (m) => m.email === session?.user?.email,
@@ -118,36 +148,58 @@ function SettingsSidebarNav() {
         );
         if (visibleItems.length === 0) return null;
 
+        const isExpanded = expandedKeys.has(group.key);
+        // P2-折叠：若分组当前处于折叠态，但有匹配当前路由的子项，
+        // 则自动展开该分组（避免用户进入子页面后侧栏"消失"）
+        const hasActiveItem = visibleItems.some((item) =>
+          checkIsActive(item.href),
+        );
+        const showItems = isExpanded || (hasActiveItem && !isExpanded);
+
         return (
           <div key={group.key} className="space-y-0.5">
-            <div className="text-[10px] text-[#B3B3B3]/40 font-semibold px-3 uppercase tracking-wider mb-1.5">
-              {group.label}
-            </div>
-            {visibleItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = checkIsActive(item.href);
+            <button
+              type="button"
+              onClick={() => toggleGroup(group.key)}
+              aria-expanded={isExpanded}
+              className="w-full flex items-center justify-between px-3 mb-1.5 group cursor-pointer select-none"
+            >
+              <span className="text-[10px] text-[#B3B3B3]/40 font-semibold uppercase tracking-wider group-hover:text-[#B3B3B3]/70 transition-colors">
+                {group.label}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "size-3 text-[#B3B3B3]/40 transition-transform duration-200 group-hover:text-[#B3B3B3]/70",
+                  !isExpanded && "-rotate-90",
+                )}
+              />
+            </button>
+            {showItems &&
+              visibleItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = checkIsActive(item.href);
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-2.5 px-3 h-9 rounded-lg text-xs transition-all relative cursor-pointer",
-                    isActive
-                      ? "bg-[#1F1F1F] text-[#F5F5F5] font-semibold border-l-2 border-l-[#6D5EF9] rounded-l-none"
-                      : "text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#1F1F1F]/40",
-                  )}
-                >
-                  <Icon
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
                     className={cn(
-                      "size-3.5",
-                      isActive ? "text-[#6D5EF9]" : "text-[#B3B3B3]",
+                      "flex items-center gap-2.5 px-3 h-9 rounded-lg text-xs transition-all relative cursor-pointer",
+                      isActive
+                        ? "bg-[#1F1F1F] text-[#F5F5F5] font-semibold border-l-2 border-l-[#6D5EF9] rounded-l-none"
+                        : "text-[#B3B3B3] hover:text-[#F5F5F5] hover:bg-[#1F1F1F]/40",
                     )}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+                  >
+                    <Icon
+                      className={cn(
+                        "size-3.5",
+                        isActive ? "text-[#6D5EF9]" : "text-[#B3B3B3]",
+                      )}
+                    />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
           </div>
         );
       })}
