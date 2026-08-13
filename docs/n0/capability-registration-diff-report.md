@@ -184,3 +184,28 @@
 2. **别名（双读期）**：旧 `/api/capabilities/*` 保留只读代理 ≥ 90 天，响应头加 `Deprecation`（契约 §11）；新写路径走 `/api/v2/capabilities/*`。
 3. **废弃（下线）**：双读期后，旧表 `CapabilityVersion` / `CapabilityUsageLog` 与新路由一并下线；在此之前不改旧表结构。
 4. **铁律**：N1 写路径必须经新 `OrrixCapability*` 表 + `OrrixCapabilityAuditEvent` 审计，禁止继续直写 `CapabilityVersion`。
+
+---
+
+## 9.5 Owner 裁决（2026-08-13，G2 门禁关闭）
+
+> N1-0 门禁复审发现 §9.4 仅给出建议、未落盘三选一裁决，特此由 Owner 裁定并关闭 G2。
+
+**裁决**：`COEXIST_READONLY`
+
+### 精确写边界（N1 全程遵守，违反即 STOP）
+
+| 对象 | 边界 | 允许动作 |
+|---|---|---|
+| 旧表 `CapabilityVersion` | **只读** | 仅 `SELECT`；禁止任何 create/update/delete/upsert |
+| 旧表 `CapabilityUsageLog` | **只读** | 仅 `SELECT`；保留为明细源，与 `OrrixCapabilityRuntimeStatus.rollingWindow` 互补 |
+| 旧契约 `capability-registration.ts` | **只读** | 已标 `@deprecated`；`toCapabilityContractV1()` 仅用于只读分析/展示 |
+| 旧路由 `/api/capabilities/*` | **只读代理** | 仅追加 `Deprecation` + `Link` 响应头，禁止改业务逻辑 |
+| 新写路径 | **仅新表** | 只写 `OrrixCapabilityContract` / `Implementation` / `PolicyBinding` / `RuntimeStatus` / `AuditEvent` 5 表 |
+| 旧表数据迁移 | **禁止** | 不做 ETL / 批量回填 / `toCapabilityContractV1()` 批量迁移；N1-4 只注册新表，旧表数据不动 |
+
+### 复审期限
+
+- **COEXIST_READONLY 状态复审**：**90 天**（对齐契约 §11「旧路由保留只读代理 90 天」），且不晚于 **N2（Selector 评分）出口**。
+- 复审时评估是否进入 `DEPRECATE_ALIAS`（双读期结束，旧表/旧路由下线）。
+- 复审触发前，任何对旧表的写操作仍视为治理违规。
