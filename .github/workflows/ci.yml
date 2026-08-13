@@ -81,8 +81,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Prisma generate
         run: pnpm -F @hermesclaw/web exec prisma generate
-      - name: Next.js build
-        run: pnpm -F @hermesclaw/web build
+      - name: Build (turbo：先构建 workspace 依赖再 next build)
+        run: pnpm build
       - name: 上传构建产物（失败诊断用）
         if: failure()
         uses: actions/upload-artifact@v4
