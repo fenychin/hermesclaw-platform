@@ -4,7 +4,7 @@
  * 覆盖三类 URL 构造规则：
  * 1. target.query 是合法 http(s) URL → 直接返回
  * 2. target.allowedDomains[0] 存在 + query 非 URL → 拼成 https://<domain>/search?q=...
- * 3. 兜底 → https://www.google.com/search?q=...
+ * 3. 兜底 → https://www.bing.com/search?q=...
  *
  * 边界：空 query / 非法 URL（javascript:、file:、raw text）/ 协议白名单拒绝 / query 已 URL 编码
  */
@@ -62,12 +62,12 @@ describe("buildSearchUrl", () => {
     const url = buildSearchUrl({
       target: { query: "ACME", allowedDomains: ["javascript:alert(1)"] },
     })
-    expect(url).toBe("https://www.google.com/search?q=ACME")
+    expect(url).toBe("https://www.bing.com/search?q=ACME")
   })
 
-  it("规则 3：纯搜索词 → Google search", () => {
+  it("规则 3：纯搜索词 → Bing search", () => {
     const url = buildSearchUrl({ target: { query: "ACME Corp 联系方式" } })
-    expect(url).toBe("https://www.google.com/search?q=ACME%20Corp%20%E8%81%94%E7%B3%BB%E6%96%B9%E5%BC%8F")
+    expect(url).toBe("https://www.bing.com/search?q=ACME%20Corp%20%E8%81%94%E7%B3%BB%E6%96%B9%E5%BC%8F")
   })
 
   it("规则 3：自定义 defaultSearchEngine", () => {
@@ -90,7 +90,7 @@ describe("buildSearchUrl", () => {
     const url = buildSearchUrl({
       target: { query: "   ", allowedDomains: ["acme.com"] },
     })
-    expect(url).toBe("https://www.google.com/search?q=")
+    expect(url).toBe("https://www.bing.com/search?q=")
   })
 
   it("特殊字符正确编码（防止注入）", () => {

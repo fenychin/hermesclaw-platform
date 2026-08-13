@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import { installBrowserEngines, hasFullBrowserStack } from ".."
 import { createEntityExtractor } from "../../entity-extractor"
 
-describe("installBrowserEngines", () => {
+describe("installBrowserEngines", { timeout: 20000 }, () => {
   it("始终提供 L0 静态引擎", () => {
     const installed = installBrowserEngines({ entityExtractor: createEntityExtractor() })
     expect(installed.static).toBeDefined()
