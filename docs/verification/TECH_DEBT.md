@@ -41,3 +41,18 @@
 ### 状态
 
 - **OPEN**（编号 **N1-F1**；**不在 N1 范围**——N1 仅以局部 `fail-closed-audit.ts` 规避且仅限 Registry 域调用，平台级审计语义统一评估 N3 开工前复审）
+
+---
+
+## N1 Code Review Follow-up（N2 开工前处理）
+
+> 来源：PR #29 code review（2026-08-13）。四项为治理/性能 follow-up，不阻塞 N1 合并，
+> 但应在 N2（Selector 评分排序）开工前关闭。
+
+| # | 问题 | 位置 | 处置 |
+|---|---|---|---|
+| N1-R1 | `revokeCapability` 无 HTTP 路由（紧急 kill switch 不可达） | `registry-service.ts` / 路由族 | N2 前补 `/api/v2/capabilities/[id]/revoke` 路由 |
+| N1-R2 | 幂等检查在事务外，并发重复注册触发唯一约束 → 500 而非幂等成功 | `registry-service.ts:250` | 幂等检查移入事务，捕获 P2002 转幂等返回 |
+| N1-R3 | `resolveCapabilities` 逐实现 `findFirst` 状态（N+1） | `registry-query.ts:213` | 改单次 `findMany` + `implementationId IN [...]` |
+| N1-R4 | resolve 接受 `caseType` 但忽略（静默返回未过滤） | `registry-query.ts:178` | N2 实现 caseType 过滤，或在响应中显式标注「未过滤」 |
+
