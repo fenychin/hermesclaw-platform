@@ -37,14 +37,14 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
       '@foreign-trade': path.resolve(__dirname, '../../industry-packs/foreign-trade/src'),
-      // monorepo workspace 包解析到源码（dist 被 gitignore 且 CI test 不 build），
-      // 避免 "Failed to resolve entry for package @hermesclaw/*" 错误。
-      '@hermesclaw/event-contracts': path.resolve(__dirname, '../../packages/event-contracts/src/index.ts'),
-      '@hermesclaw/hermes-kernel': path.resolve(__dirname, '../../packages/hermes-kernel/src/index.ts'),
-      '@hermesclaw/openclaw-adapter': path.resolve(__dirname, '../../packages/openclaw-adapter/src/index.ts'),
-      '@hermesclaw/industry-pack-sdk': path.resolve(__dirname, '../../packages/industry-pack-sdk/src/index.ts'),
-      '@hermesclaw/hermes-runtime-pool': path.resolve(__dirname, '../../packages/hermes-runtime-pool/src/index.ts'),
-      '@hermesclaw/shared-types': path.resolve(__dirname, '../../packages/shared-types/src/index.ts'),
+      // monorepo workspace 包解析到源码目录（dist 被 gitignore 且 CI test 不 build），
+      // 指向 src 目录以支持子路径 import（如 @hermesclaw/hermes-kernel/policy）。
+      '@hermesclaw/event-contracts': path.resolve(__dirname, '../../packages/event-contracts/src'),
+      '@hermesclaw/hermes-kernel': path.resolve(__dirname, '../../packages/hermes-kernel/src'),
+      '@hermesclaw/openclaw-adapter': path.resolve(__dirname, '../../packages/openclaw-adapter/src'),
+      '@hermesclaw/industry-pack-sdk': path.resolve(__dirname, '../../packages/industry-pack-sdk/src'),
+      '@hermesclaw/hermes-runtime-pool': path.resolve(__dirname, '../../packages/hermes-runtime-pool/src'),
+      '@hermesclaw/shared-types': path.resolve(__dirname, '../../packages/shared-types/src'),
       'bcryptjs': path.resolve(__dirname, './node_modules/bcryptjs'),
       'server-only': path.resolve(__dirname, './src/test/stubs/server-only.ts'),
     },
