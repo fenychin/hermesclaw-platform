@@ -380,6 +380,7 @@ describe("Registry 写服务层（N1-2）", () => {
       expect(mocks.auditEventCreate).toHaveBeenCalledTimes(1)
       const updateArg = mocks.implUpdate.mock.calls[0][0]
       expect(updateArg.data.lifecycle).toBe("revoked")
+      expect(updateArg.data.payload.lifecycle).toBe("revoked")
     })
 
     it("reason 为空 → 400", async () => {
@@ -395,6 +396,8 @@ describe("Registry 写服务层（N1-2）", () => {
       await executeLifecycleTransition(adminCtx, implRow.implementationId, "shadow")
       expect(mocks.implUpdate).toHaveBeenCalledTimes(1)
       expect(mocks.auditEventCreate).toHaveBeenCalledTimes(1)
+      const updateArg = mocks.implUpdate.mock.calls[0][0]
+      expect(updateArg.data.payload.lifecycle).toBe("shadow")
     })
 
     it("非法转换 → 422", async () => {

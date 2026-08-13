@@ -27,7 +27,7 @@ import {
   PROPOSAL_APPROVAL_EXPIRY_MS,
 } from "@/lib/server/approval"
 import { writeAuditLog } from "@/lib/server/audit"
-import { getWorkspaceActivePolicySnapshotVersion } from "@/lib/server/policy-snapshot-service"
+import { tryGetWorkspaceActivePolicySnapshotVersion } from "@/lib/server/policy-snapshot-service"
 import {
   validateCapabilityContract,
   validateCapabilityImplementation,
@@ -548,6 +548,13 @@ export async function requestLifecycleTransition(
     }
   })
   assertAdmin(ctx)
+  if (!ctx.policySnapshotVersion) {
+    throw new RegistryServiceError(
+      "CAPABILITY_GUARD_REJECTED",
+      422,
+      "生命周期转换需要有效 policySnapshotVersion（workspace 无 active policy snapshot）",
+    )
+  }
   const contract = (await findContract(impl.capabilityId)).payload as unknown as CapabilityContractV1
 
   // 能力域审计（fail-closed，先于审批单创建）
@@ -658,7 +665,11 @@ export async function executeLifecycleTransition(
       async (tx) =>
         tx.orrixCapabilityImplementation.update({
           where: { id: implRow.id },
-          data: { lifecycle: target },
+          data: {
+            lifecycle: target,
+            // 同步 payload.lifecycle，避免读端点返回 DB 列与 JSON 不一致
+            payload: { ...impl, lifecycle: target } as unknown as Prisma.InputJsonValue,
+          },
         }),
     )
   } catch (e) {
@@ -716,7 +727,10 @@ export async function revokeCapability(
       async (tx) =>
         tx.orrixCapabilityImplementation.update({
           where: { id: implRow.id },
-          data: { lifecycle: "revoked" },
+          data: {
+            lifecycle: "revoked",
+            payload: { ...impl, lifecycle: "revoked" } as unknown as Prisma.InputJsonValue,
+          },
         }),
     )
   } catch (e) {
@@ -740,7 +754,10 @@ export async function buildGovernanceContext(input: {
   actorId?: string
   role: WorkspaceRole
 }): Promise<GovernanceContext> {
-  const policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(input.workspaceId)
+  // register/binding 不消费 policySnapshotVersion，用 tryGet 避免新 workspace 首次注册被阻塞；
+  // requestLifecycleTransition 的审批单需要它，在其内部 fail-closed 检查。
+  const policySnapshotVersion =
+    (await tryGetWorkspaceActivePolicySnapshotVersion(input.workspaceId)) ?? ""
   return {
     workspaceId: input.workspaceId,
     actorId: input.actorId ?? "system",

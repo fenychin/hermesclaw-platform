@@ -433,6 +433,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     }
   }
   // ─── N1 追加：Capability 生命周期转换审批回调（执行条件 1：三分支回归测试已通过） ───
+  let lifecycleTransitionError: string | null = null
   if (
     decision === "approved" &&
     snapshotType === "capability.lifecycle.transition" &&
@@ -454,6 +455,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         inputSnapshot.to as any,
       );
     } catch (lifecycleErr) {
+      lifecycleTransitionError = String(lifecycleErr)
       console.error("[decide] capability lifecycle transition failed:", lifecycleErr);
       await writeAuditLog({
         workspaceId: ctx.workspaceId,
@@ -478,5 +480,5 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     ? `/brain/connectors?approved=${encodeURIComponent(checkpoint.checkpointId)}&connector=${encodeURIComponent(connectorIdFromSnapshot)}`
     : null;
 
-  return Response.json({ success: true, data: checkpoint, redirect });
+  return Response.json({ success: true, data: { ...checkpoint, lifecycleTransitionError }, redirect });
 }, "MEMBER");

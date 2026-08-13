@@ -58,6 +58,7 @@ vi.mock("@/lib/prisma", () => {
 })
 vi.mock("@/lib/server/policy-snapshot-service", () => ({
   getWorkspaceActivePolicySnapshotVersion: (...a: any[]) => mocks.getPolicySnapshot(...a),
+  tryGetWorkspaceActivePolicySnapshotVersion: (...a: any[]) => mocks.getPolicySnapshot(...a),
 }))
 vi.mock("@/lib/server/approval", () => ({
   createApprovalCheckpoint: (...a: any[]) => mocks.createApprovalCheckpoint(...a),
