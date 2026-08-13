@@ -1,8 +1,12 @@
 // 初始化 Neon 数据库 — 创建默认 Workspace
 import { Pool } from "pg";
 
-const DATABASE_URL = process.env.DATABASE_URL
-  ?? "postgresql://neondb_owner:***REMOVED***@ep-twilight-boat-ao0huell.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require";
+// 安全：Neon 连接串不得硬编码，必须经 DATABASE_URL 环境变量注入（AGENTS.md §6.4）
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error("DATABASE_URL is required (禁止硬编码连接串，须经环境变量注入)");
+  process.exit(1);
+}
 
 const pool = new Pool({ connectionString: DATABASE_URL, max: 1 });
 
