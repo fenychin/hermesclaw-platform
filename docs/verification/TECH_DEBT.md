@@ -1,0 +1,43 @@
+# 平台级技术债登记（Platform Tech Debt Log）
+
+> 本文件登记**需未来偿还**的平台级技术债（区别于 `EXEMPTIONS.md` 的门禁临时豁免）。
+> 每条必须含：影响范围、现状证据、偿还方向、owner、复审期限。
+> 登记即承诺追踪，不得静默放任。
+
+---
+
+## N1-F1 | 既有审计设施为 fail-open，威胁治理可信度地基
+
+- **登记日期**：2026-08-13
+- **发现来源**：N1-0 门禁核查（ORRIX Capability Registry 写路径开工前）
+- **严重级**：平台级（影响 N1/N2/N3 多里程碑的治理闭环）
+- **Owner**：@fenychin
+- **复审期限**：**N3（Harness 编译器）开工前必须偿还**；最迟 2026-09-13 复审
+
+### 现状证据
+
+既有审计写入路径全部为 **fail-open**（审计失败不阻断主流程）：
+
+| 位置 | 函数 | fail-open 表现 |
+|---|---|---|
+| `apps/web/src/lib/server/audit.ts:145` | `writeAuditLog` | 内部 `try/catch` 静默吞错，仅 `logger.error`，不抛出、不返回失败信号 |
+| `apps/web/src/lib/server/audit.ts:235` | `createAuditEntry` | 失败返回 `{ auditId: 'lost-*', ok: false }`，不抛错 |
+| `apps/web/src/lib/server/audit.ts:301` | `updateAuditEntry` | 静默吞错 |
+| `apps/web/src/lib/server/audited-write.ts:66` | `auditedWrite` | 不检查 `createAuditEntry` 的 `ok` 标志即执行写操作 thunk |
+
+注释自述：「审计写入失败不阻断主流程，故全程 try/catch 静默吞错」（`audit.ts:11`）。
+
+### 影响
+
+1. **与 N1 硬约束冲突**：N1 第 0 部分规则 7 要求「审计写入失败时 fail-closed，禁止继续执行注册/转换」，但既有设施语义相反。N1 被迫**自研 fail-closed 审计双写**（写 `OrrixCapabilityAuditEvent` + 既有 `AuditLog`，任一失败即整体回滚 + `AUDIT_WRITE_FAILED`），不能复用 fail-open 封装。
+2. **N3 Harness 闭环地基不可信**：Harness 编译器的治理链（审批、策略、审计）若建立在 fail-open 审计上，「无日志即无执行」的治理承诺无法兑现。必须在 N3 前把审计失败语义统一为 fail-closed。
+
+### 偿还方向
+
+1. 在 `apps/web/src/lib/server/audit.ts` 增加 fail-closed 变体（如 `createAuditEntryStrict`，失败抛 `AuditWriteFailedError`），或统一 `createAuditEntry` 的失败语义为可感知失败。
+2. 决策：哪些审计动作**必须** fail-closed（治理留痕、写操作前置审计、审批决策），哪些可保留 fail-open（观测性、best-effort 日志）。
+3. N1 落地的自研 fail-closed 封装应作为偿还方向的参考实现，待 N3 前统一回迁到 `audit.ts`。
+
+### 状态
+
+- **OPEN**（编号 **N1-F1**；**不在 N1 范围**——N1 仅以局部 `fail-closed-audit.ts` 规避且仅限 Registry 域调用，平台级审计语义统一评估 N3 开工前复审）
