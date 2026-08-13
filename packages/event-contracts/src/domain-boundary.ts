@@ -33,3 +33,46 @@ export const DOMAIN_OWNERSHIP = {
     'IntelSSEEvent',         // A1-A5 产出
   ],
 } as const
+
+/**
+ * 三域边界违反错误。
+ */
+export class DomainBoundaryError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'DomainBoundaryError'
+  }
+}
+
+/**
+ * Capability 注册/选择写路径边界断言（契约 §1.16 / §7）。
+ *
+ * Capability 的注册、选择、评估、晋升均属 Core 控制面决策；执行权唯一属于 Edge。
+ * 写路径 actor.domain 必须为 "governance" | "core"，其余（"pack" | "edge" | "ui"）抛
+ * DomainBoundaryError。
+ */
+export function assertCapabilityRegistryWritePath(actor: { domain: string }): void {
+  const allowed = ['governance', 'core']
+  if (!allowed.includes(actor.domain)) {
+    throw new DomainBoundaryError(
+      `Capability Registry 写路径仅允许 governance|core 域，收到: ${actor.domain}`,
+    )
+  }
+}
+
+/**
+ * Selector 不得持有任何 Edge 执行能力（契约 §7 / §16.3 #15 治理门禁）。
+ *
+ * Selector 只做「读预览」路由决策，不触发任何 Edge 调用；其模块 import 中一旦出现
+ * openclaw-adapter / orrix-edge-adapter 即抛 DomainBoundaryError。
+ */
+export function assertSelectorHasNoEdgeCapability(selectorModule: { imports: string[] }): void {
+  const forbidden = ['openclaw-adapter', 'orrix-edge-adapter']
+  for (const imp of selectorModule.imports) {
+    if (forbidden.some((f) => imp.includes(f))) {
+      throw new DomainBoundaryError(
+        `Selector 模块不得 import Edge 执行层（openclaw-adapter / orrix-edge-adapter），收到: ${imp}`,
+      )
+    }
+  }
+}
