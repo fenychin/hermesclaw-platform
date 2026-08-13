@@ -106,3 +106,7 @@ apps/web/tsc_output.txt
 
 # 验证产物 JSON（本地按需生成，不入仓）
 artifacts/verification/lint-full-output.json
+
+# Agent 工作区配置与内部日志（不入库，防凭据/隐私泄露）
+.claude/settings.json
+.workbuddy/
