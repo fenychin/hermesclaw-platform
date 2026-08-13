@@ -495,7 +495,12 @@ export const ModelName = {
   InviteOnboardingOutbox: 'InviteOnboardingOutbox',
   InviteEmailOutbox: 'InviteEmailOutbox',
   InviteRecipientBatch: 'InviteRecipientBatch',
-  FeedbackRecord: 'FeedbackRecord'
+  FeedbackRecord: 'FeedbackRecord',
+  OrrixCapabilityContract: 'OrrixCapabilityContract',
+  OrrixCapabilityImplementation: 'OrrixCapabilityImplementation',
+  OrrixCapabilityPolicyBinding: 'OrrixCapabilityPolicyBinding',
+  OrrixCapabilityRuntimeStatus: 'OrrixCapabilityRuntimeStatus',
+  OrrixCapabilityAuditEvent: 'OrrixCapabilityAuditEvent'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -511,7 +516,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -8803,6 +8808,376 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    OrrixCapabilityContract: {
+      payload: Prisma.$OrrixCapabilityContractPayload<ExtArgs>
+      fields: Prisma.OrrixCapabilityContractFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCapabilityContractFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCapabilityContractFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCapabilityContractFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCapabilityContractFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCapabilityContractFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCapabilityContractCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCapabilityContractCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCapabilityContractCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCapabilityContractDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>
+        }
+        update: {
+          args: Prisma.OrrixCapabilityContractUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCapabilityContractDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCapabilityContractUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCapabilityContractUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCapabilityContractUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityContractPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCapabilityContractAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCapabilityContract>
+        }
+        groupBy: {
+          args: Prisma.OrrixCapabilityContractGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityContractGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCapabilityContractCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityContractCountAggregateOutputType> | number
+        }
+      }
+    }
+    OrrixCapabilityImplementation: {
+      payload: Prisma.$OrrixCapabilityImplementationPayload<ExtArgs>
+      fields: Prisma.OrrixCapabilityImplementationFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCapabilityImplementationFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCapabilityImplementationFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCapabilityImplementationFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCapabilityImplementationFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCapabilityImplementationFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCapabilityImplementationCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCapabilityImplementationCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCapabilityImplementationCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCapabilityImplementationDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>
+        }
+        update: {
+          args: Prisma.OrrixCapabilityImplementationUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCapabilityImplementationDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCapabilityImplementationUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCapabilityImplementationUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCapabilityImplementationUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityImplementationPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCapabilityImplementationAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCapabilityImplementation>
+        }
+        groupBy: {
+          args: Prisma.OrrixCapabilityImplementationGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityImplementationGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCapabilityImplementationCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityImplementationCountAggregateOutputType> | number
+        }
+      }
+    }
+    OrrixCapabilityPolicyBinding: {
+      payload: Prisma.$OrrixCapabilityPolicyBindingPayload<ExtArgs>
+      fields: Prisma.OrrixCapabilityPolicyBindingFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCapabilityPolicyBindingFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCapabilityPolicyBindingFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCapabilityPolicyBindingFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCapabilityPolicyBindingFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCapabilityPolicyBindingFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCapabilityPolicyBindingCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCapabilityPolicyBindingCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCapabilityPolicyBindingCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCapabilityPolicyBindingDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>
+        }
+        update: {
+          args: Prisma.OrrixCapabilityPolicyBindingUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCapabilityPolicyBindingDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCapabilityPolicyBindingUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCapabilityPolicyBindingUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCapabilityPolicyBindingUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityPolicyBindingPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCapabilityPolicyBindingAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCapabilityPolicyBinding>
+        }
+        groupBy: {
+          args: Prisma.OrrixCapabilityPolicyBindingGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityPolicyBindingGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCapabilityPolicyBindingCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityPolicyBindingCountAggregateOutputType> | number
+        }
+      }
+    }
+    OrrixCapabilityRuntimeStatus: {
+      payload: Prisma.$OrrixCapabilityRuntimeStatusPayload<ExtArgs>
+      fields: Prisma.OrrixCapabilityRuntimeStatusFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCapabilityRuntimeStatusFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCapabilityRuntimeStatusFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCapabilityRuntimeStatusFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCapabilityRuntimeStatusFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCapabilityRuntimeStatusFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCapabilityRuntimeStatusCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCapabilityRuntimeStatusCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCapabilityRuntimeStatusCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCapabilityRuntimeStatusDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>
+        }
+        update: {
+          args: Prisma.OrrixCapabilityRuntimeStatusUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCapabilityRuntimeStatusDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCapabilityRuntimeStatusUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCapabilityRuntimeStatusUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCapabilityRuntimeStatusUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityRuntimeStatusPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCapabilityRuntimeStatusAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCapabilityRuntimeStatus>
+        }
+        groupBy: {
+          args: Prisma.OrrixCapabilityRuntimeStatusGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityRuntimeStatusGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCapabilityRuntimeStatusCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityRuntimeStatusCountAggregateOutputType> | number
+        }
+      }
+    }
+    OrrixCapabilityAuditEvent: {
+      payload: Prisma.$OrrixCapabilityAuditEventPayload<ExtArgs>
+      fields: Prisma.OrrixCapabilityAuditEventFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCapabilityAuditEventFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCapabilityAuditEventFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCapabilityAuditEventFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCapabilityAuditEventFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCapabilityAuditEventFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCapabilityAuditEventCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCapabilityAuditEventCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCapabilityAuditEventCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCapabilityAuditEventDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>
+        }
+        update: {
+          args: Prisma.OrrixCapabilityAuditEventUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCapabilityAuditEventDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCapabilityAuditEventUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCapabilityAuditEventUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCapabilityAuditEventUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCapabilityAuditEventPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCapabilityAuditEventAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCapabilityAuditEvent>
+        }
+        groupBy: {
+          args: Prisma.OrrixCapabilityAuditEventGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityAuditEventGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCapabilityAuditEventCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCapabilityAuditEventCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -11132,6 +11507,81 @@ export const FeedbackRecordScalarFieldEnum = {
 export type FeedbackRecordScalarFieldEnum = (typeof FeedbackRecordScalarFieldEnum)[keyof typeof FeedbackRecordScalarFieldEnum]
 
 
+export const OrrixCapabilityContractScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  capabilityId: 'capabilityId',
+  contractVersion: 'contractVersion',
+  payload: 'payload',
+  lifecycle: 'lifecycle',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCapabilityContractScalarFieldEnum = (typeof OrrixCapabilityContractScalarFieldEnum)[keyof typeof OrrixCapabilityContractScalarFieldEnum]
+
+
+export const OrrixCapabilityImplementationScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  implementationId: 'implementationId',
+  capabilityId: 'capabilityId',
+  contractVersionRange: 'contractVersionRange',
+  implementationVersion: 'implementationVersion',
+  ownerType: 'ownerType',
+  ownerId: 'ownerId',
+  payload: 'payload',
+  lifecycle: 'lifecycle',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCapabilityImplementationScalarFieldEnum = (typeof OrrixCapabilityImplementationScalarFieldEnum)[keyof typeof OrrixCapabilityImplementationScalarFieldEnum]
+
+
+export const OrrixCapabilityPolicyBindingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  implementationId: 'implementationId',
+  enabled: 'enabled',
+  priority: 'priority',
+  payload: 'payload',
+  policySnapshotVersion: 'policySnapshotVersion',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type OrrixCapabilityPolicyBindingScalarFieldEnum = (typeof OrrixCapabilityPolicyBindingScalarFieldEnum)[keyof typeof OrrixCapabilityPolicyBindingScalarFieldEnum]
+
+
+export const OrrixCapabilityRuntimeStatusScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  implementationId: 'implementationId',
+  availability: 'availability',
+  payload: 'payload',
+  observedAt: 'observedAt'
+} as const
+
+export type OrrixCapabilityRuntimeStatusScalarFieldEnum = (typeof OrrixCapabilityRuntimeStatusScalarFieldEnum)[keyof typeof OrrixCapabilityRuntimeStatusScalarFieldEnum]
+
+
+export const OrrixCapabilityAuditEventScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  eventType: 'eventType',
+  capabilityId: 'capabilityId',
+  implementationId: 'implementationId',
+  actorId: 'actorId',
+  payloadHash: 'payloadHash',
+  payload: 'payload',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCapabilityAuditEventScalarFieldEnum = (typeof OrrixCapabilityAuditEventScalarFieldEnum)[keyof typeof OrrixCapabilityAuditEventScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -11582,6 +12032,11 @@ export type GlobalOmitConfig = {
   inviteEmailOutbox?: Prisma.InviteEmailOutboxOmit
   inviteRecipientBatch?: Prisma.InviteRecipientBatchOmit
   feedbackRecord?: Prisma.FeedbackRecordOmit
+  orrixCapabilityContract?: Prisma.OrrixCapabilityContractOmit
+  orrixCapabilityImplementation?: Prisma.OrrixCapabilityImplementationOmit
+  orrixCapabilityPolicyBinding?: Prisma.OrrixCapabilityPolicyBindingOmit
+  orrixCapabilityRuntimeStatus?: Prisma.OrrixCapabilityRuntimeStatusOmit
+  orrixCapabilityAuditEvent?: Prisma.OrrixCapabilityAuditEventOmit
 }
 
 /* Types for Logging */
