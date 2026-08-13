@@ -74,7 +74,7 @@ async function main() {
     }
 
     const CTX = {
-      workspaceId: "system",
+      workspaceId: "default",
       actorId: "n1-register-script",
       role: "OWNER",
       policySnapshotVersion: "n1-register",
