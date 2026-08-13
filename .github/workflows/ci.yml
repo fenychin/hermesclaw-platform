@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
-          node-version: 22.20
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:boundaries
@@ -39,7 +39,7 @@ jobs:
           version: 11.5.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.20
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -55,7 +55,7 @@ jobs:
           version: 11.5.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.20
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
@@ -76,7 +76,7 @@ jobs:
           version: 11.5.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.20
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - name: Prisma generate
@@ -105,7 +105,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
-          node-version: 22.20
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
@@ -140,7 +140,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # D-P1-8 修复：Node 版本对齐 Dockerfile（22.20）
-          node-version: 22.20
+          node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
 
@@ -173,6 +173,10 @@ jobs:
   secret-scan:
     name: 凭据扫描 (gitleaks)
     runs-on: ubuntu-latest
+    # gitleaks-action 在 PR 事件需读取 PR commits（/pulls/{n}/commits），缺 pull-requests: read 会 403
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
