@@ -23,3 +23,10 @@
 - 静默 catch
 - 无 taskId/workflowRunId 的执行
 - 无 receipt/failure reason 的外部动作
+
+## 创建 PR 前（硬规则，防基线漂移与凭据泄露）
+1. 先执行 `git log origin/<base>..HEAD --oneline | wc -l` 与 `git diff origin/<base>...HEAD --stat | tail -1`
+2. commit 数或文件数超过任务范围预期即停止并报告（严禁把整条分支线未经评审灌入目标分支）
+3. PR 目标分支必须是集成分支（非 main，除非任务钦定），基线以任务书为准
+4. 凭据扫描：禁止提交 `.env` / `.claude/settings.json` / `.workbuddy/` / `public/uploads/` 及任何含明文密码、密钥、生产服务器 SSH 命令的文件
+5. CI 未全绿不得请求内容复审；红项按豁免框架登记或修复，禁止带红 CI 请求复审

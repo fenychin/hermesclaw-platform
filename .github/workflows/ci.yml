@@ -168,3 +168,16 @@ jobs:
           echo "rollback 策略:forward-fix migration(不可逆 migration 需 release owner + DBA 双签 + 备份 + 恢复演练)"
           echo "prisma migrate resolve --rolled-back 仅改状态,不回滚 schema"
 
+  # ── 凭据扫描（防明文密码/密钥/生产 SSH 命令入历史）──
+  # 2026-08-13 事故复盘：public 仓库曾泄露生产密码，接入 gitleaks 阻断复发
+  secret-scan:
+    name: 凭据扫描 (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
