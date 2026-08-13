@@ -70,6 +70,9 @@ function castImpl(payload: unknown): CapabilityImplementationV1 {
 function castStatus(payload: unknown): CapabilityRuntimeStatusV1 {
   return payload as CapabilityRuntimeStatusV1
 }
+function castBinding(payload: unknown): CapabilityPolicyBindingV1 {
+  return payload as CapabilityPolicyBindingV1
+}
 
 /** 发现查询：按 domain / intentTag / caseType / lifecycle / capabilityId 过滤 Contract。 */
 export async function listCapabilities(
@@ -168,7 +171,7 @@ export async function listBindings(
     where: { implementationId, workspaceId: ctx.workspaceId },
     orderBy: { priority: "asc" },
   })
-  return rows.map((r) => r.payload as CapabilityPolicyBindingV1)
+  return rows.map((r) => castBinding(r.payload))
 }
 
 /** 只读资格预览：确定性资格过滤（不评分、不排序、不触发执行），score/scoreBreakdown 恒 null。 */
