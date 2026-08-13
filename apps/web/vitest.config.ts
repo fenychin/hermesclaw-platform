@@ -37,6 +37,14 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
       '@foreign-trade': path.resolve(__dirname, '../../industry-packs/foreign-trade/src'),
+      // monorepo workspace 包解析到源码（dist 被 gitignore 且 CI test 不 build），
+      // 避免 "Failed to resolve entry for package @hermesclaw/*" 错误。
+      '@hermesclaw/event-contracts': path.resolve(__dirname, '../../packages/event-contracts/src/index.ts'),
+      '@hermesclaw/hermes-kernel': path.resolve(__dirname, '../../packages/hermes-kernel/src/index.ts'),
+      '@hermesclaw/openclaw-adapter': path.resolve(__dirname, '../../packages/openclaw-adapter/src/index.ts'),
+      '@hermesclaw/industry-pack-sdk': path.resolve(__dirname, '../../packages/industry-pack-sdk/src/index.ts'),
+      '@hermesclaw/hermes-runtime-pool': path.resolve(__dirname, '../../packages/hermes-runtime-pool/src/index.ts'),
+      '@hermesclaw/shared-types': path.resolve(__dirname, '../../packages/shared-types/src/index.ts'),
       'bcryptjs': path.resolve(__dirname, './node_modules/bcryptjs'),
       'server-only': path.resolve(__dirname, './src/test/stubs/server-only.ts'),
     },
@@ -44,7 +52,15 @@ export default defineConfig({
   server: {
     deps: {
       external: ['next-auth', '@auth/prisma-adapter'],
-      inline: ['@hermesclaw/event-contracts', '@hermesclaw/hermes-kernel', 'bcryptjs'],
+      inline: [
+        '@hermesclaw/event-contracts',
+        '@hermesclaw/hermes-kernel',
+        '@hermesclaw/openclaw-adapter',
+        '@hermesclaw/industry-pack-sdk',
+        '@hermesclaw/hermes-runtime-pool',
+        '@hermesclaw/shared-types',
+        'bcryptjs',
+      ],
     },
   },
 })
