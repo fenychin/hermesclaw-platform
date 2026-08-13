@@ -155,6 +155,14 @@ describe("registry-query 只读查询层", () => {
       // selected 非 null（唯一 eligible 被选中）
       expect(result.selected).not.toBeNull()
       expect(result.selected?.implementationId).toBe("pack.foreign-trade.quote.generate.v2")
+      // 响应 shape 不变（N0 冻结）：仅 score/scoreBreakdown/selected 从 null → 真实值
+      expect(Object.keys(result).sort()).toEqual(
+        ["candidates", "capabilityId", "policySnapshotVersion", "selected", "taskId", "traceId"].sort(),
+      )
+      expect(Object.keys(result.candidates[1]).sort()).toEqual(
+        ["eligible", "exclusionReasons", "implementationId", "score", "scoreBreakdown"].sort(),
+      )
+      expect(Object.keys(result.selected!).sort()).toEqual(["implementationId", "mode", "reason"].sort())
       // 路由审计：2 条 excluded + 1 条 selected
       expect(mocks.auditEventCreate).toHaveBeenCalledTimes(3)
       expect(mocks.auditLogCreate).toHaveBeenCalledTimes(3)
