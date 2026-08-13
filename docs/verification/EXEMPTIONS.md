@@ -29,7 +29,7 @@
 | # | 门禁 | 失败项 | 类别 | 根因 | 修复路径 | Owner | Due | Status |
 |---|------|--------|------|------|----------|-------|-----|--------|
 | EX-N0-1 | build | `pnpm -w build` apps/web 失败（next/font 拉取 Google Fonts Geist/Mono） | environment-missing | 构建环境无法访问 fonts.googleapis.com；非 N0 引入（7 包中 6 绿，event-contracts 绿） | 构建环境可访问字体源，或 `apps/web/src/app/layout.tsx` 改用 `next/font/local` 本地字体 | release-engineer | 2026-09-12 | OPEN |
-| EX-N0-2 | migration | `prisma migrate dev/status` P1010（本机 PostgreSQL 不可达） | environment-missing | 本机无可用 PostgreSQL；migration 改用 `prisma migrate diff` 文件到文件生成（人工级检查确认纯增量：5 CREATE TABLE + 5 索引） | **N1 开工门禁 G1**：Docker 起 PG → `migrate deploy` → 验证 5 新表 + 旧表完好 → 回滚演练 → 再 deploy；回填 `docs/verification/n0-migration-rollback-drill.md` | release-engineer | 2026-09-12 | OPEN |
+| EX-N0-2 | migration | `prisma migrate dev/status` P1010（本机 PostgreSQL 不可达） | environment-missing | 本机无可用 PostgreSQL；migration 改用 `prisma migrate diff` 文件到文件生成（人工级检查确认纯增量） | **G1 已完成**：embedded-postgres（非 Docker，`pnpm start-db`）真实 `migrate deploy` + 回滚演练 + 重放通过，回填 `docs/verification/n0-migration-rollback-drill.md` | release-engineer | 2026-09-12 | **CLOSED** |
 
 ### C1 测试计数归因澄清（复审阻断项闭环）
 
