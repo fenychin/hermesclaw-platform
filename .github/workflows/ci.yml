@@ -58,7 +58,8 @@ jobs:
           node-version: '22.20'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
+      # 基线 diff：apps/web 历史 no-explicit-any 债走基线（EX-LINT-001），其他包必须 0 error
+      - run: node scripts/lint-baseline-check.mjs
 
   # ── D-P0-6 修复：Next.js 生产构建验证 ────────────────────────────────
   build:
