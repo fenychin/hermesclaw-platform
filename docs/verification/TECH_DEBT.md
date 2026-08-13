@@ -56,3 +56,10 @@
 | N1-R3 | `resolveCapabilities` 逐实现 `findFirst` 状态（N+1） | `registry-query.ts:213` | 改单次 `findMany` + `implementationId IN [...]` |
 | N1-R4 | resolve 接受 `caseType` 但忽略（静默返回未过滤） | `registry-query.ts:178` | N2 实现 caseType 过滤，或在响应中显式标注「未过滤」 |
 
+> **处置状态（2026-08-13，N1 收尾 PR `feature/n1-review-cleanup`）**：
+> - N1-R1 ✅ **CLOSED** — `feat(api)` 新增 `/api/v2/capabilities/[id]/revoke` 路由 + 2 路由测试（ADMIN 角色，reason 必填，复用 `revokeCapability`）
+> - N1-R2 ✅ **CLOSED** — `fix(registry)` 捕获唯一约束 P2002 转幂等成功（零重复写/审计），+ 2 单测
+> - N1-R3 ⏳ **归入 N2** — N2-3 升级 resolve 时改单次 `findMany`（消除 N+1）
+> - N1-R4 ⏳ **归入 N2** — N2-3 升级 resolve 时实现 `caseType` 过滤
+
+
