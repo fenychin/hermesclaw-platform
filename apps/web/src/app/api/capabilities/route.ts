@@ -1,4 +1,5 @@
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
+import { withDeprecation } from '@/lib/server/capability-deprecation'
 import { listCapabilities, registerCapability, InvalidVersionError, CapabilityAlreadyRegisteredError, CapabilityNotFoundError } from '@/lib/server/capability-registry'
 import type { WorkspaceContext } from '@/lib/workspace'; import { z } from 'zod'
 import { prisma } from "@/lib/prisma"
@@ -9,7 +10,7 @@ const RegisterSchema = z.object({
   outputSchema: z.record(z.string(), z.any()), tags: z.array(z.string()).optional(), changelog: z.string().optional(),
 })
 
-export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
+export const GET = withDeprecation(withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url)
     const skillId = searchParams.get('skillId')
@@ -39,9 +40,9 @@ export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
     })
     return ApiResponse.ok(result)
   } catch (error) { return ApiResponse.error(error instanceof Error ? error.message : '未知错误', 500) }
-}, 'VIEWER')
+}, 'VIEWER'))
 
-export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
+export const POST = withDeprecation(withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   try {
     const body = await request.json(); const parsed = RegisterSchema.safeParse(body)
     if (!parsed.success) return ApiResponse.error('请求参数校验失败: ' + parsed.error.message, 400)
@@ -54,4 +55,4 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     if (error instanceof CapabilityNotFoundError) return ApiResponse.error(error.message, 404)
     return ApiResponse.error(error instanceof Error ? error.message : '未知错误', 500)
   }
-}, 'MEMBER')
+}, 'MEMBER'))

@@ -27,6 +27,7 @@ import {
   PROPOSAL_APPROVAL_EXPIRY_MS,
 } from "@/lib/server/approval"
 import { writeAuditLog } from "@/lib/server/audit"
+import { getWorkspaceActivePolicySnapshotVersion } from "@/lib/server/policy-snapshot-service"
 import {
   validateCapabilityContract,
   validateCapabilityImplementation,
@@ -724,4 +725,37 @@ export async function revokeCapability(
     }
     throw e
   }
+}
+
+// ============================================================
+// 路由层辅助（N1-3 薄门卫使用）
+// ============================================================
+
+/**
+ * 从服务端会话上下文组装 GovernanceContext（policySnapshotVersion 由
+ * policy-snapshot-service fail-closed 读取，禁止来自请求体）。
+ */
+export async function buildGovernanceContext(input: {
+  workspaceId: string
+  actorId?: string
+  role: WorkspaceRole
+}): Promise<GovernanceContext> {
+  const policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(input.workspaceId)
+  return {
+    workspaceId: input.workspaceId,
+    actorId: input.actorId ?? "system",
+    role: input.role,
+    policySnapshotVersion,
+  }
+}
+
+/** 将 Registry 服务层错误映射为结构化 HTTP 响应；非 Registry 错误返回 null。 */
+export function toRegistryErrorResponse(e: unknown): Response | null {
+  if (e instanceof RegistryServiceError) {
+    return Response.json(
+      { success: false, error: e.code, message: e.message, details: e.details },
+      { status: e.httpStatus },
+    )
+  }
+  return null
 }

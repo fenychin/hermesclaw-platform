@@ -1,0 +1,264 @@
+/**
+ * ORRIX Capability Registry 只读查询层（N1-3）
+ *
+ * N0 未交付 server 只读 repository，本文件承载 /api/v2/capabilities 只读路由的
+ * 全部查询逻辑（ROUTE_CONVENTION §2 禁止 route 直接操作 prisma）。
+ *
+ * 三域归属：Hermes Control Kernel 治理面只读查询，不触发任何 Edge 调用。
+ * Workspace 隔离：模板级（workspaceId=null）与同 workspace 记录可读；跨 workspace
+ * 记录不可读、不可引用、不泄露存在性（N1 第 0 部分规则 8）。
+ */
+import { prisma } from "@/lib/prisma"
+import { RegistryServiceError } from "./registry-service"
+import {
+  satisfiesContractRange,
+  type CapabilityContractV1,
+  type CapabilityImplementationV1,
+  type CapabilityPolicyBindingV1,
+  type CapabilityRuntimeStatusV1,
+  type CapabilityCandidate,
+  type CapabilityCandidateSet,
+  type CapabilityExclusionCode,
+  type CapabilityLifecycle,
+} from "@hermesclaw/event-contracts"
+
+export interface QueryContext {
+  workspaceId: string
+  policySnapshotVersion: string
+}
+
+/** 详情查询结果（[id] 支持 capabilityId 或 implementationId，歧义时返回选择列表）。 */
+export type CapabilityLookupResult =
+  | {
+      kind: "contract"
+      contract: CapabilityContractV1
+      lifecycle: CapabilityLifecycle
+      implementations: CapabilityImplementationV1[]
+    }
+  | {
+      kind: "implementation"
+      implementation: CapabilityImplementationV1
+      contract: CapabilityContractV1
+      lifecycle: CapabilityLifecycle
+      runtimeStatus: CapabilityRuntimeStatusV1 | null
+    }
+  | {
+      kind: "ambiguous"
+      choices: { capabilityId: string; implementationId: string }[]
+    }
+
+/** 发现查询过滤条件。 */
+export interface CapabilityListFilters {
+  domain?: string
+  intentTag?: string
+  caseType?: string
+  lifecycle?: string
+  capabilityId?: string
+}
+
+/** workspace 隔离查询条件（模板级 null + 同 workspace 可读）。 */
+function workspaceScope(workspaceId: string) {
+  return { OR: [{ workspaceId: null }, { workspaceId: workspaceId }] }
+}
+
+function castContract(payload: unknown): CapabilityContractV1 {
+  return payload as CapabilityContractV1
+}
+function castImpl(payload: unknown): CapabilityImplementationV1 {
+  return payload as CapabilityImplementationV1
+}
+function castStatus(payload: unknown): CapabilityRuntimeStatusV1 {
+  return payload as CapabilityRuntimeStatusV1
+}
+
+/** 发现查询：按 domain / intentTag / caseType / lifecycle / capabilityId 过滤 Contract。 */
+export async function listCapabilities(
+  ctx: QueryContext,
+  filters: CapabilityListFilters = {},
+): Promise<CapabilityContractV1[]> {
+  const rows = await prisma.orrixCapabilityContract.findMany({
+    where: {
+      ...workspaceScope(ctx.workspaceId),
+      ...(filters.capabilityId ? { capabilityId: filters.capabilityId } : {}),
+      ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+  })
+
+  return rows
+    .map((r) => ({ contract: castContract(r.payload), lifecycle: r.lifecycle as CapabilityLifecycle }))
+    // 顶层字段无法覆盖的 domain / intentTag / caseType（payload JSON）在内存过滤
+    .filter(({ contract, lifecycle }) => {
+      if (filters.domain && !contract.discovery.domain.includes(filters.domain)) return false
+      if (filters.intentTag && !contract.discovery.intentTags.includes(filters.intentTag)) return false
+      if (
+        filters.caseType &&
+        contract.discovery.caseTypes.length > 0 &&
+        !contract.discovery.caseTypes.includes(filters.caseType)
+      ) {
+        return false
+      }
+      return true
+    })
+    .map(({ contract }) => contract)
+}
+
+/** 详情查询（[id] 支持 capabilityId / implementationId，歧义返回选择列表）。 */
+export async function getCapability(ctx: QueryContext, id: string): Promise<CapabilityLookupResult> {
+  const contractRow = await prisma.orrixCapabilityContract.findFirst({
+    where: { capabilityId: id, ...workspaceScope(ctx.workspaceId) },
+  })
+  const implRow = await prisma.orrixCapabilityImplementation.findFirst({
+    where: { implementationId: id, ...workspaceScope(ctx.workspaceId) },
+  })
+
+  // 歧义：id 同时命中契约与实现（不同实体）
+  if (contractRow && implRow) {
+    return {
+      kind: "ambiguous",
+      choices: [
+        { capabilityId: contractRow.capabilityId, implementationId: implRow.implementationId },
+      ],
+    }
+  }
+
+  if (contractRow) {
+    const impls = await prisma.orrixCapabilityImplementation.findMany({
+      where: { capabilityId: id, ...workspaceScope(ctx.workspaceId) },
+      orderBy: { createdAt: "desc" },
+    })
+    return {
+      kind: "contract",
+      contract: castContract(contractRow.payload),
+      lifecycle: contractRow.lifecycle as CapabilityLifecycle,
+      implementations: impls.map((r) => castImpl(r.payload)),
+    }
+  }
+
+  if (implRow) {
+    const contract = await prisma.orrixCapabilityContract.findFirst({
+      where: { capabilityId: implRow.capabilityId, ...workspaceScope(ctx.workspaceId) },
+    })
+    if (!contract) {
+      throw new RegistryServiceError("CAPABILITY_NOT_FOUND", 404, "能力实现关联的契约不存在")
+    }
+    const statusRow = await prisma.orrixCapabilityRuntimeStatus.findFirst({
+      where: { implementationId: id, ...workspaceScope(ctx.workspaceId) },
+      orderBy: { observedAt: "desc" },
+    })
+    return {
+      kind: "implementation",
+      implementation: castImpl(implRow.payload),
+      contract: castContract(contract.payload),
+      lifecycle: implRow.lifecycle as CapabilityLifecycle,
+      runtimeStatus: statusRow ? castStatus(statusRow.payload) : null,
+    }
+  }
+
+  // 与「无权可见」同响应：404 不泄露存在性（N1 第 0 部分规则 8）
+  throw new RegistryServiceError("CAPABILITY_NOT_FOUND", 404, "能力不存在")
+}
+
+/** 查询某实现的 PolicyBinding 列表。 */
+export async function listBindings(
+  ctx: QueryContext,
+  implementationId: string,
+): Promise<CapabilityPolicyBindingV1[]> {
+  const rows = await prisma.orrixCapabilityPolicyBinding.findMany({
+    where: { implementationId, workspaceId: ctx.workspaceId },
+    orderBy: { priority: "asc" },
+  })
+  return rows.map((r) => r.payload as CapabilityPolicyBindingV1)
+}
+
+/** 只读资格预览：确定性资格过滤（不评分、不排序、不触发执行），score/scoreBreakdown 恒 null。 */
+export async function resolveCapabilities(
+  ctx: QueryContext,
+  capabilityId: string,
+  _caseType?: string,
+): Promise<CapabilityCandidateSet> {
+  const contractRow = await prisma.orrixCapabilityContract.findFirst({
+    where: { capabilityId, ...workspaceScope(ctx.workspaceId) },
+  })
+  if (!contractRow) {
+    throw new RegistryServiceError("CAPABILITY_NOT_FOUND", 404, "能力契约不存在")
+  }
+  const contract = castContract(contractRow.payload)
+
+  const implRows = await prisma.orrixCapabilityImplementation.findMany({
+    where: { capabilityId, ...workspaceScope(ctx.workspaceId) },
+    orderBy: { createdAt: "desc" },
+  })
+
+  const candidates: CapabilityCandidate[] = []
+  for (const row of implRows) {
+    const impl = castImpl(row.payload)
+    const exclusions: CapabilityExclusionCode[] = []
+
+    // 1. lifecycle 可选性（N1-1 §5：draft/shadow/revoked 不可选，canary/active 可选）
+    const lifecycle = row.lifecycle as CapabilityLifecycle
+    if (lifecycle !== "canary" && lifecycle !== "active") {
+      exclusions.push("LIFECYCLE_NOT_SELECTABLE")
+    }
+    // 2. workspace 作用域（tenant-private 必须为当前 workspace）
+    if (impl.scope.workspaceId !== null && impl.scope.workspaceId !== ctx.workspaceId) {
+      exclusions.push("WORKSPACE_SCOPE_VIOLATION")
+    }
+    // 3. contract range
+    if (!satisfiesContractRange(contract.contractVersion, impl.contractVersionRange)) {
+      exclusions.push("CONTRACT_VERSION_MISMATCH")
+    }
+
+    // 4. 健康状态 + 5. 熔断状态（最新 RuntimeStatus）
+    const statusRow = await prisma.orrixCapabilityRuntimeStatus.findFirst({
+      where: { implementationId: impl.implementationId, ...workspaceScope(ctx.workspaceId) },
+      orderBy: { observedAt: "desc" },
+    })
+    if (statusRow) {
+      const status = castStatus(statusRow.payload)
+      if (status.availability === "unavailable" || status.availability === "quarantined") {
+        exclusions.push("UNHEALTHY")
+      }
+      if (status.circuitBreaker.state === "open") {
+        exclusions.push("CIRCUIT_OPEN")
+      }
+    }
+
+    candidates.push({
+      implementationId: impl.implementationId,
+      eligible: exclusions.length === 0,
+      exclusionReasons: exclusions,
+      score: null,
+      scoreBreakdown: null,
+    })
+  }
+
+  return {
+    taskId: "",
+    traceId: "",
+    capabilityId,
+    policySnapshotVersion: ctx.policySnapshotVersion,
+    candidates,
+    selected: null,
+  }
+}
+
+/** Scorecard 最小版：返回 evaluationProfileRef + 当前滚动指标，无计算逻辑。 */
+export async function getScorecard(ctx: QueryContext, implementationId: string) {
+  const implRow = await prisma.orrixCapabilityImplementation.findFirst({
+    where: { implementationId, ...workspaceScope(ctx.workspaceId) },
+  })
+  if (!implRow) {
+    throw new RegistryServiceError("CAPABILITY_NOT_FOUND", 404, "能力实现不存在")
+  }
+  const impl = castImpl(implRow.payload)
+  const statusRow = await prisma.orrixCapabilityRuntimeStatus.findFirst({
+    where: { implementationId, ...workspaceScope(ctx.workspaceId) },
+    orderBy: { observedAt: "desc" },
+  })
+  return {
+    implementationId,
+    evaluationProfileRef: impl.quality.evaluationProfileRef,
+    rollingWindow: statusRow ? castStatus(statusRow.payload).rollingWindow : null,
+  }
+}
