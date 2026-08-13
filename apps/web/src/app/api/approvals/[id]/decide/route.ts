@@ -432,6 +432,43 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       })
     }
   }
+  // ─── N1 追加：Capability 生命周期转换审批回调（执行条件 1：三分支回归测试已通过） ───
+  let lifecycleTransitionError: string | null = null
+  if (
+    decision === "approved" &&
+    snapshotType === "capability.lifecycle.transition" &&
+    typeof inputSnapshot?.implementationId === "string" &&
+    typeof inputSnapshot?.to === "string"
+  ) {
+    try {
+      const { executeLifecycleTransition } = await import(
+        "@/lib/server/capability-registry/registry-service"
+      );
+      await executeLifecycleTransition(
+        {
+          workspaceId: ctx.workspaceId,
+          actorId: decidedBy,
+          role: ctx.role,
+          policySnapshotVersion: checkpoint.policySnapshotVersion,
+        },
+        inputSnapshot.implementationId as string,
+        inputSnapshot.to as any,
+      );
+    } catch (lifecycleErr) {
+      lifecycleTransitionError = String(lifecycleErr)
+      console.error("[decide] capability lifecycle transition failed:", lifecycleErr);
+      await writeAuditLog({
+        workspaceId: ctx.workspaceId,
+        actor: decidedBy,
+        action: "capability.lifecycle.transition_failed",
+        targetType: "capability",
+        targetId: (inputSnapshot as any)?.implementationId ?? "unknown",
+        detail: `审批通过但生命周期迁移失败：${String(lifecycleErr)}`,
+        riskLevel: "high",
+        triggeredBy: "user",
+      });
+    }
+  }
   // ─── END Stage 3 P0 追加 ────────────────────────────────────────────────────
 
   // v3.44.10-dev 上线闭环：响应中携带 redirect 字段，告知前端下一步去哪
@@ -443,5 +480,5 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     ? `/brain/connectors?approved=${encodeURIComponent(checkpoint.checkpointId)}&connector=${encodeURIComponent(connectorIdFromSnapshot)}`
     : null;
 
-  return Response.json({ success: true, data: checkpoint, redirect });
+  return Response.json({ success: true, data: { ...checkpoint, lifecycleTransitionError }, redirect });
 }, "MEMBER");

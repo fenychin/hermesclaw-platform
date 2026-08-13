@@ -17,6 +17,7 @@ import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { buildWorkspaceContext } from "@/lib/workspace"
+import { withDeprecation } from "@/lib/server/capability-deprecation"
 import { resolveCapabilityBinding } from "@/lib/server/capability-registry"
 import type { CapabilityBindingResolution } from "@/lib/server/capability-registry"
 import type { RuntimePoolManager } from "@hermesclaw/hermes-runtime-pool"
@@ -44,7 +45,7 @@ type PoolManagerLike = {
 const poolManager: PoolManagerLike | null =
   (globalThis as any).__runtimePoolManager ?? null
 
-export async function GET(request: Request) {
+export const GET = withDeprecation(async function (request: Request) {
   try {
     const session = await auth()
     if (!session?.user) {
@@ -125,4 +126,4 @@ export async function GET(request: Request) {
       { status: 500 },
     )
   }
-}
+})

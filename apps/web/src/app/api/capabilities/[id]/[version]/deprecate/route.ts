@@ -1,5 +1,6 @@
 import { ApiResponse } from '@/lib/server/api-response'
 import { withRBAC, type RouteContext } from '@/lib/server/api-handler'
+import { withDeprecation } from '@/lib/server/capability-deprecation'
 import { deprecateCapability, CapabilityNotFoundError } from '@/lib/server/capability-registry'
 import type { WorkspaceContext } from '@/lib/workspace'
 import { z } from 'zod'
@@ -11,7 +12,7 @@ const DeprecateSchema = z.object({
 
 // POST /api/capabilities/[id]/[version]/deprecate
 // 废弃指定版本的能力
-export const POST = withRBAC(
+export const POST = withDeprecation(withRBAC(
   async (request: Request, ctx: WorkspaceContext, routeCtx: RouteContext<{ id: string; version: string }>) => {
     try {
       const { id, version } = await routeCtx.params
@@ -35,4 +36,4 @@ export const POST = withRBAC(
     }
   },
   'MEMBER'
-)
+))
