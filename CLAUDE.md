@@ -1409,6 +1409,39 @@ AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何修复 / 新增 
   - **自研豁免缺决策记录** = 视为治理违规
   - **自研比例** > 30% 视为上游接入不充分，需触发现有 `packages/openclaw-adapter` 的功能补齐
 - 本章修订须经 Workspace ADMIN 审批，不得 AI 自动改动。
+
+---
+
+# 17. 安全红线：凭据与敏感文件（2026-08-13 事故复盘新增）
+
+> 事件：生产密码 `Orrix@NewPass2026!` 经 `.claude/settings.json` 泄露进 public 仓库 git 历史。
+> 完整根因与教训见 [docs/verification/security-incident-2026-08-13-credential-leak.md](docs/verification/security-incident-2026-08-13-credential-leak.md)。
+
+## 17.1 明文凭据零容忍
+
+任何文件（源码、脚本、配置、日志、注释、测试、**AI 工作台配置**）禁止出现明文密码、密钥、Token、带密码的连接串、生产服务器 SSH 命令。
+
+调试生产问题时，命令必须用环境变量或占位符（`$PASSWORD` / `<redacted>`），禁止把真实凭据写进 curl / ssh 命令后持久化。唯一例外是 `.env*`（已被 `.gitignore` 排除，仅本地）。
+
+## 17.2 敏感文件不入库（强制清单）
+
+以下必须 `.gitignore` 排除，禁止提交：
+
+- `.claude/settings.json` — AI 工作台权限配置，含预授权命令，等同敏感文件
+- `.workbuddy/` — AI 内部工作日志
+- `apps/web/public/uploads/` — 用户上传文件
+- `.env*`、`*.pem`、`*.key`、`id_rsa*` — 环境变量与密钥
+
+## 17.3 提交与 PR 前必查（硬门禁）
+
+1. `git log origin/<base>..HEAD --oneline | wc -l` — commit 数超任务范围即停
+2. `git diff origin/<base>...HEAD --stat | tail -1` — 文件数超任务范围即停
+3. 凭据扫描 — gitleaks 已接入 CI，本地提交前自查 diff 无明文凭据
+4. 仓库可见性 — public 仓库任何提交即公开，敏感内容提交前必脱敏
+
+## 17.4 教训
+
+明文凭据零容忍；敏感文件必须有清单；public 仓库必须 secret scanning；PR 前必须看 commit/文件数两个数字。安全修复自身的调试命令更需脱敏（本次泄露正发生在「安全修复」调试过程中）。
 ## Agent skills
 
 ### Issue tracker
