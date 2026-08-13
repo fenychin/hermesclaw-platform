@@ -23,7 +23,15 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
     include: ['src/**/*.{test,spec}.{ts,tsx}', '../../tests/**/*.{test,spec}.{ts,tsx}'],
-    exclude: ['**/node_modules/**', '**/dist/**', 'src/__tests__/perf/**'],
+    exclude: [
+      '**/node_modules/**',
+      '**/dist/**',
+      'src/__tests__/perf/**',
+      // E2E / 集成测试需真实 PG（EX-1 豁免），只在 G1+G2 release gate 跑，不在无 PG 的「全局测试」跑
+      'src/test/e2e/**',
+      '**/*e2e*.test.ts',
+      '**/*integration*.test.ts',
+    ],
     // 防止 694 个测试集中运行时单个 worker 堆内存耗尽（默认 ~2GB）。
     // fork 池配合 --max-old-space-size，确保每个 worker 有充足内存且崩溃互不影响。
     pool: 'forks',
