@@ -528,9 +528,8 @@ export async function requestLifecycleTransition(
   const implRow = await findImplementation(ctx, implementationId)
   const impl = implRow.payload as unknown as CapabilityImplementationV1
   const from = implRow.lifecycle as CapabilityLifecycle
-  const contract = (await findContract(impl.capabilityId)).payload as unknown as CapabilityContractV1
 
-  // 2. 守卫：合法转换 + 权限 + revoked→draft 必填
+  // 2. 守卫：合法转换 + 权限 + revoked→draft 必填（先于 contract 查询，非法转换直接 422）
   guard(() => {
     assertLifecycleTransition(from, target)
     if (target === "revoked") {
@@ -549,6 +548,7 @@ export async function requestLifecycleTransition(
     }
   })
   assertAdmin(ctx)
+  const contract = (await findContract(impl.capabilityId)).payload as unknown as CapabilityContractV1
 
   // 能力域审计（fail-closed，先于审批单创建）
   try {
