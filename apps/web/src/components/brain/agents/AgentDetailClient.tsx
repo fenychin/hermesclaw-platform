@@ -47,7 +47,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { ConfirmationRequiredError } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import type { Agent } from "@/types";
 
 /* ------------------------------------------------------------------ */
@@ -91,7 +91,7 @@ function TabSkeleton({ rows = 4 }: { rows?: number }) {
 const LOG_STATUS_META: Record<string, { label: string; className: string }> = {
   completed: { label: "完成", className: "bg-success/10 text-success" },
   failed: { label: "失败", className: "bg-danger/10 text-danger" },
-  running: { label: "运行中", className: "bg-blue-500/10 text-blue-500" },
+  running: { label: "运行中", className: "bg-slate-500/10 text-slate-400" },
   cancelled: { label: "已取消", className: "bg-muted/50 text-muted-foreground" },
   pending: { label: "等待中", className: "bg-warning/10 text-warning" },
 };
@@ -185,14 +185,12 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
     staleTime: 60_000,
   });
 
-  /* ---- 全部连接器 ---- */
+  /* ---- 全部连接器（§UI.4 P2：改用 apiClient，统一 RBAC 与重试） ---- */
   const { data: allConnectors } = useQuery({
     queryKey: ["brain-connectors"],
     queryFn: async () => {
-      const res = await fetch("/api/brain/connectors");
-      if (!res.ok) throw new Error("加载连接器失败");
-      const json = await res.json();
-      return (json.data?.connectors ?? []) as Array<{
+      const json = await apiClient.getBrainConnectors();
+      return (json?.connectors ?? []) as Array<{
         id: string; name: string; description: string; iconEmoji: string;
         category: string; status: string;
       }>;
@@ -421,11 +419,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
       <div className="w-full max-w-5xl mx-auto py-6 px-6 space-y-6">
         {/* 面包屑 */}
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Link href="/brain/memory" className="hover:text-foreground transition-colors">
-            智慧大脑
-          </Link>
-          <span>/</span>
-          <Link href="/brain/agents" className="hover:text-foreground transition-colors">
+          <Link href="/brain/agents" className="hover:text-foreground transition-colors flex items-center gap-1">
+            <ChevronLeft className="size-3.5" />
             智能体
           </Link>
           <span>/</span>
@@ -603,7 +598,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-brand/10 text-brand">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-slate-500/10 text-slate-400">
                               当前等级
                             </span>
                           )}
@@ -630,11 +625,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 {boundSkills.map((skill) => (
                   <div
                     key={skill.id}
-                    className="bg-card border-border hover:border-brand/30 rounded-xl border p-4 transition-colors group"
+                    className="bg-card border-border hover:border-slate-500/30 rounded-xl border p-4 transition-colors group"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="size-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0">
-                        <Puzzle className="size-4 text-brand" />
+                      <div className="size-8 rounded-lg bg-slate-500/10 flex items-center justify-center shrink-0">
+                        <Puzzle className="size-4 text-slate-400" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-foreground text-sm font-medium truncate">
@@ -647,7 +642,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                           <span className={cn(
                             "rounded text-[10px] px-1.5 py-px",
                             skill.source === "BUILTIN"
-                              ? "bg-blue-500/10 text-blue-400"
+                              ? "bg-slate-500/10 text-slate-400"
                               : skill.source === "CUSTOM"
                                 ? "bg-green-500/10 text-green-400"
                                 : "bg-purple-500/10 text-purple-400",
@@ -732,11 +727,11 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                   return (
                     <div
                       key={connId}
-                      className="bg-card border-border rounded-xl border p-4 hover:border-brand-blue/30 transition-colors group"
+                      className="bg-card border-border rounded-xl border p-4 hover:border-slate-500/30 transition-colors group"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="size-8 rounded-lg bg-brand-blue/10 flex items-center justify-center shrink-0 text-sm">
-                          {conn?.iconEmoji ?? <Plug className="size-4 text-brand-blue" />}
+                        <div className="size-8 rounded-lg bg-slate-500/10 flex items-center justify-center shrink-0 text-sm">
+                          {conn?.iconEmoji ?? <Plug className="size-4 text-slate-400" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-foreground text-sm font-medium truncate">
@@ -821,7 +816,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 <span className={cn(
                   "font-mono px-2 py-0.5 rounded text-xs",
                   memoryPerm === "read-write" && "bg-success/10 text-success",
-                  memoryPerm === "read" && "bg-brand-blue/10 text-brand-blue",
+                  memoryPerm === "read" && "bg-slate-500/10 text-slate-400",
                   memoryPerm === "none" && "bg-muted/50 text-muted-foreground",
                 )}>
                   {memoryPerm === "read-write" ? "读写" : memoryPerm === "read" ? "只读" : "无权限"}
@@ -877,7 +872,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             className={cn(
                               "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors",
                               checked
-                                ? "border-brand bg-brand"
+                                ? "border-slate-500 bg-slate-500"
                                 : "border-muted-foreground/30 bg-muted",
                               memoryPerm === "none" && item.key !== "short" && "opacity-40 pointer-events-none",
                             )}
@@ -973,8 +968,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                       )}
                       {log.workflowRunId && (
                         <Link
-                          href={`/workspace/agents/${currentAgent.id}`}
-                          className="text-brand hover:underline shrink-0 text-[10px]"
+                          href={`/brain/agents/${currentAgent.id}`}
+                          className="text-slate-400 hover:underline shrink-0 text-[10px]"
                         >
                           <ExternalLink className="size-3 inline mr-0.5" />
                           {log.workflowRunId.slice(0, 8)}…
@@ -1011,7 +1006,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                 </div>
                 <div className="flex items-center gap-3">
                   <AutomationLevelBadge level={level} />
-                  <span className="bg-brand/10 text-brand rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
+                  <span className="bg-slate-500/10 text-slate-400 rounded-lg px-3 py-1.5 text-sm font-mono font-semibold">
                     v{currentAgent.harnessVersion}
                   </span>
                 </div>
@@ -1051,7 +1046,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                             {m.label}
                           </span>
                           {isCurrent && (
-                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-brand/10 text-brand">
+                            <span className="text-[10px] rounded px-1.5 py-0.5 font-medium bg-slate-500/10 text-slate-400">
                               当前等级
                             </span>
                           )}
@@ -1144,7 +1139,7 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
                               ? "border-success/40 bg-success/5"
                               : snap.status === "rolled-back-to"
                                 ? "border-warning/30 bg-warning/5"
-                                : "border-border hover:border-brand/30",
+                                : "border-border hover:border-slate-500/30",
                           )}
                         >
                           {/* 头部 */}

@@ -15,6 +15,7 @@ import type { BrowserEngine } from "../types"
 import { createPlaywrightStealthEngine } from "./playwright-stealth-engine"
 import { createPatchrightEngine } from "./patchright-engine"
 import { createStaticEngine } from "./static-engine"
+import { createPlaywrightCoreEngine } from "./playwright-core-engine"
 import type { EntityExtractor } from "../entity-extractor"
 
 export interface InstalledEngines {
@@ -52,7 +53,7 @@ export function installBrowserEngines(deps: {
 }): InstalledEngines {
   const installedIds: string[] = ["static-fast-path"]
 
-  // L1：playwright-extra + stealth
+  // L1：playwright-extra + stealth（可选，缺失时降级到 playwright-core）
   let primary: BrowserEngine | null = null
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -72,7 +73,14 @@ export function installBrowserEngines(deps: {
     primary = null
   }
 
-  // L2：patchright
+  // L1.5：playwright-core（硬依赖，始终可用）— 当 L1 不可用时作为 primary 替代
+  const coreEngine = createPlaywrightCoreEngine({ entityExtractor: deps.entityExtractor })
+  if (!primary) {
+    primary = coreEngine
+    installedIds.push("playwright-core")
+  }
+
+  // L2：patchright（可选，缺失时降级到 playwright-core）
   let fallback: BrowserEngine | null = null
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -83,7 +91,11 @@ export function installBrowserEngines(deps: {
     })
     installedIds.push("patchright")
   } catch {
-    fallback = null
+    // L2 缺失时，fallback 也使用 playwright-core
+    fallback = coreEngine
+    if (!installedIds.includes("playwright-core")) {
+      installedIds.push("playwright-core")
+    }
   }
 
   // L0：静态抓取（始终可用）

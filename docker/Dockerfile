@@ -73,6 +73,9 @@ COPY --from=builder /build/apps/web/public apps/web/public
 # COPY 验证脚本（容器内迁移后校验使用）
 COPY scripts/m10-verify-tables.js scripts/m10-verify-tables.js
 
+# COPY 自动化调度 Workflow seed 脚本（migrate deploy 后、app 启动前执行）
+COPY scripts/seed-auto-workflow.js scripts/seed-auto-workflow.js
+
 # ── Hermes Agent Adapters 完成度（L2 级）──
 # ProcessProvisioner / mcp-client / session-adapter / memory-adapter /
 # skill-invoke 当前为 L2 级完成度（沙盒/单元测试验证），未接入生产 chat
@@ -108,13 +111,15 @@ EXPOSE 3000
 # 启动流程：
 #   1. prisma migrate deploy（使用 Task 0 修复后的完整 16 migration chain）
 #   2. m10-verify-tables.js — 核对表数量 = 80（set -e，失败时终止）
-#   3. OpenClaw Gateway 以 token 模式启动（--auth token）
+#   3. seed-auto-workflow.js — 初始化自动化调度默认 Workflow（|| true，失败不阻断）
+#   4. OpenClaw Gateway 以 token 模式启动（--auth token）
 #      OPENCLAW_GATEWAY_TOKEN 仅通过 env 注入，不执行 openclaw config set
-#   4. Next.js 生产启动
+#   5. Next.js 生产启动
 CMD ["sh", "-c", "\
   set -e && \
   cd apps/web && npx prisma migrate deploy --schema=../../prisma/schema.prisma && \
   cd /app && node scripts/m10-verify-tables.js && \
+  (node scripts/seed-auto-workflow.js || true) && \
   openclaw gateway run --port 18789 --force --allow-unconfigured --auth token & \
   sleep 5 && \
   cd apps/web && node node_modules/.bin/next start -p 3000 \

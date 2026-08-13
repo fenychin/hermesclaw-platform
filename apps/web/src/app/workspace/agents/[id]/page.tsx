@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 import { cn } from "@/lib/utils";
 import type { Agent, AgentStatus } from "@/types";
 import {
@@ -133,6 +134,7 @@ function SseStatusLabel({ agentId }: { agentId: string }) {
 
 // ============================================================
 // 技能绑定区域（增强版：显示版本/来源 + 绑定选择器）
+// v3.44.08-dev: 使用 GET /api/agents/[id]/skill-bindings 作为数据源，展示审批状态
 // ============================================================
 const SOURCE_BADGE: Record<string, { label: string; className: string }> = {
   BUILTIN: { label: "内置", className: "bg-blue-500/10 text-blue-400" },
@@ -140,7 +142,36 @@ const SOURCE_BADGE: Record<string, { label: string; className: string }> = {
   EXTERNAL: { label: "外部", className: "bg-purple-500/10 text-purple-400" },
 };
 
+/** 审批状态徽章 */
+const APPROVAL_STATUS_META: Record<string, { label: string; className: string }> = {
+  approved: { label: "已生效", className: "bg-success/10 text-success" },
+  pending: { label: "待审批", className: "bg-warning/10 text-warning" },
+  rejected: { label: "已拒绝", className: "bg-danger/10 text-danger" },
+};
+
+interface SkillBindingRecord {
+  id: string;
+  agentId: string;
+  skillId: string;
+  approvalStatus: string;
+  approvalCheckpointId: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  skill: {
+    id: string;
+    name: string;
+    description: string | null;
+    version: string;
+    category: string | null;
+    automationLevel: string | null;
+    status: string | null;
+  };
+}
+
 function SkillBindingSection({ agent }: { agent: Agent }) {
+  const queryClient = useQueryClient();
   const allSkills = useSkillStore((s) => s.skills);
   const loadSkills = useSkillStore((s) => s.loadSkills);
   const [showPicker, setShowPicker] = useState(false);
@@ -148,26 +179,43 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
 
   useEffect(() => { loadSkills(); }, [loadSkills]);
 
-  // 已绑定 skill IDs
-  const boundIds = new Set(agent.bindSkills ?? []);
+  // v3.44.08-dev: 从 SkillBinding 表读取权威数据（含审批状态），不再是 agent.bindSkills
+  const {
+    data: bindingsData,
+    isLoading: bindingsLoading,
+    refetch: refetchBindings,
+  } = useQuery({
+    queryKey: ["agent-skill-bindings", agent.id],
+    queryFn: () => apiClient.getAgentSkillBindings(agent.id) as Promise<SkillBindingRecord[]>,
+    staleTime: 30_000,
+  });
 
-  // 可绑定（未绑定的活跃技能）
+  const bindings = bindingsData ?? [];
+
+  // 按审批状态分组
+  const approvedBindings = bindings.filter((b) => b.approvalStatus === "approved");
+  const pendingBindings = bindings.filter((b) => b.approvalStatus === "pending");
+  const rejectedBindings = bindings.filter((b) => b.approvalStatus === "rejected");
+
+  // 已批准绑定的 skill ID 集合（用于计算可用技能）
+  const approvedSkillIds = new Set(approvedBindings.map((b) => b.skillId));
+  // 待审批的 skill ID（提案中，不能再重复绑定）
+  const pendingSkillIds = new Set(pendingBindings.map((b) => b.skillId));
+
+  // 可绑定：活跃且不在已批准或待审批列表中的技能
   const availableSkills = allSkills.filter(
-    (s) => s.status === "active" && !boundIds.has(s.id),
+    (s) => s.status === "active" && !approvedSkillIds.has(s.id) && !pendingSkillIds.has(s.id),
   );
-
-  // 已绑定技能的完整信息
-  const boundSkills = allSkills.filter((s) => boundIds.has(s.id));
 
   const handleAddBinding = async (skillId: string) => {
     setSubmitting(true);
     try {
-      const patches = [...Array.from(boundIds), skillId].map((id) => ({
-        skillId: id,
-        enabled: true,
-      }));
+      // 构建补丁：当前已批准 + 新增的技能 = 最终列表
+      const finalSkillIds = [...approvedSkillIds, skillId];
+      const patches = finalSkillIds.map((id) => ({ skillId: id, enabled: true }));
       const result = await updateSkillBindings(agent.id, patches);
       toast.info(`技能绑定变更已提交审批，提案 ID: ${result.proposalId}`);
+      await refetchBindings();
     } catch {
       toast.error("绑定技能失败");
     } finally {
@@ -178,11 +226,12 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
   const handleRemoveBinding = async (skillId: string) => {
     setSubmitting(true);
     try {
-      const patches = Array.from(boundIds)
-        .filter((id) => id !== skillId)
-        .map((id) => ({ skillId: id, enabled: false }));
+      // 构建补丁：当前已批准中移除目标技能 = 最终列表
+      const finalSkillIds = [...approvedSkillIds].filter((id) => id !== skillId);
+      const patches = [...finalSkillIds.map((id) => ({ skillId: id, enabled: true }))];
       const result = await updateSkillBindings(agent.id, patches);
       toast.info(`技能解绑变更已提交审批，提案 ID: ${result.proposalId}`);
+      await refetchBindings();
     } catch {
       toast.error("解绑技能失败");
     } finally {
@@ -195,7 +244,9 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
       {/* 已绑定列表 */}
       <div className="flex items-center justify-between">
         <h3 className="text-foreground text-sm font-semibold">
-          已绑定技能 ({boundSkills.length})
+          已绑定技能 ({approvedBindings.length}
+          {pendingBindings.length > 0 && <span className="text-warning"> +{pendingBindings.length} 待审批</span>}
+          )
         </h3>
         <button
           type="button"
@@ -210,8 +261,10 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
       {/* 技能选择器 */}
       {showPicker && (
         <div className="bg-accent/20 border border-border rounded-xl p-3 space-y-2 max-h-48 overflow-y-auto">
-          {availableSkills.length === 0 ? (
-            <p className="text-hint text-xs italic">所有活跃技能均已绑定</p>
+          {bindingsLoading ? (
+            <p className="text-hint text-xs italic">加载中…</p>
+          ) : availableSkills.length === 0 ? (
+            <p className="text-hint text-xs italic">所有活跃技能均已绑定或待审批</p>
           ) : (
             availableSkills.map((skill) => (
               <div
@@ -247,56 +300,85 @@ function SkillBindingSection({ agent }: { agent: Agent }) {
       )}
 
       {/* 已绑定技能卡片 */}
-      {boundSkills.length > 0 ? (
+      {bindingsLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {boundSkills.map((skill) => (
-            <div
-              key={skill.id}
-              className="bg-card border border-border rounded-xl p-4 hover:border-brand/30 transition-colors group"
-            >
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="bg-card border border-border rounded-xl p-4 animate-pulse">
               <div className="flex items-center gap-3">
-                <div className="size-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0">
-                  <Puzzle className="size-4 text-brand" />
+                <div className="size-8 rounded-lg bg-accent shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-24 bg-accent rounded" />
+                  <div className="h-3 w-16 bg-accent rounded" />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-foreground text-sm font-medium truncate">
-                    {skill.name}
-                  </p>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-hint text-[10px] font-mono">
-                      v{skill.version}
-                    </span>
-                    <span
-                      className={cn(
-                        "rounded text-[10px] px-1.5 py-px",
-                        SOURCE_BADGE[skill.source]?.className ?? "bg-accent text-muted-foreground",
-                      )}
-                    >
-                      {SOURCE_BADGE[skill.source]?.label ?? skill.source}
-                    </span>
-                    <StatusBadge
-                      status={skill.status === "active" ? "running" : "idle"}
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveBinding(skill.id)}
-                  disabled={submitting}
-                  className="shrink-0 text-muted-foreground hover:text-danger opacity-0 group-hover:opacity-100 transition-all text-xs font-medium"
-                >
-                  解绑
-                </button>
               </div>
             </div>
           ))}
         </div>
-      ) : (
+      ) : bindings.length === 0 ? (
         <EmptyState
           icon={Puzzle}
           title="技能绑定管理"
           description="点击「+ 绑定技能」为该智能体关联技能，支持版本选择与启用/禁用控制。"
         />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {bindings.map((binding) => {
+            const skill = binding.skill;
+            const statusMeta = APPROVAL_STATUS_META[binding.approvalStatus] ?? APPROVAL_STATUS_META.pending;
+            return (
+              <div
+                key={binding.id}
+                className={cn(
+                  "bg-card border rounded-xl p-4 hover:border-brand/30 transition-colors group",
+                  binding.approvalStatus === "pending" && "border-warning/40",
+                  binding.approvalStatus === "rejected" && "opacity-60",
+                )}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="size-8 rounded-lg bg-brand/10 flex items-center justify-center shrink-0">
+                    <Puzzle className="size-4 text-brand" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-foreground text-sm font-medium truncate">
+                        {skill.name}
+                      </p>
+                      {/* v3.44.08-dev: 展示审批状态标签 */}
+                      <span
+                        className={cn(
+                          "shrink-0 rounded text-[10px] px-1.5 py-px font-medium",
+                          statusMeta.className,
+                        )}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-hint text-[10px] font-mono">
+                        v{skill.version}
+                      </span>
+                      {binding.approvedAt && (
+                        <span className="text-hint text-[10px]">
+                          审批于 {new Date(binding.approvedAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {binding.approvalStatus === "approved" && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveBinding(binding.skillId)}
+                      disabled={submitting}
+                      className="shrink-0 text-muted-foreground hover:text-danger opacity-0 group-hover:opacity-100 transition-all text-xs font-medium"
+                    >
+                      解绑
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -505,6 +587,9 @@ export default function AgentDetailPage() {
   return (
     <PageTransition>
       <div className="w-full max-w-7xl mx-auto p-6 space-y-6">
+        {/* P1-10: 治理证据面板 */}
+        <GovernanceEvidencePanel agentId={id} compact />
+
         {/* mock 数据提示 */}
         {isMock && (
           <div className="border-brand-blue/20 bg-brand-blue/5 flex items-center gap-2 rounded-xl border px-4 py-2.5">

@@ -23,7 +23,135 @@ import { withTraceStep } from "./reasoning-trace"
 import type { ReasoningTrace } from "@hermesclaw/event-contracts"
 import { loadManifest } from "@/lib/server/industry-pack-loader"
 import type { IndustryPackManifest, PackCapabilityEntry } from "@hermesclaw/event-contracts"
-import { AuditAction } from "@hermesclaw/event-contracts"
+
+// ============================================================
+// 聊天意图分流（Phase 1）— Industry Pack 层
+// 纯规则分类器：快速、可审计、无 LLM 延迟。
+// 决策结果 IntentDecision 由 Hermes 控制面消费，决定是否创建任务。
+// ============================================================
+
+/** 意图决策结果：answer=纯问答（不建任务）；deliverable=交付型请求（经 Hermes 建任务） */
+export interface IntentDecision {
+  decision: "answer" | "deliverable"
+  /** answer → "chat.answer"；deliverable → 推导的动作类型（如 email.send / code.modify / deploy） */
+  actionType: string
+  automationLevel: AutomationLevel
+  riskLevel: RiskLevel
+  /** 是否需要审批（riskLevel∈{high,critical} 或 automationLevel∈{L3,L4}） */
+  requiresApproval: boolean
+  /** 分类理由（审计可追溯） */
+  rationale: string
+}
+
+/**
+ * LLM 驱动的技能工作流前缀（前端 /workspace/chat 四个快捷卡片）。
+ *
+ * 历史问题 v3.44.x-dev：四个快捷工作流（分析询盘 / 生成开发信 / 创建报价单 / 客户画像）
+ *   的 prompt 模板以 `[触发工作流: ...]` 开头，被下方通配 `触发(工作流|任务)` 吞噬，
+ *   误判为 `connector.call` deliverable 派发 → /api/chat 返回 JSON 而不调 LLM → 用户
+ *   看到 "已派发交付任务（connector.call）（状态：running）" 短文本，看不到 LLM 实际
+ *   生成的询盘分析 / 开发信 / 报价表 / 客户画像内容，"OPENCLAW 执行证据" 区始终为空。
+ *
+ * 修复：在通配 deliverable 匹配前先检查这 4 个 LLM 驱动的技能工作流前缀，命中则直接
+ *   判定为 answer（走 LLM 流，把工作流的实际生成内容通过 SSE 推到前端，由
+ *   Streamdown 渲染为 Markdown）。Skill/Agent 上下文由调用方在 systemPrompt 透传。
+ *
+ * 严禁放在 DELIVERABLE_PATTERNS 之后：DELIVERABLE_PATTERNS.find() 会优先命中
+ *   "触发(工作流|任务)" 通配，把 4 个工作流错分为 connector.call。
+ */
+const LLM_DRIVEN_SKILL_WORKFLOWS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
+  { pattern: /\[触发工作流:\s*分析询盘/i, label: "分析询盘" },
+  { pattern: /\[触发工作流:\s*生成开发信/i, label: "生成开发信" },
+  { pattern: /\[触发工作流:\s*创建报价单/i, label: "创建报价单" },
+  { pattern: /\[触发工作流:\s*客户画像/i, label: "客户画像" },
+]
+
+/**
+ * 交付型意图关键词集合（Industry Pack 语义层）。
+ * 命中任一即判为 deliverable；未命中则 answer。
+ * 覆盖：代码修改 / 文件生成 / 研究 / 外部动作 / 数据写入 / 部署。
+ */
+const DELIVERABLE_PATTERNS: Array<{ pattern: RegExp; actionType: string; label: string }> = [
+  // ─── 代码 / 文件生成 ───
+  { pattern: /(写|生成|修改|重构|创建|实现|开发)(代码|脚本|函数|组件|页面|文件|接口|API)/i, actionType: "code.modify", label: "代码/文件生成" },
+  { pattern: /(edit|write|create|refactor|implement|generate)\s+(code|file|script|function|component|page|api)/i, actionType: "code.modify", label: "代码/文件生成" },
+  // ─── 部署 / 发布 ───
+  { pattern: /部署|发布上线|上线|publish|deploy|rollout/i, actionType: "deploy", label: "部署/发布" },
+  // ─── 外部动作（邮件/消息/通知） ───
+  { pattern: /发送(邮件|消息|通知|信)|发信|发邮件|send\s+(email|message|notification)/i, actionType: "email.send", label: "外部动作" },
+  // ─── 数据写入 / 删除 ───
+  { pattern: /(写入|更新|删除|插入|修改|清空)(数据库|数据|记录|订单|客户|报价)/i, actionType: "data.write", label: "数据写入" },
+  { pattern: /(write|update|delete|insert|modify|clear)\s+(database|data|record|order|customer|quotation)/i, actionType: "data.write", label: "数据写入" },
+  // ─── 研究型交付（深度研究/调研/竞品分析 → 需产出交付物） ───
+  { pattern: /(深度研究|deep\s*research|帮我研究|调研一下|竞品分析|市场分析|市场调研)/i, actionType: "research.deliverable", label: "研究型交付" },
+  // ─── 连接器 / API 调用 ───
+  { pattern: /调用(连接器|API|接口)|connector\s+call|call\s+api|触发(工作流|任务)/i, actionType: "connector.call", label: "连接器调用" },
+  // ─── 安排 / 预定（自动化任务） ───
+  { pattern: /(安排|预定|设置|创建)(定时|周期|自动化|cron|任务|提醒)/i, actionType: "schedule.create", label: "自动化安排" },
+]
+
+/** 高风险动作关键词（用于 deliverable 路径的风险等级派生） */
+const HIGH_RISK_DELIVERABLE_PATTERN = /发送|发信|邮件|email|删除|delete|付款|支付|转账|取消订单|退款|pay|transfer|cancel\s+order|refund|部署|deploy/i
+
+/**
+ * 聊天意图分类器（规则型，Industry Pack 层）。
+ *
+ * - 命中 DELIVERABLE_PATTERNS → deliverable，并派生 actionType/riskLevel
+ * - 未命中 → answer（纯问答，不创建任务）
+ *
+ * 不调用 LLM，零额外延迟；分类理由写入 rationale 供审计追溯。
+ */
+export function classifyChatIntent(
+  inputText: string,
+  opts: { automationLevel?: AutomationLevel; workspaceAutomationLevel?: AutomationLevel } = {},
+): IntentDecision {
+  const automationLevel: AutomationLevel = opts.automationLevel || opts.workspaceAutomationLevel || "L2"
+
+  // v3.44.x-dev 修复：先检查 LLM 驱动的 4 个快捷技能工作流前缀。
+  // 必须先于下方通配 deliverable 匹配，否则会被 `触发(工作流|任务)` 误判为 connector.call。
+  const llmDrivenWorkflow = LLM_DRIVEN_SKILL_WORKFLOWS.find((w) => w.pattern.test(inputText))
+  if (llmDrivenWorkflow) {
+    return {
+      decision: "answer",
+      actionType: "skill.compose",
+      automationLevel,
+      riskLevel: "low",
+      requiresApproval: false,
+      rationale: `命中 LLM 驱动的技能工作流（${llmDrivenWorkflow.label}），走 LLM 流生成内容`,
+    }
+  }
+
+  const matched = DELIVERABLE_PATTERNS.find((p) => p.pattern.test(inputText))
+
+  if (!matched) {
+    return {
+      decision: "answer",
+      actionType: "chat.answer",
+      automationLevel,
+      riskLevel: "low",
+      requiresApproval: false,
+      rationale: "未命中交付型意图关键词，判定为纯问答",
+    }
+  }
+
+  const isHighRisk = HIGH_RISK_DELIVERABLE_PATTERN.test(inputText)
+  let riskLevel: RiskLevel
+  if (automationLevel === "L4") riskLevel = "critical"
+  else if (automationLevel === "L3") riskLevel = isHighRisk ? "high" : "medium"
+  else if (automationLevel === "L2") riskLevel = isHighRisk ? "medium" : "low"
+  else riskLevel = "low"
+
+  const requiresApproval = riskLevel === "high" || riskLevel === "critical" || automationLevel === "L3" || automationLevel === "L4"
+
+  return {
+    decision: "deliverable",
+    actionType: matched.actionType,
+    automationLevel,
+    riskLevel,
+    requiresApproval,
+    rationale: `命中交付型意图: ${matched.label} (actionType=${matched.actionType})`,
+  }
+}
 
 /** 意图提取 JSON Schema（供 task-dispatch-service 等模块复用） */
 export const INTENT_EXTRACT_SCHEMA = {
@@ -684,6 +812,7 @@ export async function generateHarnessBundle(
     midTermTtl: 86400,
     longTermRetention: "forever",
     retrievalStrategy: "hybrid",
+    topK: 20,
     version: "1.0.0",
   }
 

@@ -5,6 +5,12 @@
  *    system prompt 与 Harness 评估基准，实现「治理规则单一事实源」，替代手抄条款。
  *
  * ⚠️ 仅服务端调用（用到 node:fs）；dev 下按 mtime 失效缓存以便热更新。
+ *
+ * P0 上下文安全边界（第一批紧急止血）：
+ *   getGovernanceClause() 不再向 LLM system prompt 注入 AGENTS.md 治理条款原文。
+ *   治理文件全文属 RESTRICTED 资源类，永不可进入 LLM 上下文。
+ *   loadAgentsMd() 保留供 Harness 评估引擎等非 LLM 路径使用，但不再用于 prompt 注入。
+ *   完整的 Context Broker 实现将在第二批架构修复中落地。
  */
 import { readFile, stat } from "node:fs/promises"
 import { join } from "node:path"

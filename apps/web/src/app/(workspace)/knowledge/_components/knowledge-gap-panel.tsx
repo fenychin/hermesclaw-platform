@@ -62,6 +62,18 @@ export const KnowledgeGapPanel = memo(function KnowledgeGapPanel({
         <p className="text-xs text-muted-foreground">
           AI 引擎尚未识别出需要补充的知识空白，记忆库覆盖完整
         </p>
+        <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-hint">
+          <Zap className="size-3" />
+          <span>如果 AI 缺少某种能力，也可以去</span>
+          <a
+            href="/brain/skills"
+            className="inline-flex items-center gap-0.5 text-brand hover:underline"
+          >
+            技能库
+            <ChevronRight className="size-3" />
+          </a>
+          <span>看看是否有可用的技能</span>
+        </div>
       </div>
     );
   }
@@ -139,6 +151,22 @@ export const KnowledgeGapPanel = memo(function KnowledgeGapPanel({
             </div>
           );
         })}
+      </div>
+
+      {/* 底部引导：如果以上缺口是「能力不足」而非「知识不足」，去技能库看看 */}
+      <div className="bg-accent/30 border-t border-border px-4 py-2.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+        <Zap className="size-3 text-brand shrink-0" />
+        <span>
+          如果以上是 AI 能力不足而非知识不足，可能需要去
+        </span>
+        <a
+          href="/brain/skills"
+          className="inline-flex items-center gap-0.5 text-brand hover:underline font-medium"
+        >
+          技能库
+          <ChevronRight className="size-3" />
+        </a>
+        <span>安装或创建新技能</span>
       </div>
     </div>
   );

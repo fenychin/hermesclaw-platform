@@ -1,0 +1,252 @@
+/**
+ * useConversationAnswerRuntime — 对话级 Answer Runtime 管理 Hook
+ *
+ * HermesClaw V3 第 3 批新增。
+ * 域：UI Projection — 管理对话级消息和发送流程。
+ *
+ * 职责：
+ * 1. 管理 AnswerCardMessage[] + LegacyChatMessage[] 统一为 ConversationRenderableMessage[]
+ * 2. 发送时创建 optimistic 用户消息 + AnswerCardMessage
+ * 3. 调用 useAnswerRuntimeStream.respond() 并更新对应 AnswerCardMessage
+ * 4. requestId 使用 crypto.randomUUID()
+ * 5. optimistic assistant message 使用临时 client-answer-${requestId} ID
+ * 6. 收到真实 answerId 后稳定映射到同一 React key，不重复插入
+ * 7. 同一次发送只进入一个路径（/api/chat 或 /api/conversations/respond）
+ *
+ * 禁止：
+ * - 同时调用 /api/chat 和 /api/conversations/respond
+ * - 在前端构造 AnswerViewModel
+ * - 在前端 append 自定义 governance
+ * - 清空用户输入、历史消息或已持久化 AnswerRun
+ */
+"use client"
+
+import { useState, useCallback, useMemo } from "react"
+import { useAnswerRuntimeStream } from "./use-answer-runtime-stream"
+import { getAnswerRuntimeGate } from "@/lib/answer-runtime-gate"
+import {
+  createPlanningStreamState,
+  type AnswerCardMessage,
+  type LegacyChatMessage,
+  type ConversationRenderableMessage,
+} from "@/types/answer-ui"
+import type { AnswerViewModel } from "@hermesclaw/event-contracts"
+
+export interface UseConversationAnswerRuntimeResult {
+  /** 统一可渲染消息数组 */
+  renderableMessages: ConversationRenderableMessage[]
+  /** 新 Answer Runtime 是否启用 */
+  isEnabled: boolean
+  /** 是否正在流式 */
+  isStreaming: boolean
+  /** 当前流式错误 */
+  error: { code: string; message: string; retryable: boolean } | null
+  /** 当前活跃的 answerId（流式中） */
+  activeAnswerId: string | null
+  /** 当前活跃的 requestId */
+  activeRequestId: string | null
+  /**
+   * 发送消息（新 Answer Runtime 路径）
+   * 创建 optimistic 用户消息 + AnswerCardMessage，调用 SSE
+   * @returns 最终 AnswerViewModel 或 null
+   */
+  sendMessage: (params: {
+    conversationId: string
+    userQuery: string
+    selectedModelId?: string
+  }) => Promise<AnswerViewModel | null>
+  /** 取消当前流式 */
+  cancel: () => void
+  /** 恢复回答快照 */
+  recover: (requestId: string) => Promise<AnswerViewModel | null>
+  /** 重置状态 */
+  reset: () => void
+  /** 清空消息 */
+  clearMessages: () => void
+  /** 从旧 useChat 的 Message[] 加载历史消息 */
+  loadLegacyMessages: (messages: LegacyChatMessage[]) => void
+}
+
+export function useConversationAnswerRuntime(
+  conversationId: string | null,
+): UseConversationAnswerRuntimeResult {
+  // conversationId 保留参数位以维持 API 稳定，实际由 sendMessage 传入
+  void conversationId
+  const gate = useMemo(() => getAnswerRuntimeGate(), [])
+  const [messages, setMessages] = useState<ConversationRenderableMessage[]>([])
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null)
+  const stream = useAnswerRuntimeStream()
+
+  const sendMessage = useCallback(
+    async (params: {
+      conversationId: string
+      userQuery: string
+      selectedModelId?: string
+    }): Promise<AnswerViewModel | null> => {
+      if (!gate.enabled) {
+        return null
+      }
+
+      // 生成 requestId
+      const requestId =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      setActiveRequestId(requestId)
+
+      // 创建 optimistic 用户消息
+      const userMessage: LegacyChatMessage = {
+        kind: "legacy-chat",
+        id: `user-${requestId}`,
+        role: "user",
+        content: params.userQuery,
+        timestamp: new Date(),
+      }
+
+      // 创建 optimistic AnswerCardMessage（answer 为 undefined，stream 为 planning）
+      const optimisticAnswerId = `client-answer-${requestId}`
+      const answerCard: AnswerCardMessage = {
+        kind: "answer-runtime",
+        answerId: optimisticAnswerId,
+        conversationId: params.conversationId,
+        messageId: `msg-${requestId}`,
+        stream: createPlanningStreamState(),
+        createdAt: new Date(),
+        userQuerySummary: params.userQuery.slice(0, 200),
+      }
+
+      // 追加到消息列表
+      setMessages((prev) => [...prev, userMessage, answerCard])
+
+      // 调用 SSE
+      const result = await stream.respond({
+        conversationId: params.conversationId,
+        userQuery: params.userQuery,
+        requestId,
+        selectedModelId: params.selectedModelId,
+      })
+
+      // 更新 AnswerCardMessage
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.kind !== "answer-runtime") return msg
+          if (msg.answerId !== optimisticAnswerId) return msg
+
+          // 如果收到真实 answerId，更新它
+          const realAnswerId = stream.state.answerId ?? optimisticAnswerId
+
+          return {
+            ...msg,
+            answerId: realAnswerId,
+            answer: result ?? undefined,
+            stream: stream.state,
+          }
+        }),
+      )
+
+      return result
+    },
+    [gate.enabled, stream],
+  )
+
+  const cancel = useCallback(() => {
+    stream.cancel()
+  }, [stream])
+
+  const recover = useCallback(
+    async (requestId: string): Promise<AnswerViewModel | null> => {
+      const result = await stream.recover(requestId)
+
+      // 更新对应的 AnswerCardMessage
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (msg.kind !== "answer-runtime") return msg
+
+          // 匹配 requestId 对应的 optimistic answerId
+          const optimisticId = `client-answer-${requestId}`
+          const realId = stream.state.answerId
+
+          if (
+            msg.answerId === optimisticId ||
+            (realId && msg.answerId === realId)
+          ) {
+            return {
+              ...msg,
+              answer: result ?? undefined,
+              stream: stream.state,
+            }
+          }
+
+          return msg
+        }),
+      )
+
+      return result
+    },
+    [stream],
+  )
+
+  const reset = useCallback(() => {
+    stream.reset()
+    setActiveRequestId(null)
+  }, [stream])
+
+  const clearMessages = useCallback(() => {
+    setMessages([])
+    stream.reset()
+    setActiveRequestId(null)
+  }, [stream])
+
+  const loadLegacyMessages = useCallback(
+    (legacyMessages: LegacyChatMessage[]) => {
+      setMessages(legacyMessages)
+    },
+    [],
+  )
+
+  // 实时更新流式中的 AnswerCardMessage
+  // 当 stream.state 变化时，更新对应的 optimistic card
+  const renderableMessages = useMemo(() => {
+    if (!stream.isStreaming && !stream.state.answerId) {
+      return messages
+    }
+
+    const optimisticId = activeRequestId
+      ? `client-answer-${activeRequestId}`
+      : null
+
+    return messages.map((msg) => {
+      if (msg.kind !== "answer-runtime") return msg
+      if (msg.answer) return msg // 已有最终 answer，不更新
+
+      // 更新流式中的 card
+      if (
+        (optimisticId && msg.answerId === optimisticId) ||
+        (stream.state.answerId && msg.answerId === stream.state.answerId)
+      ) {
+        return {
+          ...msg,
+          answerId: stream.state.answerId ?? msg.answerId,
+          stream: stream.state,
+        }
+      }
+
+      return msg
+    })
+  }, [messages, stream.state, stream.isStreaming, activeRequestId])
+
+  return {
+    renderableMessages,
+    isEnabled: gate.enabled,
+    isStreaming: stream.isStreaming,
+    error: stream.error,
+    activeAnswerId: stream.state.answerId,
+    activeRequestId,
+    sendMessage,
+    cancel,
+    recover,
+    reset,
+    clearMessages,
+    loadLegacyMessages,
+  }
+}

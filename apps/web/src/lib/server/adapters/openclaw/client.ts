@@ -1,16 +1,17 @@
 /**
- * ⚠️ DEPRECATED — 旧版 OpenClaw HTTP 客户端
+ * OpenClaw Client —— Hermes Kernel 编排层（v3.44.08-dev 修正标注）
  *
- * 新代码请使用 @hermesclaw/openclaw-adapter。
- * 本文件将在 skill-executor.ts 迁移完成后删除（预计 2026-07-01）。
+ * 本文件不是纯 HTTP 客户端，而是**编排层**，包含：
+ * - skill vs http 路由决策（isSkill = actionType.startsWith('skill.')）
+ * - skill 任务 → executeTaskLocally（调 local-executor.ts，含 prisma/llm-provider 依赖）
+ * - 非 skill 任务 → HTTP /tasks/execute（版本路由 + Mock 降级 + 超时控制）
+ * - 构造 ActionReceipt 返回
  *
- * OpenClaw HTTP 客户端（版本锁定）
+ * packages 的 OpenClawHttpClient 是纯 HTTP 客户端，不含 skill 路由，
+ * 故不能直接替换。详见 MIGRATION.md §3.2。
  *
- * 负责与 OpenClaw API 的通信，自动处理：
- * - 版本路由：请求路径中嵌入锁定版本号
- * - Mock 降级：开发环境自动切换至 Mock 模式
- * - 超时控制：使用 AbortSignal.timeout 防止请求挂起
- * - 版本头注入：X-OpenClaw-Version 用于服务端版本校验
+ * v3.44.08-dev 修正：原标注"DEPRECATED 旧版 HTTP 客户端"错误。经 UIRR 审查（决策 #009），
+ * OpenClawClient 是 Hermes Kernel 编排层，保留在 apps/web。
  */
 
 import { ADAPTER_CONFIG } from '../../config/adapter-config'

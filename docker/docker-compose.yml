@@ -89,6 +89,25 @@ services:
     volumes:
       - openclaw_state:/root/.openclaw
 
+  # ── Cron sidecar（supercronic）──────────────────────────────────────────
+  # Docker 部署无 Vercel cron，用 supercronic 定时调用 app 的 HTTP 端点。
+  # crontab（./crontab）镜像 vercel.json 中 9 个 cron 的 schedule（UTC，
+  # 与 Vercel 一致）。鉴权：CRON_SECRET Bearer token，与 app 同源。
+  # 注：本服务使用 latest tag —— M10 Task 1「不使用 latest」决议的例外，
+  # 因 supercronic 官方仅以 latest 滚动发布，且为纯二进制无运行时依赖。
+  cron:
+    image: supercronic/supercronic:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      APP_URL: http://app:3000
+      CRON_SECRET: ${CRON_SECRET:-}
+    volumes:
+      - ./crontab:/etc/crontab:ro
+    command: ["supercronic", "/etc/crontab"]
+
 volumes:
   pgdata:
   openclaw_state:

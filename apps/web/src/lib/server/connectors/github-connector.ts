@@ -4,6 +4,7 @@ import { promisify } from "util";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { storeReceipt } from "@/lib/server/receipt-store";
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
 import type { ConnectorLease } from "@hermesclaw/event-contracts";
 import { ACTION_RECEIPT_VERSION } from "@hermesclaw/event-contracts";
@@ -198,6 +199,36 @@ export async function fetchGitHubRepoContents(input: GitHubFetchRepoInput) {
     logger.warn("[github-connector] ActionReceipt 存库失败", { error: err instanceof Error ? err.message : String(err) });
   }
 
+  // P0-12 修复：补 AuditLog + ExecutionEvent（effectiveTaskId/effectiveWorkflowRunId/effectiveConnectorId/effectiveTraceId 在上方 try 块内声明，作用域不出，这里重新计算）
+  const effectiveTaskIdPost = lease?.taskId ?? `task-github-${crypto.randomUUID()}`;
+  const effectiveWorkflowRunIdPost = workflowRunId ?? `run-github-${Date.now()}`;
+  const effectiveConnectorIdPost = lease?.connectorId ?? connector?.id ?? connectorId ?? "github-connector";
+  const effectiveTraceIdPost = lease?.traceId ?? undefined;
+  void writeAuditLog({
+    actor: await actorFromSession(),
+    action: "connector.execute.github",
+    targetType: "connector",
+    targetId: effectiveConnectorIdPost,
+    detail: `GitHub API 调用: ${repoOwner}/${repoName}/${path || "(root)"}@${branch}`,
+    riskLevel: "low",
+    workspaceId,
+    traceId: effectiveTraceIdPost,
+  }).catch(() => {});
+  void prisma.executionEvent.create({
+    data: {
+      eventId: `evt-github-${crypto.randomUUID()}`,
+      taskId: effectiveTaskIdPost,
+      workflowRunId: effectiveWorkflowRunIdPost,
+      runtimeId: "github-connector",
+      eventType: "run.completed",
+      status: "completed",
+      timestamp: new Date(),
+      payload: { repoOwner, repoName, branch, path },
+      version: "1.0",
+      workspaceId,
+    },
+  }).catch(() => {});
+
   return data;
 }
 
@@ -216,6 +247,66 @@ export async function fetchWithCurl(url: string): Promise<string> {
   if (isInternal) {
     throw new Error("Access Denied: Internal network access is blocked.");
   }
+
+  // SEARCH-V3-#C3：先尝试 curl.exe，失败后降级到 Node.js native fetch
+  // 这保障了在 serverless/cron 环境中 curl.exe 不可用时仍有可靠抓取能力
+  try {
+    return await fetchWithCurlExe(url);
+  } catch (curlErr) {
+    console.warn(`[Scraper] curl.exe 抓取失败，降级到 Node.js fetch: ${curlErr instanceof Error ? curlErr.message : String(curlErr)}`);
+    try {
+      return await fetchWithNodeFetch(url);
+    } catch (fetchErr) {
+      throw new Error(`curl.exe 和 Node.js fetch 均失败。curl: ${curlErr instanceof Error ? curlErr.message : String(curlErr)}; fetch: ${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}`);
+    }
+  }
+}
+
+/**
+ * 使用 Node.js native fetch 抓取 URL（curl.exe 不可用时的降级方案）。
+ *
+ * SEARCH-V3-#C3：保障在 serverless/cron 环境中搜索功能可用。
+ * Node.js 18+ 内置 fetch API，无需外部依赖。
+ */
+async function fetchWithNodeFetch(url: string): Promise<string> {
+  const controller = new AbortController();
+  const timeoutMs = 15_000;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "User-Agent": ua,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+      },
+      signal: controller.signal,
+      redirect: "follow",
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const text = await response.text();
+    if (!text || text.trim().length === 0) {
+      throw new Error("Empty response body");
+    }
+
+    console.log(`[Scraper] Node.js fetch 成功抓取 URL: ${url} (${text.length} 字节)`);
+    return text;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * 使用系统 curl.exe 抓取 URL（原 fetchWithCurl 实现）。
+ */
+async function fetchWithCurlExe(url: string): Promise<string> {
 
   // 1. 自动从注册表读取系统代理设置
   let proxyServer = "";
@@ -534,59 +625,106 @@ export async function searchDuckDuckGo(input: SearchDuckDuckGoInput | string): P
   const effectiveConnectorId = lease?.connectorId ?? connectorId;
   const effectiveTraceId = traceId ?? lease?.traceId ?? undefined;
 
-  try {
-    const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-    let html = "";
+  /** 通用 fetch：先 PowerShell（走系统代理），再原生 fetch 降级 */
+  async function tryFetch(url: string): Promise<string> {
     try {
-      // 1. 优先使用 PowerShell（自动走系统代理）
-      html = await fetchWithPowerShell(searchUrl);
+      return await fetchWithPowerShell(url);
     } catch {
-      // 2. 降级使用原生 fetch（对国内可直连站点有效）
-      try {
-        const res = await fetch(searchUrl, {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Accept-Language": "zh-CN,zh;q=0.9",
-          },
-          signal: AbortSignal.timeout(5000),
-        });
-        if (!res.ok) throw new Error(`Search request failed: HTTP ${res.status}`);
-        html = await res.text();
-      } catch (fetchErr) {
-        throw new Error(`检索完全失败: ${(fetchErr instanceof Error ? fetchErr.message : String(fetchErr))}`);
-      }
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept-Language": "zh-CN,zh;q=0.9",
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.text();
     }
+  }
 
+  /** 从 DDG lite HTML 中提取结果（<table> 结构，更稳定） */
+  function parseDdgLite(html: string): Array<{ title: string; link: string; snippet: string }> {
     const results: Array<{ title: string; link: string; snippet: string }> = [];
-    const resultBlocks = html.split('<div class="result').slice(1, 5); // 提取前 4 个搜索块
+    // DDG lite 使用 <tr class="result-link"> 或 <a class="result-link"> 结构
+    const rows = html.match(/<tr[^>]*>([\s\S]*?)<\/tr>/gi) ?? [];
+    for (const row of rows) {
+      const linkMatch = row.match(/<a[^>]*class="result-link"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!linkMatch) continue;
+      const rawLink = linkMatch[1];
+      let link = rawLink;
+      if (link.includes("uddg=")) {
+        const urlParam = link.split("uddg=")[1];
+        if (urlParam) link = decodeURIComponent(urlParam.split("&")[0]);
+      }
+      const title = linkMatch[2].replace(/<[^>]+>/g, "").trim();
+      if (title && link && !link.includes("duckduckgo.com")) {
+        results.push({ title, link, snippet: "" });
+      }
+      if (results.length >= 5) break;
+    }
+    return results;
+  }
 
-    for (const block of resultBlocks) {
-      const titleLinkMatch = block.match(/<a\s+class="result__a"\s+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+  /** 从 DDG HTML 端点提取结果（支持新旧两种 DOM 结构） */
+  function parseDdgHtml(html: string): Array<{ title: string; link: string; snippet: string }> {
+    const results: Array<{ title: string; link: string; snippet: string }> = [];
+    // 新结构: <article class="result"> 或 <div class="result">
+    const blocks = html.split(/<article[^>]*class="result|<div[^>]*class="result/gi).slice(1, 6);
+    for (const block of blocks) {
+      const titleLinkMatch =
+        block.match(/<a\s+class="result__a"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i)
+        ?? block.match(/<a[^>]*class="[^"]*result-title[^"]*"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i)
+        ?? block.match(/<a[^>]*href="(https?:\/\/[^"]+)"[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
       if (!titleLinkMatch) continue;
 
       const rawLink = titleLinkMatch[1];
       let link = rawLink;
       if (rawLink.includes("uddg=")) {
         const urlParam = rawLink.split("uddg=")[1];
-        if (urlParam) {
-          link = decodeURIComponent(urlParam.split("&")[0]);
-        }
+        if (urlParam) link = decodeURIComponent(urlParam.split("&")[0]);
       }
-
       const title = titleLinkMatch[2].replace(/<[^>]+>/g, "").trim();
 
-      const snippetMatch = block.match(/<a\s+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i);
-      const snippet = snippetMatch 
-        ? snippetMatch[1].replace(/<[^>]+>/g, "").trim()
-        : "";
+      const snippetMatch =
+        block.match(/<a\s+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i)
+        ?? block.match(/<p[^>]*class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/p>/i)
+        ?? block.match(/<div[^>]*class="[^"]*result-body[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+      const snippet = snippetMatch ? snippetMatch[1].replace(/<[^>]+>/g, "").trim() : "";
 
-      results.push({ title, link, snippet });
+      if (title && link && !link.includes("duckduckgo.com")) {
+        results.push({ title, link, snippet });
+      }
+    }
+    return results;
+  }
+
+  try {
+    let results: Array<{ title: string; link: string; snippet: string }> = [];
+
+    // 策略1: DDG lite 端点（HTML 结构更简单稳定，更适合程序化解析）
+    try {
+      const liteUrl = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`;
+      const liteHtml = await tryFetch(liteUrl);
+      results = parseDdgLite(liteHtml);
+    } catch {
+      // lite 失败 → 策略2: 标准 DDG HTML 端点
+    }
+
+    // 策略2: 如果 lite 无结果，尝试标准 HTML 端点
+    if (results.length === 0) {
+      try {
+        const htmlUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+        const htmlContent = await tryFetch(htmlUrl);
+        results = parseDdgHtml(htmlContent);
+      } catch {
+        // 两个端点都失败
+      }
     }
 
     const outputText =
       results.length === 0
-        ? "未搜索到相关的互联网页面。"
-        : results.map((r, i) => `[${i + 1}] 标题: ${r.title}\\n链接: ${r.link}\\n摘要: ${r.snippet}`).join("\\n\\n");
+        ? `未搜索到相关的互联网页面。（查询词: "${query}"）可能原因：1) 网络限制导致无法访问 DuckDuckGo；2) 搜索词过于宽泛；3) DuckDuckGo 反爬虫机制触发。建议配置 TAVILY_API_KEY 使用专业搜索 API。`
+        : results.map((r, i) => `[${i + 1}] 标题: ${r.title}\n链接: ${r.link}${r.snippet ? `\n摘要: ${r.snippet}` : ""}`).join("\n\n");
 
     if (workspaceId) {
       await storeConnectorReceipt({

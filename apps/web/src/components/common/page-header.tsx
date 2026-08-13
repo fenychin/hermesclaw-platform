@@ -6,6 +6,7 @@ interface PageHeaderProps {
   description?: string;
   actions?: ReactNode;
   breadcrumb?: { label: string; href?: string }[];
+  children?: ReactNode;
 }
 
 /**
@@ -17,6 +18,7 @@ export function PageHeader({
   description,
   actions,
   breadcrumb,
+  children,
 }: PageHeaderProps) {
   return (
     <div className="flex items-center justify-between mb-6">
@@ -40,9 +42,12 @@ export function PageHeader({
           </div>
         )}
         {/* 标题与描述 */}
-        <h1 className="text-foreground text-xl font-semibold tracking-tight">
-          {title}
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-foreground text-xl font-semibold tracking-tight">
+            {title}
+          </h1>
+          {children}
+        </div>
         {description && (
           <p className="text-muted-foreground text-sm mt-0.5">{description}</p>
         )}

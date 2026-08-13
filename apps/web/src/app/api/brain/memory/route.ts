@@ -7,7 +7,8 @@ import { writeAuditLog } from "@/lib/server/audit";
 export const GET = withRBAC(async (req: Request, ctx: any) => {
   try {
     const { searchParams } = new URL(req.url);
-    const wsId = searchParams.get("workspaceId") || ctx.workspaceId || "default";
+    // 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用请求参数的 workspaceId（防止跨工作区污染）
+    const wsId = ctx.workspaceId;
     const type = (searchParams.get("type") as "short" | "mid" | "long") || "long";
     const page = parseInt(searchParams.get("page") || "1", 10);
     const pageSize = parseInt(searchParams.get("pageSize") || "20", 10);
@@ -63,7 +64,7 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
 
 export const POST = withRBAC(async (req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const body = await req.json();
     const actor = ctx.userId || "system";
 
@@ -104,7 +105,7 @@ export const POST = withRBAC(async (req: Request, ctx: any) => {
 
 export const PATCH = withRBAC(async (req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     const body = await req.json();
@@ -152,7 +153,7 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
 
 export const DELETE = withRBAC(async (req: Request, ctx: any) => {
   try {
-    const workspaceId = ctx.workspaceId || "default";
+    const workspaceId = ctx.workspaceId;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     const actor = ctx.userId || "system";

@@ -31,7 +31,8 @@
   },
   "scripts": {
     "build": "tsup",
-    "test": "vitest run"
+    "test": "vitest run",
+    "postinstall": "npx playwright-core install chromium"
   },
   "dependencies": {
     "@hermesclaw/event-contracts": "workspace:*",

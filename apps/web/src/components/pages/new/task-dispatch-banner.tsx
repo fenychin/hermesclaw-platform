@@ -5,7 +5,12 @@ import { X, FileCode, AlertTriangle, ExternalLink } from "lucide-react";
 
 interface TaskDispatchBannerProps {
   taskId: string;
-  workflowRunId: string;
+  /**
+   * workflowRunId：来自 dispatch API 响应。
+   * 部分 dispatch 路径（fallback / 简单 chat 消息等）API 不创建 WorkflowRun，
+   * 此时该字段可能为 null。组件内仅在有值时显示「执行」ID 按钮。
+   */
+  workflowRunId: string | null | undefined;
   actionType: string;
   riskLevel: string;
   automationLevel: string;
@@ -97,15 +102,19 @@ export function TaskDispatchBanner({
             <span className="text-[10px] uppercase tracking-wide text-muted-foreground/70">任务</span>
             <span>{taskId.slice(0, 8)}…</span>
           </button>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 font-mono hover:text-foreground transition-colors cursor-pointer"
-            onClick={() => navigator.clipboard.writeText(workflowRunId)}
-            title="点击复制 workflowRunId"
-          >
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground/70">执行</span>
-            <span>{workflowRunId.slice(0, 12)}…</span>
-          </button>
+          {/* §L.17：workflowRunId 可能为 null（fallback / 简单 chat 路径不创建 WorkflowRun），
+              仅在有值时显示「执行」ID 按钮，避免 .slice() 崩溃 */}
+          {workflowRunId && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 font-mono hover:text-foreground transition-colors cursor-pointer"
+              onClick={() => navigator.clipboard.writeText(workflowRunId)}
+              title="点击复制 workflowRunId"
+            >
+              <span className="text-[10px] uppercase tracking-wide text-muted-foreground/70">执行</span>
+              <span>{workflowRunId.slice(0, 12)}…</span>
+            </button>
+          )}
           <span className="text-[10px] text-muted-foreground/50">点击复制</span>
 
           {/* 分隔 · 跳转链接 */}

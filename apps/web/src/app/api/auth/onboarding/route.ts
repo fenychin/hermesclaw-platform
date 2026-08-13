@@ -4,32 +4,14 @@ import { auth } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
 import { installPack } from "@/lib/server/industry-pack-loader";
+import { compilePackManifest } from "@hermesclaw/industry-pack-sdk";
 import { z } from "zod";
-import fs from "fs";
-import path from "path";
-
-// 动态载入 yaml 模块
-const yaml = require("yaml");
 
 const onboardingSchema = z.object({
   name: z.string().min(1, "姓名/昵称不能为空").max(50, "姓名过长"),
   workspaceName: z.string().min(1, "工作空间名称不能为空").max(100, "工作空间名称过长"),
   industry: z.enum(["foreign-trade", "general"]),
 });
-
-function resolvePacksDir(): string {
-  const cwd = process.cwd();
-  const candidates = [
-    path.join(cwd, "industry-packs"),
-    path.resolve(cwd, "..", "industry-packs"),
-    path.resolve(cwd, "..", "..", "industry-packs"),
-  ];
-
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return candidates[candidates.length - 1];
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -124,15 +106,8 @@ export async function POST(req: NextRequest) {
     // 7. 如果用户选择的是外贸行业包，后台静默自动安装
     if (industry === "foreign-trade") {
       try {
-        const packsDir = resolvePacksDir();
-        const manifestPath = path.join(packsDir, "foreign-trade", "manifest.yaml");
-        if (fs.existsSync(manifestPath)) {
-          const fileRaw = fs.readFileSync(manifestPath, "utf-8");
-          const manifest = yaml.parse(fileRaw);
-
-          // 自动安装并注册所有相关的数字员工、技能与工作流组件
-          await installPack(manifest, workspace.id, userId);
-        }
+        const manifest = compilePackManifest("foreign-trade");
+        await installPack(manifest, workspace.id, userId);
       } catch (packErr) {
         console.error("Failed to auto-install foreign-trade pack during onboarding:", packErr);
         // 静默安装失败不应阻断 onboarding 引导主链路的成功返回

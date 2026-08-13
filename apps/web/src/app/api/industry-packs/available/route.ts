@@ -70,9 +70,59 @@ function getApiVersionField(field: unknown): string {
   return String(field || "1.0.0")
 }
 
+// ─── 进程级缓存（PERF v3.44.00-dev） ──────────────────
+// 行业包 manifest 不常变，每次扫描 readdirSync + readFileSync 会阻塞事件循环
+// 缓存整个扫描结果（已解析的 AvailablePackSummary 列表），仅在 packsDir mtime 变化时失效
+interface CachedScanResult {
+  /** packsDir 路径（用于校验） */
+  packsDir: string
+  /** packsDir mtime，命中时无需重新扫描 */
+  mtimeMs: number
+  /** 已解析的 pack 列表 */
+  available: AvailablePackSummary[]
+  /** 缓存时的 source 标记 */
+  source: string
+}
+let cachedScan: CachedScanResult | null = null
+
+/** 执行一次完整扫描，返回 AvailablePackSummary 列表 */
+function scanAllPacks(packsDir: string): AvailablePackSummary[] {
+  const entries = fs.readdirSync(packsDir, { withFileTypes: true })
+  logger.info(`[available-packs] 扫描目录 ${packsDir}，发现 ${entries.filter(e => e.isDirectory()).length} 个子目录`)
+
+  const available: AvailablePackSummary[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const packId = entry.name
+    if (packId.startsWith(".") || packId === "node_modules") continue
+
+    const manifest = readPackManifest(packsDir, packId)
+    if (!manifest) continue
+
+    const dir = (manifest.directory || {}) as Record<string, unknown>
+    const skills = Array.isArray(dir.skills) ? dir.skills.length : 0
+    const workflows = Array.isArray(dir.workflows) ? dir.workflows.length : 0
+    const connectors = Array.isArray(dir.connectors) ? dir.connectors.length : 0
+    const agents = Array.isArray(dir.agents) ? dir.agents.length : 0
+
+    available.push({
+      packId: String(manifest.packId || manifest.id || packId),
+      packName: String(manifest.name || packId),
+      version: String(manifest.version || "0.0.0"),
+      description: String(manifest.description || ""),
+      targetIndustry: String(manifest.industry || "general"),
+      compatibleHermesApi: getApiVersionField(manifest.compatibleHermesApi),
+      compatibleRuntimeApi: getApiVersionField(manifest.compatibleRuntimeApi),
+      capabilityCount: skills + workflows + connectors,
+      agentCount: agents,
+    })
+  }
+
+  return available
+}
+
 // ─── GET /api/industry-packs/available ─────────────────
 export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) => {
-  const available: AvailablePackSummary[] = []
   let packsDir = ""
 
   try {
@@ -87,35 +137,26 @@ export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) =>
       })
     }
 
-    const entries = fs.readdirSync(packsDir, { withFileTypes: true })
-    logger.info(`[available-packs] 扫描目录 ${packsDir}，发现 ${entries.filter(e => e.isDirectory()).length} 个子目录`)
-
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue
-      const packId = entry.name
-      if (packId.startsWith(".") || packId === "node_modules") continue
-
-      const manifest = readPackManifest(packsDir, packId)
-      if (!manifest) continue
-
-      const dir = (manifest.directory || {}) as Record<string, unknown>
-      const skills = Array.isArray(dir.skills) ? dir.skills.length : 0
-      const workflows = Array.isArray(dir.workflows) ? dir.workflows.length : 0
-      const connectors = Array.isArray(dir.connectors) ? dir.connectors.length : 0
-      const agents = Array.isArray(dir.agents) ? dir.agents.length : 0
-
-      available.push({
-        packId: String(manifest.packId || manifest.id || packId),
-        packName: String(manifest.name || packId),
-        version: String(manifest.version || "0.0.0"),
-        description: String(manifest.description || ""),
-        targetIndustry: String(manifest.industry || "general"),
-        compatibleHermesApi: getApiVersionField(manifest.compatibleHermesApi),
-        compatibleRuntimeApi: getApiVersionField(manifest.compatibleRuntimeApi),
-        capabilityCount: skills + workflows + connectors,
-        agentCount: agents,
-      })
+    // PERF(v3.44.00-dev): 缓存命中检查 —— mtime 未变直接复用
+    if (cachedScan && cachedScan.packsDir === packsDir) {
+      try {
+        const currentMtime = statSyncSafe(packsDir)
+        if (currentMtime !== null && currentMtime === cachedScan.mtimeMs) {
+          return ApiResponse.ok({
+            available: cachedScan.available,
+            source: cachedScan.source,
+            cached: true, // 调试用：标识命中缓存
+          })
+        }
+      } catch {
+        // stat 失败，降级为重新扫描
+      }
     }
+
+    // 缓存未命中或 mtime 变化 → 完整扫描
+    const available = scanAllPacks(packsDir)
+    const mtimeMs = statSyncSafe(packsDir) ?? 0
+    cachedScan = { packsDir, mtimeMs, available, source: "filesystem" }
 
     logger.info(`[available-packs] 成功返回 ${available.length} 个可用包: ${available.map(p => p.packId).join(', ')}`)
     return ApiResponse.ok({ available, source: "filesystem" })
@@ -127,3 +168,12 @@ export const GET = withRBAC(async (_request: Request, _ctx: WorkspaceContext) =>
     )
   }
 }, "VIEWER")
+
+/** 安全 statSync，失败返回 null 而不抛异常（避免缓存命中路径上抛错） */
+function statSyncSafe(filePath: string): number | null {
+  try {
+    return fs.statSync(filePath).mtimeMs
+  } catch {
+    return null
+  }
+}

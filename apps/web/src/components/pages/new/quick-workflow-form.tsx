@@ -436,7 +436,7 @@ export function QuickWorkflowForm({ cardKey, onSubmit, onBack, onStartWizard }: 
 
         {cardKey === "agent-dispatch" && (
           <Link
-            href="/workspace/agents"
+            href="/brain/agents"
             className="text-[11px] font-semibold text-white bg-primary hover:bg-primary/90 border border-primary/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5 transition-all shadow-md shrink-0"
           >
             <Bot className="size-3.5" />

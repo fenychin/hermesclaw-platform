@@ -4,9 +4,9 @@
  * 使用（在 apps/web 目录下）：
  *   npx tsx src/scripts/seed-industry-skill-md.ts
  */
-import { PrismaClient } from "../generated/prisma-v2/client";
+import { PrismaClient } from "../generated/prisma-v3/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-// @ts-expect-error pg 驱动无类型声明
+// pg 驱动类型由 @types/pg 提供；如果未来缺失，可重新加入 @ts-expect-error 指令
 import { Pool } from "pg";
 import * as fs from "fs";
 import * as path from "path";

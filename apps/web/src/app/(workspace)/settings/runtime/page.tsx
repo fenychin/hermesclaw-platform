@@ -20,8 +20,10 @@
 
 import { useState } from "react"
 import { useWorkspaceData } from "@/hooks/use-workspace"
-import { useRuntimeInstances } from "@/hooks/use-runtime-approvals"
+import { useRuntimeInstancesSSE } from "@/hooks/use-runtime-instances-sse"
 import { AuditTracePanel } from "@/components/m8/AuditTracePanel"
+import { PageHeader } from "@/components/common/page-header"
+import { PageTransition } from "@/components/common/PageTransition"
 import {
   Box,
   RefreshCw,
@@ -35,6 +37,13 @@ import {
   ShieldAlert,
   Loader2,
   Boxes,
+  Plus,
+  Unplug,
+  Plug,
+  Wifi,
+  WifiOff,
+  ChevronDown,
+  Info,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -71,11 +80,82 @@ const HEALTH_META: Record<
 
 export default function RuntimePage() {
   const { workspace } = useWorkspaceData()
-  const workspaceId = workspace?.id ?? "default"
+  // 兜底链：undefined / null / 空字符串都降级到 "default"（dev 环境无登录时硬编码空 id）
+  const workspaceId = workspace?.id?.trim() || "default"
 
-  const { instances, isLoading, error, refresh } = useRuntimeInstances(workspaceId)
+  // M11 升级：改用 SSE 订阅（§L.3.3 真实推送 + §L.3.5 状态解耦）
+  const { instances, isLoading, error, connectionStatus, refresh } =
+    useRuntimeInstancesSSE(workspaceId)
   const [domainFilter, setDomainFilter] = useState<"all" | "hermes" | "openclaw">("all")
   const [terminatingId, setTerminatingId] = useState<string | null>(null)
+  const [creatingLease, setCreatingLease] = useState(false)
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
+
+  // §L.3.1：新建连接（创建租约）入口
+  const handleCreateLease = async () => {
+    setCreatingLease(true)
+    try {
+      const res = await fetch("/api/runtime/leases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspaceId,
+          capabilityKey: "default-hermes",
+          leaseMode: "sticky",
+          ttlSec: 3600,
+        }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        // 把 Zod 详细错误展开给用户/测试，便于排错
+        const detail = body.detail?.fieldErrors
+          ? JSON.stringify(body.detail.fieldErrors)
+          : ""
+        throw new Error(`${body.error ?? `创建租约失败 (${res.status})`}${detail ? ` — ${detail}` : ""}`)
+      }
+      toast.success(`已创建租约 ${body.data.leaseId.slice(0, 24)}…`)
+    } catch (err: any) {
+      toast.error(err.message ?? "创建租约失败")
+    } finally {
+      setCreatingLease(false)
+    }
+  }
+
+  // §L.3.2：断开入口（L3 级 confirm() 二次确认，不走审批）
+  const handleDisconnect = async (instance: (typeof instances)[number]) => {
+    // §L.3.2 防御：leaseId 为空时拒绝（避免 invalid path）
+    if (!instance.leaseId) {
+      toast.error("该实例缺少 leaseId，无法断开")
+      return
+    }
+    if (
+      !confirm(
+        `确认要断开 Runtime 租约吗？\n\nruntimeId: ${instance.runtimeId}\nleaseId: ${instance.leaseId}\n\n此操作直接收回租约（不再保留实例），不会进入审批。`,
+      )
+    ) {
+      return
+    }
+    setDisconnectingId(instance.runtimeId)
+    try {
+      const res = await fetch(
+        `/api/runtime/leases/${encodeURIComponent(instance.leaseId)}/disconnect`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ workspaceId, reason: "manual disconnect from /settings/runtime" }),
+        },
+      )
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(body.error ?? `断开失败 (${res.status})`)
+      }
+      toast.success(`已断开租约 ${instance.leaseId.slice(0, 24)}…`)
+    } catch (err: any) {
+      toast.error(err.message ?? "断开失败")
+    } finally {
+      setDisconnectingId(null)
+    }
+  }
 
   // 关键约束：高风险操作不直接执行，必须走审批
   // 这里是页面层的"触发审批"——调用真实 API 但意识到会进入 pending 状态
@@ -126,25 +206,39 @@ export default function RuntimePage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* 标题 */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Box className="size-6 text-primary" />
-            Runtime 实例状态
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            活跃 Runtime 实例（含 Hermes 进程实例与 OpenClaw Gateway 代理）
-          </p>
+    <PageTransition>
+      {/* §L.20：统一「记忆体版式规范」 */}
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="Runtime 实例状态"
+          description="活跃 Runtime 实例（含 Hermes 进程实例与 OpenClaw Gateway 代理）"
+        />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div />
+          <div className="flex items-center gap-2 self-start md:self-auto">
+          {/* §L.3.3：连接状态 pill（与 EventStream 状态机解耦 — §L.3.5） */}
+          <ConnectionPill status={connectionStatus} onRetry={refresh} />
+          <button
+            onClick={handleCreateLease}
+            disabled={creatingLease}
+            data-testid="create-lease-btn"
+            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            {creatingLease ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Plus className="size-3.5" />
+            )}
+            新建连接
+          </button>
+          <button
+            onClick={refresh}
+            disabled={isLoading}
+            className="flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
+          </button>
         </div>
-        <button
-          onClick={refresh}
-          disabled={isLoading}
-          className="self-start md:self-auto flex items-center gap-2 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent/40 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} /> 刷新
-        </button>
       </div>
 
       {/* 统计 */}
@@ -157,7 +251,7 @@ export default function RuntimePage() {
         ].map((s) => (
           <div
             key={s.key}
-            className="bg-card/40 border border-border rounded-xl p-3 text-center"
+            className="bg-card border border-border rounded-xl p-3 text-center"
           >
             <div className={cn("text-2xl font-bold", s.color)}>
               {stats[s.key as keyof typeof stats]}
@@ -166,6 +260,36 @@ export default function RuntimePage() {
           </div>
         ))}
       </div>
+
+      {/* 空态引导：实例数为 0 时显眼提示激活入口 */}
+      {!isLoading && !error && stats.total === 0 && (
+        <div className="border border-primary/30 bg-primary/5 rounded-xl p-4 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+              <Plus className="size-4 text-primary" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-foreground">尚未创建任何 Runtime 实例</div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                点击「新建连接」创建首个租约，系统将自动启动心跳上报与实时 SSE 推送。
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleCreateLease}
+            disabled={creatingLease}
+            data-testid="empty-guide-create-lease-btn"
+            className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 shrink-0"
+          >
+            {creatingLease ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Plus className="size-3.5" />
+            )}
+            立即新建连接
+          </button>
+        </div>
+      )}
 
       {/* 域筛选 */}
       <div className="flex items-center gap-2 border-b border-border/60 pb-3">
@@ -219,6 +343,20 @@ export default function RuntimePage() {
           <p className="text-xs text-muted-foreground mt-1">
             所有 capability 均未创建活跃租约
           </p>
+          {/* §L.3.1：空态内联"新建连接"按钮 — 满足"3 步决策闭环"中的"出" */}
+          <button
+            onClick={handleCreateLease}
+            disabled={creatingLease}
+            data-testid="empty-create-lease-btn"
+            className="mt-4 inline-flex items-center gap-1.5 text-xs px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            {creatingLease ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Plus className="size-3.5" />
+            )}
+            立即新建连接
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -231,7 +369,7 @@ export default function RuntimePage() {
                 key={instance.leaseId}
                 data-testid={`runtime-card-${instance.runtimeId}`}
                 className={cn(
-                  "bg-card/40 border border-border rounded-xl p-4 space-y-3",
+                  "bg-card border border-border rounded-xl p-4 space-y-3",
                   "hover:border-primary/30 hover:shadow-sm transition-all",
                 )}
               >
@@ -240,7 +378,7 @@ export default function RuntimePage() {
                   <div className="min-w-0 flex-1">
                     <div className="font-mono font-bold text-sm truncate">{instance.runtimeId}</div>
                     <div className="text-[10px] text-muted-foreground mt-0.5 font-mono">
-                      lease: {instance.leaseId.slice(0, 16)}...
+                      lease: {instance.leaseId ? instance.leaseId.slice(0, 16) : "—"}...
                     </div>
                   </div>
                   <div
@@ -279,7 +417,7 @@ export default function RuntimePage() {
                 {/* 健康描述 */}
                 <div className="text-[11px] text-muted-foreground">
                   {health.description}
-                  {instance.openIncidentCount > 0 && (
+                  {typeof instance.openIncidentCount === "number" && instance.openIncidentCount > 0 && (
                     <span className="ml-2 text-danger font-medium">
                       ⚠️ {instance.openIncidentCount} 个未解决事件
                     </span>
@@ -287,14 +425,14 @@ export default function RuntimePage() {
                 </div>
 
                 {/* 资源使用（如果可用） */}
-                {(instance.cpuPct !== null || instance.memoryMb !== null) && (
+                {(instance.cpuPct !== null && instance.cpuPct !== undefined || instance.memoryMb !== null && instance.memoryMb !== undefined) && (
                   <div className="grid grid-cols-4 gap-2 text-[11px] bg-accent/20 rounded-lg p-2">
                     <div>
                       <div className="text-muted-foreground flex items-center gap-1">
                         <Cpu className="size-2.5" />CPU
                       </div>
                       <div className="font-mono text-foreground">
-                        {instance.cpuPct !== null ? `${instance.cpuPct.toFixed(0)}%` : "—"}
+                        {instance.cpuPct !== null && instance.cpuPct !== undefined ? `${instance.cpuPct.toFixed(0)}%` : "—"}
                       </div>
                     </div>
                     <div>
@@ -302,7 +440,7 @@ export default function RuntimePage() {
                         <MemoryStick className="size-2.5" />MEM
                       </div>
                       <div className="font-mono text-foreground">
-                        {instance.memoryMb !== null ? `${instance.memoryMb}MB` : "—"}
+                        {instance.memoryMb !== null && instance.memoryMb !== undefined ? `${instance.memoryMb}MB` : "—"}
                       </div>
                     </div>
                     <div>
@@ -333,33 +471,59 @@ export default function RuntimePage() {
                   <div>
                     <span className="text-muted-foreground">租约到期:</span>
                     <span className="ml-1 font-mono text-foreground">
-                      {new Date(instance.expiresAt).toLocaleString()}
+                      {instance.expiresAt
+                        ? new Date(instance.expiresAt).toLocaleString()
+                        : "—"}
                     </span>
                   </div>
                 </div>
 
-                {/* 高风险操作区（关键：必须走审批） */}
-                <div className="border-t border-border/40 pt-2 flex items-center justify-between">
-                  <span className="text-[10px] text-muted-foreground">高风险操作</span>
-                  <button
-                    type="button"
-                    disabled={terminatingId === instance.runtimeId}
-                    onClick={() => handleManualTerminate(instance)}
-                    data-testid={`terminate-btn-${instance.runtimeId}`}
-                    className={cn(
-                      "flex items-center gap-1 text-[11px] px-3 py-1 rounded-lg transition-colors",
-                      "border border-danger/30 text-danger hover:bg-danger/10",
-                      "disabled:opacity-50",
-                    )}
-                  >
-                    {terminatingId === instance.runtimeId ? (
-                      <Loader2 className="size-3 animate-spin" />
-                    ) : (
-                      <Power className="size-3" />
-                    )}
-                    手动终止
-                    <span className="text-[9px] opacity-70">(需审批)</span>
-                  </button>
+                {/* 操作区：§L.3.2 断开（L3 直走） + 高危终止（需审批） */}
+                <div className="border-t border-border/40 pt-2 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    {/* §L.3.2：断开入口（L3 confirm 二次确认） */}
+                    <button
+                      type="button"
+                      disabled={disconnectingId === instance.runtimeId}
+                      onClick={() => handleDisconnect(instance)}
+                      data-testid={`disconnect-btn-${instance.runtimeId}`}
+                      className={cn(
+                        "flex items-center gap-1 text-[11px] px-3 py-1 rounded-lg transition-colors",
+                        "border border-warning/30 text-warning hover:bg-warning/10",
+                        "disabled:opacity-50",
+                      )}
+                      title="断开租约（L3 级，confirm 二次确认后直走 reclaimLease）"
+                    >
+                      {disconnectingId === instance.runtimeId ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <Unplug className="size-3" />
+                      )}
+                      断开
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-muted-foreground">高风险操作</span>
+                    <button
+                      type="button"
+                      disabled={terminatingId === instance.runtimeId}
+                      onClick={() => handleManualTerminate(instance)}
+                      data-testid={`terminate-btn-${instance.runtimeId}`}
+                      className={cn(
+                        "flex items-center gap-1 text-[11px] px-3 py-1 rounded-lg transition-colors",
+                        "border border-danger/30 text-danger hover:bg-danger/10",
+                        "disabled:opacity-50",
+                      )}
+                    >
+                      {terminatingId === instance.runtimeId ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <Power className="size-3" />
+                      )}
+                      手动终止
+                      <span className="text-[9px] opacity-70">(需审批)</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* 审计追溯（任务 5） */}
@@ -373,29 +537,114 @@ export default function RuntimePage() {
         </div>
       )}
 
-      {/* M8 治理联动说明 */}
-      <div className="border border-info/20 bg-info/5 rounded-xl p-4 text-[11px] text-muted-foreground space-y-2">
-        <div className="flex items-start gap-2">
-          <ShieldAlert className="size-4 text-info shrink-0 mt-0.5" />
-          <div>
-            <div className="font-semibold text-foreground mb-1">高风险操作治理联动</div>
-            <p>
-              「手动终止」按钮不会直接终止 runtime，而是触发 Runtime 审批流程（M7）。
-              操作会进入 pending 状态，待管理员批准后方可执行。批准通过后，
-              状态会变为 executing → executed/failed，与 AgentLog 和 AuditLog 联动记录。
-            </p>
-            <p className="mt-1">
-              这是事前阻塞审批（M7 红线）：绝不允许高风险操作绕过审批直接执行。
-            </p>
+      {/* 治理联动 + 数据源说明（默认折叠为一行，点击展开 — 减少首屏视觉噪音） */}
+      <RuntimeDetailsSection />
+      </div>
+    </PageTransition>
+  )
+}
+
+// ============================================================
+// 子组件：连接状态 pill（§L.3.3 — 与 EventStream 状态机解耦）
+// ============================================================
+
+function ConnectionPill({
+  status,
+  onRetry,
+}: {
+  status: "connecting" | "connected" | "reconnecting" | "disconnected"
+  onRetry: () => void
+}) {
+  const META: Record<typeof status, { label: string; color: string; icon: any; showRetry: boolean }> = {
+    connecting: { label: "连接中", color: "bg-info/15 text-info border-info/30", icon: Loader2, showRetry: false },
+    connected: { label: "实时", color: "bg-success/15 text-success border-success/30", icon: Wifi, showRetry: false },
+    reconnecting: { label: "重连中", color: "bg-warning/15 text-warning border-warning/30", icon: RefreshCw, showRetry: false },
+    disconnected: { label: "已断开", color: "bg-danger/15 text-danger border-danger/30", icon: WifiOff, showRetry: true },
+  }
+  const m = META[status]
+  const Icon = m.icon
+  return (
+    <div
+      data-testid="runtime-connection-pill"
+      className={cn(
+        "flex items-center gap-1 text-[10px] px-2 py-1 rounded-full border font-bold",
+        m.color,
+      )}
+    >
+      <Icon className={cn("size-3", status === "connecting" && "animate-spin", status === "reconnecting" && "animate-spin")} />
+      {m.label}
+      {m.showRetry && (
+        <button
+          onClick={onRetry}
+          className="ml-1 underline underline-offset-2 hover:no-underline"
+          data-testid="runtime-connection-retry"
+        >
+          重试连接
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// 子组件：治理联动 + 数据源详情（默认折叠，点击展开）
+// —— 减少首屏视觉噪音，同时保留 M7 红线宣教 + 开发者上下文
+// ============================================================
+
+function RuntimeDetailsSection() {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="border border-border/40 rounded-xl bg-card/30 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        data-testid="runtime-details-toggle"
+        className="w-full flex items-center justify-between px-4 py-2.5 text-xs text-muted-foreground hover:bg-accent/30 transition-colors"
+        aria-expanded={open}
+      >
+        <span className="flex items-center gap-1.5">
+          <Info className="size-3.5" />
+          治理联动 & 数据源说明
+        </span>
+        <ChevronDown
+          className={cn("size-3.5 transition-transform", open && "rotate-180")}
+        />
+      </button>
+      {open && (
+        <div className="px-4 pb-4 pt-1 space-y-3 text-[11px] text-muted-foreground border-t border-border/30">
+          {/* M7 治理联动 */}
+          <div className="flex items-start gap-2 pt-2">
+            <ShieldAlert className="size-3.5 text-info shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-semibold text-foreground">高风险操作治理联动（M7 红线）</div>
+              <p>
+                「手动终止」按钮不会直接终止 runtime，而是触发 Runtime 审批流程。
+                操作会进入 pending 状态，待管理员批准后方可执行。批准通过后，
+                状态变为 executing → executed/failed，与 AgentLog 和 AuditLog 联动记录。
+              </p>
+              <p>
+                「断开」按钮属于 <b>L3 级二次确认</b>（confirm 后直走 reclaimLease + emit runtime.lease.reclaimed + 写 AuditLog），
+                不进入审批队列。
+              </p>
+            </div>
+          </div>
+          {/* 数据源 */}
+          <div className="flex items-start gap-2 pt-2 border-t border-border/20">
+            <Info className="size-3.5 text-muted-foreground shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-semibold text-foreground">数据源</div>
+              <p>
+                RuntimeLease + RuntimeHeartbeat + RuntimeInstance 三张 DB 表，<b>实时通过 SSE 推送</b>（/api/runtime/instances/events），
+                30s 兜底轮询保证序列缺口可恢复。
+              </p>
+              <p>
+                当前 M11 阶段：mock heartbeat emitter 每 5s 写 RuntimeHeartbeat（CPU/MEM/queue 为模拟分布：healthy 90% / degraded 8% / blocked 2%），
+                生产环境应替换为 ProcessProvisioner 真实进程 metrics。
+              </p>
+            </div>
           </div>
         </div>
-      </div>
-
-      {/* 数据源说明 */}
-      <div className="text-[10px] text-muted-foreground/60 italic pt-4 border-t border-border/30">
-        数据源：RuntimeLease + RuntimeHeartbeat + RuntimeIncident 三张 DB 表组合。
-        M8 演示期间 PoolManager 内存态未注入到 apps/web，故 lease 重启恢复信息来自 DB。
-      </div>
+      )}
     </div>
   )
 }

@@ -92,8 +92,11 @@ const validHeartbeat: RuntimeHeartbeatEvent = {
 const validIncident: RuntimeIncident = {
   incidentId: "incident_1",
   runtimeId: "runtime_1",
+  workspaceId: "ws_1",
+  type: "heartbeat_timeout",
   severity: "high",
   reason: "heartbeat timeout",
+  status: "open",
   openedAt: baseTimestamp,
   resolvedAt: laterTimestamp,
   version: RUNTIME_POOL_CONTRACT_VERSION,

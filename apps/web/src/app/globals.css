@@ -2,6 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Streamdown: 让 Tailwind v4 扫描 streamdown 及其插件的 dist 目录，
+   确保动态类名不被 purge */
+@source "../node_modules/streamdown/dist/*.js";
+@source "../node_modules/@streamdown/code/dist/*.js";
+@source "../node_modules/@streamdown/cjk/dist/*.js";
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -173,6 +179,54 @@
 
 *::-webkit-scrollbar {
   display: none;                   /* Chrome / Safari / Edge */
+}
+
+/* ============================================================
+   代码块：恢复可见滚动条 + 自动换行（针对 AI 生成的英文长行内容）
+   - 长代码行（编程代码）需要横向滚动查看
+   - 但 AI 工作流产出的英文文本（邮件模板 / 报价说明 / API 响应）应自动换行
+     避免被截断成 "...Complia" 之类不完整字符
+   - 折中：white-space: pre-wrap + overflow-wrap: anywhere，
+           保留行内空格 / 缩进可读性，但允许在任意字符间断行
+   - 适配 Streamdown：Streamdown 渲染的 pre 自带 language-xxx class,
+     不便直接覆盖。通过 .markdown-code 包装容器（见 streamdown-renderer.tsx）
+     的后代选择器统一应用样式。
+   ============================================================ */
+.markdown-code pre,
+.markdown-code-pre {
+  scrollbar-width: thin;           /* Firefox: 显示细滚动条 */
+  -ms-overflow-style: auto;        /* IE/Edge: 恢复默认 */
+  white-space: pre-wrap;           /* 关键：保留空白 + 自动换行 */
+  word-break: normal;              /* 优先按空格断行，避免破坏单词 */
+  overflow-wrap: anywhere;         /* 超长单词/URL 在任意位置可断行 */
+}
+.markdown-code pre::-webkit-scrollbar,
+.markdown-code-pre::-webkit-scrollbar {
+  display: block;                  /* 恢复显示 */
+  height: 6px;
+}
+.markdown-code pre::-webkit-scrollbar-track,
+.markdown-code-pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+.markdown-code pre::-webkit-scrollbar-thumb,
+.markdown-code-pre::-webkit-scrollbar-thumb {
+  background: #3a3a42;             /* 暗色主题适配 */
+  border-radius: 3px;
+}
+.markdown-code pre::-webkit-scrollbar-thumb:hover,
+.markdown-code-pre::-webkit-scrollbar-thumb:hover {
+  background: #4a4a52;
+}
+
+/* 行内 code 元素（不在 pre 内）也确保不撑破容器 */
+.markdown-code pre code,
+.markdown-code-pre code,
+p > code,
+li > code {
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ============================================================

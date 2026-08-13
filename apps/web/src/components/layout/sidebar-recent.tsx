@@ -1,212 +1,269 @@
 "use client";
 
-import { memo, useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
+import { ChevronDown, MessageSquare, FolderKanban, Zap, CheckSquare, File, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  Clock,
-  ChevronDown,
-  ArrowRight,
-  MessageSquare,
-  CheckSquare,
-  FolderKanban,
-  File,
-  Zap,
-  Workflow,
-  Plug,
-  ShieldCheck,
-  Monitor,
-} from "lucide-react";
-import { RelativeTime } from "@/components/common/relative-time";
-import { ScheduleStatusGroup } from "@/components/layout/schedule-status-group";
-import { recentNav } from "@/config/navigation";
-import { useRecentRecords } from "@/hooks/use-recent-records";
-import type { RecentRecordItem } from "@/lib/api-client";
+import { useRecentRecords, type RecentRecordEnriched } from "@/hooks/use-recent-records";
 
-/** 类型 → 图标配置 */
-const TYPE_ICON: Record<RecentRecordItem["type"], typeof Clock> = {
+/**
+ * 最近面板（SidebarRecent，3 步闭环版）
+ *
+ * 三域原则：治理/过程态不外露到首屏侧栏
+ * —— 治理型记录（workflow/connector/approval/system）一律排除
+ * —— 默认仅显示前 3 条（结果导向）
+ * —— 类型 chip 筛选：对话 / 任务 / 项目 / 文件 / 报告（默认：对话 + 项目）
+ * —— "查看全部" 跳 /recent?types=... 仅带非治理型 types
+ *
+ * 定时任务入口已迁移至 /recent 完整页 ScheduleStatusGroup，
+ * 不再在侧栏直接外露，符合"会话即交付"原则。
+ */
+
+const ICON_MAP: Record<string, typeof MessageSquare> = {
   conversation: MessageSquare,
   task: CheckSquare,
   project: FolderKanban,
   file: File,
   upgrade: Zap,
-  workflow: Workflow,
-  connector: Plug,
-  approval: ShieldCheck,
-  system: Monitor,
 };
 
+const COLOR_MAP: Record<string, string> = {
+  conversation: "text-brand-blue",
+  task: "text-success",
+  project: "text-warning",
+  file: "text-muted-foreground",
+  upgrade: "text-brand",
+};
+
+const LABEL_MAP: Record<string, string> = {
+  conversation: "对话",
+  task: "任务",
+  project: "项目",
+  file: "文件",
+  upgrade: "报告",
+};
+
+// ============================================================
+// 常量
+// ============================================================
+
+/** 非治理型 type —— 治理型统一排除（workflow / connector / approval / system） */
+const USER_FACING_TYPES = ["conversation", "task", "project", "file", "upgrade"] as const;
+type UserFacingType = (typeof USER_FACING_TYPES)[number];
+
 /**
- * 侧边栏"最近"可展开面板
- * —— 从 AuditLog 聚合数据源获取（useRecentRecords）
- *    与 /recent 页面共享 TanStack Query 缓存
- *    当前路由为 /recent 时自动展开
- *    侧边栏收起时自动折叠二级展开
- *
- * PERF: 不使用 framer-motion，改用 CSS transition 处理展开/收起。
+ * chip 筛选 UI 配置（侧栏首屏仅暴露"对话 / 项目"两类）
+ * —— 任务 / 文件 / 报告 隐藏在 /recent 完整页的二级筛选中
+ * —— 符合"会话即交付"原则：首屏只露结果导向的两类
  */
-export const SidebarRecent = memo(function SidebarRecent({
-  collapsed = false,
-  isActive = false,
-}: {
-  collapsed?: boolean;
-  isActive?: boolean;
-}) {
-  const [expanded, setExpanded] = useState(isActive);
-  const shouldLoadRecent = !collapsed && (expanded || isActive);
+const FILTER_CHIPS: { key: UserFacingType; label: string }[] = [
+  { key: "conversation", label: "对话" },
+  { key: "project", label: "项目" },
+];
 
-  // 从 AuditLog 聚合数据源获取（与 /recent 页面共享缓存）
-  // 折叠态禁用查询 + 轮询，避免全站后台流量
-  const { data: apiRecords = [], isLoading } = useRecentRecords("all", shouldLoadRecent);
+/** 默认 chip 选中：对话 + 项目（结果导向） */
+const DEFAULT_ACTIVE_CHIPS: UserFacingType[] = ["conversation", "project"];
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
+/** 折叠态默认展示条数（用户要求：向下展开可用显示 20 个记录） */
+const DEFAULT_VISIBLE_COUNT = 20;
+
+/** 展开态上限（"第一视觉查找点击"：单次滚动可见，不超过 20 条）
+ *  —— 后端 max=50，前端再做一次硬截断，避免治理/过程型记录污染首屏
+ *  —— 若实际记录 < 20 则全部展示
+ */
+const MAX_EXPANDED_COUNT = 20;
+
+interface SidebarRecentProps {
+  /** 侧栏是否折叠（collapsed=true 时仅显示图标入口） */
+  collapsed: boolean;
+}
+
+// ============================================================
+// 组件
+// ============================================================
+
+export function SidebarRecent({ collapsed }: SidebarRecentProps) {
+  // 拉取所有记录（含治理型），由本组件做客户端过滤
+  const { data: apiRecords = [], isLoading, isError } = useRecentRecords("all");
+
+  // 客户端侧第一步过滤：剔除治理型
+  const userFacingRecords = useMemo<RecentRecordEnriched[]>(
+    () => apiRecords.filter((r) => USER_FACING_TYPES.includes(r.type as UserFacingType)),
+    [apiRecords]
+  );
+
+  // 类型 chip 选中态：默认对话 + 项目
+  const [activeChips, setActiveChips] = useState<Set<UserFacingType>>(
+    new Set(DEFAULT_ACTIVE_CHIPS)
+  );
+
+  // 折叠 / 展开状态（用户展开后才看到全部）
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const toggleChip = useCallback((key: UserFacingType) => {
+    setActiveChips((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
   }, []);
 
-  // 取前 8 条并按时间排序
-  const recentRecords = useMemo(() => {
-    if (!mounted || !shouldLoadRecent) return [];
-    return [...apiRecords]
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, 8);
-  }, [apiRecords, mounted, shouldLoadRecent]);
+  // 客户端侧第二步过滤：按 chip 选中态
+  const filteredRecords = useMemo<RecentRecordEnriched[]>(() => {
+    if (activeChips.size === 0) return userFacingRecords;
+    return userFacingRecords.filter((r) => activeChips.has(r.type as UserFacingType));
+  }, [userFacingRecords, activeChips]);
 
-  /** 收起态时强制折叠 */
-  const effectiveExpanded = collapsed ? false : expanded;
+  // 折叠态：前 3 条；展开态：最多 20 条（超出走"查看全部"跳 /recent）
+  const visibleRecords = useMemo<RecentRecordEnriched[]>(
+    () =>
+      isExpanded
+        ? filteredRecords.slice(0, MAX_EXPANDED_COUNT)
+        : filteredRecords.slice(0, DEFAULT_VISIBLE_COUNT),
+    [filteredRecords, isExpanded],
+  );
 
-  const toggleExpanded = useCallback(() => {
-    setExpanded((prev) => !prev);
-  }, []);
+  // 是否有被截断的记录（用于"查看全部"链接的可见性 / 提示）
+  const isTruncated =
+    isExpanded && filteredRecords.length > MAX_EXPANDED_COUNT;
+
+  // "查看全部" 跳转 URL：拼接 types= query 参数
+  const seeAllHref = useMemo(() => {
+    const types = Array.from(activeChips.size > 0 ? activeChips : DEFAULT_ACTIVE_CHIPS).join(",");
+    return `/recent?types=${types}`;
+  }, [activeChips]);
+
+  // 折叠态（侧栏收起）：仅图标入口
+  if (collapsed) {
+    return (
+      <Link
+        href="/recent"
+        className="flex items-center justify-center rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+        title="最近"
+      >
+        <span className="text-base">🕐</span>
+      </Link>
+    );
+  }
 
   return (
-    <div className="w-full">
-      {collapsed ? (
-        /* 折叠态：独立居中图标链接 */
-        <Link
-          href="/recent"
-          className={cn(
-            "w-full h-10 flex items-center justify-center rounded-xl transition-all duration-150",
-            isActive
-              ? "bg-accent text-foreground"
-              : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-          )}
-          title="最近"
-        >
-          <Clock className="size-[18px] shrink-0" />
-        </Link>
-      ) : (
-        <>
-          {/* 展开态触发行 */}
-          <button
-            type="button"
-            onClick={toggleExpanded}
-            className={cn(
-              "w-full flex items-center gap-3 rounded-xl px-3 h-10 text-sm font-medium transition-all duration-150 select-none cursor-pointer",
-              "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-              isActive && "bg-accent text-foreground",
-            )}
-          >
-            <Clock className="size-[18px] shrink-0" />
-            <span className="truncate flex-1 text-left">最近</span>
-            <span
-              className={cn(
-                "shrink-0 flex items-center justify-center text-muted-foreground/60 transition-transform duration-150 ease-out",
-                effectiveExpanded && "rotate-180",
-              )}
-            >
-              <ChevronDown className="size-3.5" />
+    <div className="flex flex-col gap-1.5 px-2 select-none">
+      {/* 标题 + 折叠/展开指示 */}
+      <button
+        type="button"
+        onClick={() => setIsExpanded((v) => !v)}
+        className="flex items-center justify-between w-full px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors rounded-md"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <span>最近</span>
+          {userFacingRecords.length > 0 && (
+            <span className="rounded-full bg-accent/60 px-1.5 py-0.5 text-[10px] text-muted-foreground font-normal">
+              {filteredRecords.length}
             </span>
-          </button>
-
-          {/* 可折叠内容区 */}
-          <div
-            className={cn(
-              "grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out",
-              effectiveExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-            )}
-          >
-            <div className="min-h-0">
-              {/* 固定导航入口（如定时任务），以独立分组展示 */}
-              {effectiveExpanded && recentNav.length > 0 && (
-                <div className="mb-2 mt-1 space-y-1 px-1">
-                  {recentNav.map((item) =>
-                    item.href === "/foreign-trade/schedules" ? (
-                      <ScheduleStatusGroup
-                        key={item.href}
-                        href={item.href}
-                        label={item.label}
-                      />
-                    ) : (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        prefetch={false}
-                        className={cn(
-                          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm",
-                          "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                        )}
-                      >
-                        {item.icon && <item.icon className="size-4 shrink-0" />}
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    ),
-                  )}
-                </div>
-              )}
-
-              {/* 最近动态记录 */}
-              {isLoading && recentRecords.length === 0 ? (
-                <div className="mt-2 ml-1 text-xs text-hint">加载中…</div>
-              ) : recentRecords.length === 0 ? (
-                <div className="mt-2 ml-1 text-xs text-hint">暂无最近记录</div>
-              ) : (
-                <div className="mt-1 ml-1 space-y-0.5 pr-2">
-                  {recentRecords.map((record) => {
-                    const Icon = TYPE_ICON[record.type] ?? Clock;
-                    return (
-                      <Link
-                        key={record.id}
-                        href={record.href}
-                        prefetch={false}
-                        className={cn(
-                          "flex items-center gap-2 px-2 py-1.5 rounded-md",
-                          "hover:bg-sidebar-accent transition-colors",
-                        )}
-                      >
-                        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="text-sidebar-foreground text-xs truncate flex-1">
-                          {record.title}
-                        </span>
-                        <RelativeTime
-                          value={record.timestamp}
-                          className="text-hint text-[10px] shrink-0"
-                        />
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 查看全部 */}
-          {effectiveExpanded && (
-            <Link
-              href="/recent"
-              prefetch={false}
-              className={cn(
-                "flex items-center justify-center gap-1 px-3 py-1.5 mt-0.5 rounded-xl",
-                "text-hint hover:text-sidebar-foreground text-[11px]",
-                "hover:bg-accent/50 transition-colors",
-              )}
-            >
-              <span>查看全部</span>
-              <ArrowRight className="size-3" />
-            </Link>
           )}
-        </>
+        </span>
+        <motion.span animate={{ rotate: isExpanded ? 0 : -90 }} transition={{ duration: 0.15 }}>
+          <ChevronDown className="size-3" />
+        </motion.span>
+      </button>
+
+      {/* 类型 chip 筛选：默认对话 + 项目
+          —— 每个 chip 含可旋转的 ChevronDown，指示"激活 = 展开结果集"语义
+          —— 未激活 = 收起（该类型记录不展示），激活 = 展开 */}
+      <div className="flex items-center gap-1 px-1.5 flex-wrap">
+        {FILTER_CHIPS.map((chip) => {
+          const active = activeChips.has(chip.key);
+          return (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => toggleChip(chip.key)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                active
+                  ? "bg-primary/15 text-primary border border-primary/30"
+                  : "bg-muted/30 text-muted-foreground border border-transparent hover:text-foreground hover:bg-muted/60"
+              )}
+              aria-expanded={active}
+              aria-label={`${active ? "收起" : "展开"}${chip.label}记录`}
+            >
+              <span>{chip.label}</span>
+              <motion.span
+                animate={{ rotate: active ? 0 : -90 }}
+                transition={{ duration: 0.15, ease: "easeOut" }}
+                className="inline-flex"
+              >
+                <ChevronDown className="size-2.5" />
+              </motion.span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 记录列表 */}
+      <div className="flex flex-col gap-0.5 min-h-0">
+        {isLoading ? (
+          <div className="flex items-center gap-1.5 px-2 py-2 text-xs text-muted-foreground">
+            <Loader2 className="size-3 animate-spin" />
+            <span>加载中…</span>
+          </div>
+        ) : isError ? (
+          <div className="px-2 py-2 text-xs text-muted-foreground/70">加载失败</div>
+        ) : visibleRecords.length === 0 ? (
+          <div className="px-2 py-2 text-xs text-muted-foreground/70">
+            {activeChips.size === 0 ? "暂无可显示的记录" : "无匹配记录"}
+          </div>
+        ) : (
+          <AnimatePresence initial={false}>
+            {visibleRecords.map((r) => {
+              const Icon = ICON_MAP[r.type] || MessageSquare;
+              const color = COLOR_MAP[r.type] || "text-muted-foreground";
+              const label = LABEL_MAP[r.type] || r.type;
+              return (
+                <motion.div
+                  key={r.id}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.12 }}
+                >
+                  <Link
+                    href={r.href || "/workspace/chat"}
+                    className={cn(
+                      "flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors",
+                      "hover:bg-accent/60 hover:text-foreground text-muted-foreground"
+                    )}
+                    title={r.title}
+                  >
+                    <Icon className={cn("size-3.5 shrink-0", color)} />
+                    <span className="truncate flex-1">{r.title}</span>
+                    <span className="shrink-0 text-[10px] text-muted-foreground/60">
+                      {label}
+                    </span>
+                  </Link>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        )}
+      </div>
+
+      {/* 底部：查看全部链接（截断态提示剩余 N 条） */}
+      {visibleRecords.length > 0 && (
+        <Link
+          href={seeAllHref}
+          className="text-[10px] text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-md hover:bg-accent/40"
+        >
+          {isTruncated
+            ? `还有 ${filteredRecords.length - MAX_EXPANDED_COUNT} 条 · 查看全部 →`
+            : "查看全部 →"}
+        </Link>
       )}
     </div>
   );
-});
+}

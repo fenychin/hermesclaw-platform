@@ -18,9 +18,10 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { buildWorkspaceContext } from "@/lib/workspace"
 
 const QuerySchema = z.object({
-  workspaceId: z.string().min(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
 })
 
 /**
@@ -47,19 +48,21 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
 
+    // 关键修复：workspaceId 必须来自 ctx，禁止使用请求参数的 workspaceId
+    const ctx = await buildWorkspaceContext(request)
     const { searchParams } = new URL(request.url)
     const parsed = QuerySchema.safeParse({
-      workspaceId: searchParams.get("workspaceId") ?? "default",
+      limit: searchParams.get("limit") ?? "50",
     })
     if (!parsed.success) {
       return NextResponse.json({ success: false, error: "Invalid query" }, { status: 400 })
     }
-    const { workspaceId } = parsed.data
 
     // 1. 列出活跃租约
     const activeLeases = await prisma.runtimeLease.findMany({
-      where: { workspaceId, status: "granted" },
+      where: { workspaceId: ctx.workspaceId, status: "granted" },
       orderBy: { grantedAt: "desc" },
+      take: parsed.data.limit,
     })
 
     // 2. 读取心跳记录
@@ -67,7 +70,7 @@ export async function GET(request: Request) {
     const heartbeats = runtimeIds.length > 0
       ? await prisma.runtimeHeartbeat.findMany({
           where: { runtimeId: { in: runtimeIds } },
-          orderBy: { lastProgressAt: "desc" },
+          orderBy: { recordedAt: "desc" },
         })
       : []
     const heartbeatMap = new Map<string, typeof heartbeats[number]>()

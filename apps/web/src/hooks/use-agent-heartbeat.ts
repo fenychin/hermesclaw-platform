@@ -3,6 +3,8 @@
  *
  * 初始化 Agent 心跳状态、检测离线 Agent、提供状态摘要。
  * 不发起请求——心跳状态由 useIntelStream 通过 SSE 事件更新。
+ *
+ * P0-6 修复：心跳数据为演示模式，非真实后端 Agent 状态
  */
 "use client"
 
@@ -26,6 +28,8 @@ interface UseAgentHeartbeatReturn {
   offlineAgents: AgentHeartbeatState[]
   /** 所有 Agent 心跳列表（数组形式） */
   agentList: AgentHeartbeatState[]
+  /** P0-6 修复：标注当前心跳数据为演示模式 */
+  isDemo: boolean
 }
 
 export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
@@ -77,5 +81,5 @@ export function useAgentHeartbeat(): UseAgentHeartbeatReturn {
     [agentList],
   )
 
-  return { heartbeats, onlineCount, offlineAgents, agentList }
+  return { heartbeats, onlineCount, offlineAgents, agentList, isDemo: true }
 }

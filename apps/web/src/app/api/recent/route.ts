@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const type = searchParams.get("type") ?? "all"
 
-    const { records } = await getRecentRecords(ctx.workspaceId, type)
+    const { records } = await getRecentRecords(ctx.workspaceId, type, ctx.userId)
 
     // 弱 ETag：基于记录数 + 最新时间
     const latest = records[0]?.timestamp ?? "empty"

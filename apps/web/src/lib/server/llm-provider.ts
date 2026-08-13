@@ -6,9 +6,69 @@
  *
  * ⚠️ 仅在服务端调用，切勿在客户端引入（包含 API Key）。
  */
+import { randomUUID } from "crypto"
 import anthropic from "../anthropic"
 import { parseJsonLoose } from "./harness-llm"
 import type { ModelProvider } from "../../types/chat"
+import { storeReceipt } from "@/lib/server/receipt-store"
+
+// ---- LLM Token 使用统计（Phase 2.5.3）----
+
+interface LlmUsageStats {
+  totalCalls: number
+  totalInputTokens: number
+  totalOutputTokens: number
+  totalTokens: number
+  callsByProvider: Record<string, number>
+  callsByModel: Record<string, number>
+}
+
+let llmUsageStats: LlmUsageStats = {
+  totalCalls: 0,
+  totalInputTokens: 0,
+  totalOutputTokens: 0,
+  totalTokens: 0,
+  callsByProvider: {},
+  callsByModel: {},
+}
+
+/**
+ * 记录 LLM 调用的 token 使用情况
+ */
+export function recordLlmUsage(
+  provider: string,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): void {
+  llmUsageStats.totalCalls++
+  llmUsageStats.totalInputTokens += inputTokens
+  llmUsageStats.totalOutputTokens += outputTokens
+  llmUsageStats.totalTokens += inputTokens + outputTokens
+  llmUsageStats.callsByProvider[provider] = (llmUsageStats.callsByProvider[provider] || 0) + 1
+  llmUsageStats.callsByModel[model] = (llmUsageStats.callsByModel[model] || 0) + 1
+}
+
+/**
+ * 获取 LLM token 使用统计
+ */
+export function getLlmUsageStats(): LlmUsageStats {
+  return { ...llmUsageStats }
+}
+
+/**
+ * 重置 LLM token 使用统计（仅用于测试）
+ */
+export function resetLlmUsageStats(): void {
+  llmUsageStats = {
+    totalCalls: 0,
+    totalInputTokens: 0,
+    totalOutputTokens: 0,
+    totalTokens: 0,
+    callsByProvider: {},
+    callsByModel: {},
+  }
+}
 
 // ---- 类型 ----
 
@@ -168,6 +228,10 @@ export interface CallLlmTextOptions {
   userPrompt: string
   maxTokens?: number
   signal?: AbortSignal
+  /** P0-11 修复：可选治理留痕字段（传入则写 Receipt） */
+  workspaceId?: string
+  traceId?: string
+  taskId?: string
 }
 
 /**
@@ -179,17 +243,37 @@ export interface CallLlmTextOptions {
  */
 export async function callLlmText(options: CallLlmTextOptions): Promise<string> {
   const { provider, model, systemPrompt, userPrompt, maxTokens = 2048, signal } = options
+  let result: string
   if (provider === "anthropic") {
-    return callAnthropicText({ systemPrompt, userPrompt, model, maxTokens })
+    result = await callAnthropicText({ systemPrompt, userPrompt, model, maxTokens })
+  } else if (provider === "deepseek") {
+    result = await callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  } else {
+    // M11.2 stub providers
+    throw new Error(
+      `Provider "${provider}" 尚未实现 callLlmText 调用路径（M11.2 占位）。` +
+      `请使用 listLlmProviders() 检查 status=active 的 Provider 后重试。`,
+    )
   }
-  if (provider === "deepseek") {
-    return callDeepSeekText({ systemPrompt, userPrompt, model, maxTokens, signal })
+  // P0-11 修复：可选 Receipt 写入（仅在调用方传入 workspaceId 时生效）
+  if (options.workspaceId) {
+    const resolvedTraceId = options.traceId ?? `trace-llm-${randomUUID()}`
+    const resolvedTaskId = options.taskId ?? `task-llm-${randomUUID()}`
+    void storeReceipt({
+      receiptId: `rcpt-llm-${randomUUID()}`,
+      taskId: resolvedTaskId,
+      workflowRunId: resolvedTaskId,
+      connectorId: `llm.${options.provider}`,
+      idempotencyKey: `idem-llm-${resolvedTraceId}`,
+      outcome: "success",
+      executedAt: new Date().toISOString(),
+      response: { model: options.model, provider: options.provider, resultLength: result.length },
+      workspaceId: options.workspaceId,
+      traceId: resolvedTraceId,
+      compensationStrategy: "none",
+    }).catch(() => {})
   }
-  // M11.2 stub providers
-  throw new Error(
-    `Provider "${provider}" 尚未实现 callLlmText 调用路径（M11.2 占位）。` +
-    `请使用 listLlmProviders() 检查 status=active 的 Provider 后重试。`,
-  )
+  return result
 }
 
 /** DeepSeek 纯文本调用参数 */
@@ -234,9 +318,23 @@ export async function callDeepSeekText(options: CallDeepSeekTextOptions): Promis
     )
   }
 
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+  }
   const content = data.choices?.[0]?.message?.content
   if (!content) throw new Error("DeepSeek 未返回文本内容")
+
+  // Phase 2.5.3: 记录 token 使用统计
+  if (data.usage) {
+    recordLlmUsage(
+      "deepseek",
+      model,
+      data.usage.prompt_tokens ?? 0,
+      data.usage.completion_tokens ?? 0,
+    )
+  }
+
   return content
 }
 
@@ -324,6 +422,14 @@ export async function callAnthropicText(
   if (!textBlock || textBlock.type !== "text") {
     throw new Error("Anthropic 未返回文本内容")
   }
+
+  // Phase 2.5.3: 记录 token 使用统计
+  recordLlmUsage(
+    "anthropic",
+    model,
+    response.usage.input_tokens,
+    response.usage.output_tokens,
+  )
 
   return textBlock.text
 }
@@ -564,14 +670,21 @@ async function streamDeepSeekShared({
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
+  // 行缓冲：保留跨 chunk 的不完整行，避免 TCP 切包时 JSON.parse 失败丢失 token
+  // 修复前：chunk.split("\n") 无缓冲，切包时 data: {...} 行被拆成两半，两半都 JSON.parse 失败被静默丢弃
+  // 修复后：与 sse-parser.ts 一致，buffer += chunk; lines = buffer.split("\n"); buffer = lines.pop()
+  let lineBuffer = ""
 
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
 
-      const chunk = decoder.decode(value, { stream: true })
-      const lines = chunk.split("\n")
+      lineBuffer += decoder.decode(value, { stream: true })
+      const lines = lineBuffer.split("\n")
+      // 保留最后一个不完整行到下一轮（可能是被 TCP 切开的半行）
+      lineBuffer = lines.pop() ?? ""
+
       for (const line of lines) {
         const trimmed = line.trim()
         if (!trimmed || !trimmed.startsWith("data: ")) continue
@@ -592,6 +705,28 @@ async function streamDeepSeekShared({
           }
         } catch {
           // 跳过解析失败的中间帧
+        }
+      }
+    }
+
+    // 处理缓冲区中剩余的最后一行（流结束时可能仍有未处理的完整行）
+    const lastLine = lineBuffer.trim()
+    if (lastLine.startsWith("data: ")) {
+      const data = lastLine.slice(6)
+      if (data !== "[DONE]") {
+        try {
+          const parsed = JSON.parse(data)
+          const delta = parsed.choices?.[0]?.delta
+          if (delta) {
+            if (delta.reasoning_content) {
+              await onDelta(delta.reasoning_content, true)
+            }
+            if (delta.content) {
+              await onDelta(delta.content, false)
+            }
+          }
+        } catch {
+          // 跳过解析失败的最后一帧
         }
       }
     }

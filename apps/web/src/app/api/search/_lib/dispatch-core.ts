@@ -13,7 +13,7 @@
  * - 所有执行异步触发仍走 @/lib/server/search/execute-search-task
  */
 
-import { Prisma } from "@/generated/prisma-v2/client"
+import { Prisma } from "@/generated/prisma-v3/client"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { writeAuditLog, actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
@@ -285,31 +285,47 @@ export async function dispatchSearchCore(
       },
     })
 
-    // 5. 高风险 → 创建 ApprovalCheckpoint
+    // 5. 高风险 → 创建/复用 ApprovalCheckpoint
+    //    复用策略：同一 workspace 内查找有效期内已批准的搜索类检查点，避免反复审批
     let approvalCheckpointId: string | undefined
     if (policyResult.requiresApproval) {
-      const checkpointId = `cp-${crypto.randomUUID()}`
-      await prisma.approvalCheckpoint.create({
-        data: {
-          checkpointId,
+      const existingApproved = await prisma.approvalCheckpoint.findFirst({
+        where: {
           workspaceId: ctx.workspaceId,
-          taskId,
-          workflowRunId,
-          decision: "pending",
-          triggerReason: `搜索任务风险等级 ${policyResult.riskLevel}（意图: ${intent.type}）`,
-          riskLevel: policyResult.riskLevel,
-          automationLevel: workspaceAutomation ?? "L3",
-          actionSummary: `search.dispatch：${intent.query.slice(0, 60)}`,
-          inputSnapshot: cleanJsonValue({
-            intent,
-            policy: policyResult,
-            plan,
-          }),
-          policySnapshotVersion: "1.0.0",
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          decision: "approved",
+          expiresAt: { gt: new Date() },
+          actionSummary: { contains: "search.dispatch" },
         },
+        orderBy: { createdAt: "desc" },
+        select: { checkpointId: true, expiresAt: true },
       })
-      approvalCheckpointId = checkpointId
+
+      if (existingApproved) {
+        approvalCheckpointId = existingApproved.checkpointId
+      } else {
+        const checkpointId = `cp-${crypto.randomUUID()}`
+        await prisma.approvalCheckpoint.create({
+          data: {
+            checkpointId,
+            workspaceId: ctx.workspaceId,
+            taskId,
+            workflowRunId,
+            decision: "pending",
+            triggerReason: `搜索任务风险等级 ${policyResult.riskLevel}（意图: ${intent.type}）`,
+            riskLevel: policyResult.riskLevel,
+            automationLevel: workspaceAutomation ?? "L3",
+            actionSummary: `search.dispatch：${intent.query.slice(0, 60)}`,
+            inputSnapshot: cleanJsonValue({
+              intent,
+              policy: policyResult,
+              plan,
+            }),
+            policySnapshotVersion: "1.0.0",
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          },
+        })
+        approvalCheckpointId = checkpointId
+      }
     }
 
     // 6. 构造派发给 OpenClaw 的 SearchTaskEnvelope
@@ -450,12 +466,12 @@ export function mapDepthModeToInternal(
  * 但 Prisma 在 typed client 序列化前已校验对象结构，因此必须显式过滤。
  */
 function cleanJsonValue(value: unknown): Prisma.InputJsonValue {
-  if (value === null || value === undefined) return null as Prisma.InputJsonValue
+  if (value === null || value === undefined) return null as unknown as Prisma.InputJsonValue
   if (typeof value === "string" || typeof value === "boolean") {
     return value
   }
   if (typeof value === "number") {
-    return Number.isFinite(value) ? value : (null as Prisma.InputJsonValue)
+    return Number.isFinite(value) ? value : (null as unknown as Prisma.InputJsonValue)
   }
   if (Array.isArray(value)) {
     return value.map((v) =>
@@ -473,5 +489,5 @@ function cleanJsonValue(value: unknown): Prisma.InputJsonValue {
     return out
   }
   // function / symbol / bigint 等不支持类型 → 降级为 null
-  return null as Prisma.InputJsonValue
+  return null as unknown as Prisma.InputJsonValue
 }

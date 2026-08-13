@@ -320,6 +320,7 @@ describe("测试 4 — RP-06 审批联动（超额度 lease → pending_approval
         decision: "approved",
         decidedBy: TEST_USER_ID,
         reason: "M11.1 e2e 批准",
+        confirm: true,
       }),
       { params: Promise.resolve({ id: checkpointId }) },
     )

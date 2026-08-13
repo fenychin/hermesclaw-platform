@@ -33,6 +33,19 @@ vi.mock("@/lib/prisma", () => ({
     harnessProposal: {
       create: vi.fn(),
     },
+    // v3.44.x 修复：补齐 connectorLease / connectorSetup / skillBinding 的 mock，
+    // 否则 decideApprovalCheckpoint 副作用链路 activateConnectorLeaseByApproval 会抛 TypeError。
+    connectorLease: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    connectorSetup: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    skillBinding: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   },
 }));
 
@@ -65,11 +78,12 @@ import {
   ApprovalNotFoundError,
   ApprovalAlreadyDecidedError,
   ApprovalExpiredError,
+  ApprovalConfirmationRequiredError,
 } from "../approval";
 import { validateTaskAutomationLevel } from "../guardrail";
 import { generateProposal } from "../proposal-engine";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma-v2/client";
+import type { Prisma } from "@/generated/prisma-v3/client";
 
 describe("Approval Engine Tests", () => {
   beforeEach(() => {
@@ -539,6 +553,87 @@ describe("Approval Engine Tests", () => {
         actor: "signer2@example.com",
         detail: expect.stringContaining("拒绝原因: Veto reason"),
       }));
+    });
+  });
+
+  // v3.44.x：L3 二次确认门禁测试
+  describe("decideApprovalCheckpoint — L3 confirmation gate", () => {
+    const baseDbRecord = () => ({
+      checkpointId: "acp-gate-1",
+      workspaceId: "ws-1",
+      decision: "pending",
+      triggerReason: "risk.level.high",
+      riskLevel: "high",
+      automationLevel: "L3",
+      actionSummary: "high-risk action summary",
+      inputSnapshot: {},
+      policySnapshotVersion: "v1.0",
+      expiresAt: new Date(Date.now() + 100000),
+    });
+
+    it("throws ApprovalConfirmationRequiredError when runL3Gate returns ok=false", async () => {
+      mockFindUnique.mockResolvedValue(baseDbRecord());
+      const fakeResponse = new Response(
+        JSON.stringify({ success: false, error: "需要二次确认", requiresConfirmation: true }),
+        { status: 409, headers: { "Content-Type": "application/json" } }
+      );
+      const runL3Gate = vi.fn(async () => ({ ok: false as const, response: fakeResponse }));
+
+      await expect(
+        decideApprovalCheckpoint("acp-gate-1", "approved", "user-1", undefined, {
+          runL3Gate,
+          writeAuditLog: async () => undefined,
+        })
+      ).rejects.toBeInstanceOf(ApprovalConfirmationRequiredError);
+
+      // 不应触发任何 DB 写操作（先校验后写库）
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(runL3Gate).toHaveBeenCalledWith(expect.objectContaining({
+        automationLevel: "L3",
+        riskLevel: "high",
+        confirmed: false,
+      }));
+    });
+
+    it("passes through and updates DB when runL3Gate returns ok=true with confirmed=true", async () => {
+      mockFindUnique.mockResolvedValue(baseDbRecord());
+      mockUpdate.mockResolvedValue({
+        ...baseDbRecord(),
+        decision: "approved",
+        decidedAt: new Date(),
+        decidedBy: "user-1",
+      });
+      const runL3Gate = vi.fn(async () => ({ ok: true as const }));
+
+      const result = await decideApprovalCheckpoint(
+        "acp-gate-1",
+        "approved",
+        "user-1",
+        undefined,
+        {
+          runL3Gate,
+          writeAuditLog: async () => undefined,
+        },
+        { confirmed: true }
+      );
+
+      expect(runL3Gate).toHaveBeenCalledWith(expect.objectContaining({ confirmed: true }));
+      expect(result.decision).toBe("approved");
+      expect(mockUpdate).toHaveBeenCalled();
+    });
+
+    it("skips L3 gate entirely when runL3Gate is not injected (backward compatible)", async () => {
+      mockFindUnique.mockResolvedValue(baseDbRecord());
+      mockUpdate.mockResolvedValue({
+        ...baseDbRecord(),
+        decision: "approved",
+        decidedAt: new Date(),
+        decidedBy: "user-1",
+      });
+
+      const result = await decideApprovalCheckpoint("acp-gate-1", "approved", "user-1");
+      expect(result.decision).toBe("approved");
+      expect(mockUpdate).toHaveBeenCalled();
     });
   });
 

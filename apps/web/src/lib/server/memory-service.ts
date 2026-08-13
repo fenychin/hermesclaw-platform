@@ -238,7 +238,7 @@ export class MemoryService {
    *
    * @param workspaceId 当前 workspace
    * @param query 关键词
-   * @param opts.topK 返回上限，默认 20，合法范围 1-100。
+   * @param opts.topK 返回上限，默认 20，合法范围 1-50（对齐 Supermemory 契约）。
    *                   topK=0 视为非法，回退到 20。
    */
   static async searchMemory(
@@ -248,7 +248,8 @@ export class MemoryService {
   ) {
     const trace = opts?.trace
     const rawTopK = opts?.topK ?? 20
-    const topK = Number.isFinite(rawTopK) && rawTopK >= 1 && rawTopK <= 100
+    // v3.44.03-dev: topK 上限对齐 SupermemoryRetrieveInputSchema.topK.max=50
+    const topK = Number.isFinite(rawTopK) && rawTopK >= 1 && rawTopK <= 50
       ? Math.floor(rawTopK)
       : 20
     return withTraceStep(

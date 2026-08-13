@@ -3,10 +3,11 @@ import {
   Sparkles,
   FolderKanban,
   Brain,
+  Bot,
   Clock,
   Settings,
-  Gift,
   Timer,
+  ClipboardCheck,
   // 智慧大脑二级图标
   Database,
   Puzzle,
@@ -24,31 +25,48 @@ export interface NavItem {
   icon: LucideIcon;
   /** 简短描述（用于 tooltip 与占位页） */
   description?: string;
+  /** 可见角色限制；未填 = 所有角色可见 */
+  roles?: string[];
 }
 
-/** 一级主导航（左侧栏主体，极简 5 项） */
+/** 一级主导航（左侧栏业务层）
+ * —— 顺序：行动入口（新对话）→ 业务单元（空间）→ 控制面（自动化 / 智慧大脑）→ 结果回查（最近）
+ * —— 业务层只放高频业务操作；治理/决策类入口（审批、设置）下沉至左下角决策层
+ * —— 【审批】历史上曾放在主导航，因属决策层（拦截/放行/灰度提案），下移至 bottomNav
+ */
 export const mainNav: NavItem[] = [
   { href: "/workspace/chat", label: "新对话", icon: Sparkles, description: "快速发起需求、对话与任务的超级入口" },
-  { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、任务、项目与定时任务" },
-  { href: "/projects", label: "项目", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
+  { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
+  { href: "/workspace/automations", label: "自动化", icon: Timer, description: "定时任务、执行历史与任务模板的控制面" },
+  { href: "/brain/agents", label: "智能体", icon: Bot, description: "管理 HermeClaw 数字员工 —— 查看、配置与监控智能体运行状态" },
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
+  { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
+];
+
+/**
+ * 最近面板的二级导航：定时任务入口已迁移
+ * —— 治理/过程态不外露到侧栏首屏
+ * —— 定时任务入口移至 /recent 完整页 ScheduleStatusGroup（结果导向访问）
+ * —— 二级导航保留为空数组，作为未来扩展位（如"我执行过的对话/项目"二级子集）
+ */
+export const recentNav: NavItem[] = [];
+
+/** 左下角固定导航：决策层（拦截/放行/灰度提案 + 企业治理）
+ * —— 顺序：审批（高频决策）→ 设置（企业治理底座）
+ * —— 决策层仅放低频但关键的治理动作，避免与业务层高频操作争夺视觉权重
+ */
+export const bottomNav: NavItem[] = [
+  { href: "/approvals", label: "审批", icon: ClipboardCheck, description: "任务拦截审批与 Harness 升级提案" },
   { href: "/settings", label: "设置", icon: Settings, description: "企业、团队、模型路由与升级审批" },
 ];
 
-/** 最近面板二级导航 */
-export const recentNav: NavItem[] = [
-  { href: "/foreign-trade/schedules", label: "定时任务", icon: Timer, description: "用户级定时任务管理，创建与管理 Cron 调度" },
-];
-
-/** 左下角固定导航（只保留推荐奖励，设置已并入主导航） */
-export const bottomNav: NavItem[] = [
-  { href: "/rewards", label: "推荐奖励", icon: Gift, description: "在 HermesClaw 赚取积分的所有方式" },
-];
-
-/** 智慧大脑二级导航（PRD 9.2） */
+/** 智慧大脑二级导航（PRD 9.2）
+ * —— §L.18：协作看版 / topK 检索 / 自学习草稿 / Supermemory
+ *   已从侧栏收回至【设置 → 智能体与集成】分组（settings/layout.tsx），
+ *   合适时再提炼为独立分区；本数组暂保留以便回滚。 */
 export const brainNav: NavItem[] = [
   { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
-  { href: "/brain/skills", label: "技能 Skill", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
-  { href: "/brain/connectors", label: "连接器 MCP", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
+  { href: "/brain/skills", label: "技能", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
+  { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },
 ];

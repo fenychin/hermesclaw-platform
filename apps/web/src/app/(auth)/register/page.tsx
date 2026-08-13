@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -28,10 +28,15 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // P1 修复：siteKey 提前定义，避免 onSubmit 中 TDZ 报错
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
+  // P1 修复：从 URL ?email=xxx 预填邮箱（使用 ref 而非 useEffect 依赖，
+  //  避免 setValue 在 useForm 初始化前 TDZ 报错）
+  const prefillEmailRef = useRef<string | null>(null);
+  if (typeof window !== "undefined" && prefillEmailRef.current === null) {
+    prefillEmailRef.current =
+      new URLSearchParams(window.location.search).get("email");
+  }
 
   const {
     register,
@@ -41,12 +46,22 @@ export default function RegisterPage() {
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
-      email: "",
+      email: prefillEmailRef.current ?? "",
       password: "",
       confirmPassword: "",
       turnstileToken: "",
     },
   });
+
+  useEffect(() => {
+    setMounted(true);
+
+    // P1 修复：从 URL ?email=xxx 预填邮箱（来自首页"申请内测"CTA）
+    // 现在 setValue 已经定义，可安全调用
+    if (prefillEmailRef.current) {
+      setValue("email", prefillEmailRef.current, { shouldValidate: false });
+    }
+  }, [setValue]);
 
   const onSubmit = async (data: RegisterFormValues) => {
     setSubmitError("");
@@ -110,8 +125,6 @@ export default function RegisterPage() {
   const handleGoogleLogin = () => {
     signIn("google", { callbackUrl: "/workspace/chat" });
   };
-
-  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
 
   return (
     <div className="space-y-6">

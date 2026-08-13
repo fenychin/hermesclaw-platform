@@ -26,8 +26,10 @@ export const GET = withRBAC(async (req, ctx) => {
       select: {
         id: true,
         name: true,
+        description: true,
         cronExpression: true,
         targetWorkflowTemplateId: true,
+        templateId: true,
         enabled: true,
         lastRunAt: true,
         nextRunAt: true,
@@ -53,67 +55,98 @@ export const GET = withRBAC(async (req, ctx) => {
 export const POST = withRBAC(async (req, ctx) => {
   try {
     const body = await req.json();
-    const { name, cronExpression, targetWorkflowTemplateId, confirm } = body;
+    const { name, cronExpression, targetWorkflowTemplateId, templateId, confirm, description } = body;
 
     // 二次确认
     const guard = await checkConfirmValue(confirm, "创建定时任务需二次确认（body.confirm=true）");
     if (!guard.ok) {
-      return ApiResponse.apiError(guard.reason ?? "需要确认", 400);
+      return ApiResponse.apiError("创建定时任务需二次确认（body.confirm=true）", 400);
+    }
+
+    // 字段校验：若提供 templateId，从模板预填默认值
+    let resolvedName = name;
+    let resolvedCron = cronExpression;
+    let resolvedWorkflowTemplateId = targetWorkflowTemplateId ?? null;
+
+    if (templateId) {
+      const { findTemplate } = await import("@/lib/server/scheduler/automation-templates");
+      const tpl = findTemplate(templateId);
+      if (!tpl) {
+        return ApiResponse.apiError(`模板不存在：${templateId}`, 400, "TEMPLATE_NOT_FOUND");
+      }
+      // 模板预填（调用方可覆盖）
+      resolvedName = resolvedName ?? tpl.title;
+      resolvedCron = resolvedCron ?? tpl.defaultCron;
+      resolvedWorkflowTemplateId = resolvedWorkflowTemplateId ?? tpl.targetWorkflowTemplateId;
     }
 
     // 字段校验
-    if (!name || typeof name !== "string" || name.trim().length === 0) {
+    if (!resolvedName || typeof resolvedName !== "string" || resolvedName.trim().length === 0) {
       return ApiResponse.apiError("任务名称不能为空", 400);
     }
-    if (!cronExpression || typeof cronExpression !== "string") {
+    if (!resolvedCron || typeof resolvedCron !== "string") {
       return ApiResponse.apiError("cron 表达式不能为空", 400);
     }
 
     const actor = await actorFromSession();
 
-    const schedule = await prisma.userSchedule.create({
-      data: {
-        workspaceId: ctx.workspaceId,
-        name: name.trim(),
-        cronExpression: cronExpression.trim(),
-        targetWorkflowTemplateId: targetWorkflowTemplateId ?? null,
-        enabled: true,
-      },
-      select: {
-        id: true,
-        name: true,
-        cronExpression: true,
-        targetWorkflowTemplateId: true,
-        enabled: true,
-        lastRunAt: true,
-        nextRunAt: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+    // 优先走 OpenClaw Cron API，失败自动降级到本地 Prisma
+    const { createScheduleViaOpenClaw } = await import("@/lib/server/adapters/openclaw/cron-adapter");
+    const result = await createScheduleViaOpenClaw({
+      name: resolvedName.trim(),
+      cronExpression: resolvedCron.trim(),
+      description: description?.trim() || undefined,
+      workspaceId: ctx.workspaceId,
+      workflowId: resolvedWorkflowTemplateId ?? undefined,
+      enabled: templateId !== "__ai_generated__", // AI 生成的待确认
     });
+
+    // 回填 templateId 和 targetWorkflowTemplateId（OpenClaw Cron 不存储这些）
+    if (templateId || resolvedWorkflowTemplateId) {
+      await prisma.userSchedule.update({
+        where: { id: result.id },
+        data: {
+          templateId: templateId ?? null,
+          targetWorkflowTemplateId: resolvedWorkflowTemplateId,
+        },
+      }).catch(() => {}); // 非关键，静默失败
+    }
 
     await writeAuditLog({
       actor,
       action: "schedule.created",
       targetType: "userSchedule",
-      targetId: schedule.id,
-      detail: `创建定时任务 "${schedule.name}"，cron: ${schedule.cronExpression}`,
+      targetId: result.id,
+      detail: `创建定时任务 "${result.name}"，cron: ${result.cronExpression}，来源: ${result.source}${templateId ? `，模板: ${templateId}` : ""}`,
       riskLevel: "low",
       workspaceId: ctx.workspaceId,
       contextSnapshot: {
-        name: schedule.name,
-        cronExpression: schedule.cronExpression,
-        targetWorkflowTemplateId: schedule.targetWorkflowTemplateId,
+        name: result.name,
+        description: result.description,
+        cronExpression: result.cronExpression,
+        source: result.source,
+        openclawJobId: result.openclawJobId,
+        templateId: templateId ?? null,
       },
     });
 
     logger.info("[POST /api/schedules] 定时任务创建成功", {
-      scheduleId: schedule.id,
+      scheduleId: result.id,
       workspaceId: ctx.workspaceId,
       actor,
+      source: result.source,
+      templateId: templateId ?? null,
     });
 
-    return ApiResponse.ok(schedule, 201);
+    return ApiResponse.ok({
+      id: result.id,
+      name: result.name,
+      description: result.description,
+      cronExpression: result.cronExpression,
+      enabled: result.enabled,
+      source: result.source,
+      openclawJobId: result.openclawJobId,
+    });
   } catch (error) {
     logger.error("[POST /api/schedules] 创建失败", {
       workspaceId: ctx.workspaceId,

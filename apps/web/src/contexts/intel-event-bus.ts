@@ -29,6 +29,13 @@ export type IntelEventBusStatus =
   | "reconnecting"
   | "fallback-polling";
 
+// P2-3 修复：从公共模块导入重连常量
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS,
+} from "@/lib/streaming-constants";
+
 class IntelEventBus {
   private listeners = new Map<string, Set<EventHandler>>();
   private sseController: AbortController | null = null;
@@ -37,9 +44,6 @@ class IntelEventBus {
 
   // ─── 重连控制 ──────────────────────────────────────────────
   private reconnectAttempt = 0;
-  private readonly MAX_RECONNECT_ATTEMPTS = 6;
-  private readonly RECONNECT_BASE_MS = 1000;
-  private readonly RECONNECT_MAX_MS = 30_000;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ─── polling fallback ─────────────────────────────────────
@@ -245,15 +249,15 @@ class IntelEventBus {
   /** 指数退避重连 */
   private scheduleReconnect(): void {
     if (!this.mounted) return;
-    if (this.reconnectAttempt >= this.MAX_RECONNECT_ATTEMPTS) {
+    if (this.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
       this.fallbackToPolling();
       return;
     }
 
     this.reconnectAttempt++;
     const delay = Math.min(
-      this.RECONNECT_BASE_MS * 2 ** (this.reconnectAttempt - 1),
-      this.RECONNECT_MAX_MS,
+      RECONNECT_BASE_MS * 2 ** (this.reconnectAttempt - 1),
+      RECONNECT_MAX_MS,
     );
     // 加随机抖动 ±25%
     const jitter = delay * (0.75 + Math.random() * 0.5);
@@ -261,7 +265,7 @@ class IntelEventBus {
     this.setStatus("reconnecting");
 
     console.log(
-      `[IntelEventBus] 重连 ${this.reconnectAttempt}/${this.MAX_RECONNECT_ATTEMPTS} ` +
+      `[IntelEventBus] 重连 ${this.reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} ` +
       `— ${Math.round(jitter / 1000)}s 后`,
     );
 
@@ -285,8 +289,8 @@ class IntelEventBus {
         this.stopPolling();
         return;
       }
-      // 通过 REST API 轮询最新数据
-      fetch("/api/v1/harness/evolution-log?limit=5")
+      // P1-9 修复：原 /api/v1/harness/evolution-log 端点不存在，改为已有的 evolution-proposals
+      fetch("/api/v1/harness/evolution-proposals?limit=5")
         .then((r) => r.json().catch(() => null))
         .then((json) => {
           if (json?.data?.logs?.length) {

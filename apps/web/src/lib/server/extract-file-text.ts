@@ -74,7 +74,13 @@ export async function extractFileText(
       return extractPlainText(buffer);
     }
 
-    // 图片 / 其他二进制
+    // 未知 MIME type / 其他二进制 → fallback 尝试纯文本提取
+    // 根因：浏览器对 .md/.txt 等文件可能发送 application/octet-stream
+    const textFallback = extractPlainText(buffer);
+    if (textFallback.ok) {
+      return textFallback;
+    }
+
     return {
       ok: false,
       note: `此文件类型 (${mimeType || ext}) 暂不支持文本提取，仅能作为附件引用。`,

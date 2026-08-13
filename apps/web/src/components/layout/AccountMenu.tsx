@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/hooks/use-user";
+import { useCurrentWorkspaceRole } from "@/hooks/use-workspace-role";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -19,7 +20,9 @@ import {
   Sparkles,
   User,
   Gift,
-  Building2,
+  TestTube2,
+  Megaphone,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -37,8 +40,8 @@ const translations = {
     pointsText: "积分",
     subPoints: "订阅积分",
     dailyPoints: "每日奖励积分",
-    profile: "账户设置",
-    workspaceSettings: "工作区设置",
+    // 合并"账户设置 + 工作区设置"为单一入口，与侧栏左下角【设置】一致
+    settings: "设置",
     rewards: "推荐奖励",
     language: "语言",
     docs: "文档",
@@ -59,8 +62,7 @@ const translations = {
     pointsText: "Points",
     subPoints: "Sub. Points",
     dailyPoints: "Daily Reward",
-    profile: "Account Profile",
-    workspaceSettings: "Workspace Settings",
+    settings: "Settings",
     rewards: "Rewards",
     language: "Language",
     docs: "Documentation",
@@ -81,8 +83,7 @@ const translations = {
     pointsText: "積分",
     subPoints: "訂閱積分",
     dailyPoints: "每日獎勵積分",
-    profile: "帳戶設定",
-    workspaceSettings: "工作區設定",
+    settings: "設定",
     rewards: "推薦獎勵",
     language: "語言",
     docs: "文檔",
@@ -107,6 +108,9 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
   
   // Zustand 全局状态
   const { points, subscriptionPoints, dailyRewardPoints, maxDailyRewardPoints, plan } = useUser();
+
+  // 角色过滤：邀约管理仅 ADMIN/OWNER 可见
+  const { isAdmin } = useCurrentWorkspaceRole();
 
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -270,28 +274,58 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
 
         {/* 菜单项 */}
         <div className="space-y-0.5">
-          {/* 账户设置 */}
+          {/* 测试中心 */}
           <button
             onClick={() => {
               closeMenu();
-              router.push("/settings/profile");
+              router.push("/invite-onboarding");
+            }}
+            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+          >
+            <TestTube2 className="size-4 text-[#B3B3B3]" />
+            <span className="flex-1 text-left">测试中心</span>
+          </button>
+
+          {/* 邀约管理（仅 ADMIN/OWNER 可见） */}
+          {isAdmin && (
+            <button
+              onClick={() => {
+                closeMenu();
+                router.push("/invite-campaigns");
+              }}
+              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            >
+              <Megaphone className="size-4 text-[#B3B3B3]" />
+              <span className="flex-1 text-left">邀约管理</span>
+            </button>
+          )}
+
+          {/* 用户反馈（仅 ADMIN/OWNER 可见）—— 查看普通用户提交的意见反馈 */}
+          {isAdmin && (
+            <button
+              onClick={() => {
+                closeMenu();
+                router.push("/admin/feedback");
+              }}
+              className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+            >
+              <Inbox className="size-4 text-[#B3B3B3]" />
+              <span className="flex-1 text-left">用户反馈</span>
+            </button>
+          )}
+
+          {/* 单一【设置】入口：与侧栏左下角 /settings 一致，
+              内部自动跳转到 /settings/profile 落地页，
+              工作区配置等子模块通过设置中心左侧二级导航访问 */}
+          <button
+            onClick={() => {
+              closeMenu();
+              router.push("/settings");
             }}
             className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
           >
             <Settings className="size-4 text-[#B3B3B3]" />
-            <span className="flex-1 text-left">{t.profile}</span>
-          </button>
-
-          {/* 工作区设置（渠道配置入口） */}
-          <button
-            onClick={() => {
-              closeMenu();
-              router.push("/settings/channels");
-            }}
-            className="w-full h-9 flex items-center gap-2.5 px-2 rounded-lg text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
-          >
-            <Building2 className="size-4 text-[#B3B3B3]" />
-            <span className="flex-1 text-left">{t.workspaceSettings}</span>
+            <span className="flex-1 text-left">{t.settings}</span>
           </button>
 
           {/* 推荐奖励 */}
@@ -379,8 +413,7 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
         title={collapsed ? (session?.user?.name || userEmail.split("@")[0] || "账户") : undefined}
         className={cn(
           "flex items-center rounded-xl bg-[#111111] hover:bg-[#1F1F1F] transition-all duration-150 outline-none select-none cursor-pointer",
-          collapsed ? "w-9 h-9 gap-0 justify-center p-0" : "max-w-[180px] w-full gap-2",
-          props.className
+          collapsed ? "w-9 h-9 gap-0 justify-center p-0" : "h-9 gap-2 pl-1.5 pr-2"
         )}
       >
         <div className="flex size-7 items-center justify-center rounded-lg bg-[#6D5EF9]/10 text-[#6D5EF9] shrink-0">
@@ -395,11 +428,11 @@ export function AccountMenu({ side = "bottom", align = "end", collapsed = false 
           )}
         </div>
         {!collapsed && (
-          <div className="flex flex-col items-start text-left min-w-0 pr-1 select-none flex-1">
-            <span className="text-[#F5F5F5] text-xs font-semibold truncate w-full max-w-[110px]">
+          <div className="flex flex-row items-center gap-1.5 text-left min-w-0 select-none">
+            <span className="text-[#F5F5F5] text-xs font-semibold truncate">
               {session?.user?.name || userEmail.split("@")[0]}
             </span>
-            <span className="text-[#B3B3B3] text-[9px] truncate w-full">
+            <span className="text-[#B3B3B3] text-[10px] shrink-0 leading-none">
               {planInfo.name}
             </span>
           </div>

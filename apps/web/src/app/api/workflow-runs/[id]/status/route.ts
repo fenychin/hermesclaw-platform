@@ -2,6 +2,9 @@
 import { ApiResponse } from '@/lib/server/api-response'; import { withRBAC } from '@/lib/server/api-handler'
 import { getWorkflowRunStatus } from '@/lib/server/workflow/runtime-engine'; import { prisma } from '@/lib/prisma'
 import { getWorkflowRunEvidence } from '@/lib/server/evidence-helpers'
+import { getDeliveryPlanByWorkflowRun } from '@/lib/server/delivery-plan-service'
+import { getDeliveryRecordByWorkflowRun } from '@/lib/server/delivery-evaluation-service'
+import { resolveRollbackContract } from '@/lib/server/delivery-rollback-service'
 
 export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
   const { id } = await routeCtx.params
@@ -68,15 +71,79 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
     })
 
     let checkpointId = null
+    let approvalStatus: string | null = null
+    let approvalRiskLevel: string | null = null
+    let approvalAutomationLevel: string | null = null
     if (run.status === 'waiting') {
       const cp = await prisma.approvalCheckpoint.findFirst({
         where: { workflowRunId: id, decision: 'pending' },
         orderBy: { createdAt: 'desc' }
       })
       checkpointId = cp?.checkpointId || null
+      approvalStatus = cp?.decision || null
+      approvalRiskLevel = cp?.riskLevel || null
+      approvalAutomationLevel = cp?.automationLevel || null
     }
 
+    // Phase 2: 交付计划（DeliveryPlan）— 展示计划/审批/风险/自动化等级
+    const plan = await getDeliveryPlanByWorkflowRun(id, ctx.workspaceId)
+
+    // Phase 3: 交付记录（DeliveryRecord）— 完成裁定结果与证据
+    const deliveryRecord = await getDeliveryRecordByWorkflowRun(id, ctx.workspaceId)
+
+    // Phase 4: 回滚契约（RollbackContract）— 回滚可用性与状态
+    const rollback = await resolveRollbackContract(id, ctx.workspaceId)
+
     const evidence = await getWorkflowRunEvidence(ctx.workspaceId, id)
+
+    // 阶段 3 修复：搜索报告（SearchReport）— Join 最新 reportRevision 的正文，供 DeliveryCard 渲染
+    let researchReport: {
+      id: string
+      title: string | null
+      schemaVersion: string
+      reportRevision: string | null
+      presentationStatus: string
+      qualityStatus: string | null
+      qualityScore: number | null
+      promptVersion: string | null
+      body: unknown
+      summary: string | null
+      sections: Array<{ heading: string; content: string }>
+      createdAt: string
+    } | null = null
+    try {
+      const sr = await prisma.searchReport.findFirst({
+        where: { workflowRunId: id },
+        orderBy: { reportRevision: 'desc' },
+      })
+      if (sr) {
+        const bodyJson = sr.bodyJson ? (typeof sr.bodyJson === 'string' ? JSON.parse(sr.bodyJson) : sr.bodyJson) : {}
+        const summary = bodyJson?.summary ?? null
+        const sections = Array.isArray(bodyJson?.sections)
+          ? bodyJson.sections.map((s: { heading?: string; content?: string }) => ({
+              heading: s.heading ?? '',
+              content: s.content ?? '',
+            }))
+          : []
+        researchReport = {
+          id: sr.id,
+          title: sr.title,
+          schemaVersion: sr.schemaVersion,
+          reportRevision: sr.reportRevision,
+          presentationStatus: sr.presentationStatus,
+          qualityStatus: sr.qualityStatus ?? null,
+          qualityScore: sr.qualityScore ?? null,
+          promptVersion: sr.promptVersion ?? null,
+          body: bodyJson,
+          summary,
+          sections,
+          createdAt: sr.createdAt.toISOString(),
+        }
+      }
+    } catch (srErr) {
+      // SearchReport 不存在不算错误（普通工作流没报告）
+      void srErr
+    }
 
     return ApiResponse.ok({
       status: run.status,
@@ -88,6 +155,46 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
       progress,
       checkpointId,
       taskProjectId,
+      // Phase 2: 交付计划与审批门禁状态（前端展示用）
+      plan: plan ? {
+        planId: plan.planId,
+        version: plan.version,
+        status: plan.status,
+        goal: plan.payload.goal,
+        scope: plan.payload.scope,
+        steps: plan.payload.steps,
+        acceptanceCriteria: plan.payload.acceptanceCriteria,
+        risks: plan.payload.risks,
+        rollbackPlan: plan.payload.rollbackPlan,
+        approvalCheckpointId: plan.approvalCheckpointId,
+      } : null,
+      approvalStatus: approvalStatus || (plan?.status === 'dispatched' ? 'auto-approved' : plan?.status || null),
+      riskLevel: plan?.riskLevel || approvalRiskLevel || null,
+      automationLevel: plan?.automationLevel || approvalAutomationLevel || null,
+      // Phase 3: 交付记录（完成裁定结果，供卡片展示 delivery status + 证据）
+      deliveryRecord: deliveryRecord ? {
+        recordId: deliveryRecord.recordId,
+        status: deliveryRecord.status,
+        summary: deliveryRecord.summary,
+        receiptIntegrity: deliveryRecord.receiptIntegrity,
+        receiptCompleteness: deliveryRecord.receiptIntegrity,
+        approvalStatus: deliveryRecord.approvalStatus,
+        traceId: deliveryRecord.traceId,
+        evaluatedAt: deliveryRecord.evaluatedAt,
+      } : null,
+      // Phase 4: 回滚契约（卡片展示 rollbackPlan/rollbackStatus/回滚证据）
+      rollback: {
+        available: rollback.available,
+        method: rollback.method,
+        status: rollback.status,
+        rollbackPlan: rollback.rollbackPlan,
+        reason: rollback.reason,
+        rollbackRecordId: rollback.rollbackRecordId,
+        checkpointId: rollback.checkpointId,
+        evidence: rollback.evidence,
+      },
+      // Phase 4: 事件流状态（从 auditLogs + executionSummaries 推断）
+      eventStreamStatus: run.status === 'waiting' ? 'waiting_approval' : (run.status === 'running' ? 'streaming' : (run.status === 'completed' ? 'completed' : run.status)),
       steps: steps.map((s: any) => ({
         nodeId: s.nodeId,
         nodeType: s.nodeType,
@@ -142,6 +249,8 @@ export const GET = withRBAC(async (_req: Request, ctx: any, routeCtx: any) => {
         source: m.source,
         createdAt: m.createdAt.toISOString(),
       })),
+      // 阶段 3：研究报告正文（research.deliverable 路径会填，普通 workflow 为 null）
+      researchReport,
     })
   } catch (err: any) { return ApiResponse.apiError(err.message, 404, 'NOT_FOUND') }
 }, 'MEMBER')

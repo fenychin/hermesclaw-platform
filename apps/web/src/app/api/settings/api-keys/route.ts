@@ -1,27 +1,29 @@
 /**
  * API Keys API — API 密钥管理
  * Phase 2: 真实 crypto.randomUUID + bcrypt hash + Prisma 持久化
+ *
+ * P0-10 修复：加 withRBAC 包装（MEMBER），确保 workspace 成员身份校验
  */
-import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { NextResponse } from "next/server";
 import { listApiKeys, createApiKey, deleteApiKey } from "@/lib/server/settings-service";
 import { writeAuditLog } from "@/lib/server/audit";
-import { buildWorkspaceContext } from "@/lib/workspace";
+import { withRBAC } from "@/lib/server/api-handler";
+import type { WorkspaceContext } from "@/lib/workspace";
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "请先登录" }, { status: 401 });
+// P0-10 修复：GET 加 RBAC（VIEWER 可查看自己的密钥）
+export const GET = withRBAC(async (_req: Request, ctx: WorkspaceContext) => {
+  if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
   try {
-    const keys = await listApiKeys(session.user.id);
+    const keys = await listApiKeys(ctx.userId);
     return NextResponse.json(keys);
   } catch {
     return NextResponse.json({ error: "获取 API 密钥列表失败" }, { status: 500 });
   }
-}
+}, "VIEWER");
 
-export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "请先登录" }, { status: 401 });
+// P0-10 修复：POST 加 RBAC（MEMBER 可创建密钥）
+export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
+  if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
   try {
     const body = await req.json();
@@ -30,12 +32,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "参数不完整" }, { status: 400 });
     }
 
-    const apiKey = await createApiKey(session.user.id, { name, permission, expiresAt });
+    const apiKey = await createApiKey(ctx.userId, { name, permission, expiresAt });
 
     try {
-      const ctx = await buildWorkspaceContext(req);
       await writeAuditLog({
-        actor: session.user.email || session.user.id,
+        actor: ctx.userId,
         action: "api_key.created",
         targetType: "api_key",
         targetId: apiKey.id,
@@ -60,23 +61,22 @@ export async function POST(req: NextRequest) {
     console.error("Failed to create API key:", error);
     return NextResponse.json({ error: "创建 API 密钥失败" }, { status: 500 });
   }
-}
+}, "MEMBER");
 
-export async function DELETE(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "请先登录" }, { status: 401 });
+// P0-10 修复：DELETE 加 RBAC（MEMBER 可删除自己的密钥）
+export const DELETE = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
+  if (!ctx.userId) return NextResponse.json({ error: "请先登录" }, { status: 401 });
 
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "缺少密钥 ID" }, { status: 400 });
 
-    await deleteApiKey(session.user.id, id);
+    await deleteApiKey(ctx.userId, id);
 
     try {
-      const ctx = await buildWorkspaceContext(req);
       await writeAuditLog({
-        actor: session.user.email || session.user.id,
+        actor: ctx.userId,
         action: "api_key.deleted",
         targetType: "api_key",
         targetId: id,
@@ -90,4 +90,4 @@ export async function DELETE(req: NextRequest) {
     console.error("Failed to delete API key:", error);
     return NextResponse.json({ error: "删除失败" }, { status: 500 });
   }
-}
+}, "MEMBER");

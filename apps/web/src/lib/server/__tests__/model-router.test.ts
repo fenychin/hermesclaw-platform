@@ -104,12 +104,12 @@ describe("selectModel — 基本路由决策", () => {
   it("工作空间配置了自定义默认模型", async () => {
     mockFindUnique.mockResolvedValue({
       workspaceId: "ws-test-001",
-      defaultModel: "claude-haiku-4-5",
+      defaultModel: "gpt-5.6-luna",
       taskProviderMap: "{}",
     });
     const decision = await selectModel(ctx());
-    expect(decision.model).toBe("claude-haiku-4-5");
-    expect(decision.provider).toBe("anthropic");
+    expect(decision.model).toBe("gpt-5.6-luna");
+    expect(decision.provider).toBe("openai");
   });
 
   it("工作空间配置了 taskType Provider 偏好", async () => {

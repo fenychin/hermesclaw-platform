@@ -3,7 +3,7 @@
  */
 import { Pool } from "pg"
 import { PrismaPg } from "@prisma/adapter-pg"
-import { PrismaClient } from "@/generated/prisma-v2/client"
+import { PrismaClient } from "@/generated/prisma-v3/client"
 import {
   computeExecutionSummaryAggregates,
   storeExecutionSummary,

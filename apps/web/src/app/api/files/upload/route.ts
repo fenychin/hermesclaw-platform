@@ -19,7 +19,7 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     return successResponse({ file: await uploadFile(file, ctx.workspaceId, elapsed, { autoParse, projectId: projectId || undefined }) }, 201)
   } catch (e) {
     if (e instanceof FileUploadError) return errorResponse(e.message, e.httpStatus)
-    logger.error('POST /api/files/upload: 失败')
+    logger.error('POST /api/files/upload: 失败', { error: e instanceof Error ? e.message : String(e), stack: e instanceof Error ? e.stack : undefined })
     void writeAgentLog({ source: "hermes-chat", taskName: "文件上传", status: "error", duration: elapsed(), detail: e instanceof Error ? e.message : "失败" })
     return errorResponse("文件上传失败")
   }

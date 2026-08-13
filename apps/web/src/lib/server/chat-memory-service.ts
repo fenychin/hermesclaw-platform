@@ -1,0 +1,267 @@
+/**
+ * Chat 记忆服务（C2+C3 — v3.44.09-dev）
+ *
+ * 职责：
+ *   C2. 推理前执行 MemoryPolicy.topK 检索，注入 systemPrompt —— Chat 有记忆
+ *   C3. 推理后执行记忆写入（Memory 表 + MemoryRevision）—— 记忆持续积累
+ *
+ * UIRR 决策表（§12.7 强制）：
+ *   L1 Industry Pack    ❌ 不提供记忆能力
+ *   L2 Harness 治理对象 ✅ MemoryPolicy 已是治理对象（topK + retrievalStrategy）
+ *   L3 OpenClaw 上游    ❌ 不提供记忆
+ *   L4 Hermes Agent 上游 ⚠️ hermes mcp serve 不暴露 memory 读写（partial_capability）
+ *   L5 既有 adapter     ✅ MemoryService.searchMemory + MemoryPolicyService.getPolicyWithRevisions
+ *   结论：完全复用 L5，降级 hermes.memory partial_capability 到 hermes.kernel.memory
+ *
+ * 设计约束：
+ *   - 失败不阻断 chat 主链路（记忆是增强，不是必需）
+ *   - 检索结果注入 systemPrompt 末尾（LLM 可见，用户不可见）
+ *   - 写入 type=short（会话级记忆），source=chat
+ *
+ * @module apps/web
+ */
+
+import { MemoryService } from "@/lib/server/memory-service"
+import { MemoryPolicyService } from "@/lib/server/memory-policy-service"
+import { logger } from "@/lib/logger"
+
+// ==============================
+// 类型
+// ==============================
+
+export interface RetrieveMemoryContextInput {
+  workspaceId: string
+  /** 用户当前消息（用于检索关键词） */
+  userMessage: string
+  /** 关联的 taskId（用于 MemoryAccessLog 追溯） */
+  taskId: string
+  /** 关联的 cognitiveSessionId（用于记忆引用绑定） */
+  cognitiveSessionId?: string
+}
+
+export interface RetrieveMemoryContextResult {
+  /** 注入到 systemPrompt 的记忆上下文文本（空字符串表示无记忆命中） */
+  memoryContextBlock: string
+  /** 命中的记忆条目数 */
+  hitCount: number
+  /** 使用的 topK 值（来自 MemoryPolicy） */
+  topK: number
+  /** 使用的检索策略（来自 MemoryPolicy） */
+  retrievalStrategy: string
+  /** 记忆引用 ID 列表（用于回填 HermesCognitiveSession.memoryRefs） */
+  memoryRefs: string[]
+}
+
+export interface WriteChatMemoryInput {
+  workspaceId: string
+  /** 用户消息 */
+  userMessage: string
+  /** LLM 响应内容 */
+  assistantResponse: string
+  /** 关联的 taskId */
+  taskId: string
+  /** 关联的 cognitiveSessionId */
+  cognitiveSessionId?: string
+  /** 操作者 */
+  actor: string
+}
+
+// ==============================
+// 常量
+// ==============================
+
+/** 记忆上下文注入的最大字符数（防止 systemPrompt 过长） */
+const MEMORY_CONTEXT_MAX_CHARS = 2000
+
+/** 单条记忆摘要的最大字符数 */
+const MEMORY_SUMMARY_MAX_CHARS = 200
+
+// ==============================
+// C2: 推理前检索记忆
+// ==============================
+
+/**
+ * C2：推理前执行 MemoryPolicy.topK 检索，返回注入 systemPrompt 的记忆上下文
+ *
+ * 复用链路：
+ *   MemoryPolicyService.getPolicyWithRevisions → 拿 topK + retrievalStrategy
+ *   MemoryService.searchMemory → 按 topK 检索
+ *
+ * 失败不阻断：任何异常返回空 memoryContextBlock
+ */
+export async function retrieveMemoryContext(
+  input: RetrieveMemoryContextInput,
+): Promise<RetrieveMemoryContextResult> {
+  const { workspaceId, userMessage, taskId } = input
+
+  try {
+    // 1. 拿 MemoryPolicy（含 topK）
+    const { policy } = await MemoryPolicyService.getPolicyWithRevisions(workspaceId)
+    const topK = policy.topK
+    const retrievalStrategy = policy.retrievalStrategy
+
+    // 2. 提取检索关键词（取用户消息前 100 字符作为 query）
+    const query = userMessage.substring(0, 100)
+
+    // 3. 调用 MemoryService.searchMemory（复用 L5 既有 adapter）
+    const searchResult = await MemoryService.searchMemory(workspaceId, query, {
+      topK,
+      sourceTaskId: taskId,
+      sourceStep: "chat.memory.recall",
+    })
+
+    const memories = Array.isArray(searchResult)
+      ? searchResult
+      : ((searchResult as any)?.memories ?? [])
+    if (memories.length === 0) {
+      return {
+        memoryContextBlock: "",
+        hitCount: 0,
+        topK,
+        retrievalStrategy,
+        memoryRefs: [],
+      }
+    }
+
+    // 4. 格式化记忆上下文（注入 systemPrompt）
+    const memoryRefs: string[] = []
+    const memoryLines: string[] = []
+
+    for (const m of memories) {
+      memoryRefs.push(m.id)
+      const summary = (m.summary || m.content || "").substring(0, MEMORY_SUMMARY_MAX_CHARS)
+      const source = m.source || "未知"
+      memoryLines.push(`- [${source}] ${summary}`)
+    }
+
+    let memoryContextBlock = `\n\n【相关记忆上下文 — 以下为历史对话/知识库中的相关记忆，可作为参考但非绝对事实】\n${memoryLines.join("\n")}`
+
+    // 截断防止 systemPrompt 过长
+    if (memoryContextBlock.length > MEMORY_CONTEXT_MAX_CHARS) {
+      memoryContextBlock = memoryContextBlock.substring(0, MEMORY_CONTEXT_MAX_CHARS) + "\n…（记忆已截断）"
+    }
+
+    logger.info("[chat-memory-service] 记忆检索完成", {
+      workspaceId,
+      taskId,
+      queryExcerpt: query.substring(0, 30),
+      topK,
+      hitCount: memories.length,
+      retrievalStrategy,
+    })
+
+    return {
+      memoryContextBlock,
+      hitCount: memories.length,
+      topK,
+      retrievalStrategy,
+      memoryRefs,
+    }
+  } catch (err) {
+    logger.warn("[chat-memory-service] 记忆检索失败（不阻断 chat 主链路）", {
+      workspaceId,
+      taskId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+
+    return {
+      memoryContextBlock: "",
+      hitCount: 0,
+      topK: 0,
+      retrievalStrategy: "unknown",
+      memoryRefs: [],
+    }
+  }
+}
+
+// ==============================
+// C3: 推理后写入记忆
+// ==============================
+
+/**
+ * C3：推理后执行记忆写入（Memory 表 + MemoryRevision）
+ *
+ * 复用链路：
+ *   MemoryService.createMemory → 原子写入 Memory + MemoryRevision 初始快照
+ *
+ * 写入策略：
+ *   - type=short（会话级记忆，TTL 由 MemoryPolicy.shortTermTtl 控制）
+ *   - source=chat
+ *   - content=用户消息 + LLM 响应摘要
+ *   - summary=LLM 响应前 200 字符
+ *
+ * 失败不阻断：任何异常仅记日志
+ */
+export async function writeChatMemory(input: WriteChatMemoryInput): Promise<void> {
+  const { workspaceId, userMessage, assistantResponse, taskId, cognitiveSessionId, actor } = input
+
+  try {
+    // 构造记忆内容
+    const userExcerpt = userMessage.substring(0, 500)
+    const assistantExcerpt = assistantResponse.substring(0, 1000)
+    const content = `用户: ${userExcerpt}\n\n助手: ${assistantExcerpt}`
+    const summary = assistantResponse.substring(0, 200)
+
+    // 调用 MemoryService.createMemory（复用 L5 既有 adapter）
+    const memory = await MemoryService.createMemory(
+      workspaceId,
+      {
+        type: "short",
+        content,
+        summary,
+        source: "chat",
+        tags: ["chat", "conversation", cognitiveSessionId ? `cog:${cognitiveSessionId}` : ""].filter(Boolean),
+        projectId: null,
+        proposalId: null,
+      },
+      actor,
+    )
+
+    logger.info("[chat-memory-service] 记忆写入完成", {
+      workspaceId,
+      taskId,
+      cognitiveSessionId,
+      memoryId: memory.id,
+      contentLength: content.length,
+    })
+  } catch (err) {
+    logger.warn("[chat-memory-service] 记忆写入失败（不阻断 chat 主链路）", {
+      workspaceId,
+      taskId,
+      cognitiveSessionId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}
+
+// ==============================
+// 辅助：回填 memoryRefs 到 HermesCognitiveSession
+// ==============================
+
+/**
+ * 将检索到的 memoryRefs 回填到 HermesCognitiveSession.memoryRefs
+ *
+ * 失败不阻断：仅记日志
+ */
+export async function backfillMemoryRefs(
+  cognitiveSessionId: string,
+  memoryRefs: string[],
+): Promise<void> {
+  if (!cognitiveSessionId || memoryRefs.length === 0) return
+
+  try {
+    const { prisma } = await import("@/lib/prisma")
+    await prisma.hermesCognitiveSession.update({
+      where: { cognitiveSessionId },
+      data: {
+        memoryRefs: memoryRefs,
+      },
+    })
+  } catch (err) {
+    logger.warn("[chat-memory-service] memoryRefs 回填失败（不阻断）", {
+      cognitiveSessionId,
+      memoryRefsCount: memoryRefs.length,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}

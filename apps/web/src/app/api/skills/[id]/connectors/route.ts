@@ -17,6 +17,7 @@ import { prisma } from "@/lib/prisma"
 import type { WorkspaceContext } from "@/lib/workspace"
 import * as fs from "fs"
 import * as path from "path"
+// @ts-expect-error - js-yaml 模块类型由运行时提供
 import * as yaml from "js-yaml"
 
 type RouteParams = { params: Promise<{ id: string }> }
@@ -38,9 +39,17 @@ interface ConnectorStatus {
   lastUsedAt?: string | null
 }
 
+// ─── 进程级缓存（PERF v3.44.00-dev） ──────────────────
+// skill 的 dependencies 在 manifest 中声明，运行时几乎不变
+// 缓存 key = skillId（清理后的 id），命中时零 I/O
+const depsCache = new Map<string, SkillDependency[]>()
+const depsCacheMtime = new Map<string, number>()
+
 /**
  * 从 manifest 文件读取 skill 的 dependencies 字段。
  * manifest 路径推断：industry-packs/<pack>/skills/<skillId>.yaml
+ *
+ * PERF(v3.44.00-dev)：首次扫描后缓存，命中时无 I/O。
  */
 function readSkillDependencies(skillId: string): SkillDependency[] {
   // 去除 workspace 前缀（如 ws-1:quote-gen → quote-gen）
@@ -50,6 +59,29 @@ function readSkillDependencies(skillId: string): SkillDependency[] {
   const skillsRoot = path.join(process.cwd(), "industry-packs")
   if (!fs.existsSync(skillsRoot)) return []
 
+  // PERF: 缓存命中检查 —— 同一进程内同一 skillId 只读一次
+  const cached = depsCache.get(cleanId)
+  if (cached !== undefined) {
+    // 校验 mtime 是否变化（manifest 热更新场景）
+    const cachedMtime = depsCacheMtime.get(cleanId) ?? 0
+    let currentMtime = 0
+    try {
+      const packs = fs.readdirSync(skillsRoot)
+      for (const pack of packs) {
+        const p = path.join(skillsRoot, pack, "skills", `${cleanId}.yaml`)
+        if (fs.existsSync(p)) {
+          currentMtime = fs.statSync(p).mtimeMs
+          break
+        }
+      }
+    } catch {
+      // stat 失败 → 当作缓存有效，避免阻塞
+    }
+    if (currentMtime === 0 || currentMtime === cachedMtime) {
+      return cached
+    }
+  }
+
   const packs = fs.readdirSync(skillsRoot)
   for (const pack of packs) {
     const manifestPath = path.join(skillsRoot, pack, "skills", `${cleanId}.yaml`)
@@ -58,10 +90,15 @@ function readSkillDependencies(skillId: string): SkillDependency[] {
         const content = fs.readFileSync(manifestPath, "utf-8")
         const manifest = yaml.load(content) as Record<string, unknown>
         const deps = manifest.dependencies
-        if (Array.isArray(deps)) {
-          return deps as SkillDependency[]
+        const result: SkillDependency[] = Array.isArray(deps) ? (deps as SkillDependency[]) : []
+        // 写缓存
+        depsCache.set(cleanId, result)
+        try {
+          depsCacheMtime.set(cleanId, fs.statSync(manifestPath).mtimeMs)
+        } catch {
+          depsCacheMtime.set(cleanId, 0)
         }
-        return []
+        return result
       } catch (err) {
         logger.warn(`[skills/connectors] 解析 manifest 失败: ${manifestPath}`, {
           error: err instanceof Error ? err.message : String(err),
@@ -95,24 +132,24 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
   const connectorDeps = dependencies.filter((d) => d.connectorId)
   const skillDeps = dependencies.filter((d) => d.skillId)
 
-  // 查询所有相关 Connector 记录
   const connectorIds = connectorDeps.map((d) => d.connectorId!)
   const connectors = connectorIds.length > 0
     ? await prisma.connector.findMany({
         where: {
-          OR: [
-            { id: { in: connectorIds } },
-            { type: { in: connectorIds } },
-          ],
+          id: { in: connectorIds },
           workspaceId: ctx.workspaceId,
         },
-        include: {
-          leases: {
-            where: { status: "active" },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
+      })
+    : []
+
+  const activeLeases = connectorIds.length > 0
+    ? await prisma.connectorLease.findMany({
+        where: {
+          connectorId: { in: connectorIds },
+          workspaceId: ctx.workspaceId,
+          status: "active",
         },
+        orderBy: { createdAt: "desc" },
       })
     : []
 
@@ -136,7 +173,7 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
 
   for (const dep of connectorDeps) {
     const connector = connectors.find(
-      (c) => c.id === dep.connectorId || c.type === dep.connectorId
+      (c) => c.id === dep.connectorId
     )
     if (!connector) {
       statuses.push({
@@ -149,7 +186,7 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
       continue
     }
 
-    const activeLease = connector.leases?.[0]
+    const activeLease = activeLeases.find((l) => l.connectorId === connector.id)
     let status: ConnectorStatus["status"] = "unknown"
     let leaseExpiresAt: string | null = null
 
@@ -167,7 +204,7 @@ export const GET = withRBAC<RouteParams>(async (req: Request, ctx: WorkspaceCont
       type: "connector",
       status,
       leaseExpiresAt,
-      lastUsedAt: connector.lastUsedAt?.toISOString() ?? null,
+      lastUsedAt: null,
     })
   }
 

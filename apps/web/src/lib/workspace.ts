@@ -58,7 +58,11 @@ async function resolveSession(): Promise<ResolvedSession | null> {
 }
 
 function isDevAuthBypassEnabled(): boolean {
-  return process.env.NODE_ENV === "development" && process.env.DEV_BYPASS_AUTH === "true";
+  // P0-001: 严格等价于 NODE_ENV === "development" && DEV_BYPASS_AUTH === "true"
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.DEV_BYPASS_AUTH === "true"
+  )
 }
 
 // ==============================
@@ -249,11 +253,9 @@ export async function buildWorkspaceContext(request: Request): Promise<Workspace
     // membership 为 null：workspaceId 保持 headerWorkspaceId 或 "default"，role 保持 "VIEWER"
   }
 
-  // ── 开发环境兜底：已登录但无成员记录时，自动提升为 OWNER ─────
-  //    （用户可能登录了但 workspace 表未绑定该用户，避免角色降为 VIEWER 阻断所有写操作）
-  if (isDevAuthBypassEnabled() && role === "VIEWER") {
-    role = "OWNER";
-  }
+  // ── 开发环境 bypass（仅 DEV_BYPASS_AUTH=true 时激活）──────────
+  // P0-001: 移除 VIEWER→OWNER 自动提升（安全漏洞：任何环境都不应自动提权）
+  // 已登录但无成员记录的用户保持 VIEWER 角色，需在 seed 中正确创建成员关系
 
   // TODO: 未来从 WorkspaceSettings 或 IndustryPackInstallation 推导 industryId
   const industryId: string | undefined = undefined;

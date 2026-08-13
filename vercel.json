@@ -39,6 +39,14 @@
     {
       "path": "/api/cron/expire-approvals",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/expire-leases",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/user-cron-tick",
+      "schedule": "* * * * *"
     }
   ]
 }

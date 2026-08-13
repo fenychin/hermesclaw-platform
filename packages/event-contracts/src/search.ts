@@ -86,6 +86,115 @@ export const SearchFailureReasonSchema = z.enum([
 export type SearchFailureReason = z.infer<typeof SearchFailureReasonSchema>
 
 /**
+ * 搜索访问模式（SEARCH-V3-#C1）。
+ * 区分「已抓取页面正文」与「搜索引擎索引摘要」与「官方 API」与「人工回灌」，
+ * 避免 LLM 把索引摘要当作已验证网页全文（AGENTS.md C3/C7 要求）。
+ *
+ * - public-page：L0/L1/L2 抓取的公开页面正文
+ * - indexed-snippet：搜索引擎索引摘要（Tavily/DuckDuckGo 结果）
+ * - official-api：官方 API 返回（经 ConnectorLease + scope 校验）
+ * - human-handoff：人工接管回灌的 captured content
+ * - unavailable：平台不支持自动化访问
+ */
+export const SearchAccessModeSchema = z.enum([
+  "public-page",
+  "indexed-snippet",
+  "official-api",
+  "human-handoff",
+  "unavailable",
+])
+export type SearchAccessMode = z.infer<typeof SearchAccessModeSchema>
+
+/**
+ * 搜索证据来源类型（SEARCH-V3-#C1）。
+ * 与 SearchAccessMode 正交：accessMode 描述「怎么拿到」，sourceKind 描述「拿到的是什么」。
+ */
+export const SearchSourceKindSchema = z.enum([
+  "page-content",
+  "indexed-snippet",
+  "official-api",
+  "human-captured",
+])
+export type SearchSourceKind = z.infer<typeof SearchSourceKindSchema>
+
+/**
+ * 内容质量指标（SEARCH-V3-#C2）。
+ * L0 静态抓取后必须计算，用于判断是否需要降级到 L1 浏览器引擎。
+ * - contentChars：原始 HTML 字符数
+ * - readableChars：正文文本字符数（去导航/页脚/脚本后）
+ * - boilerplateRatio：(contentChars - readableChars) / contentChars，越低越好
+ * - titlePresent：是否存在 <title> 或 <h1>
+ * - contentHash：正文内容的 SHA-256 hash，用于去重与缓存校验
+ * - isLikelyBlockedPage：是否识别为 Cloudflare/CAPTCHA/登录墙挑战页
+ */
+export const ContentQualitySchema = z.object({
+  contentChars: z.number().int().nonnegative(),
+  readableChars: z.number().int().nonnegative(),
+  boilerplateRatio: z.number().min(0).max(1),
+  titlePresent: z.boolean(),
+  language: z.string().optional(),
+  contentHash: z.string().min(1),
+  isLikelyBlockedPage: z.boolean(),
+})
+export type ContentQuality = z.infer<typeof ContentQualitySchema>
+
+/**
+ * 研究预算（SEARCH-V3-#C5）。
+ * Hermes 决策、OpenClaw 执行的边界对象。
+ * 所有字段必须为正整数（deadlineMs 除外，允许任意正数）。
+ * 预算耗尽时必须产生 partial/degraded summary，禁止超预算继续。
+ */
+export const ResearchBudgetSchema = z.object({
+  /** 最大迭代轮数（0=单次搜索，4=高复杂研究上限） */
+  maxRounds: z.number().int().nonnegative().max(4),
+  /** 每轮最大查询数 */
+  maxQueriesPerRound: z.number().int().positive().max(5),
+  /** 每个查询最大结果数 */
+  maxResultsPerQuery: z.number().int().positive().max(10),
+  /** 每条结果 snippet 最大字符数（代码侧压缩） */
+  maxSnippetChars: z.number().int().positive(),
+  /** 每轮 LLM 决策最大 token */
+  maxDecisionTokens: z.number().int().positive(),
+  /** 综合 LLM synthesis 最大 token */
+  maxSynthesisTokens: z.number().int().positive(),
+  /** 整个研究总 LLM token 上限 */
+  maxTotalLlmTokens: z.number().int().positive(),
+  /** 连接器调用总次数上限 */
+  maxConnectorCalls: z.number().int().positive(),
+  /** 研究整体超时（毫秒） */
+  deadlineMs: z.number().int().positive(),
+  /** 缓存模式 */
+  cacheMode: z.enum(["prefer-cache", "network-only", "cache-only"]),
+})
+export type ResearchBudget = z.infer<typeof ResearchBudgetSchema>
+
+/**
+ * 引擎尝试记录（SEARCH-V3-#C2）。
+ * 每次 L0/L1/L2/索引摘要尝试都生成一条，写入 receipt 与 summary。
+ */
+export const EngineAttemptSchema = z.object({
+  /** 引擎标识（static / playwright-stealth / patchright / tavily-index 等） */
+  engineId: z.string().min(1),
+  /** 引擎类型 */
+  engineType: SearchEngineTypeSchema,
+  /** 尝试序号（从 1 开始） */
+  attempt: z.number().int().positive(),
+  /** 结果 */
+  outcome: z.enum(["success", "failure"]),
+  /** 访问模式 */
+  accessMode: SearchAccessModeSchema,
+  /** 是否缓存命中 */
+  cacheHit: z.boolean(),
+  /** 失败原因（outcome=failure 时必填） */
+  failureReason: SearchFailureReasonSchema.optional(),
+  /** 耗时（毫秒） */
+  durationMs: z.number().int().nonnegative(),
+  /** 内容质量（outcome=success 且 accessMode=public-page 时提供） */
+  contentQuality: ContentQualitySchema.optional(),
+})
+export type EngineAttempt = z.infer<typeof EngineAttemptSchema>
+
+/**
  * 搜索目标 —— 描述一次搜索要回答什么问题、查什么实体。
  */
 export const SearchTargetSchema = z.object({
@@ -178,6 +287,8 @@ export const SearchTaskEnvelopeSchema = z.object({
   riskLevel: SearchRiskLevelSchema,
   /** 首选搜索引擎。 */
   engineType: SearchEngineTypeSchema,
+  /** 研究预算（SEARCH-V3-#C5，可选；deep_research 模式下由 Hermes 注入）。 */
+  budget: ResearchBudgetSchema.optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })
@@ -211,6 +322,16 @@ export const SearchActionReceiptSchema = z.object({
   errorMessage: z.string().optional(),
   /** 执行耗时（毫秒）。 */
   durationMs: z.number().int().nonnegative().optional(),
+  /** 访问模式（SEARCH-V3-#C1，可选；旧 receipt 不携带，向后兼容）。 */
+  accessMode: SearchAccessModeSchema.optional(),
+  /** 是否缓存命中（SEARCH-V3-#C6，可选；cacheHit=true 时仍生成 receipt 但不重复网络请求）。 */
+  cacheHit: z.boolean().optional(),
+  /** 内容质量（SEARCH-V3-#C2，可选；public-page 成功时提供）。 */
+  contentQuality: ContentQualitySchema.optional(),
+  /** 尝试序号（SEARCH-V3-#C2，可选；从 1 开始，标识降级链中的第几次尝试）。 */
+  attempt: z.number().int().positive().optional(),
+  /** 引擎标识（SEARCH-V3-#C2，可选；如 static / playwright-stealth / patchright / tavily-index）。 */
+  engineId: z.string().optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })
@@ -237,6 +358,12 @@ export const SearchEvidencePackSchema = z.object({
     url: z.string().url(),
     title: z.string(),
     snippet: z.string(),
+    /** 证据来源类型（SEARCH-V3-#C1，可选；区分 page-content 与 indexed-snippet）。 */
+    sourceKind: SearchSourceKindSchema.optional(),
+    /** 访问模式（SEARCH-V3-#C1，可选）。 */
+    accessMode: SearchAccessModeSchema.optional(),
+    /** 相关性评分 0-1（SEARCH-V3-#C5，可选；代码侧计算，用于 top-k 筛选）。 */
+    relevanceScore: z.number().min(0).max(1).optional(),
   })),
   /** 证据包生成时刻。 */
   generatedAt: TimestampSchema,
@@ -273,6 +400,17 @@ export const SearchExecutionSummarySchema = z.object({
   startedAt: TimestampSchema,
   /** 执行结束时刻。 */
   completedAt: TimestampSchema,
+  /** 预算消耗（SEARCH-V3-#C5，可选；deep_research 模式提供）。 */
+  budget: z.object({
+    plannedTokens: z.number().int().nonnegative(),
+    actualTokens: z.number().int().nonnegative().optional(),
+    connectorCalls: z.number().int().nonnegative(),
+    cacheHits: z.number().int().nonnegative(),
+  }).optional(),
+  /** 引擎尝试记录（SEARCH-V3-#C2，可选；降级链每步一条）。 */
+  engineAttempts: z.array(EngineAttemptSchema).optional(),
+  /** 是否降级模式（SEARCH-V3-#C5，可选；LLM 不可用/budget 耗尽时 true）。 */
+  degraded: z.boolean().optional(),
   /** 契约版本。 */
   version: VersionSchema,
 })
@@ -329,3 +467,314 @@ export type SearchReportBody = z.infer<typeof SearchReportBodySchema>
  * 前端 conversation-area.tsx 用这个正则匹配 <!-- REPORT_JSON: {...} --> 注释。
  */
 export const SEARCH_REPORT_MARKER_REGEX = /<!--\s*REPORT_JSON:\s*(\{[\s\S]*?\})\s*-->/
+
+// =============================================================================
+// ResearchReportV2（v3.6 / PR-1：研究报告版本化契约）
+//
+// 与 V1（SearchReportBodySchema）共存：
+// - marker 文本：<!-- RESEARCH_REPORT_V2:{...} -->，调用方先粗定位，再走 extractTopLevelJson
+//   做嵌套 JSON 提取（避免 non-greedy regex 截断嵌套数组 / 对象 / 字符串转义）
+// - schemaVersion 必须为字面量 "2.0"；producer 升级见 industry-packs/<id>/prompts/deep-research.md
+// - 本 PR 不引入新 producer（不改造搜索执行工作流）；仅定义契约 + 持久化兼容
+// =============================================================================
+
+export const RESEARCH_REPORT_V2_VERSION = "2.0" as const
+
+/** V2 marker regex（粗定位）—— 仅用于探测 marker 是否存在 + 抓出首尾索引区间，
+ * 真正的 JSON 提取由 extractTopLevelJson 完成。 */
+export const RESEARCH_REPORT_V2_MARKER_REGEX = /<!--\s*RESEARCH_REPORT_V2:\s*[{\s]/g
+
+/** 字符级 brace matcher：从 startIdx 起扫描，匹配第一个完整顶层 JSON 对象。
+ * 处理：
+ *  - 字符串内的 `{` / `}` 不计入深度
+ *  - 支持 `\"` / `\\` / `\n` 等转义
+ *  - 顶层不是 `{` 时直接返回 null
+ *  返回原始字符串（或 null），由调用方 JSON.parse */
+export function extractTopLevelJson(text: string, startIdx: number): string | null {
+  // 跳过空白
+  let i = startIdx
+  while (i < text.length && /\s/.test(text[i]!)) i++
+  if (text[i] !== "{") return null
+  let depth = 0
+  let inString = false
+  let escape = false
+  const start = i
+  for (; i < text.length; i++) {
+    const ch = text[i]
+    if (inString) {
+      if (escape) {
+        escape = false
+        continue
+      }
+      if (ch === "\\") {
+        escape = true
+        continue
+      }
+      if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      continue
+    }
+    if (ch === "{") {
+      depth++
+      continue
+    }
+    if (ch === "}") {
+      depth--
+      if (depth === 0) {
+        return text.slice(start, i + 1)
+      }
+      continue
+    }
+  }
+  return null
+}
+
+/** URL 校验：标准 http/https + 拒绝 javascript: / data: scheme（防 XSS / 防 schema 注入） */
+const SafeHttpUrlSchema = z
+  .string()
+  .url()
+  .max(2048)
+  .refine(
+    (u) => {
+      const trimmed = u.trim().toLowerCase()
+      return (
+        trimmed.startsWith("http://") ||
+        trimmed.startsWith("https://")
+      )
+    },
+    { message: "URL 仅允许 http/https" },
+  )
+
+const NoRawHtmlSchema = z
+  .string()
+  .max(20_000)
+  .refine(
+    (s) => !/<(script|iframe|object|embed|svg|img|video|audio|source)\b[^>]*>/i.test(s),
+    { message: "内容禁止包含原始 HTML 标签（script/iframe/img 等）" },
+  )
+  .refine(
+    (s) => !/\bon\w+\s*=/i.test(s),
+    { message: "内容禁止包含内联事件属性" },
+  )
+
+const FiniteNumberSchema = z
+  .number()
+  .refine((n) => Number.isFinite(n), { message: "必须是 finite number" })
+
+const EvidenceRefSchema = z.object({
+  evidenceId: z.string().min(1).max(128),
+  sourceId: z.string().min(1).max(128),
+  relevance: z.number().min(0).max(1),
+  quote: z.string().max(500).optional(),
+})
+export type ResearchReportV2EvidenceRef = z.infer<typeof EvidenceRefSchema>
+
+const SourceSchema = z.object({
+  sourceId: z.string().min(1).max(128),
+  title: z.string().min(1).max(200),
+  url: SafeHttpUrlSchema,
+  publisher: z.string().max(200).optional(),
+  publishedAt: z.string().max(64).optional(),
+  credibility: z.number().min(0).max(1),
+})
+export type ResearchReportV2Source = z.infer<typeof SourceSchema>
+
+const FindingSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    kind: z.enum(["fact", "inference", "recommendation", "limitation"]),
+    claim: z.string().min(1).max(500),
+    implication: z.string().min(1).max(500),
+    confidence: z.enum(["high", "medium", "low"]),
+    evidenceRefs: z.array(EvidenceRefSchema).max(20),
+  })
+  .refine(
+    (f) =>
+      (f.kind !== "fact" && f.kind !== "inference") || f.evidenceRefs.length >= 1,
+    { message: "fact / inference 类型 finding 必须至少含 1 个 evidenceRef", path: ["evidenceRefs"] },
+  )
+export type ResearchReportV2Finding = z.infer<typeof FindingSchema>
+
+const SectionSchema = z.object({
+  id: z.string().min(1).max(64),
+  heading: z.string().min(1).max(120),
+  purpose: z.string().min(1).max(280),
+  takeaways: z
+    .array(z.string().min(1).max(300))
+    .min(1)
+    .max(3),
+  bodyMarkdown: NoRawHtmlSchema,
+  evidenceRefs: z.array(EvidenceRefSchema).max(20),
+  defaultExpanded: z.boolean(),
+})
+export type ResearchReportV2Section = z.infer<typeof SectionSchema>
+
+const ComparisonSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    title: z.string().min(1).max(120),
+    columns: z.array(z.string().min(1).max(80)).min(1).max(12),
+    rows: z.array(z.array(z.string().max(500)).max(12)),
+    interpretation: z.string().min(1).max(1000),
+    evidenceRefs: z.array(EvidenceRefSchema).max(20),
+  })
+  .refine(
+    (c) => c.rows.every((r) => r.length === c.columns.length),
+    { message: "comparison 每行 cell 数必须等于 columns 数", path: ["rows"] },
+  )
+export type ResearchReportV2Comparison = z.infer<typeof ComparisonSchema>
+
+const ChartSeriesSchema = z.object({
+  name: z.string().min(1).max(80),
+  values: z.array(FiniteNumberSchema).max(200),
+})
+export type ResearchReportV2ChartSeries = z.infer<typeof ChartSeriesSchema>
+
+const ChartSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    type: z.enum(["bar", "line", "timeline", "matrix"]),
+    title: z.string().min(1).max(120),
+    questionAnswered: z.string().min(1).max(280),
+    metricDefinition: z.string().min(1).max(500),
+    labels: z.array(z.string().min(1).max(80)).min(1).max(50),
+    series: z.array(ChartSeriesSchema).min(1).max(8),
+    sourceRefs: z.array(EvidenceRefSchema).min(1).max(20),
+    insight: z.string().min(1).max(1000),
+  })
+  .refine(
+    (c) => c.series.every((s) => s.values.length === c.labels.length),
+    { message: "chart series.values.length 必须等于 labels.length", path: ["series"] },
+  )
+export type ResearchReportV2Chart = z.infer<typeof ChartSchema>
+
+const RecommendationSchema = z.object({
+  id: z.string().min(1).max(64),
+  priority: z.enum(["P0", "P1", "P2"]),
+  action: z.string().min(1).max(500),
+  rationale: z.string().min(1).max(1000),
+  expectedImpact: z.string().min(1).max(500),
+  prerequisite: z.string().min(1).max(500),
+  confidence: z.enum(["high", "medium", "low"]),
+  evidenceRefs: z.array(EvidenceRefSchema).max(20),
+})
+export type ResearchReportV2Recommendation = z.infer<typeof RecommendationSchema>
+
+const QualitySchema = z.object({
+  status: z.enum(["pending", "passed", "needs-rewrite", "needs-review", "degraded"]),
+  score: z.number().min(0).max(1),
+  issues: z.array(
+    z.object({
+      code: z.string().min(1).max(64),
+      severity: z.enum(["low", "medium", "high"]),
+      detail: z.string().min(1).max(500),
+      targetId: z.string().max(64).optional(),
+    }),
+  ),
+})
+export type ResearchReportV2Quality = z.infer<typeof QualitySchema>
+
+/** V2 报告 body 契约（schemaVersion 必须为字面量 "2.0"）。 */
+export const ResearchReportBodyV2Schema = z
+  .object({
+    schemaVersion: z.literal(RESEARCH_REPORT_V2_VERSION),
+    reportId: z.string().min(1).max(128),
+    taskId: z.string().min(1).max(128),
+    workflowRunId: z.string().min(1).max(128).optional(),
+    traceId: z.string().min(1).max(128).optional(),
+
+    title: z.string().min(1).max(120),
+    directAnswer: z.string().min(1).max(1000),
+    scope: z.string().min(1).max(500),
+    confidence: z.enum(["high", "medium", "low"]),
+    limitations: z.array(z.string().min(1).max(500)).max(20),
+
+    keyFindings: z.array(FindingSchema).min(3).max(5),
+    sections: z.array(SectionSchema).min(2).max(6),
+    comparisons: z.array(ComparisonSchema).max(10),
+    charts: z.array(ChartSchema).max(20),
+    recommendations: z.array(RecommendationSchema).max(20),
+
+    sources: z.array(SourceSchema).min(1).max(50),
+
+    quality: QualitySchema,
+
+    generatedAt: z.string().min(1).max(64),
+  })
+  .strict()
+export type ResearchReportBodyV2 = z.infer<typeof ResearchReportBodyV2Schema>
+
+/** V2 解析结果（不抛异常） */
+export type ParseResearchReportV2Result =
+  | { ok: true; report: ResearchReportBodyV2; rawJson: string }
+  | {
+      ok: false
+      reason: string
+      rawMarkerPreview: string
+      issues: ReadonlyArray<{ path: string; message: string }>
+    }
+
+/** 单次解析入口：marker 探测 → 提取 JSON → Zod 校验。 */
+export function parseResearchReportV2(content: string): ParseResearchReportV2Result | null {
+  if (typeof content !== "string" || content.length === 0) return null
+
+  // 探测 marker 起点（允许多个 / 全局扫描）
+  const markerRe = /<!--\s*RESEARCH_REPORT_V2:\s*/g
+  let match: RegExpExecArray | null
+  let lastCandidate: { start: number; end: number; rawJson: string } | null = null
+  while ((match = markerRe.exec(content)) !== null) {
+    const jsonStart = match.index + match[0].length
+    const rawJson = extractTopLevelJson(content, jsonStart)
+    if (rawJson == null) continue
+    lastCandidate = { start: jsonStart, end: jsonStart + rawJson.length, rawJson }
+    // 取第一个成功的即可；但允许多 marker 时也只取首个（确定性）
+    break
+  }
+  if (lastCandidate == null) return null
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(lastCandidate.rawJson)
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "JSON.parse 失败",
+      rawMarkerPreview: lastCandidate.rawJson.slice(0, 240),
+      issues: [{ path: "(root)", message: "JSON.parse 失败" }],
+    }
+  }
+
+  const validated = ResearchReportBodyV2Schema.safeParse(parsed)
+  if (validated.success) {
+    return { ok: true, report: validated.data, rawJson: lastCandidate.rawJson }
+  }
+  return {
+    ok: false,
+    reason: validated.error.issues.map((i) => i.message).join("; "),
+    rawMarkerPreview: lastCandidate.rawJson.slice(0, 240),
+    issues: validated.error.issues.map((i) => ({
+      path: i.path.join(".") || "(root)",
+      message: i.message,
+    })),
+  }
+}
+
+/** DB 持久化辅助 metadata（前端 POST 时透传，服务端合并入 SearchReport） */
+export const ResearchReportV2MetadataSchema = z.object({
+  schemaVersion: z.literal(RESEARCH_REPORT_V2_VERSION).optional(),
+  workflowRunId: z.string().min(1).max(128).optional(),
+  traceId: z.string().min(1).max(128).optional(),
+  reportRevision: z.string().min(1).max(64).optional(),
+  promptVersion: z.string().min(1).max(64).optional(),
+  quality: QualitySchema.optional(),
+  presentationStatus: z
+    .enum(["draft", "published", "degraded", "withdrawn"])
+    .optional(),
+  previousRevisionId: z.string().min(1).max(128).optional(),
+})
+export type ResearchReportV2Metadata = z.infer<typeof ResearchReportV2MetadataSchema>

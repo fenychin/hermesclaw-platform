@@ -4,7 +4,28 @@ import { prisma } from "@/lib/prisma";
 import type { ReactNode } from "react";
 import WorkspaceProvider from "./workspace-provider";
 
+/**
+ * 开发环境认证绕过（仅 DEV_BYPASS_AUTH=true && NODE_ENV=development 时生效）
+ *
+ * 用于 Playwright E2E 测试和本地开发：跳过 session/用户/工作空间检查，
+ * 直接通过 x-workspace-id header 指定 workspaceId。
+ *
+ * 生产环境此开关无效，仍走完整认证流程。
+ */
+function isDevAuthBypassEnabled(): boolean {
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.DEV_BYPASS_AUTH === "true"
+  );
+}
+
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
+  // 开发 bypass：跳过 session/用户/工作空间检查，直接渲染 children
+  // workspaceId 由 buildWorkspaceContext 从 x-workspace-id header 解析
+  if (isDevAuthBypassEnabled()) {
+    return <WorkspaceProvider workspaceId="__dev_bypass__">{children}</WorkspaceProvider>;
+  }
+
   // 1. 检查 Session
   const session = await auth();
   if (!session?.user?.id) {

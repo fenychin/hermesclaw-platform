@@ -18,14 +18,23 @@ export const POST = withRBAC<RouteContext<{ packId: string }>>(
     const targetVersion: string | undefined = body.targetVersion || undefined
     const operatorId: string | undefined = body.operatorId || undefined
 
-    // HIGH risk action — 需要确认令牌
-    const INDUSTRY_ROLLBACK_TOKEN =
-      process.env["INDUSTRY_PACK_ROLLBACK_TOKEN"] ?? "CONFIRM_INDUSTRY_ROLLBACK"
-    const confirmationToken = body.confirmationToken || body.confirm || ""
+    // P2-3：高危操作确认机制
+    // 方案 A（env token）：若配置了 INDUSTRY_PACK_ROLLBACK_TOKEN，则要求 body.confirmationToken 与之一致
+    // 方案 B（confirm 信号）：若未配置 env token，则要求 body.confirm === true（依赖 RBAC ADMIN + 前端二次确认弹窗 + 高危审计）
+    // 这样前端无需硬编码 token，env 配置时优先使用更严格的 token 校验
+    const INDUSTRY_ROLLBACK_TOKEN = process.env["INDUSTRY_PACK_ROLLBACK_TOKEN"] ?? ""
+    const confirmationToken = body.confirmationToken || ""
+    const confirmSignal = body.confirm === true
 
-    if (confirmationToken !== INDUSTRY_ROLLBACK_TOKEN) {
+    const confirmed = INDUSTRY_ROLLBACK_TOKEN
+      ? confirmationToken === INDUSTRY_ROLLBACK_TOKEN
+      : confirmSignal
+
+    if (!confirmed) {
       return ApiResponse.error(
-        "行业包回滚属高危操作，请携带正确的 confirmationToken。该操作将废弃当前版本能力并恢复上一版本。",
+        INDUSTRY_ROLLBACK_TOKEN
+          ? "行业包回滚属高危操作，请携带正确的 confirmationToken。该操作将废弃当前版本能力并恢复上一版本。"
+          : "行业包回滚属高危操作，请通过前端二次确认弹窗发起（body.confirm=true）。该操作将废弃当前版本能力并恢复上一版本。",
         409
       )
     }

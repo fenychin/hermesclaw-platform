@@ -869,7 +869,7 @@ function HarnessSection() {
     loadProposals();
   }, [loadProposals]);
 
-  const pendingProposals = (harnessProposals || []).filter((p) => p.status === "pending");
+  const pendingProposals = (harnessProposals || []).filter((p) => p.status === "draft" || p.status === "pending");
   const historyProposals = (harnessProposals || []).filter(
     (p) => p.status === "approved" || p.status === "rejected",
   );
@@ -1315,7 +1315,7 @@ function HarnessSection() {
 
 export function SettingsPageClient() {
   const proposals = useTradeStore((s) => s.harnessProposals);
-  const pendingCount = proposals.filter((p) => p.status === "pending").length;
+  const pendingCount = proposals.filter((p) => p.status === "draft" || p.status === "pending").length;
   const searchParams = useSearchParams();
 
   // 从 URL ?tab= 参数读取初始 section，支持 /recent 跳转自动定位到 Harness 审批

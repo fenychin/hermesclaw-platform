@@ -1,8 +1,9 @@
 import { withRBAC } from "@/lib/server/api-handler";
-import { decideApprovalCheckpoint } from "@/lib/server/approval";
+import { decideApprovalCheckpoint, ApprovalConfirmationRequiredError } from "@/lib/server/approval";
 import type { RouteContext } from "@/lib/server/api-handler";
 import { prisma } from "@/lib/prisma";
-import { AuditAction } from "@hermesclaw/event-contracts";
+import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE } from "@hermesclaw/event-contracts";
+import { checkAutomationGate } from "@/lib/server/guardrail";
 
 export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteContext<{ id: string }>) => {
   const { id } = await routeContext.params;
@@ -10,6 +11,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   const decision = body.decision || "approved";
   const decidedBy = body.decidedBy || ctx.userId || "system";
   const comment = body.comment || "";
+  const confirmed = body.confirm === true;
 
   if (decision !== "approved" && decision !== "rejected") {
     return Response.json({ success: false, error: "Invalid decision" }, { status: 400 });
@@ -22,12 +24,13 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
   if (!record) {
     return Response.json({ success: false, error: "Checkpoint not found" }, { status: 404 });
   }
-  if (record.proposalId && ctx.role !== "ADMIN") {
-    return Response.json({ success: false, error: "Forbidden: Only ADMIN can approve Harness proposals" }, { status: 403 });
+  const userRole = (ctx.role || "").toUpperCase();
+  if (record.proposalId && userRole !== "ADMIN" && userRole !== "OWNER") {
+    return Response.json({ success: false, error: "Forbidden: Only ADMIN/OWNER can approve Harness proposals" }, { status: 403 });
   }
 
   // 跨人审批安全校验：如果不是 ADMIN/OWNER (即角色为 MEMBER)，只允许确认/审批自己提交的任务工单，防止普通成员越权确认他人高危动作。
-  if (ctx.role !== "ADMIN" && ctx.role !== "OWNER") {
+  if (userRole !== "ADMIN" && userRole !== "OWNER") {
     const requestLog = await prisma.auditLog.findFirst({
       where: {
         action: AuditAction.APPROVAL_REQUESTED,
@@ -42,7 +45,13 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     }
   }
 
-  const checkpoint = await decideApprovalCheckpoint(id, decision, decidedBy, comment, {
+  let checkpoint;
+  try {
+    checkpoint = await decideApprovalCheckpoint(id, decision, decidedBy, comment, {
+    runL3Gate: async (input) => {
+      const gate = await checkAutomationGate(input);
+      return gate.ok ? { ok: true } : { ok: false, response: gate.response };
+    },
     writeAuditLog: async (input: any) => {
       const { writeAuditLog } = await import("@/lib/server/audit");
       await writeAuditLog(input);
@@ -61,17 +70,103 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
           ? JSON.parse(proposal.affectedAgents) || []
           : Array.isArray(proposal.affectedAgents) ? proposal.affectedAgents : [];
       } catch {};
+      // v3.00.07-beta 修复：捕获快照失败不再让整个审批接口 500。
+      // 原 bug：captureSnapshot 内部调 resolveWorkflowRunId（fail-closed）
+      // 第一次 GovernanceRun 还没创建时可能抛错，事务内调用导致 500。
+      // 现在：best-effort 兜底（与 activateSkillBindingByApproval 同级保护），
+      // 快照失败审计落库，前端仍可继续推进。
+      const failureAudits: Array<{ agentId: string; reason: string }> = [];
       for (const agentId of agentIds.length > 0 ? agentIds : ["default"]) {
-        await captureSnapshot({ workspaceId: proposal.workspaceId, agentId, proposalId, snapshotType: "pre-canary", createdBy: "system" });
+        try {
+          await captureSnapshot({ workspaceId: proposal.workspaceId, agentId, proposalId, snapshotType: "pre-canary", createdBy: "system" });
+        } catch (snapErr: any) {
+          const errMsg = snapErr?.message || String(snapErr);
+          console.warn("[decide] captureSnapshot 失败（best-effort，不阻断审批）", {
+            proposalId,
+            agentId,
+            error: errMsg,
+          });
+          failureAudits.push({ agentId, reason: errMsg });
+        }
+      }
+      // 把快照失败汇总成可观测审计
+      if (failureAudits.length > 0) {
+        try {
+          const { writeAuditLog } = await import("@/lib/server/audit");
+          await writeAuditLog({
+            actor: decidedBy,
+            action: AuditAction.CANARY_SKIPPED,
+            targetType: "proposal",
+            targetId: proposalId,
+            detail: `Pre-canary 快照捕获失败，共 ${failureAudits.length} 个 agentId 失败；Canary 启动将继续但缺少回滚基线`,
+            riskLevel: "medium",
+            workspaceId: ctx.workspaceId,
+            contextSnapshot: { failures: failureAudits },
+          });
+        } catch { /* ignore secondary failure */ }
       }
     },
     triggerCanary: async (proposalId: string) => {
       const { prisma } = await import("@/lib/prisma");
       const proposal = await prisma.harnessProposal.findUnique({
         where: { id: proposalId },
-        select: { workspaceId: true, affectedAgents: true }
+        select: { workspaceId: true, affectedAgents: true, status: true, proposedChange: true }
       });
-      if (!proposal) return;
+
+      // 写审计的便捷闭包（route 顶部 audit 用 AuditAction 枚举，此处统一）
+      // 从 record 上层抓 workflowRunId（如有），让 canary 启动的所有审计都能溯源到顶层 workflowRun
+      const linkedWorkflowRunId = record?.workflowRunId ?? undefined;
+      const writeTriggerAudit = async (
+        action: string,
+        detail: string,
+        riskLevel: "low" | "medium" | "high" | "critical",
+        targetType: string = "proposal",
+        contextSnapshot?: Record<string, unknown>,
+      ) => {
+        const { writeAuditLog } = await import("@/lib/server/audit");
+        await writeAuditLog({
+          actor: decidedBy,
+          action,
+          targetType,
+          targetId: proposalId,
+          detail,
+          riskLevel: riskLevel === "critical" ? "high" : riskLevel,
+          workspaceId: ctx.workspaceId,
+          contextSnapshot,
+          workflowRunId: linkedWorkflowRunId,
+        });
+      };
+
+      if (!proposal) {
+        await writeTriggerAudit(
+          AuditAction.CANARY_SKIPPED,
+          `提案不存在，跳过 canary 启动`,
+          "low",
+        );
+        return;
+      }
+
+      // ── X 策略核心 v3.00.07-beta：调 startCanary 之前先把 HarnessProposal.status
+      //    从 pending/draft 推到 approved，避免 canary.ts:160 强校验 ProposalNotApprovedError
+      if (proposal.status === "pending" || proposal.status === "draft") {
+        await prisma.harnessProposal.update({
+          where: { id: proposalId },
+          data: {
+            status: "approved",
+            reviewedBy: decidedBy,
+            reviewedAt: new Date(),
+          },
+        });
+        // 写一条审计留痕：明确「status 推进」动作，让审批闭环可追踪
+        await writeTriggerAudit(
+          AuditAction.APPROVAL_GRANTED,
+          `审批通过后联动将 HarnessProposal.status 从 ${proposal.status} 推进到 approved，准备启动 Canary`,
+          "low",
+          "proposal",
+          { stage: "x-strategy-status-push", fromStatus: proposal.status, toStatus: "approved" },
+        );
+      }
+
       const { startCanary } = await import("@/lib/server/canary");
       const { getLatestSnapshot } = await import("@/lib/server/harness-snapshot");
       let agentIds: string[] = [];
@@ -82,17 +177,50 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       } catch {};
       const targetAgentId = agentIds.length > 0 ? agentIds[0] : "default";
       const snapshot = await getLatestSnapshot(proposal.workspaceId, targetAgentId);
-      if (!snapshot) return;
-      await startCanary({ proposalId, workspaceId: proposal.workspaceId, agentId: targetAgentId, snapshotId: snapshot.snapshotId, startedBy: "system" });
+      if (!snapshot) {
+        await writeTriggerAudit(
+          AuditAction.CANARY_SKIPPED,
+          `未找到 active 快照（agentId: ${targetAgentId}），跳过 canary 启动`,
+          "medium",
+        );
+        return;
+      }
+
+      // ── 启动 canary，失败兜底不再 500 ──
+      try {
+        await startCanary({
+          proposalId,
+          workspaceId: proposal.workspaceId,
+          agentId: targetAgentId,
+          snapshotId: snapshot.snapshotId,
+          startedBy: decidedBy,
+        });
+      } catch (canaryErr: any) {
+        const errMsg = canaryErr?.message || String(canaryErr);
+        await writeTriggerAudit(
+          AuditAction.CANARY_START_FAILED,
+          `Canary 启动失败: ${errMsg}`,
+          "high",
+          "proposal",
+          { errorName: canaryErr?.name, errorMessage: errMsg },
+        );
+        // 静默吞掉：审批本身已成功落库，canary 失败不应回滚 approval.decision
+      }
     },
-  });
+  }, { confirmed });
+  } catch (err) {
+    if (err instanceof ApprovalConfirmationRequiredError) {
+      return err.response;
+    }
+    throw err;
+  }
 
   if (checkpoint.riskLevel === "high" || checkpoint.riskLevel === "critical") {
     await prisma.auditLog.create({
       data: {
         workspaceId: ctx.workspaceId,
         actor: ctx.userId || decidedBy || "system",
-        action: "approval.decision",
+        action: AuditAction.APPROVAL_DECISION,
         targetType: "approval",
         targetId: checkpoint.checkpointId,
         detail: `管理员决策高危审批点 (${checkpoint.riskLevel}) -> [${decision}]. 审批摘要: ${checkpoint.actionSummary}`,
@@ -128,7 +256,7 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
         data: {
           workspaceId: ctx.workspaceId,
           actor: decidedBy,
-          action: "workflow.resume.failed",
+          action: AuditAction.WORKFLOW_RESUME_FAILED,
           targetType: "workflow_run",
           targetId: checkpoint.workflowRunId,
           detail: `审批通过但 WorkflowRun 恢复失败：${String(resumeErr)}`,
@@ -139,6 +267,161 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     }
   }
   // ─── END 审批后唤醒 ────────────────────────────────────────────────────────
+
+  // ─── Stage 1 P1 更新：InviteCampaign 创建审批钩子 ────────────────────────────
+  // 仅当 inputSnapshot.type === INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE 时激活 Campaign。
+  // P1 更新：审批通过后签发 Token 并创建 InviteEmailOutbox（替代 P0 的
+  //   TOKEN_DELIVERY_NOT_AVAILABLE_IN_P0）。
+  // 严格 append-only：不触达既有 workflowRunId resume 路径。
+  const inputSnapshot = checkpoint.inputSnapshot as Record<string, unknown> | null | undefined
+  const snapshotType = inputSnapshot?.type
+  const campaignIdFromSnapshot =
+    typeof inputSnapshot?.campaignId === "string"
+      ? (inputSnapshot.campaignId as string)
+      : null
+
+  if (
+    decision === "approved" &&
+    snapshotType === INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE &&
+    campaignIdFromSnapshot
+  ) {
+    try {
+      const { activateInviteCampaign } = await import(
+        "@/lib/server/invite/activate-campaign"
+      )
+      // P1：传递 issueTokens=true + baseUrl 以签发 Token 并创建 Email Outbox
+      const baseUrl =
+        process.env.NEXT_PUBLIC_BASE_URL ??
+        `https://${process.env.VERCEL_URL ?? "localhost:3000"}`
+
+      const result = await activateInviteCampaign({
+        campaignId: campaignIdFromSnapshot,
+        approvedBy: decidedBy,
+        approvalCheckpointId: id,
+        issueTokens: true,   // P1：激活时签发 token
+        baseUrl,             // P1：用于构建 redeemUrl
+      })
+
+      if (result.kind === "already-active") {
+        // 幂等返回：append 一条 audit 记录决策事实
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor: decidedBy,
+            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_NOOP,
+            targetType: "InviteCampaign",
+            targetId: campaignIdFromSnapshot,
+            detail: `InviteCampaign 已是 ACTIVE 状态，本次审批已为幂等 noop`,
+            riskLevel: "low",
+            status: "success",
+            contextSnapshot: {
+              approvalCheckpointId: id,
+              previousDecision: "already-active",
+            },
+          },
+        })
+      } else if (result.kind === "rejected-or-closed") {
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor: decidedBy,
+            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
+            targetType: "InviteCampaign",
+            targetId: campaignIdFromSnapshot,
+            detail: `InviteCampaign 状态为 ${result.status}，跳过激活`,
+            riskLevel: "medium",
+            status: "failed",
+            contextSnapshot: {
+              approvalCheckpointId: id,
+              currentStatus: result.status,
+            },
+          },
+        })
+      }
+      // result.kind === "not-found" 也写一条失败审计（防御性）
+      else if (result.kind === "not-found") {
+        await prisma.auditLog.create({
+          data: {
+            workspaceId: ctx.workspaceId,
+            actor: decidedBy,
+            action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_SKIPPED,
+            targetType: "InviteCampaign",
+            targetId: campaignIdFromSnapshot,
+            detail: `InviteCampaign 不存在`,
+            riskLevel: "medium",
+            status: "failed",
+            contextSnapshot: {
+              approvalCheckpointId: id,
+            },
+          },
+        })
+      }
+    } catch (activateErr) {
+      // 激活失败不阻断审批响应本身，但写降级审计
+      console.error(
+        "[decide] InviteCampaign activation failed:",
+        activateErr,
+      )
+      await prisma.auditLog.create({
+        data: {
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: AuditAction.INVITE_CAMPAIGN_ACTIVATE_FAILED,
+          targetType: "InviteCampaign",
+          targetId: campaignIdFromSnapshot ?? "unknown",
+          detail: `审批通过但 InviteCampaign 激活失败：${String(activateErr)}`,
+          riskLevel: "high",
+          status: "failed",
+          contextSnapshot: {
+            approvalCheckpointId: id,
+            error: String(activateErr),
+          },
+        },
+      })
+    }
+  }
+
+  // 拒绝分支：若 approval 类型为 InviteCampaign 创建，拒绝时落 REJECTED 状态
+  if (
+    decision === "rejected" &&
+    snapshotType === INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE &&
+    campaignIdFromSnapshot
+  ) {
+    try {
+      const { rejectInviteCampaign } = await import(
+        "@/lib/server/invite/reject-campaign"
+      )
+      await rejectInviteCampaign({
+        campaignId: campaignIdFromSnapshot,
+        rejectedBy: decidedBy,
+        reason: comment,
+        approvalCheckpointId: id,
+      })
+    } catch (rejectErr) {
+      console.error(
+        "[decide] InviteCampaign rejection failed:",
+        rejectErr,
+      )
+      // 拒绝失败写降级审计
+      await prisma.auditLog.create({
+        data: {
+          workspaceId: ctx.workspaceId,
+          actor: decidedBy,
+          action: AuditAction.INVITE_CAMPAIGN_REJECT_FAILED,
+          targetType: "InviteCampaign",
+          targetId: campaignIdFromSnapshot ?? "unknown",
+          detail: `审批拒绝但 InviteCampaign 状态写入失败：${String(rejectErr)}`,
+          riskLevel: "high",
+          status: "failed",
+          contextSnapshot: {
+            approvalCheckpointId: id,
+            error: String(rejectErr),
+          },
+        },
+      })
+    }
+  }
+  // ─── END Stage 3 P0 追加 ────────────────────────────────────────────────────
 
   return Response.json({ success: true, data: checkpoint });
 }, "MEMBER");

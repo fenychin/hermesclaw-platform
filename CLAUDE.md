@@ -1,6 +1,6 @@
 # CLAUDE.md — HermesClaw 工程协作与实现约束
-## 版本：v3.5
-## 日期：2026-06-30
+## 版本：v3.6
+## 日期：2026-07-09
 
 ---
 
@@ -269,8 +269,11 @@ OpenClaw 不得：
 
 # 9. 开发顺序约束
 
-建议统一开发顺序（特别是对 AI Coding Agent）：
+**v3.6 起强制**：任何修复 BUG / 新增功能 / 重构 / 优化任务，必须按以下顺序执行。
+**第 0 步「上游接口审查」不可跳过**，未产出 UIRR 决策表不得进入第 1 步。
+详细规则见 [§16 上游接口优先审查清单](#16-上游接口优先审查清单v34400-dev) 与 AGENTS.md §12。
 
+0. **上游接口审查（UIRR）**：按 Industry Pack → Harness 治理对象 → OpenClaw 上游 → Hermes Agent 上游 → 既有 adapter 封装 五层顺序，穷尽可复用方案；只有 1-5 层全部 ❌ 时才允许自研（需写决策记录）。
 1. **归类运行域**：先判断需求属于 Hermes / OpenClaw / Industry Pack 哪一层。  
 2. **补齐契约**：在 `packages/event-contracts` / `packages/harness-schema` 中定义或修改必要的类型与 schema。  
 3. **编写最小用例**：为新契约编写最小 e2e 测试（从 TaskEnvelope 到 ExecutionEvent 的闭环）。  
@@ -286,6 +289,36 @@ OpenClaw 不得：
 - Hermes ↔ OpenClaw 之间的关键路径必须有 e2e 测试（模拟真实事件与回执）。  
 - 所有与高危动作相关的改动，必须在测试中覆盖：拒绝路径、审批路径、回滚路径。  
 - CI 流水线必须执行：类型检查 + 单元测试 + e2e 测试 + lint + schema 断言。
+
+## 10.1 门禁临时豁免框架
+
+当 CI 门禁项因环境限制（如本机无 Docker/PostgreSQL/Gateway）或历史技术债无法在当前 release 周期内关闭时，可申请临时豁免。
+
+### 豁免条件（必须全部满足）
+
+1. **不影响 V2 runtime contract / migration / OpenClaw / RBAC / AuditLog**
+2. **有正式 issue 编号 / owner / due date（≤30 天）**
+3. **有风险说明与隔离证明**（证明不影响 release 路径）
+4. **release owner 显式签字**（记录在 `docs/verification/EXEMPTIONS.md`）
+5. **不得通过 skip / ignore / eslint-disable 隐藏**
+
+### 不可豁免的项
+
+- V2 contract 测试失败
+- V2 migration 失败
+- V2 OpenClaw 闭环失败
+- V2 RBAC 失败
+- 安全漏洞
+
+### 豁免上限
+
+- 同一 release 周期内豁免项总数 ≤10
+- 单项豁免累计 ≤30 天；逾期自动升级为 P0 blocker
+- lint 类豁免需配套治理工单（按域分批，有中间里程碑）
+
+### 豁免记录
+
+所有豁免项必须登记在 `docs/verification/EXEMPTIONS.md`，包含：门禁、失败项、类别、根因、修复路径、owner、due date、status。
 
 ---
 
@@ -1065,3 +1098,314 @@ SSE flow tick (每 3s) → Context value 变化 → 8 面板全重渲染
 3. 扩展 `capability-registry.ts` 绑定逻辑。
 4. 做 Session 三表迁移，附带回填脚本与数据校验。
 5. 最后才接入前端页面与真实 Hermes/OpenClaw Adapter。
+
+---
+
+# 16. 上游接口优先审查清单（v3.44.00-dev）
+
+> 本章节是 AGENTS.md §12「上游接口优先审查制度」的工程实现手册。
+> 适用于所有 AI Coding Agent、人类工程师、Code Reviewer。
+> 任何修复 / 新增 / 重构任务都必须先经过本清单，否则视为违反 §9.0 与 AGENTS.md §12。
+
+## 16.1 为什么需要这份清单
+
+HermesClaw 是「三域架构 OS」项目：Hermes Control Kernel + OpenClaw Execution Runtime + Industry Pack Layer。
+上游 OpenClaw 与 Hermes Agent 在「搜索、抓取、连接器、MCP、Skill 库、定时任务、邮件、文件、审批、记忆、模型路由、通道、监控、审计、认证」等 15+ 高频能力上**已经提供了等价接口**。
+
+如果每一次修复或新功能都**自研**，会带来三类问题：
+1. **重复造轮子**：上游已有的能力（web search、cron、email connector、skill loader 等）本可零成本接入
+2. **治理门禁被绕过**：自研的 send / fetch / cron 实现往往不会主动写 AuditLog，不会触发 ApprovalCheckpoint，不会走 §6.5/§6.6 校验
+3. **版本漂移**：自研路径与上游版本解耦，未来升级时双向断链
+
+本清单的使命：**先把上游「借车」入口用尽，最后再讨论「造车」**。
+
+## 16.2 五层 UIRR 流程（强制）
+
+任何 BUG 修复 / 新功能开发 / 重构 / 性能优化 **动手前**，按以下顺序做 UIRR（Upstream Interface Reuse Review）：
+
+| 层级 | 检查目标 | 命中标准 | 命中后动作 |
+|------|----------|----------|------------|
+| **L1 — Industry Pack 扩展** | manifest 注入 / workflow template / skill pack / connector mapping | 行业包机制能否改写行为 | 改 manifest.yaml，**不写新代码** |
+| **L2 — Harness 治理对象** | WorkflowTemplate / SkillBinding / MemoryPolicy / ConnectorPolicy / EvalRuleSet | Harness 治理对象能否改写行为 | 调 proposal engine / 编辑 harness bundle |
+| **L3 — OpenClaw 上游** | CLI / HTTP / WebSocket / MCP / 事件协议 | 上游是否提供等价 API | 在 `packages/openclaw-adapter` 写版本锁定封装 |
+| **L4 — Hermes Agent 上游** | skills / sessions / memory / tools / plugins | 上游是否提供等价能力 | 在 `packages/hermes-kernel` 写封装层 |
+| **L5 — 既有 adapter** | `packages/openclaw-adapter` / `packages/hermes-kernel` 既有导出 | 既有封装能否直接复用 | **直接 import**，零新代码 |
+
+**L1-L5 任一命中即停止**，进入实现阶段。L1-L5 全 ❌ 时，触发 §16.5 自研豁免流程。
+
+## 16.3 15 项能力清单（§C.9.1 原文 + L.9.1 grep 实测交叉核实 / v3.6.2）
+
+> **v3.6.2 二次修正**：
+> - v3.6 初版自造 15 项清单 → 已废
+> - v3.6.1 声称"已 grep 核实"但仍有 18 处错误 → 已废
+> - **v3.6.2（当前）**：逐项对照 §C.9.1 原文（m11 行 850-866）+ L.9.1 grep 实测（m11 行 2543-2556），两源交叉核实
+> §C.9 等级定义（仅 L0-L3，**无 L4**）：L0 完全无实现 / L1 代码占位 / L2 有 Adapter 无业务调用方 / L3 有真实业务调用方
+
+### 16.3.1 15 项能力（OpenClaw 7 + Hermes 8 = 15）
+
+| # | 能力 | 归属 | 契约强度 | §C.9.1 真实状态（原文）| L.9.1 grep 实测 | 真实缺口 |
+|---|------|------|----------|-----------------------|----------------|---------|
+| 1 | Session 会话循环 | Hermes | 强 | L1（代码占位）| —（未覆盖）| 无生产调用链；两套并行实现需统一 |
+| 2 | Memory 检索/写入 | Hermes | 强 | L3（自建）+L1（原生占位）| MemoryRevision 模型+契约+UI ✅（§C.9 偏保守）| 缺 topK 调用 |
+| 3 | Skills 调用 | Hermes+Industry Pack | **弱** | L3（自建 workflow+intel）+L1（原生占位）| —（L.9.1 #10"Skills 自学习"为独立能力）| 契约最弱 |
+| 4 | Model Picker | Hermes | 强 | L3（简化实现）| 4 provider ✅ + `/api/models` ✅ + `/settings/models` UI 不存在（§C.9 偏保守）| 缺前端 Picker UI |
+| 5 | Cron 任务（用户级）| Hermes（推导）| **未定义** | L3（系统级）+L0（用户级）| 系统 ✅ + 用户级 `/api/cron/jobs` 不存在 | 缺用户级 Cron API+UI |
+| 6 | Kanban 多 Agent 协作 | Hermes | 强 | L3（后端）+L0（前端 UI）| `/api/orchestration/.../kanban` ✅ + `page-client.tsx` ✅（§C.9 偏保守）| UI 已存在，需挂主导航 |
+| 7 | 多渠道消息 | OpenClaw | 强 | L3（通用后端）+L2（私有 IM）+L0（前端）| `ChannelConfigAdapter` ✅ + 6 单测 ✅ + 3 TS2554 错误 | 缺前端 UI+业务调用方 |
+| 8 | ExecutionEvent 流 | OpenClaw | 强 | L3（契约+Intel SSE）+L2（通用 Adapter）+L1（真实 WebSocket）| —（未覆盖）| 通用 Adapter 无业务调用方 |
+| 9 | ActionReceipt 回执 | OpenClaw | 强 | **L3（最完整，3 个真实 callsite）** | 3 连接器+校验全实现（L.9.1 称"L4"，§C.9 原文为 L3）| 无需打通，加 UI 面板 |
+| 10 | Device/Node 配对 | OpenClaw | 中 | L2（Adapter）+L0（API/前端/测试）| `DevicePairingAdapter` ✅ + `/api/devices` 不存在 + 无 Prisma 模型 | 缺 Prisma+API+UI |
+| 11 | MCP Server Registry | OpenClaw+Hermes | **未定义** | L2（两个 Adapter）+L0（API/前端/打通）| `MCPRegistryAdapter` 6 方法 ✅ + 单测 ✅ + `/api/mcp/servers` 不存在 | 缺 API 路由+业务调用方 |
+| 12 | Gateway Session 路由 | OpenClaw | 强 | L2（CLI Bridge）| —（未覆盖）| 无 Session 对象；CLI bridge 不支持重订订阅 |
+| 13 | Connector Tools | OpenClaw | 强 | L3（email/http/openclaw-gateway）+两套并行风险 | `connectors.ts` schema 统一 ✅ + `/api/openclaw/tools/[id]` 不存在 | 缺 API 端点+工具路由层 |
+| 14 | Supermemory session-level ingest | Hermes | **未定义** | L0（0% 实现）| 全仓库无任何代码证据（§C.9 准确）| 全新设计 |
+| 15 | MCP Server 暴露（stdio）| Hermes Runtime Pool | 中 | L2（Runtime Pool + MCP stdio 客户端）| MCP Server 模型 ✅ + Runtime Pool 已打通（§C.9 偏保守）| 缺 RuntimePool 桥接到 stdio |
+
+### 16.3.2 三档分组（基于 §C.9.1 最高 L 等级）
+
+| 档位 | 含义 | 数量 | 列表 |
+|------|------|------|------|
+| 🟢 **A 档 — 巩固 L3** | 最高等级达 L3，强化 + 文档化 + 补齐 L0 子项 | **9** | #2 Memory / #3 Skills / #4 Model Picker / #5 Cron 系统级 / #6 Kanban 后端 / #7 多渠道通用后端 / #8 ExecutionEvent Intel SSE / #9 ActionReceipt / #13 Connector Tools |
+| 🟡 **B 档 — 升级 L2 → L3** | 最高等级 L2（有 Adapter 无生产调用方）| **4** | #10 Device / #11 MCP Registry / #12 Gateway Session / #15 MCP stdio |
+| 🔴 **C 档 — 从 ≤L1 开始打通** | 最高等级 ≤L1，从头接入 | **2** | #1 Session L1 / #14 Supermemory L0 |
+
+**A 9 + B 4 + C 2 = 15 项**。
+
+> **注**：A 档内 #5/#6/#7 含 L0 子项（前端 UI / 用户级 API），L.9.1 已部分修正（#6 Kanban UI 已存在）。
+
+### 16.3.3 每项的工程实现细节（§C.9.1 + L.9.1 交叉核实）
+
+#### 1. Session 会话循环（L1）
+
+- **三域归属**：Hermes
+- **§C.9.1 状态**：L1（代码占位）
+- **L.9.1 实测**：未覆盖
+- **打通动作**：保留 `prisma.session`（主表）+ 新增 `HermesCognitiveSession` / `OpenClawDeliverySession` / `WorkflowSession` 三表拆分（§3.6）
+- **责任模块**：`packages/hermes-kernel/src/session/` + `apps/web/src/lib/server/session/`
+
+#### 2. Memory 检索/写入（L3 自建 + L1 原生占位）
+
+- **三域归属**：Hermes
+- **§C.9.1 状态**：L3（自建）+L1（Hermes 原生占位）
+- **L.9.1 实测**：§C.9 偏保守 — MemoryRevision 模型+契约+UI ✅ 已实现
+- **打通动作**：补齐 topK 参数（MemoryRevision 已就绪无需新建）
+- **责任模块**：`packages/hermes-kernel/src/memory/`
+
+#### 3. Skills 调用（L3 + L1）
+
+- **三域归属**：Hermes + Industry Pack
+- **§C.9.1 状态**：L3（自建 workflow+intel）+L1（Hermes 原生占位）
+- **L.9.1 实测**：L.9.1 #10 "Skills 自学习"为独立能力（LearnedSkillDraft 模型 + approve/reject API ✅），非 §C.9 #3 "Skills 调用"
+- **打通动作**：保留 6 套标准 skill YAML（§3.2.1）；Skills 自学习单列为 L.9.1 #10
+- **责任模块**：`prisma/seed-skills.ts` + `packages/industry-pack-sdk/`
+
+#### 4. Model Picker（L3）
+
+- **三域归属**：Hermes
+- **§C.9.1 状态**：L3（简化实现，未接 Hermes 400+ Catalog）
+- **L.9.1 实测**：§C.9 偏保守 — **4 provider** ✅（非 2 个）+ `/api/models` ✅ 已存在（非"无路由"）+ `/settings/models` UI 不存在
+- **打通动作**：新增 `/settings/models` 前端 Picker UI（后端已就绪）
+- **责任模块**：`apps/web/src/lib/server/llm-provider.ts` + `apps/web/src/app/(workspace)/settings/models/`
+
+#### 5. Cron 任务用户级（L3 系统级 + L0 用户级）
+
+- **三域归属**：Hermes（推导）
+- **§C.9.1 状态**：L3（系统级）+L0（用户级）
+- **L.9.1 实测**：`/api/hermes/cron` 系统 ✅ + 用户级 `/api/cron/jobs` 不存在 + `harness/cron` ✅
+- **打通动作**：8 模板 `targetWorkflowTemplateId` 关联真实 WorkflowRun（M.8 遗留）+ 升级 cron-parser
+- **责任模块**：`apps/web/src/lib/server/scheduler/`
+
+#### 6. Kanban 多 Agent 协作（L3 后端 + L0 前端 UI）
+
+- **三域归属**：Hermes
+- **§C.9.1 状态**：L3（后端）+L0（前端 Kanban UI）
+- **L.9.1 实测**：§C.9 偏保守 — `/api/orchestration/[sessionId]/kanban` ✅ + `agents/kanban/page-client.tsx` ✅ **UI 已存在**
+- **打通动作**：挂到主导航 + 子工作流入口（非"新建页面"）
+- **责任模块**：`apps/web/src/app/(workspace)/agents/kanban/`
+
+#### 7. 多渠道消息（L3 + L2 + L0）
+
+- **三域归属**：OpenClaw
+- **§C.9.1 状态**：L3（通用后端）+L2（私有 IM）+L0（前端）
+- **L.9.1 实测**：`ChannelConfigAdapter` ✅ + 6 单测 ✅ + 3 TS2554 错误
+- **打通动作**：统一两套到 CapabilityRegistry + 补前端 UI + 接入飞书/企业微信
+- **责任模块**：`packages/openclaw-adapter/src/channel/` + `apps/web/src/lib/server/connectors/`
+
+#### 8. ExecutionEvent 流（L3 + L2 + L1）
+
+- **三域归属**：OpenClaw
+- **§C.9.1 状态**：L3（契约+Intel SSE）+L2（通用 Adapter）+L1（真实 WebSocket）
+- **L.9.1 实测**：未覆盖
+- **打通动作**：`ExecutionEventAdapter` 接生产调用方 + 补 `run.*`/`tool.*` SSE 通道
+- **责任模块**：`packages/openclaw-adapter/src/event-stream/`
+
+#### 9. ActionReceipt 回执（L3 最完整）
+
+- **三域归属**：OpenClaw
+- **§C.9.1 状态**：**L3（最完整，3 个真实 callsite）** — 注：§C.9 无 L4，L.9.1 称"L4"但 §C.9 原文为 L3
+- **L.9.1 实测**：3 个真实连接器（http/email/approval）+ 校验全实现
+- **打通动作**：巩固 + 文档化 + 加可见 UI 面板（无需新增核心能力）
+- **责任模块**：`apps/web/src/lib/server/audit.ts` + `connectors/`
+
+#### 10. Device/Node 配对（L2 + L0）
+
+- **三域归属**：OpenClaw
+- **§C.9.1 状态**：L2（Adapter）+L0（API/前端/测试）
+- **L.9.1 实测**：`DevicePairingAdapter` ✅ + `/api/devices` 不存在 + 无 Prisma 模型
+- **打通动作**：补 Prisma model + API route + 前端组件
+- **责任模块**：`packages/openclaw-adapter/src/device/` + `apps/web/src/app/api/devices/`
+
+#### 11. MCP Server Registry（L2 + L0）
+
+- **三域归属**：OpenClaw+Hermes
+- **§C.9.1 状态**：L2（两个 Adapter）+L0（API/前端/打通）
+- **L.9.1 实测**：`MCPRegistryAdapter` 6 方法 ✅ + 单测 ✅ + `/api/mcp/servers` 不存在
+- **打通动作**：打通到 `capability-registry.ts`（§3.1.1）+ 新增 API route
+- **责任模块**：`packages/openclaw-adapter/src/mcp/` + `apps/web/src/app/api/mcp/`
+
+#### 12. Gateway Session 路由（L2）
+
+- **三域归属**：OpenClaw
+- **§C.9.1 状态**：L2（CLI Bridge）
+- **L.9.1 实测**：未覆盖
+- **打通动作**：CLI bridge 升级支持重订订阅 + 引入 Session 对象模型
+- **责任模块**：`packages/openclaw-adapter/src/gateway/`
+
+#### 13. Connector Tools（L3 + 两套并行风险）
+
+- **三域归属**：OpenClaw
+- **§C.9.1 状态**：L3（email/http/openclaw-gateway）+两套并行风险
+- **L.9.1 实测**：`connectors.ts` schema 统一 ✅ + `/api/openclaw/tools/[id]` 不存在
+- **打通动作**：新增 `/api/openclaw/tools/[id]` 路由（schema 已统一）
+- **责任模块**：`packages/openclaw-adapter/src/tools/` + `apps/web/src/app/api/openclaw/tools/`
+
+#### 14. Supermemory session-level ingest（L0 / 0%）
+
+- **三域归属**：Hermes
+- **§C.9.1 状态**：L0（0% 实现）
+- **L.9.1 实测**：全仓库无任何代码证据（§C.9 准确）
+- **打通动作**：短期监控上游 + 中期准备封装层 + 长期接入
+- **退出条件**：上游 Hermes 暴露 `memory.session.ingest` MCP 工具时
+- **责任模块**：`packages/hermes-kernel/src/memory/super/`
+
+#### 15. MCP Server 暴露（stdio / L2）
+
+- **三域归属**：Hermes Runtime Pool
+- **§C.9.1 状态**：L2（Runtime Pool + MCP stdio 客户端）
+- **L.9.1 实测**：§C.9 偏保守 — MCP Server 模型 ✅ + Runtime Pool 已打通
+- **打通动作**：缺 RuntimePool 桥接到 stdio
+- **责任模块**：`packages/hermes-runtime-pool/src/mcp/`
+
+### 16.3.4 §C.9.2 识别的并行实现必须统一（不可新增第三套）
+
+§C.9.2 识别出**三套并行实现**必须先统一，再讨论新功能：
+
+1. **多渠道消息并行**（详见 16.3.3 #7）：
+   - A 套：`adapters/openclaw/channel-config.ts`（16 种渠道类型）
+   - B 套：`connectors/email-connector.ts` / `http-connector.ts`
+   - **统一方向**：A 套作为 channel registry（配置），B 套作为 connector executor（执行），通过 §3.1.1 `CapabilityRegistration` 桥接
+
+2. **MCP 概念并行**（详见 16.3.3 #11 + #15）：
+   - A 套：`adapters/openclaw/mcp-registry.ts`（OpenClaw 层，管理外部 MCP Server）
+   - B 套：`adapters/hermes/mcp-client.ts`（Hermes 层，stdio 与 Hermes Agent 通信）
+   - **统一方向**：A 套是 Registry（治理），B 套是 Client（执行），不可混为一谈
+
+3. **Cron 任务并行**（M11.3 Phase 0 已处置）：
+   - A 套（保留）：`/api/schedules` + `prisma.userSchedule`（L3 完整）
+   - B 套（已删）：`/api/hermes/cron` + `globalThis.__hermesCronStore`（L0 内存）
+   - 详见 m11 §M.1 Phase 0
+
+> 任何新增第三套实现均视为 P0 治理事故。
+
+## 16.4 UIRR 决策表模板
+
+每次修复 / 新增任务，PR 描述或工作日志中**必须**包含本表（缺失则打回）：
+
+```markdown
+## UIRR 决策表（v3.44 强制）
+
+**任务**：[一句话描述]
+**运行域归类**：Hermes / OpenClaw / Industry Pack / Frontend
+**审查人**：
+**审查时间**：
+
+| 层级 | 候选方案 | 验证结果 | 否决/采用理由 |
+|------|----------|----------|---------------|
+| L1 — Industry Pack 扩展 | manifest / workflow template | ✅/❌ | |
+| L2 — Harness 治理对象 | workflow / skill / policy | ✅/❌ | |
+| L3 — OpenClaw 上游 | CLI / HTTP / WS / MCP | ✅/❌ | 引用版本号 + 文档链接 |
+| L4 — Hermes Agent 上游 | skill / session / memory | ✅/❌ | 引用版本号 + 文档链接 |
+| L5 — 既有 adapter | `packages/openclaw-adapter` / `hermes-kernel` | ✅/❌ | 文件路径 + 函数名 |
+| L6 — 自研实现 | 本次新增代码 | ✅/❌ | 触发条件须满足 §16.5 全部 4 条 |
+
+**最终方案**：[一句话]
+**退出条件**：（仅 L6 时填写）上游提供该能力时切换回去的版本号
+```
+
+## 16.5 自研豁免的 4 条硬门槛
+
+只有满足**全部**条件时，才允许跳过上游接口做自研（**与 AGENTS.md §12.4 一致**）：
+
+1. ✅ 上游接口**根本不存在**该能力（非文档缺失，而是上游确认无 roadmap）
+2. ✅ 上游接口**存在但与治理门禁冲突**（如 OpenClaw direct send 会绕过 §6.2/§6.5/§6.6）
+3. ✅ 上游接口**性能 / 稳定性无法满足**（必须有数据证据，非主观判断）
+4. ✅ **不存在任何扩展点**能改写行为（Harness / Industry Pack / Connector 全 1-5 层用尽）
+
+任意一条不满足，禁止自研。
+
+## 16.6 自研决策记录文件
+
+所有自研豁免必须写入 `docs/upstream-decisions.md`（由 AGENTS.md §12.5 钦定），格式：
+
+```markdown
+## YYYY-MM-DD | 决策标题
+
+- 触发需求：（业务场景）
+- 上游版本：OpenClaw vX.Y.Z / Hermes Agent vA.B.C
+- 审查结论：上游能力 X.Y.Z 不可直接复用的具体原因（逐条对应 §16.5 4 条门槛）
+- 兜底方案：（本次自研路径与文件路径）
+- 退出条件：（上游哪个版本提供该能力后，应切换回去）
+- 决策人：@(OWNER)
+- 决策跟踪：每 6 个月 review 一次，必要上升为上游 PR
+```
+
+## 16.7 AI Coding Agent 行为约束
+
+AI Coding Agent（Claude Code / Trae / Cursor 等）接到任何修复 / 新增 / 优化任务时：
+
+1. **第一动作**：产出 UIRR 决策表（§16.4 模板），未产出不得写代码
+2. **第二动作**：把决策表粘贴到回复中，让人类一眼看到 L1-L6 各层结论
+3. **第三动作**：命中 L1-L5 任一层时**立即停止**自研路径
+4. **第四动作**：命中 L6 时先征得人类确认 + 写入 `docs/upstream-decisions.md`
+5. **最终回复**：显式声明本轮 UIRR 结论，句式：
+   - `✅ 复用 [路径/接口名]：[理由]`
+   - `🆕 自研 [文件路径]（原因：[逐条对应 §16.5 4 条门槛]）`
+6. **违反本流程的 AI 输出必须被拒绝合并**
+
+## 16.8 与现有约定的一致性
+
+| 现有约定 | 本清单对应位置 |
+|----------|----------------|
+| AGENTS.md §0.3（允许替换控制核） | §16.0 整体定位 |
+| AGENTS.md §0.4（节点级 vs 组织级） | §16.3 #9/#14/#15 治理门禁说明 |
+| AGENTS.md §3.1.1（Capability Registry） | §16.3 #3 |
+| AGENTS.md §3.3.1（Email Connector） | §16.3 #7 |
+| AGENTS.md §6.1（RBAC） | §16.3 #15 |
+| AGENTS.md §6.2（审计必备） | §16.3 #14 |
+| AGENTS.md §6.5/§6.6（审批防线） | §16.3 #9 / §16.5 #2 |
+| AGENTS.md §7.3（不以修改上游为首选） | §16.1 整体反向延伸 |
+| AGENTS.md §9.4（LLM 复用） | §16.3 #11 |
+| AGENTS.md §10.3（禁止反向引用） | §16.6 / §16.7 物理约束 |
+| CLAUDE.md §2.2（Contract-First） | §16.7 #1 决策表先于代码 |
+| CLAUDE.md §2.4（上游原则继承） | §16.3 全部 15 项 |
+| CLAUDE.md §9.0（开发顺序） | 本章整体 |
+
+## 16.9 制度生效与审计
+
+- 本章自 CLAUDE.md v3.6（2026-07-09）起强制生效，与 AGENTS.md §12 配套。
+- 所有 PR 必须附 UIRR 决策表，CI / Reviewer 任一未检查视为不合规。
+- 每月 1 号由 OWNER 抽样审计上月 PR：
+  - **上游复用率** < 70% 视为上游接入不充分
+  - **自研豁免缺决策记录** = 视为治理违规
+  - **自研比例** > 30% 视为上游接入不充分，需触发现有 `packages/openclaw-adapter` 的功能补齐
+- 本章修订须经 Workspace ADMIN 审批，不得 AI 自动改动。

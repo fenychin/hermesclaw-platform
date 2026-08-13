@@ -9,20 +9,29 @@ import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { useAgentStore } from "@/stores/agent-store";
 import { useProjectStore } from "@/stores/project-store";
 import { useTradeStore } from "@/stores/trade-store";
+import { useSkillStore, useSkillEventBridge } from "@/stores/skill-store";
+import { OpenClawStreamProvider } from "@/contexts/openclaw-stream-context";
 
-import dynamic from "next/dynamic";
-
-// PERF(v3.42.05): 生产模式安全——next build 预编译所有路由，无冷编译延迟。
-// dev 模式仍禁用（避免 Turbopack 编译触发死亡螺旋）。
-const OpenClawStreamBridge =
-  process.env.NODE_ENV === "production"
-    ? dynamic(() => import("./openclaw-stream-bridge").then(m => ({ default: m.OpenClawStreamBridge })), { ssr: false })
-    : () => null;
+/**
+ * AppShell —— 工作台外壳（v3.44.00-dev）
+ *
+ * 【PERF v3.44】OpenClawStreamProvider 上提到 AppShell 根，让 Provider Context 覆盖
+ * 整个工作台（Sidebar/TopBar/main 全部子树），从而：
+ * - /api/openclaw/events 单一连接被全工作台共享
+ * - 子页面（agents/[id] 等）可通过 useOpenClawStreamContext() 消费
+ *
+ * dev 模式短路（CLAUDE.md §14.4 / §15.7）：
+ * - dev 模式直接渲染 children，避免 SSE 撞上 Turbopack 冷编译触发全站 Failed to fetch 死亡螺旋
+ * - 生产模式：渲染 OpenClawStreamProvider，正常建立 SSE 连接
+ */
 
 /** 工作台外壳：左侧侧边栏 + 右侧（TopBar + 主内容滚动区） */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const showIntelBanner = !pathname.startsWith("/industry-intelligence");
+
+  // P2-2 修复：挂载技能事件桥，订阅 SkillCreated/Updated/Deleted 等事件自动失效缓存
+  useSkillEventBridge();
 
   // ── 分级渲染策略 (R5) ──
   //   L0 (<100ms): 页面内容渲染 — 用户看到的第一个有效帧
@@ -49,6 +58,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         tradeState.loadIntelligence();
         (tradeState as any)._lastLoadedAt = now;
       }
+      // P2-2：技能 store 也加入预热（与 Skills 页 / Knowledge 页共用）
+      const skillState = useSkillStore.getState();
+      if (skillState.skills.length === 0 && !skillState.loading && (now - ((skillState as any)._lastLoadedAt ?? COOLDOWN_MS)) > COOLDOWN_MS) {
+        skillState.loadSkills();
+        (skillState as any)._lastLoadedAt = now;
+      }
       /* eslint-enable @typescript-eslint/no-explicit-any */
     }
 
@@ -57,10 +72,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t);
   }, []);
 
-  return (
+  // PERF(v3.44): 用 OpenClawStreamProvider 包裹工作台根，全工作台共享单一 SSE 连接
+  const shellContent = (
     <div className="bg-background flex h-screen overflow-hidden">
       <KeyboardShortcuts />
-      <OpenClawStreamBridge />
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar />
@@ -68,5 +83,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>
+  )
+
+  return process.env.NODE_ENV === "production" ? (
+    <OpenClawStreamProvider>{shellContent}</OpenClawStreamProvider>
+  ) : (
+    shellContent
   );
 }

@@ -23,6 +23,7 @@ directories:
   dashboards: true
   evalRules: true
   prompts: true
+  scenarios: true
 directory:
   agents:
     - foreign-trade-tracker

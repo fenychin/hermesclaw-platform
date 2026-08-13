@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, startTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { 
+import {
   ClipboardCheck,
   Clock,
-  ArrowRight, 
+  ArrowRight,
   AlertCircle,
   CheckCircle2,
   XCircle,
@@ -18,20 +18,20 @@ import {
   RefreshCw,
   User,
   Shield,
-  ExternalLink
+  ExternalLink,
+  Activity,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
+import { ConfirmRequiredDialog } from "@/components/common/confirm-required-dialog";
 import { cn } from "@/lib/utils";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, ConfirmationRequiredError } from "@/lib/api-client";
 import type { HarnessProposal } from "@hermesclaw/event-contracts";
 import { useWorkspaceData } from "@/hooks/use-workspace";
 import type { ApprovalCheckpoint } from "./page";
 import {
   PolicySnapshotVersion,
   AuditTraceId,
-  EventStreamStatusBadge,
-  useEventStreamStatus,
   EvidenceBadges,
 } from "@/components/common/evidence-badges";
 
@@ -50,7 +50,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   
   // Proposals 状态
   const [proposals, setProposals] = useState<HarnessProposal[]>(initialProposals);
-  const [proposalFilter, setProposalFilter] = useState<"all" | "draft" | "canary">("all");
+  const [proposalFilter, setProposalFilter] = useState<"all" | "pending" | "canary" | "approved" | "active" | "archived">("all");
   const [isProposalsLoading, setIsProposalsLoading] = useState(false);
 
   // Checkpoints 状态
@@ -69,7 +69,6 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   const [rejectComment, setRejectComment] = useState<string>("");
 
   const { workspace } = useWorkspaceData();
-  const eventStreamStatus = useEventStreamStatus();
 
   // 加载 Proposals
   const fetchProposals = useCallback((silent = false) => {
@@ -122,27 +121,37 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   // 客户端倒计时逻辑
   useEffect(() => {
     const timer = setInterval(() => {
-      setCheckpoints((prevList) =>
-        prevList.map((cp) => {
-          if (cp.status === "pending" && cp.remainingMs > 0) {
-            const nextRemaining = cp.remainingMs - 1000;
-            return {
-              ...cp,
-              remainingMs: Math.max(0, nextRemaining),
-              status: nextRemaining <= 0 ? "expired" : cp.status,
-            };
-          }
-          return cp;
-        })
-      );
+      // R3：startTransition 标记 setCheckpoints 为非紧急更新，
+      // 避免每秒整树 re-render 阻塞用户在 textarea 输入审批评论。
+      // React 19 自动让出主线程给用户交互。
+      startTransition(() => {
+        setCheckpoints((prevList) =>
+          prevList.map((cp) => {
+            if (cp.status === "pending" && cp.remainingMs > 0) {
+              const nextRemaining = cp.remainingMs - 1000;
+              return {
+                ...cp,
+                remainingMs: Math.max(0, nextRemaining),
+                status: nextRemaining <= 0 ? "expired" : cp.status,
+              };
+            }
+            return cp;
+          })
+        );
+      });
     }, 1000);
     return () => clearInterval(timer);
   }, []);
 
+  // 二次确认弹框状态（v3.44.x L3 二次确认）
+  const [pendingConfirm, setPendingConfirm] = useState<
+    { id: string; decision: "approved" | "rejected"; comment: string } | null
+  >(null);
+
   // 决策审批接口对接与乐观更新
-  const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected", comment?: string) => {
+  const handleDecideCheckpoint = async (id: string, decision: "approved" | "rejected", comment?: string, confirm = false) => {
     setIsDeciding(id);
-    const toastId = toast.loading("正在提交审批决策...");
+    const toastId = toast.loading(confirm ? "正在执行二次确认..." : "正在提交审批决策...");
 
     const originalCheckpoints = [...checkpoints];
 
@@ -151,15 +160,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
     );
 
     try {
-      const res = await fetch(`/api/approvals/${id}/decide`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision, comment, decidedBy: currentUser.id }),
-      });
-      const resData = await res.json();
-      if (!res.ok) {
-        throw new Error(resData.error || "决策提交失败");
-      }
+      await apiClient.decideApprovalCheckpoint(id, decision, currentUser.id, comment ?? "", confirm);
       toast.success(
         decision === "approved"
           ? "批准成功！任务已恢复并进入放行链路"
@@ -169,10 +170,35 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
       setActiveRejectId(null);
       setRejectComment("");
       fetchCheckpoints(checkpointFilter, true);
-    } catch (err: unknown) {
+    } catch (err) {
       setCheckpoints(originalCheckpoints);
+      // L3 二次确认：抛 ConfirmationRequiredError → 弹确认框 → 用户确认后以 confirm=true 重发
+      if (err instanceof ConfirmationRequiredError && !confirm) {
+        setPendingConfirm({ id, decision, comment: comment ?? "" });
+        toast.dismiss(toastId);
+        return;
+      }
       const message = err instanceof Error ? err.message : "未知错误";
-      toast.error(`决策提交失败: ${message}`, { id: toastId });
+      // v3.44.x P1-4.4：服务端已切到 expired / cancelled 时，客户端缓存可能滞后；
+      // 检测「过期 / 已超时 / 已决定 / cancelled」等终态消息，主动给出「立即刷新」按钮。
+      const isTerminal =
+        /超时|过期|已超时|已决定|已审批|已拒绝|cancelled|expired/i.test(message);
+      toast.error(
+        isTerminal
+          ? `该审批已过期或已被处理，请刷新列表查看最新状态：${message}`
+          : `决策提交失败: ${message}`,
+        {
+          id: toastId,
+          // 客户端缓存与服务端过期窗口偏差修复：提供一键刷新入口
+          action: isTerminal
+            ? {
+                label: "立即刷新",
+                onClick: () => fetchCheckpoints(checkpointFilter, true),
+              }
+            : undefined,
+          duration: 8000,
+        }
+      );
     } finally {
       setIsDeciding(null);
     }
@@ -195,11 +221,22 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
   };
 
   const filteredProposals = proposals.filter((p) => {
-    const isApprovalState = p.status === "draft" || p.status === "canary";
-    if (!isApprovalState) return false;
-    
-    if (proposalFilter === "all") return true;
-    return p.status === proposalFilter;
+    switch (proposalFilter) {
+      case "all":
+        return true;
+      case "pending":
+        return p.status === "draft" || p.status === "pending";
+      case "canary":
+        return p.status === "canary";
+      case "approved":
+        return p.status === "approved";
+      case "active":
+        return p.status === "active";
+      case "archived":
+        return p.status === "rejected" || p.status === "rolled-back" || p.status === "deprecated";
+      default:
+        return true;
+    }
   });
 
   return (
@@ -211,7 +248,6 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
             description="系统升级提案与运行时高危任务拦截决策面板"
           />
           <div className="self-start md:self-auto flex items-center gap-2.5">
-            <EventStreamStatusBadge status={eventStreamStatus} />
             {workspace && (
               <div className="flex items-center gap-2.5 bg-card/60 border border-border/60 rounded-xl px-4 py-2 text-xs font-semibold text-foreground backdrop-blur-sm shadow-sm">
                 <Shield className="size-4 text-primary animate-pulse" />
@@ -224,18 +260,27 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
           </div>
         </div>
 
-        {/* 分类 Tabs */}
+        {/* 分类 Tabs ── v3.00.07-beta 视觉解耦：为两个面板各自加独立徽章，让数据源清晰可辨 */}
         <div className="flex gap-6 border-b border-border/60 pb-1 text-sm font-semibold">
           <button
             onClick={() => setActiveCategory("proposals")}
             className={cn(
-              "pb-2.5 border-b-2 px-1 transition-all",
+              "pb-2.5 border-b-2 px-1 transition-all flex items-center gap-1.5",
               activeCategory === "proposals"
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             Harness 升级提案
+            {(() => {
+              // "需要关注" = 待审批 + 灰度中（不算已批准/已归档/历史）
+              const attention = proposals.filter(p => p.status === "draft" || p.status === "pending" || p.status === "canary").length;
+              return attention > 0 ? (
+                <span className="inline-flex items-center justify-center size-5 rounded-full bg-info/15 text-info text-xs font-bold">
+                  {attention}
+                </span>
+              ) : null;
+            })()}
           </button>
           <button
             onClick={() => setActiveCategory("checkpoints")}
@@ -258,39 +303,72 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
         {/* Harness 升级提案面板 */}
         {activeCategory === "proposals" ? (
           <>
-            <div className="flex items-center gap-2 border-b border-border pb-3">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
               <button
                 onClick={() => setProposalFilter("all")}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
-                  proposalFilter === "all" 
-                    ? "bg-primary text-primary-foreground shadow-sm" 
+                  proposalFilter === "all"
+                    ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-muted-foreground hover:bg-accent/40"
                 )}
               >
-                全部待办 ({proposals.filter(p => p.status === "draft" || p.status === "canary").length})
+                全部 ({proposals.length})
               </button>
               <button
-                onClick={() => setProposalFilter("draft")}
+                onClick={() => setProposalFilter("pending")}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
-                  proposalFilter === "draft" 
-                    ? "bg-warning/20 text-warning border border-warning/30" 
+                  proposalFilter === "pending"
+                    ? "bg-warning/20 text-warning border border-warning/30"
                     : "text-muted-foreground hover:bg-accent/40"
                 )}
               >
-                待审批 ({proposals.filter(p => p.status === "draft").length})
+                待审批 ({proposals.filter(p => p.status === "draft" || p.status === "pending").length})
               </button>
               <button
                 onClick={() => setProposalFilter("canary")}
                 className={cn(
                   "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
-                  proposalFilter === "canary" 
-                    ? "bg-info/20 text-info border border-info/30" 
+                  proposalFilter === "canary"
+                    ? "bg-info/20 text-info border border-info/30"
                     : "text-muted-foreground hover:bg-accent/40"
                 )}
               >
                 灰度中 ({proposals.filter(p => p.status === "canary").length})
+              </button>
+              <button
+                onClick={() => setProposalFilter("approved")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
+                  proposalFilter === "approved"
+                    ? "bg-info/15 text-info border border-info/20"
+                    : "text-muted-foreground hover:bg-accent/40"
+                )}
+              >
+                已批准 ({proposals.filter(p => p.status === "approved").length})
+              </button>
+              <button
+                onClick={() => setProposalFilter("active")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
+                  proposalFilter === "active"
+                    ? "bg-success/20 text-success border border-success/30"
+                    : "text-muted-foreground hover:bg-accent/40"
+                )}
+              >
+                已激活 ({proposals.filter(p => p.status === "active").length})
+              </button>
+              <button
+                onClick={() => setProposalFilter("archived")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs font-medium transition-all",
+                  proposalFilter === "archived"
+                    ? "bg-accent text-foreground border border-border"
+                    : "text-muted-foreground hover:bg-accent/40"
+                )}
+              >
+                已归档 ({proposals.filter(p => p.status === "rejected" || p.status === "rolled-back" || p.status === "deprecated").length})
               </button>
             </div>
 
@@ -303,18 +381,40 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
             ) : filteredProposals.length === 0 ? (
               <div className="flex flex-col items-center justify-center p-12 border border-dashed border-border rounded-2xl bg-card/10 text-center">
                 <ClipboardCheck className="size-10 text-muted-foreground opacity-50 mb-3" />
-                <h3 className="text-sm font-semibold text-foreground">暂无待审批提案</h3>
-                <p className="text-xs text-muted-foreground mt-1">当前工作区所有智能体边界与配置运行状况良好</p>
+                <h3 className="text-sm font-semibold text-foreground">
+                  {proposalFilter === "all" ? "暂无任何提案" :
+                   proposalFilter === "pending" ? "暂无待审批提案" :
+                   proposalFilter === "canary" ? "暂无灰度中提案" :
+                   proposalFilter === "approved" ? "暂无已批准提案" :
+                   proposalFilter === "active" ? "暂无已激活提案" :
+                   "暂无可归档的提案"}
+                </h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {proposalFilter === "approved"
+                    ? "已批准提案需要手动点击「启动 Canary」进入灰度观察期"
+                    : "当前工作区所有智能体边界与配置运行状况良好"}
+                </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredProposals.map((proposal) => {
-                  const isDraft = proposal.status === "draft";
+                  // ── v3.00.07-beta 修复：8 个 status 全部映射文案，消灭 fallthrough 错位
+                  const badgeByStatus: Record<string, { label: string; className: string }> = {
+                    draft:        { label: "待审批 (Draft)",   className: "bg-warning/10 text-warning border-warning/20" },
+                    pending:      { label: "待审批 (Pending)", className: "bg-warning/10 text-warning border-warning/20" },
+                    approved:     { label: "已批准",            className: "bg-info/10 text-info border-info/20" },
+                    canary:       { label: "灰度中 (Canary)",   className: "bg-info/10 text-info border-info/20 animate-pulse" },
+                    active:       { label: "已激活",            className: "bg-success/10 text-success border-success/20" },
+                    rejected:     { label: "已拒绝",            className: "bg-danger/10 text-danger border-danger/20" },
+                    "rolled-back":{ label: "已回滚",            className: "bg-danger/10 text-danger border-danger/20" },
+                    deprecated:   { label: "已弃用",            className: "bg-accent text-hint border-border" },
+                  };
+                  const statusBadge = badgeByStatus[proposal.status] ?? { label: proposal.status, className: "bg-accent text-hint border-border" };
                   return (
-                    <div 
+                    <div
                       key={proposal.id}
                       className={cn(
-                        "bg-card/40 border border-border backdrop-blur-md rounded-xl p-5",
+                        "bg-card border border-border rounded-xl p-5",
                         "hover:border-primary/30 hover:shadow-md transition-all duration-200",
                         "flex flex-col justify-between space-y-4"
                       )}
@@ -326,11 +426,9 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                           </span>
                           <span className={cn(
                             "text-[10px] px-2 py-0.5 rounded-full font-semibold border",
-                            isDraft 
-                              ? "bg-warning/10 text-warning border-warning/20" 
-                              : "bg-info/10 text-info border-info/20"
+                            statusBadge.className
                           )}>
-                            {isDraft ? "待审批" : "灰度中 (Canary)"}
+                            {statusBadge.label}
                           </span>
                         </div>
 
@@ -360,12 +458,38 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                           <Clock className="size-3" />
                           <span>{new Date(proposal.createdAt).toLocaleDateString()}</span>
                         </div>
-                        <Link 
-                          href={`/approvals/${proposal.id}`}
-                          className="text-primary hover:text-primary/80 text-xs font-semibold flex items-center gap-1 group"
-                        >
-                          去处理 <ArrowRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          {/* v3.00.07-beta 数据链补完：approved 状态提供「启动 Canary」按钮
+                           *  修复前：approved proposal 卡在 approved 永远无法进入 canary 观察期
+                           *  修复后：调 POST /api/harness/proposals/[id]/canary → status=canary */}
+                          {proposal.status === "approved" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const tid = toast.loading("正在启动 Canary 观察期...");
+                                try {
+                                  await apiClient.startProposalCanary(proposal.id);
+                                  toast.success("Canary 已启动，提案进入灰度观察期", { id: tid });
+                                  // 刷新列表，把这条 approved 卡片从「已批准」移到「灰度中」
+                                  fetchProposals(true);
+                                } catch (err: any) {
+                                  toast.error(`Canary 启动失败: ${err?.message || "未知错误"}`, { id: tid });
+                                }
+                              }}
+                              className="bg-info/10 hover:bg-info/20 border border-info/30 text-info rounded-lg px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                              title="启动 Canary 灰度观察期"
+                            >
+                              <Activity className="size-3" />
+                              启动 Canary
+                            </button>
+                          )}
+                          <Link
+                            href={`/approvals/${proposal.id}`}
+                            className="text-primary hover:text-primary/80 text-xs font-semibold flex items-center gap-1 group"
+                          >
+                            去处理 <ArrowRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
+                          </Link>
+                        </div>
                       </div>
                     </div>
                   );
@@ -457,16 +581,17 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
 
                   const isExpanded = expandedId === cp.id;
 
-                  // 角色过滤决策机制
-                  const isUserViewer = currentUser.role === "VIEWER";
-                  const isUserAdmin = currentUser.role === "ADMIN" || currentUser.role === "OWNER";
+                  // 角色过滤决策机制（统一转换为大写比较，防止大小写不一致）
+                  const userRole = currentUser.role.toUpperCase();
+                  const isUserViewer = userRole === "VIEWER";
+                  const isUserAdmin = userRole === "ADMIN" || userRole === "OWNER";
                   const isMyRequest = cp.requestedBy === currentUser.id || cp.requestedBy === currentUser.email;
 
                   return (
                     <div 
                       key={cp.id}
                       className={cn(
-                        "bg-card/40 border border-border backdrop-blur-md rounded-2xl p-5",
+                        "bg-card border border-border rounded-2xl p-5",
                         "hover:border-primary/20 transition-all flex flex-col justify-between space-y-4",
                         isPending && isUrgent && "border-danger/30 hover:border-danger/50"
                       )}
@@ -715,7 +840,7 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
                             </div>
 
                             {/* C.11.2: 审批检查点治理/审计证据字段 */}
-                            <div className="flex flex-wrap items-center gap-2 bg-card/30 rounded-lg border border-border/40 p-2.5">
+                            <div className="flex flex-wrap items-center gap-2 bg-card rounded-lg border border-border/40 p-2.5">
                               <span className="text-hint text-[11px]">治理证据：</span>
                               <PolicySnapshotVersion version={cp.policySnapshotVersion} />
                               <AuditTraceId traceId={cp.auditTraceId} />
@@ -758,6 +883,28 @@ export default function ApprovalsClient({ initialCheckpoints, initialProposals, 
           </>
         )}
       </div>
+
+      {/* L3/L4 二次确认弹框（v3.44.x） */}
+      <ConfirmRequiredDialog
+        open={!!pendingConfirm}
+        actionName={
+          pendingConfirm?.decision === "rejected"
+            ? "拒绝该高危拦截动作"
+            : "批准并恢复工作流"
+        }
+        riskHint={
+          pendingConfirm?.decision === "rejected"
+            ? "拒绝后将联动取消关联工作流，状态不可自动回滚。"
+            : "批准后任务将立即恢复执行，恢复动作无法撤销。"
+        }
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          const { id, decision, comment } = pendingConfirm;
+          setPendingConfirm(null);
+          await handleDecideCheckpoint(id, decision, comment, true);
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </PageTransition>
   );
 }

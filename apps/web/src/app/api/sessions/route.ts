@@ -13,9 +13,10 @@ export async function POST(request: Request) {
       body = await request.json();
     } catch {}
 
-    const { agentId, workspaceId } = body;
-    if (!agentId || !workspaceId) {
-      return NextResponse.json({ success: false, error: "Missing agentId or workspaceId" }, { status: 400 });
+    const { agentId } = body;
+    // 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用 body.workspaceId（防止跨工作区污染）
+    if (!agentId) {
+      return NextResponse.json({ success: false, error: "Missing agentId" }, { status: 400 });
     }
 
     // 查找 Agent 关联 of industryId
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
     const sessionRecord = await prisma.orchestrationSession.create({
       data: {
         sessionId,
-        workspaceId,
+        workspaceId: ctx.workspaceId,
         // workflowRunId 在 MVP 路径下使用 sessionId 占位，避免 NOT NULL 报错。
         // 后续接入 WorkflowRun 链路时由 orchestrator.ts 顶层逻辑注入真实 workflowRunId。
         workflowRunId: `wfrun-mvp-${sessionId}`,

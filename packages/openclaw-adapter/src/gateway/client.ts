@@ -17,6 +17,12 @@ import type {
   OpenClawConnectorStatus,
   OpenClawSyncDataRequest,
   OpenClawSyncResult,
+  OpenClawCronJob,
+  OpenClawCronCreateRequest,
+  OpenClawCronListRequest,
+  OpenClawCronListResult,
+  OpenClawCronJobResult,
+  OpenClawCronDeleteResult,
 } from '../types'
 
 /** 默认配置 */
@@ -116,5 +122,48 @@ export class OpenClawHttpClient {
       filters: options?.filters,
     }
     return this.request<OpenClawSyncResult>('/data/sync', req)
+  }
+
+  // ─── Cron 调度 ──────────────────────────────────────────────
+
+  /**
+   * 列出所有 Cron 任务
+   * @param query - 筛选条件
+   */
+  async cronList(query?: OpenClawCronListRequest): Promise<OpenClawCronListResult> {
+    return this.request<OpenClawCronListResult>('/cron/list', query ?? {})
+  }
+
+  /**
+   * 创建 Cron 任务
+   * @param job - 任务定义
+   */
+  async cronCreate(job: OpenClawCronCreateRequest): Promise<OpenClawCronJobResult> {
+    return this.request<OpenClawCronJobResult>('/cron/create', job)
+  }
+
+  /**
+   * 删除 Cron 任务
+   * @param id - 任务 ID
+   */
+  async cronDelete(id: string): Promise<OpenClawCronDeleteResult> {
+    return this.request<OpenClawCronDeleteResult>('/cron/delete', { id })
+  }
+
+  /**
+   * 更新 Cron 任务
+   * @param id - 任务 ID
+   * @param updates - 要更新的字段
+   */
+  async cronUpdate(id: string, updates: Partial<OpenClawCronCreateRequest>): Promise<OpenClawCronJobResult> {
+    return this.request<OpenClawCronJobResult>('/cron/update', { id, ...updates })
+  }
+
+  /**
+   * 手动触发 Cron 任务立即执行
+   * @param id - 任务 ID
+   */
+  async cronTrigger(id: string): Promise<OpenClawCronJobResult> {
+    return this.request<OpenClawCronJobResult>('/cron/trigger', { id })
   }
 }

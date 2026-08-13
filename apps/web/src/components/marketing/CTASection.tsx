@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type FormEvent } from "react"
+import { useRouter } from "next/navigation"
 
 const STATS = [
   { value: "4+", label: "行业 Pack" },
@@ -10,6 +11,7 @@ const STATS = [
 ] as const
 
 export function CTASection() {
+  const router = useRouter()
   const [email, setEmail] = useState("")
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
   const [errorMsg, setErrorMsg] = useState("")
@@ -33,6 +35,10 @@ export function CTASection() {
         throw new Error(data.error || `HTTP ${res.status}`)
       }
       setStatus("success")
+      // 提交成功后，3 秒后自动跳转到注册页（带 email 预填 + invited 标识）
+      setTimeout(() => {
+        router.push(`/register?email=${encodeURIComponent(trimmed)}&invited=true`)
+      }, 1500)
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error ? err.message : "提交失败，请稍后重试",
@@ -230,7 +236,7 @@ export function CTASection() {
               fontWeight: 600,
             }}
           >
-            ✅ 申请成功！我们会在 24 小时内与您联系。
+            ✅ 申请成功！正在跳转到注册页…
           </div>
         )}
 

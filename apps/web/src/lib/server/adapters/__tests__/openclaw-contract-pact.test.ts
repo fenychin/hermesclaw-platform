@@ -43,7 +43,7 @@ const FIXTURE_PATH = path.join(
 )
 
 interface FixtureFile {
-  contractVersion: number
+  contractVersion: string
   responses: Record<string, unknown>
 }
 
@@ -82,7 +82,7 @@ function normalize(value: unknown): unknown {
 
 describe("OpenClaw Adapter Contract Pact", () => {
   it("contractVersion >= 1", () => {
-    expect(OPENCLAW_ADAPTER_CONTRACT_VERSION).toBeGreaterThanOrEqual(1)
+    expect(OPENCLAW_ADAPTER_CONTRACT_VERSION).toBe("1.0.0")
   })
 
   for (const [routePath, schema] of Object.entries(OPENCLAW_RESPONSE_SCHEMAS)) {

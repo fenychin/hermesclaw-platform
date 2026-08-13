@@ -10,6 +10,8 @@ import {
   ExternalLink,
   Shield,
   Clock,
+  ThumbsUp,
+  ThumbsDown,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -20,6 +22,10 @@ interface MemoryCardProps {
   onViewRevisions: (m: Memory) => void;
   onDelete: (id: string) => void;
   onFreeze: (id: string, frozen: boolean, summary: string) => void;
+  /** v3.44.13-dev：用户反馈「有用/无用」回调 */
+  onFeedback?: (id: string, useful: boolean) => void;
+  /** v3.44.13-dev：该条记忆当前正在提交反馈中（用于按钮 disabled 态） */
+  feedbackPending?: boolean;
 }
 
 function confidenceColor(confidence: number): string {
@@ -46,6 +52,8 @@ export const MemoryCard = memo(function MemoryCard({
   onViewRevisions,
   onDelete,
   onFreeze,
+  onFeedback,
+  feedbackPending,
 }: MemoryCardProps) {
   const displayTime = useMemo(() => {
     if (memory.updatedAt && memory.updatedAt !== memory.createdAt) {
@@ -166,6 +174,32 @@ export const MemoryCard = memo(function MemoryCard({
 
       {/* 底栏：操作按钮 */}
       <div className="border-border flex items-center gap-1 border-t pt-2.5 mt-2 flex-wrap">
+        {/* v3.44.13-dev：有用/无用 反馈按钮 — 仅在 onFeedback 注入时显示 */}
+        {onFeedback && (
+          <>
+            <button
+              type="button"
+              onClick={() => onFeedback(memory.id, true)}
+              disabled={feedbackPending}
+              className="text-success hover:bg-success/10 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors disabled:opacity-50"
+              title="这条记忆有用，应被更多 Agent 优先召回"
+            >
+              <ThumbsUp className="size-3" />
+              有用
+            </button>
+            <button
+              type="button"
+              onClick={() => onFeedback(memory.id, false)}
+              disabled={feedbackPending}
+              className="text-danger hover:bg-danger/10 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors disabled:opacity-50"
+              title="这条记忆无用，连续 3 次将自动归档"
+            >
+              <ThumbsDown className="size-3" />
+              无用
+            </button>
+          </>
+        )}
+
         {/* 查看版本历史（中长期记忆） */}
         {(memory.type === "mid" || memory.type === "long") && (
           <button

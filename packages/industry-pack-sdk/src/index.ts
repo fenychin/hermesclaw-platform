@@ -27,6 +27,8 @@ export {
   loadIndustrySchemas,
   loadIndustryEvalRules,
   loadIndustryDashboardConfig,
+  loadIndustryResearchProfiles,
+  clearResearchProfileCache,
   validateIndustryPackCompatibility,
   clearCache,
   clearManifestCache,
@@ -87,3 +89,12 @@ export type { SkillMdValidationResult } from "./skill-validator"
 
 // P1-7 修复（AGENTS.md §2.3）：Manifest 编译器从 Hermes 域迁移至 SDK 层
 export { compilePackManifest } from "./manifest-compiler"
+
+// Stage 1 P1：ScenarioPack 加载器
+export {
+  resolveScenarioPack,
+  resolveScenarioPacks,
+  parseScenarioRef,
+  resolveScenarioRef,
+  clearScenarioCache,
+} from "./scenario-pack-loader"

@@ -15,9 +15,11 @@ import { ConversationArea } from "@/components/pages/new/conversation-area";
 
 import { RiskConfirmDialog } from "@/components/pages/new/risk-confirm-dialog";
 import { TaskDispatchBanner } from "@/components/pages/new/task-dispatch-banner";
+import { DeliveryCard } from "@/components/pages/new/delivery-card";
 import { IndustryPackReminder } from "@/components/pages/new/industry-pack-reminder";
 import { WorkflowContextConfirmCard } from "@/components/pages/new/workflow-context-confirm-card";
 import { useChat } from "@/hooks/useChat";
+import { useConversationAnswerRuntime } from "@/hooks/use-conversation-answer-runtime";
 import { useUiStore } from "@/stores/ui-store";
 import { useAgentStore } from "@/stores/agent-store";
 import { useModelPreference } from "@/hooks/use-model-preference";
@@ -64,12 +66,41 @@ function toFrontendPrimary(p: string): SearchFrontendPrimaryLiteral {
 
 /**
  * 当前运行状态提示（默认推断 + 轻量展示）
+ * v3.44.x：默认仅显示图标，hover 或点击时展开文字说明，避免长期占据左侧顶部视觉焦点。
  */
 function StatusHint({ automationLevel }: { automationLevel: AutomationLevel }) {
+  const [expanded, setExpanded] = useState(false);
+
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Bot className="size-3.5 text-primary" />
-      <span>系统默认路由 · {automationLevel === "L2" ? "半自动执行" : "建议模式"}</span>
+    <div
+      className="group relative inline-flex items-center"
+      onMouseEnter={() => setExpanded(true)}
+      onMouseLeave={() => setExpanded(false)}
+    >
+      <button
+        type="button"
+        aria-label="系统默认运行状态"
+        title="系统默认 > L2 半自动"
+        onClick={() => setExpanded((v) => !v)}
+        className="inline-flex items-center justify-center size-7 rounded-full border border-border/60 bg-background/60 text-primary hover:bg-accent/50 transition-colors"
+      >
+        <Bot className="size-3.5" />
+      </button>
+
+      {/* 展开的文字说明（hover 或聚焦/点击时显示） */}
+      <div
+        role="tooltip"
+        className={cn(
+          "pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-2 whitespace-nowrap",
+          "rounded-md border border-border/60 bg-background/95 px-2 py-1 text-xs text-muted-foreground shadow-sm",
+          "transition-all duration-150",
+          expanded
+            ? "opacity-100 translate-x-0"
+            : "opacity-0 -translate-x-1"
+        )}
+      >
+        系统默认 &gt; L2 半自动
+      </div>
     </div>
   );
 }
@@ -120,6 +151,53 @@ function NewTopicPageInner() {
     currentTrace,
   } = useChat();
 
+  // ─── 第 3 批：新 Answer Runtime Hook（feature flag 受控） ───
+  // 当 isEnabled=true 且 conversationId 存在时，发送走 /api/conversations/respond
+  // 否则回退到 legacy useChat（/api/chat），两者永不同时调用
+  const answerRuntime = useConversationAnswerRuntime(conversationId);
+  const useAnswerRuntimePath = answerRuntime.isEnabled && !!conversationId;
+
+  // 合并 isStreaming：任一路径活跃时为 true
+  const combinedIsStreaming = isStreaming || (useAnswerRuntimePath && answerRuntime.isStreaming);
+
+  // 合并 hasMessages：新路径使用 renderableMessages
+  const hasMessages = useAnswerRuntimePath
+    ? answerRuntime.renderableMessages.length > 0
+    : messages.length > 0;
+
+  // 合并 error：优先新路径错误
+  const combinedError = useAnswerRuntimePath && answerRuntime.error
+    ? answerRuntime.error.message
+    : error;
+
+  // ─── 第 3 批：历史消息同步 ───
+  // 当新路径启用但 renderableMessages 为空、legacy messages 不为空时，
+  // 将 legacy messages 转换为 LegacyChatMessage[] 加载到新路径
+  // 场景：用户打开历史对话时 feature flag 已开启
+  const legacySyncedRef = useRef(false);
+  useEffect(() => {
+    if (!useAnswerRuntimePath || legacySyncedRef.current) return;
+    if (answerRuntime.renderableMessages.length > 0) return;
+    if (messages.length === 0) return;
+
+    const legacyMessages = messages.map((m) => ({
+      kind: "legacy-chat" as const,
+      id: m.id,
+      role: m.role as "user" | "assistant",
+      content: m.content,
+      contentType: (m.contentType === "delivery-report" ? "delivery-report" : null) as "delivery-report" | null,
+      trace: m.trace,
+      timestamp: m.timestamp,
+    }));
+    answerRuntime.loadLegacyMessages(legacyMessages);
+    legacySyncedRef.current = true;
+  }, [useAnswerRuntimePath, answerRuntime, messages]);
+
+  // 切换对话时重置同步标记
+  useEffect(() => {
+    legacySyncedRef.current = false;
+  }, [conversationId]);
+
   const workflowAutoTriggeredRef = useRef(false);
 
   // 上下文确认卡片状态（URL 参数已清除，从 ref 读取持久化值）
@@ -136,20 +214,26 @@ function NewTopicPageInner() {
   const clearNewTopicInput = useUiStore((s) => s.clearNewTopicInput);
   const storeSetModelId = useUiStore((s) => s.setNewTopicModelId);
 
-  // 模型选择偏好 Hook（仅保留默认路由能力，不在顶部暴露选择器）
-  const { getApiModelId } = useModelPreference(storeSetModelId);
+  // 模型选择偏好 Hook：暴露 selectedModelId + handleModelChange 给 CommandBox
+  const { selectedModelId, handleModelChange, getApiModelId } = useModelPreference(storeSetModelId);
 
   // 任务调度相关状态（Hermes 真实闭环）
   const [automationLevel] = useState<AutomationLevel>("L2");
+
 
   // 从 /recent 点击跳转时通过 ?load=conversationId 自动加载历史对话
   const searchParams = useSearchParams();
   useEffect(() => {
     const loadId = searchParams.get("load");
     if (loadId) {
-      loadConversation(loadId);
+      loadConversation(loadId).then(() => {
+        // 关键修复：加载成功后清除 URL 中的 load 参数，防止后续 URL 变化时重复加载旧对话
+        const url = new URL(window.location.href);
+        url.searchParams.delete("load");
+        router.replace(url.pathname + url.search + url.hash);
+      });
     }
-  }, [searchParams, loadConversation]);
+  }, [searchParams, loadConversation, router]);
 
   // 从其他页面（如智能体仓库）点击对话跳转时通过 ?agent=agentId 自动在输入框最前面引入智能体名称
   useEffect(() => {
@@ -175,8 +259,6 @@ function NewTopicPageInner() {
     }
   }, [searchParams, setInput]);
 
-  const hasMessages = messages.length > 0;
-
   const [activeWorkflowKey, setActiveWorkflowKey] = useState<string | null>(null);
 
   // L3 风险确认弹窗状态
@@ -188,12 +270,17 @@ function NewTopicPageInner() {
     pendingInput: string;
     pendingSystemPrompt?: string;
     pendingModelId?: string;
+    pendingFilesContext?: string;
   } | null>(null);
 
   // 当前任务上下文（dispatch 返回后用于 UI 回显）
   const [currentTaskContext, setCurrentTaskContext] = useState<{
     taskId: string;
-    workflowRunId: string;
+    /**
+     * §L.17：部分 dispatch 路径（fallback / 简单 chat 消息）API 不创建 WorkflowRun，
+     * 该字段可能为 null。TaskDispatchBanner 仅在有值时显示「执行」ID 按钮。
+     */
+    workflowRunId: string | null;
     actionType: string;
     riskLevel: string;
     automationLevel: string;
@@ -204,19 +291,14 @@ function NewTopicPageInner() {
   // 手动关闭 banner 后隐藏
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
-  // 弹出智能体自进化向导 Dialog 状态
+  // 智能体自进化向导 Dialog（保留 DOM 占位以备历史 URL 唤起，状态默认为关）
   const [isWizardOpen, setIsWizardOpen] = useState(false);
-  const [wizardDescription, setWizardDescription] = useState("");
-
-  const handleStartWizard = useCallback((prompt: string) => {
-    // 自动抓取当前输入内容，若为空则提供一个贴近外贸核算场景的默认需求描述
-    const trimmed = prompt.trim();
-    const reqText = trimmed || "帮我自动分析入站询盘，计算FOB成本，然后自动生成开发信草稿";
-    
-    setWizardDescription(reqText);
-    setIsWizardOpen(true);
-  }, []);
-
+  const wizardDescription = "";
+  // 定时任务创建模式（从 /workspace/automations 「在对话中创建」进入）
+  const [isAutomationMode, setIsAutomationMode] = useState(false);
+  const [showScheduleDialog, setShowScheduleDialog] = useState(false);
+  // 简易创建表单状态
+  const [scheduleForm, setScheduleForm] = useState({ name: "", cron: "0 9 * * *", desc: "" });
   const handleDirectActivateAgent = useCallback(async (
     spec: { name: string; role: string; description: string; bindSkills: string[]; bindConnectors: string[] },
     requirement: string
@@ -283,14 +365,81 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(cardKey);
   }, []);
 
-  // 工作流表单提交：直接调用 sendMessage
+  // 工作流表单提交：与 handleSend 一致，先调用 /api/tasks/dispatch 派发，
+  // 再把 taskId/workflowRunId/traceId 透传给 sendMessage。
+  // 修正 v3.44.x-dev：原实现直接 sendMessage 跳过 dispatch，导致 prompt 中的
+  //   "触发工作流" 匹配 deliverable 模式后 useChat 创建空消息（taskId=null）。
+  //   现在先 dispatch 拿到真实 ID，再交给 useChat 持久化与下游 projection 渲染。
   const handleWorkflowSubmit = useCallback(
-    (prompt: string, systemPrompt?: string) => {
+    async (prompt: string, systemPrompt?: string) => {
+      if (!prompt.trim() || combinedIsStreaming) return;
+      const trimmedInput = prompt.trim();
       const apiModelId = getApiModelId();
-      setActiveWorkflowKey(null);
-      sendMessage(prompt, systemPrompt, apiModelId);
+
+      // 第 3 批：新 Answer Runtime 路径（feature flag 受控）——
+      // 新路径由 /api/conversations/respond 内部完成 intent 判定，
+      //   不需要在客户端提前 dispatch。这里直接交给 answerRuntime.sendMessage。
+      if (useAnswerRuntimePath && conversationId) {
+        setActiveWorkflowKey(null);
+        await answerRuntime.sendMessage({
+          conversationId,
+          userQuery: trimmedInput,
+          selectedModelId: apiModelId || undefined,
+        });
+        return;
+      }
+
+      // 旧路径：先 dispatch 获取 taskId/workflowRunId/traceId
+      const clientTaskId = `task-${crypto.randomUUID()}`
+      const clientWorkflowRunId = `run-${crypto.randomUUID()}`
+      const traceId = crypto.randomUUID()
+
+      let taskId: string | undefined
+      let workflowRunId: string | undefined
+
+      try {
+        const dispatchRes = await fetch("/api/tasks/dispatch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            inputText: trimmedInput,
+            taskId: clientTaskId,
+            workflowRunId: clientWorkflowRunId,
+            traceId,
+          }),
+        })
+        if (dispatchRes.ok) {
+          const json = await dispatchRes.json()
+          const data = json.data
+          if (json.success && data) {
+            if (data.intent?.decision === "answer" || data.dispatched === false) {
+              taskId = undefined
+              workflowRunId = undefined
+            } else {
+              taskId = data.taskId
+              workflowRunId = data.workflowRunId
+              setCurrentTaskContext({
+                taskId: data.taskId,
+                workflowRunId: data.workflowRunId,
+                actionType: data.intent?.actionType || data.actionType || "chat.fallback",
+                riskLevel: data.intent?.riskLevel || data.riskLevel || "low",
+                automationLevel: data.intent?.automationLevel || data.automationLevel || "L2",
+                fallback: data.fallback,
+                durationMs: data.durationMs,
+              })
+              setBannerDismissed(false)
+            }
+          }
+        }
+        // 409/403 等状态由后端处理，dispatch 失败时降级为无 task context 的对话
+      } catch (err) {
+        console.warn("[handleWorkflowSubmit] /api/tasks/dispatch 网络失败，降级为直接对话:", err)
+      }
+
+      setActiveWorkflowKey(null)
+      sendMessage(trimmedInput, systemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, undefined, traceId)
     },
-    [sendMessage, getApiModelId],
+    [sendMessage, getApiModelId, combinedIsStreaming, useAnswerRuntimePath, conversationId, answerRuntime],
   );
 
   // 返回卡片列表
@@ -298,14 +447,33 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(null);
   }, []);
 
-  const handleSend = useCallback(async () => {
-    if (!input.trim() || isStreaming) return;
+  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string) => {
+    const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
+    if (!promptToSend.trim() || combinedIsStreaming) return;
+
+    const trimmedInput = promptToSend.trim();
+
+    // ═══ 第 3 批：新 Answer Runtime 路径（feature flag 受控） ═══
+    // 直接调用 /api/conversations/respond，不经过 /api/tasks/dispatch
+    // conversation-orchestrator 内部完成 intent 判定和阻断
+    if (useAnswerRuntimePath) {
+      answerRuntime.sendMessage({
+        conversationId: conversationId!,
+        userQuery: trimmedInput,
+        selectedModelId: getApiModelId() || undefined,
+      });
+      clearNewTopicInput();
+      setWorkflowContextCard(null);
+      return;
+    }
+
+    // ═══ 旧路径：/api/tasks/dispatch → /api/chat ═══
     const apiModelId = getApiModelId();
 
     // 解析输入中的 @智能体、#项目、/命令
-    const agentMentions = input.match(/@(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
-    const projectRefs = input.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
-    const slashCommands = input.match(/\/ft-\S+/g) ?? [];
+    const agentMentions = promptToSend.match(/@(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
+    const projectRefs = promptToSend.match(/#(\S+)/g)?.map((m: string) => m.slice(1)) ?? [];
+    const slashCommands = promptToSend.match(/\/ft-\S+/g) ?? [];
 
     // 构建增强的 system prompt（合并命令、智能体上下文）
     let enhancedSystemPrompt = pendingSystemPrompt;
@@ -328,56 +496,15 @@ function NewTopicPageInner() {
         : projectCtx;
     }
 
-    const trimmedInput = input.trim();
-
-    // ═══ 阶段 1: TaskEnvelope 写入（针对低风险并发/针对高风险同步校验） ═══
-    const HIGH_RISK_KEYWORDS = /发送|发信|邮件|email|删除|delete|修改|更新|update|付款|支付|转账|取消订单|退款|高危|high|pay|transfer|cancel order|refund/i;
-    const hasHighRiskIntent = HIGH_RISK_KEYWORDS.test(trimmedInput);
-
-    // 客户端提前为本次交互生成关联 ID
+    // ═══ Phase 1: 意图分流 — 经 Hermes /api/tasks/dispatch 分类 ═══
+    // answer（纯问答）→ 不创建任务，直接走 chat 流
+    // deliverable（交付型）→ Hermes 创建 Task/WorkflowRun，前端仅展示
     const clientTaskId = `task-${crypto.randomUUID()}`;
     const clientWorkflowRunId = `run-${crypto.randomUUID()}`;
+    const traceId = crypto.randomUUID();
 
-    if (!hasHighRiskIntent) {
-      // ─── 极致优化路径：后台异步派发任务，立即拉起对话，零卡顿 ───
-      fetch("/api/tasks/dispatch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          inputText: trimmedInput,
-          taskId: clientTaskId,
-          workflowRunId: clientWorkflowRunId,
-        }),
-      }).then(async (dispatchRes) => {
-        if (dispatchRes.ok) {
-          const json = await dispatchRes.json();
-          if (json.success && json.data) {
-            setCurrentTaskContext({
-              taskId: json.data.taskId,
-              workflowRunId: json.data.workflowRunId,
-              actionType: json.data.envelope?.actionType || "chat.fallback",
-              riskLevel: json.data.envelope?.riskLevel || "low",
-              automationLevel: json.data.envelope?.automationLevel || "L2",
-              fallback: json.data.fallback,
-              durationMs: json.data.durationMs,
-            });
-            setBannerDismissed(false);
-          }
-        }
-      }).catch((err) => {
-        console.warn("[handleSend] 后台异步任务派发失败(忽略):", err);
-      });
-
-      // 立即触发流式响应
-      sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, clientTaskId, clientWorkflowRunId);
-      clearNewTopicInput();
-      setWorkflowContextCard(null);
-      return;
-    }
-
-    // ─── 传统安全门禁路径：有高危意图，同步阻塞等待检查 ───
-    let taskId: string | undefined = clientTaskId;
-    let workflowRunId: string | undefined = clientWorkflowRunId;
+    let taskId: string | undefined;
+    let workflowRunId: string | undefined;
 
     try {
       const dispatchRes = await fetch("/api/tasks/dispatch", {
@@ -387,24 +514,33 @@ function NewTopicPageInner() {
           inputText: trimmedInput,
           taskId: clientTaskId,
           workflowRunId: clientWorkflowRunId,
+          traceId,
         }),
       });
 
       if (dispatchRes.ok) {
         const json = await dispatchRes.json();
-        if (json.success && json.data) {
-          taskId = json.data.taskId;
-          workflowRunId = json.data.workflowRunId;
-          setCurrentTaskContext({
-            taskId: taskId!,
-            workflowRunId: workflowRunId!,
-            actionType: json.data.envelope.actionType,
-            riskLevel: json.data.envelope.riskLevel,
-            automationLevel: json.data.envelope.automationLevel,
-            fallback: json.data.fallback,
-            durationMs: json.data.durationMs,
-          });
-          setBannerDismissed(false);
+        const data = json.data;
+        if (json.success && data) {
+          // answer：纯问答，不设 task context，不带 taskId 走 chat
+          if (data.intent?.decision === "answer" || data.dispatched === false) {
+            taskId = undefined;
+            workflowRunId = undefined;
+          } else {
+            // deliverable：展示结构化派发结果，前端不执行
+            taskId = data.taskId;
+            workflowRunId = data.workflowRunId;
+            setCurrentTaskContext({
+              taskId: data.taskId,
+              workflowRunId: data.workflowRunId,
+              actionType: data.intent?.actionType || data.actionType || "chat.fallback",
+              riskLevel: data.intent?.riskLevel || data.riskLevel || "low",
+              automationLevel: data.intent?.automationLevel || data.automationLevel || "L2",
+              fallback: data.fallback,
+              durationMs: data.durationMs,
+            });
+            setBannerDismissed(false);
+          }
         }
       } else if (dispatchRes.status === 409) {
         // L3 — 需用户确认
@@ -417,6 +553,7 @@ function NewTopicPageInner() {
           pendingInput: trimmedInput,
           pendingSystemPrompt: enhancedSystemPrompt,
           pendingModelId: apiModelId,
+          pendingFilesContext: filesContext,
         });
         return; // 保留输入，等用户确认/取消
       } else if (dispatchRes.status === 403) {
@@ -427,19 +564,19 @@ function NewTopicPageInner() {
         });
         return; // 不发送，保留输入让用户修改
       }
-      // 其他错误（500 等）→ 降级继续
+      // 其他错误（500 等）→ 降级继续（纯问答）
     } catch (err) {
       // 网络错误 → 降级继续（仍可对话，只是无 taskId）
       console.warn("[handleSend] /api/tasks/dispatch 网络失败，降级为直接对话:", err);
     }
 
-    // ═══ 阶段 2: 发送对话消息 ═══
-    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId);
+    // ═══ 阶段 2: 发送对话消息（answer 无 taskId；deliverable 带 taskId/workflowRunId/traceId） ═══
+    sendMessage(trimmedInput, enhancedSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, filesContext, traceId);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, isStreaming, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
+  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput]);
 
   /**
    * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
@@ -451,7 +588,7 @@ function NewTopicPageInner() {
    */
   const handleSearchSend = useCallback(
     async (finalPrompt: string, searchMode: SearchModeValue) => {
-      if (!finalPrompt.trim() || isStreaming) return;
+      if (!finalPrompt.trim() || combinedIsStreaming) return;
       const apiModelId = getApiModelId();
       const traceId = crypto.randomUUID();
       const dispatchToastId = toast.loading("正在派发联网搜索任务…");
@@ -524,7 +661,7 @@ function NewTopicPageInner() {
             finalStatus = d.executionStatus;
             finalSourceUrls = d.evidencePackLinks?.sourceUrls ?? [];
             finalRiskLevel = d.riskLevel ?? finalRiskLevel;
-            if (finalStatus === "completed") break;
+            if (finalStatus === "completed" || finalStatus === "succeeded") break;
             if (finalStatus === "failed" || finalStatus === "cancelled") {
               lastError = d.executionSummary?.lastErrorMessage ?? "搜索执行失败";
               break;
@@ -535,7 +672,7 @@ function NewTopicPageInner() {
         }
 
         // 4. 拼装注入 content
-        if (finalStatus !== "completed") {
+        if (finalStatus !== "completed" && finalStatus !== "succeeded") {
           toast.dismiss(dispatchToastId);
           toast.error("联网搜索未完成", {
             description: lastError || "等待搜索结果超时，请稍后重试。",
@@ -592,7 +729,7 @@ function NewTopicPageInner() {
       }
     },
     [
-      isStreaming,
+      combinedIsStreaming,
       getApiModelId,
       sendMessage,
       pendingSystemPrompt,
@@ -604,7 +741,7 @@ function NewTopicPageInner() {
   // L3 确认后重试 dispatch
   const handleConfirmedSend = useCallback(async () => {
     if (!confirmationDialog) return;
-    const { pendingInput, pendingSystemPrompt, pendingModelId } = confirmationDialog;
+    const { pendingInput, pendingSystemPrompt, pendingModelId, pendingFilesContext } = confirmationDialog;
     setConfirmationDialog(null);
 
     let taskId: string | undefined;
@@ -642,7 +779,7 @@ function NewTopicPageInner() {
       console.warn("[handleConfirmedSend] dispatch 重试失败:", err);
     }
 
-    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId);
+    sendMessage(pendingInput, pendingSystemPrompt, pendingModelId, taskId, workflowRunId, undefined, undefined, pendingFilesContext);
     clearNewTopicInput();
   }, [confirmationDialog, sendMessage, clearNewTopicInput]);
 
@@ -659,6 +796,24 @@ function NewTopicPageInner() {
     const workflowRunId = searchParams.get("workflowRunId");
     const intent = searchParams.get("intent");
 
+    // 特殊处理：create_automation 意图 — 进入「定时任务创建模式」
+    if (intent === "create_automation" && !workflowAutoTriggeredRef.current) {
+      workflowAutoTriggeredRef.current = true;
+      setIsAutomationMode(true);
+
+      const automationPrompt = `我要创建定时任务。请给3个方案（含cron和优势），我选定后说「确认执行」即可，系统自动创建。`;
+
+      setInput(automationPrompt);
+
+      // 清除 URL 参数
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("intent");
+      const qs = nextParams.toString();
+      router.replace(`/workspace/chat${qs ? `?${qs}` : ""}`);
+      return;
+    }
+
+    // 常规工作流桥接
     if (!workflowRunId || workflowAutoTriggeredRef.current) return;
 
     workflowAutoTriggeredRef.current = true;
@@ -682,7 +837,7 @@ function NewTopicPageInner() {
     nextParams.delete("intent");
     const qs = nextParams.toString();
     router.replace(`/workspace/chat${qs ? `?${qs}` : ""}`);
-  }, [searchParams, setInput, router]);
+  }, [searchParams, setInput, setPendingSystemPrompt, router]);
 
   // 用户手动发送后关闭确认卡片（在 handleSend 内部 setWorkflowContextCard(null)）
 
@@ -706,14 +861,21 @@ function NewTopicPageInner() {
       <div className="h-full flex bg-background">
         {/* 左栏：整个中栏设为可滚动 */}
         <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col relative">
-          {/* 顶部操作控制栏（常驻，已精简） */}
-          <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/95 backdrop-blur z-20 shrink-0">
+          {/* 顶部操作控制栏（常驻，已精简） — 修复 v3.44.03-dev：移除
+              backdrop-blur，避免 sticky 元素 + backdrop-filter 合成层
+              hit-test 错位 bug。修复 v3.44.05-dev：移除 border-b
+              （用户反馈线框干扰视觉），视觉分层仅靠 bg-background/90
+              半透明背景。 */}
+          <div className="sticky top-0 flex justify-between items-center px-4 md:px-8 py-3 bg-background/90 z-20 shrink-0">
             {/* 左侧：轻量状态提示（默认推断，不再暴露选择器） */}
             <StatusHint automationLevel={automationLevel} />
 
             {/* 右侧：有对话消息时显示新对话按钮 */}
             {hasMessages && (
-              <Button onClick={clearMessages} variant="outline" size="sm" className="gap-1.5 rounded-full">
+              <Button onClick={() => {
+                clearMessages();
+                if (useAnswerRuntimePath) answerRuntime.clearMessages();
+              }} variant="outline" size="sm" className="gap-1.5 rounded-full">
                 <Plus className="size-3.5" />
                 新对话
               </Button>
@@ -753,26 +915,167 @@ function NewTopicPageInner() {
                     />
                   </div>
                 )}
+                {/* Phase 4: 交付卡片 — 展示真实交付状态/证据/审批/回滚，禁止假数据 */}
+                {currentTaskContext?.workflowRunId && !bannerDismissed && (
+                  <div className="mb-4">
+                    <DeliveryCard
+                      workflowRunId={currentTaskContext.workflowRunId}
+                      onDismiss={() => setBannerDismissed(true)}
+                    />
+                  </div>
+                )}
                 <ConversationArea
                   messages={messages}
-                  isStreaming={isStreaming}
+                  renderableMessages={useAnswerRuntimePath ? answerRuntime.renderableMessages : undefined}
+                  isStreaming={combinedIsStreaming}
                   streamingContent={streamingContent}
                   currentTrace={currentTrace}
                   conversationId={conversationId}
-                  onClearMessages={clearMessages}
+                  onClearMessages={() => {
+                    clearMessages();
+                    if (useAnswerRuntimePath) answerRuntime.clearMessages();
+                  }}
                   onEditMessage={setInput}
                   onActivateAgent={handleDirectActivateAgent}
+                  onRetryAnswer={() => {
+                    // 重试：重新发送上一条用户消息（answerRuntime 内部会处理）
+                    // 本批最简实现：由用户手动重新发送
+                  }}
+                  onCancelAnswer={useAnswerRuntimePath ? answerRuntime.cancel : undefined}
+                  onOpenTrace={(traceId) => {
+                    router.push(`/workspace/traces/${encodeURIComponent(traceId)}`);
+                  }}
+                  onOpenWorkflow={(workflowRunId) => {
+                    router.push(`/workspace/workflows/${encodeURIComponent(workflowRunId)}`);
+                  }}
+                  onOpenTask={(taskId) => {
+                    router.push(`/workspace/tasks/${encodeURIComponent(taskId)}`);
+                  }}
                 />
+
+                {/* 定时任务创建模式浮动栏 */}
+                {isAutomationMode && hasMessages && (
+                  <div className="mt-3 p-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.04] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-amber-600 min-w-0">
+                      <span className="shrink-0 bg-amber-500/15 rounded-full size-5 flex items-center justify-center text-[10px]">⏱</span>
+                      <span className="truncate">与 AI 讨论完毕后，点击右侧按钮创建定时任务</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowScheduleDialog(true)}
+                      className="shrink-0 inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors font-medium"
+                    >
+                      创建任务
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* 输入框 + 快捷入口 — 使用 sticky 悬浮在底部 */}
+          {/* 定时任务快速创建弹窗 */}
+          {showScheduleDialog && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+              <div className="bg-card rounded-2xl border border-border shadow-xl w-full max-w-md mx-4 p-5 space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">创建定时任务</h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[10px] text-muted-foreground">任务名称</label>
+                    <input
+                      type="text"
+                      value={scheduleForm.name}
+                      onChange={(e) => setScheduleForm((f) => ({ ...f, name: e.target.value }))}
+                      placeholder="如：每日工作汇总"
+                      className="w-full mt-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-muted-foreground">触发时间 (Cron)</label>
+                    <select
+                      value={scheduleForm.cron}
+                      onChange={(e) => setScheduleForm((f) => ({ ...f, cron: e.target.value }))}
+                      className="w-full mt-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    >
+                      <option value="0 9 * * *">每天 09:00</option>
+                      <option value="0 20 * * *">每天 20:00</option>
+                      <option value="0 10 * * 1">每周一 10:00</option>
+                      <option value="0 8 * * 1-5">工作日 08:00</option>
+                      <option value="0 * * * *">每小时</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-muted-foreground">任务描述（可选）</label>
+                    <textarea
+                      value={scheduleForm.desc}
+                      onChange={(e) => setScheduleForm((f) => ({ ...f, desc: e.target.value }))}
+                      placeholder="描述这个定时任务要做什么"
+                      rows={2}
+                      className="w-full mt-1 rounded-lg border border-border bg-background px-3 py-2 text-sm resize-none"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowScheduleDialog(false)}
+                    className="text-xs px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-accent/40 transition-colors"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!scheduleForm.name.trim()}
+                    onClick={async () => {
+                      const toastId = toast.loading("正在创建…");
+                      try {
+                        const res = await fetch("/api/schedules", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            name: scheduleForm.name.trim(),
+                            cronExpression: scheduleForm.cron,
+                            description: scheduleForm.desc.trim() || null,
+                            confirm: true,
+                          }),
+                        });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          throw new Error(err?.error?.message ?? `HTTP ${res.status}`);
+                        }
+                        toast.dismiss(toastId);
+                        toast.success(`「${scheduleForm.name}」已创建`, {
+                          description: "任务已出现在自动化列表中",
+                          action: { label: "查看", onClick: () => router.push("/workspace/automations") },
+                        });
+                        setShowScheduleDialog(false);
+                        setScheduleForm({ name: "", cron: "0 9 * * *", desc: "" });
+                      } catch (err: any) {
+                        toast.dismiss(toastId);
+                        toast.error("创建失败", { description: err?.message });
+                      }
+                    }}
+                    className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    确认创建
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 输入框 + 快捷入口 — 使用 sticky 悬浮在底部
+              修复 v3.44.03-dev：移除 `backdrop-blur`，避免 sticky 元素
+              + backdrop-filter 已知 CSS bug（Chrome ≤110 / Firefox / Safari
+              均报告：sticky 合成层 + backdrop-filter 会导致子元素 hit-test
+              区域与视觉位置错位，工具栏底部 8-16px 区域点击穿透）。
+              修复 v3.44.05-dev：移除 border-t（用户反馈线框干扰视觉）。
+              视觉分层：CommandBox 自身 bg-card rounded-2xl border 已提供
+              足够视觉边界，sticky 外层不再需要 border。 */}
           <div
             className={cn(
               "px-4 md:px-8 w-full",
               hasMessages
-                ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/95 backdrop-blur z-10"
+                ? "sticky bottom-0 shrink-0 pb-6 pt-2 bg-background/90 z-10"
                 : "flex-1 flex flex-col items-center justify-center min-h-full",
             )}
           >
@@ -780,7 +1083,7 @@ function NewTopicPageInner() {
               <div className="w-full max-w-2xl mx-auto">
                 {!hasMessages && (
                   <h1 
-                    className="text-center text-3xl md:text-4xl text-foreground/90 mb-8 tracking-wide font-medium"
+                    className="text-center text-xl md:text-2xl text-foreground/90 mb-6 tracking-wide font-medium"
                     style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", -apple-system, sans-serif' }}
                   >
                     {username}, 有什么可以帮你的？
@@ -791,10 +1094,17 @@ function NewTopicPageInner() {
                   onChange={setInput}
                   onSubmit={handleSend}
                   onSearchSubmit={handleSearchSend}
-                  onStop={stopStreaming}
-                  isStreaming={isStreaming}
-                  error={error}
-                  onStartWizard={!hasMessages ? handleStartWizard : undefined}
+                  onStop={() => {
+                    if (useAnswerRuntimePath) {
+                      answerRuntime.cancel();
+                    } else {
+                      stopStreaming();
+                    }
+                  }}
+                  isStreaming={combinedIsStreaming}
+                  error={combinedError}
+                  selectedModelId={selectedModelId}
+                  onModelChange={handleModelChange}
                 />
               </div>
 

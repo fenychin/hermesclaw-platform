@@ -103,6 +103,9 @@ export const SidebarBrain = memo(function SidebarBrain({
       >
         <div className="min-h-0">
           <div className="mt-1 ml-4 space-y-0.5 border-l border-sidebar-border/40 pl-2">
+            {/* §L.18：协作看版入口已从侧栏收回至【设置 → 智能体与集成】分组，
+                合适时再提炼为独立分区；本块暂保留以便回滚 */}
+
             {brainNav.map((child) => {
               const ChildIcon = child.icon;
               const isChildActive = pathname === child.href || pathname.startsWith(`${child.href}/`);
