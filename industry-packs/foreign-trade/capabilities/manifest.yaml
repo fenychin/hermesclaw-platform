@@ -1,0 +1,333 @@
+# ORRIX Capability Registry 首批注册 manifest（foreign-trade）
+#
+# N1-4 产出：每个能力 = CapabilityContractV1（语义）+ CapabilityImplementationV1（实现）。
+# 字段严格符合 packages/event-contracts/src/capability-contract.ts §3.2 / §3.3。
+#
+# 注册策略（G2 裁决 COEXIST_READONLY + N1 Prompt N1-4）：
+#   - 全部 lifecycle: draft（晋升须走审批流）
+#   - owner.type = orrix-pack，ownerId = foreign-trade
+#   - workspaceId = null（模板级，绑定实例化时落具体 workspace）
+#   - 每个 implementation.entryRef 必须能引用到 Pack 内真实文件路径（证据）
+#
+# 能力清单（以实际盘点为准，仅注册有确凿 skill/workflow 文件证据的能力）：
+#   trade.inquiry.normalize   → skills/inquiry-grade.yaml
+#   trade.quote.generate      → skills/generate-quotation.yaml（sideEffect=proposal）
+#   trade.response.compose    → skills/write-development-letter.yaml
+#   trade.customer.profile    → skills/customer-profile.yaml
+#   trade.inquiry.follow      → workflows/inquiry-followup/dag.yaml
+
+capabilities:
+  - contract:
+      capabilityId: trade.inquiry.normalize
+      contractVersion: "1.0.0"
+      displayName: 询盘结构化
+      description: 对外贸入站询盘进行结构化解析、多维度评分与客户画像提取
+      semanticOwner:
+        type: orrix-pack
+        ownerId: foreign-trade
+      discovery:
+        domain: [foreign-trade, sales]
+        intentTags: [inquiry, rfq, grading]
+        caseTypes: []
+      io:
+        inputSchemaRef: "schema://foreign-trade/Inquiry@1"
+        outputSchemaRef: "schema://foreign-trade/InquiryGrade@1"
+        maxInputBytes: 1048576
+        maxOutputBytes: 1048576
+      evidence:
+        required: false
+        requiredEvidenceTypes: []
+        minCoverage: 0
+      governance:
+        riskCeiling: L2
+        sideEffect: none
+        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        approvalRequired: false
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.inquiry.normalize.v1
+      capabilityId: trade.inquiry.normalize
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner:
+        type: orrix-pack
+        ownerId: foreign-trade
+        teamId: foreign-trade
+      scope:
+        workspaceId: null
+        packId: foreign-trade
+        regions: []
+      runtime:
+        kind: orrix-core-skill
+        entryRef: industry-packs/foreign-trade/skills/inquiry-grade.yaml
+        authRef: null
+        timeoutMs: 60000
+        maxRetries: 1
+        maxCostUsd: 1
+      modelProfile: null
+      permissions:
+        allowedDataClasses: [PUBLIC, INTERNAL]
+        toolScopes: [inquiry.read]
+        externalWrite: false
+      quality:
+        evaluationProfileRef: "eval://foreign-trade/inquiry-normalize-v1"
+        minSchemaPassRate: 0.9
+        minEvidenceCoverage: 0.8
+        minPolicyComplianceRate: 1.0
+        maxHumanOverrideRate: 0.1
+      fallback:
+        mode: fallback
+        targets: []
+      lifecycle: draft
+
+  - contract:
+      capabilityId: trade.quote.generate
+      contractVersion: "1.0.0"
+      displayName: 报价草案生成
+      description: 根据产品与客户条件生成结构化报价草案（不执行发送）
+      semanticOwner:
+        type: orrix-pack
+        ownerId: foreign-trade
+      discovery:
+        domain: [foreign-trade, sales]
+        intentTags: [quote, pricing, rfq]
+        caseTypes: []
+      io:
+        inputSchemaRef: "schema://foreign-trade/QuoteRequest@1"
+        outputSchemaRef: "schema://foreign-trade/QuoteDraft@1"
+        maxInputBytes: 1048576
+        maxOutputBytes: 1048576
+      evidence:
+        required: false
+        requiredEvidenceTypes: []
+        minCoverage: 0
+      governance:
+        riskCeiling: L2
+        sideEffect: proposal
+        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        approvalRequired: false
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.quote.generate.v1
+      capabilityId: trade.quote.generate
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner:
+        type: orrix-pack
+        ownerId: foreign-trade
+        teamId: foreign-trade
+      scope:
+        workspaceId: null
+        packId: foreign-trade
+        regions: []
+      runtime:
+        kind: orrix-core-skill
+        entryRef: industry-packs/foreign-trade/skills/generate-quotation.yaml
+        authRef: null
+        timeoutMs: 60000
+        maxRetries: 1
+        maxCostUsd: 1
+      modelProfile: null
+      permissions:
+        allowedDataClasses: [PUBLIC, INTERNAL]
+        toolScopes: [pricing.read, catalog.read]
+        externalWrite: false
+      quality:
+        evaluationProfileRef: "eval://foreign-trade/quote-generate-v1"
+        minSchemaPassRate: 0.9
+        minEvidenceCoverage: 0.8
+        minPolicyComplianceRate: 1.0
+        maxHumanOverrideRate: 0.1
+      fallback:
+        mode: fallback
+        targets: []
+      lifecycle: draft
+
+  - contract:
+      capabilityId: trade.response.compose
+      contractVersion: "1.0.0"
+      displayName: 回复草拟
+      description: 结合客户画像与主营产品起草个性化回复邮件（不执行发送）
+      semanticOwner:
+        type: orrix-pack
+        ownerId: foreign-trade
+      discovery:
+        domain: [foreign-trade, sales]
+        intentTags: [reply, email, dev-letter]
+        caseTypes: []
+      io:
+        inputSchemaRef: "schema://foreign-trade/ReplyRequest@1"
+        outputSchemaRef: "schema://foreign-trade/ReplyDraft@1"
+        maxInputBytes: 1048576
+        maxOutputBytes: 1048576
+      evidence:
+        required: false
+        requiredEvidenceTypes: []
+        minCoverage: 0
+      governance:
+        riskCeiling: L2
+        sideEffect: none
+        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        approvalRequired: false
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.response.compose.v1
+      capabilityId: trade.response.compose
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner:
+        type: orrix-pack
+        ownerId: foreign-trade
+        teamId: foreign-trade
+      scope:
+        workspaceId: null
+        packId: foreign-trade
+        regions: []
+      runtime:
+        kind: orrix-core-skill
+        entryRef: industry-packs/foreign-trade/skills/write-development-letter.yaml
+        authRef: null
+        timeoutMs: 60000
+        maxRetries: 1
+        maxCostUsd: 1
+      modelProfile: null
+      permissions:
+        allowedDataClasses: [PUBLIC, INTERNAL]
+        toolScopes: [crm.read]
+        externalWrite: false
+      quality:
+        evaluationProfileRef: "eval://foreign-trade/response-compose-v1"
+        minSchemaPassRate: 0.9
+        minEvidenceCoverage: 0.8
+        minPolicyComplianceRate: 1.0
+        maxHumanOverrideRate: 0.1
+      fallback:
+        mode: fallback
+        targets: []
+      lifecycle: draft
+
+  - contract:
+      capabilityId: trade.customer.profile
+      contractVersion: "1.0.0"
+      displayName: 客户画像分析
+      description: 企业背景穿透分析、决策链识别、采购行为特征与合作风险评估
+      semanticOwner:
+        type: orrix-pack
+        ownerId: foreign-trade
+      discovery:
+        domain: [foreign-trade, sales]
+        intentTags: [customer, profile, research]
+        caseTypes: []
+      io:
+        inputSchemaRef: "schema://foreign-trade/CustomerProfileRequest@1"
+        outputSchemaRef: "schema://foreign-trade/CustomerProfile@1"
+        maxInputBytes: 1048576
+        maxOutputBytes: 1048576
+      evidence:
+        required: false
+        requiredEvidenceTypes: []
+        minCoverage: 0
+      governance:
+        riskCeiling: L2
+        sideEffect: none
+        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        approvalRequired: false
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.customer.profile.v1
+      capabilityId: trade.customer.profile
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner:
+        type: orrix-pack
+        ownerId: foreign-trade
+        teamId: foreign-trade
+      scope:
+        workspaceId: null
+        packId: foreign-trade
+        regions: []
+      runtime:
+        kind: orrix-core-skill
+        entryRef: industry-packs/foreign-trade/skills/customer-profile.yaml
+        authRef: null
+        timeoutMs: 60000
+        maxRetries: 1
+        maxCostUsd: 1
+      modelProfile: null
+      permissions:
+        allowedDataClasses: [PUBLIC, INTERNAL]
+        toolScopes: [crm.read]
+        externalWrite: false
+      quality:
+        evaluationProfileRef: "eval://foreign-trade/customer-profile-v1"
+        minSchemaPassRate: 0.9
+        minEvidenceCoverage: 0.8
+        minPolicyComplianceRate: 1.0
+        maxHumanOverrideRate: 0.1
+      fallback:
+        mode: fallback
+        targets: []
+      lifecycle: draft
+
+  - contract:
+      capabilityId: trade.inquiry.follow
+      contractVersion: "1.0.0"
+      displayName: 询盘跟进工作流
+      description: 自动化分析入站询盘、分配智能体并起草开发信的黄金流程
+      semanticOwner:
+        type: orrix-pack
+        ownerId: foreign-trade
+      discovery:
+        domain: [foreign-trade, sales]
+        intentTags: [inquiry, followup, workflow]
+        caseTypes: []
+      io:
+        inputSchemaRef: "schema://foreign-trade/InquiryFollowupInput@1"
+        outputSchemaRef: "schema://foreign-trade/InquiryFollowupOutput@1"
+        maxInputBytes: 1048576
+        maxOutputBytes: 1048576
+      evidence:
+        required: false
+        requiredEvidenceTypes: []
+        minCoverage: 0
+      governance:
+        riskCeiling: L2
+        sideEffect: proposal
+        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        approvalRequired: false
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.inquiry.follow.v1
+      capabilityId: trade.inquiry.follow
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner:
+        type: orrix-pack
+        ownerId: foreign-trade
+        teamId: foreign-trade
+      scope:
+        workspaceId: null
+        packId: foreign-trade
+        regions: []
+      runtime:
+        kind: orrix-core-workflow
+        entryRef: industry-packs/foreign-trade/workflows/inquiry-followup/dag.yaml
+        authRef: null
+        timeoutMs: 120000
+        maxRetries: 1
+        maxCostUsd: 2
+      modelProfile: null
+      permissions:
+        allowedDataClasses: [PUBLIC, INTERNAL]
+        toolScopes: [inquiry.read, crm.read]
+        externalWrite: false
+      quality:
+        evaluationProfileRef: "eval://foreign-trade/inquiry-follow-v1"
+        minSchemaPassRate: 0.9
+        minEvidenceCoverage: 0.8
+        minPolicyComplianceRate: 1.0
+        maxHumanOverrideRate: 0.1
+      fallback:
+        mode: fallback
+        targets: []
+      lifecycle: draft
