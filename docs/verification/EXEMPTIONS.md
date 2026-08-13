@@ -24,6 +24,34 @@
 
 ---
 
+## N0 Release — Exemptions（ORX-N0 契约冻结）
+
+| # | 门禁 | 失败项 | 类别 | 根因 | 修复路径 | Owner | Due | Status |
+|---|------|--------|------|------|----------|-------|-----|--------|
+| EX-N0-1 | build | `pnpm -w build` apps/web 失败（next/font 拉取 Google Fonts Geist/Mono） | environment-missing | 构建环境无法访问 fonts.googleapis.com；非 N0 引入（7 包中 6 绿，event-contracts 绿） | 构建环境可访问字体源，或 `apps/web/src/app/layout.tsx` 改用 `next/font/local` 本地字体 | release-engineer | 2026-09-12 | OPEN |
+| EX-N0-2 | migration | `prisma migrate dev/status` P1010（本机 PostgreSQL 不可达） | environment-missing | 本机无可用 PostgreSQL；migration 改用 `prisma migrate diff` 文件到文件生成（人工级检查确认纯增量：5 CREATE TABLE + 5 索引） | **N1 开工门禁 G1**：Docker 起 PG → `migrate deploy` → 验证 5 新表 + 旧表完好 → 回滚演练 → 再 deploy；回填 `docs/verification/n0-migration-rollback-drill.md` | release-engineer | 2026-09-12 | OPEN |
+
+### C1 测试计数归因澄清（复审阻断项闭环）
+
+失败测试为**既有**，非 N0 引入（解释 B 成立）：
+
+- **失败文件**：`packages/event-contracts/src/__tests__/industry-intel-snapshot.test.ts`
+- **失败用例**：`IndustryIntelSnapshot > radarSection.dimensions 为空数组被拒`（L85）
+- **根因**：`industry-intel-snapshot.ts:89` 定义 `z.array(RadarDimensionSchema).min(0)`（允许空数组），测试期望拒绝（应 `.min(1)`）——既有 schema/测试不一致
+- **归因证据**：
+  1. `git diff --name-only origin/V3.00.18.09-MVP...HEAD` 不含 `industry-intel-snapshot.*`（N0 零触碰）
+  2. 基线 vs 当前 `industry-intel-snapshot.ts` / `.test.ts` 文件 md5 字节一致
+  3. 基线原始输出（origin/V3.00.18.09-MVP = 1398cd4，构建 event-contracts 后跑）：`Test Files 1 failed | 35 passed (36); Tests 1 failed | 808 passed (809)`
+  4. 当前原始输出（feature/n0-capability-contract）：`Test Files 1 failed | 43 passed (44); Tests 1 failed | 959 passed (960)`
+- **结论**：基线 **808 pass + 1 fail = 809**；当前 **959 pass + 1 fail = 960**。N0 新增 151 测试全绿，零回归。
+
+### C2 生成客户端入库处置
+
+- **核查**：`.gitignore` 不忽略 `apps/web/src/generated/prisma-v3`；`git log` 显示该目录有历史提交（fda718c / ea2beaf 等）
+- **结论**：**仓库历来提交生成客户端，维持提交**（不为 N0 创立新惯例，PR 描述注明生成物来源）
+
+---
+
 ## 治理规则
 
 1. **每项 EXEMPTION 必须满足**:
