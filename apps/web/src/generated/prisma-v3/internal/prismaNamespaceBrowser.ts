@@ -162,7 +162,12 @@ export const ModelName = {
   InviteOnboardingOutbox: 'InviteOnboardingOutbox',
   InviteEmailOutbox: 'InviteEmailOutbox',
   InviteRecipientBatch: 'InviteRecipientBatch',
-  FeedbackRecord: 'FeedbackRecord'
+  FeedbackRecord: 'FeedbackRecord',
+  OrrixCapabilityContract: 'OrrixCapabilityContract',
+  OrrixCapabilityImplementation: 'OrrixCapabilityImplementation',
+  OrrixCapabilityPolicyBinding: 'OrrixCapabilityPolicyBinding',
+  OrrixCapabilityRuntimeStatus: 'OrrixCapabilityRuntimeStatus',
+  OrrixCapabilityAuditEvent: 'OrrixCapabilityAuditEvent'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -2469,6 +2474,81 @@ export const FeedbackRecordScalarFieldEnum = {
 } as const
 
 export type FeedbackRecordScalarFieldEnum = (typeof FeedbackRecordScalarFieldEnum)[keyof typeof FeedbackRecordScalarFieldEnum]
+
+
+export const OrrixCapabilityContractScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  capabilityId: 'capabilityId',
+  contractVersion: 'contractVersion',
+  payload: 'payload',
+  lifecycle: 'lifecycle',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCapabilityContractScalarFieldEnum = (typeof OrrixCapabilityContractScalarFieldEnum)[keyof typeof OrrixCapabilityContractScalarFieldEnum]
+
+
+export const OrrixCapabilityImplementationScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  implementationId: 'implementationId',
+  capabilityId: 'capabilityId',
+  contractVersionRange: 'contractVersionRange',
+  implementationVersion: 'implementationVersion',
+  ownerType: 'ownerType',
+  ownerId: 'ownerId',
+  payload: 'payload',
+  lifecycle: 'lifecycle',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCapabilityImplementationScalarFieldEnum = (typeof OrrixCapabilityImplementationScalarFieldEnum)[keyof typeof OrrixCapabilityImplementationScalarFieldEnum]
+
+
+export const OrrixCapabilityPolicyBindingScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  implementationId: 'implementationId',
+  enabled: 'enabled',
+  priority: 'priority',
+  payload: 'payload',
+  policySnapshotVersion: 'policySnapshotVersion',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type OrrixCapabilityPolicyBindingScalarFieldEnum = (typeof OrrixCapabilityPolicyBindingScalarFieldEnum)[keyof typeof OrrixCapabilityPolicyBindingScalarFieldEnum]
+
+
+export const OrrixCapabilityRuntimeStatusScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  implementationId: 'implementationId',
+  availability: 'availability',
+  payload: 'payload',
+  observedAt: 'observedAt'
+} as const
+
+export type OrrixCapabilityRuntimeStatusScalarFieldEnum = (typeof OrrixCapabilityRuntimeStatusScalarFieldEnum)[keyof typeof OrrixCapabilityRuntimeStatusScalarFieldEnum]
+
+
+export const OrrixCapabilityAuditEventScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  eventType: 'eventType',
+  capabilityId: 'capabilityId',
+  implementationId: 'implementationId',
+  actorId: 'actorId',
+  payloadHash: 'payloadHash',
+  payload: 'payload',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCapabilityAuditEventScalarFieldEnum = (typeof OrrixCapabilityAuditEventScalarFieldEnum)[keyof typeof OrrixCapabilityAuditEventScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -669,3 +669,28 @@ export type InviteRecipientBatch = Prisma.InviteRecipientBatchModel
  * —— 用户在左侧栏【意见反馈】入口提交，LLM 介入识别意图并引导澄清
  */
 export type FeedbackRecord = Prisma.FeedbackRecordModel
+/**
+ * Model OrrixCapabilityContract
+ * 
+ */
+export type OrrixCapabilityContract = Prisma.OrrixCapabilityContractModel
+/**
+ * Model OrrixCapabilityImplementation
+ * 
+ */
+export type OrrixCapabilityImplementation = Prisma.OrrixCapabilityImplementationModel
+/**
+ * Model OrrixCapabilityPolicyBinding
+ * 
+ */
+export type OrrixCapabilityPolicyBinding = Prisma.OrrixCapabilityPolicyBindingModel
+/**
+ * Model OrrixCapabilityRuntimeStatus
+ * 
+ */
+export type OrrixCapabilityRuntimeStatus = Prisma.OrrixCapabilityRuntimeStatusModel
+/**
+ * Model OrrixCapabilityAuditEvent
+ * 
+ */
+export type OrrixCapabilityAuditEvent = Prisma.OrrixCapabilityAuditEventModel

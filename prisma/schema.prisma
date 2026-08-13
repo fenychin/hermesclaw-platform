@@ -3756,3 +3756,84 @@ model FeedbackRecord {
   @@index([status])
   @@index([createdAt])
 }
+
+// ============================================================
+// ORRIX Capability Registry（N0 只新增，不改旧表）
+// 唯一事实来源：docs/contracts/orrix-capability-contract-v1.md §8
+// 全部带 workspaceId（模板级 null）；版本表 append-only。
+// ============================================================
+
+model OrrixCapabilityContract {
+  id              String   @id @default(cuid())
+  workspaceId     String? // null = platform/pack 模板
+  capabilityId    String
+  contractVersion String
+  payload         Json // CapabilityContractV1 全量
+  lifecycle       String
+  createdBy       String
+  createdAt       DateTime @default(now())
+
+  @@unique([workspaceId, capabilityId, contractVersion])
+  @@map("orrix_capability_contracts")
+}
+
+model OrrixCapabilityImplementation {
+  id                    String   @id @default(cuid())
+  workspaceId           String?
+  implementationId      String
+  capabilityId          String
+  contractVersionRange  String
+  implementationVersion String
+  ownerType             String // platform | orrix-pack | tenant-private
+  ownerId               String
+  payload               Json // CapabilityImplementationV1 全量
+  lifecycle             String
+  createdBy             String
+  createdAt             DateTime @default(now())
+
+  @@unique([workspaceId, implementationId, implementationVersion])
+  @@map("orrix_capability_implementations")
+}
+
+model OrrixCapabilityPolicyBinding {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  implementationId      String
+  enabled               Boolean  @default(false)
+  priority              Int      @default(0)
+  payload               Json // CapabilityPolicyBindingV1 全量
+  policySnapshotVersion String
+  createdBy             String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([workspaceId, implementationId, policySnapshotVersion])
+  @@map("orrix_capability_policy_bindings")
+}
+
+model OrrixCapabilityRuntimeStatus {
+  id               String   @id @default(cuid())
+  workspaceId      String?
+  implementationId String
+  availability     String
+  payload          Json // CapabilityRuntimeStatusV1 全量（滚动窗口）
+  observedAt       DateTime
+
+  @@index([workspaceId, implementationId, observedAt])
+  @@map("orrix_capability_runtime_status")
+}
+
+model OrrixCapabilityAuditEvent {
+  id               String   @id @default(cuid())
+  workspaceId      String?
+  eventType        String // 见契约 §10
+  capabilityId     String?
+  implementationId String?
+  actorId          String
+  payloadHash      String // 审计存哈希与引用，不存敏感原文
+  payload          Json
+  createdAt        DateTime @default(now())
+
+  @@index([workspaceId, eventType, createdAt])
+  @@map("orrix_capability_audit_events")
+}
