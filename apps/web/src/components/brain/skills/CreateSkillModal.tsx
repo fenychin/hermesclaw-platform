@@ -17,6 +17,7 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { clientEventBus, ClientEvents } from "@/lib/client/event-bus";
 
 const NAME_REGEX = /^[a-z0-9-]+$/;
 
@@ -99,6 +100,8 @@ export function CreateSkillModal({ open, onClose, onCreated }: CreateSkillModalP
       formData.append("description", description);
       await apiClient.installSkill(formData);
       toast.success(`技能「${name}」安装成功`);
+      // P2-2 修复：emit SkillCreated 事件，useSkillStore 自动 refetch
+      clientEventBus.emit(ClientEvents.SkillCreated, { skillId: "" });
       onCreated?.();
       onClose();
     } catch (err: unknown) {

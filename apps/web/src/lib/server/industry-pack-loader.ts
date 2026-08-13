@@ -11,11 +11,11 @@ import {
 } from "./capability-registry"
 import { validateManifest, type IndustryPackManifest } from "@hermesclaw/event-contracts"
 import { validateIndustryPackCompatibility } from "@hermesclaw/industry-pack-sdk"
-import type { IndustryPackInstallation, Prisma } from "@/generated/prisma-v2/client"
+import type { IndustryPackInstallation, Prisma } from "@/generated/prisma-v3/client"
 import { compareSemver, satisfiesSemver } from "./utils/semver"
 export { satisfiesSemver }
 
-export const PACK_LOADER_VERSION = '2.0'
+export { PACK_LOADER_CONTRACT_VERSION as PACK_LOADER_VERSION } from "@/lib/server/contract-versions"
 export const MAX_DEPENDENCY_DEPTH = 5        // 最大依赖递归深度（防止深度循环）
 export const INSTALLATION_TIMEOUT_MS = 5 * 60 * 1000  // 安装超时 5 分钟
 
@@ -908,7 +908,7 @@ export async function loadManifest(
   if (!inst) {
     return null
   }
-  return inst.manifest as IndustryPackManifest
+  return inst.manifest as unknown as IndustryPackManifest
 }
 
 /**

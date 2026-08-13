@@ -22,13 +22,72 @@ import { HarnessProposalSchema, AuditAction } from "@hermesclaw/event-contracts"
 import { rollbackHarnessProposal } from "@hermesclaw/hermes-kernel"
 
 export function serializeProposal(p: any) {
+  // Parse JSON fields if they're strings (Prisma may return JSON as strings)
+  const parseJsonField = (val: any, fallback: any = []) => {
+    if (val === null || val === undefined) return fallback
+    if (typeof val === "string") {
+      try {
+        return JSON.parse(val)
+      } catch {
+        return fallback
+      }
+    }
+    return val
+  }
+
+  // Validate enum values with fallbacks
+  const validTargetComponents = ["任务边界", "上下文供给", "工具接入", "反馈闭环", "安全护栏", "进化调度器"]
+  const validRiskLevels = ["low", "medium", "high", "critical"]
+  const validAutomationLevels = ["L1", "L2", "L3", "L4"]
+
+  // Parse and validate proposedChange
+  const rawProposedChange = parseJsonField(p.proposedChange, null)
+  let proposedChange: any = null  // allow unknown extra keys (agentId etc.)
+  if (rawProposedChange && typeof rawProposedChange === "object") {
+    proposedChange = {
+      targetComponent: validTargetComponents.includes(rawProposedChange.targetComponent)
+        ? rawProposedChange.targetComponent
+        : "工具接入", // fallback
+      description: rawProposedChange.description || "",
+      riskLevel: validRiskLevels.includes(rawProposedChange.riskLevel)
+        ? rawProposedChange.riskLevel
+        : "medium", // fallback
+      automationLevel: validAutomationLevels.includes(rawProposedChange.automationLevel)
+        ? rawProposedChange.automationLevel
+        : "L2", // fallback
+    }
+  } else {
+    proposedChange = {
+      targetComponent: "工具接入",
+      description: String(rawProposedChange ?? ""),
+      riskLevel: "low",
+      automationLevel: "L1",
+    }
+  }
+
+  // ── 规范化 DB → 契约字段：Prisma 允许的值范围大于 Zod 契约，需在序列化层收敛
+  // 1) triggeredBy：DB 允许 null / "auto" / "manual" / "cron.evaluation" / "cron" 等，
+  //    契约仅接受 "auto" | "manual"。非 manual 一律视为 auto（含 cron 触发也算自动）。
+  const triggeredBy = p.triggeredBy === "manual" ? "manual" : "auto"
+
+  // 2) evidence：DB 为 Json，可能存储对象数组；契约要求 string[]。
+  //    将每个元素降级为字符串（对象则 JSON.stringify，保留可读信息）。
+  const rawEvidence = parseJsonField(p.evidence, [])
+  const evidence = Array.isArray(rawEvidence)
+    ? rawEvidence.map((e: any) => (typeof e === "string" ? e : JSON.stringify(e)))
+    : []
+
+  // 3) rollbackPlan：DB 为 nullable String，契约为 z.string().default("")。
+  //    Zod 的 default 仅对 undefined 生效，对 null 仍会报错，故显式归一为空串。
+  const rollbackPlan = p.rollbackPlan ?? ""
+
   return HarnessProposalSchema.parse({
     id: p.id, proposalId: p.proposalId, workspaceId: p.workspaceId,
-    triggeredBy: p.triggeredBy, triggerReason: p.triggerReason,
-    problemStatement: p.problemStatement, evidence: p.evidence ?? [],
-    proposedChange: p.proposedChange, requiresHumanApproval: p.requiresHumanApproval,
-    estimatedImpact: p.estimatedImpact, affectedAgents: p.affectedAgents ?? [],
-    rollbackPlan: p.rollbackPlan, status: p.status === "rolled_back" ? "rolled-back" : p.status,
+    triggeredBy, triggerReason: p.triggerReason ?? "",
+    problemStatement: p.problemStatement ?? "", evidence,
+    proposedChange, requiresHumanApproval: p.requiresHumanApproval,
+    estimatedImpact: p.estimatedImpact ?? "", affectedAgents: parseJsonField(p.affectedAgents),
+    rollbackPlan, status: p.status === "rolled_back" ? "rolled-back" : p.status,
     reviewedBy: p.reviewedBy ?? null, reviewedAt: p.reviewedAt ? p.reviewedAt.toISOString() : null,
     previousSnapshot: p.previousSnapshot ?? null,
     createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(), version: "1.0.0",
@@ -69,17 +128,37 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
     const gate = await checkAutomationGate({ automationLevel: propChange?.automationLevel, riskLevel: propChange?.riskLevel, confirmed: opts.confirm, actionName: "批准" })
     if (!gate.ok) return { ok: false as const, response: gate.response }
   }
+  // ── 修复 v3.00.07-beta：按 riskLevel 决定下游状态，与 kernel `shouldEnterCanary` 对齐
+  //    - riskLevel ∈ {high, critical} → "canary"（进入灰度观察期，HarnessCanary 由后续 evaluate 触发）
+  //    - riskLevel ∈ {low, medium}    → "active"（直接激活，跳过 canary）
+  //    - reject                         → "rejected"
+  // 提前到 audit 之前定义，避免 TDZ
+  const approveStatus =
+    opts.action === "approve"
+      ? (propChange?.riskLevel === "high" || propChange?.riskLevel === "critical"
+          ? "canary"
+          : "active")
+      : "rejected"
   const entry = await createAuditEntry({
     actor: opts.reviewedBy,
-    action: opts.action === "approve" ? AuditAction.APPROVAL_GRANTED : AuditAction.APPROVAL_REJECTED,
+    // ── v3.00.07-beta 修复：用 PROPOSAL_APPROVE / PROPOSAL_REJECT 分类（§8.1 对齐）
+    //    与 APPROVAL_GRANTED/REJECTED（ApprovalCheckpoint 决策）的语义区分开
+    action: opts.action === "approve" ? AuditAction.PROPOSAL_APPROVE : AuditAction.PROPOSAL_REJECT,
     targetType: "proposal",
     targetId: opts.existing.id,
-    detail: `${opts.existing.proposalId} · ${propChange?.automationLevel}`,
+    detail: `${opts.existing.proposalId} · ${propChange?.automationLevel} → ${approveStatus}`,
     riskLevel: propChange?.riskLevel,
     workspaceId: opts.workspaceId,
     triggeredBy: "user",
   })
-  const data: any = { status: opts.action === "approve" ? "approved" : "rejected", reviewedBy: opts.reviewedBy, reviewedAt: new Date() }
+  const data: any = {
+    status: approveStatus,
+    reviewedBy: opts.reviewedBy,
+    reviewedAt: new Date(),
+    ...(opts.action === "approve" && (propChange?.riskLevel === "high" || propChange?.riskLevel === "critical")
+      ? { canaryStartedAt: new Date() }
+      : {}),
+  }
   const proposal = await prisma.harnessProposal.update({ where: { id: opts.existing.id }, data })
   await updateAuditEntry({ auditId: entry.auditId, status: "success" })
   if (opts.action === "reject") void writeAgentLog({ source: 'human-correction', taskName: `提案已拒绝：${opts.existing.proposalId}`, status: 'success', duration: '0s', detail: `提案已被拒绝`, riskLevel: 'medium' })

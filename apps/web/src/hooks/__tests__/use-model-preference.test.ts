@@ -43,8 +43,9 @@ describe("SELECTABLE_MODELS 配置", () => {
   });
 
   it("每个模型有有效 provider", () => {
+    const validProviders = ["anthropic", "google", "openai", "zai", "deepseek", "minimax"];
     for (const m of SELECTABLE_MODELS) {
-      expect(["anthropic", "deepseek"]).toContain(m.provider);
+      expect(validProviders).toContain(m.provider);
     }
   });
 
@@ -81,12 +82,12 @@ describe("localStorage 持久化逻辑", () => {
   });
 
   it("从 localStorage 恢复上次选择的模型", () => {
-    store[LS_KEY] = "claude-sonnet-4-6";
-    expect(loadSavedModel()).toBe("claude-sonnet-4-6");
+    store[LS_KEY] = "claude-sonnet-5";
+    expect(loadSavedModel()).toBe("claude-sonnet-5");
   });
 
   it("localStorage 中模型不可用时降级为 DEFAULT_MODEL_ID", () => {
-    store[LS_KEY] = "claude-haiku-4-5"; // available: false
+    store[LS_KEY] = "claude-opus-4-8"; // available: false
     expect(loadSavedModel()).toBe(DEFAULT_MODEL_ID);
   });
 
@@ -113,8 +114,8 @@ describe("getApiModelId 逻辑", () => {
     expect(getApiModelId("deepseek-v4-pro")).toBe("deepseek-v4-pro");
   });
 
-  it("Claude Sonnet 解析为 claude-sonnet-4-6", () => {
-    expect(getApiModelId("claude-sonnet-4-6")).toBe("claude-sonnet-4-6");
+  it("Claude Sonnet 解析为 claude-sonnet-5", () => {
+    expect(getApiModelId("claude-sonnet-5")).toBe("claude-sonnet-5");
   });
 
   it("未知模型降级为 DEFAULT_MODEL_ID", () => {

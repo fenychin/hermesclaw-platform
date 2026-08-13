@@ -40,6 +40,33 @@ const eslintConfig = defineConfig([
       }]
     }
   },
+  // PR-1B 修正 4：禁止字符串事实回流到 Streamdown/MarkdownRenderer
+  // 专用 Evidence / Approval / Security 组件不得接收 outputData/reasoning/receipt/errorMessage
+  {
+    files: ["src/components/conversation/**/*", "src/hooks/useChat.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        // 禁止 <MarkdownRenderer content={errorMessage} /> 等模式
+        {
+          // 匹配 JSX 元素：MarkdownRenderer 或 Streamdown，其 content/streamdown/markdown 属性
+          // 直接引用 errorMessage / outputData / reasoning / receipt / payload
+          selector: "JSXOpeningElement:has(JSXAttribute[expression.name.name=/^(errorMessage|outputData|reasoning|receipt|payload)$/])",
+          message: "禁止把执行事实（errorMessage/outputData/reasoning/receipt/payload）直接传给渲染组件；使用专用 block 组件（ExecutionEvidenceCard / RedactedNoticeCard）。",
+        },
+        // 禁止 content: JSON.stringify(workflowRun) 模式
+        {
+          selector: "Property[key.name='content'][value.callee.name='JSON.stringify'] > CallExpression > Identifier[name=/^(workflowRun|run|workflow)$/]",
+          message: "禁止把 WorkflowRun JSON 化塞进 content；使用 execution_summary block + summaryId。",
+        },
+        // 禁止 content: errorMessage 直接赋值
+        {
+          selector: "Property[key.name='content'] > Identifier[name='errorMessage']",
+          message: "禁止把 errorMessage 直接作为 content；使用 redacted_notice block + reasonCode。",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

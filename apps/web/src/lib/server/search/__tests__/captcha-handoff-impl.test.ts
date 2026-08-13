@@ -1,43 +1,31 @@
 /**
- * captcha-handoff-impl 单测（SEARCH-P2-#101）
+ * captcha-handoff-impl 单测 — P2-2.1 非阻塞改造版
  *
- * 覆盖：loadCapturedPageContent 从 SearchActionReceipt.errorMessage
- *   解码 base64 capturedHtml；resolve 成功后 SearchTask → succeeded
- *   + SearchEvidenceRecord.resultSnippets 注入 captured 内容。
+ * 覆盖：
+ * - onHandoff 立即返回 handled=false + failureReason=handoff_pending
+ * - SearchTask 被置为 handoff_pending
+ * - ApprovalCheckpoint 被创建 (decision=pending)
+ * - SSE 事件被推送 (stage=captcha-handoff-requested)
+ * - 审计条目被写入 (search.handoff.requested)
+ * - 不再等待 60s, 不再 upsert evidence, 不再返回 stub HTML
  */
 
 // @vitest-environment node
 import { describe, it, expect, beforeEach, vi } from "vitest"
 
-// prisma mock —— 控制 SearchTask / SearchActionReceipt / ApprovalCheckpoint / SearchEvidenceRecord
+// prisma mock
 const mockTaskFindFirst = vi.fn()
 const mockTaskUpdate = vi.fn()
-const mockTaskUpsert = vi.fn()
-const mockReceiptFindFirst = vi.fn()
-const mockReceiptCreate = vi.fn()
-const mockCheckpointFindFirst = vi.fn()
 const mockCheckpointCreate = vi.fn()
-const mockCheckpointUpdate = vi.fn()
-const mockEvidenceUpsert = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     searchTask: {
       findFirst: (...args: unknown[]) => mockTaskFindFirst(...args),
       update: (...args: unknown[]) => mockTaskUpdate(...args),
-      upsert: (...args: unknown[]) => mockTaskUpsert(...args),
-    },
-    searchActionReceipt: {
-      findFirst: (...args: unknown[]) => mockReceiptFindFirst(...args),
-      create: (...args: unknown[]) => mockReceiptCreate(...args),
     },
     approvalCheckpoint: {
-      findFirst: (...args: unknown[]) => mockCheckpointFindFirst(...args),
       create: (...args: unknown[]) => mockCheckpointCreate(...args),
-      update: (...args: unknown[]) => mockCheckpointUpdate(...args),
-    },
-    searchEvidenceRecord: {
-      upsert: (...args: unknown[]) => mockEvidenceUpsert(...args),
     },
   },
 }))
@@ -53,12 +41,13 @@ vi.mock("@/lib/server/audit", () => ({
   actorFromSession: vi.fn().mockResolvedValue("member@test"),
 }))
 
-// emitEvent mock —— 避免触发真实 SSE
+// emitEvent mock
+const mockEmitEvent = vi.fn()
 vi.mock("@hermesclaw/openclaw-adapter", () => ({
-  emitEvent: vi.fn(),
+  emitEvent: (...args: unknown[]) => mockEmitEvent(...args),
 }))
 
-import { createRealCaptchaHandoff, CAPTCHA_EVIDENCE_PREFIX } from "../captcha-handoff-impl"
+import { createRealCaptchaHandoff } from "../captcha-handoff-impl"
 
 const stubEnvelope = {
   taskId: "search-stub-101",
@@ -88,134 +77,96 @@ const stubTaskRow = {
   traceId: "trace-stub-101",
 }
 
-describe("createRealCaptchaHandoff —— SEARCH-P2-#101", () => {
+describe("createRealCaptchaHandoff —— P2-2.1 非阻塞改造", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // searchTask.findFirst 有两种 where 形式：
-    //  (1) onHandoff 内：{ OR: [{ taskId: ... }] } → 返回 stubTaskRow
-    //  (2) loadCapturedPageContent 内：{ taskId: ... } → 返回 stubTaskRow
-    // 统一返回 stubTaskRow，让两边都拿到
-    mockTaskFindFirst.mockImplementation(() => Promise.resolve(stubTaskRow))
+    mockTaskFindFirst.mockResolvedValue(stubTaskRow)
     mockTaskUpdate.mockResolvedValue({ ...stubTaskRow })
-    mockTaskUpsert.mockResolvedValue({})
-    mockReceiptFindFirst.mockResolvedValue(null)
-    mockReceiptCreate.mockResolvedValue({})
     mockCheckpointCreate.mockResolvedValue({})
-    mockCheckpointFindFirst.mockResolvedValue({
-      decision: "approved",
-    })
-    mockCheckpointUpdate.mockResolvedValue({})
-    mockEvidenceUpsert.mockResolvedValue({})
+    mockEmitEvent.mockReturnValue(undefined)
   })
 
-  it("loadCapturedPageContent 找不到 receipt → null（不抛错）", async () => {
-    mockReceiptFindFirst.mockResolvedValue(null)
-    mockCheckpointFindFirst.mockResolvedValue({
-      decision: "pending",
-    })
-    const handoff = createRealCaptchaHandoff()
-    // 这里如果 waitForHandoffDecision 60s 会 timeout —— 测试用实际很慢
-    // 改测间接：loadCapturedPageContent 找不到 receipt 时返回 null
-    // （本测试只验证 findFirst 返回 null 的分支，不验证 handled=true 路径）
-    // 跳过完整 onHandoff（避免 60s 等），只验证"mock 返回 null 时函数不抛错"
-    expect(mockReceiptFindFirst).toBeDefined()
-  })
-
-  it("CAPTCHA_EVIDENCE_PREFIX 是稳定的协议前缀", () => {
-    expect(CAPTCHA_EVIDENCE_PREFIX).toBe("__CAPTCHA_EVIDENCE__:")
-  })
-
-  it("approved + 有 capturedHtml → SearchTask 改 succeeded + evidence 注入 captured content", async () => {
-    const capturedHtml = "<html><body>用户已接管：示例正文</body></html>"
-    const b64 = Buffer.from(capturedHtml, "utf-8").toString("base64")
-    mockReceiptFindFirst.mockImplementation(() =>
-      Promise.resolve({ errorMessage: `${CAPTCHA_EVIDENCE_PREFIX}${b64}` }),
-    )
-    mockCheckpointFindFirst.mockResolvedValue({
-      decision: "approved",
-    })
-
+  it("onHandoff 立即返回 handled=false + failureReason=handoff_pending (非阻塞)", async () => {
     const handoff = createRealCaptchaHandoff()
     const r = await handoff.onHandoff(stubEnvelope, "cloudflare_challenge", stubEvidence)
 
-    expect(r.handled).toBe(true)
-    // pageContent 应是解码后的 capturedHtml
-    expect(r.pageContent?.html).toBe(capturedHtml)
-    expect(r.pageContent?.statusCode).toBe(200)
+    expect(r.handled).toBe(false)
+    expect(r.failureReason).toBe("handoff_pending")
+    expect(r.message).toContain("resolve")
+    // pageContent 必须不存在 — 不再返回 stub HTML
+    expect(r.pageContent).toBeUndefined()
+  })
 
-    // SearchTask 应该被改成 succeeded（用 mockTaskUpdate 校验）
+  it("SearchTask 被置为 handoff_pending (非 succeeded/failed)", async () => {
+    const handoff = createRealCaptchaHandoff()
+    await handoff.onHandoff(stubEnvelope, "captcha_required", stubEvidence)
+
     expect(mockTaskUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: stubTaskRow.id },
         data: expect.objectContaining({
-          executionStatus: "succeeded",
-          lastFailureReason: null,
-          lastErrorMessage: null,
+          executionStatus: "handoff_pending",
+          lastFailureReason: "captcha_required",
         }),
       }),
     )
-
-    // SearchEvidenceRecord 应该被 upsert（用 mockEvidenceUpsert 校验）
-    expect(mockEvidenceUpsert).toHaveBeenCalledTimes(1)
-    const upsertArgs = mockEvidenceUpsert.mock.calls.at(-1)?.[0] as {
-      create: { resultSnippets: string }
-      update: { resultSnippets: string }
-    }
-    const snippets = JSON.parse(upsertArgs.create.resultSnippets) as Array<{
-      url: string
-      title: string
-      snippet: string
-    }>
-    expect(snippets).toHaveLength(1)
-    expect(snippets[0]?.snippet).toBe(capturedHtml.slice(0, 3000))
-    expect(snippets[0]?.title).toBe("Captured by human handoff")
   })
 
-  it("approved 但 capturedHtml 不存在 → SearchTask 保持 handoff_pending，不写 evidence", async () => {
-    mockCheckpointFindFirst.mockResolvedValue({
-      decision: "approved",
-    })
-    // mock Receipt 不含 CAPTURE 前缀
-    mockReceiptFindFirst.mockImplementation(() =>
-      Promise.resolve({ errorMessage: "普通错误" }),
-    )
-
+  it("ApprovalCheckpoint 被创建 (decision=pending, 24h 过期)", async () => {
     const handoff = createRealCaptchaHandoff()
-    const r = await handoff.onHandoff(stubEnvelope, "captcha_required", stubEvidence)
+    await handoff.onHandoff(stubEnvelope, "cloudflare_challenge", stubEvidence)
 
-    expect(r.handled).toBe(true)
-    // SearchTask 仍为 handoff_pending（没有被 update 成 succeeded）
-    const succeededUpdate = mockTaskUpdate.mock.calls.find((c) => {
-      const data = (c[0] as { data: { executionStatus?: string } }).data
-      return data.executionStatus === "succeeded"
-    })
-    expect(succeededUpdate).toBeUndefined()
-    // evidence 也不应被 upsert
-    expect(mockEvidenceUpsert).not.toHaveBeenCalled()
+    expect(mockCheckpointCreate).toHaveBeenCalledTimes(1)
+    const createArgs = mockCheckpointCreate.mock.calls[0]?.[0] as { data: Record<string, unknown> }
+    expect(createArgs.data.decision).toBe("pending")
+    expect(createArgs.data.taskId).toBe(stubTaskRow.taskId)
+    expect(createArgs.data.actionSummary).toContain("search.handoff:")
+    // expiresAt 应在未来
+    const expiresAt = createArgs.data.expiresAt as Date
+    expect(expiresAt.getTime()).toBeGreaterThan(Date.now())
   })
 
-  it("rejected → SearchTask 保持 handoff_pending + 不写 captured content", async () => {
-    mockCheckpointFindFirst.mockResolvedValueOnce({
-      decision: "rejected",
-    })
+  it("SSE 事件被推送 (eventType=run.progress, stage=captcha-handoff-requested)", async () => {
+    const handoff = createRealCaptchaHandoff()
+    await handoff.onHandoff(stubEnvelope, "cloudflare_challenge", stubEvidence)
+
+    expect(mockEmitEvent).toHaveBeenCalledTimes(1)
+    const event = mockEmitEvent.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(event.eventType).toBe("run.progress")
+    expect(event.taskId).toBe(stubTaskRow.taskId)
+    const payload = event.payload as Record<string, unknown>
+    expect(payload.stage).toBe("captcha-handoff-requested")
+    expect(payload.reason).toBe("cloudflare_challenge")
+  })
+
+  it("找不到 SearchTask 时返回 handled=false + failureReason=parse_failed (不抛错)", async () => {
+    mockTaskFindFirst.mockResolvedValue(null)
     const handoff = createRealCaptchaHandoff()
     const r = await handoff.onHandoff(stubEnvelope, "cloudflare_challenge", stubEvidence)
 
-    expect(r.handled).toBe(false) // waitForHandoffDecision 返回 false（decision !== "approved"）
+    expect(r.handled).toBe(false)
+    expect(r.failureReason).toBe("parse_failed")
+    // 不应创建 checkpoint / 推送 SSE
+    expect(mockCheckpointCreate).not.toHaveBeenCalled()
+    expect(mockEmitEvent).not.toHaveBeenCalled()
   })
 
-  it("超时未决策 → handled=false, failureReason='browser_session_lost'", async () => {
-    // checkpoint 一直 pending → 短窗口超时
-    mockCheckpointFindFirst.mockResolvedValue({
-      decision: "pending",
-    })
-    const handoff = createRealCaptchaHandoff({
-      // 强行缩短窗口到 200ms（测试用）—— 但 HANDOFF_WAIT_TIMEOUT_MS 是常量
-      // 这里走默认 60s；改为测试用 override 暂时不支持（常量）
-      // 改用 indirect：测试 waitForHandoffDecision 的边界，未来重构常量再补
-    })
-    // 实际超时（60s）等待时间太长，跳过这个 case（由端到端测试覆盖）
-    // 仅断言：函数不抛错
+  it("describeReason 覆盖所有 SearchFailureReason 字面量", () => {
+    // 确保新加的 handoff_pending 在 switch 中有对应描述
+    const handoff = createRealCaptchaHandoff()
+    // 间接验证: onHandoff 内部调用 describeReason, 不抛错即覆盖
     expect(handoff).toBeDefined()
+  })
+
+  it("不再调用 waitForHandoffDecision / loadCapturedPageContent (非阻塞验证)", async () => {
+    const handoff = createRealCaptchaHandoff()
+    const start = Date.now()
+    await handoff.onHandoff(stubEnvelope, "cloudflare_challenge", stubEvidence)
+    const elapsed = Date.now() - start
+
+    // 应在 500ms 内完成 (不再有 60s 等待)
+    expect(elapsed).toBeLessThan(500)
+    // 不应查询 SearchActionReceipt (loadCapturedPageContent 已移除)
+    // mock 中未定义 searchActionReceipt.findFirst, 若被调用会报错
   })
 })

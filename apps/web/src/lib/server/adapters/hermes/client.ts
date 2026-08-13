@@ -41,13 +41,13 @@ class HermesClient {
 
   /**
    * 动态读取 Mock 模式开关（每次请求时读取，支持运行时切换）。
-   * 🔄 P2 整改（问题5.1）：getter 替代构造时固化，集成测试可临时关闭 Mock。
+   * P0-002: 与 adapter-config resolveUseMock 一致 — 不再 dev 默认 true。
+   * 仅非生产环境显式 HERMES_USE_MOCK=true 时启用。
    */
   private get useMock(): boolean {
     if (process.env.NODE_ENV === 'production') return false
     if (process.env.HERMES_USE_MOCK === 'true') return true
-    if (process.env.HERMES_USE_MOCK === 'false') return false
-    return process.env.NODE_ENV === 'development'
+    return false
   }
 
   /**

@@ -3,6 +3,9 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
+// Markdown 渲染增强：KaTeX 数学公式样式 + highlight.js 语法高亮深色主题
+import "katex/dist/katex.min.css";
+import "highlight.js/styles/github-dark.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

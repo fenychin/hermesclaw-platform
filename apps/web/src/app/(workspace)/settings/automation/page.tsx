@@ -1,25 +1,26 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { 
-  ShieldAlert, 
-  ShieldCheck, 
-  HelpCircle, 
-  Check, 
-  Lock, 
+import {
+  ShieldAlert,
+  ShieldCheck,
+  HelpCircle,
+  Check,
+  Lock,
   Info,
   AlertTriangle,
   ArrowLeft
 } from "lucide-react";
 import { toast } from "sonner";
+import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
 import { cn } from "@/lib/utils";
+import { useWorkspaceData } from "@/hooks/use-workspace";
+import { isAdmin, type WorkspaceRole } from "@/lib/workspace-roles";
 
-const L4_CONFIRM_TOKEN = "CONFIRM_L4_RELEASE_ALL_RISKS";
-/** L3 后端确认令牌（与后端环境变量 AUTOMATION_L3_CONFIRM_TOKEN 保持一致） */
-const L3_CONFIRM_TOKEN = "CONFIRM_L3_SUPERVISED_AUTO";
+// P2-3：移除前端硬编码 token 常量，改从后端 GET 接口的 confirmTokenHints 获取
 
 interface LevelDetail {
   id: "L1" | "L2" | "L3" | "L4";
@@ -39,6 +40,16 @@ export default function AutomationSettingsPage() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [inputToken, setInputToken] = useState("");
+
+  // P2-2：前端 RBAC 预检——仅 OWNER 可变更自动化等级，非 OWNER 显示只读提示
+  const { data: session } = useSession();
+  const { members } = useWorkspaceData();
+  const currentRole: WorkspaceRole =
+    (members.find((m) => m.email === session?.user?.email)?.role as WorkspaceRole) ?? "VIEWER";
+  const canChange = currentRole === "OWNER";
+
+  // P2-3：从后端获取 L3/L4 确认短语提示（仅 OWNER 可见，非 OWNER 为 null）
+  const [tokenHints, setTokenHints] = useState<{ L3: string; L4: string } | null>(null);
 
   const levels: LevelDetail[] = [
     {
@@ -93,6 +104,10 @@ export default function AutomationSettingsPage() {
       .then((data) => {
         if (!active) return;
         setCurrentLevel(data.automationLevel || "L2");
+        // P2-3：从后端获取确认短语提示（仅 OWNER 可见）
+        if (data.confirmTokenHints) {
+          setTokenHints(data.confirmTokenHints);
+        }
         setIsLoading(false);
       })
       .catch((err) => {
@@ -109,6 +124,11 @@ export default function AutomationSettingsPage() {
 
   const handleLevelSelect = (level: "L1" | "L2" | "L3" | "L4") => {
     if (level === currentLevel) return;
+    // P2-2：非 OWNER 直接拦截，不发起请求
+    if (!canChange) {
+      toast.error("权限不足：仅工作空间 OWNER 可变更自动化授权等级");
+      return;
+    }
     setSelectedLevel(level);
 
     // 对于 L3 和 L4，进行二次确认弹窗
@@ -142,9 +162,27 @@ export default function AutomationSettingsPage() {
         throw new Error(data.error || data.message || "更新权限失败");
       }
 
+      // P3-3：成功后先本地更新（乐观），再 refetch 后端同步验证（原实现仅本地更新）
       setCurrentLevel(level);
       toast.success(`自动化授权等级已成功调整为 ${level}！`, { id: toastId });
       setShowConfirmModal(false);
+
+      // 后台 refetch 确保与后端一致（捕获后端可能附加的副作用字段）
+      try {
+        const verifyRes = await fetch("/api/settings/automation-level");
+        if (verifyRes.ok) {
+          const verifyData = await verifyRes.json();
+          if (verifyData.automationLevel) {
+            setCurrentLevel(verifyData.automationLevel);
+          }
+          // 同步刷新 tokenHints（OWNER 可见）
+          if (verifyData.confirmTokenHints) {
+            setTokenHints(verifyData.confirmTokenHints);
+          }
+        }
+      } catch {
+        // 验证失败不影响主流程（乐观更新已生效）
+      }
     } catch (err: any) {
       // 捕获 RBAC 拒绝或 token 错误并予以反馈
       toast.error(`授权等级调整失败: ${err.message}`, { id: toastId });
@@ -155,15 +193,27 @@ export default function AutomationSettingsPage() {
 
   const handleConfirmSubmit = () => {
     if (!selectedLevel) return;
+    // P2-3：使用从后端获取的 tokenHints 校验（替代硬编码常量）
+    if (!tokenHints) {
+      toast.error("无法获取确认短语提示，请刷新页面或联系管理员配置环境变量");
+      return;
+    }
     if (selectedLevel === "L4") {
-      if (inputToken !== L4_CONFIRM_TOKEN) {
+      if (!tokenHints.L4) {
+        toast.error("服务端未配置 L4 确认令牌，L4 变更被禁用");
+        return;
+      }
+      if (inputToken !== tokenHints.L4) {
         toast.error("确认标识短语输入不正确，拒绝开启 L4 全自动状态！");
         return;
       }
     }
-    // L3 同样需要当前图居直接填入令牌（初期共享：当各 OWNER 了解后可通过设置界面操作）
     if (selectedLevel === "L3") {
-      if (inputToken !== L3_CONFIRM_TOKEN) {
+      if (!tokenHints.L3) {
+        toast.error("服务端未配置 L3 确认令牌，L3 变更被禁用");
+        return;
+      }
+      if (inputToken !== tokenHints.L3) {
         toast.error("启用 L3 监督自动需要输入正确的确认令牌！");
         return;
       }
@@ -186,7 +236,7 @@ export default function AutomationSettingsPage() {
         </div>
 
         {/* 顶部安全性提示区域 */}
-        <div className="bg-card/45 border border-border backdrop-blur-md rounded-2xl p-4 flex gap-3">
+        <div className="bg-card border border-border rounded-2xl p-4 flex gap-3">
           <div className="bg-primary/10 rounded-xl p-2 shrink-0 h-10 w-10 flex items-center justify-center">
             <ShieldCheck className="text-primary size-5" />
           </div>
@@ -195,6 +245,10 @@ export default function AutomationSettingsPage() {
             <p className="text-muted-foreground text-xs leading-relaxed">
               这里是系统治理的最核心屏障。调整自动化等级会全局影响本 Workspace 下所有工作流和 Agent 动作的执行门禁限制。
               仅允许工作空间的 **OWNER** 拥有变更权限。任何越权和违规动作都会被实时写入系统审计日志。
+            </p>
+            {/* P2-2：当前用户权限状态提示 */}
+            <p className={cn("text-[11px] font-medium pt-1", canChange ? "text-success" : "text-warning")}>
+              当前角色：{currentRole} · {canChange ? "可变更" : "只读（变更按钮将拒绝请求）"}
             </p>
           </div>
         </div>
@@ -215,7 +269,7 @@ export default function AutomationSettingsPage() {
                   key={level.id}
                   onClick={() => handleLevelSelect(level.id)}
                   className={cn(
-                    "bg-card/40 border rounded-2xl p-5 cursor-pointer transition-all duration-200",
+                    "bg-card border rounded-2xl p-5 cursor-pointer transition-all duration-200",
                     "flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden",
                     isCurrent 
                       ? "border-primary/50 bg-primary/[0.03] shadow-md shadow-primary/5" 
@@ -316,14 +370,15 @@ export default function AutomationSettingsPage() {
                     <Info className="size-3.5" /> 风险释放安全验证
                   </span>
                   <p className="text-hint text-[10px] leading-snug">
-                    {selectedLevel === "L4" 
+                    {selectedLevel === "L4"
                       ? "若您经过详细安全评估确知一切后果并执意开启，请在下方文本框中输入确认标识短语："
                       : "启用 L3 监督自动等级需要进行安全确认，请输入确认标识短语："}
                     <code className={cn(
                       "font-bold rounded px-1.5 py-0.5 mx-1 font-mono text-[9px]",
                       selectedLevel === "L4" ? "text-danger bg-danger/10" : "text-warning bg-warning/10"
                     )}>
-                      {selectedLevel === "L4" ? L4_CONFIRM_TOKEN : L3_CONFIRM_TOKEN}
+                      {/* P2-3：从后端获取的提示短语，而非硬编码常量 */}
+                      {selectedLevel === "L4" ? (tokenHints?.L4 ?? "（未配置）") : (tokenHints?.L3 ?? "（未配置）")}
                     </code>
                   </p>
                   <input
@@ -348,7 +403,7 @@ export default function AutomationSettingsPage() {
                   取消
                 </button>
                 <button
-                  disabled={isUpdating || (selectedLevel === "L4" && inputToken !== L4_CONFIRM_TOKEN) || (selectedLevel === "L3" && inputToken !== L3_CONFIRM_TOKEN)}
+                  disabled={isUpdating || !tokenHints || (selectedLevel === "L4" && inputToken !== tokenHints.L4) || (selectedLevel === "L3" && inputToken !== tokenHints.L3)}
                   onClick={handleConfirmSubmit}
                   className={cn(
                     "text-xs font-semibold rounded-lg px-4 py-2 transition-all shadow-sm text-primary-foreground disabled:opacity-50",

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
-import type { Prisma, CapabilityVersion } from "@/generated/prisma-v2/client"
+import type { Prisma, CapabilityVersion } from "@/generated/prisma-v3/client"
 import type {
   CapabilityRegistration,
   CapabilityDescriptor,
@@ -17,7 +17,7 @@ export const HEALTH_SUCCESS_RATE_DEGRADED = 0.80    // 成功率 >= 80% → degr
 export const HEALTH_MAX_LATENCY_DEGRADED_MS = 3000  // 平均延迟 > 3s → degraded
 export const HEALTH_MAX_LATENCY_UNHEALTHY_MS = 8000 // 平均延迟 > 8s → unhealthy
 export const HEALTH_CHECK_WINDOW_MS = 24 * 60 * 60 * 1000  // 滚动 24h 统计窗口
-export const CAPABILITY_REGISTRY_VERSION = '1.0'
+export { CAPABILITY_REGISTRY_CONTRACT_VERSION as CAPABILITY_REGISTRY_VERSION } from "@/lib/server/contract-versions"
 
 // 错误类型
 export class CapabilityNotFoundError extends Error {

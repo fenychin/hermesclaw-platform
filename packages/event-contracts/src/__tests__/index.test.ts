@@ -63,6 +63,21 @@ const REQUIRED_SCHEMA_EXPORTS = [
   "RiskLevelSchema",
   "EventTypeSchema",
   "ExecutionStatusSchema",
+  // P0 上下文安全边界 · 第二批架构修复（p0-2-1）— context-security 契约 schema
+  "DataClassificationSchema",
+  "ClassificationCeilingSchema",
+  "ContextPurposeSchema",
+  "RequestedCapabilitySchema",
+  "DataSelectorSchema",
+  "ContextActorSchema",
+  "ContextRequestSchema",
+  "CapsuleContentItemSchema",
+  "DenialReasonCodeSchema",
+  "CapsuleDeniedItemSchema",
+  "ContextCapsuleSchema",
+  "OutputDecisionStatusSchema",
+  "OutputRiskLevelSchema",
+  "OutputDecisionSchema",
 ]
 
 const REQUIRED_VERSION_EXPORTS = [
@@ -81,6 +96,8 @@ const REQUIRED_VERSION_EXPORTS = [
   "EVOLUTION_PROPOSAL_VERSION",
   // P2 新增
   "EVALUATION_REPORT_VERSION",
+  // P0 上下文安全边界 · 第二批架构修复（p0-2-1）— context-security 契约版本
+  "CONTEXT_SECURITY_VERSION",
 ]
 
 const REQUIRED_TYPE_EXPORTS = [
@@ -132,6 +149,21 @@ const REQUIRED_TYPE_EXPORTS = [
   "GenericPayload",
   "TypedTaskInput",
   "IndustryPayloadRegistry",
+  // P0 上下文安全边界 · 第二批架构修复（p0-2-1）— context-security 契约类型
+  "DataClassification",
+  "ClassificationCeiling",
+  "ContextPurpose",
+  "RequestedCapability",
+  "DataSelector",
+  "ContextActor",
+  "ContextRequest",
+  "CapsuleContentItem",
+  "DenialReasonCode",
+  "CapsuleDeniedItem",
+  "ContextCapsule",
+  "OutputDecisionStatus",
+  "OutputRiskLevel",
+  "OutputDecision",
 ]
 
 describe("index.ts 导出完整性", () => {

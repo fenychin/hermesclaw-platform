@@ -43,6 +43,8 @@ export interface IndustryPackAuditEvent {
     | "DASHBOARD_REJECTED"
     | "COMPATIBILITY_CHECK_PASSED"
     | "COMPATIBILITY_CHECK_FAILED"
+    | "PROFILE_REJECTED"
+    | "PROFILES_LOADED"
   /** 行业包 ID */
   packId: string
   /** ISO-8601 时间戳 */

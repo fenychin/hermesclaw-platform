@@ -103,8 +103,8 @@ describe('Workflow Runtime Engine 单元测试', () => {
   // 1. 顶层常量校验
   // ----------------------------------------------------------------
   describe('顶层常量', () => {
-    it('RUNTIME_ENGINE_VERSION 应为 "1.0"', () => {
-      expect(RUNTIME_ENGINE_VERSION).toBe('1.0')
+    it('RUNTIME_ENGINE_VERSION 应为 "1.0.0"', () => {
+      expect(RUNTIME_ENGINE_VERSION).toBe('1.0.0')
     })
 
     it('MAX_PARALLEL_STEPS 应为 10', () => {

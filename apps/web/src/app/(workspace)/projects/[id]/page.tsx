@@ -12,6 +12,19 @@ import { PageTransition } from "@/components/common/PageTransition";
 import { ProjectTabs } from "./_components/project-tabs";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api-client";
+import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
+import { useEventStreamStatus } from "@/components/common/evidence-badges";
+import { useActionReceipts } from "@/hooks/use-action-receipts";
+
+/** WorkflowRun 治理元数据（从 envelopeSnapshot 提取） */
+interface WorkflowRunGovernance {
+  workflowRunId?: string;
+  automationLevel?: string;
+  riskLevel?: string;
+  approvalStatus?: string;
+  traceId?: string;
+  status?: string;
+}
 
 export default function ProjectDetailPage() {
   const params = useParams();
@@ -29,6 +42,39 @@ export default function ProjectDetailPage() {
   });
 
   const project = detailData?.project;
+
+  // v3.44 获取项目关联的 WorkflowRun 列表（取最新一条的治理元数据）
+  const { data: workflowRuns } = useQuery({
+    queryKey: ["project-workflow-runs", id],
+    queryFn: async () => {
+      if (!id) return [] as WorkflowRunGovernance[];
+      const res = await fetch(`/api/projects/${id}/workflow-runs`);
+      const json = await res.json();
+      if (!json.ok) return [];
+      const runs = (json.data?.workflowRuns ?? []) as Array<Record<string, unknown>>;
+      return runs.map((r) => {
+        const envelope = (r.envelopeSnapshot ?? {}) as Record<string, unknown>;
+        return {
+          workflowRunId: r.id as string | undefined,
+          automationLevel: envelope.automationLevel as string | undefined,
+          riskLevel: envelope.riskLevel as string | undefined,
+          approvalStatus: envelope.approvalStatus as string | undefined,
+          traceId: (r.traceId ?? envelope.traceId) as string | undefined,
+          status: r.status as string | undefined,
+        };
+      });
+    },
+    enabled: !!id,
+  });
+
+  // v3.44 SSE 状态 + ActionReceipt 查询
+  const sseStatus = useEventStreamStatus();
+  const latestRun = workflowRuns?.[0];
+  const { data: receipts } = useActionReceipts(latestRun?.workflowRunId, {
+    enabled: !!latestRun?.workflowRunId,
+  });
+  const receiptCount = receipts?.filter((r) => r.outcome === "success").length ?? 0;
+  const totalReceipts = receipts?.length ?? 0;
 
   if (isLoading) {
     return (
@@ -110,6 +156,21 @@ export default function ProjectDetailPage() {
             </Button>
           </div>
         </div>
+
+        {/* v3.44 执行状态栏：6 字段统一展示 */}
+        {(latestRun?.automationLevel || latestRun?.riskLevel || latestRun?.approvalStatus || latestRun?.traceId || latestRun?.workflowRunId) && (
+          <div className="px-6 py-2 border-b border-border/40 bg-muted/20">
+            <ExecutionStatusBar
+              automationLevel={latestRun?.automationLevel}
+              riskLevel={latestRun?.riskLevel}
+              approvalStatus={latestRun?.approvalStatus}
+              sseStatus={sseStatus}
+              receiptCount={receiptCount}
+              totalReceipts={totalReceipts}
+              traceId={latestRun?.traceId}
+            />
+          </div>
+        )}
 
         {/* 撑满的主体区域 */}
         <div className="flex-1 min-h-0">

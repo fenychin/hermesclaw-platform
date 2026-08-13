@@ -337,6 +337,14 @@ export {
   SearchFrontendPrimarySchema,
   SearchRiskLevelSchema,
   SearchFailureReasonSchema,
+  // SEARCH-V3-#C1：访问模式与来源类型
+  SearchAccessModeSchema,
+  SearchSourceKindSchema,
+  // SEARCH-V3-#C2：内容质量与引擎尝试
+  ContentQualitySchema,
+  EngineAttemptSchema,
+  // SEARCH-V3-#C5：研究预算
+  ResearchBudgetSchema,
   SearchTargetSchema,
   SearchExecutionPlanSchema,
   BrowserSessionProfileSchema,
@@ -350,6 +358,13 @@ export {
   SearchReportBodySchema,
   // SEARCH-P2-#102：研究报告标记正则（const）
   SEARCH_REPORT_MARKER_REGEX,
+  // PR-1：ResearchReportV2 契约
+  RESEARCH_REPORT_V2_VERSION,
+  RESEARCH_REPORT_V2_MARKER_REGEX,
+  ResearchReportBodyV2Schema,
+  ResearchReportV2MetadataSchema,
+  parseResearchReportV2,
+  extractTopLevelJson,
 } from "./search"
 export type {
   SearchEngineType,
@@ -357,6 +372,14 @@ export type {
   SearchFrontendPrimary,
   SearchRiskLevel,
   SearchFailureReason,
+  // SEARCH-V3-#C1：访问模式与来源类型
+  SearchAccessMode,
+  SearchSourceKind,
+  // SEARCH-V3-#C2：内容质量与引擎尝试
+  ContentQuality,
+  EngineAttempt,
+  // SEARCH-V3-#C5：研究预算
+  ResearchBudget,
   SearchTarget,
   SearchExecutionPlan,
   BrowserSessionProfile,
@@ -368,7 +391,68 @@ export type {
   CaptchaEvidence,
   // SEARCH-P2-#102：深度研究报告 body 类型
   SearchReportBody,
+  // PR-1：ResearchReportV2 契约类型
+  ResearchReportV2EvidenceRef,
+  ResearchReportV2Source,
+  ResearchReportV2Finding,
+  ResearchReportV2Section,
+  ResearchReportV2Comparison,
+  ResearchReportV2ChartSeries,
+  ResearchReportV2Chart,
+  ResearchReportV2Recommendation,
+  ResearchReportV2Quality,
+  ResearchReportBodyV2,
+  ParseResearchReportV2Result,
+  ResearchReportV2Metadata,
 } from "./search"
+
+// research-projection (SEARCH-V3-#C7 研究上下文投影)
+export {
+  RESEARCH_PROJECTION_VERSION,
+  EvidenceContextItemSchema,
+  EngineAttemptProjectionSchema,
+  BudgetProjectionSchema,
+  ResearchContextProjectionSchema,
+} from "./research-projection"
+export type {
+  EvidenceContextItem,
+  EngineAttemptProjection,
+  BudgetProjection,
+  ResearchContextProjection,
+} from "./research-projection"
+
+// conversation-projection (方案 A：Hermes ConversationProjection —— Typed Blocks)
+export {
+  CONVERSATION_PROJECTION_VERSION,
+  AnswerBlockSchema,
+  CodeBlockSchema,
+  ExecutionSummaryBlockSchema,
+  RedactedNoticeBlockSchema,
+  SkillActivityBlockSchema,
+  AgentActivityBlockSchema,
+  EvaluationSummaryBlockSchema,
+  ProposalActivityBlockSchema,
+  ApprovalActivityBlockSchema,
+  RollbackActivityBlockSchema,
+  ConversationBlockSchema,
+  ProjectionMetaSchema,
+  ConversationProjectionSchema,
+} from "./conversation-projection"
+export type {
+  AnswerBlock,
+  CodeBlock,
+  ExecutionSummaryBlock,
+  RedactedNoticeBlock,
+  SkillActivityBlock,
+  AgentActivityBlock,
+  EvaluationSummaryBlock,
+  ProposalActivityBlock,
+  ApprovalActivityBlock,
+  RollbackActivityBlock,
+  ConversationBlock,
+  ProjectionMeta,
+  ConversationProjection,
+} from "./conversation-projection"
 
 // M11.2 #10: SkillDraft（Skill 自学习产出契约）
 export {
@@ -397,6 +481,55 @@ export type {
   MemoryRevisionRollbackInput,
   MemoryRevisionEditedBy,
 } from "./memory-revision"
+
+// UserSchedule（用户级定时任务跨域契约）
+export {
+  USER_SCHEDULE_VERSION,
+  CronExpressionSchema,
+  ScheduleTimezoneSchema,
+  ScheduleOwnerSchema,
+  ScheduleExecutionStatusSchema,
+  ScheduleTriggerTypeSchema,
+  ScheduleTemplateInputSchema,
+  ScheduleTemplateSchema,
+  CreateUserScheduleRequestSchema,
+  UpdateUserScheduleRequestSchema,
+  UserScheduleSchema,
+  ScheduleExecutionSchema,
+} from "./user-schedule"
+export type {
+  ScheduleOwner,
+  ScheduleExecutionStatus,
+  ScheduleTemplateInput,
+  ScheduleTemplate,
+  CreateUserScheduleRequest,
+  UpdateUserScheduleRequest,
+  UserSchedule,
+  ScheduleExecution,
+} from "./user-schedule"
+
+// Supermemory（§L.12 批次 C P2.3 契约定义 — 当前 0% 实现）
+export {
+  SUPERMEMORY_VERSION,
+  SupermemoryIngestStatusSchema,
+  SupermemoryTierSchema,
+  SupermemoryIngestInputSchema,
+  SupermemoryIngestResultSchema,
+  SupermemoryRetrieveInputSchema,
+  SupermemoryMemoryEntrySchema,
+  SupermemoryRetrieveResultSchema,
+  SupermemoryAdapterStatusSchema,
+} from "./supermemory"
+export type {
+  SupermemoryIngestStatus,
+  SupermemoryTier,
+  SupermemoryIngestInput,
+  SupermemoryIngestResult,
+  SupermemoryRetrieveInput,
+  SupermemoryMemoryEntry,
+  SupermemoryRetrieveResult,
+  SupermemoryAdapterStatus,
+} from "./supermemory"
 
 // Runtime Pool
 export {
@@ -443,6 +576,82 @@ export type {
 // 注：AuditAction 同时是 const value 与 type alias，在 ESM 下命名空间分开、不冲突
 export { AuditAction, AUDIT_REQUIRED_ACTIONS } from "./audit-action"
 
+// ─── Answer Composition 契约（HermesClaw V3 第 1 批）─────────────────
+// 域：Hermes（Answer Composition / Answer Mode / Evidence / Quality）
+export {
+  ANSWER_COMPOSITION_VERSION,
+  ConversationIntentSchema,
+  AnswerModeSchema,
+  AnswerStatusSchema,
+  EvidenceKindSchema,
+  EvidenceVerificationSchema,
+  EvidenceRefSchema,
+  AnswerSectionSchema,
+  AnswerTableSchema,
+  AnswerGovernanceSchema,
+  AnswerQualitySchema,
+  AnswerQualityReportSchema,
+  AnswerViewModelSchema,
+  AnswerCandidateSchema,
+  ExecutionCandidateSchema,
+  ExecutionProposalProjectionSchema,
+  AnswerExecutionProjectionSchema,
+} from "./answer-composition"
+export type {
+  ConversationIntent,
+  AnswerMode,
+  AnswerStatus,
+  EvidenceKind,
+  EvidenceVerification,
+  EvidenceRef,
+  AnswerSection,
+  AnswerTable,
+  AnswerGovernance,
+  AnswerQuality,
+  AnswerQualityReport,
+  AnswerViewModel,
+  AnswerCandidate,
+  AnswerTemplateResolver,
+  AnswerTemplate,
+  ExecutionCandidate,
+  ExecutionProposalProjection,
+  AnswerExecutionProjection,
+} from "./answer-composition"
+
+// ─── Answer Stream 契约（HermesClaw V3 第 1 批 SSE）─────────────────
+export {
+  ANSWER_STREAM_VERSION,
+  AnswerStreamEventSchema,
+} from "./answer-stream"
+export type {
+  AnswerStreamEvent,
+  AnswerStartedEvent,
+  AnswerStatusEvent,
+  AnswerDeltaEvent,
+  AnswerCompletedEvent,
+  AnswerPartialEvent,
+  AnswerFailedEvent,
+  AnswerCancelledEvent,
+  AnswerTerminalEvent,
+} from "./answer-stream"
+
+// PerfEvent / PerfMetric / PerfReport（v3.45 性能基线批次 0 契约新增）
+export {
+  PERF_EVENT_VERSION,
+  PerfSourceSchema,
+  PerfCategorySchema,
+  PerfEventSchema,
+  PerfMetricSchema,
+  PerfReportSchema,
+} from "./perf-event"
+export type {
+  PerfSource,
+  PerfCategory,
+  PerfEvent,
+  PerfMetric,
+  PerfReport,
+} from "./perf-event"
+
 // M4 Channel Metadata discriminated union（投递会话渠道特有元数据）
 export {
   CHANNEL_METADATA_SCHEMA_VERSION,
@@ -463,5 +672,291 @@ export {
 } from "./channel-metadata"
 export type { ChannelMetadata } from "./channel-metadata"
 
+// ─── 邀约治理契约（Stage 1 P0 新增）───────────────────────────────
+export {
+  // schema
+  WorkspaceKindSchema,
+  InviteCampaignStatusSchema,
+  InviteTokenStatusSchema,
+  OnboardingOutboxStatusSchema,
+  TesterBindingStatusSchema,
+  BudgetKindSchema,
+  TesterRoleSchema,
+  BudgetPolicySchema,
+  InviteCampaignSchema,
+  InviteTokenSchema,
+  TesterWorkspaceBindingSchema,
+  InviteOnboardingOutboxSchema,
+  CreateBudgetPolicyRequestSchema,
+  CreateInviteCampaignRequestSchema,
+  RedeemInviteTokenRequestSchema,
+  RedeemInviteTokenResponseSchema,
+  CreateInviteCampaignResponseSchema,
+  // utils
+  normalizeEmail,
+  emailFingerprintPrefix,
+} from "./invite"
+export type {
+  WorkspaceKind,
+  InviteCampaignStatus,
+  InviteTokenStatus,
+  OnboardingOutboxStatus,
+  TesterBindingStatus,
+  BudgetKind,
+  TesterRole,
+  BudgetPolicy,
+  InviteCampaign,
+  InviteToken,
+  TesterWorkspaceBinding,
+  InviteOnboardingOutbox,
+  CreateBudgetPolicyRequest,
+  CreateInviteCampaignRequest,
+  RedeemInviteTokenRequest,
+  RedeemInviteTokenResponse,
+  CreateInviteCampaignResponse,
+} from "./invite"
+
+// ─── 治理层常量（Stage 1 P0 新增）───────────────────────────────
+export {
+  INVITE_CAMPAIGN_OWNER_APPROVAL_EMAIL_THRESHOLD,
+  INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE,
+  OUTBOX_DISPATCHING_LEASE_TIMEOUT_MS,
+  OUTBOX_RETRY_BACKOFF_MS,
+  OUTBOX_MAX_ATTEMPTS,
+  OUTBOX_CRON_BATCH_LIMIT,
+  ONBOARDING_RUN_TERMINAL_TIMEOUT_MS,
+} from "./governance-constants"
+
+// ─── 治理层常量（Stage 1 P1 新增）───────────────────────────────
+export {
+  EMAIL_OUTBOX_CRON_BATCH_LIMIT,
+  EMAIL_OUTBOX_RETRY_BACKOFF_MS,
+  EMAIL_OUTBOX_MAX_ATTEMPTS,
+} from "./governance-constants"
+
+// ─── ScenarioPack 合约（Stage 1 P1 新增）───────────────────────────
+export {
+  ScenarioEntrypointSchema,
+  ScenarioPackVersionSchema,
+  ScenarioRiskLevelSchema,
+  ScenarioAutomationLevelSchema,
+  ScenarioStepDisplaySchema,
+  ScenarioTokenPolicySchema,
+  ScenarioPackSchema,
+  ScenarioPackResolutionSchema,
+} from "./scenario-pack"
+export type {
+  ScenarioEntrypoint,
+  ScenarioPackVersion,
+  ScenarioRiskLevel,
+  ScenarioAutomationLevel,
+  ScenarioStepDisplay,
+  ScenarioTokenPolicy,
+  ScenarioPack,
+  ScenarioPackResolution,
+} from "./scenario-pack"
+
+// ─── 邀约治理 P1 扩展（Email Outbox + Campaign Detail）────────────
+export {
+  EmailOutboxStatusSchema,
+  InviteEmailOutboxSchema,
+  CampaignDetailViewSchema,
+  ArchiveInviteCampaignRequestSchema,
+  ArchiveInviteCampaignResponseSchema,
+  RestoreArchivedCampaignRequestSchema,
+  ListInviteCampaignsQuerySchema,
+} from "./invite"
+export type {
+  EmailOutboxStatus,
+  InviteEmailOutbox,
+  CampaignDetailView,
+  ArchiveInviteCampaignRequest,
+  ArchiveInviteCampaignResponse,
+  RestoreArchivedCampaignRequest,
+  ListInviteCampaignsQuery,
+} from "./invite"
+
+// ─── ExecutionProposal 契约（HermesClaw V3 第 4 批）─────────────────
+// 域：Hermes Runtime Contract（执行提案 / 审批门控 / Dispatch）
+export {
+  EXECUTION_PROPOSAL_VERSION,
+  ExecutionProposalStatusSchema,
+  ProposalApprovalStatusSchema,
+  ProposalCapabilityTypeSchema,
+  CompensationStrategySchema,
+  ExecutionProposalStepSchema,
+  ExecutionProposalSchema,
+  ExecutionProposalCreateRequestSchema,
+  ExecutionProposalDispatchRequestSchema,
+  ExecutionProposalDispatchResultSchema,
+  IngestExecutionEventRequestSchema,
+  IngestActionReceiptRequestSchema,
+} from "./execution-proposal"
+export type {
+  ExecutionProposalStatus,
+  ProposalApprovalStatus,
+  ProposalCapabilityType,
+  CompensationStrategy,
+  ExecutionProposalStep,
+  ExecutionProposal,
+  ExecutionProposalCreateRequest,
+  ExecutionProposalDispatchRequest,
+  ExecutionProposalDispatchResult,
+  IngestExecutionEventRequest,
+  IngestActionReceiptRequest,
+} from "./execution-proposal"
+
+// PR-3：研究报告工作流 runtime 契约（research-workflow.ts）
+export {
+  ResearchAudienceSchema,
+  ResearchPurposeSchema,
+  ResearchDepthSchema,
+  ResearchLocaleSchema,
+  ResearchChartPolicySchema,
+  ResearchAutomationLevelSchema,
+  ResearchRiskLevelSchema,
+  ResearchRequestInputSchema,
+  ResearchSectionPlanSchema,
+  ResearchChartCandidateSchema,
+  ResearchPlanSchema,
+  ResearchEvidenceItemSchema,
+  ResearchEvidencePackSchema,
+  ResearchWorkflowStatusSchema,
+  ResearchRunResultSchema,
+  RewriteAttemptSchema,
+  QualityIssueSchema,
+} from "./research-workflow"
+export type {
+  ResearchAudience,
+  ResearchPurpose,
+  ResearchDepth,
+  ResearchLocale,
+  ResearchChartPolicy,
+  ResearchAutomationLevelInput,
+  ResearchRiskLevelInput,
+  ResearchRequestInput,
+  ResearchSectionPlan,
+  ResearchChartCandidate,
+  ResearchPlan,
+  ResearchEvidenceItem,
+  ResearchEvidencePack,
+  ResearchWorkflowStatus,
+  ResearchRunResult,
+  RewriteAttempt,
+  QualityIssue,
+} from "./research-workflow"
+
+// PR-4：ResearchReportProfile 契约（Industry Pack schema / capability contract）
+export {
+  ResearchSectionTemplateSchema,
+  ResearchChartTypeSchema,
+  ResearchChartRuleSchema,
+  ResearchQualityRuleSeveritySchema,
+  ResearchQualityRuleSchema,
+  ResearchComparisonDimensionSchema,
+  ResearchReportProfileSchema,
+  GENERIC_RESEARCH_PROFILE,
+  ProfileResolutionReasonSchema,
+  ResearchProfileResolutionSchema,
+  CanaryThresholdsConfigSchema,
+  DEFAULT_CANARY_THRESHOLDS_CONFIG,
+  ProfileProposalTypeSchema,
+  ResearchProfileProposalSchema,
+  SnapshotStatusSchema,
+  ResearchProfileSnapshotSchema,
+} from "./research-report-profile"
+export type {
+  ResearchSectionTemplate,
+  ResearchChartType,
+  ResearchChartRule,
+  ResearchQualityRuleSeverity,
+  ResearchQualityRule,
+  ResearchComparisonDimension,
+  ResearchReportProfile,
+  ProfileResolutionReason,
+  ResearchProfileResolution,
+  CanaryThresholdsConfig,
+  ProfileProposalType,
+  ResearchProfileProposal,
+  SnapshotStatus,
+  ResearchProfileSnapshot,
+} from "./research-report-profile"
+
+// ============================================================
+// PR-4A: Artifact 运行时契约与对话投影 block
+// ============================================================
+export {
+  ArtifactPreviewKindSchema,
+  ArtifactSensitivitySchema,
+  ArtifactStatusSchema,
+  ArtifactReceiptStatusSchema,
+  ArtifactApprovalStatusSchema,
+  ArtifactMetadataSchema,
+  ARTIFACT_CREATED_EVENT_VERSION,
+  ArtifactCreatedEventSchema,
+  ARTIFACT_FAILED_EVENT_VERSION,
+  ArtifactFailedEventSchema,
+  ArtifactBlockSchema,
+  toSha256Prefix,
+  canArtifactBeReady,
+} from "./artifact"
+export type {
+  ArtifactPreviewKind,
+  ArtifactSensitivity,
+  ArtifactStatus,
+  ArtifactReceiptStatus,
+  ArtifactApprovalStatus,
+  ArtifactMetadata,
+  ArtifactCreatedEvent,
+  ArtifactFailedEvent,
+  ArtifactBlock,
+} from "./artifact"
+
+// ============================================================
+// P0 上下文安全边界（第二批架构修复 — Context Security Boundary）
+// 域：Hermes Control Kernel（策略与治理层）
+// 依据：docs/security/p0-context-leak-incident-2026-07-17.md 第二批计划
+// ============================================================
+export {
+  CONTEXT_SECURITY_VERSION,
+  // 数据分级
+  DataClassificationSchema,
+  ClassificationCeilingSchema,
+  // ContextRequest
+  ContextPurposeSchema,
+  RequestedCapabilitySchema,
+  DataSelectorSchema,
+  ContextActorSchema,
+  ContextRequestSchema,
+  // ContextCapsule
+  CapsuleContentItemSchema,
+  DenialReasonCodeSchema,
+  CapsuleDeniedItemSchema,
+  ContextCapsuleSchema,
+  // OutputDecision
+  OutputDecisionStatusSchema,
+  OutputRiskLevelSchema,
+  OutputDecisionSchema,
+  // 强制拒绝常量
+  FORBIDDEN_REQUEST_FIELDS,
+  RESTRICTED_RESOURCE_CLASSES,
+  DENIAL_REASON_MESSAGES,
+} from "./context-security"
+export type {
+  DataClassification,
+  ClassificationCeiling,
+  ContextPurpose,
+  RequestedCapability,
+  DataSelector,
+  ContextActor,
+  ContextRequest,
+  CapsuleContentItem,
+  DenialReasonCode,
+  CapsuleDeniedItem,
+  ContextCapsule,
+  OutputDecisionStatus,
+  OutputRiskLevel,
+  OutputDecision,
+} from "./context-security"
 
 

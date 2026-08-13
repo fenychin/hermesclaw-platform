@@ -1,11 +1,32 @@
 import { prisma } from "@/lib/prisma"; import { logger } from '@/lib/logger'
-import { successResponse, errorResponse } from "@/lib/api-utils"; import { buildWorkspaceContext } from "@/lib/workspace"
+import { successResponse, errorResponse } from "@/lib/api-utils"; import { type WorkspaceContext } from "@/lib/workspace"
+import { withRBAC } from "@/lib/server/api-handler"
 
 function serializeAuditLog(log: any) { return { ...log, createdAt: log.createdAt.toISOString() } }
 
-export async function GET(request: Request) {
+// PERF(v3.44.00-dev): 显式 select 字段，避免返回全字段导致 detail/contextSnapshot 大 JSON 传输
+// —— 保留前端 audit-settings / workflow-health-monitor / industry-packs 等页面实际使用的字段
+const AUDIT_LOG_SELECT = {
+  id: true,
+  workspaceId: true,
+  actor: true,
+  action: true,
+  targetType: true,
+  targetId: true,
+  detail: true,
+  riskLevel: true,
+  automationLevel: true,
+  status: true,
+  triggeredBy: true,
+  workflowRunId: true,
+  contextSnapshot: true,
+  createdAt: true,
+} as const
+
+// P1-7 修复：GET 补 withRBAC("VIEWER")，防止跨工作空间越权读取审计日志
+export const GET = withRBAC(async (request: Request, ctx: WorkspaceContext) => {
   try {
-    const ctx = await buildWorkspaceContext(request); const { searchParams } = new URL(request.url)
+    const { searchParams } = new URL(request.url)
     const page = Math.max(Number(searchParams.get("page")) || 1, 1)
     const limit = Math.min(Number(searchParams.get("limit")) || 100, 500)
     const where: Record<string, any> = { workspaceId: ctx.workspaceId }
@@ -17,8 +38,16 @@ export async function GET(request: Request) {
     // AGENTS.md §3.5 四层日志链顶层关联约定：支持按 workflowRunId 精确关联查询
     const workflowRunId = searchParams.get("workflowRunId"); if (workflowRunId) where.workflowRunId = workflowRunId
     const query = searchParams.get("query"); if (query) where.OR = [{ actor: { contains: query } }, { action: { contains: query } }, { targetType: { contains: query } }, { detail: { contains: query } }]
-    const [logs, total] = await prisma.$transaction([prisma.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit }), prisma.auditLog.count({ where })])
+    const [logs, total] = await prisma.$transaction([
+      prisma.auditLog.findMany({
+        where,
+        select: AUDIT_LOG_SELECT,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.auditLog.count({ where }),
+    ])
     return successResponse({ logs: logs.map(serializeAuditLog), total, page, limit })
   } catch (error) { logger.error('GET /api/audit: 失败'); return errorResponse("服务器内部错误") }
-}
-
+}, "VIEWER")

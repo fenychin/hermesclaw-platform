@@ -4,6 +4,14 @@ import { useEffect, useRef } from "react";
 import { useSessionStore } from "@/stores/session-store";
 import type { EventStreamStatus } from "@/stores/session-store";
 import type { ExecutionEvent } from "@hermesclaw/event-contracts";
+// P2-3 修复：从公共模块导入重连/轮询常量
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_BASE_MS,
+  RECONNECT_MAX_MS,
+  POLLING_INTERVAL_MS,
+  TERMINAL_STATUSES,
+} from "@/lib/streaming-constants";
 
 // ==============================
 // P0-011 修复：重连 + 心跳 + 退化轮询 + 生产环境保护
@@ -11,14 +19,9 @@ import type { ExecutionEvent } from "@hermesclaw/event-contracts";
 // 参考模式: use-openclaw-stream.ts (指数退避) / intel-event-bus.ts (轮询降级)
 // ==============================
 
-// 顶层常量（禁止函数内硬编码）
-const MAX_RECONNECT_ATTEMPTS = 6;
-const RECONNECT_BASE_MS = 1_000;
-const RECONNECT_MAX_MS = 30_000;
+// 本 Hook 专属常量（非跨文件共享）
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const HEARTBEAT_TIMEOUT_MS = 10_000;
-const POLLING_INTERVAL_MS = 5_000;
-const TERMINAL_STATUSES = ["completed", "failed", "cancelled"];
 
 /** 判断 WebSocket 是否可用于当前环境 */
 function shouldUseWebSocket(): { enabled: boolean; wsUrl: string | null } {
@@ -50,6 +53,23 @@ export interface UseExecutionEventsOptions {
   workflowRunId?: string;
 }
 
+/**
+ * §L.3.4：手动重试连接入口。
+ *
+ * UI 组件（TopBar StatusDot / Runtime 页面 ConnectionPill）在 disconnected 态
+ * 可调此函数，触发所有 useExecutionEvents 实例重置 retryCount + 重新 connectWS。
+ *
+ * 实现原理：dispatch window 自定义事件 "hermesclaw:requestEventStreamReconnect"，
+ * hook 内部 useEffect 监听此事件并递增 reconnectRequestRef.current，
+ * 触发外层 useEffect 重新执行（cleanup 旧连接 + 重新 connectWS）。
+ *
+ * SSR-safe：服务端不派发事件。
+ */
+export function requestEventStreamReconnect(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("hermesclaw:requestEventStreamReconnect"));
+}
+
 export function useExecutionEvents(
   taskId: string | null,
   options: UseExecutionEventsOptions = {},
@@ -70,13 +90,38 @@ export function useExecutionEvents(
   const pollingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const retryCountRef = useRef(0);
   const lastPollingTimestampRef = useRef<string | null>(null);
+  // §L.3.4：手动重试连接计数器（custom event 触发时 ++，让 useEffect 重新执行 cleanup + connectWS）
+  const reconnectRequestRef = useRef(0);
+
+  // §L.3.4：监听 window 自定义事件 "hermesclaw:requestEventStreamReconnect"
+  // 触发时让外层 useEffect 重新执行：retryCountRef 清零 + 重新 connectWS
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handler = () => {
+      // 静默递增，让依赖数组感知
+      reconnectRequestRef.current += 1;
+      // 强制 setState 触发重渲染（保持兼容 React 19 自动批处理）
+      setEventStreamStatus("reconnecting");
+    };
+    window.addEventListener("hermesclaw:requestEventStreamReconnect", handler);
+    return () => {
+      window.removeEventListener("hermesclaw:requestEventStreamReconnect", handler);
+    };
+  }, [setEventStreamStatus]);
 
   useEffect(() => {
     mountedRef.current = true;
+    // §L.3.4：如果是重连请求触发，重置 retryCountRef（让 scheduleReconnect 重新可调度）
+    if (reconnectRequestRef.current > 0) {
+      retryCountRef.current = 0;
+      // 立即重置状态为 reconnecting（让 UI 显示中间态）
+      setEventStreamStatus("reconnecting");
+    }
 
     if (!taskId) {
-      setEventStreamStatus("disconnected");
-      return;
+      // §L.15：不在 Agent 会话页面时让出控制权给 useOpenClawStream，
+      // —— OpenClaw 真实 SSE 流自行 publishStatus；本 hook 不覆盖 session-store
+      return
     }
 
     const setStatus = (status: EventStreamStatus) => {
@@ -367,5 +412,5 @@ export function useExecutionEvents(
       mountedRef.current = false;
       cleanup();
     };
-  }, [taskId, workflowRunId, appendEvent, setEventStreamStatus]);
+  }, [taskId, workflowRunId, appendEvent, setEventStreamStatus, reconnectRequestRef.current]);
 }

@@ -611,7 +611,7 @@ describe("E2E Integration Test: Scenario B Link", () => {
     const res = await request(app)
       .post(`/api/approvals/${savedCheckpointId}/decide`)
       .set("x-workspace-id", workspaceId)
-      .send({ decision: "approved" })
+      .send({ decision: "approved", confirm: true })
 
     expect(res.status).toBe(200)
     expect(res.body.data.decision).toBe("approved")
@@ -735,7 +735,7 @@ describe("E2E Integration Test: Scenario B Link", () => {
     const approveRes = await request(app)
       .post(`/api/approvals/${checkpointId3}/decide`)
       .set("x-workspace-id", workspaceId)
-      .send({ decision: "approved" })
+      .send({ decision: "approved", confirm: true })
     expect(approveRes.status).toBe(200)
 
     // Verify it is gone from status=pending

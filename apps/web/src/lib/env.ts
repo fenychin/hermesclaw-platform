@@ -4,7 +4,12 @@
  *
  * 仅供服务端使用（Route Handler / lib/server/*），
  * 绝不在 'use client' 组件中导入。
+ *
+ * P0 上下文安全边界（第一批紧急止血）：
+ *   添加 `import "server-only"` 硬约束，确保此模块不会被意外引入客户端 bundle。
+ *   客户端任何对 env 对象的访问都会在构建阶段失败，而非运行时泄露。
  */
+import "server-only";
 
 
 /**
@@ -49,6 +54,13 @@ export function verifyRequiredEnv(): string[] {
     }
     if (process.env.DISABLE_TURNSTILE === "true") {
       errors.push("DISABLE_TURNSTILE must not be enabled in production");
+    }
+    // P0-005: AUTH_SECRET 强度校验（启动期 fail-fast，非首次请求失败）
+    const authSecret = process.env.AUTH_SECRET
+    if (authSecret && authSecret.length < 32) {
+      errors.push(
+        `AUTH_SECRET must be at least 32 characters in production (current: ${authSecret.length})`,
+      );
     }
   }
 

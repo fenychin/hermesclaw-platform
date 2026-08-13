@@ -19,6 +19,7 @@ import {
 } from "@hermesclaw/openclaw-adapter"
 import { logger } from "@/lib/logger"
 import { startHeartbeatScheduler, stopHeartbeatScheduler, isSchedulerRunning } from "@/lib/server/agent-runtime/heartbeat-scheduler"
+import { buildWorkspaceContext } from "@/lib/workspace"
 
 const SANDBOX_PORT = process.env.INTEL_SANDBOX_PORT ?? "3001"
 const SANDBOX_STREAM_URL = `http://localhost:${SANDBOX_PORT}/stream`
@@ -125,9 +126,12 @@ function inlineFallbackStream(
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
+  // 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用请求参数的 workspaceId
+  const ctx = await buildWorkspaceContext(req)
   const { searchParams } = new URL(req.url)
-  const workspaceId = searchParams.get("workspaceId") ?? undefined
+  const _noUse = searchParams.get("workspaceId") // 忽略，始终使用 ctx.workspaceId
   const industryId = searchParams.get("packId") ?? searchParams.get("industryId") ?? undefined
+  const workspaceId = ctx.workspaceId
 
   // 尝试使用沙盒
   const sandboxAvailable = await isSandboxAvailable()

@@ -1,0 +1,484 @@
+"use client";
+
+/**
+ * AddMenuDropdown —— 输入框底部 `+` 触发的二级下拉菜单
+ *
+ * UX 形态（参考截图 #2 / #1）：
+ * - 触发器：command-box 工具栏内的 `+` 圆形按钮
+ * - 一级菜单（position: fixed 锚定到 + 按钮正下方）：
+ *     · 上传文件或照片  → 触发 onPickFile 回调
+ *     · 连接器          → hover 展开二级子菜单（右侧）
+ * - 二级子菜单（连接器多选 → 注入本轮对话上下文）：
+ *     · 顶部搜索框：实时按 name 过滤
+ *     · 列表：仅显示 status === "connected" 的可勾选连接器（=【智慧大脑】已激活）
+ *     · 复选框：多选，勾选状态由 command-box 持有的 selectedConnectorIds 控制
+ *     · 列表区 max-h-48（≈ 6 行），超出滚动
+ *     · 底部固定：从云端添加文件 / 管理连接器
+ *     · hover 子菜单外区域保留 80ms 关闭缓冲，避免误触
+ *
+ * 设计要点（CLAUDE.md §11.7 / AGENTS.md §8.1）：
+ * - position: fixed + 锚点 ref，绕过父级 overflow-hidden 裁切
+ * - 静态配置在模块顶层定义，避免每次渲染重建引用
+ * - 勾选状态在 command-box 父级持有，本组件纯受控（避免内部状态被卸载丢失）
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Paperclip,
+  Plug,
+  ChevronRight,
+  Loader2,
+  Settings as SettingsIcon,
+  Search as SearchIcon,
+  Check,
+  CloudUpload,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import type { Connector } from "@/types/connector";
+import { useSmartPosition } from "@/hooks/use-smart-position";
+
+// 一级菜单预估高度：2 项 × ~30px + padding ≈ 80px
+// 留余量避免实际渲染时反向闪烁
+const ESTIMATED_MENU_HEIGHT = 80;
+
+// ============================================================================
+// 契约类型
+// ============================================================================
+
+interface AddMenuDropdownProps {
+  /** 锚定目标 ref（必填）：+ 按钮的 ref，下拉用 position: fixed 精准对齐 */
+  anchorRef: React.RefObject<HTMLElement | null>;
+  /** 点击"上传文件或照片"时回调（由 command-box 触发隐藏 input.click） */
+  onPickFile: () => void;
+  /** 关闭回调（点击外部 / ESC） */
+  onClose: () => void;
+  /** 当前对话已勾选的连接器 ID 列表（受控） */
+  selectedConnectorIds: string[];
+  /** 切换某个连接器勾选状态（受控回调，command-box 持有真实 state） */
+  onToggleConnector: (id: string) => void;
+}
+
+// ============================================================================
+// 内部子组件：复选框（受控）
+// ============================================================================
+
+function CheckMark({ checked }: { checked: boolean }) {
+  if (checked) {
+    return (
+      <span
+        aria-hidden
+        className="size-3.5 rounded-[3px] bg-primary flex items-center justify-center shrink-0 ring-1 ring-primary"
+      >
+        <Check className="size-2.5 text-primary-foreground" strokeWidth={4} />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="size-3.5 rounded-[3px] border border-foreground/30 bg-background shrink-0"
+    />
+  );
+}
+
+// ============================================================================
+// 主组件
+// ============================================================================
+
+export function AddMenuDropdown({
+  anchorRef,
+  onPickFile,
+  onClose,
+  selectedConnectorIds,
+  onToggleConnector,
+}: AddMenuDropdownProps) {
+  const router = useRouter();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const connectorsItemRef = useRef<HTMLButtonElement | null>(null);
+  const submenuRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 修复 v3.44.04-dev：使用 useSmartPosition 智能方向调整
+  const { position, menuRef, isFlipped } = useSmartPosition({
+    anchorRef,
+    estimatedHeight: ESTIMATED_MENU_HEIGHT,
+  });
+  // 子菜单位置（连接器项右侧外延）
+  const [submenuPos, setSubmenuPos] = useState<{ top: number; left: number } | null>(null);
+  // 子菜单 hover/active 状态
+  const [submenuOpen, setSubmenuOpen] = useState(false);
+  // 子菜单内搜索框 query
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // 连接器数据
+  const [connectors, setConnectors] = useState<Connector[] | null>(null);
+  const [connectorsLoading, setConnectorsLoading] = useState(false);
+  const [connectorsError, setConnectorsError] = useState<string | null>(null);
+
+  // ---- 仅展示「已连接」连接器 + 搜索过滤 ----
+  // 关键：过滤掉 status !== "connected" 的（已断连 / 错误 / 正在连接 / 仅 available）
+  // 这一步把"全量连接器"收窄为"本轮对话真正可用"的子集
+  const visibleConnectors = useMemo(() => {
+    if (!connectors) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return connectors
+      .filter((c) => c.status === "connected")
+      .filter((c) => !q || c.name.toLowerCase().includes(q));
+  }, [connectors, searchQuery]);
+
+  // ---- 子菜单展开时自动聚焦搜索框（连续多选场景的肌肉记忆） ----
+  useEffect(() => {
+    if (!submenuOpen) return;
+    // requestAnimationFrame 避免与 framer-motion 布局动画抢焦点
+    const raf = requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [submenuOpen]);
+
+  // ---- 子菜单位置追踪（依赖"连接器"项的 ref） ----
+  useEffect(() => {
+    if (!submenuOpen) {
+      setSubmenuPos(null);
+      return;
+    }
+    const update = () => {
+      const el = connectorsItemRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      // 子菜单渲染在右侧，水平间距 4px
+      setSubmenuPos({ top: rect.top - 4, left: rect.right + 4 });
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [submenuOpen]);
+
+  // ---- 拉取连接器列表（子菜单首次展开时触发，避免冷启动时无谓请求） ----
+  useEffect(() => {
+    if (!submenuOpen) return;
+    if (connectors !== null) return; // 已加载则跳过
+    let cancelled = false;
+    setConnectorsLoading(true);
+    setConnectorsError(null);
+    fetch("/api/connectors")
+      .then((res) => res.json().then((j) => ({ ok: res.ok, j })))
+      .then(({ ok, j }) => {
+        if (cancelled) return;
+        if (!ok || j?.success === false) {
+          throw new Error(j?.error?.message || j?.error || "加载连接器失败");
+        }
+        const list = (j?.data?.connectors ?? []) as Connector[];
+        setConnectors(list);
+        setConnectorsLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setConnectorsError(err instanceof Error ? err.message : "加载连接器失败");
+        setConnectorsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [submenuOpen, connectors]);
+
+  // ---- 外部点击 / ESC 关闭 ----
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current && menuRef.current.contains(target)) return;
+      if (submenuRef.current && submenuRef.current.contains(target)) return;
+      if (anchorRef.current && anchorRef.current.contains(target)) return;
+      onClose();
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [onClose, anchorRef]);
+
+  // ---- 子菜单 hover 缓冲（80ms 延迟关闭，避免鼠标跨子菜单时闪烁） ----
+  const openSubmenu = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setSubmenuOpen(true);
+  };
+  const scheduleCloseSubmenu = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      setSubmenuOpen(false);
+      closeTimerRef.current = null;
+    }, 80);
+  };
+  const cancelCloseSubmenu = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  // ---- 操作 ----
+  const handlePickFile = () => {
+    onPickFile();
+    onClose();
+  };
+  const handleManageConnectors = () => {
+    onClose();
+    router.push("/brain/connectors");
+  };
+  const handleAddFromCloud = () => {
+    onClose();
+    toast.info("从云端添加连接器正在开发中…", {
+      description: "未来版本将支持 OneDrive / Google Drive / 飞书云空间等三方存储直连。",
+    });
+  };
+  // 勾选切换：不关闭菜单，便于连续多选
+  const handleToggleConnectorItem = (id: string) => {
+    onToggleConnector(id);
+  };
+
+  return (
+    <>
+      {/* 一级菜单 */}
+      <motion.div
+        ref={menuRef}
+        initial={{ opacity: 0, y: isFlipped ? 4 : -4 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: isFlipped ? 4 : -4 }}
+        transition={{ duration: 0.12 }}
+        style={{
+          position: "fixed",
+          top: position?.top ?? -9999,
+          left: position?.left ?? -9999,
+          visibility: position ? "visible" : "hidden",
+        }}
+        className={cn(
+          "z-50",
+          "min-w-50 rounded-lg border border-border shadow-xl",
+          "bg-popover text-popover-foreground p-1",
+        )}
+        role="menu"
+        aria-label="附件与连接器"
+      >
+        {/* 1. 上传文件或照片 */}
+        <button
+          type="button"
+          onClick={handlePickFile}
+          className={cn(
+            "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
+            "text-foreground/80 hover:bg-accent hover:text-foreground",
+          )}
+          role="menuitem"
+          data-testid="add-menu-upload"
+        >
+          <Paperclip className="size-3.5 text-foreground/60 shrink-0" />
+          <span className="flex-1 text-left">上传文件或照片</span>
+        </button>
+
+        {/* 2. 连接器（hover 展开子菜单） */}
+        <button
+          ref={connectorsItemRef}
+          type="button"
+          onMouseEnter={openSubmenu}
+          onMouseLeave={scheduleCloseSubmenu}
+          onClick={() => setSubmenuOpen((v) => !v)}
+          className={cn(
+            "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors",
+            "text-foreground/80 hover:bg-accent hover:text-foreground",
+            submenuOpen && "bg-accent text-foreground",
+          )}
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={submenuOpen}
+          data-testid="add-menu-connectors"
+        >
+          <Plug className="size-3.5 text-foreground/60 shrink-0" />
+          <span className="flex-1 text-left">连接器</span>
+          <ChevronRight className="size-3.5 text-foreground/40 shrink-0" />
+        </button>
+      </motion.div>
+
+      {/* 二级子菜单：连接器多选（注入本轮对话上下文） */}
+      <AnimatePresenceHelper open={submenuOpen}>
+        <motion.div
+          ref={submenuRef}
+          initial={{ opacity: 0, x: -4 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -4 }}
+          transition={{ duration: 0.12 }}
+          onMouseEnter={cancelCloseSubmenu}
+          onMouseLeave={scheduleCloseSubmenu}
+          style={{
+            position: "fixed",
+            top: submenuPos?.top ?? -9999,
+            left: submenuPos?.left ?? -9999,
+            visibility: submenuPos ? "visible" : "hidden",
+          }}
+          className={cn(
+            "z-50",
+            "min-w-64 rounded-lg border border-border shadow-xl",
+            "bg-popover text-popover-foreground p-1",
+          )}
+          role="menu"
+          aria-label="连接器列表"
+          data-testid="add-menu-connectors-submenu"
+        >
+          {/* 顶部搜索框（实时按 name 过滤） */}
+          <div className="px-1 pb-1.5">
+            <div className="relative">
+              <SearchIcon className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜索连接器"
+                aria-label="搜索连接器"
+                className={cn(
+                  "w-full h-7 pl-7 pr-2 text-[12px]",
+                  "bg-accent/30 border border-border/60 rounded-md",
+                  "outline-none focus:border-primary/50 focus:bg-background",
+                  "placeholder:text-muted-foreground/70",
+                  "transition-colors",
+                )}
+                data-testid="add-menu-connector-search"
+                // 阻止 mousedown 冒泡，避免被"点击外部关闭"误关
+                onMouseDown={(e) => e.stopPropagation()}
+                // 阻止 keydown 冒泡到 document（避免 ESC 误关）
+                onKeyDown={(e) => e.stopPropagation()}
+              />
+            </div>
+          </div>
+
+          {/* 加载 / 错误 / 空态 */}
+          {connectorsLoading && (
+            <div className="flex items-center gap-2 px-2.5 py-3 text-[12px] text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>正在加载连接器…</span>
+            </div>
+          )}
+
+          {connectorsError && (
+            <div className="px-2.5 py-2 text-[12px] text-red-500">
+              {connectorsError}
+            </div>
+          )}
+
+          {connectors && connectors.length === 0 && (
+            <div className="px-2.5 py-3 text-[12px] text-muted-foreground">
+              暂未配置连接器，请前往
+              <button
+                type="button"
+                onClick={handleManageConnectors}
+                className="text-primary hover:underline ml-0.5"
+              >
+                管理连接器
+              </button>
+            </div>
+          )}
+
+          {connectors && connectors.length > 0 && visibleConnectors.length === 0 && (
+            <div className="px-2.5 py-3 text-[12px] text-muted-foreground">
+              {searchQuery
+                ? `未找到与 "${searchQuery}" 匹配的已连接连接器`
+                : "暂无可用的已连接连接器"}
+            </div>
+          )}
+
+          {/* 连接器列表（仅 status === "connected"） */}
+          {visibleConnectors.length > 0 && (
+            <div className="max-h-48 overflow-y-auto" data-testid="add-menu-connector-list">
+              {visibleConnectors.map((c) => {
+                const checked = selectedConnectorIds.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleToggleConnectorItem(c.id)}
+                    className={cn(
+                      "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] transition-colors text-left",
+                      "text-foreground/80 hover:bg-accent hover:text-foreground",
+                      checked && "bg-accent/60 text-foreground",
+                    )}
+                    role="menuitemcheckbox"
+                    aria-checked={checked}
+                    data-testid={`add-menu-connector-${c.id}`}
+                  >
+                    <span className="text-[15px] shrink-0 leading-none">{c.iconEmoji || "🔌"}</span>
+                    <span className="flex-1 truncate">{c.name}</span>
+                    <CheckMark checked={checked} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 底部固定区：从云端添加 + 管理连接器 */}
+          <div className="mt-1 pt-1 border-t border-border/60">
+            <button
+              type="button"
+              onClick={handleAddFromCloud}
+              className={cn(
+                "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[12px] transition-colors",
+                "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              role="menuitem"
+              data-testid="add-menu-add-from-cloud"
+            >
+              <CloudUpload className="size-3.5 shrink-0" />
+              <span className="flex-1 text-left">从云端添加文件</span>
+              <ChevronRight className="size-3 shrink-0" />
+            </button>
+            <button
+              type="button"
+              onClick={handleManageConnectors}
+              className={cn(
+                "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[12px] transition-colors",
+                "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+              role="menuitem"
+              data-testid="add-menu-manage-connectors"
+            >
+              <SettingsIcon className="size-3.5 shrink-0" />
+              <span className="flex-1 text-left">管理连接器</span>
+              <ChevronRight className="size-3 shrink-0" />
+            </button>
+          </div>
+        </motion.div>
+      </AnimatePresenceHelper>
+    </>
+  );
+}
+
+// ============================================================================
+// 本地 AnimatePresence 包装（避免每个使用方 import framer-motion）
+// ============================================================================
+function AnimatePresenceHelper({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  return <AnimatePresence>{open ? children : null}</AnimatePresence>;
+}

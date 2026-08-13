@@ -170,7 +170,7 @@ export function InquirySmartTrigger({
 
       {/* 询盘内容摘要 */}
       {selectedInquiry!.product && (
-        <div className="flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground bg-background/50 rounded-lg p-2.5 border border-border/50">
+        <div className="flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground bg-card rounded-lg p-2.5 border border-border/50">
           <FileText className="size-3 shrink-0 mt-px" />
           <span>{truncateText(selectedInquiry!.product, 100)}</span>
         </div>
@@ -319,7 +319,7 @@ export function InquirySmartTrigger({
           </div>
 
           {/* 询盘上下文摘要 */}
-          <div className="bg-background/40 rounded-xl border border-border/50 p-4 mb-4">
+          <div className="bg-card rounded-xl border border-border/50 p-4 mb-4">
             {inquirySummary}
           </div>
 

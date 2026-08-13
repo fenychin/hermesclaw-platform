@@ -4,7 +4,8 @@ import { buildWorkspaceContext } from "@/lib/workspace"; import { getBrainStats 
 
 export async function GET(request: Request) {
   try {
-    const ctx = await buildWorkspaceContext(request); const wsId = new URL(request.url).searchParams.get("workspaceId") || ctx.workspaceId
+    // 关键修复：workspaceId 必须来自 ctx（会话上下文），禁止使用请求参数的 workspaceId（防止跨工作区污染）
+    const ctx = await buildWorkspaceContext(request); const wsId = ctx.workspaceId
     const [orgCount, projCount, sessCount, recentMemories] = await Promise.all([
       prisma.memory.count({ where: { workspaceId: wsId, type: "long", status: "active" } }),
       prisma.memory.count({ where: { workspaceId: wsId, type: "mid", status: "active" } }),

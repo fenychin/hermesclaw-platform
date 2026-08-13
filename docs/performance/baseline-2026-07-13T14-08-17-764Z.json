@@ -1,0 +1,112 @@
+{
+  "generatedAt": "2026-07-13T14:08:22.834Z",
+  "baseUrl": "http://localhost:3001",
+  "mode": "dev",
+  "note": "v3.45 批次 1 baseline — 见 docs/upstream-decisions.md 待立项 UIRR #015",
+  "routes": [
+    {
+      "name": "health",
+      "url": "http://localhost:3001/api/health",
+      "samples": [
+        32.16,
+        20.03,
+        22.53,
+        23.56,
+        34.5,
+        17.73,
+        18.34,
+        17.68,
+        22.16,
+        15.52
+      ],
+      "p50": 22.16,
+      "p95": 34.5,
+      "p99": 34.5,
+      "errors": 0
+    },
+    {
+      "name": "industry-intel-stream",
+      "url": "http://localhost:3001/api/v1/stream/industry-intel",
+      "samples": [
+        277.31
+      ],
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "errors": 0,
+      "ttfbMs": 277.31
+    },
+    {
+      "name": "models",
+      "url": "http://localhost:3001/api/models",
+      "samples": [
+        15.6,
+        16.19,
+        14.83,
+        11.89,
+        15.42,
+        16.91,
+        14.09,
+        14,
+        14.81,
+        12.6
+      ],
+      "p50": 14.83,
+      "p95": 16.91,
+      "p99": 16.91,
+      "errors": 0
+    },
+    {
+      "name": "audit-list",
+      "url": "http://localhost:3001/api/audit",
+      "samples": [
+        368.15,
+        39.34,
+        571.88,
+        67.59,
+        42.29,
+        27.26,
+        30.2,
+        23.62,
+        28.57,
+        35.01
+      ],
+      "p50": 39.34,
+      "p95": 571.88,
+      "p99": 571.88,
+      "errors": 0
+    },
+    {
+      "name": "agents-list",
+      "url": "http://localhost:3001/api/agents",
+      "samples": [
+        35.15,
+        25.02,
+        24.34,
+        33.39,
+        23.29,
+        31.14,
+        46.08,
+        35.15,
+        21.39,
+        30.02
+      ],
+      "p50": 31.14,
+      "p95": 46.08,
+      "p99": 46.08,
+      "errors": 0
+    }
+  ],
+  "hotspots": [],
+  "failures": [
+    "db.explain.audit-log-recent: Command failed: psql \"postgresql://postgres:postgres@localhost:5432/hermesclaw\" -c \"EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) SELECT id, action, createdAt FROM \\\"AuditLog\\\" ORDER BY \\\"createdAt\\\" DESC L",
+    "db.explain.workflow-run-by-workspace: Command failed: psql \"postgresql://postgres:postgres@localhost:5432/hermesclaw\" -c \"EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) SELECT id, status, startedAt FROM \\\"WorkflowRun\\\" WHERE \\\"workspaceId\\\" = 'w",
+    "db.explain.memory-by-workspace: Command failed: psql \"postgresql://postgres:postgres@localhost:5432/hermesclaw\" -c \"EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) SELECT id, content FROM \\\"Memory\\\" WHERE \\\"workspaceId\\\" = 'ws_unknown' LIMI"
+  ],
+  "memtest": {
+    "note": "浏览器侧 mount/unmount × 20 + 路由切换 × 50，需人工在 Chrome DevTools 完成后填入。",
+    "listenerDelta": 0,
+    "timerDelta": 0,
+    "wsDelta": 0
+  }
+}

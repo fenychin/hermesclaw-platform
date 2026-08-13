@@ -1,0 +1,626 @@
+"use client"
+
+/**
+ * SkillsCatalog —— Hermes 可调度 Skill 目录 + 手动绑定到 Agent
+ *
+ * 4问检查：
+ * - 当前输入：搜索框 + category filter + source filter
+ * - AI 决策：每个 skill 的 automationLevel badge
+ * - 执行证据：usedByAgents 列表，点击跳转 Agent 详情
+ * - 人工控制点：绑定按钮，L4 skill 显示"需审批"警告
+ *
+ * 三域归属：Hermes 控制域（§8.2 /brain 独立管道）
+ */
+import { useState, useMemo, useEffect, useCallback } from "react"
+import Link from "next/link"
+import {
+  Search,
+  Puzzle,
+  Loader2,
+  AlertCircle,
+  Shield,
+  CheckCircle2,
+  Link2,
+  Unlink,
+  Hash,
+  Users,
+  RefreshCw,
+  ChevronDown,
+  ChevronRight,
+} from "lucide-react"
+import { EmptyState } from "@/components/common/empty-state"
+import { SkeletonCard } from "@/components/common/skeleton-card"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectList,
+  SelectItem,
+} from "@/components/ui/select"
+import { cn } from "@/lib/utils"
+import { toast } from "sonner"
+import { useSkillStore } from "@/stores/skill-store"
+import type { Skill, SkillSource } from "@/types"
+
+// ==============================
+// 常量
+// ==============================
+
+const SOURCE_FILTERS: { key: SkillSource | "ALL"; label: string }[] = [
+  { key: "ALL", label: "全部来源" },
+  { key: "BUILTIN", label: "内置" },
+  { key: "CUSTOM", label: "自定义" },
+  { key: "EXTERNAL", label: "外部安装" },
+]
+
+const AUTOMATION_LEVEL_META: Record<
+  string,
+  { label: string; color: string; bg: string }
+> = {
+  L1: { label: "L1 全自动", color: "text-emerald-700", bg: "bg-emerald-500/10 border-emerald-500/30" },
+  L2: { label: "L2 建议", color: "text-blue-700", bg: "bg-blue-500/10 border-blue-500/30" },
+  L3: { label: "L3 需确认", color: "text-amber-700", bg: "bg-amber-500/10 border-amber-500/30" },
+  L4: { label: "L4 禁止自动", color: "text-red-700", bg: "bg-red-500/10 border-red-500/30" },
+}
+
+// ==============================
+// 类型
+// ==============================
+
+interface AgentOption {
+  id: string
+  name: string
+}
+
+interface BindResult {
+  bindingId: string
+  auditTraceId: string
+  approvalCheckpointId: string | null
+  approvalStatus: "none" | "pending_approval"
+}
+
+// ==============================
+// 子组件：SkillCard
+// ==============================
+
+interface SkillCardProps {
+  skill: Skill
+  agents: AgentOption[]
+  boundAgentIds: Set<string>
+  onBind: (skillId: string, agentId: string) => Promise<BindResult | null>
+  onUnbind: (skillId: string, agentId: string) => Promise<boolean>
+}
+
+function SkillCard({ skill, agents, boundAgentIds, onBind, onUnbind }: SkillCardProps) {
+  const [expanded, setExpanded] = useState(false)
+  const [selectedAgentId, setSelectedAgentId] = useState<string>("")
+  const [binding, setBinding] = useState(false)
+  const [unbinding, setUnbinding] = useState<string | null>(null)
+  const [lastResult, setLastResult] = useState<BindResult | null>(null)
+
+  const levelMeta = AUTOMATION_LEVEL_META[skill.automationLevel] ?? AUTOMATION_LEVEL_META.L2
+  const isL4 = skill.automationLevel === "L4"
+  const boundCount = skill.usedByAgents?.length ?? 0
+
+  async function handleBind() {
+    if (!selectedAgentId) {
+      toast.error("请先选择 Agent")
+      return
+    }
+    setBinding(true)
+    setLastResult(null)
+    try {
+      const result = await onBind(skill.id, selectedAgentId)
+      if (result) {
+        setLastResult(result)
+        if (result.approvalStatus === "pending_approval") {
+          toast.warning("L4 Skill 绑定需审批", {
+            description: `审批 ID: ${result.approvalCheckpointId?.slice(0, 16)}...`,
+          })
+        } else {
+          toast.success("绑定成功", {
+            description: `traceId: ${result.auditTraceId.slice(0, 8)}...`,
+          })
+        }
+      }
+    } catch (err) {
+      toast.error("绑定失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setBinding(false)
+    }
+  }
+
+  async function handleUnbind(agentId: string) {
+    setUnbinding(agentId)
+    try {
+      const ok = await onUnbind(skill.id, agentId)
+      if (ok) {
+        toast.success("已解绑")
+      }
+    } catch (err) {
+      toast.error("解绑失败", {
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setUnbinding(null)
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        "rounded-xl border bg-card p-4 transition-all hover:shadow-md",
+        isL4 ? "border-red-500/30" : "border-border",
+      )}
+    >
+      {/* 头部 */}
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <h4 className="text-sm font-semibold truncate">{skill.name}</h4>
+            <Badge variant="outline" className="text-[10px] font-mono">
+              {skill.version}
+            </Badge>
+            <Badge
+              variant="outline"
+              className={cn("text-[10px] font-medium", levelMeta.bg, levelMeta.color)}
+            >
+              {levelMeta.label}
+            </Badge>
+            {isL4 && (
+              <Badge
+                variant="outline"
+                className="text-[9px] border-red-500/40 text-red-600 bg-red-500/5"
+              >
+                <Shield className="size-2.5 mr-0.5" />
+                需审批
+              </Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+            {skill.description}
+          </p>
+        </div>
+      </div>
+
+      {/* 元数据行 */}
+      <div className="flex items-center gap-3 mt-2 text-[10px] text-hint">
+        <span className="inline-flex items-center gap-1">
+          <Hash className="size-2.5" />
+          {skill.category || "未分类"}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Users className="size-2.5" />
+          {boundCount} 个 Agent
+        </span>
+        {skill.stats && (
+          <span className="inline-flex items-center gap-1">
+            <CheckCircle2 className="size-2.5" />
+            {skill.stats.callCount} 次调用
+          </span>
+        )}
+      </div>
+
+      {/* 展开按钮 */}
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="flex items-center gap-1 mt-2 text-[10px] text-brand hover:underline"
+      >
+        {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+        {expanded ? "收起详情" : "查看 schema 与绑定"}
+      </button>
+
+      {/* 展开内容 */}
+      {expanded && (
+        <div className="mt-3 space-y-3">
+          {/* Schema preview */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-md bg-accent/30 p-2">
+              <p className="text-[9px] text-hint mb-1 uppercase tracking-wider">inputSchema</p>
+              <pre className="text-[10px] text-foreground font-mono whitespace-pre-wrap line-clamp-4 leading-tight">
+                {skill.inputSchema || "(empty)"}
+              </pre>
+            </div>
+            <div className="rounded-md bg-accent/30 p-2">
+              <p className="text-[9px] text-hint mb-1 uppercase tracking-wider">outputSchema</p>
+              <pre className="text-[10px] text-foreground font-mono whitespace-pre-wrap line-clamp-4 leading-tight">
+                {skill.outputSchema || "(empty)"}
+              </pre>
+            </div>
+          </div>
+
+          {/* usedByAgents 列表 */}
+          {boundCount > 0 && (
+            <div>
+              <p className="text-[10px] text-hint mb-1.5 uppercase tracking-wider">已绑定 Agent</p>
+              <div className="space-y-1">
+                {skill.usedByAgents.map((agentId) => {
+                  const agent = agents.find((a) => a.id === agentId)
+                  const isBound = boundAgentIds.has(agentId)
+                  return (
+                    <div
+                      key={agentId}
+                      className="flex items-center gap-2 text-xs p-1.5 rounded bg-accent/20"
+                    >
+                      <Link
+                        href={`/brain/agents/${agentId}`}
+                        className="text-brand hover:underline truncate flex-1"
+                      >
+                        {agent?.name ?? agentId}
+                      </Link>
+                      {isBound && (
+                        <button
+                          type="button"
+                          onClick={() => handleUnbind(agentId)}
+                          disabled={unbinding === agentId}
+                          className="text-[10px] text-destructive hover:underline disabled:opacity-50 inline-flex items-center gap-0.5"
+                        >
+                          {unbinding === agentId ? (
+                            <Loader2 className="size-2.5 animate-spin" />
+                          ) : (
+                            <Unlink className="size-2.5" />
+                          )}
+                          解绑
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 绑定操作区 */}
+          <div className="pt-2 border-t border-border">
+            <p className="text-[10px] text-hint mb-1.5 uppercase tracking-wider">绑定到 Agent</p>
+            <div className="flex items-center gap-2">
+              <Select value={selectedAgentId} onValueChange={(v) => setSelectedAgentId(v as string)}>
+                <SelectTrigger className="flex-1 h-8 text-xs">
+                  <SelectValue placeholder="选择 Agent" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectList>
+                    {agents.map((agent) => (
+                      <SelectItem key={agent.id} value={agent.id}>
+                        {agent.name}
+                      </SelectItem>
+                    ))}
+                  </SelectList>
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                onClick={handleBind}
+                disabled={binding || !selectedAgentId}
+                className="h-8"
+              >
+                {binding ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Link2 className="size-3" />
+                )}
+                绑定
+              </Button>
+            </div>
+            {isL4 && (
+              <p className="text-[10px] text-red-600 mt-1.5 flex items-center gap-1">
+                <AlertCircle className="size-2.5" />
+                此 Skill 为 L4 自动化等级，绑定将触发人工审批
+              </p>
+            )}
+          </div>
+
+          {/* 提交后审计信息 */}
+          {lastResult && (
+            <div className="flex items-start gap-2 rounded-md bg-emerald-500/5 border border-emerald-500/20 p-2">
+              <CheckCircle2 className="size-3 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-[10px] text-emerald-700 font-medium">
+                  {lastResult.approvalStatus === "pending_approval"
+                    ? "审批检查点已创建"
+                    : "绑定成功，审计已记录"}
+                </p>
+                <p className="text-[9px] text-muted-foreground font-mono truncate">
+                  traceId: {lastResult.auditTraceId}
+                </p>
+                {lastResult.approvalCheckpointId && (
+                  <p className="text-[9px] text-amber-600 font-mono truncate">
+                    approval: {lastResult.approvalCheckpointId}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ==============================
+// 主组件
+// ==============================
+
+export function SkillsCatalog() {
+  const { skills, loadSkills, loading, error } = useSkillStore()
+  const [agents, setAgents] = useState<AgentOption[]>([])
+  const [search, setSearch] = useState("")
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL")
+  const [sourceFilter, setSourceFilter] = useState<SkillSource | "ALL">("ALL")
+  const [bindingsMap, setBindingsMap] = useState<Record<string, Set<string>>>({})
+
+  useEffect(() => {
+    loadSkills()
+  }, [loadSkills])
+
+  // 加载 Agent 列表 + 各 Agent 已绑定 Skill
+  const loadAgentsAndBindings = useCallback(async () => {
+    try {
+      const agentsRes = await fetch("/api/agents?pageSize=100")
+      if (agentsRes.ok) {
+        const json = await agentsRes.json()
+        const list: AgentOption[] = (json.data?.agents ?? json.agents ?? []).map(
+          (a: { id: string; name: string }) => ({ id: a.id, name: a.name }),
+        )
+        setAgents(list)
+
+        // 并发查询每个 Agent 的绑定列表
+        const bindingsPerAgent = await Promise.all(
+          list.map(async (agent) => {
+            try {
+              const res = await fetch(`/api/agents/${agent.id}/skill-bindings`)
+              if (!res.ok) return [agent.id, new Set<string>()] as const
+              const json = await res.json()
+              const skillIds: string[] = (json.data ?? []).map(
+                (b: { skillId: string }) => b.skillId,
+              )
+              return [agent.id, new Set(skillIds)] as const
+            } catch {
+              return [agent.id, new Set<string>()] as const
+            }
+          }),
+        )
+        const map: Record<string, Set<string>> = {}
+        for (const [agentId, set] of bindingsPerAgent) {
+          map[agentId] = set
+        }
+        setBindingsMap(map)
+      }
+    } catch (err) {
+      console.error("加载 Agent 列表失败:", err)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadAgentsAndBindings()
+  }, [loadAgentsAndBindings])
+
+  // 所有已绑定 agentId 的集合（按 skill 聚合）
+  const boundAgentIdsBySkill = useMemo(() => {
+    const map: Record<string, Set<string>> = {}
+    for (const [agentId, skillSet] of Object.entries(bindingsMap)) {
+      for (const skillId of skillSet) {
+        if (!map[skillId]) map[skillId] = new Set()
+        map[skillId].add(agentId)
+      }
+    }
+    return map
+  }, [bindingsMap])
+
+  // 分类列表
+  const categories = useMemo(() => {
+    const set = new Set<string>()
+    skills.forEach((s) => {
+      if (s.category) set.add(s.category)
+    })
+    return Array.from(set).sort()
+  }, [skills])
+
+  // 过滤后的技能列表
+  const filteredSkills = useMemo(() => {
+    let list = skills
+    if (sourceFilter !== "ALL") {
+      list = list.filter((s) => s.source === sourceFilter)
+    }
+    if (categoryFilter !== "ALL") {
+      list = list.filter((s) => s.category === categoryFilter)
+    }
+    if (search.trim()) {
+      const q = search.toLowerCase()
+      list = list.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q) ||
+          s.category.toLowerCase().includes(q),
+      )
+    }
+    return list
+  }, [skills, sourceFilter, categoryFilter, search])
+
+  // 绑定 handler
+  async function handleBind(
+    skillId: string,
+    agentId: string,
+  ): Promise<BindResult | null> {
+    const res = await fetch(`/api/agents/${agentId}/skill-bindings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ skillId }),
+    })
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}))
+      throw new Error(json?.error?.message ?? json?.error ?? `HTTP ${res.status}`)
+    }
+    const json = await res.json()
+    const result = json.data as BindResult
+
+    // 更新本地绑定状态
+    setBindingsMap((prev) => {
+      const next = { ...prev }
+      if (!next[agentId]) next[agentId] = new Set()
+      next[agentId] = new Set(next[agentId])
+      next[agentId].add(skillId)
+      return next
+    })
+
+    // 重新加载 skills 以更新 usedByAgents
+    loadSkills()
+    return result
+  }
+
+  // 解绑 handler
+  async function handleUnbind(skillId: string, agentId: string): Promise<boolean> {
+    // 查找 bindingId
+    const res = await fetch(`/api/agents/${agentId}/skill-bindings`)
+    if (!res.ok) throw new Error(`查询绑定失败: HTTP ${res.status}`)
+    const json = await res.json()
+    const binding = (json.data ?? []).find(
+      (b: { skillId: string; id: string }) => b.skillId === skillId,
+    )
+    if (!binding) throw new Error("未找到对应的绑定记录")
+
+    const delRes = await fetch(
+      `/api/agents/${agentId}/skill-bindings?bindingId=${binding.id}`,
+      { method: "DELETE" },
+    )
+    if (!delRes.ok) {
+      const delJson = await delRes.json().catch(() => ({}))
+      throw new Error(delJson?.error?.message ?? delJson?.error ?? `HTTP ${delRes.status}`)
+    }
+
+    // 更新本地绑定状态
+    setBindingsMap((prev) => {
+      const next = { ...prev }
+      if (next[agentId]) {
+        next[agentId] = new Set(next[agentId])
+        next[agentId].delete(skillId)
+      }
+      return next
+    })
+
+    loadSkills()
+    return true
+  }
+
+  // ==============================
+  // 渲染
+  // ==============================
+
+  if (loading && skills.length === 0) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <SkeletonCard key={i} variant="card" />
+        ))}
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+        <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
+        <div>
+          <p className="text-sm text-destructive font-medium">加载失败</p>
+          <p className="text-xs text-muted-foreground mt-1">{error}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => loadSkills()}
+          >
+            <RefreshCw className="size-3" />
+            重试
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* 工具栏 */}
+      <div className="flex items-center gap-3 flex-wrap">
+        {/* 搜索框 */}
+        <div className="relative w-64">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="搜索技能名称、描述、分类…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full bg-accent/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand/50 transition-colors"
+          />
+        </div>
+
+        {/* 分类筛选 */}
+        <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v as string)}>
+          <SelectTrigger className="w-40 h-9 text-xs">
+            <SelectValue placeholder="分类" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectList>
+              <SelectItem value="ALL">全部分类</SelectItem>
+              {categories.map((cat) => (
+                <SelectItem key={cat} value={cat}>
+                  {cat}
+                </SelectItem>
+              ))}
+            </SelectList>
+          </SelectContent>
+        </Select>
+
+        {/* 来源筛选 */}
+        <div className="flex gap-1 bg-accent/30 rounded-lg p-0.5">
+          {SOURCE_FILTERS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setSourceFilter(tab.key)}
+              className={cn(
+                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
+                sourceFilter === tab.key
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <span className="text-hint text-[11px] ml-auto">
+          共 {filteredSkills.length} 项
+        </span>
+      </div>
+
+      {/* Skills 网格 */}
+      {filteredSkills.length === 0 ? (
+        <EmptyState
+          icon={Puzzle}
+          title="暂无技能"
+          description={search.trim() ? "无匹配结果" : "请先创建或安装技能"}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredSkills.map((skill) => (
+            <SkillCard
+              key={skill.id}
+              skill={skill}
+              agents={agents}
+              boundAgentIds={boundAgentIdsBySkill[skill.id] ?? new Set()}
+              onBind={handleBind}
+              onUnbind={handleUnbind}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -2,21 +2,48 @@ import { prisma } from "@/lib/prisma"; import { logger } from '@/lib/logger'
 import { stringifyJsonField, serializeConnector, successResponse, errorResponse } from "@/lib/api-utils"
 import { writeAuditLog, createAuditEntry, updateAuditEntry, actorFromSession } from "@/lib/server/audit"
 import { ConnectorCreateSchema, validateBody } from "@/lib/server/validators"
-import { buildWorkspaceContext, requireWritable } from "@/lib/workspace"
+import { requireWritable } from "@/lib/workspace"
 import { getEnrichedConnectors } from "@/lib/server/connectors"
+import { withRBAC } from "@/lib/server/api-handler"
 
-export async function GET(request: Request) {
+/**
+ * GET/POST /api/connectors — 连接器基础 CRUD API（非脑页面）
+ *
+ * §5.7 P2 评估（2026-07-13）：
+ *   本接口与 /api/brain/connectors 并存，**职责不同**：
+ *   - /api/connectors（本接口）：基础 GET 列表 + POST 创建
+ *     · 被 project-context-panel / add-menu-popover 等业务页面使用
+ *     · 中间件白名单强制通过，不能删除
+ *     · GET 直接调用 getEnrichedConnectors（与脑页面同一份数据）
+ *   - /api/brain/connectors：脑页面专用，附加 PATCH 治理端点
+ *     · 含完整审计 + L3/L4 高危激活门禁 + 字段富化（evidence-badges）
+ *     · 被脑页面 brain/connectors/page.tsx 专属调用
+ *
+ *   二者**不重复**——基础 GET 是脑页面的子集，脑页面文档富化不暴露在此处。
+ *   POST 创建保持仅有 MEMBER+ 权限，与脑页面 POST 不冲突。
+ *
+ * P0 修复（2026-07-15）：GET/POST 改用 withRBAC 统一门禁，避免 buildWorkspaceContext
+ *   绕过 RBAC 校验（H-17）。
+ *
+ * @see apps/web/src/app/api/brain/connectors/route.ts  ← 脑页面专用
+ */
+export const GET = withRBAC(async (_request, ctx) => {
   try {
-    const ctx = await buildWorkspaceContext(request)
     const connectors = await getEnrichedConnectors(ctx.workspaceId)
-    return Response.json({ success: true, data: { connectors } }, { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=30" } })
-  } catch (error) { logger.error('GET /api/connectors: 失败'); return errorResponse("服务器内部错误") }
-}
+    return Response.json(
+      { success: true, data: { connectors } },
+      { headers: { "Cache-Control": "s-maxage=60, stale-while-revalidate=30" } },
+    )
+  } catch (error) {
+    logger.error('GET /api/connectors: 失败')
+    return errorResponse("服务器内部错误")
+  }
+}, "VIEWER")
 
-export async function POST(request: Request) {
+export const POST = withRBAC(async (request, ctx) => {
   let auditEntry: { auditId: string; ok: boolean } | null = null
   try {
-    const ctx = await buildWorkspaceContext(request); requireWritable(ctx.role)
+    requireWritable(ctx.role)
     const rawBody = await request.json(); const parsed = validateBody(rawBody, ConnectorCreateSchema)
     if (parsed instanceof Response) return parsed; const body = parsed
     const actor = await actorFromSession()
@@ -60,4 +87,4 @@ export async function POST(request: Request) {
     }
     return errorResponse("服务器内部错误")
   }
-}
+}, "MEMBER")

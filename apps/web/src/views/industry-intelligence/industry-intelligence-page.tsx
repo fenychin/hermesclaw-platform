@@ -39,15 +39,15 @@ export default function IndustryIntelligencePage() {
   useAgentHeartbeat()
 
   return (
-    <div className="flex flex-col h-screen bg-zinc-950 text-zinc-300" role="main" aria-label="行业舆情">
+    <div className="flex flex-col h-[calc(100dvh-3rem)] bg-zinc-950 text-zinc-300" role="main" aria-label="行业舆情">
       <IntelTopBar />
 
-      <div className="flex-1 flex gap-2 px-4 py-3 overflow-hidden pb-8">
-        <div className="flex-[16] min-w-0"><Panel1StrategicAwareness /></div>
-        <div className="flex-[20] min-w-0"><Panel2DataFlux /></div>
-        <div className="flex-[28] min-w-0"><Panel3NebulaCoreMap /></div>
-        <div className="flex-[20] min-w-0"><Panel4SimulationSandbox /></div>
-        <div className="flex-[16] min-w-0"><Panel5EvolutionCore /></div>
+      <div className="flex-1 min-h-0 flex gap-2 px-4 py-3 overflow-hidden pb-8">
+        <div className="flex-[16] min-w-0 min-h-0"><Panel1StrategicAwareness /></div>
+        <div className="flex-[20] min-w-0 min-h-0"><Panel2DataFlux /></div>
+        <div className="flex-[28] min-w-0 min-h-0"><Panel3NebulaCoreMap /></div>
+        <div className="flex-[20] min-w-0 min-h-0"><Panel4SimulationSandbox /></div>
+        <div className="flex-[16] min-w-0 min-h-0"><Panel5EvolutionCore /></div>
       </div>
 
       <ThreatAlertModal />

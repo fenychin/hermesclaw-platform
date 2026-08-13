@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Brain,
   Puzzle,
+  Sparkles,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -27,6 +28,7 @@ import { MemoryRevisionDialog } from "./_components/memory-revision-dialog";
 import { KnowledgeGapPanel } from "./_components/knowledge-gap-panel";
 import { MemoryStatsBar } from "./_components/memory-stats-bar";
 import { FreezeConfirmDialog } from "./_components/freeze-confirm-dialog";
+import { KnowledgeSkillPanel } from "./_components/knowledge-skill-panel";
 
 // ============================================================
 // 常量
@@ -50,7 +52,7 @@ const TIER_DESC: Record<MemoryType, string> = {
 
 export default function KnowledgePageClient() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<MemoryType>("mid");
+  const [activeTab, setActiveTab] = useState<MemoryType | "skill">("mid");
   const [searchQuery, setSearchQuery] = useState("");
   const [showGapPanel, setShowGapPanel] = useState(false);
 
@@ -168,6 +170,42 @@ export default function KnowledgePageClient() {
     onError: () => toast.error("删除失败"),
   });
 
+  // ----- Mutation：记忆反馈（有用/无用）-----  v3.44.13-dev
+  const feedbackMutation = useMutation({
+    mutationFn: async ({
+      id,
+      useful,
+      reason,
+    }: {
+      id: string;
+      useful: boolean;
+      reason?: string;
+    }) => {
+      const res = await fetch("/api/brain/memory/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memoryId: id, useful, reason }),
+      });
+      if (!res.ok) {
+        const err = await res
+          .json()
+          .catch(() => ({ error: { message: "反馈失败" } }));
+        throw new Error(err?.error?.message || err?.message || "反馈失败");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      const message =
+        (data?.data?.message as string | undefined) ?? "反馈已记录";
+      toast.success(message);
+      queryClient.invalidateQueries({ queryKey: ["workspace-memories"] });
+      queryClient.invalidateQueries({ queryKey: ["memory-stats"] });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "反馈提交失败");
+    },
+  });
+
   // ----- 过滤 -----
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -204,6 +242,10 @@ export default function KnowledgePageClient() {
     if (confirm("确认删除该条记忆吗？此操作不可恢复。")) {
       deleteMutation.mutate(id);
     }
+  };
+
+  const handleFeedback = (id: string, useful: boolean) => {
+    feedbackMutation.mutate({ id, useful });
   };
 
   // ----- 加载态 -----
@@ -291,18 +333,21 @@ export default function KnowledgePageClient() {
           }
         />
 
-        {/* 统计条 */}
-        <MemoryStatsBar
-          stats={statsData ?? null}
-          loading={loadingStats}
-        />
+        {/* 统计条 — 仅记忆 Tab 显示 */}
+        {activeTab !== "skill" && (
+          <MemoryStatsBar
+            stats={statsData ?? null}
+            loading={loadingStats}
+          />
+        )}
 
-        {/* 知识缺口面板（可折叠） */}
-        {showGapPanel && (
+        {/* 知识缺口面板（可折叠） — 仅记忆 Tab 显示 */}
+        {activeTab !== "skill" && showGapPanel && (
           <KnowledgeGapPanel gaps={gaps} loading={loadingGaps} />
         )}
 
-        {/* 搜索工具栏 */}
+        {/* 搜索工具栏 — 仅记忆 Tab 显示 */}
+        {activeTab !== "skill" && (
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-card/60 border border-border/80 p-4 rounded-2xl backdrop-blur-md">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
@@ -324,11 +369,12 @@ export default function KnowledgePageClient() {
             )}
           </div>
         </div>
+        )}
 
         {/* 记忆分级 Tabs */}
         <Tabs
           value={activeTab}
-          onValueChange={(v) => setActiveTab(v as MemoryType)}
+          onValueChange={(v) => setActiveTab(v as MemoryType | "skill")}
         >
           <TabsList>
             <TabsTrigger value="short">
@@ -349,8 +395,18 @@ export default function KnowledgePageClient() {
                 {statsData?.memoryCounts?.long ?? "..."}
               </span>
             </TabsTrigger>
+            <TabsTrigger value="skill">
+              <Puzzle className="size-3 mr-1" />
+              技能
+            </TabsTrigger>
           </TabsList>
 
+          {/* 技能 Tab：复用 useSkillStore 摘要 + 跳转完整技能库 */}
+          <TabsContent value="skill" className="mt-4">
+            <KnowledgeSkillPanel />
+          </TabsContent>
+
+          {activeTab !== "skill" && (
           <TabsContent value={activeTab} className="mt-4">
             {memories.length === 0 ? (
               <EmptyState
@@ -377,11 +433,17 @@ export default function KnowledgePageClient() {
                     onViewRevisions={handleViewRevisions}
                     onDelete={handleDelete}
                     onFreeze={handleFreeze}
+                    onFeedback={handleFeedback}
+                    feedbackPending={
+                      feedbackMutation.isPending &&
+                      (feedbackMutation.variables?.id === memory.id)
+                    }
                   />
                 ))}
               </div>
             )}
           </TabsContent>
+          )}
         </Tabs>
 
         {/* 版本历史 Dialog */}

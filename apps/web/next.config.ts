@@ -73,7 +73,8 @@ const nextConfig: NextConfig = {
               "img-src 'self' data: blob: https://lh3.googleusercontent.com",
               "font-src 'self'",
               "connect-src 'self' https://api.anthropic.com https://challenges.cloudflare.com https://accounts.google.com https://api.stripe.com",
-              "frame-src 'self' https://accounts.google.com https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https://newassets.hcaptcha.com",
+              // PR-4C 安全核查 2：blob: 允许 PDF/HTML sandbox 预览的 blob URL iframe
+              "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://hooks.stripe.com https://challenges.cloudflare.com https://newassets.hcaptcha.com",
               "frame-ancestors 'none'",
             ].join("; "),
           },
@@ -116,6 +117,17 @@ const nextConfig: NextConfig = {
         source:
           "/api/((?!auth|chat|messages|connectors/execute|openclaw|harness/proposals|dashboard|agents|projects|quotations|inquiries|conversations|trade).*)",
         headers: [
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+
+      // ---- PR-4C 安全核查 2：preview-content 响应必须 no-referrer + no-store ----
+      // 覆盖全局 strict-origin-when-cross-origin：preview-content 携带一次性 grant，
+      // 禁止 Referer 泄露 grantId 或 artifact 路径到跨域目标
+      {
+        source: "/api/artifacts/:artifactId/preview-content",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
           { key: "Cache-Control", value: "no-store" },
         ],
       },

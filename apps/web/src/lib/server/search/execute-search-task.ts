@@ -32,17 +32,18 @@ import {
   createEvidencePackBuilder,
   installBrowserEngines,
   hasFullBrowserStack,
+  createPlaywrightBrowser,
+  createPlaywrightSession,
   emitEvent,
   type BrowserRuntime,
-  type BrowserSession,
 } from "@hermesclaw/openclaw-adapter"
 import type {
   SearchActionReceipt,
   SearchEvidencePack,
   SearchExecutionSummary,
   SearchTaskEnvelope,
-} from "@hermesclaw/eventcontracts-shim"
-import type { ExecutionEvent } from "@hermesclaw/event-contracts"
+  ExecutionEvent,
+} from "@hermesclaw/event-contracts"
 import crypto from "crypto"
 import { createRealCaptchaHandoff } from "./captcha-handoff-impl"
 
@@ -91,21 +92,34 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
   const primaryEngine = installed.primary ?? installed.static
   const fallbackEngine = installed.fallback ?? installed.static
 
-  // 3. SessionManager：依赖注入一个最小实现（不实际拉起浏览器，符合当前阶段 L0 优先）
-  //    P2 #9：profile 来自 envelope.browserSessionProfile（已注入 BrowserProfile 配置）
-  const sessionManager = createSessionManager({
-    createSession: async (profile) => {
-      // 真实生产：此处应根据 profile 创建 playwright/patchright BrowserContext
-      // 当前阶段（peer deps optional）：返回一个 stub session，仅支持 L0 静态路径
-      // 但 profile 参数已被记录，供后续 BrowserContext 创建时读取 cookieScopes / userAgent
-      return createStubSession(profile.sessionId, profile)
-    },
-  })
-
-  // 4. ProxyRouter（P1 #5）：从活跃 LiveBrowserSession 收集 proxyUrl 作为代理池；
+  // 3. ProxyRouter（P1 #5）：从活跃 LiveBrowserSession 收集 proxyUrl 作为代理池；
   //    无活跃 session 或 proxyUrl 为空时退化为无代理（直连），符合当前 L0 优先阶段。
   const proxyRouter = createProxyRouter({
     proxies: await collectActiveProxies(input.workspaceId),
+  })
+
+  // 4. SessionManager：Phase 2.1 真实 Playwright Session 工厂
+  //    根据 envelope.browserSessionProfile 创建隔离的浏览器上下文
+  //    Playwright Browser 类型从 playwright-core（runtime-only）派生；
+  //    使用 ReturnType 同步推导；调用方在 finally 块通过 as 断言访问 .close()。
+  let browserInstance: Awaited<ReturnType<typeof createPlaywrightBrowser>> | null = null
+  const sessionManager = createSessionManager({
+    createSession: async (profile) => {
+      // 懒加载浏览器实例（避免每次任务都启动新浏览器）
+      if (!browserInstance) {
+        browserInstance = await createPlaywrightBrowser()
+      }
+      // 从代理池获取当前任务的代理 URL
+      const proxyUrl = proxyRouter.selectProxy(envelope)
+      return createPlaywrightSession({
+        browser: browserInstance,
+        profile,
+        proxyUrl,
+      })
+    },
+    destroySession: async (session) => {
+      await session.close()
+    },
   })
 
   // 5. CaptchaHandoff：真实实现（P0-#3 修复）
@@ -171,8 +185,14 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
   try {
     const result = await runtime.execute(envelope)
 
-    // 8.1 持久化 receipts
-    if (result.receipts.length > 0) {
+    // P2-2.1: 非阻塞 handoff — onHandoff 返回 failureReason=handoff_pending 时,
+    // SearchTask 已被 onHandoff 置为 handoff_pending; 此处不可覆盖为 failed,
+    // 且无 evidence/receipt 需持久化 (完成逻辑由 resolve 端点承接)。
+    const isHandoffPending = result.summary.failureReason === "handoff_pending"
+
+    // 8.1 持久化 receipts (handoff_pending 时跳过 — receipt 由 runtime 写了 failure receipt,
+    //     但 captured content 不在此处; 跳过避免覆盖 handoff_pending 状态相关字段)
+    if (result.receipts.length > 0 && !isHandoffPending) {
       await persistReceipts(taskId, workspaceId, result.receipts).catch((err) => {
         logger.error("[execute-search-task] persistReceipts 失败", {
           taskId,
@@ -181,8 +201,8 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
       })
     }
 
-    // 8.2 持久化 evidence
-    if (result.evidencePack) {
+    // 8.2 持久化 evidence (handoff_pending 时跳过 — evidence 由 resolve 端点在用户提交 captured content 后写入)
+    if (result.evidencePack && !isHandoffPending) {
       await persistEvidence(taskId, workspaceId, result.evidencePack).catch((err) => {
         logger.error("[execute-search-task] persistEvidence 失败", {
           taskId,
@@ -192,50 +212,114 @@ export async function executeSearchTask(input: ExecuteSearchTaskInput): Promise<
     }
 
     // 8.3 更新 SearchTask 终态
-    const finalStatus = mapSummaryToExecutionStatus(result.summary.status)
-    await prisma.searchTask.update({
-      where: { taskId },
-      data: {
-        executionStatus: finalStatus,
-        lastFailureReason: result.summary.failureReason ?? null,
-        lastErrorMessage: result.summary.failureReason ? result.summary.message : null,
-        attempts: { increment: 1 },
-        completedAt: new Date(result.summary.completedAt),
-      },
-    })
+    //     P2-2.1: handoff_pending 时仅 increment attempts, 不覆盖 executionStatus/completedAt
+    if (isHandoffPending) {
+      await prisma.searchTask.update({
+        where: { taskId },
+        data: {
+          attempts: { increment: 1 },
+        },
+      })
+    } else {
+      const finalStatus = mapSummaryToExecutionStatus(result.summary.status)
+      await prisma.searchTask.update({
+        where: { taskId },
+        data: {
+          executionStatus: finalStatus,
+          lastFailureReason: result.summary.failureReason ?? null,
+          lastErrorMessage: result.summary.failureReason ? result.summary.message : null,
+          attempts: { increment: 1 },
+          completedAt: new Date(result.summary.completedAt),
+        },
+      })
+    }
 
     // 8.4 写 execution summary 审计
     const actor = (await actorFromSession().catch(() => null)) ?? "system"
+    const auditAction = isHandoffPending ? "search.task.handoff_pending" : "search.task.executed"
+    const auditDetail = isHandoffPending
+      ? `status=handoff_pending engineType=${result.summary.engineType} — 等待用户在 resolve 端点完成接管`
+      : `status=${result.summary.status} engineType=${result.summary.engineType} sourceUrls=${result.summary.sourceUrls.length}`
+    const auditRisk = isHandoffPending
+      ? "medium" as const
+      : (result.summary.status === "success" ? "low" : "medium") as "low" | "medium"
     void writeAuditLog({
       actor,
-      action: "search.task.executed",
+      action: auditAction,
       targetType: "search_task",
       targetId: taskId,
-      detail: `status=${result.summary.status} engineType=${result.summary.engineType} sourceUrls=${result.summary.sourceUrls.length}`,
-      riskLevel: result.summary.status === "success" ? "low" : "medium",
+      detail: auditDetail,
+      riskLevel: auditRisk,
       workspaceId,
       workflowRunId: envelope.workflowRunId ?? undefined,
+      traceId,
       contextSnapshot: {
-        traceId,
         summaryId: result.summary.summaryId,
         evidencePackId: result.evidencePack?.evidencePackId,
         attempts: 1,
+        ...(isHandoffPending ? { handoffPending: true } : {}),
       },
     }).catch(() => {})
   } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err)
     logger.error("[execute-search-task] BrowserRuntime.execute 抛错", {
       taskId,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage,
     })
     await prisma.searchTask.update({
       where: { taskId },
       data: {
         executionStatus: "failed",
         lastFailureReason: "network_error",
-        lastErrorMessage: err instanceof Error ? err.message : String(err),
+        lastErrorMessage: errorMessage,
         completedAt: new Date(),
       },
     })
+
+    // P1-1.4 修复(2026-07-17): 失败路径补写 AuditLog(search.task.failed)
+    // 此前仅成功路径(L224-239)写 search.task.executed, 失败 catch 块只更新状态,
+    // 导致执行失败事件在审计链路上是空白。符合 AGENTS §6.2 "所有 task 操作必须写 AuditLog"。
+    // 失败审计不可静默吞掉写入错误(用户决策: "拒绝请求必须产出可审计的拒绝原因,不能静默 fallback"),
+    // 写入失败时降级为 logger.warn, 确保可观测。
+    const failureActor = (await actorFromSession().catch(() => null)) ?? "system"
+    void writeAuditLog({
+      actor: failureActor,
+      action: "search.task.failed",
+      targetType: "search_task",
+      targetId: taskId,
+      detail: `failureReason=network_error error=${errorMessage.slice(0, 500)}`,
+      riskLevel: "high",
+      workspaceId,
+      workflowRunId: envelope.workflowRunId ?? undefined,
+      traceId,
+      contextSnapshot: {
+        failureReason: "network_error",
+        error: errorMessage.slice(0, 1000),
+        stage: "browser_runtime_execute",
+      },
+    }).catch((auditErr) => {
+      logger.warn("[execute-search-task] search.task.failed AuditLog 写入失败", {
+        taskId,
+        workflowRunId: envelope.workflowRunId ?? null,
+        traceId,
+        auditError: auditErr instanceof Error ? auditErr.message : String(auditErr),
+      })
+    })
+  } finally {
+    // Phase 2.1: 清理浏览器实例（避免内存泄漏）
+    // Playwright Browser 类型在编辑器 IDE 中可能折叠为 never（playwright-core 解析失败）；
+    // 这里用 unknown 断言收窄到带 close() 的结构类型，确保 finally 块始终能正确关闭浏览器。
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const browserToClose: { close: () => Promise<void> } | null = browserInstance as any
+    if (browserToClose) {
+      try {
+        await browserToClose.close()
+      } catch (err) {
+        logger.warn("[execute-search-task] 浏览器实例关闭失败", {
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
   }
 }
 
@@ -333,35 +417,6 @@ async function persistEvidence(
       version: pack.version,
     },
   })
-}
-
-/**
- * Stub BrowserSession：仅支持 L0 静态路径 + L3 人工接管。
- * 真实生产：应在 deps.createSession 中拉起 playwright/patchright BrowserContext。
- *
- * P2 #9：profile（BrowserSessionProfile）被接收并保留，供后续 BrowserContext 创建时使用
- *         cookieScopes / userAgent / javaScriptEnabled 等配置。
- */
-function createStubSession(sessionId: string, profile?: unknown): BrowserSession {
-  return {
-    sessionId,
-    currentUrl: undefined,
-    proxyUrl: undefined,
-    close: async () => {},
-    goto: async () => {},
-    getContent: async () => ({
-      url: "",
-      title: "",
-      html: "",
-      statusCode: 0,
-      headers: {},
-    }),
-    click: async () => {},
-    fill: async () => {},
-    waitForSelector: async () => {},
-    // profile 引用保留供真实生产 BrowserContext 工厂读取
-    ...(profile ? { _profile: profile as never } : {}),
-  } as BrowserSession
 }
 
 /**

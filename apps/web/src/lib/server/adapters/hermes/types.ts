@@ -306,7 +306,7 @@ import { z } from "zod"
 import { RiskLevelSchema, AutomationLevelSchema } from "@hermesclaw/event-contracts"
 
 /** Hermes 适配层契约版本（任何字段/枚举变更必须 +1） */
-export const HERMES_ADAPTER_CONTRACT_VERSION = 1
+export { HERMES_ADAPTER_CONTRACT_VERSION } from "@/lib/server/contract-versions"
 
 const HermesRiskLevelSchema = RiskLevelSchema
 const HermesAutomationLevelSchema = AutomationLevelSchema

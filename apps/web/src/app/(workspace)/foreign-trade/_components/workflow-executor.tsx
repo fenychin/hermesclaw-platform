@@ -100,7 +100,7 @@ function NodeResultCard({ nodeResult }: { nodeResult: NodeResult }) {
 
   if (nodeResult.status === "skipped") {
     return (
-      <div className="bg-card/50 rounded-xl border border-border/60 p-3 mb-2 opacity-60">
+      <div className="bg-card rounded-xl border border-border/60 p-3 mb-2 opacity-60">
         <span className="text-hint text-xs">{nodeResult.nodeName} — 已跳过</span>
       </div>
     )
@@ -428,7 +428,7 @@ export function WorkflowExecutor({
   return (
     <div className="flex flex-col h-full min-w-0">
       {/* ---- 顶部工具栏 ---- */}
-      <div className="shrink-0 flex items-center justify-between px-5 py-3.5 border-b border-border bg-card/30">
+      <div className="shrink-0 flex items-center justify-between px-5 py-3.5 border-b border-border bg-card">
         <div className="flex items-center gap-3 min-w-0">
           <h1 className="text-foreground text-sm font-semibold truncate">
             {workflow.title}

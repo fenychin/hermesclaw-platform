@@ -16,13 +16,10 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { buildWorkspaceContext } from "@/lib/workspace"
 import { resolveCapabilityBinding } from "@/lib/server/capability-registry"
 import type { CapabilityBindingResolution } from "@/lib/server/capability-registry"
 import type { RuntimePoolManager } from "@hermesclaw/hermes-runtime-pool"
-
-const QuerySchema = z.object({
-  workspaceId: z.string().min(1),
-})
 
 /**
  * 与 RuntimePoolManager 同形的最小客户端 — 真实池化由 apps/web 集成层注入
@@ -54,17 +51,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
     }
 
-    const { searchParams } = new URL(request.url)
-    const parsed = QuerySchema.safeParse({
-      workspaceId: searchParams.get("workspaceId") ?? "default",
-    })
-    if (!parsed.success) {
-      return NextResponse.json(
-        { success: false, error: "Invalid query: " + parsed.error.issues.map((i) => i.message).join(", ") },
-        { status: 400 },
-      )
-    }
-    const { workspaceId } = parsed.data
+    // 关键修复：workspaceId 必须来自 ctx，禁止使用请求参数的 workspaceId
+    const ctx = await buildWorkspaceContext(request)
+    const workspaceId = ctx.workspaceId
 
     // 1. 列出所有 capabilityVersion（这是真实有数据的来源）
     const versions = await prisma.capabilityVersion.findMany({

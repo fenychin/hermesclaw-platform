@@ -12,6 +12,8 @@ import { actorFromSession } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
 import type { AuditRiskLevel } from "@/types"
 import { storeReceipt } from "../receipt-store"
+// P0-002 修复：补齐租约回校验 + 渠道注册校验（AGENTS.md §6.6 物理写连接器租约回校验）
+import { validateChannelConfig, validateLeaseToken, LeaseTokenValidationError } from "@/lib/server/adapters/openclaw/channel-config"
 
 // ─── Channel type union ────────────────────────────────────────────────────
 export type OpenClawChannel =
@@ -70,6 +72,24 @@ export async function executeOpenClawGateway(
 ): Promise<ActionReceipt> {
   // 1. Validate lease contract
   ConnectorLeaseSchema.parse(lease)
+
+  // 1.5 高危租约校验（AGENTS.md §6.6 物理写连接器租约回校验）
+  // P0-002 修复：acp-/lease- 前缀触发数据库反向查验 ApprovalCheckpoint
+  if (lease.leaseId.startsWith('acp-') || lease.leaseId.startsWith('lease-')) {
+    await validateLeaseToken(lease.leaseId, lease.workspaceId, {
+      workflowRunId,
+      traceId: lease.traceId ?? undefined,
+      actor: lease.runtimeId || 'system',
+    });
+  }
+
+  // 1.6 渠道注册校验（确保 channelId 有活跃的 ConnectorLease）
+  const isChannelRegistered = await validateChannelConfig(lease.connectorId, lease.workspaceId);
+  if (!isChannelRegistered) {
+    throw new LeaseTokenValidationError(
+      `[openclaw-gateway] Channel ${lease.connectorId} has no active ConnectorLease. Register it via POST /api/openclaw/channels first.`
+    );
+  }
 
   // 2. Resolve gateway config
   const { baseUrl, apiKey, timeoutMs } = getGatewayConfig()

@@ -41,9 +41,9 @@ function filterByTab(
   proposals: HarnessProposal[],
   tab: TabValue,
 ): HarnessProposal[] {
-  if (tab === "pending") return proposals.filter((p) => p.status === "pending");
+  if (tab === "pending") return proposals.filter((p) => p.status === "draft" || p.status === "pending");
   if (tab === "processed")
-    return proposals.filter((p) => p.status !== "pending");
+    return proposals.filter((p) => p.status !== "draft" && p.status !== "pending");
   return proposals;
 }
 
@@ -140,7 +140,7 @@ export default function HarnessApprovalPage() {
 
   /* 统计数据 */
   const stats = useMemo(() => {
-    const pending = proposals.filter((p) => p.status === "pending").length;
+    const pending = proposals.filter((p) => p.status === "draft" || p.status === "pending").length;
     const approved = proposals.filter((p) => p.status === "approved").length;
     const rejected = proposals.filter((p) => p.status === "rejected").length;
     return { pending, approved, rejected, total: proposals.length };
@@ -348,7 +348,7 @@ export default function HarnessApprovalPage() {
           
           <div className="space-y-3">
             {proposals
-              .filter((p) => p.status !== "pending")
+              .filter((p) => p.status !== "draft" && p.status !== "pending")
               .slice(0, 3)
               .map((p) => (
                 <div key={p.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
@@ -369,7 +369,7 @@ export default function HarnessApprovalPage() {
                   </span>
                 </div>
               ))}
-            {proposals.filter((p) => p.status !== "pending").length === 0 && (
+            {proposals.filter((p) => p.status !== "draft" && p.status !== "pending").length === 0 && (
               <div className="text-center py-4 text-xs text-hint">
                 暂无已处理记录
               </div>

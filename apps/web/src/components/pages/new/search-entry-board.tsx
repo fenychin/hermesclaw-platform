@@ -37,6 +37,8 @@ export function SearchEntryBoard({ enabled = true }: SearchEntryBoardProps) {
   const [depth, setDepth] = useState<SearchDepthMode>("standard")
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [reviewToastShown, setReviewToastShown] = useState(false)
+  // P2-3.1: inline 接管按钮 loading 态, 避免与 hook 内部状态耦合
+  const [handoffSubmitting, setHandoffSubmitting] = useState(false)
   // 本地输入态独立于 CommandBox 共享的 ui-store.newTopicInput：
   // 两者各自持有一段互不污染；evidence 填入对话时显式触发 onFill。
   const [query, setQuery] = useState("")
@@ -45,6 +47,7 @@ export function SearchEntryBoard({ enabled = true }: SearchEntryBoardProps) {
     snapshot,
     dispatch,
     requestHandoff,
+    resolveHandoff,
     clear,
     liveBrowserUrl,
   } = useSearchRun()
@@ -72,6 +75,37 @@ export function SearchEntryBoard({ enabled = true }: SearchEntryBoardProps) {
   const handleCancel = useCallback(() => {
     clear()
   }, [clear])
+
+  // P2-3.1: inline 接管 — 「继续尝试」
+  const handleContinue = useCallback(async () => {
+    if (handoffSubmitting) return
+    setHandoffSubmitting(true)
+    try {
+      const ok = await resolveHandoff({ decision: "continue" })
+      if (!ok) {
+        // toast 失败, 保留 handoff_required 让用户重试
+        // eslint-disable-next-line no-console
+        console.warn("[search-board] 继续尝试决策失败, 保留当前状态")
+      }
+    } finally {
+      setHandoffSubmitting(false)
+    }
+  }, [handoffSubmitting, resolveHandoff])
+
+  // P2-3.1: inline 接管 — 「取消搜索」
+  const handleHandoffCancel = useCallback(async () => {
+    if (handoffSubmitting) return
+    setHandoffSubmitting(true)
+    try {
+      const ok = await resolveHandoff({ decision: "cancel" })
+      if (!ok) {
+        // eslint-disable-next-line no-console
+        console.warn("[search-board] 取消搜索决策失败, 保留当前状态")
+      }
+    } finally {
+      setHandoffSubmitting(false)
+    }
+  }, [handoffSubmitting, resolveHandoff])
 
   const handleFillIntoChat = useCallback(() => {
     // 把 evidence 摘要写到 ui-store.newTopicInput，
@@ -187,9 +221,9 @@ export function SearchEntryBoard({ enabled = true }: SearchEntryBoardProps) {
                   <SearchRunStatusBar
                     snapshot={snapshot}
                     onOpenEvidence={() => setDrawerOpen(true)}
-                    onClickApproval={() => {
-                      setOpen(false)
-                    }}
+                    onContinue={handleContinue}
+                    onCancel={handleHandoffCancel}
+                    handoffSubmitting={handoffSubmitting}
                   />
 
                   {/* 成功 / 失败后的明确按钮群（不自动填输入，让用户决定） */}

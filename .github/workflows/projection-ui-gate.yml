@@ -1,0 +1,218 @@
+name: Projection UI Gate
+
+# PR-1B 浏览器投影验收门禁
+# 闭环链路：PR → isolated PG → migration → static leak scan → contract/service E2E
+#           → Web server → browser Projection API → typed-block renderer
+#           → screenshot/report artifact → required status check → 合并或阻断
+#
+# 三层防护：
+#   1. 静态扫描：scan-projection-fact-leak.mjs（P0 字符串事实回流检测）
+#   2. ESLint 规则：no-restricted-syntax 禁止敏感字段传入渲染组件
+#   3. Playwright UI E2E：5 条用例验证 typed-block 渲染 + sentinel 不泄露到 DOM
+#
+# 失败产物（artifact）：
+#   - playwright-screenshots：5 条场景全页 PNG
+#   - playwright-failure-artifacts：trace.zip / video.webm / error-context.md
+#   - dev-server-log：dev server 启动日志
+#   - leak-scan-report：静态扫描完整输出
+#   - eslint-report：ESLint 违规详情
+
+on:
+  push:
+    branches: [main, "V3.00.*-beta", "V3.00.*-dev"]
+  pull_request:
+    branches: [main, "V3.00.*-beta"]
+
+# 同一 PR 只保留最新 run，取消旧的
+concurrency:
+  group: projection-ui-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  projection-ui-gate:
+    name: Projection UI Gate (scan + lint + E2E)
+    runs-on: ubuntu-latest
+    # 作为 required check，失败即阻断合并
+    services:
+      postgres:
+        image: postgres:15-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hermesclaw_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hermesclaw_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:55432/hermesclaw_test
+      DEV_BYPASS_AUTH: "true"
+      NODE_ENV: development
+      BASE_URL: http://localhost:3000
+      OPENCLAW_USE_MOCK: "true"
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+
+      # ── 准备数据库 schema ──
+      # projection-fixtures 直连 pg 执行原始 SQL，需要表结构已创建
+      - name: prisma generate
+        run: pnpm -F @hermesclaw/web exec prisma generate
+      # PR-3C: 必须使用 migrate deploy 而非 db push
+      # migrate deploy 验证迁移历史在全新环境中可部署，避免 schema 只在本地"看起来对齐"
+      - name: prisma migrate deploy
+        run: pnpm -F @hermesclaw/web exec prisma migrate deploy --schema=../../prisma/schema.prisma
+
+      # ── Layer 1: 静态回归扫描（P0 字符串事实回流检测）──
+      # 检测 content: JSON.stringify(workflowRun) / <Streamdown>{outputData} 等模式
+      - name: Layer 1 — 静态泄露扫描
+        id: leak-scan
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          pnpm -F @hermesclaw/web scan:projection-fact-leak 2>&1 | tee /tmp/leak-scan.log
+      - name: Leak scan result
+        if: always()
+        run: |
+          echo "leak-scan exit code: ${{ steps.leak-scan.outcome }}"
+          if [ "${{ steps.leak-scan.outcome }}" = "failure" ]; then
+            echo "::error::Layer 1 静态泄露扫描失败 — 存在 P0 字符串事实回流"
+            exit 1
+          fi
+          echo "✅ Layer 1 通过：无 P0 阻断模式"
+
+      # ── Layer 2: ESLint 规则（禁止敏感字段传入渲染组件）──
+      # 只关注投影规则违规（no-restricted-syntax），忽略其他预存的 lint 问题
+      # 避免预存的 no-explicit-any / set-state-in-effect 等问题阻断投影门禁
+      - name: Layer 2 — ESLint 投影规则
+        id: eslint
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          # 运行 ESLint 并捕获完整输出
+          pnpm -F @hermesclaw/web lint 2>&1 | tee /tmp/eslint.log || true
+          # 只检查投影规则违规（禁止把执行事实传给渲染组件）
+          if grep -q "禁止把执行事实" /tmp/eslint.log; then
+            echo "::error::Layer 2 ESLint 失败 — 存在禁止语法（敏感字段传入渲染组件）"
+            grep "禁止把执行事实" /tmp/eslint.log
+            exit 1
+          fi
+          echo "✅ Layer 2 通过：ESLint 投影规则无违规"
+
+      # ── Layer 3: Playwright UI E2E（5 条场景 + sentinel DOM 扫描）──
+      # 安装浏览器
+      - name: Install Playwright browsers
+        run: pnpm -F @hermesclaw/web exec playwright install --with-deps chromium
+
+      # 后台启动 dev server 并等待 ready
+      # dev 模式首次编译需要较长时间，轮询 /api/health 端点
+      - name: Start dev server
+        run: |
+          pnpm -F @hermesclaw/web dev > /tmp/server.log 2>&1 &
+          echo $! > /tmp/server.pid
+          echo "Dev server PID: $(cat /tmp/server.pid)"
+          # 等待 server ready（最多 180s，dev 模式首次编译较慢）
+          for i in $(seq 1 90); do
+            if curl -sf http://localhost:3000/api/health > /dev/null 2>&1; then
+              echo "✅ Dev server ready after $((i*2))s"
+              break
+            fi
+            if [ $i -eq 90 ]; then
+              echo "❌ Dev server failed to start within 180s"
+              echo "--- server.log (last 50 lines) ---"
+              tail -n 50 /tmp/server.log || true
+              exit 1
+            fi
+            sleep 2
+          done
+
+      # 运行 5 条 Playwright projection E2E
+      # 超时 180s/条（dev 模式首次编译 + Streamdown 懒加载）
+      - name: Layer 3 — Playwright projection E2E
+        id: playwright
+        continue-on-error: true
+        run: |
+          pnpm -F @hermesclaw/web exec playwright test --project=chromium-projection --timeout 180000 2>&1 | tee /tmp/playwright.log
+
+      # 停止 dev server（无论成功/失败都执行）
+      - name: Stop dev server
+        if: always()
+        run: |
+          if [ -f /tmp/server.pid ]; then
+            kill $(cat /tmp/server.pid) 2>/dev/null || true
+            rm -f /tmp/server.pid
+          fi
+
+      - name: Playwright result
+        if: always()
+        run: |
+          echo "playwright exit code: ${{ steps.playwright.outcome }}"
+          if [ "${{ steps.playwright.outcome }}" = "failure" ]; then
+            echo "::error::Layer 3 Playwright 失败 — typed-block 渲染异常或 sentinel 泄露到 DOM"
+            exit 1
+          fi
+          echo "✅ Layer 3 通过：5 条 UI E2E 全部通过，sentinel 未泄露"
+
+      # ── 产物上传 ──
+      # 全页截图（5 条场景 PNG）
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-screenshots
+          path: apps/web/test-results/conversation-projection/*.png
+          if-no-files-found: warn
+
+      # 失败 trace（trace.zip / video.webm / error-context.md）
+      - name: Upload failure artifacts
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-failure-artifacts
+          path: apps/web/test-results/playwright/
+          if-no-files-found: warn
+
+      # dev server 日志
+      - name: Upload server log
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-server-log
+          path: /tmp/server.log
+          if-no-files-found: warn
+
+      # 静态扫描报告
+      - name: Upload leak scan report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leak-scan-report
+          path: /tmp/leak-scan.log
+          if-no-files-found: warn
+
+      # ESLint 报告
+      - name: Upload eslint report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eslint-report
+          path: /tmp/eslint.log
+          if-no-files-found: warn
+
+      # Playwright 完整日志
+      - name: Upload playwright log
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-log
+          path: /tmp/playwright.log
+          if-no-files-found: warn

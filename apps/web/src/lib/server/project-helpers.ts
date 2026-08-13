@@ -10,7 +10,7 @@
 import { prisma } from "@/lib/prisma"
 import { errorResponse } from "@/lib/api-utils"
 import type { WorkspaceContext } from "@/lib/workspace"
-import type { Project } from "@/generated/prisma-v2/client"
+import type { Project } from "@/generated/prisma-v3/client"
 
 /**
  * 按 id + workspaceId 查找项目；不存在时返回 404 Response。

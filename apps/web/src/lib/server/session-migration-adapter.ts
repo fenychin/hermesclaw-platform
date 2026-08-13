@@ -31,6 +31,7 @@
 import { prisma } from "@/lib/prisma"
 import { writeAuditLog } from "@/lib/server/audit"
 import { logger } from "@/lib/logger"
+import type { AuditRiskLevel } from "@/types"
 import { emitEvent } from "@hermesclaw/openclaw-adapter"
 import { EXECUTION_EVENT_VERSION } from "@hermesclaw/event-contracts"
 import {
@@ -174,7 +175,7 @@ async function logInconsistency(params: {
   targetId: string
   detail: string
   workspaceId: string
-  riskLevel?: "low" | "medium" | "high" | "critical"
+  riskLevel?: AuditRiskLevel
 }) {
   logger.warn(`[SessionMigration][INCONSISTENCY] ${params.detail}`, {
     service: "session-migration-adapter",

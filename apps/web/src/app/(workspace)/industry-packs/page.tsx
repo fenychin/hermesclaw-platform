@@ -1,4 +1,5 @@
 "use client";
+import { GovernanceEvidencePanel } from "@/components/governance/GovernanceEvidencePanel";
 
 import { useState, useEffect, useCallback } from "react";
 import {
@@ -325,7 +326,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
   return (
     <div className="border-t border-border/30 pt-3 mt-1 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
       {/* 数字员工模板 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Sparkles className="size-3.5 text-purple-500" />
           <span>数字员工模板</span>
@@ -358,7 +359,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 技能组件 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Zap className="size-3.5 text-amber-500" />
           <span>技能组件</span>
@@ -385,7 +386,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 工作流模板 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Boxes className="size-3.5 text-emerald-500" />
           <span>工作流模板</span>
@@ -412,7 +413,7 @@ function CapabilityPanel({ manifest, packId }: { manifest: any; packId: string }
       </div>
 
       {/* 系统连接器 */}
-      <div className="bg-card/50 border border-border/40 rounded-xl p-3 flex flex-col gap-2">
+      <div className="bg-card border border-border/40 rounded-xl p-3 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/80 border-b border-border/30 pb-1.5">
           <Package className="size-3.5 text-blue-500" />
           <span>系统连接器</span>
@@ -824,6 +825,8 @@ export default function IndustryPacksPage() {
   const [available, setAvailable] = useState<AvailablePack[]>([]);
   const [installations, setInstallations] = useState<PackInstallation[]>([]);
   const [loading, setLoading] = useState(true);
+  // P3-2：新增 fetchError state，用于初始加载失败时展示用户可见反馈
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [operatingPackId, setOperatingPackId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     type: "success" | "error" | "info";
@@ -850,6 +853,11 @@ export default function IndustryPacksPage() {
         fetch("/api/industry-packs/available"),
       ]);
 
+      // P3-2：HTTP 错误也需设置 fetchError（原实现仅 catch 网络错误）
+      if (!instRes.ok && !availRes.ok) {
+        throw new Error(`安装列表与可用列表均加载失败（HTTP ${instRes.status}/${availRes.status}）`);
+      }
+
       if (instRes.ok) {
         const data = await instRes.json();
         setInstallations(Array.isArray(data?.data?.packs) ? data.data.packs : []);
@@ -859,8 +867,13 @@ export default function IndustryPacksPage() {
         const data = await availRes.json();
         setAvailable(data?.data?.available || data?.available || []);
       }
+
+      // P3-2：成功时清除错误
+      setFetchError(null);
     } catch (err) {
       console.error("[IndustryPacks] fetchAll error:", err);
+      // P3-2：设置用户可见错误反馈（替代原仅 console.error 的静默失败）
+      setFetchError(err instanceof Error ? err.message : "行业包数据加载失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -991,8 +1004,9 @@ export default function IndustryPacksPage() {
           const res = await fetch(`/api/industry-packs/${packId}/rollback`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            // P2-3：移除硬编码 token，改用 confirm 信号；后端从 env 读取真实 token 自行校验
             body: JSON.stringify({
-              confirmationToken: "CONFIRM_INDUSTRY_ROLLBACK",
+              confirm: true,
               targetVersion: targetInst?.packVersion || undefined,
             }),
           });
@@ -1062,6 +1076,12 @@ export default function IndustryPacksPage() {
   return (
     <PageTransition>
       <div className="p-6 max-w-7xl mx-auto space-y-6 pb-12">
+        {installations.find((i) => i.status === "installed") && (
+          <GovernanceEvidencePanel
+            proposalId={installations.find((i) => i.status === "installed")?.packId}
+            compact
+          />
+        )}
         <PageHeader
           title="行业包"
           description="安装、激活与回滚 Industry Pack。每个行业包包含数字员工、技能组件、工作流模板与系统连接器，安装后自动注册到能力注册表。"
@@ -1077,6 +1097,24 @@ export default function IndustryPacksPage() {
             </button>
           }
         />
+
+        {/* P3-2：初始加载错误反馈（原实现仅 console.error，用户无可见反馈） */}
+        {fetchError && (
+          <div className="w-full p-4 border border-red-500/20 bg-red-500/5 rounded-2xl flex items-start gap-2.5 text-sm text-red-500">
+            <AlertTriangle className="size-5 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <span className="font-semibold">数据加载失败：</span>
+              <span className="text-red-500/80 ml-1">{fetchError}</span>
+              <button
+                type="button"
+                onClick={() => fetchAll()}
+                className="ml-3 underline text-xs text-red-500 hover:text-red-600"
+              >
+                重试
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* 多 pack 同时激活警告 */}
         {activeIndustryPacks.length > 1 && (

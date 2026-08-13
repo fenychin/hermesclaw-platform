@@ -144,7 +144,8 @@ export default function LoginPage() {
         </div>
       )}
 
-      {/* Google OAuth 登录按钮 */}
+      {/* Google OAuth 登录按钮 — 仅在服务端启用 Google OAuth 时显示 */}
+      {process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === "true" && (
       <button
         type="button"
         onClick={handleGoogleLogin}
@@ -170,6 +171,7 @@ export default function LoginPage() {
         </svg>
         使用 Google 登录
       </button>
+      )}
 
       {/* 分割线 */}
       <div className="flex items-center gap-2 select-none">

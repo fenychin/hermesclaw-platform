@@ -30,19 +30,26 @@ export default async function ApprovalsPage() {
   const currentUser = {
     id: session?.user?.id || "unknown",
     email: session?.user?.email || "unknown",
-    role: session?.user?.role || "VIEWER",
+    // ── v3.00.07-beta 修复：客户端 role 必须取 WorkspaceMember.role（大写 OWNER/ADMIN/MEMBER/VIEWER）
+    //    而不是 session.user.role（来自 User 表，小写默认 "member"）。
+    //    否则 admin 永远看不到批准按钮。
+    role: (session?.user as any)?.workspaceRole || session?.user?.role || "VIEWER",
   };
 
   let workspaceId = "default";
+  let workspaceRole = "VIEWER";
   if (session?.user?.id) {
     const member = await prisma.workspaceMember.findFirst({
       where: { userId: session.user.id },
-      select: { workspaceId: true },
+      select: { workspaceId: true, role: true },
     });
     if (member) {
       workspaceId = member.workspaceId;
+      workspaceRole = member.role || "MEMBER";
     }
   }
+  // 注入最终生效的角色（覆盖 session 自带的错误值）
+  currentUser.role = workspaceRole;
 
   // 1. 服务端先进行过期清洗（对齐 API /api/approvals 行为）
   try {

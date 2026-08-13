@@ -2,8 +2,11 @@ import dotenv from 'dotenv'
 import path from 'path'
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
 
+let prisma: any
+
 async function main() {
-  const { prisma } = await import('../src/lib/prisma')
+  const { prisma: p } = await import('../src/lib/prisma')
+  prisma = p
   const { WorkflowSchedulerService } = await import('../src/lib/server/workflow/scheduler')
 
   console.log('正在查找工作空间及外贸工作流...')

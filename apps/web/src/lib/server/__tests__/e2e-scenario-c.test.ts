@@ -400,7 +400,8 @@ describe("E2E Integration Test: Scenario C Link", () => {
       .set("x-workspace-id", workspaceId)
       .send({
         decision: "rejected",
-        comment: rejectReason
+        comment: rejectReason,
+        confirm: true
       })
 
     expect(decideRes.status).toBe(200)

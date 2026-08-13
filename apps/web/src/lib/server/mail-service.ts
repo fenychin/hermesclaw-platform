@@ -3,17 +3,24 @@
  * —— 开发环境 console.log 输出，生产环境通过 Resend/SendGrid 发送
  * —— Phase 2 新增
  */
+import { randomUUID } from "crypto"
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { storeReceipt } from "@/lib/server/receipt-store"
+import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 
 export interface SendMailParams {
   to: string;
   subject: string;
   html: string;
+  /** P0-10 修复：治理留痕字段（可选，向后兼容） */
+  workspaceId?: string;
+  traceId?: string;
+  taskId?: string;
 }
 
 export async function sendMail(params: SendMailParams): Promise<{ success: boolean }> {
-  const { to, subject, html } = params;
+  const { to, subject, html, workspaceId, traceId, taskId } = params;
 
   // 生产环境：通过 Email Connector 发送
   if (process.env.NODE_ENV === "production") {
@@ -38,9 +45,72 @@ export async function sendMail(params: SendMailParams): Promise<{ success: boole
         if (!response.ok) {
           throw new Error(`Resend API error: ${response.statusText}`);
         }
+        // P0-10 修复：补 Receipt + AuditLog + ExecutionEvent
+        if (workspaceId) {
+          const resolvedTraceId = traceId ?? `trace-mail-${randomUUID()}`
+          const resolvedTaskId = taskId ?? `task-mail-${randomUUID()}`
+          const receiptId = `rcpt-mail-${randomUUID()}`
+          void storeReceipt({
+            receiptId,
+            taskId: resolvedTaskId,
+            workflowRunId: resolvedTaskId,
+            connectorId: "email.resend",
+            idempotencyKey: `idem-mail-${resolvedTraceId}`,
+            outcome: "success",
+            executedAt: new Date().toISOString(),
+            response: { to, subject: subject.slice(0, 100), provider: "resend" },
+            workspaceId,
+            traceId: resolvedTraceId,
+            compensationStrategy: "email_already_sent_no_compensation",
+          }).catch((err) => {
+            logger.error("[mail-service] Receipt 写入失败", { error: err instanceof Error ? err.message : String(err) })
+          })
+          void writeAuditLog({
+            actor: await actorFromSession(),
+            action: "email.sent",
+            targetType: "email",
+            targetId: receiptId,
+            detail: `邮件发送: to=${to}, subject=${subject.slice(0, 80)}`,
+            riskLevel: "low",
+            workspaceId,
+            traceId: resolvedTraceId,
+          }).catch(() => {})
+          void prisma.executionEvent.create({
+            data: {
+              eventId: `evt-mail-${randomUUID()}`,
+              taskId: resolvedTaskId,
+              workflowRunId: resolvedTaskId,
+              runtimeId: "mail-service",
+              eventType: "email.sent",
+              status: "completed",
+              timestamp: new Date(),
+              payload: { to, subject: subject.slice(0, 100), provider: "resend" },
+              version: "1.0",
+              workspaceId,
+            },
+          }).catch(() => {})
+        }
         return { success: true };
       } catch (error) {
         logger.error("Failed to send email via Resend", { error: error instanceof Error ? error.message : String(error) });
+        // P0-10 修复：失败路径也补写失败 Receipt
+        if (workspaceId) {
+          const resolvedTraceId = traceId ?? `trace-mail-${randomUUID()}`
+          void storeReceipt({
+            receiptId: `rcpt-mail-${randomUUID()}`,
+            taskId: taskId ?? `task-mail-${randomUUID()}`,
+            workflowRunId: taskId ?? `task-mail-${randomUUID()}`,
+            connectorId: "email.resend",
+            idempotencyKey: `idem-mail-fail-${randomUUID()}`,
+            outcome: "failure",
+            executedAt: new Date().toISOString(),
+            errorCode: "RESEND_API_ERROR",
+            failureReason: error instanceof Error ? error.message : String(error),
+            workspaceId,
+            traceId: resolvedTraceId,
+            compensationStrategy: "retry",
+          }).catch(() => {})
+        }
         return { success: false };
       }
     }

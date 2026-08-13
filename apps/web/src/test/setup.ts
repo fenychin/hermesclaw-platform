@@ -67,17 +67,20 @@ vi.mock('@/lib/auth', () => {
 })
 
 // 全局模拟 matchMedia，支持 prefers-reduced-motion 等响应式查询
-Object.defineProperty(window, 'matchMedia', {
-  writable: true,
-  value: vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })),
-})
+// 仅在 jsdom 环境下注入（node 环境的 e2e 测试不需要 window）
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  })
+}
 
 // 全局模拟 fetch 请求，防止在单元与集成测试中发起真实跨网物理请求导致测试超时与挂起
 global.fetch = vi.fn().mockImplementation(async (url) => {

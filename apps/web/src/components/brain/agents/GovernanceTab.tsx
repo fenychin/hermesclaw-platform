@@ -148,7 +148,7 @@ function canaryStatusLabel(status: string): string {
 const PROPOSAL_STATUS_META: Record<string, { label: string; className: string }> = {
   draft: { label: "草稿", className: "bg-slate-100 text-slate-600" },
   pending: { label: "待审批", className: "bg-amber-100 text-amber-700" },
-  approved: { label: "已批准", className: "bg-blue-100 text-blue-700" },
+  approved: { label: "已批准", className: "bg-slate-100 text-slate-600" },
   canary: { label: "灰度中", className: "bg-purple-100 text-purple-700" },
   active: { label: "生效中", className: "bg-green-100 text-green-700" },
   rejected: { label: "已拒绝", className: "bg-red-100 text-red-700" },
@@ -548,7 +548,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
               const statusMeta: Record<string, { label: string; className: string }> = {
                 completed: { label: "完成", className: "bg-success/10 text-success" },
                 failed: { label: "失败", className: "bg-danger/10 text-danger" },
-                running: { label: "运行中", className: "bg-blue-500/10 text-blue-500" },
+                running: { label: "运行中", className: "bg-slate-500/10 text-slate-400" },
                 cancelled: { label: "已取消", className: "bg-muted/50 text-muted-foreground" },
                 pending: { label: "等待中", className: "bg-warning/10 text-warning" },
               };
@@ -645,8 +645,8 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
             />
             <div className="relative z-10 bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6 mx-4 animate-in zoom-in-95 duration-200">
               <div className="flex items-center gap-3 mb-4">
-                <div className="size-10 rounded-xl bg-brand/10 flex items-center justify-center shrink-0">
-                  <ArrowUpCircle className="size-5 text-brand" />
+                <div className="size-10 rounded-xl bg-slate-500/10 flex items-center justify-center shrink-0">
+                  <ArrowUpCircle className="size-5 text-slate-400" />
                 </div>
                 <div>
                   <h3 className="text-foreground text-sm font-semibold">触发自动化等级升级提案</h3>
@@ -678,7 +678,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
                           disabled && "opacity-40 cursor-not-allowed",
                           targetLevel === l
                             ? cn(m.className, "border-2")
-                            : "border-border hover:border-brand/40",
+                            : "border-border hover:border-slate-500/40",
                         )}
                       >
                         <span className={cn("text-xs font-mono font-bold", m.className.replace(/bg-\S+|dark:\S+/g, "").trim())}>
@@ -702,7 +702,7 @@ export function GovernanceTab({ agentId }: GovernanceTabProps) {
                   提案原因 <span className="text-danger">*</span>
                 </label>
                 <textarea
-                  className="w-full bg-accent/20 border border-border rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-hint resize-none focus:outline-none focus:border-brand"
+                  className="w-full bg-accent/20 border border-border rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-hint resize-none focus:outline-none focus:border-slate-500"
                   rows={3}
                   placeholder="描述升级原因，如：该智能体已稳定运行 7 天，成功率 >95%…"
                   value={proposeReason}

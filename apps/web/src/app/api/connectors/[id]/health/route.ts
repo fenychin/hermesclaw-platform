@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { withRBAC, type RouteContext } from "@/lib/server/api-handler"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
 import { getConnectorConfig } from "@/lib/server/connector-registry"
+import { normalizeConnectorHealth } from "@/lib/server/connector-automation"
 import type { WorkspaceContext } from "@/lib/workspace"
 
 export const GET = withRBAC(async (
@@ -96,6 +97,10 @@ export const GET = withRBAC(async (
   return NextResponse.json({
     connectorId,
     status,
+    // §5.9：归一化为 4 档 ConnectorHealth（active/degraded/disabled/error），与 UI 枚举对齐
+    normalizedStatus: normalizeConnectorHealth(status, {
+      missingEnvVars: missingEnvVars.length,
+    }),
     latency,
     statusCode,
     errorMessage,

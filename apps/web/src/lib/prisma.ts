@@ -4,7 +4,7 @@
  * —— Prisma 7.x 要求必须传入 adapter 或 accelerateUrl（engine type "client"）
  * —— 开发热重载时避免重复创建客户端实例
  */
-import { PrismaClient } from "@/generated/prisma-v2/client";
+import { PrismaClient } from "@/generated/prisma-v3/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 

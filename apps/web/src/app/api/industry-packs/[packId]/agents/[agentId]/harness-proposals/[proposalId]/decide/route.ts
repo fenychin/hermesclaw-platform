@@ -80,7 +80,7 @@ export const POST = withRBAC(async (req, ctx, routeContext) => {
       detail: `Harness 进化提案 ${proposalId} 已批准，版本 ${currentVersion} → ${newVersion}`,
       riskLevel: "medium",
       workspaceId: ctx.workspaceId,
-      workflowRunId: proposal.workflowRunId ?? undefined, // 遵循 AGENTS.md 顶层字段要求
+      workflowRunId: undefined, // 遵循 AGENTS.md 顶层字段要求
       contextSnapshot: { proposalId, proposalType: proposal.proposalType, newVersion }
     })
 
@@ -110,7 +110,7 @@ export const POST = withRBAC(async (req, ctx, routeContext) => {
       detail: `Harness 进化提案 ${proposalId} 已拒绝：${body.reason ?? "未说明原因"}`,
       riskLevel: "low",
       workspaceId: ctx.workspaceId,
-      workflowRunId: proposal.workflowRunId ?? undefined, // 遵循 AGENTS.md 顶层字段要求
+      workflowRunId: undefined, // 遵循 AGENTS.md 顶层字段要求
     })
 
     return Response.json({

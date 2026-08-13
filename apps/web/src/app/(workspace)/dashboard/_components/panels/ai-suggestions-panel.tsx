@@ -73,7 +73,7 @@ const ProposalCard = memo(function ProposalCard({
   const actionDesc = proposal.proposedChange?.description ?? proposal.problemStatement
 
   return (
-    <div className="bg-background/40 border border-border/50 rounded-xl p-3 space-y-2">
+    <div className="bg-card border border-border/50 rounded-xl p-3 space-y-2">
       {/* 头部：提案 ID + 风险等级 */}
       <div className="flex items-center gap-2 justify-between">
         <span className="text-[10px] font-mono text-hint">

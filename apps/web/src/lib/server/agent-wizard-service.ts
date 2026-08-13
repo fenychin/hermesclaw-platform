@@ -9,9 +9,12 @@ import { startCanary } from "@/lib/server/canary"
 import { checkAutomationGate } from "@/lib/server/guardrail"
 import { createTrace, withTraceStep, finalizeTrace } from "@/lib/server/reasoning-trace"
 import { writeAuditLog, actorFromSession } from "@/lib/server/audit"
+import { storeReceipt } from "@/lib/server/receipt-store"
+import { getWorkspaceActivePolicySnapshotVersion, PolicySnapshotMissingError } from "@/lib/server/policy-snapshot-service"
 import { AuditAction } from "@hermesclaw/event-contracts"
 import type { AutomationLevel, RiskLevel, TaskEnvelope } from "@hermesclaw/event-contracts"
 import type { AuditRiskLevel } from "@/types/harness"
+import { TASK_ENVELOPE_CONTRACT_VERSION } from "@/lib/server/contract-versions"
 
 export interface AgentWizardCreateInput {
   goal: string
@@ -34,7 +37,7 @@ export interface AgentWizardCreateResult {
   approvalCheckpointId: string | null
   canaryStatus: "started" | "pending_approval"
   auditTraceId: string
-  executionSummary: null
+  executionSummary: { summaryId: string } | null
 }
 
 export class AgentWizardServiceError extends Error {
@@ -48,14 +51,6 @@ export class AgentWizardServiceError extends Error {
   }
 }
 
-async function getWorkspaceActivePolicySnapshotVersion(workspaceId: string): Promise<string | null> {
-  const record = await prisma.harnessSnapshot.findFirst({
-    where: { workspaceId, status: "active" },
-    orderBy: { createdAt: "desc" },
-  })
-  return record?.policySnapshotVersion ?? null
-}
-
 export async function createAgentFromWizard(
   input: AgentWizardCreateInput
 ): Promise<AgentWizardCreateResult> {
@@ -66,16 +61,22 @@ export async function createAgentFromWizard(
   // P1-1 修复（AGENTS.md §3.1/§3.2/§3.4）：生成真实 workflowRunId，替代占位符 wizard-${taskId}-pending
   const runId = `run-${crypto.randomUUID()}`
 
-  const activePolicyVersion = await getWorkspaceActivePolicySnapshotVersion(workspaceId)
-  if (!activePolicyVersion) {
-    throw new AgentWizardServiceError(
-      400,
-      "no active policy snapshot, cannot create agent",
-      new Response(
-        JSON.stringify({ success: false, error: { message: "no active policy snapshot, cannot create agent", code: "NO_ACTIVE_POLICY_SNAPSHOT" } }),
-        { status: 400 }
+  // P1-6 修复：从共享服务获取真实 active policy snapshot version，fail-closed
+  let activePolicyVersion: string
+  try {
+    activePolicyVersion = await getWorkspaceActivePolicySnapshotVersion(workspaceId)
+  } catch (err) {
+    if (err instanceof PolicySnapshotMissingError) {
+      throw new AgentWizardServiceError(
+        400,
+        "no active policy snapshot, cannot create agent",
+        new Response(
+          JSON.stringify({ success: false, error: { message: "no active policy snapshot, cannot create agent", code: "NO_ACTIVE_POLICY_SNAPSHOT" } }),
+          { status: 400 }
+        )
       )
-    )
+    }
+    throw new AgentWizardServiceError(500, `策略快照读取失败: ${err instanceof Error ? err.message : String(err)}`)
   }
 
   const trace = createTrace({
@@ -142,7 +143,7 @@ export async function createAgentFromWizard(
     idempotencyKey: `wizard-${workspaceId}-${Date.now()}`,
     callbackTarget: "/api/agents/wizard-create/callback",
     policySnapshotVersion: activePolicyVersion,
-    version: "1.0.0",
+    version: TASK_ENVELOPE_CONTRACT_VERSION,
   }
 
   const gateResult = await checkAutomationGate(
@@ -231,70 +232,142 @@ export async function createAgentFromWizard(
   })
 
   // P1-1 修复（AGENTS.md §3.1/§3.2/§3.4）：创建真实的 WorkflowRun/ExecutionEvent/ActionReceipt
-  // 消除「假闭环」——TaskEnvelope 引用的 workflowRunId 必须有物理 WorkflowRun 记录
+  // fail-closed: WorkflowRun 创建失败 → TaskEnvelope 标 failed，不创建 agent
   const wfTemplate = harnessBundle.workflowTemplates[0]
   const workflowId = wfTemplate.templateId
-  await prisma.workflow.create({
-    data: {
-      id: workflowId,
-      workspaceId,
-      name: wfTemplate.name,
-      description: wfTemplate.description,
-      status: "active",
-      nodes: JSON.stringify(wfTemplate.nodes),
-      edges: JSON.stringify(wfTemplate.edges),
-      industryId,
-      templateId: workflowId,
-    },
-  })
+  try {
+    await prisma.workflow.create({
+      data: {
+        id: workflowId,
+        workspaceId,
+        name: wfTemplate.name,
+        description: wfTemplate.description,
+        status: "active",
+        nodes: JSON.stringify(wfTemplate.nodes),
+        edges: JSON.stringify(wfTemplate.edges),
+        industryId,
+        templateId: workflowId,
+      },
+    })
 
-  await prisma.workflowRun.create({
-    data: {
-      runId,
-      workspaceId,
-      workflowId,
-      status: "pending",
-      mode: "sequential",
-      triggeredBy: actor,
-      triggerType: "manual",
-      inputContext: { goal, skills: selectedSkillIds, humanGates, taskId },
-      envelopeSnapshot: JSON.parse(JSON.stringify(taskEnvelope)),
+    await prisma.workflowRun.create({
+      data: {
+        runId,
+        workspaceId,
+        workflowId,
+        status: "pending",
+        mode: "sequential",
+        triggeredBy: actor,
+        triggerType: "manual",
+        inputContext: { goal, skills: selectedSkillIds, humanGates, taskId },
+        envelopeSnapshot: JSON.parse(JSON.stringify(taskEnvelope)),
+        agentId,
+      },
+    })
+  } catch (workflowErr) {
+    // P1-1 fail-closed: WorkflowRun 创建失败 → 删除已创建的 agent，终止流程
+    logger.error("agent-wizard-service: WorkflowRun 创建失败，fail-closed", {
       agentId,
-    },
-  })
-
-  await prisma.executionEvent.create({
-    data: {
-      eventId: `evt-wizard-${taskId}-${Date.now()}`,
-      taskId,
       workflowRunId: runId,
-      runtimeId: "hermes-kernel",
-      eventType: "run.started",
-      status: "started",
-      timestamp: new Date(),
-      payload: { actionType: parsedEnvelope.actionType, agentId, source: "wizard-create" },
-      version: "1.0.0",
       workspaceId,
-    },
-  })
+      error: workflowErr instanceof Error ? workflowErr.message : "未知错误",
+    })
+    // 尝试清理已创建的 agent
+    try {
+      await prisma.agent.delete({ where: { id: agentId } })
+    } catch {
+      // agent 可能尚未创建，忽略
+    }
+    await writeAuditLog({
+      actor,
+      action: "agent.wizard.workflow_run_create_failed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Wizard 创建 WorkflowRun 失败，agent 未激活: ${workflowErr instanceof Error ? workflowErr.message : "未知错误"}`,
+      riskLevel: "high",
+      workspaceId,
+      workflowRunId: runId,
+      traceId: trace.traceId,
+    })
+    throw new AgentWizardServiceError(
+      500,
+      `WorkflowRun 创建失败: ${workflowErr instanceof Error ? workflowErr.message : "未知错误"}`,
+      new Response(
+        JSON.stringify({ success: false, error: { message: "WorkflowRun creation failed", code: "WORKFLOW_RUN_CREATE_FAILED" } }),
+        { status: 500 }
+      )
+    )
+  }
 
-  await prisma.actionReceipt.create({
-    data: {
+  // ExecutionEvent + ActionReceipt 创建（fail-closed: 失败标记 run failed）
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-wizard-${taskId}-${Date.now()}`,
+        taskId,
+        workflowRunId: runId,
+        runtimeId: "hermes-kernel",
+        eventType: "run.started",
+        status: "started",
+        timestamp: new Date(),
+        payload: { actionType: parsedEnvelope.actionType, agentId, source: "wizard-create" },
+        version: "1.0.0",
+        workspaceId,
+      },
+    })
+
+    // P0-19 修复：改用 storeReceipt 以自动生成 receiptHash
+    await storeReceipt({
       receiptId: `rcpt-wizard-${taskId}-${Date.now()}`,
       taskId,
       workflowRunId: runId,
       connectorId: "hermes.kernel",
       idempotencyKey: taskEnvelope.idempotencyKey,
       outcome: "success",
-      executedAt: new Date(),
+      executedAt: new Date().toISOString(),
       response: { agentId, status: "draft", message: "智能体创建完成，待激活" },
       retryable: false,
       compensationStrategy: "delete_agent_on_rollback",
       version: "1.0.0",
       workspaceId,
       traceId: trace.traceId,
-    },
-  })
+    })
+  } catch (execErr) {
+    logger.error("agent-wizard-service: ExecutionEvent/ActionReceipt 创建失败", {
+      agentId,
+      workflowRunId: runId,
+      workspaceId,
+      error: execErr instanceof Error ? execErr.message : "未知错误",
+    })
+    // 标记 WorkflowRun 为 failed
+    try {
+      await prisma.workflowRun.update({
+        where: { runId },
+        data: { status: "failed", errorMessage: `ExecutionEvent/ActionReceipt creation failed: ${execErr instanceof Error ? execErr.message : "未知错误"}` },
+      })
+    } catch {
+      // ignore
+    }
+    await writeAuditLog({
+      actor,
+      action: "agent.wizard.execution_event_create_failed",
+      targetType: "agent",
+      targetId: agentId,
+      detail: `Wizard 创建 ExecutionEvent/ActionReceipt 失败: ${execErr instanceof Error ? execErr.message : "未知错误"}`,
+      riskLevel: "high",
+      workspaceId,
+      workflowRunId: runId,
+      traceId: trace.traceId,
+    })
+    throw new AgentWizardServiceError(
+      500,
+      `ExecutionEvent/ActionReceipt 创建失败: ${execErr instanceof Error ? execErr.message : "未知错误"}`,
+      new Response(
+        JSON.stringify({ success: false, error: { message: "ExecutionEvent creation failed", code: "EXECUTION_EVENT_CREATE_FAILED" } }),
+        { status: 500 }
+      )
+    )
+  }
 
   const snapshot = await captureSnapshot({
     workspaceId,
@@ -365,6 +438,44 @@ export async function createAgentFromWizard(
     traceId: trace.traceId,
   })
 
+  // P1-1 补齐：生成 ExecutionSummary（Wizard 创建含外部动作，必须有 Summary）
+  let wizardSummaryId: string | null = null
+  try {
+    wizardSummaryId = `sum-wizard-${taskId}-${Date.now()}`
+    const wizardEventCount = await prisma.executionEvent.count({
+      where: { workspaceId, workflowRunId: runId },
+    })
+    const wizardReceiptHashes = await prisma.actionReceipt.findMany({
+      where: { workspaceId, workflowRunId: runId },
+      select: { receiptHash: true },
+    }).then((receipts: Array<{ receiptHash: string | null }>) =>
+      receipts.map((r: { receiptHash: string | null }) => r.receiptHash).filter(Boolean) as string[]
+    )
+
+    await prisma.executionSummary.create({
+      data: {
+        summaryId: wizardSummaryId,
+        taskId,
+        workflowRunId: runId,
+        workspaceId,
+        finalStatus: "completed",
+        startedAt: new Date(),
+        completedAt: new Date(),
+        eventCount: wizardEventCount,
+        receiptHashes: JSON.stringify(wizardReceiptHashes),
+        version: "1.0.0",
+      },
+    })
+  } catch (summaryErr) {
+    logger.error("agent-wizard-service: ExecutionSummary 创建失败", {
+      agentId,
+      workflowRunId: runId,
+      workspaceId,
+      error: summaryErr instanceof Error ? summaryErr.message : "未知错误",
+    })
+    wizardSummaryId = null
+  }
+
   return {
     agentId,
     harnessId: snapshot.snapshotId,
@@ -377,7 +488,7 @@ export async function createAgentFromWizard(
     approvalCheckpointId: checkpointId ?? null,
     canaryStatus,
     auditTraceId: trace.traceId,
-    executionSummary: null,
+    executionSummary: wizardSummaryId ? { summaryId: wizardSummaryId } : null,
   }
 }
 

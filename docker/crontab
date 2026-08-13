@@ -1,0 +1,33 @@
+# HermesClaw Docker cron — supercronic crontab
+# 镜像 vercel.json 中定义的 9 个 cron（schedule 与 vercel.json 完全一致）。
+# 调用 app 容器的 HTTP 端点，使用 CRON_SECRET Bearer 鉴权
+# （与 app 的 CRON_SECRET 同源，支持 Authorization: Bearer 或 ?secret=）。
+# APP_URL / CRON_SECRET 由 docker-compose 注入，supercronic 继承容器环境。
+# 时区默认 UTC，与 Vercel cron 一致。
+
+# /api/harness/cron — 每 3 天 03:00（vercel: "0 3 */3 * *"）
+0 3 */3 * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/harness/cron || true"
+
+# /api/maintenance/cleanup — 每周日 03:00（vercel: "0 3 * * 0"）POST 端点
+0 3 * * 0 /bin/sh -c "curl -fsS -X POST -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/maintenance/cleanup || true"
+
+# /api/cron/canary-eval — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/canary-eval || true"
+
+# /api/cron/evaluation — 每 6 小时（vercel: "0 */6 * * *"）
+0 */6 * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/evaluation || true"
+
+# /api/cron/capability-health — 每小时（vercel: "0 * * * *"）
+0 * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/capability-health || true"
+
+# /api/cron/workflow-timeout — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/workflow-timeout || true"
+
+# /api/cron/intel-heartbeat — 每分钟（vercel: "* * * * *"）
+* * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/intel-heartbeat || true"
+
+# /api/cron/expire-approvals — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/expire-approvals || true"
+
+# /api/cron/expire-leases — 每 5 分钟（vercel: "*/5 * * * *"）
+*/5 * * * * /bin/sh -c "curl -fsS -H \"Authorization: Bearer $CRON_SECRET\" $APP_URL/api/cron/expire-leases || true"

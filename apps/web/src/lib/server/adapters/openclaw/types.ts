@@ -19,7 +19,7 @@ export type {
 // ── 仅本地保留：契约 pact 测试用 zod schema（包未公开）──
 import { z } from 'zod'
 
-export const OPENCLAW_ADAPTER_CONTRACT_VERSION = 1
+export { OPENCLAW_ADAPTER_CONTRACT_VERSION } from "@/lib/server/contract-versions"
 
 const OpenClawTaskStatusSchema = z.enum([
   'pending', 'executing', 'succeeded', 'failed', 'cancelled',

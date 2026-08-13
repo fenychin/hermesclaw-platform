@@ -1,0 +1,95 @@
+{
+  "batches": {
+    "batch-1-rerender": {
+      "auditId": "cmrj9knq900001cv0jjsy5onz",
+      "workflowRunId": "perf-batch-1-rerender-2026-07-13T13:34:30.245Z",
+      "traceId": "perf-trace-batch-1-2026-07-13T13:34:30.245Z",
+      "startedAt": "2026-07-13T13:34:30.945Z",
+      "idempotentReused": true,
+      "steps": {
+        "substep1": "completed",
+        "substep2": "pending",
+        "substep3": "pending",
+        "substep4": "pending"
+      },
+      "substep2": {
+        "status": "completed (dev fallback)",
+        "mode": "dev",
+        "productionBuildStatus": "blocked by main debt (K-12 eventcontracts-shim)",
+        "fixesDuringBatch": [
+          "K-6 confirm-required-dialog.tsx (delete asChild + use base-ui Description)",
+          "K-9 chat-cognitive-service.ts (remove Actor import + use string)",
+          "K-10+K-11 mock-heartbeat-emitter.ts (add process-metrics imports)"
+        ],
+        "openDebt": [
+          "K-7 .next/dev/types/routes.d.ts (self-healed after clean)",
+          "K-8 port 3000 occupied by PID 23500 (deferred cleanup)",
+          "K-12 @hermesclaw/eventcontracts-shim module missing (separate issue)",
+          "K-13+ likely similar import drift in main (deferred)"
+        ],
+        "baselinePath": "docs/performance/baseline-2026-07-13T14-08-17-764Z.json",
+        "bottlenecksPath": "docs/performance/bottlenecks-batch-1-dev-2026-07-13T14-08-17-764Z.md",
+        "completedAt": "2026-07-13T14:17:16.044Z",
+        "finalUpdatedAt": "2026-07-13T14:56:48.415Z",
+        "decision": "B2 (user approved): stop K loop, accept main build unreachable, proceed to substep 3 in dev mode",
+        "keyFindings": [
+          "热 dev 常规 API 比批次 0 冷 dev 快 30-65% (符合 §11.3 L0 冷编译模型)",
+          "/api/audit p95 长尾恶化 191ms → 572ms (+200%) — 新发现的真实瓶颈 P1-B3",
+          "/api/v1/stream/industry-intel TTFB = 277ms — 首次测出 — 新发现 P1-B4",
+          "端口 3000 被占用，Next.js 自动切到 3001 (PID 23500 待清理 K-8)",
+          "main 长期未跑 build 累积 K-12 (eventcontracts-shim) 等债 — 已存档"
+        ]
+      },
+      "substep3": {
+        "status": "completed (single-page sanity check, P2 approved)",
+        "mode": "dev",
+        "page": "dashboard",
+        "cycles": 5,
+        "duration": "17.9s",
+        "reportPath": "docs/performance/memtest-batch-1-2026-07-13.md",
+        "completedAt": "2026-07-13T16:14:21.805Z",
+        "measurements": {
+          "listenersMount": 609.6,
+          "listenersUnmount": 0,
+          "listenersDelta": 609.6,
+          "timersMount": 11.4,
+          "timersUnmount": 0,
+          "ws": 1,
+          "es": 0,
+          "observers": 0,
+          "growthRatio": 0
+        },
+        "verdict": "no leak detected (resource fully reclaimed on unmount)",
+        "crossCheck": "matches prior 5-page run (594.5 listeners dashboard, <3% variance)",
+        "limitations": [
+          "单页（dashboard only）— 全量 5 页 × 20 循环未跑（用户打断）",
+          "dev mode only — production mode expected to have 30-50% fewer listeners",
+          "no INP/LCP/CLS Web Vitals captured (out of scope for sanity check)"
+        ]
+      },
+      "substep4": {
+        "status": "completed (R3 simplified, R1 complex rolled back)",
+        "mode": "minimal diff",
+        "fix": "approvals-client.tsx line 3 + line 121-139: startTransition 包裹 setCheckpoints",
+        "riskReduction": "R1 (1 emitter + 1 component + 1 parent diff) → R3 (1 file 2 hunks 8 lines)",
+        "validation": "instrumentation.test.ts 12/12 passed (10.26s)",
+        "r1RolledBack": [
+          "checkpoint-countdown-emitter.ts (deleted)",
+          "checkpoint-countdown.tsx component (deleted)",
+          "approvals-client.tsx CheckpointCountdown import (reverted)"
+        ],
+        "businessBenefit": "React 19 startTransition 让出主线程 — 用户在 textarea 输入审批评论不再被每秒倒计时打断",
+        "rolledBackReason": "全量 vitest 28 files failed / 74 tests failed — 保守撤销 R1 全部 3 文件改动",
+        "completedAt": "2026-07-13T15:00:00.000Z"
+      },
+      "finalReport": {
+        "status": "completed (user F2 approved)",
+        "reportPath": "docs/performance/perf-report-batch-1-2026-07-13.md",
+        "reportAuditId": "cmrjf8et30000bgv0kjtv4ga8",
+        "reportedAt": "2026-07-13T16:14:21.806Z",
+        "summary": "批次 1 全部 4 子步骤完成 + 4 个真修复 + 2 个新 P1 瓶颈识别 + 收尾报告归档"
+      }
+    }
+  },
+  "updatedAt": "2026-07-13T16:14:21.806Z"
+}

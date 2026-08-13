@@ -18,6 +18,47 @@ import { startWorkflowRun, executeWorkflowRun } from "@/lib/server/workflow/runt
 import { TypedTaskInputSchema } from "@hermesclaw/event-contracts"
 import { isCriticalActionType, getCriticalActionTypes } from "@/lib/server/check-automation-gate"
 import { TaskInputValidationError, HermesApiError } from "@/lib/server/exceptions"
+import { randomUUID } from "crypto"
+
+/**
+ * P0-9 修复：ExecutionEvent 写入辅助
+ *
+ * AGENTS.md §3.2 Execution Truth Source：Hermes 远程执行路径必须产生
+ * ExecutionEvent 作为执行证据。写入失败不阻塞主流程。
+ */
+async function writeSchedulerExecutionEvent(input: {
+  workflowId: string
+  workspaceId: string
+  runId: string
+  eventType: string
+  status: "started" | "progress" | "completed" | "failed" | "cancelled"
+  detail: string
+  traceId: string
+  payloadContext?: Record<string, unknown>
+}): Promise<void> {
+  try {
+    await prisma.executionEvent.create({
+      data: {
+        eventId: `evt-${randomUUID()}`,
+        taskId: `workflow-${input.workflowId}`,
+        workflowRunId: input.runId,
+        runtimeId: "hermes-remote",
+        eventType: input.eventType,
+        status: input.status,
+        timestamp: new Date(),
+        payload: {
+          traceId: input.traceId,
+          detail: input.detail,
+          workflowId: input.workflowId,
+          ...input.payloadContext,
+        },
+        workspaceId: input.workspaceId,
+      },
+    })
+  } catch {
+    // 事件写入失败不阻塞主流程
+  }
+}
 
 export interface ScheduleOptions {
   /** 工作流 ID */
@@ -30,6 +71,10 @@ export interface ScheduleOptions {
   projectId?: string
   /** 关联的智能体 ID (可选) */
   agentId?: string
+  /** 触发类型；定时任务必须显式传 scheduled */
+  triggerType?: "manual" | "scheduled" | "event" | "agent-dispatch"
+  /** 触发主体 */
+  triggeredBy?: string
 }
 
 export interface ScheduleResult {
@@ -53,7 +98,15 @@ export class WorkflowSchedulerService {
    * @returns 统一封装后的执行结果（含向后兼容字段）
    */
   static async runWorkflow(options: ScheduleOptions): Promise<ScheduleResult> {
-    const { workflowId, inputs = {}, workspaceId, projectId, agentId } = options
+    const {
+      workflowId,
+      inputs = {},
+      workspaceId,
+      projectId,
+      agentId,
+      triggerType = agentId ? "agent-dispatch" : "manual",
+      triggeredBy = projectId ? `project-${projectId}` : "system",
+    } = options
 
     // 1. 参数校验：如果属于高危/关键动作，验证输入是否符合 Zod schema
     const actionType = typeof inputs._type === "string" ? inputs._type : ""
@@ -95,6 +148,9 @@ export class WorkflowSchedulerService {
 
     // 4. 路由分发与执行
     if (engine === "hermes") {
+      // P0-9 修复：远程路径生成 traceId 用于全链路追踪
+      const traceId = `trace-workflow-${randomUUID()}`
+
       try {
         const body = {
           workflowId,
@@ -125,6 +181,24 @@ export class WorkflowSchedulerService {
           duration: "0s",
           detail: `通过 Hermes 适配器执行工作流 ${workflowId}`,
           riskLevel: auditRisk,
+        })
+
+        // P0-9 修复：远程执行成功路径补 ExecutionEvent 作为执行证据
+        await writeSchedulerExecutionEvent({
+          workflowId,
+          workspaceId,
+          runId: result.executionId,
+          eventType: "run.completed",
+          status: "completed",
+          detail: `通过 Hermes 引擎执行工作流 ${workflowId} 成功`,
+          traceId,
+          payloadContext: {
+            executionId: result.executionId,
+            status: result.status,
+            agentId: agentId ?? null,
+            projectId: projectId ?? null,
+            actionType: actionType || null,
+          },
         })
 
         return {
@@ -167,6 +241,24 @@ export class WorkflowSchedulerService {
             error: auditError instanceof Error ? auditError.message : "未知",
           })
         }
+
+        // P0-9 修复：远程执行失败路径补 ExecutionEvent 作为执行证据
+        await writeSchedulerExecutionEvent({
+          workflowId,
+          workspaceId,
+          runId: `failed-${workflowId}`,
+          eventType: "run.failed",
+          status: "failed",
+          detail: `Hermes 远程执行工作流失败：${message.slice(0, 200)}`,
+          traceId,
+          payloadContext: {
+            error: message,
+            agentId: agentId ?? null,
+            projectId: projectId ?? null,
+            actionType: actionType || null,
+          },
+        })
+
         throw new HermesApiError(`Hermes 执行工作流失败：${message}`)
       }
     } else {
@@ -181,8 +273,8 @@ export class WorkflowSchedulerService {
           workflowId,
           workspaceId,
           inputContext: localInputs,
-          triggeredBy: projectId ? `project-${projectId}` : "system",
-          triggerType: agentId ? "agent-dispatch" : "manual",
+          triggeredBy,
+          triggerType,
           agentId,
         })
 

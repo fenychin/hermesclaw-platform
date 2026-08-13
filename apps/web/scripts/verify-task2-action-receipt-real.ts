@@ -18,7 +18,7 @@
 
 import { Pool } from "pg"
 import { PrismaPg } from "@prisma/adapter-pg"
-import { PrismaClient } from "../src/generated/prisma-v2/client"
+import { PrismaClient } from "../src/generated/prisma-v3/client"
 
 // ★ 关键：tsx 不会自动加载 apps/web/.env，但 storeReceipt 内部
 // import 的 @/lib/prisma 单例会用 fallback 字符串 "postgresql://localhost:5432/hermesclaw_dev"

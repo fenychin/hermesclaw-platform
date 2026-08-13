@@ -19,6 +19,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OrchestrationSessionItem } from "./page";
+import { ExecutionStatusBar } from "@/components/common/execution-status-bar";
+import { useEventStreamStatus } from "@/components/common/evidence-badges";
+import { useActionReceipts } from "@/hooks/use-action-receipts";
 
 // ----- 类型 -----
 
@@ -50,6 +53,12 @@ interface KanbanData {
     skipped: number;
     total: number;
   };
+  /** v3.44 治理元数据（可选，从 envelopeSnapshot 提取） */
+  automationLevel?: string;
+  riskLevel?: string;
+  approvalStatus?: string;
+  workflowRunId?: string;
+  traceId?: string;
 }
 
 // ----- 状态颜色映射 -----
@@ -70,6 +79,14 @@ export default function KanbanPageClient({ sessions }: { sessions: Orchestration
   const [kanbanData, setKanbanData] = useState<KanbanData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // v3.44 SSE 状态 + ActionReceipt 查询
+  const sseStatus = useEventStreamStatus();
+  const { data: receipts } = useActionReceipts(kanbanData?.workflowRunId, {
+    enabled: !!kanbanData?.workflowRunId,
+  });
+  const receiptCount = receipts?.filter((r) => r.outcome === "success").length ?? 0;
+  const totalReceipts = receipts?.length ?? 0;
 
   const fetchKanban = useCallback(async (sessionId: string) => {
     setLoading(true);
@@ -156,6 +173,21 @@ export default function KanbanPageClient({ sessions }: { sessions: Orchestration
           <span className="flex items-center gap-1 text-xs text-red-400"><XCircle className="size-3" />{kanbanData.summary.failed}</span>
           <span className="flex items-center gap-1 text-xs text-gray-400"><SkipForward className="size-3" />{kanbanData.summary.skipped}</span>
         </div>
+
+        {/* v3.44 执行状态栏：6 字段统一展示 */}
+        {(kanbanData.automationLevel || kanbanData.riskLevel || kanbanData.approvalStatus || kanbanData.traceId || kanbanData.workflowRunId) && (
+          <div className="px-6 py-2 border-b border-[#262626] bg-[#1A1A1A]/50">
+            <ExecutionStatusBar
+              automationLevel={kanbanData.automationLevel}
+              riskLevel={kanbanData.riskLevel}
+              approvalStatus={kanbanData.approvalStatus}
+              sseStatus={sseStatus}
+              receiptCount={receiptCount}
+              totalReceipts={totalReceipts}
+              traceId={kanbanData.traceId}
+            />
+          </div>
+        )}
 
         {/* 看板列 */}
         <div className="flex-1 overflow-x-auto overflow-y-auto p-4">

@@ -1,18 +1,29 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * GET/PATCH /api/brain/connectors — 智慧大脑连接器 MCP 页面 API
+ * GET/PATCH /api/brain/connectors — 智慧大脑连接器页面 API
  *
  * 三域归属：OpenClaw Execution Runtime
  *
- * GET：返回富化后的连接器列表（含 successRate / failureRate / lastReceiptAt / requiredAutomationLevel / leaseStatus）
+ * v3.44.10-dev 上线前整改：
+ * - 删除 hasSearchConnector fake 注入（旧的 mock 兼容补丁）
+ * - DB 空时按 real-connectors.ts 幂等 upsert（首启即有真实数据）
+ * - 从 prisma.connector.config JSON 透传 authType/riskLevel/applyUrl/docsUrl
+ *   到前端，Drawer Config 标签页可展示「申请官方凭据」入口
+ *
+ * GET：返回富化后的连接器列表（含 successRate / failureRate / lastReceiptAt /
+ *      requiredAutomationLevel / leaseStatus / applyUrl / docsUrl）
  * PATCH：连接器状态切换（激活/停用），内置连接器保护，含完整审计日志
  */
 import { prisma } from "@/lib/prisma";
 import { withRBAC } from "@/lib/server/api-handler";
 import { ApiResponse } from "@/lib/server/api-response";
-import { createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
-import { getEnrichedConnectors } from "@/lib/server/connectors";
+import { createAuditEntry, updateAuditEntry, writeAuditLog } from "@/lib/server/audit";
+import { getEnrichedConnectors, expireStaleLeases } from "@/lib/server/connectors";
 import { getConnectorEvidenceBatch } from "@/lib/server/evidence-helpers";
+import {
+  resolveAutomationLevel,
+  checkConnectorActivationGate,
+} from "@/lib/server/connector-automation";
+import { REAL_CONNECTORS } from "@/lib/server/connectors/real-connectors";
 
 // 辅助函数，用于分组
 function groupBy<T>(array: T[], keyFn: (item: T) => string): Record<string, T[]> {
@@ -38,9 +49,81 @@ function parseJsonField<T>(raw: unknown, fallback: T): T {
   }
 }
 
+/**
+ * 首启 fallback：DB 无 connector 时按 real-connectors 元数据幂等 upsert。
+ * —— 上线后运行 `pnpm exec prisma db seed` 也会触发同样的写入。
+ */
+function buildConnectorConfig(c: typeof REAL_CONNECTORS[number]): any {
+  return {
+    authType: c.authType,
+    riskLevel:
+      c.requiredAutomationLevel === "L3" || c.requiredAutomationLevel === "L4"
+        ? "high"
+        : c.requiredAutomationLevel === "L2"
+          ? "medium"
+          : "low",
+    requiresApproval: c.requiredAutomationLevel === "L3" || c.requiredAutomationLevel === "L4",
+    applyUrl: c.credentialSource.applyUrl ?? null,
+    docsUrl: c.credentialSource.docsUrl,
+    applyHint: c.credentialSource.applyHint,
+    envVars: c.credentialSource.envVars as any,
+    registryType: c.registryType ?? null,
+    credentialKind: c.credentialSource.kind,
+  };
+}
+
+async function ensureRealConnectorsSeeded(workspaceId: string) {
+  const count = await prisma.connector.count({ where: { workspaceId } });
+  if (count > 0) return;
+
+  for (const c of REAL_CONNECTORS) {
+    const cfg = buildConnectorConfig(c);
+    await prisma.connector.upsert({
+      where: { id: c.id },
+      update: {
+        name: c.name,
+        iconEmoji: c.iconEmoji,
+        description: c.description,
+        category: c.category,
+        source: c.source,
+        packId: c.packId ?? null,
+        requiredAutomationLevel: c.requiredAutomationLevel,
+        permissions: JSON.stringify(c.permissions),
+        // 把官方申请入口 / 文档 URL 持久化到 config JSON，
+        // 前端 Drawer Config 标签页直接读 config 渲染
+        config: cfg,
+      },
+      create: {
+        id: c.id,
+        workspaceId,
+        name: c.name,
+        iconEmoji: c.iconEmoji,
+        description: c.description,
+        status: c.defaultStatus,
+        category: c.category,
+        source: c.source,
+        packId: c.packId ?? null,
+        requiredAutomationLevel: c.requiredAutomationLevel,
+        permissions: JSON.stringify(c.permissions),
+        usedByAgents: JSON.stringify([]),
+        config: cfg,
+      },
+    });
+  }
+}
+
 export const GET = withRBAC(async (req: Request, ctx: any) => {
   try {
     const workspaceId = ctx.workspaceId || "default";
+
+    // §5.2 P0 修复（2026-07-13）：兜底清理当前 workspace 过期租约
+    void expireStaleLeases(workspaceId).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error("[brain/connectors] 兜底清理过期租约失败", err);
+    });
+
+    // 首启 fallback：DB 无 connector 时自动按 real-connectors 元数据写入
+    await ensureRealConnectorsSeeded(workspaceId);
 
     // 使用富化后的连接器列表（含真实健康数据）
     const enriched = await getEnrichedConnectors(workspaceId);
@@ -53,6 +136,8 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
     // 兼容旧数据：packId 为空时标记为系统级而非特定行业
     const formatted = enriched.map((c) => {
       const ev = evidenceBatch[c.id];
+      // 从 config JSON 透传官方申请 URL / 文档 / env vars / registryType
+      const cfg = (c as { config?: Record<string, unknown> | null }).config ?? null;
       return {
         ...c,
         packId: c.packId || "system",
@@ -60,25 +145,14 @@ export const GET = withRBAC(async (req: Request, ctx: any) => {
         usedByAgents: Array.isArray(c.usedByAgents) ? c.usedByAgents : parseJsonField<string[]>(c.usedByAgents, []),
         auditTraceId: ev?.auditTraceId ?? null,
         policySnapshotVersion: ev?.policySnapshotVersion ?? null,
+        applyUrl: (cfg?.applyUrl as string) ?? null,
+        docsUrl: (cfg?.docsUrl as string) ?? null,
+        applyHint: (cfg?.applyHint as string) ?? null,
+        envVars: (cfg?.envVars as Array<{ key: string; label: string; required: boolean; placeholder?: string }>) ?? [],
+        registryType: (cfg?.registryType as string) ?? null,
+        credentialKind: (cfg?.credentialKind as string) ?? null,
       };
     });
-
-    const hasSearchConnector = formatted.some(c => c.name.includes("Web 浏览器") || c.name.includes("搜索"));
-    if (!hasSearchConnector) {
-      formatted.unshift({
-        id: 'conn-builtin-search',
-        name: 'Web 浏览器搜索',
-        description: '真实网络浏览器搜索，支持拉取最新网页数据与实时互联网搜索',
-        status: 'active',
-        category: 'api',
-        source: 'builtin',
-        permissions: ['search', 'read'],
-        usedByAgents: [],
-        requiredAutomationLevel: 'L1',
-        authScope: 'readonly',
-        packId: 'system',
-      } as any);
-    }
 
     const grouped = groupBy(formatted, (c) => c.category || "other");
 
@@ -99,7 +173,7 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
   try {
     const workspaceId = ctx.workspaceId || "default";
     const body = await req.json();
-    const { id, status } = body;
+    const { id, status, approvalCheckpointId } = body;
 
     if (!id || !status) {
       return ApiResponse.apiError("Missing id or status", 400);
@@ -108,7 +182,13 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
     // 系统内置连接器保护：不允许停用
     const existing = await prisma.connector.findUnique({
       where: { id, workspaceId },
-      select: { source: true, status: true },
+      select: {
+        source: true,
+        status: true,
+        name: true,
+        category: true,
+        requiredAutomationLevel: true,
+      },
     });
     if (!existing) {
       return ApiResponse.apiError("连接器不存在", 404);
@@ -116,6 +196,22 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
     const isDeactivating = status !== "active" && status !== "connected";
     if (existing.source === "builtin" && isDeactivating) {
       return ApiResponse.apiError("系统内置连接器不可停用", 403);
+    }
+
+    // §5.2 高危门禁：L3/L4 激活必须经过审批 checkpoint
+    const isActivating = status === "active" || status === "connected";
+    if (isActivating) {
+      const gate = await checkConnectorActivationGate({
+        workspaceId,
+        connectorId: id,
+        connectorName: existing.name,
+        category: existing.category,
+        source: existing.source,
+        dbAutomationLevel: existing.requiredAutomationLevel,
+        approvalCheckpointId,
+        actor: ctx.userId || "system",
+      });
+      if (!gate.ok) return gate.response;
     }
 
     // 二阶段审计：操作前 pending
@@ -144,6 +240,24 @@ export const PATCH = withRBAC(async (req: Request, ctx: any) => {
         status: "success",
         detail: `Successfully updated connector ${id} to ${status}`,
       });
+
+      // 写一条独立的审计行（与 connector.activate.approval_requested 形成链路）
+      await writeAuditLog({
+        actor: ctx.userId || "system",
+        action: status === "active" || status === "connected"
+          ? "connector.activate.success"
+          : "connector.deactivate.success",
+        targetType: "Connector",
+        targetId: id,
+        workspaceId,
+        riskLevel: "medium",
+        detail: `连接器「${existing.name}」状态变更为 ${status}`,
+        contextSnapshot: {
+          previousStatus: existing.status,
+          newStatus: status,
+          approvalCheckpointId,
+        },
+      }).catch(() => {});
 
       return ApiResponse.ok({ success: true });
     } catch (e) {

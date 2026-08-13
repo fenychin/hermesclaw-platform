@@ -8,9 +8,15 @@
  *
  * 接入状态：
  * - ✅ Phase 2 已接入（真实数据 + LLM 推理）：
- *     - skill-radar-score-compute  → Tavily 8 维度新闻搜索 + DeepSeek 评分
- * - 🚧 Phase 1 计算桩（DB 统计 + 随机扰动）：
- *     - 其余 8 个 skill，待 Phase 2 后续迭代逐步接入
+ *     - skill-radar-score-compute      → Tavily 8 维度新闻搜索 + DeepSeek 评分
+ *     - skill-policy-nlp-scan          → Tavily 政策热词搜索 + DeepSeek 分类
+ *     - skill-market-flow-tick         → Tavily 资金流基线 + 高频 tick 随机游走
+ *     - skill-entity-graph-update      → Tavily 实体关系搜索 + DeepSeek 图谱构建
+ *     - skill-scenario-tree-build      → Tavily 场景推演搜索 + DeepSeek 决策树
+ *     - skill-harness-eval-report-read → LLM 评估报告生成
+ *     - skill-proposal-draft-generate  → LLM 提案草稿生成
+ *     - skill-event-signal-classify    → Tavily 3 维度信号搜索 + DeepSeek 分类
+ *     - skill-hypothesis-parse         → DeepSeek 结构化假设解析（纯内部，无 SSE）
  */
 import {
   IntelFlowTickSchema,
@@ -36,8 +42,8 @@ import {
 } from "@hermesclaw/openclaw-adapter"
 import { callDeepSeekJson, isProviderAvailable } from "../llm-provider"
 import { logger } from "../../logger"
-import type { PrismaClient } from "@/generated/prisma-v2/client"
-import type { Prisma } from "@/generated/prisma-v2/client"
+import type { PrismaClient } from "@/generated/prisma-v3/client"
+import type { Prisma } from "@/generated/prisma-v3/client"
 
 // ─── 内部工具 ──────────────────────────────────────────────────────────
 
@@ -59,17 +65,47 @@ function pick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length
 
 function nowISO(): string { return new Date().toISOString() }
 
+/**
+ * v3.44.13-dev：buildSkillSystemPrompt(base, ctx)
+ *   把 base 系统提示词与 Agent Runner 注入的 memoryContextBlock 合并。
+ *   若 ctx.memoryContextBlock 为空，则原样返回 base（不增加 LLM 输入开销）。
+ *   memoryContextBlock 已在 recallAgentMemory 内部被截断到 2000 字以内。
+ */
+function buildSkillSystemPrompt(
+  base: string,
+  ctx: SkillExecContext | undefined,
+): string {
+  if (!ctx?.memoryContextBlock) return base
+  return `${base}${ctx.memoryContextBlock}`
+}
+
 const REGIONS = ["CN", "EU", "US", "SEA", "MEA"]
 const SIGNAL_CATEGORIES = ["market-anomaly", "competitor-move", "compliance-risk"] as const
 
 // ─── Skill 执行上下文 ─────────────────────────────────────────────────
 
+/**
+ * SkillExecContext v3.44.13-dev 扩字段：
+ *   - memoryContextBlock:  Agent Runner 一次性注入的记忆上下文文本（≤ 2000 字）
+ *   - memoryRefs:         召回命中的记忆 ID 列表，供下游 backfill / 审计
+ *   - memoryHint:         本轮检索关键词（hint），skill 内部若要二次检索可直接复用
+ */
 export interface SkillExecContext {
   workspaceId: string
   industryId: string
   agentId: string
   /** Prisma 客户端，供 skill 读取 DB 真实数据 */
   prisma: PrismaClient
+  /** P1-001 修复：taskId 用于搜索溯源（AGENTS.md §3.4 幂等与回执） */
+  taskId?: string
+  /** P1-001 修复：workflowRunId 用于搜索溯源（AGENTS.md §3.5 四层日志链） */
+  workflowRunId?: string
+  /** v3.44.13-dev：recallAgentMemory 召回的记忆上下文块（已格式化） */
+  memoryContextBlock?: string
+  /** v3.44.13-dev：本轮命中的记忆 ID 列表 */
+  memoryRefs?: string[]
+  /** v3.44.13-dev：本轮检索关键词 */
+  memoryHint?: string
 }
 
 export interface SkillExecResult {
@@ -184,6 +220,8 @@ export async function execRadarScoreCompute(
   // ─── Step 3: 8 维度并发全网搜索（每维度 1 个 query，控制 quota） ──
   const searchQueries = RADAR_DIMENSIONS.map((d) => d.queries[0])
   const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志（AGENTS.md §3.4/§3.5）
+  logger.info("[RadarScore] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
   const searchResults = await searchWebBatch(searchQueries, {
     searchDepth: "basic",
     topic: "news",
@@ -200,7 +238,7 @@ export async function execRadarScoreCompute(
     return summarizeSearchResults(dim.key, dim.label, result?.results ?? [])
   }).join("\n")
 
-  const systemPrompt = `你是 HermesClaw 行业舆情的战略评分引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 行业舆情的战略评分引擎。
 你的职责：基于过去 7 天的全网真实新闻与本地内部统计，输出 8 个维度的战略雷达评分 (0-100)。
 
 评分规则：
@@ -210,7 +248,7 @@ export async function execRadarScoreCompute(
 - reasoning: 50字以内中文简述，引用具体新闻事实
 - sourceUrls: 从搜索结果中挑选 1-3 条最有支撑力的 URL
 
-输出严格遵守 JSON Schema，不要任何额外字段。`
+输出严格遵守 JSON Schema，不要任何额外字段。`, ctx)
 
   const userPrompt = `# 内部上下文 (HermesClaw 数据库统计)
 - 治理提案总数: ${internalCtx.totalProposals}
@@ -436,6 +474,8 @@ export async function execPolicyNlpScan(
     "中国 政策法规 最新发布 跨境 监管",
   ]
   const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志
+  logger.info("[PolicyNlpScan] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: policyQueries.length })
   const searchResults = await searchWebBatch(policyQueries, {
     searchDepth: "basic",
     topic: "news",
@@ -467,7 +507,7 @@ export async function execPolicyNlpScan(
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 200)}${n.publishedDate ? ` [${n.publishedDate}]` : ""}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = `你是 HermesClaw 的政策情报分析师。
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的政策情报分析师。
 基于过去 7 天的真实新闻，提取 5-8 个最有信号价值的政策热词。
 
 要求：
@@ -478,7 +518,7 @@ export async function execPolicyNlpScan(
 - sourceUrls：从下方新闻中挑选 1-3 条支撑链接
 - region 可选：cn/us/eu/sea/me 等
 
-严格按 JSON Schema 输出，禁止编造新闻里没有的事实。`
+严格按 JSON Schema 输出，禁止编造新闻里没有的事实。`, ctx)
 
   const userPrompt = `# 近 7 天真实政策新闻 (${newsItems.length} 条已合并去重)
 ${newsSummary}
@@ -568,10 +608,44 @@ function execPolicyNlpFallback(): SkillExecResult {
 
 // ─── 3. skill-event-signal-classify ───────────────────────────────────
 
-export async function execEventSignalClassify(
-  _config: Record<string, unknown> | undefined,
-  ctx: SkillExecContext,
-): Promise<SkillExecResult> {
+/** Phase 2 LLM 输出：信号分类结果 */
+interface LlmSignalClassification {
+  signals: Array<{
+    category: "market-anomaly" | "competitor-move" | "compliance-risk"
+    region: string
+    threatLevel: "L1" | "L2" | "L3"
+    confidence: number
+    title: string
+    reasoning: string
+    sourceUrls: string[]
+  }>
+}
+
+const SIGNAL_LLM_SCHEMA = {
+  type: "object",
+  properties: {
+    signals: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          category: { type: "string", enum: ["market-anomaly", "competitor-move", "compliance-risk"] },
+          region: { type: "string" },
+          threatLevel: { type: "string", enum: ["L1", "L2", "L3"] },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+          title: { type: "string" },
+          reasoning: { type: "string" },
+          sourceUrls: { type: "array", items: { type: "string" } },
+        },
+        required: ["category", "region", "threatLevel", "confidence", "title", "reasoning"],
+      },
+    },
+  },
+  required: ["signals"],
+} as const
+
+/** 降级：随机生成信号（Phase 1 桩） */
+function execEventSignalFallback(): SkillExecResult {
   const category = pick([...SIGNAL_CATEGORIES])
   const region = pick(REGIONS)
 
@@ -581,7 +655,7 @@ export async function execEventSignalClassify(
     title: `${category === "market-anomaly" ? "市场异常" : category === "competitor-move" ? "竞对动向" : "合规风险"} 检测 — ${region}`,
     threatLevel: pick(["L1", "L2", "L1"]),
     confidence: 0.6 + Math.random() * 0.35,
-    source: "event-signal-classify",
+    source: "event-signal-classify-fallback",
     detectedAt: nowISO(),
     region,
     version: "1.0.0",
@@ -591,7 +665,122 @@ export async function execEventSignalClassify(
   return {
     status: "completed",
     eventsEmitted: [signal.signalId],
-    output: { category, region, classifiedAt: nowISO() },
+    output: { category, region, classifiedAt: nowISO(), mode: "db-fallback" },
+  }
+}
+
+export async function execEventSignalClassify(
+  _config: Record<string, unknown> | undefined,
+  ctx: SkillExecContext,
+): Promise<SkillExecResult> {
+  const tavilyOk = isTavilyAvailable()
+  const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
+
+  if (!tavilyOk || !llmOk) {
+    logger.warn("[EventSignalClassify] Tavily 或 LLM Key 未配置，降级到随机模式", { tavilyOk, llmOk })
+    return execEventSignalFallback()
+  }
+
+  // Step 1: 3 维度并发搜索（市场异常 / 竞对动向 / 合规风险）
+  const searchQueries = [
+    "global market anomaly sudden change breaking news",
+    "competitor move acquisition partnership industry news",
+    "compliance risk regulation sanction trade policy update",
+  ]
+  const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志
+  logger.info("[EventSignalClassify] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: searchQueries.length })
+  const searchResults = await searchWebBatch(searchQueries, {
+    searchDepth: "basic",
+    topic: "news",
+    days: 3,
+    maxResults: 5,
+    includeAnswer: false,
+  })
+  const searchMs = Date.now() - t0
+
+  // Step 2: 拼接 LLM prompt
+  const searchSummary = searchResults
+    .map((result, i) => {
+      const labels = ["市场异常", "竞对动向", "合规风险"]
+      const items = result?.results ?? []
+      if (items.length === 0) return `### ${labels[i]}: 无近期数据\n`
+      const lines = items.slice(0, 3).map((r, j) =>
+        `  ${j + 1}. ${r.title} (${(r.score * 100).toFixed(0)}%)\n     ${r.content.slice(0, 200)}${r.publishedDate ? ` [${r.publishedDate}]` : ""}\n     URL: ${r.url}`
+      )
+      return `### ${labels[i]}\n${lines.join("\n")}\n`
+    })
+    .join("\n")
+
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 行业情报信号分类引擎。
+你的职责：基于过去 3 天的全网真实新闻，识别并分类关键信号事件。
+
+分类规则：
+- category: market-anomaly（市场异常波动）/ competitor-move（竞对重大动作）/ compliance-risk（合规/政策风险）
+- region: 从新闻内容推断（CN/EU/US/SEA/MEA）
+- threatLevel: L1（低影响）/ L2（中等影响）/ L3（高影响，需立即关注）
+- confidence: 你对该分类的置信度（0-1）
+- title: 20 字以内中文简述
+- reasoning: 30 字以内中文，引用具体新闻事实
+- sourceUrls: 从搜索结果中挑选 1-2 条最有支撑力的 URL
+
+输出严格遵守 JSON Schema，不要任何额外字段。`, ctx)
+
+  const userPrompt = `# 全网搜索结果 (Tavily, 近 3 天新闻)
+${searchSummary}
+
+# 任务
+从以上搜索结果中识别最多 5 个关键信号事件，逐一分类。
+若搜索结果中无明确信号，返回空数组。`
+
+  let llmResult: LlmSignalClassification | null = null
+  try {
+    const raw = (await callDeepSeekJson({
+      systemPrompt,
+      userPrompt,
+      maxTokens: 2000,
+      temperature: 0.3,
+    })) as LlmSignalClassification
+
+    if (!raw.signals || !Array.isArray(raw.signals)) {
+      throw new Error("LLM 返回的 signals 字段缺失")
+    }
+    llmResult = raw
+  } catch (err) {
+    logger.error("[EventSignalClassify] LLM 分类失败，降级到随机模式", {
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return execEventSignalFallback()
+  }
+
+  // Step 3: 发射 SSE 事件
+  const events: string[] = []
+  for (const sig of llmResult.signals) {
+    const signal: IntelSignalDetected = IntelSignalDetectedSchema.parse({
+      eventType: "intel.signal.detected",
+      signalId: `sig-classify-${nextSignalSeq()}`,
+      title: sig.title,
+      threatLevel: sig.threatLevel,
+      confidence: sig.confidence,
+      source: "event-signal-classify",
+      detectedAt: nowISO(),
+      region: sig.region,
+      version: "1.0.0",
+    })
+    emitIntelEvent(signal)
+    events.push(signal.signalId)
+  }
+
+  return {
+    status: "completed",
+    eventsEmitted: events,
+    output: {
+      signals: llmResult.signals,
+      classifiedAt: nowISO(),
+      searchMs,
+      sourcesUsed: llmResult.signals.reduce((acc, s) => acc + (s.sourceUrls?.length ?? 0), 0),
+      mode: "llm+tavily",
+    },
   }
 }
 
@@ -638,7 +827,7 @@ const MARKET_SENTIMENT_SCHEMA = {
   required: ["capitalFlowIndex", "volumeIndex", "region", "reasoning"],
 } as const
 
-async function refreshMarketBaseline(): Promise<MarketBaseline | null> {
+async function refreshMarketBaseline(ctx?: SkillExecContext): Promise<MarketBaseline | null> {
   if (!isTavilyAvailable() || (!isProviderAvailable("deepseek") && !isProviderAvailable("anthropic"))) {
     return null
   }
@@ -647,6 +836,8 @@ async function refreshMarketBaseline(): Promise<MarketBaseline | null> {
     "global market capital flow stock bond ETF this week",
     "市场成交量 资金流向 北向 南向 港股 美股 最新",
   ]
+  // P1-001 修复：搜索溯源日志
+  logger.info("[MarketBaseline] searchWebBatch 调用", { taskId: ctx?.taskId, workflowRunId: ctx?.workflowRunId, queryCount: queries.length })
   const searchResults = await searchWebBatch(queries, {
     searchDepth: "basic",
     topic: "news",
@@ -672,7 +863,7 @@ async function refreshMarketBaseline(): Promise<MarketBaseline | null> {
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 200)}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = `你是 HermesClaw 的市场情绪量化引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的市场情绪量化引擎。
 基于近 3 天真实金融新闻，输出当前市场基线指数。
 
 指标定义：
@@ -682,7 +873,7 @@ async function refreshMarketBaseline(): Promise<MarketBaseline | null> {
 - reasoning: 50字内中文说明
 - sourceUrls: 1-3 条支撑新闻
 
-严格按 schema 输出。`
+严格按 schema 输出。`, ctx)
 
   const userPrompt = `# 近 3 天金融市场新闻
 ${newsSummary}
@@ -734,7 +925,7 @@ export async function execMarketFlowTick(
   // ─── Step 1: 检查 / 刷新基线缓存 ──────────────────────────────
   const now = Date.now()
   if (!marketBaseline || now > marketBaseline.expiresAt) {
-    const refreshed = await refreshMarketBaseline()
+    const refreshed = await refreshMarketBaseline(ctx)
     if (refreshed) {
       marketBaseline = refreshed
       mode = "llm+tavily"
@@ -894,6 +1085,8 @@ export async function execEntityGraphUpdate(
     "中国 海外市场 产能 投资 并购 战略",
   ]
   const t0 = Date.now()
+  // P1-001 修复：搜索溯源日志
+  logger.info("[EntityGraph] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, queryCount: queries.length })
   const searchResults = await searchWebBatch(queries, {
     searchDepth: "basic",
     topic: "news",
@@ -924,7 +1117,7 @@ export async function execEntityGraphUpdate(
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 220)}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = `你是 HermesClaw 的行业知识图谱抽取引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的行业知识图谱抽取引擎。
 基于真实新闻，抽取实体节点与它们之间的关系，构建可视化的行业拓扑。
 
 抽取规则：
@@ -935,7 +1128,7 @@ export async function execEntityGraphUpdate(
 - relation 用动词或短语：如 "exports_to" / "imposes" / "invests_in" / "competes_with" / "regulated_by" / "depends_on"
 - sourceUrl 引用具体新闻 URL，禁止编造
 
-严格按 JSON Schema 输出。`
+严格按 JSON Schema 输出。`, ctx)
 
   const userPrompt = `# 近 7 天行业新闻 (${newsItems.length} 条)
 ${newsSummary}
@@ -1139,11 +1332,46 @@ async function execEntityGraphFallback(ctx: SkillExecContext): Promise<SkillExec
 
 // ─── 6. skill-hypothesis-parse ────────────────────────────────────────
 
-export async function execHypothesisParse(
-  _config: Record<string, unknown> | undefined,
-  ctx: SkillExecContext,
-): Promise<SkillExecResult> {
-  // 纯内部 Skill，不发射 SSE 事件
+/** Phase 2 LLM 输出：结构化假设解析 */
+interface LlmHypothesis {
+  hypothesis: string
+  assumptions: Array<{
+    id: string
+    description: string
+    evidence: string
+    confidence: number
+    riskLevel: "low" | "medium" | "high"
+  }>
+  implications: string[]
+  recommendedActions: string[]
+}
+
+const HYPOTHESIS_LLM_SCHEMA = {
+  type: "object",
+  properties: {
+    hypothesis: { type: "string" },
+    assumptions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          description: { type: "string" },
+          evidence: { type: "string" },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+          riskLevel: { type: "string", enum: ["low", "medium", "high"] },
+        },
+        required: ["id", "description", "evidence", "confidence", "riskLevel"],
+      },
+    },
+    implications: { type: "array", items: { type: "string" } },
+    recommendedActions: { type: "array", items: { type: "string" } },
+  },
+  required: ["hypothesis", "assumptions", "implications", "recommendedActions"],
+} as const
+
+/** 降级：返回简单结构化假设（Phase 1 桩） */
+function execHypothesisFallback(): SkillExecResult {
   return {
     status: "completed",
     eventsEmitted: [],
@@ -1151,6 +1379,94 @@ export async function execHypothesisParse(
       parsedHypothesis: "结构化假设已生成",
       confidence: rand(0.6, 0.95),
       parsedAt: nowISO(),
+      mode: "db-fallback",
+    },
+  }
+}
+
+export async function execHypothesisParse(
+  _config: Record<string, unknown> | undefined,
+  ctx: SkillExecContext,
+): Promise<SkillExecResult> {
+  const llmOk = isProviderAvailable("deepseek") || isProviderAvailable("anthropic")
+
+  if (!llmOk) {
+    logger.warn("[HypothesisParse] LLM Key 未配置，降级到简单模式", { llmOk })
+    return execHypothesisFallback()
+  }
+
+  // 纯内部 Skill，不发射 SSE 事件
+  // 从 DB 读取最近的 AgentLog 和 WorkflowRun 作为上下文
+  const prisma = ctx.prisma
+  const [recentLogs, recentRuns] = await Promise.all([
+    prisma.agentLog.findMany({
+      where: { workspaceId: ctx.workspaceId },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { taskName: true, source: true, riskLevel: true, createdAt: true },
+    }),
+    prisma.workflowRun.findMany({
+      where: { workspaceId: ctx.workspaceId, status: "completed" },
+      orderBy: { completedAt: "desc" },
+      take: 10,
+      select: { workflowId: true, status: true, completedAt: true },
+    }),
+  ])
+
+  const contextSummary = {
+    totalLogs: recentLogs.length,
+    highRiskLogs: recentLogs.filter((l) => l.riskLevel === "high").length,
+    completedRuns: recentRuns.length,
+    recentTasks: recentLogs.slice(0, 5).map((l) => l.taskName),
+  }
+
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 假设解析引擎。
+你的职责：基于系统运行上下文，生成结构化的业务假设和推理链。
+
+输出规则：
+- hypothesis: 一句话概括核心假设
+- assumptions: 3-5 个支撑假设，每个包含证据和置信度
+- implications: 2-3 个业务影响
+- recommendedActions: 2-3 个建议行动
+
+输出严格遵守 JSON Schema，不要任何额外字段。`, ctx)
+
+  const userPrompt = `# 系统运行上下文
+- 最近日志数: ${contextSummary.totalLogs}
+- 高风险日志数: ${contextSummary.highRiskLogs}
+- 已完成工作流数: ${contextSummary.completedRuns}
+- 最近任务: ${contextSummary.recentTasks.join(", ")}
+
+# 任务
+基于以上上下文，生成结构化假设分析。`
+
+  let llmResult: LlmHypothesis | null = null
+  try {
+    const raw = (await callDeepSeekJson({
+      systemPrompt,
+      userPrompt,
+      maxTokens: 2000,
+      temperature: 0.4,
+    })) as LlmHypothesis
+
+    if (!raw.hypothesis || !raw.assumptions) {
+      throw new Error("LLM 返回的 hypothesis 或 assumptions 字段缺失")
+    }
+    llmResult = raw
+  } catch (err) {
+    logger.error("[HypothesisParse] LLM 解析失败，降级到简单模式", {
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return execHypothesisFallback()
+  }
+
+  return {
+    status: "completed",
+    eventsEmitted: [],
+    output: {
+      ...llmResult,
+      parsedAt: nowISO(),
+      mode: "llm",
     },
   }
 }
@@ -1233,6 +1549,8 @@ export async function execScenarioTreeBuild(
   // ─── Step 1: 用 scenario+hypothesis 搜索背景 ──────────────
   const t0 = Date.now()
   const backgroundQuery = `${scenario} ${hypothesis}`.slice(0, 200)
+  // P1-001 修复：搜索溯源日志
+  logger.info("[ScenarioTree] searchWebBatch 调用", { taskId: ctx.taskId, workflowRunId: ctx.workflowRunId, query: backgroundQuery })
   const searchResults = await searchWebBatch([backgroundQuery], {
     searchDepth: "advanced",
     topic: "news",
@@ -1247,7 +1565,7 @@ export async function execScenarioTreeBuild(
     `${i + 1}. ${n.title}\n   ${n.content.slice(0, 220)}\n   URL: ${n.url}`
   ).join("\n")
 
-  const systemPrompt = `你是 HermesClaw 的战略沙盘推演专家。
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的战略沙盘推演专家。
 基于用户提出的场景 + 假设 + 真实新闻背景，构建 3 条决策路径。
 
 输出规则：
@@ -1261,7 +1579,7 @@ export async function execScenarioTreeBuild(
 - summary: 100 字内整体结论
 - contextSnapshot: 50 字内当前外部环境概述
 
-严格遵守 schema。`
+严格遵守 schema。`, ctx)
 
   const userPrompt = `# 沙盘场景
 - scenario: ${scenario}
@@ -1480,7 +1798,7 @@ export async function execHarnessEvalReportRead(
   ).join("\n") || "(无高风险日志)"
 
   // ─── Step 2: LLM 综合分析输出提案 ─────────────────────────────
-  const systemPrompt = `你是 HermesClaw 的自进化评估引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的自进化评估引擎。
 你的职责：阅读过去 24h 的 HermesClaw 内部运行数据，找出系统中最需要改进的一项，输出一条治理提案。
 
 可选 proposalType（必须从中选一）：
@@ -1499,7 +1817,7 @@ export async function execHarnessEvalReportRead(
 - confidence: 0-1
 - estimatedImpact: low/medium/high
 
-严格遵守 schema。`
+严格遵守 schema。`, ctx)
 
   const userPrompt = `# HermesClaw 内部 24h 运行数据快照
 
@@ -1687,7 +2005,7 @@ export async function execProposalDraftGenerate(
   const seedRationale = recentEvalProposal?.triggerReason ?? "近期失败率上升，需要调整策略"
   const seedType = recentEvalProposal?.proposalType ?? "AgentPolicy"
 
-  const systemPrompt = `你是 HermesClaw 的提案起草引擎。
+  const systemPrompt = buildSkillSystemPrompt(`你是 HermesClaw 的提案起草引擎。
 基于评估引擎给出的方向，输出一份完整可审批的提案草案。
 
 输出要求：
@@ -1698,7 +2016,7 @@ export async function execProposalDraftGenerate(
 - rollbackPlan: 50字内回滚方案
 - confidence: 0-1
 
-严格遵守 schema。所有内容必须可执行、可审计。`
+严格遵守 schema。所有内容必须可执行、可审计。`, ctx)
 
   const userPrompt = `# 上游评估提示
 - 类型: ${seedType}
@@ -1783,7 +2101,7 @@ export async function execProposalDraftGenerate(
 }
 
 async function execProposalDraftFallback(
-  recentEvalProposal?: { proposalType: string; title: string; problemStatement: string; triggerReason: string } | null,
+  recentEvalProposal?: { proposalType: string; title: string; problemStatement: string | null; triggerReason: string | null } | null,
 ): Promise<SkillExecResult> {
   const noKeyMsg = !recentEvalProposal
   const seedType = recentEvalProposal?.proposalType ?? pick(["AgentPolicy", "WorkflowTemplate", "ContextPolicy"])
@@ -1818,6 +2136,100 @@ async function execProposalDraftFallback(
 
 // ─── Skill → 计算函数映射 ────────────────────────────────────────────
 
+/**
+ * v3.44.13-dev：行业包 YAML 声明的两个 handler 此前落到 agent-runner 的
+ * no-op fallback（假完成）。现在补真实 handler，委托到 agent-memory-service。
+ *
+ * - memory-consolidation-handler: 把本轮 DAG node outputs 聚合摘要写入 Memory
+ * - knowledge-retrieval-handler:  从 Memory 召回相关上下文，供 workflow 后续节点使用
+ */
+async function execMemoryConsolidation(
+  config: Record<string, unknown> | undefined,
+  ctx: SkillExecContext,
+): Promise<SkillExecResult> {
+  const memoryLayer = (config?.memoryLayer as "short" | "mid" | "long") ?? "short"
+  const customSummary = config?.summary as string | undefined
+
+  // 只在 workflowRunId 已存在时执行（孤立测试调用场景跳过）
+  if (!ctx.workflowRunId) {
+    return {
+      status: "completed",
+      eventsEmitted: ["memory.consolidation.skipped"],
+      output: { skipped: true, reason: "no-workflowRunId" },
+    }
+  }
+
+  try {
+    const { writeSkillMemory } = await import("../memory/agent-memory-service")
+    const summary = customSummary ?? `Agent ${ctx.agentId} 工作流记忆沉淀`
+    const content = `WorkflowRun ${ctx.workflowRunId} 在 ${ctx.industryId} workspace 由 ${ctx.agentId} 完成。\n` +
+      `命中记忆数：${ctx.memoryRefs?.length ?? 0}，\n` +
+      `记忆上下文块长度：${ctx.memoryContextBlock?.length ?? 0}`
+
+    const result = await writeSkillMemory(
+      {
+        workspaceId: ctx.workspaceId,
+        source: "workflow.consolidation",
+        type: memoryLayer,
+        content,
+        summary,
+        tags: ["auto", "workflow.consolidation", ctx.agentId],
+        relatedAgent: ctx.agentId,
+        workflowRunId: ctx.workflowRunId,
+        taskId: ctx.taskId,
+      },
+      ctx.agentId,
+    )
+
+    return {
+      status: "completed",
+      eventsEmitted: result ? ["memory.consolidated"] : ["memory.consolidation.skipped"],
+      output: { written: !!result, memoryId: result?.id },
+    }
+  } catch (err) {
+    return {
+      status: "failed",
+      eventsEmitted: ["memory.consolidation.error"],
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+async function execKnowledgeRetrieval(
+  config: Record<string, unknown> | undefined,
+  ctx: SkillExecContext,
+): Promise<SkillExecResult> {
+  const query = (config?.query as string) ?? ctx.memoryHint ?? ctx.agentId
+
+  try {
+    const { recallAgentMemory } = await import("../memory/agent-memory-service")
+    const result = await recallAgentMemory({
+      workspaceId: ctx.workspaceId,
+      hint: query,
+      taskId: ctx.taskId,
+      workflowRunId: ctx.workflowRunId,
+      agentId: ctx.agentId,
+    })
+
+    return {
+      status: "completed",
+      eventsEmitted: ["knowledge.retrieved"],
+      output: {
+        knowledgeContext: result.memoryContextBlock,
+        memoryRefs: result.memoryRefs,
+        hitCount: result.hitCount,
+        topK: result.topK,
+      },
+    }
+  } catch (err) {
+    return {
+      status: "failed",
+      eventsEmitted: ["knowledge.retrieval.error"],
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
 export const SKILL_EXEC_MAP: Record<string, (
   config: Record<string, unknown> | undefined,
   ctx: SkillExecContext,
@@ -1831,6 +2243,9 @@ export const SKILL_EXEC_MAP: Record<string, (
   "skill-scenario-tree-build": execScenarioTreeBuild,
   "skill-harness-eval-report-read": execHarnessEvalReportRead,
   "skill-proposal-draft-generate": execProposalDraftGenerate,
+  // v3.44.13-dev：YAML 声明的 handler 现在有了真实实现
+  "memory-consolidation-handler": execMemoryConsolidation,
+  "knowledge-retrieval-handler": execKnowledgeRetrieval,
 }
 
 // ─── Agent 心跳事件 ───────────────────────────────────────────────────
