@@ -149,3 +149,38 @@
 | L6 自研实现 | `capability-contract.ts` 新契约类型 | ✅ | 契约冻结为 N0 明确交付物，非上游能力可替代 |
 
 **UIRR 结论**：🆕 新增 `capability-contract.ts`（原因：N0 里程碑的契约冻结交付物，由 `orrix-capability-contract-v1.md` 钦定；`DataClass`/`RiskLevel` 复用 L5 既有权威源，不造第二权威源）。
+
+---
+
+## 9. 旧表 Reconciliation 分析（CapabilityVersion / CapabilityUsageLog）
+
+> 复审 G2 要求：确认旧能力表是否事实上的旧 Registry，并给出 N1 废弃/别名/并存建议。
+
+### 9.1 结论：CapabilityVersion 是事实上的旧 Registry
+
+`CapabilityVersion`（prisma/schema.prisma）是现有 `/api/capabilities/*` 路由实际读写的数据表，同时承载三类字段：
+
+- **语义/实现字段**：`capabilityId` / `capabilityType` / `version` / `displayName` / `description` / `inputSchema` / `outputSchema` / `tags`
+- **运行时观测字段**：`successCount` / `failureCount` / `avgLatencyMs` / `lastHealthCheckAt` / `healthStatus`
+- **治理痕迹字段**：`changelog` / `publishedAt` / `publishedBy` / `deprecatedAt` / `deprecatedBy` / `deprecationReason`
+
+它把「声明（版本定义）」与「观测（健康度）」混在单表，正是新契约 §1.3「声明与观测分离」要修正的对象。因此 **`CapabilityVersion` 是事实上的旧 Registry，不是旁支**。
+
+### 9.2 字段归属映射（旧表 → 新表）
+
+| 旧字段（CapabilityVersion） | 新表归属 | 说明 |
+|---|---|---|
+| capabilityId / capabilityType / displayName / description / inputSchema / outputSchema / tags | `OrrixCapabilityContract`（语义）+ `OrrixCapabilityImplementation`（实现） | 单 `version` 拆分为 `contractVersion` + `implementationVersion` |
+| successCount / failureCount / avgLatencyMs / lastHealthCheckAt / healthStatus | `OrrixCapabilityRuntimeStatus`（观测表） | 高频观测从版本表剥离 |
+| changelog / publishedAt / publishedBy / deprecatedAt / deprecatedBy / deprecationReason | 旧表暂留 + `OrrixCapabilityAuditEvent` | 治理痕迹迁入审计事件 |
+
+### 9.3 CapabilityUsageLog 角色
+
+`CapabilityUsageLog` 是逐次调用明细（capabilityId / version / status / latencyMs / errorCode / calledAt），与新 `OrrixCapabilityRuntimeStatus.rollingWindow` 是「明细 vs 滚动聚合」**互补关系，非冲突**。N1 可保留 `CapabilityUsageLog` 作为明细源，由 RuntimeStatus 做滚动聚合投影。
+
+### 9.4 N1 废弃 / 别名 / 并存建议
+
+1. **并存（不删旧表）**：N0 已确认只新增不改旧表；N1 提供一次性迁移脚本，把 foreign-trade Pack 的 skills/workflows 注册为首批 `OrrixCapabilityImplementation`（默认 `draft`，走正常晋升），旧表数据经 `toCapabilityContractV1()` 迁移。
+2. **别名（双读期）**：旧 `/api/capabilities/*` 保留只读代理 ≥ 90 天，响应头加 `Deprecation`（契约 §11）；新写路径走 `/api/v2/capabilities/*`。
+3. **废弃（下线）**：双读期后，旧表 `CapabilityVersion` / `CapabilityUsageLog` 与新路由一并下线；在此之前不改旧表结构。
+4. **铁律**：N1 写路径必须经新 `OrrixCapability*` 表 + `OrrixCapabilityAuditEvent` 审计，禁止继续直写 `CapabilityVersion`。
