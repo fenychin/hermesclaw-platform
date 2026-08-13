@@ -120,6 +120,14 @@ export default [
             group: ['**/capability-registration'],
             message: '❌ 契约规范违规：capability-registration 已废弃（ORRIX Capability Contract v1），新代码请使用 capability-contract；迁移路径 toCapabilityContractV1()',
             allowTypeImports: true
+          },
+          {
+            group: ['apps/*', '*/apps/*', '**/apps/*'],
+            message: '❌ 契约规范违规：event-contracts 是跨域共享底层，禁止引用 apps/web 任何文件'
+          },
+          {
+            group: ['@hermesclaw/openclaw-adapter', '@hermesclaw/openclaw-adapter/**', 'orrix-edge-adapter', 'orrix-edge-adapter/**'],
+            message: '❌ 契约规范违规：event-contracts 禁止 import OpenClaw/Edge 执行层实现（Capability 选择属 Core，执行属 Edge）'
           }
         ]
       }]
