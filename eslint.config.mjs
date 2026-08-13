@@ -115,6 +115,29 @@ export default [
           {
             group: ['@/contracts*', '*/src/contracts*'],
             message: '❌ 契约规范违规：packages 下的代码严禁引用 apps/web 本地 contracts，请统一引用 @hermesclaw/event-contracts'
+          },
+          {
+            group: ['**/capability-registration'],
+            message: '❌ 契约规范违规：capability-registration 已废弃（ORRIX Capability Contract v1），新代码请使用 capability-contract；迁移路径 toCapabilityContractV1()',
+            allowTypeImports: true
+          }
+        ]
+      }]
+    }
+  },
+  // ===== N0 弃用迁移豁免：旧契约 re-export 与既有测试的合法 value import 点 =====
+  {
+    files: [
+      'packages/event-contracts/src/index.ts',
+      'packages/event-contracts/src/__tests__/capability-registration.test.ts',
+      'packages/event-contracts/src/__tests__/version-compatibility.test.ts'
+    ],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          {
+            group: ['@/contracts*', '*/src/contracts*'],
+            message: '❌ 契约规范违规：packages 下的代码严禁引用 apps/web 本地 contracts，请统一引用 @hermesclaw/event-contracts'
           }
         ]
       }]

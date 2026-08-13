@@ -1,3 +1,8 @@
+/**
+ * @deprecated Superseded by capability-contract.ts (ORRIX Capability Contract v1).
+ * 保留至 Legacy Alias 移除窗口（见 docs/contracts/orrix-capability-contract-v1.md §11）。
+ * 新代码禁止 import 本文件；迁移路径：toCapabilityContractV1()。
+ */
 import { z } from "zod"
 
 /** CapabilityRegistration 独立契约版本。 */
