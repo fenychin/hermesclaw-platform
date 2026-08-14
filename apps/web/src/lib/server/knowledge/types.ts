@@ -176,6 +176,10 @@ export interface KnowledgeIndexSnapshot {
   chunkingPolicyVersion: string
   rankingPolicyVersion: string
   builtAt: string
+  /** 评估报告 ID（promote 前必须绑定，KB-5）。 */
+  evaluationReportId: string | null
+  /** 审批 ID（promote 前必须绑定，KB-5）。 */
+  approvalId: string | null
 }
 
 /** 查询时 ACL 判定记录。 */
@@ -291,4 +295,64 @@ export type EmbeddingVector = number[]
 export interface TokenizedChunk {
   derivativeId: string
   tokens: string[]
+}
+
+/**
+ * 知识连接器绑定（KB-5）。
+ *
+ * 外部知识源同步的配置对象，同步由 Hermes 创建 TaskEnvelope 触发，
+ * OpenClaw 执行连接器拉取并回传 ExecutionEvent / ActionReceipt。
+ */
+export interface KnowledgeConnectorBinding {
+  connectorId: string
+  sourceType: string
+  sourceRef: string
+  tenantId: string
+  aclPolicyRef: string
+  syncMode: "manual" | "scheduled" | "event"
+  createdAt: string
+}
+
+/**
+ * OpenClaw 执行发射器（DI，KB-5）。
+ *
+ * store 生成符合 ExecutionEvent / ActionReceipt 契约的对象后，经此接口交给生产层
+ * 桥接到 ingestExecutionEvent / ingestActionReceipt。测试注入记录数组，零 Prisma 依赖。
+ */
+export interface KnowledgeOpenClawEmitter {
+  emitEvent(event: {
+    eventId: string
+    taskId: string
+    workflowRunId: string
+    runtimeId: string
+    eventType: string
+    status: string
+    timestamp: string
+    payload: Record<string, unknown>
+    connectorId?: string
+    version: string
+  }): Promise<void> | void
+  emitReceipt(receipt: {
+    receiptId: string
+    taskId: string
+    workflowRunId: string
+    connectorId: string
+    idempotencyKey: string
+    outcome: "success" | "failure"
+    executedAt: string
+    response: Record<string, unknown>
+    failureReason?: string
+    version: string
+  }): Promise<void> | void
+}
+
+/** 同步结果（KB-5）。 */
+export interface KnowledgeSyncResult {
+  connectorId: string
+  taskId: string
+  workflowRunId: string
+  assetVersionIds: string[]
+  eventIds: string[]
+  receiptIds: string[]
+  failureReason: string | null
 }

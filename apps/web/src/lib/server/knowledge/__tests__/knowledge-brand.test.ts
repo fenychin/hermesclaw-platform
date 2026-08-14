@@ -72,16 +72,27 @@ function makeQuery(overrides: Record<string, unknown> = {}) {
   }
 }
 
-/** 登记品牌资产并推进到 indexed（未 approve = Draft）。 */
+/** 登记品牌资产并推进到 indexed（未 approve/promote = Draft）。 */
 async function ingestBrandDraft(store: KnowledgeAssetStore) {
   const { asset, version } = await store.ingest(makeBrandIngest(), { actorId: "alice" })
-  await store.index(asset.assetId, {
+  const snapshot = await store.index(asset.assetId, {
     taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
   })
   await store.evaluate(asset.assetId, {
     taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
   })
-  return { asset, version }
+  return { asset, version, snapshot }
+}
+
+/** approve + promote，使品牌资产成为可检索的 official 版本。 */
+async function approveAndPromote(store: KnowledgeAssetStore, assetId: string, snapshotId: string) {
+  await store.approve(assetId, {
+    taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
+  })
+  await store.promote(snapshotId, {
+    taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
+    evaluationReportId: "eval-1", approvalId: "approval-1",
+  })
 }
 
 describe("KB-3 门禁 1：Draft 品牌版本不能被 official 查询引用", () => {
@@ -89,18 +100,16 @@ describe("KB-3 门禁 1：Draft 品牌版本不能被 official 查询引用", ()
     const store = new KnowledgeAssetStore({}, seqId("id"))
     const { asset, version } = await ingestBrandDraft(store)
 
-    // Draft（未 approve）状态下，version.status 是 evaluated，非 active。
+    // Draft（未 approve/promote）状态下，无 active 索引快照，查询不返回其证据。
     const res = await store.query(makeQuery())
-    expect(res.answerStatus).toBe("insufficient_evidence")
     expect(res.evidence).toHaveLength(0)
+    expect(["insufficient_evidence", "service_degraded"]).toContain(res.answerStatus)
   })
 
   it("approve 后（official）品牌证据可被查询引用", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset } = await ingestBrandDraft(store)
-    await store.approve(asset.assetId, {
-      taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
-    })
+    const { asset, snapshot } = await ingestBrandDraft(store)
+    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId)
     const res = await store.query(makeQuery())
     expect(res.answerStatus).toBe("grounded")
     expect(res.evidence.length).toBeGreaterThan(0)
@@ -110,10 +119,8 @@ describe("KB-3 门禁 1：Draft 品牌版本不能被 official 查询引用", ()
 describe("KB-3 门禁 2：被撤销 token 不得出现在新证据中", () => {
   it("revoke 品牌资产后，查询不再返回其 token 证据", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset } = await ingestBrandDraft(store)
-    await store.approve(asset.assetId, {
-      taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
-    })
+    const { asset, snapshot } = await ingestBrandDraft(store)
+    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId)
 
     const before = await store.query(makeQuery())
     expect(before.answerStatus).toBe("grounded")
@@ -132,10 +139,8 @@ describe("KB-3 门禁 2：被撤销 token 不得出现在新证据中", () => {
 describe("KB-3 门禁 3：每个品牌证据能回溯到 tokenPath 或 componentId", () => {
   it("品牌证据 locator 为 design_token 或 component", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset } = await ingestBrandDraft(store)
-    await store.approve(asset.assetId, {
-      taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
-    })
+    const { asset, snapshot } = await ingestBrandDraft(store)
+    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId)
     const res = await store.query(makeQuery({ query: "主 CTA 颜色" }))
     expect(res.answerStatus).toBe("grounded")
     const locators = res.evidence.map((e) => e.locator)

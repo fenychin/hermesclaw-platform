@@ -96,7 +96,7 @@ async function buildActiveAsset(
   const { asset, version } = await store.ingest(makeIngest(overrides), {
     actorId: "alice",
   })
-  await store.index(asset.assetId, {
+  const snapshot = await store.index(asset.assetId, {
     taskId: "task-1",
     workflowRunId: "wf-1",
     tenantId: "tenant-a",
@@ -116,6 +116,15 @@ async function buildActiveAsset(
     tenantId: "tenant-a",
     actorId: "alice",
     auditTraceId: "trace-1",
+  })
+  await store.promote(snapshot.indexSnapshotId, {
+    taskId: "task-1",
+    workflowRunId: "wf-1",
+    tenantId: "tenant-a",
+    actorId: "alice",
+    auditTraceId: "trace-1",
+    evaluationReportId: "eval-1",
+    approvalId: "approval-1",
   })
   return { asset, version }
 }

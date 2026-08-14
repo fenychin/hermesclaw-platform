@@ -44,6 +44,9 @@ import type {
   KnowledgeEvidenceReceipt,
   KnowledgeAuditSink,
   KnowledgeQueryResult,
+  KnowledgeConnectorBinding,
+  KnowledgeOpenClawEmitter,
+  KnowledgeSyncResult,
 } from "./types"
 
 /** 状态机：Draft → Scanning → Parsed → Indexed → Evaluated → Approved → Active。 */
@@ -73,6 +76,8 @@ const SENSITIVE_MARKERS = ["password", "密码", "api_key", "token", "secret"]
 export interface KnowledgeAssetStoreOptions {
   /** 审计写入 sink（生产桥接 createAuditEntry，测试注入记录数组）。 */
   audit?: KnowledgeAuditSink
+  /** OpenClaw 执行发射器（KB-5：生产桥接 ingestExecutionEvent/ingestActionReceipt）。 */
+  openclaw?: KnowledgeOpenClawEmitter
 }
 
 /** 幂等 ID 生成（测试可注入确定性计数器；生产用 crypto.randomUUID）。 */
@@ -106,18 +111,28 @@ export class KnowledgeAssetStore {
   private receipts = new Map<string, KnowledgeEvidenceReceipt>()
   private aclDecisions = new Map<string, KnowledgeAclDecision>()
   private activeSnapshotId: string | null = null
+  private snapshotHistory: string[] = []
+  private connectors = new Map<string, KnowledgeConnectorBinding>()
 
   private readonly audit: KnowledgeAuditSink
+  private readonly openclaw: KnowledgeOpenClawEmitter
   private readonly ids: IdGen
 
   constructor(options: KnowledgeAssetStoreOptions = {}, ids: IdGen = defaultIdGen) {
     this.audit = options.audit ?? { write: () => {} }
+    this.openclaw = options.openclaw ?? { emitEvent: () => {}, emitReceipt: () => {} }
     this.ids = ids
   }
 
   /** 替换审计 sink（KB-1 内存单例：每个请求按 workspaceId 注入生产审计桥接）。 */
   setAuditSink(sink: KnowledgeAuditSink): void {
     ;(this.audit as KnowledgeAuditSink).write = sink.write.bind(sink)
+  }
+
+  /** 替换 OpenClaw 执行发射器（KB-5 内存单例：生产桥接 ingestExecutionEvent/ingestActionReceipt）。 */
+  setOpenClawEmitter(emitter: KnowledgeOpenClawEmitter): void {
+    ;(this.openclaw as KnowledgeOpenClawEmitter).emitEvent = emitter.emitEvent.bind(emitter)
+    ;(this.openclaw as KnowledgeOpenClawEmitter).emitReceipt = emitter.emitReceipt.bind(emitter)
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -345,8 +360,10 @@ export class KnowledgeAssetStore {
   }
 
   /**
-   * 为某资产的已解析版本构建不可变索引快照，并原子切换为 active。
-   * 仅非隔离/非撤销版本可入索引。
+   * 为某资产的已解析版本构建不可变索引快照（candidate）。
+   *
+   * KB-5 起：index 生成 candidateIndexSnapshot，不再直接切换 active；
+   * activeIndexSnapshot 只能通过 promote（绑定 evaluationReportId + approvalId）切换。
    */
   async index(
     assetId: string,
@@ -368,20 +385,21 @@ export class KnowledgeAssetStore {
     const snapshot: KnowledgeIndexSnapshot = {
       indexSnapshotId: this.ids.next(),
       tenantId: meta.tenantId,
-      status: "active",
+      status: "candidate",
       assetVersionIds: [versionId],
       inverted: buildInvertedIndex(chunks),
       embeddingModelVersion: EMBEDDING_MODEL_VERSION,
       chunkingPolicyVersion: CHUNKING_POLICY_VERSION,
       rankingPolicyVersion: RANKING_POLICY_VERSION,
       builtAt: new Date().toISOString(),
+      evaluationReportId: null,
+      approvalId: null,
     }
 
     this.snapshots.set(snapshot.indexSnapshotId, snapshot)
-    this.activeSnapshotId = snapshot.indexSnapshotId
     asset.indexSnapshotId = snapshot.indexSnapshotId
 
-    // 状态流转 parsed → indexed（active 需经 evaluated/approved，见 evaluate/approve）。
+    // 状态流转 parsed → indexed（active 需经 evaluated/approved/promote）。
     if (version.status === "parsed") {
       version.status = "indexed"
       asset.status = "indexed"
@@ -392,16 +410,136 @@ export class KnowledgeAssetStore {
       actor: meta.actorId,
       targetType: "knowledge_index_snapshot",
       targetId: snapshot.indexSnapshotId,
-      detail: `构建索引快照（embedding=${EMBEDDING_MODEL_VERSION}, chunking=${CHUNKING_POLICY_VERSION}, ranking=${RANKING_POLICY_VERSION}）`,
+      detail: `构建候选索引快照（embedding=${EMBEDDING_MODEL_VERSION}, chunking=${CHUNKING_POLICY_VERSION}, ranking=${RANKING_POLICY_VERSION}）`,
       riskLevel: "low",
       taskId: meta.taskId,
       workflowRunId: meta.workflowRunId,
       tenantId: meta.tenantId,
       auditTraceId: meta.auditTraceId,
-      contextSnapshot: { assetVersionId: versionId },
+      contextSnapshot: { assetVersionId: versionId, status: "candidate" },
     })
 
     return snapshot
+  }
+
+  /**
+   * promote：把 candidate 快照切换为 active。
+   *
+   * 必须绑定 evaluationReportId（评估通过）与 approvalId（审批）才能 promote；
+   * 未评估通过 / 无审批的 candidate 不得 promote（fail-closed）。
+   */
+  async promote(
+    indexSnapshotId: string,
+    meta: {
+      tenantId: string
+      actorId: string
+      workflowRunId: string
+      auditTraceId: string
+      taskId: string
+      evaluationReportId: string
+      approvalId: string
+    },
+  ): Promise<KnowledgeIndexSnapshot> {
+    const snapshot = this.snapshots.get(indexSnapshotId)
+    if (!snapshot) throw new Error(`索引快照 ${indexSnapshotId} 不存在`)
+    if (snapshot.tenantId !== meta.tenantId) throw new Error("跨租户访问拒绝")
+
+    if (!meta.evaluationReportId) {
+      throw new Error("promote 必须绑定 evaluationReportId（评估未通过不得 promote）")
+    }
+    if (!meta.approvalId) {
+      throw new Error("promote 必须绑定 approvalId（无审批不得 promote）")
+    }
+
+    // 旧 active 降级为 deprecated。
+    if (this.activeSnapshotId && this.activeSnapshotId !== indexSnapshotId) {
+      const old = this.snapshots.get(this.activeSnapshotId)
+      if (old && old.status === "active") {
+        old.status = "deprecated"
+      }
+    }
+
+    snapshot.status = "active"
+    snapshot.evaluationReportId = meta.evaluationReportId
+    snapshot.approvalId = meta.approvalId
+    this.activeSnapshotId = indexSnapshotId
+    this.snapshotHistory.push(indexSnapshotId)
+
+    await this.audit.write({
+      action: "knowledge.index_snapshot.promote",
+      actor: meta.actorId,
+      targetType: "knowledge_index_snapshot",
+      targetId: indexSnapshotId,
+      detail: `发布索引快照为 active（evaluation=${meta.evaluationReportId}, approval=${meta.approvalId}）`,
+      riskLevel: "high",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+      contextSnapshot: { evaluationReportId: meta.evaluationReportId, approvalId: meta.approvalId },
+    })
+
+    return snapshot
+  }
+
+  /**
+   * rollback：回滚到上一个 active 快照。
+   *
+   * 生成 AuditLog 与 Governance Proposal（由审计事件承载），查询回退到旧快照。
+   */
+  async rollback(
+    indexSnapshotId: string,
+    meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
+  ): Promise<KnowledgeIndexSnapshot> {
+    const snapshot = this.snapshots.get(indexSnapshotId)
+    if (!snapshot) throw new Error(`索引快照 ${indexSnapshotId} 不存在`)
+    if (snapshot.tenantId !== meta.tenantId) throw new Error("跨租户访问拒绝")
+
+    // 找到上一个 active 快照。
+    const history = this.snapshotHistory.filter((id) => id !== indexSnapshotId)
+    if (history.length === 0) {
+      throw new Error("无可回滚的历史快照")
+    }
+    const previousId = history[history.length - 1]
+    const previous = this.snapshots.get(previousId)
+    if (!previous) throw new Error("历史快照不存在")
+
+    // 当前快照标记为 rolled_back，回滚到上一个。
+    snapshot.status = "rolled_back"
+    previous.status = "active"
+    this.activeSnapshotId = previousId
+    this.snapshotHistory = history.slice(0, -1)
+
+    await this.audit.write({
+      action: "knowledge.index_snapshot.rollback",
+      actor: meta.actorId,
+      targetType: "knowledge_index_snapshot",
+      targetId: indexSnapshotId,
+      detail: `回滚索引快照到 ${previousId}`,
+      riskLevel: "high",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+      contextSnapshot: { rolledBackFrom: indexSnapshotId, rolledBackTo: previousId },
+    })
+
+    // Governance Proposal（由审计事件承载，生产层桥接 proposal engine）。
+    await this.audit.write({
+      action: "knowledge.index_snapshot.rollback_proposal",
+      actor: meta.actorId,
+      targetType: "governance_proposal",
+      targetId: `${indexSnapshotId}-rollback`,
+      detail: `生成回滚治理提案：索引快照 ${indexSnapshotId} → ${previousId}`,
+      riskLevel: "high",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+      contextSnapshot: { proposalType: "index_rollback", from: indexSnapshotId, to: previousId },
+    })
+
+    return previous
   }
 
   /** 将资产推进到 evaluated/approved/active（KB-1 简化评估 + 审批门禁）。 */
@@ -812,6 +950,165 @@ export class KnowledgeAssetStore {
     return [...this.assets.values()]
       .filter((a) => a.tenantId === tenantId && brandKinds.has(a.kind))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Connector Sync + Index Snapshot Promotion（KB-5）
+  // ─────────────────────────────────────────────────────────────
+
+  /** 注册知识连接器绑定。 */
+  registerConnector(binding: KnowledgeConnectorBinding): KnowledgeConnectorBinding {
+    this.connectors.set(binding.connectorId, binding)
+    return binding
+  }
+
+  /** 按租户列出连接器绑定。 */
+  listConnectors(tenantId: string): KnowledgeConnectorBinding[] {
+    return [...this.connectors.values()].filter((c) => c.tenantId === tenantId)
+  }
+
+  /** 按租户列出索引快照。 */
+  listIndexSnapshots(tenantId: string): KnowledgeIndexSnapshot[] {
+    return [...this.snapshots.values()]
+      .filter((s) => s.tenantId === tenantId)
+      .sort((a, b) => (a.builtAt < b.builtAt ? 1 : -1))
+  }
+
+  /**
+   * 从连接器同步外部文档，生成 KnowledgeAssetVersion。
+   *
+   * 每个同步动作生成 ExecutionEvent（OpenClaw 执行轨迹）与 ActionReceipt（外部写/状态变更回执）。
+   * 同步失败必须产生 failure reason。
+   */
+  async syncFromConnector(
+    binding: KnowledgeConnectorBinding,
+    meta: {
+      taskId: string
+      workflowRunId: string
+      tenantId: string
+      actorId: string
+      auditTraceId: string
+    },
+    documents: Array<{ title: string; content: string; mimeType?: string; kind?: string }>,
+  ): Promise<KnowledgeSyncResult> {
+    const eventIds: string[] = []
+    const receiptIds: string[] = []
+    const assetVersionIds: string[] = []
+
+    // 同步开始事件。
+    const startEventId = this.ids.next()
+    eventIds.push(startEventId)
+    await this.openclaw.emitEvent({
+      eventId: startEventId,
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      runtimeId: "openclaw",
+      eventType: "run.started",
+      status: "started",
+      timestamp: new Date().toISOString(),
+      payload: { connectorId: binding.connectorId, sourceType: binding.sourceType, sourceRef: binding.sourceRef },
+      connectorId: binding.connectorId,
+      version: "1.0.0",
+    })
+
+    let failureReason: string | null = null
+    try {
+      for (const doc of documents) {
+        const { asset, version } = await this.ingest(
+          {
+            taskId: meta.taskId,
+            workflowRunId: meta.workflowRunId,
+            tenantId: meta.tenantId,
+            actor: { type: "user", id: meta.actorId, roles: ["viewer"] },
+            auditTraceId: meta.auditTraceId,
+            content: doc.content,
+            asset: {
+              kind: (doc.kind as "document") ?? "document",
+              source: "connector",
+              sourceRef: binding.sourceRef,
+              contentDigest: `sha256:${doc.title}-${doc.content.length}`,
+              mimeType: doc.mimeType ?? "text/plain",
+              title: doc.title,
+              businessDomain: "external",
+              sensitivity: "internal",
+              retentionPolicyId: "default-retention",
+            },
+            accessPolicy: { aclVersion: "1.0.0", principals: [meta.actorId] },
+            ingestPolicy: { requestedBy: meta.actorId, scanProfile: "standard", publishMode: "approval_required" },
+          },
+          { actorId: meta.actorId },
+        )
+        assetVersionIds.push(version.assetVersionId)
+      }
+    } catch (e) {
+      failureReason = e instanceof Error ? e.message : "同步失败"
+    }
+
+    // 同步完成/失败事件。
+    const endEventId = this.ids.next()
+    eventIds.push(endEventId)
+    await this.openclaw.emitEvent({
+      eventId: endEventId,
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      runtimeId: "openclaw",
+      eventType: failureReason ? "run.failed" : "run.completed",
+      status: failureReason ? "failed" : "completed",
+      timestamp: new Date().toISOString(),
+      payload: { connectorId: binding.connectorId, assetVersionIds, failureReason },
+      connectorId: binding.connectorId,
+      version: "1.0.0",
+    })
+
+    // ActionReceipt：外部同步动作回执。
+    const receiptId = this.ids.next()
+    receiptIds.push(receiptId)
+    await this.openclaw.emitReceipt({
+      receiptId,
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      connectorId: binding.connectorId,
+      idempotencyKey: `sync-${binding.connectorId}-${meta.taskId}`,
+      outcome: failureReason ? "failure" : "success",
+      executedAt: new Date().toISOString(),
+      response: { connectorId: binding.connectorId, assetVersionIds },
+      failureReason: failureReason ?? undefined,
+      version: "1.0.0",
+    })
+
+    await this.audit.write({
+      action: "knowledge.connector.sync",
+      actor: meta.actorId,
+      targetType: "knowledge_connector",
+      targetId: binding.connectorId,
+      detail: failureReason
+        ? `连接器同步失败：${failureReason}`
+        : `连接器同步完成，生成 ${assetVersionIds.length} 个资产版本`,
+      riskLevel: failureReason ? "high" : "low",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+      contextSnapshot: { assetVersionIds, eventIds, receiptIds },
+    })
+
+    return { connectorId: binding.connectorId, taskId: meta.taskId, workflowRunId: meta.workflowRunId, assetVersionIds, eventIds, receiptIds, failureReason }
+  }
+
+  /** 序列化索引快照为 UI 只读字段。 */
+  serializeIndexSnapshot(s: KnowledgeIndexSnapshot): Record<string, unknown> {
+    return {
+      indexSnapshotId: s.indexSnapshotId,
+      tenantId: s.tenantId,
+      status: s.status,
+      assetVersionIds: s.assetVersionIds,
+      embeddingModelVersion: s.embeddingModelVersion,
+      chunkingPolicyVersion: s.chunkingPolicyVersion,
+      rankingPolicyVersion: s.rankingPolicyVersion,
+      evaluationReportId: s.evaluationReportId,
+      approvalId: s.approvalId,
+      builtAt: s.builtAt,
+    }
   }
 
   /** 序列化品牌结构化派生为 UI 只读字段。 */

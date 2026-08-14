@@ -77,6 +77,24 @@ const VIDEO_JSON = JSON.stringify({
   keyframes: [{ timestampMs: 3000, description: "产品特写" }],
 })
 
+/** index + evaluate + approve + promote，使多模态资产可检索。 */
+async function indexEvaluateApprovePromote(store: KnowledgeAssetStore, assetId: string) {
+  const snapshot = await store.index(assetId, {
+    taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
+  })
+  await store.evaluate(assetId, {
+    taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
+  })
+  await store.approve(assetId, {
+    taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
+  })
+  await store.promote(snapshot.indexSnapshotId, {
+    taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
+    evaluationReportId: "eval-1", approvalId: "approval-1",
+  })
+  return snapshot
+}
+
 describe("KB-4 门禁 1：图像证据必须包含 region", () => {
   it("图像 OCR 派生绑定 region，locator 为 image_region", () => {
     const { derivatives } = parseMultimodalAsset(IMAGE_JSON, "image", "av-1", "tenant-a", "sha256:img")
@@ -134,15 +152,7 @@ describe("KB-4 门禁 4：权限撤销后，多模态派生物不可再被引用
   it("revoke 图像资产后，查询不返回其 OCR 证据", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
     const { asset } = await store.ingest(makeMultimodalIngest("image", IMAGE_JSON), { actorId: "alice" })
-    await store.index(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
-    await store.evaluate(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
-    await store.approve(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
+    await indexEvaluateApprovePromote(store, asset.assetId)
     const before = await store.query(makeQuery({ query: "产品名称" }))
     expect(before.answerStatus).toBe("grounded")
 
@@ -158,15 +168,7 @@ describe("KB-4 多模态证据进入 KnowledgeAnswerWithEvidence", () => {
   it("图像查询返回 image_region locator 证据", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
     const { asset } = await store.ingest(makeMultimodalIngest("image", IMAGE_JSON), { actorId: "alice" })
-    await store.index(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
-    await store.evaluate(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
-    await store.approve(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
+    await indexEvaluateApprovePromote(store, asset.assetId)
     const res = await store.query(makeQuery({ query: "产品名称 蓝色按钮" }))
     expect(res.answerStatus).toBe("grounded")
     const locators = res.evidence.map((e) => e.locator)
@@ -176,15 +178,7 @@ describe("KB-4 多模态证据进入 KnowledgeAnswerWithEvidence", () => {
   it("视频查询返回 video_timecode locator 证据", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
     const { asset } = await store.ingest(makeMultimodalIngest("video", VIDEO_JSON), { actorId: "alice" })
-    await store.index(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
-    await store.evaluate(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
-    await store.approve(asset.assetId, {
-      taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    })
+    await indexEvaluateApprovePromote(store, asset.assetId)
     const res = await store.query(makeQuery({ query: "产品演示" }))
     expect(res.answerStatus).toBe("grounded")
     const locators = res.evidence.map((e) => e.locator)
