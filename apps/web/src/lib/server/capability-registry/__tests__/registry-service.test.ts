@@ -236,6 +236,14 @@ describe("Registry 写服务层（N1-2）", () => {
       expect(mocks.auditEventCreate).not.toHaveBeenCalled()
     })
 
+    it("并发唯一约束冲突（P2002）→ 幂等成功而非 500（N1-R2）", async () => {
+      mocks.contractCreate.mockRejectedValue({ code: "P2002" })
+      const result = await registerContract(adminCtx, validContract)
+      expect(result.contractId).toBe("trade.quote.generate")
+      expect(mocks.auditEventCreate).not.toHaveBeenCalled()
+      expect(mocks.auditLogCreate).not.toHaveBeenCalled()
+    })
+
     it("非 admin 角色 → 403", async () => {
       await expect(
         registerContract({ ...adminCtx, role: "MEMBER" }, validContract),
@@ -263,6 +271,14 @@ describe("Registry 写服务层（N1-2）", () => {
       expect(result.implementationId).toBe("pack.foreign-trade.quote.generate.v1")
       expect(mocks.implCreate).toHaveBeenCalledTimes(1)
       expect(mocks.auditEventCreate).toHaveBeenCalledTimes(1)
+    })
+
+    it("并发唯一约束冲突（P2002）→ 幂等成功而非 500（N1-R2）", async () => {
+      mocks.implCreate.mockRejectedValue({ code: "P2002" })
+      const result = await registerImplementation(adminCtx, validImpl)
+      expect(result.implementationId).toBe("pack.foreign-trade.quote.generate.v1")
+      expect(mocks.auditEventCreate).not.toHaveBeenCalled()
+      expect(mocks.auditLogCreate).not.toHaveBeenCalled()
     })
 
     it("契约不存在 → 404", async () => {

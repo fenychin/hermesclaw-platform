@@ -23,7 +23,15 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
     include: ['src/**/*.{test,spec}.{ts,tsx}', '../../tests/**/*.{test,spec}.{ts,tsx}'],
-    exclude: ['**/node_modules/**', '**/dist/**', 'src/__tests__/perf/**'],
+    exclude: [
+      '**/node_modules/**',
+      '**/dist/**',
+      'src/__tests__/perf/**',
+      // E2E / 集成测试需真实 PG（EX-1 豁免），只在 G1+G2 release gate 跑，不在无 PG 的「全局测试」跑
+      'src/test/e2e/**',
+      '**/*e2e*.test.ts',
+      '**/*integration*.test.ts',
+    ],
     // 防止 694 个测试集中运行时单个 worker 堆内存耗尽（默认 ~2GB）。
     // fork 池配合 --max-old-space-size，确保每个 worker 有充足内存且崩溃互不影响。
     pool: 'forks',
@@ -37,6 +45,14 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
       '@foreign-trade': path.resolve(__dirname, '../../industry-packs/foreign-trade/src'),
+      // monorepo workspace 包解析到源码目录（dist 被 gitignore 且 CI test 不 build），
+      // 指向 src 目录以支持子路径 import（如 @hermesclaw/hermes-kernel/policy）。
+      '@hermesclaw/event-contracts': path.resolve(__dirname, '../../packages/event-contracts/src'),
+      '@hermesclaw/hermes-kernel': path.resolve(__dirname, '../../packages/hermes-kernel/src'),
+      '@hermesclaw/openclaw-adapter': path.resolve(__dirname, '../../packages/openclaw-adapter/src'),
+      '@hermesclaw/industry-pack-sdk': path.resolve(__dirname, '../../packages/industry-pack-sdk/src'),
+      '@hermesclaw/hermes-runtime-pool': path.resolve(__dirname, '../../packages/hermes-runtime-pool/src'),
+      '@hermesclaw/shared-types': path.resolve(__dirname, '../../packages/shared-types/src'),
       'bcryptjs': path.resolve(__dirname, './node_modules/bcryptjs'),
       'server-only': path.resolve(__dirname, './src/test/stubs/server-only.ts'),
     },
@@ -44,7 +60,15 @@ export default defineConfig({
   server: {
     deps: {
       external: ['next-auth', '@auth/prisma-adapter'],
-      inline: ['@hermesclaw/event-contracts', '@hermesclaw/hermes-kernel', 'bcryptjs'],
+      inline: [
+        '@hermesclaw/event-contracts',
+        '@hermesclaw/hermes-kernel',
+        '@hermesclaw/openclaw-adapter',
+        '@hermesclaw/industry-pack-sdk',
+        '@hermesclaw/hermes-runtime-pool',
+        '@hermesclaw/shared-types',
+        'bcryptjs',
+      ],
     },
   },
 })

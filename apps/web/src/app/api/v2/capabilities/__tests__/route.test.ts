@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { GET, POST } from "../route"
 import { POST as resolvePOST } from "../resolve/route"
 import { POST as lifecyclePOST } from "../[id]/lifecycle/route"
+import { POST as revokePOST } from "../[id]/revoke/route"
 
 // ============================================================
 // mock：auth / logger / workspace（保留 hasMinRole 真实实现）
@@ -31,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   implFindFirst: vi.fn(),
   implFindMany: vi.fn(),
   implCreate: vi.fn(),
+  implUpdate: vi.fn(),
   statusFindFirst: vi.fn(),
   auditEventCreate: vi.fn(),
   auditLogCreate: vi.fn(),
@@ -49,6 +51,7 @@ vi.mock("@/lib/prisma", () => {
       findFirst: (...a: any[]) => mocks.implFindFirst(...a),
       findMany: (...a: any[]) => mocks.implFindMany(...a),
       create: (...a: any[]) => mocks.implCreate(...a),
+      update: (...a: any[]) => mocks.implUpdate(...a),
     },
     orrixCapabilityRuntimeStatus: { findFirst: (...a: any[]) => mocks.statusFindFirst(...a) },
     orrixCapabilityAuditEvent: { create: (...a: any[]) => mocks.auditEventCreate(...a) },
@@ -96,6 +99,7 @@ describe("/api/v2/capabilities 路由集成测试", () => {
     mocks.implFindFirst.mockResolvedValue(null)
     mocks.implFindMany.mockResolvedValue([])
     mocks.implCreate.mockResolvedValue({ id: "i-1" })
+    mocks.implUpdate.mockResolvedValue({ id: "i-1" })
     mocks.statusFindFirst.mockResolvedValue(null)
     mocks.auditEventCreate.mockResolvedValue({ id: "ae-1" })
     mocks.auditLogCreate.mockResolvedValue({ id: "al-1" })
@@ -169,5 +173,31 @@ describe("/api/v2/capabilities 路由集成测试", () => {
     )
     expect(res.status).toBe(422)
     expect((await res.json()).error).toBe("CAPABILITY_GUARD_REJECTED")
+  })
+
+  it("revoke 路由：立即撤销 → 200 且写审计（N1-R1）", async () => {
+    mocks.implFindFirst.mockResolvedValue({
+      id: "i-1", implementationId: "pack.foreign-trade.quote.generate.v1", capabilityId: "trade.quote.generate",
+      lifecycle: "active", payload: { capabilityId: "trade.quote.generate" },
+    })
+    const res = await revokePOST(
+      req("POST", { reason: "质量事故" }, "http://localhost/api/v2/capabilities/x/revoke"),
+      { params: Promise.resolve({ id: "pack.foreign-trade.quote.generate.v1" }) },
+    )
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.data.lifecycle).toBe("revoked")
+    expect(mocks.implUpdate).toHaveBeenCalledTimes(1)
+    expect(mocks.auditEventCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it("revoke 路由：缺 reason → 400 零写入", async () => {
+    const res = await revokePOST(
+      req("POST", {}, "http://localhost/api/v2/capabilities/x/revoke"),
+      { params: Promise.resolve({ id: "pack.foreign-trade.quote.generate.v1" }) },
+    )
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe("CAPABILITY_VALIDATION_FAILED")
+    expect(mocks.implUpdate).not.toHaveBeenCalled()
   })
 })

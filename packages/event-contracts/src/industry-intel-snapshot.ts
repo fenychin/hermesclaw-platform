@@ -86,7 +86,7 @@ export const IndustryIntelSnapshotSchema = z.object({
      * 雷达维度列表。
      * 数据链闭环：无 A1 产出且无 AgentLog 时返回空数组，前端展示等待态。
      */
-    dimensions: z.array(RadarDimensionSchema).min(0).max(16),
+    dimensions: z.array(RadarDimensionSchema).min(1).max(16),
     /**
      * 雷达计算模式（AGENTS.md §9.4 降级路径强制约定）：
      * - "llm+tavily" → 真实 Tavily + LLM 接入生效

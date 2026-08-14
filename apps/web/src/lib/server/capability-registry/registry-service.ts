@@ -221,6 +221,20 @@ async function findContract(capabilityId: string) {
   return contract
 }
 
+/**
+ * 判断是否 Prisma 唯一约束冲突（P2002）。
+ * 用于并发幂等兜底（N1-R2）：并发重复注册触发唯一约束时，转为幂等成功而非 500。
+ * 幂等正确性由 DB 唯一约束保证（原子），事务外 findFirst 仅作快路径优化。
+ */
+function isUniqueConstraintError(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    "code" in e &&
+    (e as { code?: unknown }).code === "P2002"
+  )
+}
+
 // ============================================================
 // 写函数
 // ============================================================
@@ -297,6 +311,10 @@ export async function registerContract(
   } catch (e) {
     if (e instanceof AuditWriteFailedError) {
       throw new RegistryServiceError("AUDIT_WRITE_FAILED", 500, e.message, { cause: e.cause })
+    }
+    if (isUniqueConstraintError(e)) {
+      // 并发幂等（N1-R2）：同键已存在 → 幂等成功，不重复写/审计
+      return { contractId: contract.capabilityId }
     }
     throw e
   }
@@ -400,6 +418,10 @@ export async function registerImplementation(
   } catch (e) {
     if (e instanceof AuditWriteFailedError) {
       throw new RegistryServiceError("AUDIT_WRITE_FAILED", 500, e.message, { cause: e.cause })
+    }
+    if (isUniqueConstraintError(e)) {
+      // 并发幂等（N1-R2）：同键已存在 → 幂等成功，不重复写/审计
+      return { implementationId: impl.implementationId }
     }
     throw e
   }
