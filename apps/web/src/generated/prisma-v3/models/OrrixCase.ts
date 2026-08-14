@@ -45,6 +45,7 @@ export type OrrixCaseMinAggregateOutputType = {
   createdBy: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  deadlineAt: Date | null
 }
 
 export type OrrixCaseMaxAggregateOutputType = {
@@ -58,6 +59,7 @@ export type OrrixCaseMaxAggregateOutputType = {
   createdBy: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  deadlineAt: Date | null
 }
 
 export type OrrixCaseCountAggregateOutputType = {
@@ -71,6 +73,7 @@ export type OrrixCaseCountAggregateOutputType = {
   createdBy: number
   createdAt: number
   updatedAt: number
+  deadlineAt: number
   _all: number
 }
 
@@ -94,6 +97,7 @@ export type OrrixCaseMinAggregateInputType = {
   createdBy?: true
   createdAt?: true
   updatedAt?: true
+  deadlineAt?: true
 }
 
 export type OrrixCaseMaxAggregateInputType = {
@@ -107,6 +111,7 @@ export type OrrixCaseMaxAggregateInputType = {
   createdBy?: true
   createdAt?: true
   updatedAt?: true
+  deadlineAt?: true
 }
 
 export type OrrixCaseCountAggregateInputType = {
@@ -120,6 +125,7 @@ export type OrrixCaseCountAggregateInputType = {
   createdBy?: true
   createdAt?: true
   updatedAt?: true
+  deadlineAt?: true
   _all?: true
 }
 
@@ -220,6 +226,7 @@ export type OrrixCaseGroupByOutputType = {
   createdBy: string
   createdAt: Date
   updatedAt: Date
+  deadlineAt: Date | null
   _count: OrrixCaseCountAggregateOutputType | null
   _avg: OrrixCaseAvgAggregateOutputType | null
   _sum: OrrixCaseSumAggregateOutputType | null
@@ -256,6 +263,7 @@ export type OrrixCaseWhereInput = {
   createdBy?: Prisma.StringFilter<"OrrixCase"> | string
   createdAt?: Prisma.DateTimeFilter<"OrrixCase"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"OrrixCase"> | Date | string
+  deadlineAt?: Prisma.DateTimeNullableFilter<"OrrixCase"> | Date | string | null
 }
 
 export type OrrixCaseOrderByWithRelationInput = {
@@ -269,6 +277,7 @@ export type OrrixCaseOrderByWithRelationInput = {
   createdBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrderInput | Prisma.SortOrder
 }
 
 export type OrrixCaseWhereUniqueInput = Prisma.AtLeast<{
@@ -285,6 +294,7 @@ export type OrrixCaseWhereUniqueInput = Prisma.AtLeast<{
   createdBy?: Prisma.StringFilter<"OrrixCase"> | string
   createdAt?: Prisma.DateTimeFilter<"OrrixCase"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"OrrixCase"> | Date | string
+  deadlineAt?: Prisma.DateTimeNullableFilter<"OrrixCase"> | Date | string | null
 }, "id" | "caseId" | "idempotencyKey">
 
 export type OrrixCaseOrderByWithAggregationInput = {
@@ -298,6 +308,7 @@ export type OrrixCaseOrderByWithAggregationInput = {
   createdBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.OrrixCaseCountOrderByAggregateInput
   _avg?: Prisma.OrrixCaseAvgOrderByAggregateInput
   _max?: Prisma.OrrixCaseMaxOrderByAggregateInput
@@ -319,6 +330,7 @@ export type OrrixCaseScalarWhereWithAggregatesInput = {
   createdBy?: Prisma.StringWithAggregatesFilter<"OrrixCase"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"OrrixCase"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"OrrixCase"> | Date | string
+  deadlineAt?: Prisma.DateTimeNullableWithAggregatesFilter<"OrrixCase"> | Date | string | null
 }
 
 export type OrrixCaseCreateInput = {
@@ -332,6 +344,7 @@ export type OrrixCaseCreateInput = {
   createdBy: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deadlineAt?: Date | string | null
 }
 
 export type OrrixCaseUncheckedCreateInput = {
@@ -345,6 +358,7 @@ export type OrrixCaseUncheckedCreateInput = {
   createdBy: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deadlineAt?: Date | string | null
 }
 
 export type OrrixCaseUpdateInput = {
@@ -358,6 +372,7 @@ export type OrrixCaseUpdateInput = {
   createdBy?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type OrrixCaseUncheckedUpdateInput = {
@@ -371,6 +386,7 @@ export type OrrixCaseUncheckedUpdateInput = {
   createdBy?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type OrrixCaseCreateManyInput = {
@@ -384,6 +400,7 @@ export type OrrixCaseCreateManyInput = {
   createdBy: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deadlineAt?: Date | string | null
 }
 
 export type OrrixCaseUpdateManyMutationInput = {
@@ -397,6 +414,7 @@ export type OrrixCaseUpdateManyMutationInput = {
   createdBy?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type OrrixCaseUncheckedUpdateManyInput = {
@@ -410,6 +428,7 @@ export type OrrixCaseUncheckedUpdateManyInput = {
   createdBy?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deadlineAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type OrrixCaseCountOrderByAggregateInput = {
@@ -423,6 +442,7 @@ export type OrrixCaseCountOrderByAggregateInput = {
   createdBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrder
 }
 
 export type OrrixCaseAvgOrderByAggregateInput = {
@@ -440,6 +460,7 @@ export type OrrixCaseMaxOrderByAggregateInput = {
   createdBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrder
 }
 
 export type OrrixCaseMinOrderByAggregateInput = {
@@ -453,6 +474,7 @@ export type OrrixCaseMinOrderByAggregateInput = {
   createdBy?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deadlineAt?: Prisma.SortOrder
 }
 
 export type OrrixCaseSumOrderByAggregateInput = {
@@ -472,6 +494,7 @@ export type OrrixCaseSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   createdBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deadlineAt?: boolean
 }, ExtArgs["result"]["orrixCase"]>
 
 export type OrrixCaseSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -485,6 +508,7 @@ export type OrrixCaseSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   createdBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deadlineAt?: boolean
 }, ExtArgs["result"]["orrixCase"]>
 
 export type OrrixCaseSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -498,6 +522,7 @@ export type OrrixCaseSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   createdBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deadlineAt?: boolean
 }, ExtArgs["result"]["orrixCase"]>
 
 export type OrrixCaseSelectScalar = {
@@ -511,9 +536,10 @@ export type OrrixCaseSelectScalar = {
   createdBy?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deadlineAt?: boolean
 }
 
-export type OrrixCaseOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "caseId" | "workspaceId" | "type" | "status" | "idempotencyKey" | "currentEpoch" | "createdBy" | "createdAt" | "updatedAt", ExtArgs["result"]["orrixCase"]>
+export type OrrixCaseOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "caseId" | "workspaceId" | "type" | "status" | "idempotencyKey" | "currentEpoch" | "createdBy" | "createdAt" | "updatedAt" | "deadlineAt", ExtArgs["result"]["orrixCase"]>
 
 export type $OrrixCasePayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "OrrixCase"
@@ -529,6 +555,10 @@ export type $OrrixCasePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     createdBy: string
     createdAt: Date
     updatedAt: Date
+    /**
+     * 等待截止时间（WAITING_EXTERNAL / WAITING_APPROVAL 时设置，供 cron 扫描超时）
+     */
+    deadlineAt: Date | null
   }, ExtArgs["result"]["orrixCase"]>
   composites: {}
 }
@@ -962,6 +992,7 @@ export interface OrrixCaseFieldRefs {
   readonly createdBy: Prisma.FieldRef<"OrrixCase", 'String'>
   readonly createdAt: Prisma.FieldRef<"OrrixCase", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"OrrixCase", 'DateTime'>
+  readonly deadlineAt: Prisma.FieldRef<"OrrixCase", 'DateTime'>
 }
     
 
