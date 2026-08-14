@@ -949,6 +949,7 @@ async function runWorkflowOnFailureFallback(args: {
     logSample: [args.failureReason.slice(0, 1000)],
     version: "1.0.0",
     status: "blocked",
+    reportType: "harness",
   }
   const { reportId: evaluationReportId } = await recordEvalFn({
     evaluation: fallbackEval,

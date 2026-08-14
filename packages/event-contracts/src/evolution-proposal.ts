@@ -41,7 +41,7 @@ export const EvolutionProposalSchema = z.object({
   targetComponent: TargetComponentSchema,
   /** 目标对象 ID（如 WorkflowTemplate.templateId / AgentPolicy.policyId）。 */
   targetObjectId: IdSchema,
-  /** 目标对象类型（对应 HarnessBundle 子对象名）。 */
+  /** 目标对象类型（对应 HarnessBundle 子对象名；N5 起追加 CapabilityImplementation 承载能力晋升提案）。 */
   targetObjectType: z.enum([
     "WorkflowTemplate",
     "AgentPolicy",
@@ -50,6 +50,7 @@ export const EvolutionProposalSchema = z.object({
     "MemoryPolicy",
     "ConnectorPolicy",
     "EvalRuleSet",
+    "CapabilityImplementation",
   ]),
   /** 变更前快照（JSON，用于对比与回滚）。 */
   previousState: z.unknown().optional(),

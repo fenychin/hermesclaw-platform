@@ -1,11 +1,8 @@
 /**
- * CAPABILITY 节点 LLM 语义执行（N4 follow-up：接 LLM 执行，替代 resolve+load 的 file I/O 观测）
+ * CAPABILITY 节点 LLM 语义执行（N4 产出；N5-1 升级为 token 级计费）
  *
- * 与 capability-executor.ts（resolve+load，文件 I/O）不同：本模块做「resolve → load skill
- * → load prompt → 调 LLM → 产出真实能力执行观测（cost/latency/success）」。
- *
- * LLM 调用通过 DI 注入（llmCall），单元测试用 mock，真实执行用 llm-provider.callLlmText。
- * 输出 HarnessNodeResultV1 的 metrics 携带真实 durationMs / costUsd，供 RuntimeStatus 回填。
+ * resolve → load skill → load prompt → 调 LLM → 产出真实能力执行观测。
+ * cost 从 token 级单价表计算（computeTokenCost），usage 缺失时 estimated=true 兜底（不伪造）。
  */
 import { readFileSync } from "node:fs"
 import { resolve, dirname } from "node:path"
@@ -13,15 +10,22 @@ import { fileURLToPath } from "node:url"
 import yaml from "yaml"
 import type { HarnessNodeResultV1 } from "@hermesclaw/event-contracts"
 import { resolveEntryRef } from "./capability-executor"
+import { computeTokenCost, type TokenUsage } from "./token-cost"
 
 /** repo 根目录（从本文件位置向上 6 层）。 */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..")
 
+export interface LlmCallResult {
+  text: string
+  /** token 用量（provider 返回时提供，缺失则 estimated）。 */
+  usage?: TokenUsage | null
+  provider?: string
+  model?: string
+}
+
 export interface LlmExecuteDeps {
-  /** LLM 调用（DI）：返回文本输出。真实实现 = llm-provider.callLlmText。 */
-  llmCall: (opts: { systemPrompt: string; userPrompt: string }) => Promise<string>
-  /** 成本估算（DI）：输出长度 → costUsd。真实实现按 provider 计费。 */
-  estimateCost?: (outputLength: number) => number
+  /** LLM 调用（DI）：返回文本 + token 用量 + provider/model。真实实现 = llm-provider 的 usage-aware 调用。 */
+  llmCall: (opts: { systemPrompt: string; userPrompt: string }) => Promise<LlmCallResult>
 }
 
 export interface LlmExecuteResult {
@@ -31,6 +35,7 @@ export interface LlmExecuteResult {
     success: boolean
     durationMs: number
     costUsd: number
+    costEstimated: boolean
     outputLength: number
   }
 }
@@ -55,13 +60,15 @@ export async function executeCapabilityWithLlm(
   const started = Date.now()
 
   let systemPrompt: string
-  let output: string
+  let output = ""
+  let usage: TokenUsage | null = null
+  let provider = "deepseek"
+  let model = "deepseek-chat"
   let success = true
   let failureReason: string | null = null
 
   try {
     const skill = loadSkill(entryRef)
-    // 优先 systemPromptRef 对应的 prompt；缺省用 skill description 兜底
     if (skill.promptRef) {
       try {
         const promptPath = resolve(REPO_ROOT, "industry-packs", packId, "prompts", `${skill.promptRef}.md`)
@@ -72,7 +79,11 @@ export async function executeCapabilityWithLlm(
     } else {
       systemPrompt = skill.description || `执行能力 ${skillId}`
     }
-    output = await deps.llmCall({ systemPrompt, userPrompt: userInput })
+    const callResult = await deps.llmCall({ systemPrompt, userPrompt: userInput })
+    output = callResult.text
+    usage = callResult.usage ?? null
+    provider = callResult.provider ?? provider
+    model = callResult.model ?? model
   } catch (e) {
     success = false
     output = ""
@@ -80,19 +91,25 @@ export async function executeCapabilityWithLlm(
   }
 
   const durationMs = Date.now() - started
-  const costUsd = deps.estimateCost ? deps.estimateCost(output.length) : 0
+  const costResult = computeTokenCost(provider, model, usage)
 
   const nodeResult: HarnessNodeResultV1 = {
     nodeId,
     status: success ? "success" : "failed",
     output: success ? { text: output, length: output.length } : {},
     evidenceRefs: success ? [`skill:${skillId}`] : [],
-    metrics: { durationMs, costUsd },
+    metrics: { durationMs, costUsd: costResult.costUsd },
     failureReason,
   }
 
   return {
     nodeResult,
-    observation: { success, durationMs, costUsd, outputLength: output.length },
+    observation: {
+      success,
+      durationMs,
+      costUsd: costResult.costUsd,
+      costEstimated: costResult.estimated,
+      outputLength: output.length,
+    },
   }
 }

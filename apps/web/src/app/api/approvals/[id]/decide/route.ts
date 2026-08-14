@@ -2,7 +2,7 @@ import { withRBAC } from "@/lib/server/api-handler";
 import { decideApprovalCheckpoint, ApprovalConfirmationRequiredError } from "@/lib/server/approval";
 import type { RouteContext } from "@/lib/server/api-handler";
 import { prisma } from "@/lib/prisma";
-import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE } from "@hermesclaw/event-contracts";
+import { AuditAction, INVITE_CAMPAIGN_CREATE_APPROVAL_TYPE, type CapabilityLifecycle } from "@hermesclaw/event-contracts";
 import { checkAutomationGate } from "@/lib/server/guardrail";
 // P0-E.1 修复：统一审计入口（替代 7 处 prisma.auditLog.create 直写）
 import { writeAuditLog, createAuditEntry, updateAuditEntry } from "@/lib/server/audit";
@@ -469,6 +469,43 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       });
     }
   }
+  // ─── N5 追加：能力晋升审批回调（scorecard 门禁已在提案时校验，审批通过即迁移）───
+  let promotionTransitionError: string | null = null
+  if (
+    decision === "approved" &&
+    snapshotType === "capability.promotion" &&
+    typeof inputSnapshot?.implementationId === "string" &&
+    typeof inputSnapshot?.to === "string"
+  ) {
+    try {
+      const { executeLifecycleTransition } = await import(
+        "@/lib/server/capability-registry/registry-service"
+      );
+      await executeLifecycleTransition(
+        {
+          workspaceId: ctx.workspaceId,
+          actorId: decidedBy,
+          role: ctx.role,
+          policySnapshotVersion: checkpoint.policySnapshotVersion,
+        },
+        inputSnapshot.implementationId as string,
+        inputSnapshot.to as CapabilityLifecycle,
+      );
+    } catch (promotionErr) {
+      promotionTransitionError = String(promotionErr)
+      console.error("[decide] capability promotion transition failed:", promotionErr);
+      await writeAuditLog({
+        workspaceId: ctx.workspaceId,
+        actor: decidedBy,
+        action: "capability.promotion.transition_failed",
+        targetType: "capability",
+        targetId: inputSnapshot.implementationId,
+        detail: `审批通过但晋升迁移失败：${String(promotionErr)}`,
+        riskLevel: "high",
+        triggeredBy: "user",
+      });
+    }
+  }
   // ─── N4 追加：Case 审批 Signal 回调（审批决定 → approval Signal → advanceCase）───
   let caseApprovalError: string | null = null
   if (
@@ -500,5 +537,5 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
     ? `/brain/connectors?approved=${encodeURIComponent(checkpoint.checkpointId)}&connector=${encodeURIComponent(connectorIdFromSnapshot)}`
     : null;
 
-  return Response.json({ success: true, data: { ...checkpoint, lifecycleTransitionError }, redirect });
+  return Response.json({ success: true, data: { ...checkpoint, lifecycleTransitionError, promotionTransitionError }, redirect });
 }, "MEMBER");

@@ -3,19 +3,25 @@ import { executeCapabilityWithLlm } from "../llm-capability-executor"
 import { buildRuntimeStatus } from "../runtime-status-writer"
 
 describe("LLM 执行 + RuntimeStatus 回填（N4 follow-up）", () => {
-  it("executeCapabilityWithLlm：加载 prompt → 调 LLM → 产出真实观测", async () => {
-    const llmCall = vi.fn().mockResolvedValue("这是询盘分级结果")
+  it("executeCapabilityWithLlm：加载 prompt → 调 LLM → token 级 cost 产出真实观测", async () => {
+    const llmCall = vi.fn().mockResolvedValue({
+      text: "这是询盘分级结果",
+      usage: { promptTokens: 44, completionTokens: 323 },
+      provider: "deepseek",
+      model: "deepseek-chat",
+    })
     const result = await executeCapabilityWithLlm(
       "industry-packs/foreign-trade/skills/inquiry-grade.yaml",
       "n-cap",
       "客户询盘：需要 100 个不锈钢水杯",
-      { llmCall, estimateCost: (len) => len * 0.0001 },
+      { llmCall },
     )
     expect(result.nodeResult.status).toBe("success")
     expect(result.nodeResult.output.length).toBeGreaterThan(0)
     expect(result.observation.success).toBe(true)
     expect(result.observation.durationMs).toBeGreaterThanOrEqual(0)
     expect(result.observation.costUsd).toBeGreaterThan(0)
+    expect(result.observation.costEstimated).toBe(false)
     expect(llmCall).toHaveBeenCalledTimes(1)
     // systemPrompt 来自 inquiry-analysis prompt（非空）
     const callArg = llmCall.mock.calls[0][0]

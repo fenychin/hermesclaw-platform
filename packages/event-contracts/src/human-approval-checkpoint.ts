@@ -51,6 +51,8 @@ export const ApprovalTriggerReason = {
   MEMORY_POLICY_CHANGE: 'memory.policy.change',
   /** 评估窗口指标触发自适应优化规则审批 */
   EVAL_WINDOW_ADAPTIVE: 'eval.window.adaptive',
+  /** 能力晋升（scorecard 门禁通过后请求生命周期晋升） */
+  CAPABILITY_PROMOTION: 'capability.promotion',
 } as const
 
 export type ApprovalTriggerReason = (typeof ApprovalTriggerReason)[keyof typeof ApprovalTriggerReason]
@@ -69,6 +71,7 @@ export const ApprovalTriggerReasonSchema = z.enum([
   ApprovalTriggerReason.SKILL_DRAFT_REVIEW,
   ApprovalTriggerReason.MEMORY_POLICY_CHANGE,
   ApprovalTriggerReason.EVAL_WINDOW_ADAPTIVE,
+  ApprovalTriggerReason.CAPABILITY_PROMOTION,
 ])
 
 /**
