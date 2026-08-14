@@ -3837,3 +3837,62 @@ model OrrixCapabilityAuditEvent {
   @@index([workspaceId, eventType, createdAt])
   @@map("orrix_capability_audit_events")
 }
+
+// ─── N4 Case 运行时（长周期 Case / Epoch / Checkpoint / Signal）───
+
+model OrrixCase {
+  id             String   @id @default(cuid())
+  caseId         String   @unique
+  workspaceId    String
+  type           String // e.g. "foreign_trade.inquiry_triage"
+  status         String   @default("DRAFT")
+  idempotencyKey String   @unique
+  currentEpoch   Int      @default(0)
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([workspaceId, status])
+  @@map("orrix_cases")
+}
+
+model OrrixCaseEpoch {
+  id        String   @id @default(cuid())
+  epochId   String   @unique
+  caseId    String
+  epochNo   Int
+  planId    String?
+  status    String   @default("RUNNING")
+  summaryId String?
+  createdAt DateTime @default(now())
+
+  @@unique([caseId, epochNo])
+  @@map("orrix_case_epochs")
+}
+
+model OrrixCaseCheckpoint {
+  id              String   @id @default(cuid())
+  checkpointId    String   @unique
+  caseId          String
+  epochNo         Int
+  frozenVersions  Json
+  contextSnapshot Json
+  createdAt       DateTime @default(now())
+
+  @@unique([caseId, epochNo])
+  @@map("orrix_case_checkpoints")
+}
+
+model OrrixCaseSignal {
+  id             String    @id @default(cuid())
+  signalId       String    @unique
+  caseId         String
+  type           String // approval | external | timeout | callback
+  idempotencyKey String    @unique
+  payload        Json
+  receivedAt     DateTime  @default(now())
+  consumedAt     DateTime?
+
+  @@index([caseId, type])
+  @@map("orrix_case_signals")
+}
