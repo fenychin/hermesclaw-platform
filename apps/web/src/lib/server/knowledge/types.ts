@@ -74,7 +74,17 @@ export interface KnowledgeDerivative {
   derivativeId: string
   assetVersionId: string
   tenantId: string
-  kind: "chunk" | "design_token" | "component" | "brand_rule"
+  kind:
+    | "chunk"
+    | "design_token"
+    | "component"
+    | "brand_rule"
+    | "image_ocr"
+    | "image_region"
+    | "visual_description"
+    | "video_transcript"
+    | "video_timecode_segment"
+    | "video_keyframe"
   /** 段落/分块编号（1-based），作为 locator 的 paragraph 或 page。 */
   index: number
   text: string
@@ -83,7 +93,7 @@ export interface KnowledgeDerivative {
   principals: string[]
   sensitivity: KnowledgeSensitivity
   sourceDigest: string
-  /** 证据定位器（KB-3：品牌派生物用 design_token/component，文本用 paragraph）。 */
+  /** 证据定位器（KB-3：品牌派生物用 design_token/component，文本用 paragraph；KB-4：多模态用 image_region/video_timecode）。 */
   locator: KnowledgeEvidenceLocator
 }
 
@@ -113,6 +123,45 @@ export interface BrandDesignSystemDerivative {
   sourceDigest: string
   /** 品牌系统版本（官方发布时标记，Draft 无）。 */
   version: string | null
+}
+
+/**
+ * 多模态结构化派生物（KB-4）。
+ *
+ * 图像与视频资产的可审计派生物，每条必须绑定区域/时间码定位器与生成器版本。
+ * OCR 文本、字幕、视觉描述均视为不可信内容，命中注入标记时进入隔离。
+ */
+export interface MultimodalDerivative {
+  derivativeId: string
+  assetVersionId: string
+  tenantId: string
+  kind:
+    | "image_ocr"
+    | "image_region"
+    | "visual_description"
+    | "video_transcript"
+    | "video_timecode_segment"
+    | "video_keyframe"
+  /** 图像 ID（图像资产）。 */
+  imageId: string | null
+  width: number | null
+  height: number | null
+  /** 图像区域 [x, y, w, h]（image_ocr / image_region）。 */
+  region: [number, number, number, number] | null
+  /** OCR/视觉描述/字幕的文本内容。 */
+  text: string
+  /** 视频时长（视频资产）。 */
+  durationMs: number | null
+  /** 时间码段（video_transcript / video_timecode_segment）。 */
+  startMs: number | null
+  endMs: number | null
+  /** 关键帧时间戳（video_keyframe）。 */
+  timestampMs: number | null
+  /** 生成器版本（视觉描述 / OCR / ASR 模型版本）。 */
+  generatorVersion: string
+  /** 风险标记（注入检测命中）。 */
+  riskFlags: string[]
+  sourceDigest: string
 }
 
 /** 索引快照（不可变，绑定生成器版本）。 */

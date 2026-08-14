@@ -30,11 +30,13 @@ import {
 } from "./retrieval"
 import { EMBEDDING_MODEL_VERSION } from "./embedding"
 import { parseBrandAsset } from "./brand-parser"
+import { parseMultimodalAsset } from "./multimodal-parser"
 import type {
   KnowledgeAsset,
   KnowledgeAssetVersion,
   KnowledgeDerivative,
   BrandDesignSystemDerivative,
+  MultimodalDerivative,
   KnowledgeIndexSnapshot,
   KnowledgeAclDecision,
   KnowledgeQuery,
@@ -97,6 +99,7 @@ export class KnowledgeAssetStore {
   private versions = new Map<string, KnowledgeAssetVersion>()
   private derivatives = new Map<string, KnowledgeDerivative[]>()
   private brandDerivatives = new Map<string, BrandDesignSystemDerivative[]>()
+  private multimodalDerivatives = new Map<string, MultimodalDerivative[]>()
   private snapshots = new Map<string, KnowledgeIndexSnapshot>()
   private queries = new Map<string, KnowledgeQuery>()
   private evidence = new Map<string, KnowledgeEvidence[]>()
@@ -142,6 +145,10 @@ export class KnowledgeAssetStore {
       parsed.asset.kind === "brand_design_system" ||
       parsed.asset.kind === "design_tokens" ||
       parsed.asset.kind === "brand_component_doc"
+    const isMultimodal =
+      parsed.asset.kind === "image" ||
+      parsed.asset.kind === "video" ||
+      parsed.asset.kind === "audio"
     const asset: KnowledgeAsset = {
       assetId,
       tenantId: parsed.tenantId,
@@ -182,7 +189,7 @@ export class KnowledgeAssetStore {
     this.assets.set(assetId, asset)
     this.versions.set(assetVersionId, version)
 
-    // 按 kind 分支解析：品牌结构化资产走品牌解析器，普通文本走分块。
+    // 按 kind 分支解析：品牌结构化资产走品牌解析器，多模态走多模态解析器，普通文本走分块。
     if (isBrand) {
       const { derivatives, searchable } = parseBrandAsset(
         request.content,
@@ -200,6 +207,31 @@ export class KnowledgeAssetStore {
       }
       this.brandDerivatives.set(assetVersionId, derivatives)
       this.derivatives.set(assetVersionId, searchable)
+    } else if (isMultimodal) {
+      const { derivatives, searchable } = parseMultimodalAsset(
+        request.content,
+        parsed.asset.kind,
+        assetVersionId,
+        parsed.tenantId,
+        parsed.asset.contentDigest,
+      )
+      // 多模态派生可检索文本需要绑定真实 ACL。
+      const principals = parsed.accessPolicy.principals
+      for (const s of searchable) {
+        s.aclVersion = parsed.accessPolicy.aclVersion
+        s.principals = principals
+        s.sensitivity = parsed.asset.sensitivity
+      }
+      // 注入检测：命中风险的派生不进入索引（隔离），但仍保留可追溯。
+      const injected = derivatives.some((d) => d.riskFlags.length > 0)
+      this.multimodalDerivatives.set(assetVersionId, derivatives)
+      if (injected) {
+        version.status = "quarantined"
+        asset.status = "quarantined"
+        this.derivatives.set(assetVersionId, [])
+      } else {
+        this.derivatives.set(assetVersionId, searchable)
+      }
     } else {
       this.derivatives.set(
         assetVersionId,
@@ -767,6 +799,11 @@ export class KnowledgeAssetStore {
   /** 列出某资产版本的全部品牌结构化派生（供 Brand System 视图 + 测试）。 */
   listBrandDerivatives(assetVersionId: string): BrandDesignSystemDerivative[] {
     return this.brandDerivatives.get(assetVersionId) ?? []
+  }
+
+  /** 列出某资产版本的全部多模态派生（供测试 + 未来 UI）。 */
+  listMultimodalDerivatives(assetVersionId: string): MultimodalDerivative[] {
+    return this.multimodalDerivatives.get(assetVersionId) ?? []
   }
 
   /** 列出本租户全部品牌资产（kind 属于品牌域）。 */
