@@ -115,6 +115,66 @@ export function buildPromotionProposal(
 }
 
 // ============================================================
+// 纯函数：退化撤销（RuntimeStatus 退化 → 撤销提案，§10 #7）
+// ============================================================
+
+/**
+ * 退化撤销检测（纯函数）：硬门禁事故 → 撤销提案（一票否决，不被综合高分抵消）。
+ * 软门禁不足 / 样本量不足不触发撤销（那是「暂缓晋升」而非「撤销」）。
+ */
+export function shouldProposeRevocation(gate: PromotionGateResult): {
+  propose: boolean
+  reasons: string[]
+} {
+  const hardBlocks = gate.blockedReasons.filter((r) => r.startsWith("HARD_BLOCK:"))
+  return { propose: hardBlocks.length > 0, reasons: hardBlocks }
+}
+
+/**
+ * 组装撤销提案（EvolutionProposal，复用既有 schema）。
+ * 与 buildPromotionProposal 同载体，但目标 lifecycle=revoked，语义为「退化撤销」。
+ */
+export function buildRevocationProposal(
+  scorecard: ScorecardResult,
+  input: BuildPromotionProposalInput,
+): EvolutionProposal {
+  return {
+    proposalId: input.proposalId,
+    workspaceId: scorecard.workspaceId,
+    triggeredBy: "auto",
+    triggerReason: "capability.revocation.degraded",
+    problemStatement: `能力 ${input.capabilityId} 检测到安全事故（硬门禁），请求从 ${input.from} 撤销到 revoked`,
+    evidence: scorecard.dimensions
+      .filter((d) => d.status === "measured")
+      .map((d) => `${d.dimension}: ${d.value === null ? "—" : d.value.toFixed(2)}`),
+    targetComponent: "工具接入",
+    targetObjectId: input.implementationId,
+    targetObjectType: "CapabilityImplementation",
+    previousState: { lifecycle: input.from },
+    proposedState: { lifecycle: "revoked" },
+    riskLevel: "high",
+    automationLevel: "L4",
+    requiresHumanApproval: true,
+    estimatedImpact: `将能力 ${input.implementationId} 从 ${input.from} 撤销到 revoked（硬门禁事故一票否决）`,
+    rollbackPlan: `恢复时走 revoked→draft，需 newImplementationVersion + incidentReviewRef`,
+    evaluationMetrics: {
+      errorRate: scorecard.sampleSize > 0 ? 1 - scorecard.successRate : 0,
+      successRate: scorecard.sampleSize > 0 ? scorecard.successRate : 0,
+      totalLogs: scorecard.sampleSize,
+      windowHours: Math.max(1, Math.round(scorecard.windowMinutes / 60)),
+    },
+    status: "pending",
+    reviewedBy: null,
+    reviewedAt: null,
+    implementedAt: null,
+    reportMd: `能力撤销提案：${input.capabilityId} ${input.from} → revoked（硬门禁事故）`,
+    createdAt: input.createdAt,
+    updatedAt: input.createdAt,
+    version: EVOLUTION_PROPOSAL_VERSION,
+  }
+}
+
+// ============================================================
 // 编排：生成 Scorecard → 门禁 → 提案 + 审批单（DI，可单测）
 // ============================================================
 

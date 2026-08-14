@@ -9,8 +9,10 @@ import type { CapabilityRuntimeStatusV1 } from "@hermesclaw/event-contracts"
 import { EvolutionProposalSchema } from "@hermesclaw/event-contracts"
 import {
   buildPromotionProposal,
+  buildRevocationProposal,
   proposePromotion,
   shouldProposePromotion,
+  shouldProposeRevocation,
   type PromotionWriteDeps,
 } from "../promotion-proposal"
 import type { ScorecardConfig, ScorecardDataSource, ScorecardResult } from "../scorecard-builder"
@@ -197,5 +199,47 @@ describe("proposePromotion（编排）", () => {
       }),
     ).rejects.toThrow()
     expect(writes.createApprovalCheckpoint).not.toHaveBeenCalled()
+  })
+})
+
+describe("退化撤销（§10 #7）", () => {
+  it("shouldProposeRevocation：硬门禁事故 → 撤销提案", () => {
+    const r = shouldProposeRevocation({
+      eligible: false,
+      blockedReasons: ["HARD_BLOCK:security"],
+      gateResults: [],
+      insufficientData: false,
+    })
+    expect(r.propose).toBe(true)
+    expect(r.reasons).toContain("HARD_BLOCK:security")
+  })
+
+  it("shouldProposeRevocation：软门禁不足 / 样本不足 → 不撤销（暂缓晋升而非撤销）", () => {
+    expect(shouldProposeRevocation({
+      eligible: false,
+      blockedReasons: ["SOFT_GATE:schema_pass_rate"],
+      gateResults: [],
+      insufficientData: false,
+    }).propose).toBe(false)
+    expect(shouldProposeRevocation({
+      eligible: false,
+      blockedReasons: ["INSUFFICIENT_DATA"],
+      gateResults: [],
+      insufficientData: true,
+    }).propose).toBe(false)
+  })
+
+  it("buildRevocationProposal：目标 lifecycle=revoked，通过契约校验", () => {
+    const proposal = buildRevocationProposal(makeScorecard(), {
+      implementationId: "impl.a",
+      capabilityId: "cap.a",
+      from: "active",
+      to: "revoked",
+      proposalId: "PRO-impl.a-rev-1",
+      createdAt: "2026-08-14T00:00:00.000Z",
+    })
+    expect(proposal.proposedState).toEqual({ lifecycle: "revoked" })
+    expect(proposal.targetObjectType).toBe("CapabilityImplementation")
+    expect(() => EvolutionProposalSchema.parse(proposal)).not.toThrow()
   })
 })
