@@ -10,6 +10,14 @@ import type { CapabilityLifecycle, CapabilityRuntimeStatusV1 } from "@hermesclaw
 /** 硬门禁事故类型（一票否决，不被综合高分抵消）。 */
 export const HARD_BLOCK_INCIDENTS = ["security", "compliance", "cross-tenant", "forged-receipt"] as const
 
+/** 能力事故事件审计前缀（写入方与读取方共享约定：capability.incident.<type>）。 */
+export const INCIDENT_EVENT_PREFIX = "capability.incident."
+
+/** 事故类型 → 审计事件类型。 */
+export function incidentEventType(type: string): string {
+  return `${INCIDENT_EVENT_PREFIX}${type}`
+}
+
 export interface PromotionGateInput {
   from: CapabilityLifecycle
   to: CapabilityLifecycle
