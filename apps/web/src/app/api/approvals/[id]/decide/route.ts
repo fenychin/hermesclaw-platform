@@ -469,6 +469,26 @@ export const POST = withRBAC(async (request: any, ctx: any, routeContext: RouteC
       });
     }
   }
+  // ─── N4 追加：Case 审批 Signal 回调（审批决定 → approval Signal → advanceCase）───
+  let caseApprovalError: string | null = null
+  if (
+    snapshotType === "capability.case.approval" &&
+    typeof inputSnapshot?.caseId === "string"
+  ) {
+    try {
+      const { receiveCaseSignal } = await import("@/lib/server/case-runtime/case-workflow");
+      await receiveCaseSignal(inputSnapshot.caseId as string, {
+        signalId: `sig-approval-${id}`,
+        caseId: inputSnapshot.caseId as string,
+        type: "approval",
+        idempotencyKey: `approval:${inputSnapshot.caseId}:${id}`,
+        payload: { approved: decision === "approved" },
+      });
+    } catch (caseErr) {
+      caseApprovalError = String(caseErr)
+      console.error("[decide] capability case approval signal failed:", caseErr);
+    }
+  }
   // ─── END Stage 3 P0 追加 ────────────────────────────────────────────────────
 
   // v3.44.10-dev 上线闭环：响应中携带 redirect 字段，告知前端下一步去哪

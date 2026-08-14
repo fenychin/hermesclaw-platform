@@ -19,6 +19,7 @@ import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/server/audit";
 import { logger } from "@/lib/logger";
 import { tickUserCronSchedules } from "@/lib/server/scheduler/user-cron-runner";
+import { scanCaseTimeouts } from "@/lib/server/case-runtime/case-timeout-scanner";
 import { verifyCronSecret } from "@/lib/server/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,8 @@ export async function GET(request: Request): Promise<NextResponse> {
     );
 
     const result = await tickUserCronSchedules(new Date());
+    // N4 收口：Case 超时扫描（复用同一 cron 通道，不新建调度器；超时≠失败，只产 Signal）
+    const caseTimeout = await scanCaseTimeouts(new Date());
 
     // AGENTS.md §3.5 维护清理约定：Cron 执行结果写入 maintenance.* 审计
     void writeAuditLog({
@@ -46,7 +49,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       workspaceId: "system",
     });
 
-    return NextResponse.json({ success: true, data: result });
+    return NextResponse.json({ success: true, data: { ...result, caseTimeout } });
   } catch (err: any) {
     logger.error("[cron-user-cron-tick] 失败", {
       error: err?.message ?? "未知错误",

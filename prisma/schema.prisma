@@ -3851,8 +3851,11 @@ model OrrixCase {
   createdBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  /// 等待截止时间（WAITING_EXTERNAL / WAITING_APPROVAL 时设置，供 cron 扫描超时）
+  deadlineAt     DateTime?
 
   @@index([workspaceId, status])
+  @@index([status, deadlineAt])
   @@map("orrix_cases")
 }
 

@@ -2565,7 +2565,8 @@ export const OrrixCaseScalarFieldEnum = {
   currentEpoch: 'currentEpoch',
   createdBy: 'createdBy',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  deadlineAt: 'deadlineAt'
 } as const
 
 export type OrrixCaseScalarFieldEnum = (typeof OrrixCaseScalarFieldEnum)[keyof typeof OrrixCaseScalarFieldEnum]
