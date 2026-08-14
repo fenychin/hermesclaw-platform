@@ -10,7 +10,7 @@ import { validatePlan } from "../harness-plan/validate-plan"
 import { authorizePlan } from "../harness-plan/authorize"
 import { executePlan } from "../harness-plan/executor"
 import { executeCapabilitySkill } from "../harness-plan/capability-executor"
-import { buildCheckpoint } from "./checkpoint-writer"
+import { buildCheckpoint, type CaseCheckpoint } from "./checkpoint-writer"
 
 export interface EpochRunnerDeps {
   writeAudit: (eventType: string, payload: Record<string, unknown>) => Promise<void>
@@ -23,6 +23,8 @@ export interface EpochResult {
   planHash: string
   completed: boolean
   checkpointId: string
+  /** 完整 Checkpoint（含 frozenVersions/contextSnapshot），供编排层持久化。 */
+  checkpoint: CaseCheckpoint
   nodeResults: HarnessNodeResultV1[]
   authorizationId: string
   executionId: string
@@ -94,6 +96,7 @@ export async function runEpoch(
     planHash: plan.planHash,
     completed: executeResult.completed,
     checkpointId: checkpoint.checkpointId,
+    checkpoint,
     nodeResults: executeResult.nodeResults,
     authorizationId: authz.authorizationId,
     executionId,
