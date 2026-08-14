@@ -14,10 +14,10 @@ const mocks = vi.hoisted(() => ({
   implFindFirst: vi.fn(),
   bindingFindMany: vi.fn(),
   statusFindFirst: vi.fn(),
-  // 写操作 spy（resolve 只读性：不得被调用）
-  anyCreate: vi.fn(),
-  anyUpdate: vi.fn(),
-  anyDelete: vi.fn(),
+  statusFindMany: vi.fn(),
+  // 路由审计（read-path best-effort）
+  auditEventCreate: vi.fn(),
+  auditLogCreate: vi.fn(),
 }))
 
 vi.mock("@/lib/prisma", () => ({
@@ -35,6 +35,13 @@ vi.mock("@/lib/prisma", () => ({
     },
     orrixCapabilityRuntimeStatus: {
       findFirst: (...a: any[]) => mocks.statusFindFirst(...a),
+      findMany: (...a: any[]) => mocks.statusFindMany(...a),
+    },
+    orrixCapabilityAuditEvent: {
+      create: (...a: any[]) => mocks.auditEventCreate(...a),
+    },
+    auditLog: {
+      create: (...a: any[]) => mocks.auditLogCreate(...a),
     },
   },
 }))
@@ -62,20 +69,32 @@ const contract = {
   lifecycle: "draft",
 }
 
-function implRow(overrides: Record<string, any> = {}) {
+function implPayload(overrides: Record<string, any> = {}) {
   return {
     implementationId: "pack.foreign-trade.quote.generate.v1",
     capabilityId: "trade.quote.generate",
+    contractVersionRange: "^1.0.0",
+    implementationVersion: "1.0.0",
+    owner: { type: "orrix-pack", ownerId: "foreign-trade", teamId: "team-ft" },
+    scope: { workspaceId: null, packId: "foreign-trade", regions: [] },
+    runtime: { kind: "orrix-core-skill", entryRef: "skill:x", authRef: null, timeoutMs: 30000, maxRetries: 1, maxCostUsd: 1 },
+    modelProfile: null,
+    permissions: { allowedDataClasses: ["PUBLIC", "INTERNAL"], toolScopes: ["pricing.read"], externalWrite: false },
+    quality: { evaluationProfileRef: "eval://x", minSchemaPassRate: 0.9, minEvidenceCoverage: 0.8, minPolicyComplianceRate: 1.0, maxHumanOverrideRate: 0.1 },
+    fallback: { mode: "fallback", targets: [] },
     lifecycle: "draft",
-    payload: {
-      implementationId: "pack.foreign-trade.quote.generate.v1",
-      capabilityId: "trade.quote.generate",
-      contractVersionRange: "^1.0.0",
-      implementationVersion: "1.0.0",
-      scope: { workspaceId: null },
-      ...overrides.payload,
-    },
     ...overrides,
+  }
+}
+
+function implRow(overrides: Record<string, any> = {}) {
+  const payload = implPayload(overrides.payload ?? {})
+  const implementationId = overrides.implementationId ?? payload.implementationId
+  return {
+    implementationId,
+    capabilityId: payload.capabilityId,
+    lifecycle: overrides.lifecycle ?? "draft",
+    payload: { ...payload, implementationId },
   }
 }
 
@@ -88,6 +107,9 @@ describe("registry-query 只读查询层", () => {
     mocks.implFindFirst.mockResolvedValue(null)
     mocks.bindingFindMany.mockResolvedValue([])
     mocks.statusFindFirst.mockResolvedValue(null)
+    mocks.statusFindMany.mockResolvedValue([])
+    mocks.auditEventCreate.mockResolvedValue({ id: "ae-1" })
+    mocks.auditLogCreate.mockResolvedValue({ id: "al-1" })
   })
 
   describe("listCapabilities workspace 隔离", () => {
@@ -98,7 +120,7 @@ describe("registry-query 只读查询层", () => {
     })
   })
 
-  describe("resolveCapabilities 只读性", () => {
+  describe("resolveCapabilities 只读 + 稀疏选择（N2-3）", () => {
     beforeEach(() => {
       mocks.contractFindFirst.mockResolvedValue({
         capabilityId: "trade.quote.generate",
@@ -107,36 +129,84 @@ describe("registry-query 只读查询层", () => {
       })
     })
 
-    it("返回含排除原因的 candidates，score/scoreBreakdown 恒 null", async () => {
+    it("eligible 填 score，excluded 填 null，selected 填真实值 + 写路由审计", async () => {
       mocks.implFindMany.mockResolvedValue([
         implRow({ lifecycle: "draft" }),
-        implRow({ lifecycle: "active", implementationId: "pack.foreign-trade.quote.generate.v2", payload: { implementationId: "pack.foreign-trade.quote.generate.v2", contractVersionRange: "^1.0.0", scope: { workspaceId: null } } }),
-        implRow({ lifecycle: "active", implementationId: "pack.foreign-trade.quote.generate.v3", payload: { implementationId: "pack.foreign-trade.quote.generate.v3", contractVersionRange: "^2.0.0", scope: { workspaceId: null } } }),
+        implRow({ lifecycle: "active", implementationId: "pack.foreign-trade.quote.generate.v2", payload: { contractVersionRange: "^1.0.0", scope: { workspaceId: null } } }),
+        implRow({ lifecycle: "active", implementationId: "pack.foreign-trade.quote.generate.v3", payload: { contractVersionRange: "^2.0.0", scope: { workspaceId: null } } }),
       ])
 
-      const result = await resolveCapabilities({ workspaceId: "ws-1", policySnapshotVersion: "snap-1" }, "trade.quote.generate")
+      const result = await resolveCapabilities(
+        { workspaceId: "ws-1", policySnapshotVersion: "snap-1", actorId: "u-1" },
+        "trade.quote.generate",
+      )
 
       expect(result.candidates).toHaveLength(3)
-      // draft → LIFECYCLE_NOT_SELECTABLE
+      // draft → LIFECYCLE_NOT_SELECTABLE（excluded，score null）
       expect(result.candidates[0].exclusionReasons).toContain("LIFECYCLE_NOT_SELECTABLE")
-      // range 不匹配 → CONTRACT_VERSION_MISMATCH
+      expect(result.candidates[0].score).toBeNull()
+      // range 不匹配 → CONTRACT_VERSION_MISMATCH（excluded，score null）
       expect(result.candidates[2].exclusionReasons).toContain("CONTRACT_VERSION_MISMATCH")
-      // active + range 匹配 → eligible
+      expect(result.candidates[2].score).toBeNull()
+      // active + range 匹配 → eligible（score 非 null）
       expect(result.candidates[1].eligible).toBe(true)
-      // score 恒 null（N1 不评分）
+      expect(result.candidates[1].score).not.toBeNull()
+      expect(result.candidates[1].scoreBreakdown).not.toBeNull()
+      // selected 非 null（唯一 eligible 被选中）
+      expect(result.selected).not.toBeNull()
+      expect(result.selected?.implementationId).toBe("pack.foreign-trade.quote.generate.v2")
+      // 响应 shape 不变（N0 冻结）：仅 score/scoreBreakdown/selected 从 null → 真实值
+      expect(Object.keys(result).sort()).toEqual(
+        ["candidates", "capabilityId", "policySnapshotVersion", "selected", "taskId", "traceId"].sort(),
+      )
+      expect(Object.keys(result.candidates[1]).sort()).toEqual(
+        ["eligible", "exclusionReasons", "implementationId", "score", "scoreBreakdown"].sort(),
+      )
+      expect(Object.keys(result.selected!).sort()).toEqual(["implementationId", "mode", "reason"].sort())
+      // 路由审计：2 条 excluded + 1 条 selected
+      expect(mocks.auditEventCreate).toHaveBeenCalledTimes(3)
+      expect(mocks.auditLogCreate).toHaveBeenCalledTimes(3)
+    })
+
+    it("N1-R3：批量查状态（单次 findMany，无逐实现 findFirst 的 N+1）", async () => {
+      mocks.implFindMany.mockResolvedValue([
+        implRow({ lifecycle: "active" }),
+        implRow({ lifecycle: "active", implementationId: "pack.foreign-trade.quote.generate.v2" }),
+      ])
+      await resolveCapabilities({ workspaceId: "ws-1", policySnapshotVersion: "", actorId: "u-1" }, "trade.quote.generate")
+      expect(mocks.statusFindMany).toHaveBeenCalledTimes(1)
+      expect(mocks.statusFindFirst).not.toHaveBeenCalled()
+    })
+
+    it("N1-R4：caseType 过滤（契约 caseTypes 不含 → POLICY_DENIED）", async () => {
+      mocks.contractFindFirst.mockResolvedValue({
+        capabilityId: "trade.quote.generate",
+        lifecycle: "draft",
+        payload: { ...contract, discovery: { ...contract.discovery, caseTypes: ["quote"] } },
+      })
+      mocks.implFindMany.mockResolvedValue([implRow({ lifecycle: "active" })])
+      const result = await resolveCapabilities(
+        { workspaceId: "ws-1", policySnapshotVersion: "", actorId: "u-1" },
+        "trade.quote.generate",
+        "invoice",
+      )
+      expect(result.candidates[0].exclusionReasons).toContain("POLICY_DENIED")
+      expect(result.candidates[0].eligible).toBe(false)
+    })
+
+    it("selector.enabled=false → 降级直通：score 恒 null + selected null", async () => {
+      mocks.implFindMany.mockResolvedValue([implRow({ lifecycle: "active" })])
+      const result = await resolveCapabilities(
+        { workspaceId: "ws-1", policySnapshotVersion: "", actorId: "u-1" },
+        "trade.quote.generate",
+        undefined,
+        { selectorEnabled: false },
+      )
       for (const c of result.candidates) {
         expect(c.score).toBeNull()
         expect(c.scoreBreakdown).toBeNull()
       }
       expect(result.selected).toBeNull()
-    })
-
-    it("全程零 DB 写（无 create/update/delete 调用）", async () => {
-      mocks.implFindMany.mockResolvedValue([])
-      await resolveCapabilities({ workspaceId: "ws-1", policySnapshotVersion: "" }, "trade.quote.generate")
-      // registry-query 无写方法，此处断言只读调用且未触发任何写路径
-      expect(mocks.contractFindFirst).toHaveBeenCalledTimes(1)
-      expect(mocks.implFindMany).toHaveBeenCalledTimes(1)
     })
   })
 

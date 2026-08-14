@@ -15,9 +15,16 @@ export const POST = withRBAC(async (request, ctx) => {
     }
     const policySnapshotVersion = await getWorkspaceActivePolicySnapshotVersion(ctx.workspaceId)
     const result = await resolveCapabilities(
-      { workspaceId: ctx.workspaceId, policySnapshotVersion },
+      {
+        workspaceId: ctx.workspaceId,
+        policySnapshotVersion,
+        actorId: ctx.userId,
+        taskId: body?.taskId ?? "",
+        traceId: body?.traceId ?? "",
+      },
       capabilityId,
       body?.caseType,
+      { hints: Array.isArray(body?.hints) ? body.hints : [] },
     )
     return Response.json({ success: true, data: result })
   } catch (e) { return err(e) }

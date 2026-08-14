@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   implCreate: vi.fn(),
   implUpdate: vi.fn(),
   statusFindFirst: vi.fn(),
+  statusFindMany: vi.fn(),
   auditEventCreate: vi.fn(),
   auditLogCreate: vi.fn(),
   getPolicySnapshot: vi.fn(),
@@ -53,7 +54,10 @@ vi.mock("@/lib/prisma", () => {
       create: (...a: any[]) => mocks.implCreate(...a),
       update: (...a: any[]) => mocks.implUpdate(...a),
     },
-    orrixCapabilityRuntimeStatus: { findFirst: (...a: any[]) => mocks.statusFindFirst(...a) },
+    orrixCapabilityRuntimeStatus: {
+      findFirst: (...a: any[]) => mocks.statusFindFirst(...a),
+      findMany: (...a: any[]) => mocks.statusFindMany(...a),
+    },
     orrixCapabilityAuditEvent: { create: (...a: any[]) => mocks.auditEventCreate(...a) },
     auditLog: { create: (...a: any[]) => mocks.auditLogCreate(...a) },
   }
@@ -101,6 +105,7 @@ describe("/api/v2/capabilities 路由集成测试", () => {
     mocks.implCreate.mockResolvedValue({ id: "i-1" })
     mocks.implUpdate.mockResolvedValue({ id: "i-1" })
     mocks.statusFindFirst.mockResolvedValue(null)
+    mocks.statusFindMany.mockResolvedValue([])
     mocks.auditEventCreate.mockResolvedValue({ id: "ae-1" })
     mocks.auditLogCreate.mockResolvedValue({ id: "al-1" })
     mocks.getPolicySnapshot.mockResolvedValue("snap-1")
@@ -146,6 +151,34 @@ describe("/api/v2/capabilities 路由集成测试", () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.data.selected).toBeNull()
+  })
+
+  it("resolve 含 eligible 候选 → 返回 score + selected（N2-3）", async () => {
+    const fullImpl = {
+      implementationId: "pack.foreign-trade.quote.generate.v1",
+      capabilityId: "trade.quote.generate",
+      contractVersionRange: "^1.0.0",
+      implementationVersion: "1.0.0",
+      owner: { type: "orrix-pack", ownerId: "foreign-trade", teamId: "team-ft" },
+      scope: { workspaceId: null, packId: "foreign-trade", regions: [] },
+      runtime: { kind: "orrix-core-skill", entryRef: "skill:x", authRef: null, timeoutMs: 30000, maxRetries: 1, maxCostUsd: 1 },
+      modelProfile: null,
+      permissions: { allowedDataClasses: ["PUBLIC", "INTERNAL"], toolScopes: ["pricing.read"], externalWrite: false },
+      quality: { evaluationProfileRef: "eval://x", minSchemaPassRate: 0.9, minEvidenceCoverage: 0.8, minPolicyComplianceRate: 1.0, maxHumanOverrideRate: 0.1 },
+      fallback: { mode: "fallback", targets: [] },
+      lifecycle: "active",
+    }
+    mocks.contractFindFirst.mockResolvedValue({ capabilityId: "trade.quote.generate", lifecycle: "active", payload: validContract })
+    mocks.implFindMany.mockResolvedValue([
+      { implementationId: "pack.foreign-trade.quote.generate.v1", capabilityId: "trade.quote.generate", lifecycle: "active", payload: fullImpl },
+    ])
+    const res = await resolvePOST(req("POST", { capabilityId: "trade.quote.generate", hints: ["quote"] }, "http://localhost/api/v2/capabilities/resolve"))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.data.selected).not.toBeNull()
+    expect(body.data.candidates[0].score).not.toBeNull()
+    expect(body.data.candidates[0].scoreBreakdown).not.toBeNull()
+    expect(mocks.auditEventCreate).toHaveBeenCalled()
   })
 
   it("lifecycle 转换请求 → 200 返回审批单", async () => {
