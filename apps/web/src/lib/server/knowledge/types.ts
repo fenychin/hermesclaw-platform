@@ -356,3 +356,62 @@ export interface KnowledgeSyncResult {
   receiptIds: string[]
   failureReason: string | null
 }
+
+/**
+ * 金标数据集（KB-6）。
+ *
+ * 评估门禁的回归基准：每道题期望返回的资产版本 + 风险标签。
+ */
+export interface KnowledgeGoldenDataset {
+  datasetId: string
+  version: string
+  questions: Array<{
+    question: string
+    expectedEvidenceAssetVersionIds: string[]
+    riskTags: string[]
+  }>
+}
+
+/**
+ * 知识评估报告（KB-6）。
+ *
+ * 评估通过（pass）才能申请 promote；warning/fail 阻断发布并生成 Proposal。
+ */
+export interface KnowledgeEvaluationReport {
+  evaluationId: string
+  candidateIndexSnapshotId: string
+  baselineIndexSnapshotId: string
+  datasetId: string
+  datasetVersion: string
+  policySnapshotId: string
+  citationCoverage: number
+  faithfulnessScore: number
+  retrievalRelevance: number
+  aclDenialAccuracy: number
+  freshnessScore: number
+  latencyMs: number
+  costEstimate: number
+  humanOverrideRate: number
+  highRiskBlockRate: number
+  status: "pass" | "warning" | "fail"
+  createdAt: string
+}
+
+/** Shadow Query 对比结果（KB-6）。 */
+export interface ShadowQueryResult {
+  query: string
+  active: {
+    answerStatus: string
+    evidenceCount: number
+    latencyMs: number
+    cost: number
+  }
+  candidate: {
+    answerStatus: string
+    evidenceCount: number
+    latencyMs: number
+    cost: number
+  }
+  /** 生产回答仍来自 active，candidate 仅对比。 */
+  productionUsed: "active"
+}

@@ -89,6 +89,20 @@ function makeQuery(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** 生成 pass 评估报告，返回 evaluationId。 */
+async function makePassReport(store: KnowledgeAssetStore, assetVersionId: string, snapshotId: string): Promise<string> {
+  store.registerGoldenDataset({
+    datasetId: "ds-1",
+    version: "1.0.0",
+    questions: [{ question: "品牌主色", expectedEvidenceAssetVersionIds: [assetVersionId], riskTags: [] }],
+  })
+  const report = await store.runEvaluation({
+    taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
+    candidateIndexSnapshotId: snapshotId, baselineIndexSnapshotId: snapshotId, datasetId: "ds-1", policySnapshotId: "policy-1",
+  })
+  return report.evaluationId
+}
+
 async function buildActiveAsset(
   store: KnowledgeAssetStore,
   overrides: Record<string, unknown> = {},
@@ -117,13 +131,14 @@ async function buildActiveAsset(
     actorId: "alice",
     auditTraceId: "trace-1",
   })
+  const evaluationId = await makePassReport(store, version.assetVersionId, snapshot.indexSnapshotId)
   await store.promote(snapshot.indexSnapshotId, {
     taskId: "task-1",
     workflowRunId: "wf-1",
     tenantId: "tenant-a",
     actorId: "alice",
     auditTraceId: "trace-1",
-    evaluationReportId: "eval-1",
+    evaluationReportId: evaluationId,
     approvalId: "approval-1",
   })
   return { asset, version }

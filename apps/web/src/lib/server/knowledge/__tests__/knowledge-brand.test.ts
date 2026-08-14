@@ -85,13 +85,22 @@ async function ingestBrandDraft(store: KnowledgeAssetStore) {
 }
 
 /** approve + promote，使品牌资产成为可检索的 official 版本。 */
-async function approveAndPromote(store: KnowledgeAssetStore, assetId: string, snapshotId: string) {
+async function approveAndPromote(store: KnowledgeAssetStore, assetId: string, snapshotId: string, assetVersionId: string) {
   await store.approve(assetId, {
     taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
   })
+  store.registerGoldenDataset({
+    datasetId: "ds-brand",
+    version: "1.0.0",
+    questions: [{ question: "颜色", expectedEvidenceAssetVersionIds: [assetVersionId], riskTags: [] }],
+  })
+  const report = await store.runEvaluation({
+    taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
+    candidateIndexSnapshotId: snapshotId, baselineIndexSnapshotId: snapshotId, datasetId: "ds-brand", policySnapshotId: "policy-1",
+  })
   await store.promote(snapshotId, {
     taskId: "task-b", workflowRunId: "wf-b", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-b",
-    evaluationReportId: "eval-1", approvalId: "approval-1",
+    evaluationReportId: report.evaluationId, approvalId: "approval-1",
   })
 }
 
@@ -108,8 +117,8 @@ describe("KB-3 门禁 1：Draft 品牌版本不能被 official 查询引用", ()
 
   it("approve 后（official）品牌证据可被查询引用", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset, snapshot } = await ingestBrandDraft(store)
-    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId)
+    const { asset, snapshot, version } = await ingestBrandDraft(store)
+    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId, version.assetVersionId)
     const res = await store.query(makeQuery())
     expect(res.answerStatus).toBe("grounded")
     expect(res.evidence.length).toBeGreaterThan(0)
@@ -119,8 +128,8 @@ describe("KB-3 门禁 1：Draft 品牌版本不能被 official 查询引用", ()
 describe("KB-3 门禁 2：被撤销 token 不得出现在新证据中", () => {
   it("revoke 品牌资产后，查询不再返回其 token 证据", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset, snapshot } = await ingestBrandDraft(store)
-    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId)
+    const { asset, snapshot, version } = await ingestBrandDraft(store)
+    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId, version.assetVersionId)
 
     const before = await store.query(makeQuery())
     expect(before.answerStatus).toBe("grounded")
@@ -139,8 +148,8 @@ describe("KB-3 门禁 2：被撤销 token 不得出现在新证据中", () => {
 describe("KB-3 门禁 3：每个品牌证据能回溯到 tokenPath 或 componentId", () => {
   it("品牌证据 locator 为 design_token 或 component", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset, snapshot } = await ingestBrandDraft(store)
-    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId)
+    const { asset, snapshot, version } = await ingestBrandDraft(store)
+    await approveAndPromote(store, asset.assetId, snapshot.indexSnapshotId, version.assetVersionId)
     const res = await store.query(makeQuery({ query: "主 CTA 颜色" }))
     expect(res.answerStatus).toBe("grounded")
     const locators = res.evidence.map((e) => e.locator)

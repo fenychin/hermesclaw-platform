@@ -21,13 +21,15 @@ import { AssetsView } from "./_components/assets-view";
 import { EvidenceView } from "./_components/evidence-view";
 import { RiskAuditView } from "./_components/risk-audit-view";
 import { BrandSystemView } from "./_components/brand-system-view";
+import { EvaluationReleasesView } from "./_components/evaluation-releases-view";
 
-type TabKey = "assets" | "brand" | "evidence" | "audit";
+type TabKey = "assets" | "brand" | "evidence" | "evaluation" | "audit";
 
 const TABS: { key: TabKey; label: string; icon: typeof FileText }[] = [
   { key: "assets", label: "知识资产", icon: FileText },
   { key: "brand", label: "品牌系统", icon: Palette },
   { key: "evidence", label: "检索证据", icon: Search },
+  { key: "evaluation", label: "评估与发布", icon: BarChart3 },
   { key: "audit", label: "风险与审计", icon: ShieldCheck },
 ];
 
@@ -50,11 +52,21 @@ export default function KnowledgeHubPageClient() {
     queryKey: ["knowledge-receipts"],
     queryFn: () => apiClient.getKnowledgeReceipts(),
   });
+  const { data: evalData, isLoading: evalLoading } = useQuery({
+    queryKey: ["knowledge-evaluation"],
+    queryFn: () => apiClient.getKnowledgeEvaluationReports(),
+  });
+  const { data: snapshotData, isLoading: snapshotLoading } = useQuery({
+    queryKey: ["knowledge-index-snapshots"],
+    queryFn: () => apiClient.getKnowledgeIndexSnapshots(),
+  });
 
   const assets = assetsData?.assets ?? [];
   const brandAssets = brandData?.assets ?? [];
   const queries = queriesData?.queries ?? [];
   const receipts = receiptsData?.receipts ?? [];
+  const evalReports = evalData?.reports ?? [];
+  const snapshots = snapshotData?.snapshots ?? [];
 
   return (
     <div className="p-6">
@@ -81,23 +93,13 @@ export default function KnowledgeHubPageClient() {
         </div>
       </div>
 
-      {/* 占位：上传与连接 / 评估与发布（禁用，不得假上传） */}
-      <div className="grid grid-cols-2 gap-3 mb-6">
+      {/* 占位：上传与连接器（禁用，不得假上传；连接器同步 KB-5 已实现，入口在 tab 内） */}
+      <div className="grid grid-cols-1 gap-3 mb-6">
         <div className="border border-dashed rounded-xl p-4 flex items-center gap-3 opacity-60">
           <Upload className="size-5 text-muted-foreground" />
           <div className="flex-1">
             <div className="text-sm font-medium">上传与连接器</div>
-            <div className="text-xs text-muted-foreground">连接器同步将在后续版本开放，当前不可用。</div>
-          </div>
-          <button type="button" disabled className="px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs cursor-not-allowed">
-            暂不可用
-          </button>
-        </div>
-        <div className="border border-dashed rounded-xl p-4 flex items-center gap-3 opacity-60">
-          <BarChart3 className="size-5 text-muted-foreground" />
-          <div className="flex-1">
-            <div className="text-sm font-medium">评估与发布</div>
-            <div className="text-xs text-muted-foreground">索引评估门禁将在后续版本开放。</div>
+            <div className="text-xs text-muted-foreground">文件上传入口将在后续版本开放，当前不可用。</div>
           </div>
           <button type="button" disabled className="px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs cursor-not-allowed">
             暂不可用
@@ -127,6 +129,9 @@ export default function KnowledgeHubPageClient() {
       {tab === "assets" && <AssetsView assets={assets} loading={assetsLoading} />}
       {tab === "brand" && <BrandSystemView assets={brandAssets} loading={brandLoading} />}
       {tab === "evidence" && <EvidenceView queries={queries} loading={queriesLoading} />}
+      {tab === "evaluation" && (
+        <EvaluationReleasesView reports={evalReports} snapshots={snapshots} loading={evalLoading || snapshotLoading} />
+      )}
       {tab === "audit" && <RiskAuditView receipts={receipts} loading={receiptsLoading} />}
     </div>
   );

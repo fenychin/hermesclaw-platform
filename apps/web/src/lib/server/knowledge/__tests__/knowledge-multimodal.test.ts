@@ -77,7 +77,7 @@ const VIDEO_JSON = JSON.stringify({
   keyframes: [{ timestampMs: 3000, description: "产品特写" }],
 })
 
-/** index + evaluate + approve + promote，使多模态资产可检索。 */
+/** index + evaluate + approve + evaluate + promote，使多模态资产可检索。 */
 async function indexEvaluateApprovePromote(store: KnowledgeAssetStore, assetId: string) {
   const snapshot = await store.index(assetId, {
     taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
@@ -88,9 +88,24 @@ async function indexEvaluateApprovePromote(store: KnowledgeAssetStore, assetId: 
   await store.approve(assetId, {
     taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
   })
+  // 用快照自带的 assetVersionIds 构造 pass 评估。
+  store.registerGoldenDataset({
+    datasetId: "ds-mm",
+    version: "1.0.0",
+    questions: snapshot.assetVersionIds.map((avId) => ({
+      question: "产品名称",
+      expectedEvidenceAssetVersionIds: [avId],
+      riskTags: [],
+    })),
+  })
+  const report = await store.runEvaluation({
+    taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
+    candidateIndexSnapshotId: snapshot.indexSnapshotId, baselineIndexSnapshotId: snapshot.indexSnapshotId,
+    datasetId: "ds-mm", policySnapshotId: "policy-1",
+  })
   await store.promote(snapshot.indexSnapshotId, {
     taskId: "task-m", workflowRunId: "wf-m", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-m",
-    evaluationReportId: "eval-1", approvalId: "approval-1",
+    evaluationReportId: report.evaluationId, approvalId: "approval-1",
   })
   return snapshot
 }

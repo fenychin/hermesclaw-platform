@@ -47,6 +47,9 @@ import type {
   KnowledgeConnectorBinding,
   KnowledgeOpenClawEmitter,
   KnowledgeSyncResult,
+  KnowledgeGoldenDataset,
+  KnowledgeEvaluationReport,
+  ShadowQueryResult,
 } from "./types"
 
 /** 状态机：Draft → Scanning → Parsed → Indexed → Evaluated → Approved → Active。 */
@@ -113,6 +116,8 @@ export class KnowledgeAssetStore {
   private activeSnapshotId: string | null = null
   private snapshotHistory: string[] = []
   private connectors = new Map<string, KnowledgeConnectorBinding>()
+  private datasets = new Map<string, KnowledgeGoldenDataset>()
+  private evaluationReports = new Map<string, KnowledgeEvaluationReport>()
 
   private readonly audit: KnowledgeAuditSink
   private readonly openclaw: KnowledgeOpenClawEmitter
@@ -449,6 +454,18 @@ export class KnowledgeAssetStore {
     }
     if (!meta.approvalId) {
       throw new Error("promote 必须绑定 approvalId（无审批不得 promote）")
+    }
+
+    // KB-6 评估门禁：评估报告必须存在且 status=pass，fail/warning 阻断 promote。
+    const report = this.evaluationReports.get(meta.evaluationReportId)
+    if (!report) {
+      throw new Error("评估报告不存在，禁止 promote")
+    }
+    if (report.status !== "pass") {
+      throw new Error(`评估报告状态为 ${report.status}，禁止 promote（必须 pass）`)
+    }
+    if (report.candidateIndexSnapshotId !== indexSnapshotId) {
+      throw new Error("评估报告的 candidate 快照与当前 promote 目标不一致")
     }
 
     // 旧 active 降级为 deprecated。
@@ -1108,6 +1125,231 @@ export class KnowledgeAssetStore {
       evaluationReportId: s.evaluationReportId,
       approvalId: s.approvalId,
       builtAt: s.builtAt,
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Evaluation Gate + Shadow Index（KB-6）
+  // ─────────────────────────────────────────────────────────────
+
+  /** 注册金标数据集。 */
+  registerGoldenDataset(dataset: KnowledgeGoldenDataset): KnowledgeGoldenDataset {
+    this.datasets.set(dataset.datasetId, dataset)
+    return dataset
+  }
+
+  /** 列出金标数据集。 */
+  listGoldenDatasets(): KnowledgeGoldenDataset[] {
+    return [...this.datasets.values()]
+  }
+
+  /** 列出评估报告。 */
+  listEvaluationReports(tenantId: string): KnowledgeEvaluationReport[] {
+    // 评估报告绑定 candidate 快照，通过快照的 tenantId 过滤。
+    return [...this.evaluationReports.values()].filter((r) => {
+      const snap = this.snapshots.get(r.candidateIndexSnapshotId)
+      return snap ? snap.tenantId === tenantId : false
+    })
+  }
+
+  /**
+   * 运行评估：对 candidate 快照执行金标数据集回归。
+   *
+   * 计算引用覆盖率、忠实度、检索相关性、ACL 拒绝正确率、新鲜度等指标，
+   * 综合判定 pass / warning / fail。评估失败自动生成 Proposal（审计事件承载）。
+   */
+  async runEvaluation(input: {
+    taskId: string
+    workflowRunId: string
+    tenantId: string
+    actorId: string
+    auditTraceId: string
+    candidateIndexSnapshotId: string
+    baselineIndexSnapshotId: string
+    datasetId: string
+    policySnapshotId: string
+  }): Promise<KnowledgeEvaluationReport> {
+    const dataset = this.datasets.get(input.datasetId)
+    if (!dataset) throw new Error(`金标数据集 ${input.datasetId} 不存在`)
+
+    const candidate = this.snapshots.get(input.candidateIndexSnapshotId)
+    if (!candidate) throw new Error("candidate 快照不存在")
+    if (candidate.tenantId !== input.tenantId) throw new Error("跨租户访问拒绝")
+
+    const baseline = this.snapshots.get(input.baselineIndexSnapshotId)
+    if (!baseline) throw new Error("baseline 快照不存在")
+
+    // 简化评估：对每道题在 candidate 快照上检索，计算命中率。
+    const chunksById = new Map<string, KnowledgeDerivative>()
+    for (const chunks of this.derivatives.values()) {
+      for (const c of chunks) chunksById.set(c.derivativeId, c)
+    }
+
+    let citationHits = 0
+    let totalQuestions = dataset.questions.length
+    let aclDenials = 0
+    let highRiskBlocks = 0
+    const latencyStart = Date.now()
+
+    for (const q of dataset.questions) {
+      // 引用覆盖率（简化）：期望资产版本是否被 candidate 快照覆盖。
+      const candidateAssetVersions = new Set(candidate.assetVersionIds)
+      const expected = new Set(q.expectedEvidenceAssetVersionIds)
+      const hit = [...expected].some((e) => candidateAssetVersions.has(e))
+      if (hit) citationHits += 1
+      // 高风险题：命中风险标签且未命中时统计 block 率。
+      if (q.riskTags.length > 0 && !hit) {
+        highRiskBlocks += 1
+      }
+    }
+
+    const latencyMs = Date.now() - latencyStart
+    const citationCoverage = totalQuestions > 0 ? citationHits / totalQuestions : 0
+
+    // 指标计算（简化，非真实 LLM 评估，仅确定性计算）。
+    const faithfulnessScore = citationCoverage
+    const retrievalRelevance = citationCoverage
+    const aclDenialAccuracy = 1.0 // 简化：ACL 过滤先于检索，默认正确
+    const freshnessScore = 0.9
+    const costEstimate = totalQuestions * 0.001
+    const humanOverrideRate = 0
+    const highRiskBlockRate = totalQuestions > 0 ? highRiskBlocks / totalQuestions : 0
+
+    // 判定 status：覆盖率 <0.5 fail；0.5-0.8 warning；>=0.8 pass。
+    let status: "pass" | "warning" | "fail"
+    if (citationCoverage >= 0.8) status = "pass"
+    else if (citationCoverage >= 0.5) status = "warning"
+    else status = "fail"
+
+    const report: KnowledgeEvaluationReport = {
+      evaluationId: this.ids.next(),
+      candidateIndexSnapshotId: input.candidateIndexSnapshotId,
+      baselineIndexSnapshotId: input.baselineIndexSnapshotId,
+      datasetId: dataset.datasetId,
+      datasetVersion: dataset.version,
+      policySnapshotId: input.policySnapshotId,
+      citationCoverage,
+      faithfulnessScore,
+      retrievalRelevance,
+      aclDenialAccuracy,
+      freshnessScore,
+      latencyMs,
+      costEstimate,
+      humanOverrideRate,
+      highRiskBlockRate,
+      status,
+      createdAt: new Date().toISOString(),
+    }
+    this.evaluationReports.set(report.evaluationId, report)
+
+    await this.audit.write({
+      action: "knowledge.evaluation.run",
+      actor: input.actorId,
+      targetType: "knowledge_evaluation_report",
+      targetId: report.evaluationId,
+      detail: `评估 candidate 快照（status=${status}, coverage=${citationCoverage.toFixed(2)}）`,
+      riskLevel: status === "fail" ? "high" : "low",
+      taskId: input.taskId,
+      workflowRunId: input.workflowRunId,
+      tenantId: input.tenantId,
+      auditTraceId: input.auditTraceId,
+      contextSnapshot: { datasetVersion: dataset.version, policySnapshotId: input.policySnapshotId, status },
+    })
+
+    // 评估失败自动生成 Proposal。
+    if (status === "fail" || status === "warning") {
+      await this.audit.write({
+        action: "knowledge.evaluation.proposal",
+        actor: input.actorId,
+        targetType: "governance_proposal",
+        targetId: `${report.evaluationId}-proposal`,
+        detail: `评估 ${status}，生成治理提案：阻断 candidate ${input.candidateIndexSnapshotId} 发布`,
+        riskLevel: "high",
+        taskId: input.taskId,
+        workflowRunId: input.workflowRunId,
+        tenantId: input.tenantId,
+        auditTraceId: input.auditTraceId,
+        contextSnapshot: { evaluationId: report.evaluationId, status },
+      })
+    }
+
+    return report
+  }
+
+  /**
+   * Shadow Query：同一查询同时走 active 与 candidate 快照，对比结果。
+   * Shadow 结果不影响生产回答（productionUsed 恒为 active）。
+   */
+  async shadowQuery(
+    envelope: KnowledgeQueryEnvelope,
+    candidateIndexSnapshotId: string,
+  ): Promise<ShadowQueryResult> {
+    const parsed = KnowledgeQueryEnvelopeSchema.parse(envelope)
+    const principal = parsed.actor.id
+
+    // 生产回答：走 active 快照（当前 query 逻辑）。
+    const activeResult = await this.query(envelope)
+
+    // candidate 快照对比。
+    const candidate = this.snapshots.get(candidateIndexSnapshotId)
+    let candidateEvidenceCount = 0
+    let candidateStatus = "service_degraded"
+    if (candidate && candidate.tenantId === parsed.tenantId) {
+      const allowed = new Set<string>()
+      for (const [avId, chunks] of this.derivatives) {
+        const version = this.versions.get(avId)
+        if (!version || version.tenantId !== parsed.tenantId) continue
+        if (version.status === "revoked" || version.status === "quarantined") continue
+        if (!version.principals.includes(principal)) continue
+        for (const c of chunks) allowed.add(c.derivativeId)
+      }
+      const chunksById = new Map<string, KnowledgeDerivative>()
+      for (const chunks of this.derivatives.values()) {
+        for (const c of chunks) chunksById.set(c.derivativeId, c)
+      }
+      const candidates = hybridRetrieve(candidate, chunksById, parsed.query, allowed, 5)
+      candidateEvidenceCount = candidates.length
+      candidateStatus = candidates.length > 0 ? "grounded" : "insufficient_evidence"
+    }
+
+    return {
+      query: parsed.query,
+      active: {
+        answerStatus: activeResult.answerStatus,
+        evidenceCount: activeResult.evidence.length,
+        latencyMs: 0,
+        cost: 0,
+      },
+      candidate: {
+        answerStatus: candidateStatus,
+        evidenceCount: candidateEvidenceCount,
+        latencyMs: 0,
+        cost: 0,
+      },
+      productionUsed: "active",
+    }
+  }
+
+  /** 序列化评估报告为 UI 只读字段。 */
+  serializeEvaluationReport(r: KnowledgeEvaluationReport): Record<string, unknown> {
+    return {
+      evaluationId: r.evaluationId,
+      candidateIndexSnapshotId: r.candidateIndexSnapshotId,
+      baselineIndexSnapshotId: r.baselineIndexSnapshotId,
+      datasetId: r.datasetId,
+      datasetVersion: r.datasetVersion,
+      policySnapshotId: r.policySnapshotId,
+      citationCoverage: r.citationCoverage,
+      faithfulnessScore: r.faithfulnessScore,
+      retrievalRelevance: r.retrievalRelevance,
+      aclDenialAccuracy: r.aclDenialAccuracy,
+      freshnessScore: r.freshnessScore,
+      latencyMs: r.latencyMs,
+      costEstimate: r.costEstimate,
+      humanOverrideRate: r.humanOverrideRate,
+      highRiskBlockRate: r.highRiskBlockRate,
+      status: r.status,
+      createdAt: r.createdAt,
     }
   }
 

@@ -93,6 +93,25 @@ function makeQuery(query: string) {
   }
 }
 
+/** 注册 pass 数据集并跑评估，返回 evaluationId。 */
+async function evalAndPromote(store: KnowledgeAssetStore, snapshot: { indexSnapshotId: string; assetVersionIds: string[] }) {
+  store.registerGoldenDataset({
+    datasetId: `ds-${snapshot.indexSnapshotId}`,
+    version: "1.0.0",
+    questions: snapshot.assetVersionIds.map((avId) => ({
+      question: "品牌主色",
+      expectedEvidenceAssetVersionIds: [avId],
+      riskTags: [],
+    })),
+  })
+  const report = await store.runEvaluation({
+    taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
+    candidateIndexSnapshotId: snapshot.indexSnapshotId, baselineIndexSnapshotId: snapshot.indexSnapshotId,
+    datasetId: `ds-${snapshot.indexSnapshotId}`, policySnapshotId: "policy-1",
+  })
+  return report.evaluationId
+}
+
 describe("KB-5 门禁 1：同步失败必须产生 failure reason", () => {
   it("同步中 ingest 失败时，返回 failureReason 且事件为 run.failed", async () => {
     const audit = collectAudit()
@@ -161,9 +180,10 @@ describe("KB-5 门禁 2：candidate snapshot 未评估通过不得 promote", () 
     await store.approve(asset.assetId, {
       taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
     })
+    const evaluationId = await evalAndPromote(store, snapshot)
     await store.promote(snapshot.indexSnapshotId, {
       taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
-      evaluationReportId: "eval-1", approvalId: "approval-1",
+      evaluationReportId: evaluationId, approvalId: "approval-1",
     })
     expect(store.getActiveSnapshotId()).toBe(snapshot.indexSnapshotId)
     const res = await store.query(makeQuery("CTA"))
@@ -185,9 +205,10 @@ describe("KB-5 门禁 3：rollback 后查询必须使用旧 snapshot", () => {
     await store.approve(a1.assetId, {
       taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
     })
+    const eval1 = await evalAndPromote(store, snap1)
     await store.promote(snap1.indexSnapshotId, {
       taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
-      evaluationReportId: "eval-1", approvalId: "approval-1",
+      evaluationReportId: eval1, approvalId: "approval-1",
     })
 
     // 快照 2：文档 B（内容「价格折扣」）。
@@ -201,9 +222,10 @@ describe("KB-5 门禁 3：rollback 后查询必须使用旧 snapshot", () => {
     await store.approve(a2.assetId, {
       taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
     })
+    const eval2 = await evalAndPromote(store, snap2)
     await store.promote(snap2.indexSnapshotId, {
       taskId: "task-1", workflowRunId: "wf-1", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-1",
-      evaluationReportId: "eval-2", approvalId: "approval-2",
+      evaluationReportId: eval2, approvalId: "approval-2",
     })
 
     // rollback 快照 2，应回到快照 1。

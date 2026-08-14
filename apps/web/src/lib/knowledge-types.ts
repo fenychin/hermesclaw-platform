@@ -111,3 +111,38 @@ export interface BrandAssetView {
   createdAt: string
   derivatives: BrandDerivativeView[]
 }
+
+/** 评估报告视图（KB-6 Evaluation & Releases）。 */
+export interface EvaluationReportView {
+  evaluationId: string
+  candidateIndexSnapshotId: string
+  baselineIndexSnapshotId: string
+  datasetId: string
+  datasetVersion: string
+  policySnapshotId: string
+  citationCoverage: number
+  faithfulnessScore: number
+  retrievalRelevance: number
+  aclDenialAccuracy: number
+  freshnessScore: number
+  latencyMs: number
+  costEstimate: number
+  humanOverrideRate: number
+  highRiskBlockRate: number
+  status: "pass" | "warning" | "fail"
+  createdAt: string
+}
+
+/** 索引快照视图（KB-5/KB-6）。 */
+export interface IndexSnapshotView {
+  indexSnapshotId: string
+  tenantId: string
+  status: "candidate" | "active" | "deprecated" | "rolled_back"
+  assetVersionIds: string[]
+  embeddingModelVersion: string
+  chunkingPolicyVersion: string
+  rankingPolicyVersion: string
+  evaluationReportId: string | null
+  approvalId: string | null
+  builtAt: string
+}
