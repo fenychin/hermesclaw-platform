@@ -670,3 +670,23 @@ export type OrrixCapabilityRuntimeStatus = Prisma.OrrixCapabilityRuntimeStatusMo
  * 
  */
 export type OrrixCapabilityAuditEvent = Prisma.OrrixCapabilityAuditEventModel
+/**
+ * Model OrrixCase
+ * 
+ */
+export type OrrixCase = Prisma.OrrixCaseModel
+/**
+ * Model OrrixCaseEpoch
+ * 
+ */
+export type OrrixCaseEpoch = Prisma.OrrixCaseEpochModel
+/**
+ * Model OrrixCaseCheckpoint
+ * 
+ */
+export type OrrixCaseCheckpoint = Prisma.OrrixCaseCheckpointModel
+/**
+ * Model OrrixCaseSignal
+ * 
+ */
+export type OrrixCaseSignal = Prisma.OrrixCaseSignalModel

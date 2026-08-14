@@ -167,7 +167,11 @@ export const ModelName = {
   OrrixCapabilityImplementation: 'OrrixCapabilityImplementation',
   OrrixCapabilityPolicyBinding: 'OrrixCapabilityPolicyBinding',
   OrrixCapabilityRuntimeStatus: 'OrrixCapabilityRuntimeStatus',
-  OrrixCapabilityAuditEvent: 'OrrixCapabilityAuditEvent'
+  OrrixCapabilityAuditEvent: 'OrrixCapabilityAuditEvent',
+  OrrixCase: 'OrrixCase',
+  OrrixCaseEpoch: 'OrrixCaseEpoch',
+  OrrixCaseCheckpoint: 'OrrixCaseCheckpoint',
+  OrrixCaseSignal: 'OrrixCaseSignal'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -2549,6 +2553,63 @@ export const OrrixCapabilityAuditEventScalarFieldEnum = {
 } as const
 
 export type OrrixCapabilityAuditEventScalarFieldEnum = (typeof OrrixCapabilityAuditEventScalarFieldEnum)[keyof typeof OrrixCapabilityAuditEventScalarFieldEnum]
+
+
+export const OrrixCaseScalarFieldEnum = {
+  id: 'id',
+  caseId: 'caseId',
+  workspaceId: 'workspaceId',
+  type: 'type',
+  status: 'status',
+  idempotencyKey: 'idempotencyKey',
+  currentEpoch: 'currentEpoch',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type OrrixCaseScalarFieldEnum = (typeof OrrixCaseScalarFieldEnum)[keyof typeof OrrixCaseScalarFieldEnum]
+
+
+export const OrrixCaseEpochScalarFieldEnum = {
+  id: 'id',
+  epochId: 'epochId',
+  caseId: 'caseId',
+  epochNo: 'epochNo',
+  planId: 'planId',
+  status: 'status',
+  summaryId: 'summaryId',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCaseEpochScalarFieldEnum = (typeof OrrixCaseEpochScalarFieldEnum)[keyof typeof OrrixCaseEpochScalarFieldEnum]
+
+
+export const OrrixCaseCheckpointScalarFieldEnum = {
+  id: 'id',
+  checkpointId: 'checkpointId',
+  caseId: 'caseId',
+  epochNo: 'epochNo',
+  frozenVersions: 'frozenVersions',
+  contextSnapshot: 'contextSnapshot',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCaseCheckpointScalarFieldEnum = (typeof OrrixCaseCheckpointScalarFieldEnum)[keyof typeof OrrixCaseCheckpointScalarFieldEnum]
+
+
+export const OrrixCaseSignalScalarFieldEnum = {
+  id: 'id',
+  signalId: 'signalId',
+  caseId: 'caseId',
+  type: 'type',
+  idempotencyKey: 'idempotencyKey',
+  payload: 'payload',
+  receivedAt: 'receivedAt',
+  consumedAt: 'consumedAt'
+} as const
+
+export type OrrixCaseSignalScalarFieldEnum = (typeof OrrixCaseSignalScalarFieldEnum)[keyof typeof OrrixCaseSignalScalarFieldEnum]
 
 
 export const SortOrder = {
