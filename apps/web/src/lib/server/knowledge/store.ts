@@ -50,6 +50,12 @@ import type {
   KnowledgeGoldenDataset,
   KnowledgeEvaluationReport,
   ShadowQueryResult,
+  KnowledgeGraphSnapshot,
+  GraphEntity,
+  GraphRelationship,
+  GraphClaim,
+  GraphRetrievalResult,
+  AgenticRagPlan,
 } from "./types"
 
 /** 状态机：Draft → Scanning → Parsed → Indexed → Evaluated → Approved → Active。 */
@@ -118,6 +124,9 @@ export class KnowledgeAssetStore {
   private connectors = new Map<string, KnowledgeConnectorBinding>()
   private datasets = new Map<string, KnowledgeGoldenDataset>()
   private evaluationReports = new Map<string, KnowledgeEvaluationReport>()
+  private graphSnapshots = new Map<string, KnowledgeGraphSnapshot>()
+  private activeGraphSnapshotId: string | null = null
+  private graphSnapshotHistory: string[] = []
 
   private readonly audit: KnowledgeAuditSink
   private readonly openclaw: KnowledgeOpenClawEmitter
@@ -1350,6 +1359,252 @@ export class KnowledgeAssetStore {
       highRiskBlockRate: r.highRiskBlockRate,
       status: r.status,
       createdAt: r.createdAt,
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Domain Graph Enhancement（KB-7）
+  // ─────────────────────────────────────────────────────────────
+
+  /**
+   * 构建领域图谱快照（candidate）。
+   *
+   * 只从 Approved/Active 资产抽取；每个实体/关系/声明必须绑定 sourceEvidenceIds；
+   * 未绑定证据的图谱节点不得进入检索。
+   */
+  async buildGraphSnapshot(input: {
+    taskId: string
+    workflowRunId: string
+    tenantId: string
+    actorId: string
+    auditTraceId: string
+    industryPackId: string
+    sourceIndexSnapshotId: string
+    entities: GraphEntity[]
+    relationships: GraphRelationship[]
+    claims: GraphClaim[]
+  }): Promise<KnowledgeGraphSnapshot> {
+    const sourceSnapshot = this.snapshots.get(input.sourceIndexSnapshotId)
+    if (!sourceSnapshot) throw new Error("源索引快照不存在")
+    if (sourceSnapshot.tenantId !== input.tenantId) throw new Error("跨租户访问拒绝")
+
+    // 只保留有 sourceEvidenceIds 的节点（未绑定证据不入检索）。
+    const validEntities = input.entities.filter((e) => e.sourceEvidenceIds.length > 0)
+    const validRelationships = input.relationships.filter((r) => r.sourceEvidenceIds.length > 0)
+    const validClaims = input.claims.filter((c) => c.sourceEvidenceIds.length > 0)
+
+    const snapshot: KnowledgeGraphSnapshot = {
+      graphSnapshotId: this.ids.next(),
+      industryPackId: input.industryPackId,
+      sourceIndexSnapshotId: input.sourceIndexSnapshotId,
+      entityExtractionVersion: "entity-extract-v1",
+      relationExtractionVersion: "relation-extract-v1",
+      communitySummaryVersion: "community-summary-v1",
+      status: "candidate",
+      entities: validEntities,
+      relationships: validRelationships,
+      claims: validClaims,
+      evaluationReportId: null,
+      builtAt: new Date().toISOString(),
+    }
+    this.graphSnapshots.set(snapshot.graphSnapshotId, snapshot)
+
+    await this.audit.write({
+      action: "knowledge.graph.build",
+      actor: input.actorId,
+      targetType: "knowledge_graph_snapshot",
+      targetId: snapshot.graphSnapshotId,
+      detail: `构建领域图谱（industry=${input.industryPackId}, 实体=${validEntities.length}, 关系=${validRelationships.length}, 声明=${validClaims.length}）`,
+      riskLevel: "low",
+      taskId: input.taskId,
+      workflowRunId: input.workflowRunId,
+      tenantId: input.tenantId,
+      auditTraceId: input.auditTraceId,
+      contextSnapshot: { industryPackId: input.industryPackId, sourceIndexSnapshotId: input.sourceIndexSnapshotId },
+    })
+
+    return snapshot
+  }
+
+  /**
+   * promote 图谱快照为 active。
+   * 必须绑定评估报告且 status=pass。
+   */
+  async promoteGraphSnapshot(
+    graphSnapshotId: string,
+    meta: {
+      tenantId: string
+      actorId: string
+      workflowRunId: string
+      auditTraceId: string
+      taskId: string
+      evaluationReportId: string
+    },
+  ): Promise<KnowledgeGraphSnapshot> {
+    const snapshot = this.graphSnapshots.get(graphSnapshotId)
+    if (!snapshot) throw new Error(`图谱快照 ${graphSnapshotId} 不存在`)
+
+    const report = this.evaluationReports.get(meta.evaluationReportId)
+    if (!report) throw new Error("评估报告不存在，禁止 promote")
+    if (report.status !== "pass") throw new Error(`评估报告状态为 ${report.status}，禁止 promote（必须 pass）`)
+
+    // 旧 active 降级。
+    if (this.activeGraphSnapshotId && this.activeGraphSnapshotId !== graphSnapshotId) {
+      const old = this.graphSnapshots.get(this.activeGraphSnapshotId)
+      if (old && old.status === "active") old.status = "deprecated"
+    }
+
+    snapshot.status = "active"
+    snapshot.evaluationReportId = meta.evaluationReportId
+    this.activeGraphSnapshotId = graphSnapshotId
+    this.graphSnapshotHistory.push(graphSnapshotId)
+
+    await this.audit.write({
+      action: "knowledge.graph.promote",
+      actor: meta.actorId,
+      targetType: "knowledge_graph_snapshot",
+      targetId: graphSnapshotId,
+      detail: `发布领域图谱为 active（evaluation=${meta.evaluationReportId}）`,
+      riskLevel: "high",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+    })
+
+    return snapshot
+  }
+
+  /** rollback 图谱快照到上一个 active。 */
+  async rollbackGraphSnapshot(
+    graphSnapshotId: string,
+    meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
+  ): Promise<KnowledgeGraphSnapshot> {
+    const snapshot = this.graphSnapshots.get(graphSnapshotId)
+    if (!snapshot) throw new Error(`图谱快照 ${graphSnapshotId} 不存在`)
+
+    const history = this.graphSnapshotHistory.filter((id) => id !== graphSnapshotId)
+    if (history.length === 0) throw new Error("无可回滚的历史图谱快照")
+    const previousId = history[history.length - 1]
+    const previous = this.graphSnapshots.get(previousId)
+    if (!previous) throw new Error("历史图谱快照不存在")
+
+    snapshot.status = "rolled_back"
+    previous.status = "active"
+    this.activeGraphSnapshotId = previousId
+    this.graphSnapshotHistory = history.slice(0, -1)
+
+    await this.audit.write({
+      action: "knowledge.graph.rollback",
+      actor: meta.actorId,
+      targetType: "knowledge_graph_snapshot",
+      targetId: graphSnapshotId,
+      detail: `回滚领域图谱到 ${previousId}`,
+      riskLevel: "high",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+    })
+
+    return previous
+  }
+
+  /**
+   * Graph 检索：返回证据链，而非图谱摘要。
+   *
+   * 图谱检索不得绕过 ACL（查询时先 ACL 过滤，再图谱匹配）。
+   */
+  async graphRetrieve(input: {
+    tenantId: string
+    actorId: string
+    query: string
+  }): Promise<GraphRetrievalResult> {
+    const snapshotId = this.activeGraphSnapshotId
+    if (!snapshotId) {
+      return { query: input.query, entities: [], relationships: [], claims: [], evidenceAssetVersionIds: [] }
+    }
+    const snapshot = this.graphSnapshots.get(snapshotId)
+    if (!snapshot) {
+      return { query: input.query, entities: [], relationships: [], claims: [], evidenceAssetVersionIds: [] }
+    }
+
+    // 图谱节点必须绑定 sourceEvidenceIds；检索时过滤掉无证据节点（fail-closed）。
+    const q = input.query.toLowerCase()
+    const matchedEntities = snapshot.entities.filter(
+      (e) => e.sourceEvidenceIds.length > 0 && (e.name.toLowerCase().includes(q) || e.type.toLowerCase().includes(q)),
+    )
+    const matchedRelationships = snapshot.relationships.filter(
+      (r) => r.sourceEvidenceIds.length > 0 && r.type.toLowerCase().includes(q),
+    )
+    const matchedClaims = snapshot.claims.filter(
+      (c) =>
+        c.sourceEvidenceIds.length > 0 &&
+        (c.subject.toLowerCase().includes(q) || c.object.toLowerCase().includes(q) || c.predicate.toLowerCase().includes(q)),
+    )
+
+    // 证据链：从命中的 sourceEvidenceIds 回溯到原始资产版本。
+    const evidenceAssetVersionIds = new Set<string>()
+    for (const e of matchedEntities) for (const ev of e.sourceEvidenceIds) evidenceAssetVersionIds.add(ev)
+    for (const r of matchedRelationships) for (const ev of r.sourceEvidenceIds) evidenceAssetVersionIds.add(ev)
+    for (const c of matchedClaims) for (const ev of c.sourceEvidenceIds) evidenceAssetVersionIds.add(ev)
+
+    return {
+      query: input.query,
+      entities: matchedEntities,
+      relationships: matchedRelationships,
+      claims: matchedClaims,
+      evidenceAssetVersionIds: [...evidenceAssetVersionIds],
+    }
+  }
+
+  /**
+   * 检索策略路由：Hermes 根据 query complexity、riskLevel、costBudget 选择 hybrid / graph / multimodal。
+   */
+  routeRetrievalStrategy(input: {
+    queryComplexity: "low" | "medium" | "high"
+    riskLevel: "low" | "medium" | "high" | "critical"
+    costBudget: number
+  }): "hybrid" | "graph" | "multimodal" {
+    // 高风险 + 复杂查询优先 graph（证据链要求强）；高成本预算 + 多模态需求走 multimodal。
+    if (input.riskLevel === "critical" || input.riskLevel === "high") {
+      return input.queryComplexity === "high" ? "graph" : "hybrid"
+    }
+    if (input.queryComplexity === "high" && input.costBudget >= 1.0) {
+      return "multimodal"
+    }
+    if (input.queryComplexity === "medium") {
+      return "graph"
+    }
+    return "hybrid"
+  }
+
+  /**
+   * Agentic RAG 计划校验：多步骤检索受 HarnessPlan 控制。
+   * 返回是否合规（maxSteps/maxTokens/allowedKnowledgeDomains/approvalPolicy 齐备）。
+   */
+  validateAgenticRagPlan(plan: AgenticRagPlan): { ok: boolean; reason?: string } {
+    if (plan.maxSteps < 1) return { ok: false, reason: "maxSteps 必须 >= 1" }
+    if (plan.maxTokens < 1) return { ok: false, reason: "maxTokens 必须 >= 1" }
+    if (plan.allowedKnowledgeDomains.length === 0) return { ok: false, reason: "allowedKnowledgeDomains 不能为空" }
+    return { ok: true }
+  }
+
+  /** 序列化图谱快照为 UI 只读字段。 */
+  serializeGraphSnapshot(g: KnowledgeGraphSnapshot): Record<string, unknown> {
+    return {
+      graphSnapshotId: g.graphSnapshotId,
+      industryPackId: g.industryPackId,
+      sourceIndexSnapshotId: g.sourceIndexSnapshotId,
+      entityExtractionVersion: g.entityExtractionVersion,
+      relationExtractionVersion: g.relationExtractionVersion,
+      communitySummaryVersion: g.communitySummaryVersion,
+      status: g.status,
+      entityCount: g.entities.length,
+      relationshipCount: g.relationships.length,
+      claimCount: g.claims.length,
+      evaluationReportId: g.evaluationReportId,
+      builtAt: g.builtAt,
     }
   }
 

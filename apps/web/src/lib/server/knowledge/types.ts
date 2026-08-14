@@ -415,3 +415,81 @@ export interface ShadowQueryResult {
   /** 生产回答仍来自 active，candidate 仅对比。 */
   productionUsed: "active"
 }
+
+/**
+ * 领域图谱快照（KB-7）。
+ *
+ * 为已验证的高价值行业包引入领域图谱增强检索。图谱构建只从 Approved/Active
+ * 资产抽取；图谱快照 promote 必须评估 pass；支持 rollback。
+ */
+export interface KnowledgeGraphSnapshot {
+  graphSnapshotId: string
+  industryPackId: string
+  sourceIndexSnapshotId: string
+  entityExtractionVersion: string
+  relationExtractionVersion: string
+  communitySummaryVersion: string
+  status: "candidate" | "active" | "deprecated" | "rolled_back"
+  entities: GraphEntity[]
+  relationships: GraphRelationship[]
+  claims: GraphClaim[]
+  evaluationReportId: string | null
+  builtAt: string
+}
+
+/** 图谱实体（KB-7）。 */
+export interface GraphEntity {
+  entityId: string
+  name: string
+  type: string
+  /** 时间有效性。 */
+  validFrom: string | null
+  validTo: string | null
+  /** 每个实体必须绑定证据（sourceEvidenceIds），未绑定不得进入检索。 */
+  sourceEvidenceIds: string[]
+}
+
+/** 图谱关系（KB-7）。 */
+export interface GraphRelationship {
+  relationshipId: string
+  fromEntityId: string
+  toEntityId: string
+  type: string
+  validFrom: string | null
+  validTo: string | null
+  sourceEvidenceIds: string[]
+}
+
+/** 图谱声明（KB-7）。 */
+export interface GraphClaim {
+  claimId: string
+  subject: string
+  predicate: string
+  object: string
+  validFrom: string | null
+  validTo: string | null
+  sourceEvidenceIds: string[]
+}
+
+/** Graph 检索结果（证据链，非图谱摘要）。 */
+export interface GraphRetrievalResult {
+  query: string
+  /** 命中的实体/关系/声明，每条都绑定证据。 */
+  entities: GraphEntity[]
+  relationships: GraphRelationship[]
+  claims: GraphClaim[]
+  /** 证据链：回溯到原始资产版本。 */
+  evidenceAssetVersionIds: string[]
+}
+
+/**
+ * Agentic RAG 计划约束（KB-7）。
+ *
+ * 多步骤检索必须受 HarnessPlan 控制：最大步数、最大 token、允许知识域、审批策略。
+ */
+export interface AgenticRagPlan {
+  maxSteps: number
+  maxTokens: number
+  allowedKnowledgeDomains: string[]
+  approvalPolicy: "auto_if_low_risk" | "approval_required"
+}
