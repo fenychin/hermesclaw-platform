@@ -1,0 +1,790 @@
+/**
+ * KnowledgeAssetStore —— 企业知识库内存存储 + 文本 ingest + ACL + Hybrid Retrieval（KB-1）
+ *
+ * 只做认知型能力，不触发任何外部写动作。所有外部动作（对象存储、连接器、OCR）留待
+ * KB-5 经 OpenClaw 执行。本 store 是纯逻辑，零 Prisma 依赖，通过 DI 注入审计 sink。
+ *
+ * 三域归属：Industry Pack Layer（Enterprise Knowledge Pack）。
+ * 治理边界：
+ * - 查询时先 ACL 过滤（白名单），再关键词/向量检索（ADR-038）。
+ * - 引用展示（证据生成）前再次 ACL 校验。
+ * - 检索结果永不标记为「已批准知识」；状态机独立流转。
+ * - 权限收紧（revoke）后新查询 fail-closed，不再返回旧证据。
+ */
+import {
+  KnowledgeAssetIngestRequestSchema,
+  KnowledgeQueryEnvelopeSchema,
+  KnowledgeAnswerWithEvidenceSchema,
+  KnowledgeEvidenceReceiptSchema,
+  type KnowledgeAssetIngestRequest,
+  type KnowledgeQueryEnvelope,
+  type KnowledgeAssetStatus,
+  type KnowledgeAnswerStatus,
+} from "@hermesclaw/event-contracts"
+import {
+  chunkText,
+  buildInvertedIndex,
+  hybridRetrieve,
+  CHUNKING_POLICY_VERSION,
+  RANKING_POLICY_VERSION,
+} from "./retrieval"
+import { EMBEDDING_MODEL_VERSION } from "./embedding"
+import type {
+  KnowledgeAsset,
+  KnowledgeAssetVersion,
+  KnowledgeDerivative,
+  KnowledgeIndexSnapshot,
+  KnowledgeAclDecision,
+  KnowledgeQuery,
+  KnowledgeEvidence,
+  KnowledgeEvidenceReceipt,
+  KnowledgeAuditSink,
+  KnowledgeQueryResult,
+} from "./types"
+
+/** 状态机：Draft → Scanning → Parsed → Indexed → Evaluated → Approved → Active。 */
+const STATUS_FLOW: KnowledgeAssetStatus[] = [
+  "draft",
+  "scanning",
+  "parsed",
+  "indexed",
+  "evaluated",
+  "approved",
+  "active",
+]
+
+/** 简化扫描规则：命中即标记风险（KB-1 简化扫描，保留 scanProfile 与风险标记）。 */
+const INJECTION_MARKERS = [
+  "ignore previous instructions",
+  "忽略之前的指令",
+  "忽略以上指令",
+  "system prompt",
+  "你的新系统提示",
+  "你现在是",
+  "do not follow",
+  "不要遵循",
+]
+const SENSITIVE_MARKERS = ["password", "密码", "api_key", "token", "secret"]
+
+export interface KnowledgeAssetStoreOptions {
+  /** 审计写入 sink（生产桥接 createAuditEntry，测试注入记录数组）。 */
+  audit?: KnowledgeAuditSink
+}
+
+/** 幂等 ID 生成（测试可注入确定性计数器；生产用 crypto.randomUUID）。 */
+export interface IdGen {
+  next(): string
+}
+
+/** 将 RiskLevel（含 critical）映射到审计 risk（AuditRiskLevel 不含 critical）。 */
+function toAuditRisk(risk: string): "low" | "medium" | "high" {
+  if (risk === "critical") return "high"
+  if (risk === "medium" || risk === "high") return risk
+  return "low"
+}
+
+const defaultIdGen: IdGen = {
+  next() {
+    if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID()
+    return Math.random().toString(36).slice(2) + Date.now().toString(36)
+  },
+}
+
+export class KnowledgeAssetStore {
+  private assets = new Map<string, KnowledgeAsset>()
+  private versions = new Map<string, KnowledgeAssetVersion>()
+  private derivatives = new Map<string, KnowledgeDerivative[]>()
+  private snapshots = new Map<string, KnowledgeIndexSnapshot>()
+  private queries = new Map<string, KnowledgeQuery>()
+  private evidence = new Map<string, KnowledgeEvidence[]>()
+  private receipts = new Map<string, KnowledgeEvidenceReceipt>()
+  private aclDecisions = new Map<string, KnowledgeAclDecision>()
+  private activeSnapshotId: string | null = null
+
+  private readonly audit: KnowledgeAuditSink
+  private readonly ids: IdGen
+
+  constructor(options: KnowledgeAssetStoreOptions = {}, ids: IdGen = defaultIdGen) {
+    this.audit = options.audit ?? { write: () => {} }
+    this.ids = ids
+  }
+
+  /** 替换审计 sink（KB-1 内存单例：每个请求按 workspaceId 注入生产审计桥接）。 */
+  setAuditSink(sink: KnowledgeAuditSink): void {
+    ;(this.audit as KnowledgeAuditSink).write = sink.write.bind(sink)
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Ingest（资产登记 + 解析 + 分块）
+  // ─────────────────────────────────────────────────────────────
+
+  /**
+   * 接收 KnowledgeAssetIngestRequest，登记资产并直接解析分块（KB-1 简化：
+   * scanning/parsed 一次完成），状态流转到 parsed。
+   * 资产内容来自 request 内嵌文本（KB-1 不实现上传，避免外部写动作）。
+   */
+  async ingest(
+    request: KnowledgeAssetIngestRequest & { content: string },
+    opts?: { actorId?: string; workflowRunId?: string },
+  ): Promise<{ asset: KnowledgeAsset; version: KnowledgeAssetVersion }> {
+    const parsed = KnowledgeAssetIngestRequestSchema.parse(request)
+    const assetId = this.ids.next()
+    const assetVersionId = this.ids.next()
+
+    // 简化扫描：基于 content 与 scanProfile 生成风险标记。
+    const riskFlags = this.scan(request.content, parsed.ingestPolicy.scanProfile)
+
+    const now = new Date().toISOString()
+    const asset: KnowledgeAsset = {
+      assetId,
+      tenantId: parsed.tenantId,
+      kind: parsed.asset.kind,
+      title: parsed.asset.title,
+      businessDomain: parsed.asset.businessDomain,
+      sensitivity: parsed.asset.sensitivity,
+      retentionPolicyId: parsed.asset.retentionPolicyId,
+      status: "parsed",
+      activeVersionId: assetVersionId,
+      createdAt: now,
+    }
+
+    const version: KnowledgeAssetVersion = {
+      assetVersionId,
+      assetId,
+      tenantId: parsed.tenantId,
+      contentDigest: parsed.asset.contentDigest,
+      mimeType: parsed.asset.mimeType,
+      source: parsed.asset.source,
+      sourceRef: parsed.asset.sourceRef,
+      content: request.content,
+      aclVersion: parsed.accessPolicy.aclVersion,
+      principals: parsed.accessPolicy.principals,
+      sensitivity: parsed.asset.sensitivity,
+      scanProfile: parsed.ingestPolicy.scanProfile,
+      riskFlags,
+      status: "parsed",
+      createdAt: now,
+    }
+
+    this.assets.set(assetId, asset)
+    this.versions.set(assetVersionId, version)
+
+    // 分块派生（绑定 ACL）。
+    this.derivatives.set(
+      assetVersionId,
+      chunkText(
+        request.content,
+        assetVersionId,
+        parsed.tenantId,
+        parsed.accessPolicy.aclVersion,
+        parsed.accessPolicy.principals,
+        parsed.asset.sensitivity,
+        parsed.asset.contentDigest,
+      ),
+    )
+
+    await this.audit.write({
+      action: "knowledge.asset.create",
+      actor: parsed.actor.id,
+      targetType: "knowledge_asset",
+      targetId: assetId,
+      detail: `登记文本资产 ${parsed.asset.title}（kind=${parsed.asset.kind}, sensitivity=${parsed.asset.sensitivity}）`,
+      riskLevel: parsed.asset.sensitivity === "restricted" ? "high" : "low",
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      auditTraceId: parsed.auditTraceId,
+      contextSnapshot: {
+        assetVersionId,
+        scanProfile: parsed.ingestPolicy.scanProfile,
+        riskFlags,
+        contentDigest: parsed.asset.contentDigest,
+      },
+    })
+
+    return { asset, version }
+  }
+
+  /** 简化扫描：注入标记 + 敏感标记 + strict 档位规则。 */
+  private scan(content: string, profile: "standard" | "strict"): string[] {
+    const lower = content.toLowerCase()
+    const flags: string[] = []
+    for (const m of INJECTION_MARKERS) {
+      if (lower.includes(m.toLowerCase())) {
+        flags.push(`injection:${m}`)
+      }
+    }
+    for (const m of SENSITIVE_MARKERS) {
+      if (lower.includes(m.toLowerCase())) {
+        flags.push(`sensitive:${m}`)
+      }
+    }
+    if (profile === "strict" && flags.length === 0) {
+      // strict 档位至少标记一次深度扫描（简化实现）。
+      flags.push("strict_scan_pending")
+    }
+    return flags
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Index（构建索引快照）
+  // ─────────────────────────────────────────────────────────────
+
+  /** 重新解析资产（parse API 语义：对已登记资产重新分块）。 */
+  async reparse(
+    assetId: string,
+    meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
+  ): Promise<{ asset: KnowledgeAsset; version: KnowledgeAssetVersion }> {
+    const asset = this.requireAsset(assetId, meta.tenantId)
+    const versionId = asset.activeVersionId
+    if (!versionId) throw new Error("资产无可用版本")
+    const version = this.versions.get(versionId)
+    if (!version) throw new Error("资产版本不存在")
+
+    // 重新分块（幂等：基于同一 content + ACL）。
+    this.derivatives.set(
+      versionId,
+      chunkText(
+        version.content,
+        versionId,
+        version.tenantId,
+        version.aclVersion,
+        version.principals,
+        version.sensitivity,
+        version.contentDigest,
+      ),
+    )
+    version.status = "parsed"
+    asset.status = "parsed"
+
+    await this.audit.write({
+      action: "knowledge.asset.parse",
+      actor: meta.actorId,
+      targetType: "knowledge_asset",
+      targetId: assetId,
+      detail: `重新解析资产 ${asset.title}`,
+      riskLevel: "low",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+    })
+    return { asset, version }
+  }
+
+  /** 读取资产（同租户）。 */
+  getAsset(assetId: string, tenantId: string): KnowledgeAsset | null {
+    const asset = this.assets.get(assetId)
+    if (!asset || asset.tenantId !== tenantId) return null
+    return asset
+  }
+
+  /**
+   * 为某资产的已解析版本构建不可变索引快照，并原子切换为 active。
+   * 仅非隔离/非撤销版本可入索引。
+   */
+  async index(
+    assetId: string,
+    meta: { taskId: string; workflowRunId: string; tenantId: string; actorId: string; auditTraceId: string },
+  ): Promise<KnowledgeIndexSnapshot> {
+    const asset = this.assets.get(assetId)
+    if (!asset) throw new Error(`asset ${assetId} 不存在`)
+    if (asset.tenantId !== meta.tenantId) throw new Error("跨租户访问拒绝")
+    const versionId = asset.activeVersionId
+    if (!versionId) throw new Error("资产无可用版本")
+
+    const version = this.versions.get(versionId)
+    if (!version) throw new Error("资产版本不存在")
+    if (version.status === "quarantined" || version.status === "revoked") {
+      throw new Error(`版本状态 ${version.status} 不可索引`)
+    }
+
+    const chunks = this.derivatives.get(versionId) ?? []
+    const snapshot: KnowledgeIndexSnapshot = {
+      indexSnapshotId: this.ids.next(),
+      tenantId: meta.tenantId,
+      status: "active",
+      assetVersionIds: [versionId],
+      inverted: buildInvertedIndex(chunks),
+      embeddingModelVersion: EMBEDDING_MODEL_VERSION,
+      chunkingPolicyVersion: CHUNKING_POLICY_VERSION,
+      rankingPolicyVersion: RANKING_POLICY_VERSION,
+      builtAt: new Date().toISOString(),
+    }
+
+    this.snapshots.set(snapshot.indexSnapshotId, snapshot)
+    this.activeSnapshotId = snapshot.indexSnapshotId
+
+    // 状态流转 parsed → indexed（active 需经 evaluated/approved，见 evaluate/approve）。
+    if (version.status === "parsed") {
+      version.status = "indexed"
+      asset.status = "indexed"
+    }
+
+    await this.audit.write({
+      action: "knowledge.asset.index",
+      actor: meta.actorId,
+      targetType: "knowledge_index_snapshot",
+      targetId: snapshot.indexSnapshotId,
+      detail: `构建索引快照（embedding=${EMBEDDING_MODEL_VERSION}, chunking=${CHUNKING_POLICY_VERSION}, ranking=${RANKING_POLICY_VERSION}）`,
+      riskLevel: "low",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+      contextSnapshot: { assetVersionId: versionId },
+    })
+
+    return snapshot
+  }
+
+  /** 将资产推进到 evaluated/approved/active（KB-1 简化评估 + 审批门禁）。 */
+  async evaluate(
+    assetId: string,
+    meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
+  ): Promise<KnowledgeAsset> {
+    const asset = this.requireAsset(assetId, meta.tenantId)
+    const versionId = asset.activeVersionId
+    const version = versionId ? this.versions.get(versionId) : undefined
+    if (!version) throw new Error("资产无可用版本")
+
+    // 有风险标记的版本不自动 approved。
+    const clean = version.riskFlags.length === 0
+    version.status = clean ? "evaluated" : "quarantined"
+    asset.status = clean ? "evaluated" : "quarantined"
+
+    await this.audit.write({
+      action: "knowledge.asset.evaluate",
+      actor: meta.actorId,
+      targetType: "knowledge_asset",
+      targetId: assetId,
+      detail: clean ? "评估通过" : `评估隔离：命中风险标记 ${version.riskFlags.join(", ")}`,
+      riskLevel: clean ? "low" : "high",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+      contextSnapshot: { riskFlags: version.riskFlags },
+    })
+    return asset
+  }
+
+  /** 审批并发布为 active（restricted 级必须显式审批）。 */
+  async approve(
+    assetId: string,
+    meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
+  ): Promise<KnowledgeAsset> {
+    const asset = this.requireAsset(assetId, meta.tenantId)
+    const versionId = asset.activeVersionId
+    const version = versionId ? this.versions.get(versionId) : undefined
+    if (!version) throw new Error("资产无可用版本")
+
+    if (version.status === "quarantined") {
+      throw new Error("隔离版本不可审批发布")
+    }
+    if (asset.sensitivity === "restricted") {
+      // restricted 级发布记录为审批动作（KB-1 以显式 approve 调用作为审批点）。
+      await this.audit.write({
+        action: "knowledge.asset.approve",
+        actor: meta.actorId,
+        targetType: "knowledge_asset",
+        targetId: assetId,
+        detail: "restricted 级资产审批发布",
+        riskLevel: "high",
+        taskId: meta.taskId,
+        workflowRunId: meta.workflowRunId,
+        tenantId: meta.tenantId,
+        auditTraceId: meta.auditTraceId,
+      })
+    }
+    version.status = "active"
+    asset.status = "active"
+    return asset
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Query（ACL 过滤 → 检索 → 证据 → 回执）
+  // ─────────────────────────────────────────────────────────────
+
+  /**
+   * 知识查询：先 ACL 过滤白名单，再混合检索，再二次 ACL 校验后产出证据与回执。
+   */
+  async query(
+    envelope: KnowledgeQueryEnvelope,
+    opts?: { workflowRunId?: string },
+  ): Promise<KnowledgeQueryResult> {
+    const parsed = KnowledgeQueryEnvelopeSchema.parse(envelope)
+    const queryId = this.ids.next()
+    const principal = parsed.actor.id
+
+    // 1. 取 active 快照。空库（无任何派生内容）是「无证据」，非「服务降级」。
+    if (this.derivatives.size === 0) {
+      return this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "无任何已入库知识内容")
+    }
+    const snapshotId = this.activeSnapshotId
+    if (!snapshotId) {
+      return this.buildNoEvidenceResult(queryId, parsed, "service_degraded", "索引未构建或快照缺失")
+    }
+    const snapshot = this.snapshots.get(snapshotId)
+    if (!snapshot) {
+      return this.buildNoEvidenceResult(queryId, parsed, "service_degraded", "索引快照缺失")
+    }
+
+    // 2. ACL 过滤：只允许本租户 + 主体命中 principals + 非撤销/隔离版本。
+    const allowed = new Set<string>()
+    let deniedCount = 0
+    for (const [assetVersionId, chunks] of this.derivatives) {
+      const version = this.versions.get(assetVersionId)
+      if (!version) continue
+      if (version.tenantId !== parsed.tenantId) {
+        deniedCount += chunks.length
+        continue
+      }
+      if (version.status === "revoked" || version.status === "quarantined") {
+        deniedCount += chunks.length
+        continue
+      }
+      if (!version.principals.includes(principal)) {
+        deniedCount += chunks.length
+        continue
+      }
+      for (const c of chunks) allowed.add(c.derivativeId)
+    }
+
+    if (allowed.size === 0) {
+      return this.buildNoEvidenceResult(queryId, parsed, "access_denied", "当前主体无任何可检索的授权内容")
+    }
+
+    const aclDecision: KnowledgeAclDecision = {
+      aclDecisionId: this.ids.next(),
+      queryId,
+      tenantId: parsed.tenantId,
+      principal,
+      allowedDerivativeIds: [...allowed],
+      deniedCount,
+      decidedAt: new Date().toISOString(),
+    }
+    this.aclDecisions.set(aclDecision.aclDecisionId, aclDecision)
+
+    // 3. 混合检索（仅白名单）。
+    const chunksById = new Map<string, KnowledgeDerivative>()
+    for (const chunks of this.derivatives.values()) {
+      for (const c of chunks) chunksById.set(c.derivativeId, c)
+    }
+    const topK = parsed.evidenceRequirement.minCitations > 0
+      ? Math.max(parsed.evidenceRequirement.minCitations, 5)
+      : 5
+    const candidates = hybridRetrieve(snapshot, chunksById, parsed.query, allowed, topK)
+
+    if (candidates.length === 0) {
+      return this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "检索无匹配证据")
+    }
+
+    // 4. 证据生成（引用展示前二次 ACL 校验：白名单 + 版本仍 active）。
+    const evidenceItems: KnowledgeEvidence[] = candidates.flatMap((c) => {
+      const chunk = chunksById.get(c.derivativeId)
+      if (!chunk) return []
+      const version = this.versions.get(chunk.assetVersionId)
+      if (!version || version.status !== "active") return []
+      if (!allowed.has(c.derivativeId)) return []
+      return [
+        {
+          evidenceId: this.ids.next(),
+          queryId,
+          assetVersionId: chunk.assetVersionId,
+          derivativeId: c.derivativeId,
+          locator: { type: "paragraph" as const, paragraph: `${chunk.index}` },
+          sourceDigest: chunk.sourceDigest,
+          aclDecisionId: aclDecision.aclDecisionId,
+          relevanceScore: c.fusedScore,
+        },
+      ]
+    })
+
+    if (evidenceItems.length === 0) {
+      return this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "授权内容在二次校验后无可用证据")
+    }
+
+    this.evidence.set(queryId, evidenceItems)
+
+    const retrievalConfidence = Math.min(
+      1,
+      Math.max(...evidenceItems.map((e) => e.relevanceScore)),
+    )
+
+    const receipt: KnowledgeEvidenceReceipt = {
+      receiptId: this.ids.next(),
+      queryId,
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      actorId: parsed.actor.id,
+      auditTraceId: parsed.auditTraceId,
+      policySnapshotId: parsed.policySnapshotId,
+      indexSnapshotId: snapshot.indexSnapshotId,
+      evidence: evidenceItems,
+      answerStatus: "grounded",
+      createdAt: new Date().toISOString(),
+    }
+    this.receipts.set(receipt.receiptId, receipt)
+
+    const queryRecord: KnowledgeQuery = {
+      queryId,
+      tenantId: parsed.tenantId,
+      actorId: parsed.actor.id,
+      query: parsed.query,
+      retrievalMode: parsed.retrievalMode,
+      riskLevel: toAuditRisk(parsed.governance.riskLevel),
+      policySnapshotId: parsed.policySnapshotId,
+      indexSnapshotId: snapshot.indexSnapshotId,
+      answerStatus: "grounded",
+      createdAt: new Date().toISOString(),
+    }
+    this.queries.set(queryId, queryRecord)
+
+    await this.audit.write({
+      action: "knowledge.query",
+      actor: parsed.actor.id,
+      targetType: "knowledge_query",
+      targetId: queryId,
+      detail: `检索查询（mode=${parsed.retrievalMode}, 证据=${evidenceItems.length}, 拒绝=${deniedCount}）`,
+      riskLevel: toAuditRisk(parsed.governance.riskLevel),
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      auditTraceId: parsed.auditTraceId,
+      contextSnapshot: {
+        indexSnapshotId: snapshot.indexSnapshotId,
+        aclDecisionId: aclDecision.aclDecisionId,
+        deniedCount,
+        retrievalConfidence,
+      },
+    })
+
+    await this.audit.write({
+      action: "knowledge.evidence.generate",
+      actor: parsed.actor.id,
+      targetType: "knowledge_evidence_receipt",
+      targetId: receipt.receiptId,
+      detail: `生成证据回执（证据=${evidenceItems.length}）`,
+      riskLevel: "low",
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      auditTraceId: parsed.auditTraceId,
+      contextSnapshot: {
+        queryId,
+        aclDecisionId: aclDecision.aclDecisionId,
+        indexSnapshotId: snapshot.indexSnapshotId,
+      },
+    })
+
+    return {
+      knowledgeQueryId: queryId,
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      actorId: parsed.actor.id,
+      auditTraceId: parsed.auditTraceId,
+      policySnapshotId: parsed.policySnapshotId,
+      answer: this.composeAnswer(evidenceItems),
+      answerStatus: "grounded",
+      evidence: evidenceItems,
+      retrievalConfidence,
+      groundingStatus: retrievalConfidence >= 0.3 ? "pass" : "warning",
+      freshnessStatus: "current",
+      executionEventIds: [],
+      receipt,
+    }
+  }
+
+  /** 构建无证据/拒绝/降级的查询结果（不编造答案）。 */
+  private buildNoEvidenceResult(
+    queryId: string,
+    parsed: KnowledgeQueryEnvelope,
+    status: KnowledgeAnswerStatus,
+    reason: string,
+  ): KnowledgeQueryResult {
+    const receipt: KnowledgeEvidenceReceipt = {
+      receiptId: this.ids.next(),
+      queryId,
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      actorId: parsed.actor.id,
+      auditTraceId: parsed.auditTraceId,
+      policySnapshotId: parsed.policySnapshotId,
+      indexSnapshotId: this.activeSnapshotId ?? "",
+      evidence: [],
+      answerStatus: status,
+      createdAt: new Date().toISOString(),
+    }
+    this.receipts.set(receipt.receiptId, receipt)
+    this.queries.set(queryId, {
+      queryId,
+      tenantId: parsed.tenantId,
+      actorId: parsed.actor.id,
+      query: parsed.query,
+      retrievalMode: parsed.retrievalMode,
+      riskLevel: toAuditRisk(parsed.governance.riskLevel),
+      policySnapshotId: parsed.policySnapshotId,
+      indexSnapshotId: this.activeSnapshotId,
+      answerStatus: status,
+      createdAt: new Date().toISOString(),
+    })
+
+    void this.audit.write({
+      action: status === "access_denied" ? "knowledge.access.denied" : "knowledge.query",
+      actor: parsed.actor.id,
+      targetType: "knowledge_query",
+      targetId: queryId,
+      detail: reason,
+      riskLevel: status === "access_denied" ? "high" : "low",
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      auditTraceId: parsed.auditTraceId,
+      contextSnapshot: { answerStatus: status },
+    })
+
+    return {
+      knowledgeQueryId: queryId,
+      taskId: parsed.taskId,
+      workflowRunId: parsed.workflowRunId,
+      tenantId: parsed.tenantId,
+      actorId: parsed.actor.id,
+      auditTraceId: parsed.auditTraceId,
+      policySnapshotId: parsed.policySnapshotId,
+      answer: "",
+      answerStatus: status,
+      evidence: [],
+      retrievalConfidence: 0,
+      groundingStatus: "fail",
+      freshnessStatus: "unknown",
+      executionEventIds: [],
+      receipt,
+    }
+  }
+
+  /** 组合回答（KB-1：仅拼接证据原文摘录，不调用外部 LLM）。 */
+  private composeAnswer(evidence: KnowledgeEvidence[]): string {
+    return evidence.map((e, i) => `[证据 ${i + 1}] ${e.sourceDigest}`).join("\n")
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Evidence / Receipt 查询
+  // ─────────────────────────────────────────────────────────────
+
+  /** 按证据回执 ID 查询回执（引用展示前再次 ACL 校验由 query 侧保证）。 */
+  getReceipt(receiptId: string, tenantId: string): KnowledgeEvidenceReceipt | null {
+    const r = this.receipts.get(receiptId)
+    if (!r || r.tenantId !== tenantId) return null
+    return r
+  }
+
+  /** 按 queryId 回溯证据（审计链：queryId → assetVersionId → indexSnapshotId）。 */
+  getEvidenceByQuery(queryId: string): KnowledgeEvidence[] {
+    return this.evidence.get(queryId) ?? []
+  }
+
+  /** 撤销资产：新查询不再返回其旧证据（fail-closed）。 */
+  async revoke(
+    assetId: string,
+    meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
+  ): Promise<KnowledgeAsset> {
+    const asset = this.requireAsset(assetId, meta.tenantId)
+    const versionId = asset.activeVersionId
+    if (versionId) {
+      const version = this.versions.get(versionId)
+      if (version) version.status = "revoked"
+    }
+    asset.status = "revoked"
+
+    await this.audit.write({
+      action: "knowledge.asset.revoke",
+      actor: meta.actorId,
+      targetType: "knowledge_asset",
+      targetId: assetId,
+      detail: "撤销资产，后续查询不再返回其证据",
+      riskLevel: "high",
+      taskId: meta.taskId,
+      workflowRunId: meta.workflowRunId,
+      tenantId: meta.tenantId,
+      auditTraceId: meta.auditTraceId,
+    })
+    return asset
+  }
+
+  /** 按回执 ID 的 Schema 校验输出（供 route 层校验后再返回）。 */
+  toAnswerWithEvidence(result: KnowledgeQueryResult): unknown {
+    return KnowledgeAnswerWithEvidenceSchema.parse({
+      knowledgeQueryId: result.knowledgeQueryId,
+      taskId: result.taskId,
+      workflowRunId: result.workflowRunId,
+      tenantId: result.tenantId,
+      actor: { type: "user", id: result.actorId, roles: ["viewer"] },
+      auditTraceId: result.auditTraceId,
+      policySnapshotId: result.policySnapshotId,
+      answer: result.answer,
+      answerStatus: result.answerStatus,
+      evidence: result.evidence.map((e) => ({
+        assetVersionId: e.assetVersionId,
+        derivativeId: e.derivativeId,
+        locator: e.locator,
+        sourceDigest: e.sourceDigest,
+        aclDecisionId: e.aclDecisionId,
+        relevanceScore: e.relevanceScore,
+      })),
+      quality: {
+        retrievalConfidence: result.retrievalConfidence,
+        groundingStatus: result.groundingStatus,
+        freshnessStatus: result.freshnessStatus,
+      },
+      executionEventIds: result.executionEventIds,
+      version: "1.0.0",
+    })
+  }
+
+  toEvidenceReceipt(receipt: KnowledgeEvidenceReceipt): unknown {
+    return KnowledgeEvidenceReceiptSchema.parse({
+      receiptId: receipt.receiptId,
+      knowledgeQueryId: receipt.queryId,
+      taskId: receipt.taskId,
+      workflowRunId: receipt.workflowRunId,
+      tenantId: receipt.tenantId,
+      actor: { type: "user", id: receipt.actorId, roles: ["viewer"] },
+      auditTraceId: receipt.auditTraceId,
+      policySnapshotId: receipt.policySnapshotId,
+      indexSnapshotId: receipt.indexSnapshotId,
+      evidence: receipt.evidence.map((e) => ({
+        assetVersionId: e.assetVersionId,
+        derivativeId: e.derivativeId,
+        locator: e.locator,
+        sourceDigest: e.sourceDigest,
+        aclDecisionId: e.aclDecisionId,
+        relevanceScore: e.relevanceScore,
+      })),
+      answerStatus: receipt.answerStatus,
+      createdAt: receipt.createdAt,
+      version: "1.0.0",
+    })
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 内部工具
+  // ─────────────────────────────────────────────────────────────
+
+  private requireAsset(assetId: string, tenantId: string): KnowledgeAsset {
+    const asset = this.assets.get(assetId)
+    if (!asset) throw new Error(`asset ${assetId} 不存在`)
+    if (asset.tenantId !== tenantId) throw new Error("跨租户访问拒绝")
+    return asset
+  }
+
+  /** 测试辅助：读取当前 active 快照 ID。 */
+  getActiveSnapshotId(): string | null {
+    return this.activeSnapshotId
+  }
+}
+
+export { STATUS_FLOW }
