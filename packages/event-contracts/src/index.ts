@@ -1015,4 +1015,38 @@ export type {
   HarnessAuditEvent,
 } from "./harness-plan"
 
+// ============================================================
+// KB-0: Knowledge Evidence Plane 契约（ORRIX 企业知识库 Phase 0）
+// 域：Industry Pack Layer（Enterprise Knowledge Pack）+ Governance 投影
+// ============================================================
+export {
+  KNOWLEDGE_CONTRACT_VERSION,
+  KnowledgeAssetKindSchema,
+  KnowledgeSensitivitySchema,
+  KnowledgeAssetStatusSchema,
+  KnowledgeAssetIngestRequestSchema,
+  KnowledgeQueryEnvelopeSchema,
+  KnowledgeEvidenceLocatorSchema,
+  KnowledgeEvidenceItemSchema,
+  KnowledgeAnswerStatusSchema,
+  KnowledgeAnswerWithEvidenceSchema,
+  KnowledgeEvidenceReceiptSchema,
+  KnowledgeIndexSnapshotSchema,
+  KnowledgeEvaluationReportSchema,
+} from "./knowledge"
+export type {
+  KnowledgeAssetKind,
+  KnowledgeSensitivity,
+  KnowledgeAssetStatus,
+  KnowledgeAssetIngestRequest,
+  KnowledgeQueryEnvelope,
+  KnowledgeEvidenceLocator,
+  KnowledgeEvidenceItem,
+  KnowledgeAnswerStatus,
+  KnowledgeAnswerWithEvidence,
+  KnowledgeEvidenceReceipt,
+  KnowledgeIndexSnapshot,
+  KnowledgeEvaluationReport,
+} from "./knowledge"
+
 
