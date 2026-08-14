@@ -75,3 +75,39 @@ export interface KnowledgeReceiptView {
   evidenceCount: number
   createdAt: string
 }
+
+/** 品牌结构化派生物（KB-3 Brand System 视图）。 */
+export interface BrandDerivativeView {
+  derivativeId: string
+  assetVersionId: string
+  kind: "design_token" | "component" | "brand_rule"
+  tokenPath: string | null
+  tokenType: string | null
+  tokenValue: string | null
+  componentId: string | null
+  componentName: string | null
+  usageRule: string | null
+  prohibitionRule: string | null
+  accessibilityNote: string | null
+  sourceParagraph: number
+  sourceDigest: string
+  version: string | null
+}
+
+/** 品牌资产（含派生）。 */
+export interface BrandAssetView {
+  assetId: string
+  title: string
+  kind: string
+  sensitivity: string
+  status: string
+  owner: string
+  aclVersion: string
+  indexSnapshotId: string | null
+  auditTraceId: string
+  businessDomain: string
+  isOfficial: boolean
+  approvalStatus: string
+  createdAt: string
+  derivatives: BrandDerivativeView[]
+}

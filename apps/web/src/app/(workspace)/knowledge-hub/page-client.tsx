@@ -13,18 +13,20 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Search, ShieldCheck, Upload, BarChart3 } from "lucide-react";
+import { FileText, Search, ShieldCheck, Upload, BarChart3, Palette } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/common/page-header";
 import { apiClient } from "@/lib/api-client";
 import { AssetsView } from "./_components/assets-view";
 import { EvidenceView } from "./_components/evidence-view";
 import { RiskAuditView } from "./_components/risk-audit-view";
+import { BrandSystemView } from "./_components/brand-system-view";
 
-type TabKey = "assets" | "evidence" | "audit";
+type TabKey = "assets" | "brand" | "evidence" | "audit";
 
 const TABS: { key: TabKey; label: string; icon: typeof FileText }[] = [
   { key: "assets", label: "知识资产", icon: FileText },
+  { key: "brand", label: "品牌系统", icon: Palette },
   { key: "evidence", label: "检索证据", icon: Search },
   { key: "audit", label: "风险与审计", icon: ShieldCheck },
 ];
@@ -36,6 +38,10 @@ export default function KnowledgeHubPageClient() {
     queryKey: ["knowledge-assets"],
     queryFn: () => apiClient.getKnowledgeAssets(),
   });
+  const { data: brandData, isLoading: brandLoading } = useQuery({
+    queryKey: ["knowledge-brand"],
+    queryFn: () => apiClient.getKnowledgeBrand(),
+  });
   const { data: queriesData, isLoading: queriesLoading } = useQuery({
     queryKey: ["knowledge-queries"],
     queryFn: () => apiClient.getKnowledgeQueries(),
@@ -46,6 +52,7 @@ export default function KnowledgeHubPageClient() {
   });
 
   const assets = assetsData?.assets ?? [];
+  const brandAssets = brandData?.assets ?? [];
   const queries = queriesData?.queries ?? [];
   const receipts = receiptsData?.receipts ?? [];
 
@@ -118,6 +125,7 @@ export default function KnowledgeHubPageClient() {
       </div>
 
       {tab === "assets" && <AssetsView assets={assets} loading={assetsLoading} />}
+      {tab === "brand" && <BrandSystemView assets={brandAssets} loading={brandLoading} />}
       {tab === "evidence" && <EvidenceView queries={queries} loading={queriesLoading} />}
       {tab === "audit" && <RiskAuditView receipts={receipts} loading={receiptsLoading} />}
     </div>

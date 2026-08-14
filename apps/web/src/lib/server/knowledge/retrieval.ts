@@ -62,13 +62,14 @@ export function chunkText(
     derivativeId: `${assetVersionId}-chunk-${i + 1}`,
     assetVersionId,
     tenantId,
-    kind: "chunk",
+    kind: "chunk" as const,
     index: i + 1,
     text: p,
     aclVersion,
     principals,
     sensitivity,
     sourceDigest,
+    locator: { type: "paragraph" as const, paragraph: `${i + 1}` },
   }))
 }
 

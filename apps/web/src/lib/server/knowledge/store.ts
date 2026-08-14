@@ -29,10 +29,12 @@ import {
   RANKING_POLICY_VERSION,
 } from "./retrieval"
 import { EMBEDDING_MODEL_VERSION } from "./embedding"
+import { parseBrandAsset } from "./brand-parser"
 import type {
   KnowledgeAsset,
   KnowledgeAssetVersion,
   KnowledgeDerivative,
+  BrandDesignSystemDerivative,
   KnowledgeIndexSnapshot,
   KnowledgeAclDecision,
   KnowledgeQuery,
@@ -94,6 +96,7 @@ export class KnowledgeAssetStore {
   private assets = new Map<string, KnowledgeAsset>()
   private versions = new Map<string, KnowledgeAssetVersion>()
   private derivatives = new Map<string, KnowledgeDerivative[]>()
+  private brandDerivatives = new Map<string, BrandDesignSystemDerivative[]>()
   private snapshots = new Map<string, KnowledgeIndexSnapshot>()
   private queries = new Map<string, KnowledgeQuery>()
   private evidence = new Map<string, KnowledgeEvidence[]>()
@@ -135,6 +138,10 @@ export class KnowledgeAssetStore {
     const riskFlags = this.scan(request.content, parsed.ingestPolicy.scanProfile)
 
     const now = new Date().toISOString()
+    const isBrand =
+      parsed.asset.kind === "brand_design_system" ||
+      parsed.asset.kind === "design_tokens" ||
+      parsed.asset.kind === "brand_component_doc"
     const asset: KnowledgeAsset = {
       assetId,
       tenantId: parsed.tenantId,
@@ -149,6 +156,8 @@ export class KnowledgeAssetStore {
       aclVersion: parsed.accessPolicy.aclVersion,
       indexSnapshotId: null,
       auditTraceId: parsed.auditTraceId,
+      isOfficial: false,
+      approvalStatus: isBrand ? "pending" : "not_required",
       createdAt: now,
     }
 
@@ -173,26 +182,45 @@ export class KnowledgeAssetStore {
     this.assets.set(assetId, asset)
     this.versions.set(assetVersionId, version)
 
-    // 分块派生（绑定 ACL）。
-    this.derivatives.set(
-      assetVersionId,
-      chunkText(
+    // 按 kind 分支解析：品牌结构化资产走品牌解析器，普通文本走分块。
+    if (isBrand) {
+      const { derivatives, searchable } = parseBrandAsset(
         request.content,
+        parsed.asset.mimeType,
         assetVersionId,
         parsed.tenantId,
-        parsed.accessPolicy.aclVersion,
-        parsed.accessPolicy.principals,
-        parsed.asset.sensitivity,
         parsed.asset.contentDigest,
-      ),
-    )
+      )
+      // 品牌派生可检索文本需要绑定真实 ACL（parser 用了占位，这里补正）。
+      const principals = parsed.accessPolicy.principals
+      for (const s of searchable) {
+        s.aclVersion = parsed.accessPolicy.aclVersion
+        s.principals = principals
+        s.sensitivity = parsed.asset.sensitivity
+      }
+      this.brandDerivatives.set(assetVersionId, derivatives)
+      this.derivatives.set(assetVersionId, searchable)
+    } else {
+      this.derivatives.set(
+        assetVersionId,
+        chunkText(
+          request.content,
+          assetVersionId,
+          parsed.tenantId,
+          parsed.accessPolicy.aclVersion,
+          parsed.accessPolicy.principals,
+          parsed.asset.sensitivity,
+          parsed.asset.contentDigest,
+        ),
+      )
+    }
 
     await this.audit.write({
       action: "knowledge.asset.create",
       actor: parsed.actor.id,
       targetType: "knowledge_asset",
       targetId: assetId,
-      detail: `登记文本资产 ${parsed.asset.title}（kind=${parsed.asset.kind}, sensitivity=${parsed.asset.sensitivity}）`,
+      detail: `登记${isBrand ? "品牌" : "文本"}资产 ${parsed.asset.title}（kind=${parsed.asset.kind}, sensitivity=${parsed.asset.sensitivity}）`,
       riskLevel: parsed.asset.sensitivity === "restricted" ? "high" : "low",
       taskId: parsed.taskId,
       workflowRunId: parsed.workflowRunId,
@@ -203,6 +231,7 @@ export class KnowledgeAssetStore {
         scanProfile: parsed.ingestPolicy.scanProfile,
         riskFlags,
         contentDigest: parsed.asset.contentDigest,
+        isBrand,
       },
     })
 
@@ -374,7 +403,7 @@ export class KnowledgeAssetStore {
     return asset
   }
 
-  /** 审批并发布为 active（restricted 级必须显式审批）。 */
+  /** 审批并发布为 active（restricted 级与品牌 official 发布必须显式审批）。 */
   async approve(
     assetId: string,
     meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
@@ -387,14 +416,18 @@ export class KnowledgeAssetStore {
     if (version.status === "quarantined") {
       throw new Error("隔离版本不可审批发布")
     }
-    if (asset.sensitivity === "restricted") {
-      // restricted 级发布记录为审批动作（KB-1 以显式 approve 调用作为审批点）。
+    const isBrand =
+      asset.kind === "brand_design_system" ||
+      asset.kind === "design_tokens" ||
+      asset.kind === "brand_component_doc"
+    if (asset.sensitivity === "restricted" || isBrand) {
+      // restricted 级 / 品牌 official 发布记录为审批动作（KB-1/KB-3 以显式 approve 调用作为审批点）。
       await this.audit.write({
         action: "knowledge.asset.approve",
         actor: meta.actorId,
         targetType: "knowledge_asset",
         targetId: assetId,
-        detail: "restricted 级资产审批发布",
+        detail: isBrand ? "品牌设计系统发布为 official 版本（approval_required）" : "restricted 级资产审批发布",
         riskLevel: "high",
         taskId: meta.taskId,
         workflowRunId: meta.workflowRunId,
@@ -404,6 +437,10 @@ export class KnowledgeAssetStore {
     }
     version.status = "active"
     asset.status = "active"
+    if (isBrand) {
+      asset.isOfficial = true
+      asset.approvalStatus = "approved"
+    }
     return asset
   }
 
@@ -498,7 +535,7 @@ export class KnowledgeAssetStore {
           queryId,
           assetVersionId: chunk.assetVersionId,
           derivativeId: c.derivativeId,
-          locator: { type: "paragraph" as const, paragraph: `${chunk.index}` },
+          locator: chunk.locator,
           sourceDigest: chunk.sourceDigest,
           aclDecisionId: aclDecision.aclDecisionId,
           relevanceScore: c.fusedScore,
@@ -727,6 +764,39 @@ export class KnowledgeAssetStore {
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
   }
 
+  /** 列出某资产版本的全部品牌结构化派生（供 Brand System 视图 + 测试）。 */
+  listBrandDerivatives(assetVersionId: string): BrandDesignSystemDerivative[] {
+    return this.brandDerivatives.get(assetVersionId) ?? []
+  }
+
+  /** 列出本租户全部品牌资产（kind 属于品牌域）。 */
+  listBrandAssets(tenantId: string): KnowledgeAsset[] {
+    const brandKinds = new Set(["brand_design_system", "design_tokens", "brand_component_doc"])
+    return [...this.assets.values()]
+      .filter((a) => a.tenantId === tenantId && brandKinds.has(a.kind))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
+
+  /** 序列化品牌结构化派生为 UI 只读字段。 */
+  serializeBrandDerivative(d: BrandDesignSystemDerivative): Record<string, unknown> {
+    return {
+      derivativeId: d.derivativeId,
+      assetVersionId: d.assetVersionId,
+      kind: d.kind,
+      tokenPath: d.tokenPath,
+      tokenType: d.tokenType,
+      tokenValue: d.tokenValue,
+      componentId: d.componentId,
+      componentName: d.componentName,
+      usageRule: d.usageRule,
+      prohibitionRule: d.prohibitionRule,
+      accessibilityNote: d.accessibilityNote,
+      sourceParagraph: d.sourceParagraph,
+      sourceDigest: d.sourceDigest,
+      version: d.version,
+    }
+  }
+
   /** 撤销资产：新查询不再返回其旧证据（fail-closed）。 */
   async revoke(
     assetId: string,
@@ -827,6 +897,8 @@ export class KnowledgeAssetStore {
       indexSnapshotId: asset.indexSnapshotId,
       auditTraceId: asset.auditTraceId,
       businessDomain: asset.businessDomain,
+      isOfficial: asset.isOfficial,
+      approvalStatus: asset.approvalStatus,
       createdAt: asset.createdAt,
     }
   }

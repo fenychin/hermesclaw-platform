@@ -40,6 +40,10 @@ export interface KnowledgeAsset {
   indexSnapshotId: string | null
   /** 入库时的审计 Trace ID。 */
   auditTraceId: string
+  /** 品牌系统是否已发布为 official 版本（KB-3：需 approval_required）。 */
+  isOfficial: boolean
+  /** 品牌系统审批状态（KB-3：official 发布需 approved）。 */
+  approvalStatus: "not_required" | "pending" | "approved" | "rejected"
   createdAt: string
 }
 
@@ -70,7 +74,7 @@ export interface KnowledgeDerivative {
   derivativeId: string
   assetVersionId: string
   tenantId: string
-  kind: "chunk"
+  kind: "chunk" | "design_token" | "component" | "brand_rule"
   /** 段落/分块编号（1-based），作为 locator 的 paragraph 或 page。 */
   index: number
   text: string
@@ -79,6 +83,36 @@ export interface KnowledgeDerivative {
   principals: string[]
   sensitivity: KnowledgeSensitivity
   sourceDigest: string
+  /** 证据定位器（KB-3：品牌派生物用 design_token/component，文本用 paragraph）。 */
+  locator: KnowledgeEvidenceLocator
+}
+
+/**
+ * 品牌设计系统结构化派生物（KB-3）。
+ *
+ * Design Token、组件、品牌规则是独立结构化知识域，不是普通图片集合。
+ * 每条派生必须绑定 assetVersionId 与 sourceDigest，且能回溯到 tokenPath 或 componentId。
+ */
+export interface BrandDesignSystemDerivative {
+  derivativeId: string
+  assetVersionId: string
+  tenantId: string
+  kind: "design_token" | "component" | "brand_rule"
+  /** Design Token 稳定路径（如 color.brand.primary）。 */
+  tokenPath: string | null
+  tokenType: string | null
+  tokenValue: string | null
+  componentId: string | null
+  componentName: string | null
+  /** 品牌规则：使用规则 / 禁用规则 / 可访问性说明。 */
+  usageRule: string | null
+  prohibitionRule: string | null
+  accessibilityNote: string | null
+  /** 规则定位到原文段落（paragraph 编号，1-based）。 */
+  sourceParagraph: number
+  sourceDigest: string
+  /** 品牌系统版本（官方发布时标记，Draft 无）。 */
+  version: string | null
 }
 
 /** 索引快照（不可变，绑定生成器版本）。 */

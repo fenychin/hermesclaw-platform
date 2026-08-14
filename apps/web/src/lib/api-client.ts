@@ -8,7 +8,7 @@
  */
 
 import type { HarnessStatus, HarnessEvaluateResult, HermesSuggestionsResult } from "@/types"
-import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView } from "@/lib/knowledge-types"
+import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView } from "@/lib/knowledge-types"
 import { useUser } from "@/hooks/use-user"
 // 注：不从 @hermesclaw/openclaw-adapter 主入口导入，因其打包了 playwright-core（Node.js 专属，依赖 async_hooks），
 // 会导致 Turbopack 客户端构建失败。getConnectors/updateConnector 是纯 HTTP 函数，内联即可。
@@ -696,6 +696,9 @@ export const apiClient = {
 
   getKnowledgeReceipts: () =>
     apiFetch<{ receipts: KnowledgeReceiptView[] }>("/api/knowledge/receipts"),
+
+  getKnowledgeBrand: () =>
+    apiFetch<{ assets: BrandAssetView[] }>("/api/knowledge/brand"),
 
   // ---- 工具注册表 ----
   getTools: () =>

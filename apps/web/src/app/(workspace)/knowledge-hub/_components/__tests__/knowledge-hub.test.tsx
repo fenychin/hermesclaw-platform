@@ -12,7 +12,8 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { AssetsView } from "../assets-view";
 import { EvidenceView } from "../evidence-view";
 import { RiskAuditView } from "../risk-audit-view";
-import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView } from "@/lib/knowledge-types";
+import { BrandSystemView } from "../brand-system-view";
+import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView } from "@/lib/knowledge-types";
 
 const asset: KnowledgeAssetView = {
   assetId: "asset-1",
@@ -138,5 +139,59 @@ describe("RiskAuditView · 空状态与字段展示", () => {
     expect(screen.getByText("not_required")).toBeTruthy();
     expect(screen.getByText("not_started")).toBeTruthy();
     expect(screen.getByText("not_applicable")).toBeTruthy();
+  });
+});
+
+describe("BrandSystemView · 空状态与官方/草稿展示", () => {
+  it("空列表渲染空状态", () => {
+    render(<BrandSystemView assets={[]} loading={false} />);
+    expect(screen.getByText(/暂无品牌设计系统资产/)).toBeTruthy();
+  });
+
+  it("展示 Token 树、官方状态与审批状态", () => {
+    const brandAsset: BrandAssetView = {
+      assetId: "brand-1",
+      title: "品牌主色 Tokens",
+      kind: "design_tokens",
+      sensitivity: "internal",
+      status: "active",
+      owner: "alice",
+      aclVersion: "1.0.0",
+      indexSnapshotId: "snap-1",
+      auditTraceId: "trace-b",
+      businessDomain: "brand",
+      isOfficial: true,
+      approvalStatus: "approved",
+      createdAt: "2026-08-14T00:00:00+08:00",
+      derivatives: [
+        { derivativeId: "d-1", assetVersionId: "av-1", kind: "design_token", tokenPath: "color.brand.primary", tokenType: "color", tokenValue: "#0057FF", componentId: null, componentName: null, usageRule: null, prohibitionRule: null, accessibilityNote: null, sourceParagraph: 1, sourceDigest: "sha256:brand", version: null },
+      ],
+    };
+    render(<BrandSystemView assets={[brandAsset]} loading={false} />);
+    expect(screen.getByText("品牌主色 Tokens")).toBeTruthy();
+    expect(screen.getByText("官方版本")).toBeTruthy();
+    expect(screen.getByText("color.brand.primary")).toBeTruthy();
+    expect(screen.getByText("#0057FF")).toBeTruthy();
+  });
+
+  it("草稿（未发布）版本标注为草稿", () => {
+    const draft: BrandAssetView = {
+      assetId: "brand-2",
+      title: "草稿品牌",
+      kind: "design_tokens",
+      sensitivity: "internal",
+      status: "evaluated",
+      owner: "alice",
+      aclVersion: "1.0.0",
+      indexSnapshotId: null,
+      auditTraceId: "trace-b",
+      businessDomain: "brand",
+      isOfficial: false,
+      approvalStatus: "pending",
+      createdAt: "2026-08-14T00:00:00+08:00",
+      derivatives: [],
+    };
+    render(<BrandSystemView assets={[draft]} loading={false} />);
+    expect(screen.getByText("草稿（未发布）")).toBeTruthy();
   });
 });
