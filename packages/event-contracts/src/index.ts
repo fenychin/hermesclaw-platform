@@ -977,4 +977,36 @@ export type {
   CapabilityContractAdapterResult,
 } from "./capability-contract"
 
+export {
+  HARNESS_PLAN_VERSION,
+  HARNESS_NODE_TYPE,
+  CONVERGENCE_TYPE,
+  HARNESS_AUTHZ_ISSUANCE_MODE,
+  HARNESS_NODE_STATUS,
+  CONVERGENCE_OUTCOME,
+  CONVERGENCE_DISPOSITION,
+  HARNESS_AUDIT_EVENT,
+  HarnessNodeSchema,
+  HarnessPlanSchema,
+  HarnessAuthorizationSchema,
+  HarnessNodeResultSchema,
+  HarnessConvergenceResultSchema,
+  computePlanHash,
+} from "./harness-plan"
+export type {
+  HarnessNodeType,
+  ConvergenceType,
+  HarnessNode,
+  VersionFreezeBlock,
+  HarnessPlanV1,
+  HarnessAuthzIssuanceMode,
+  HarnessAuthorizationV1,
+  HarnessNodeStatus,
+  HarnessNodeResultV1,
+  ConvergenceOutcome,
+  ConvergenceDisposition,
+  HarnessConvergenceResultV1,
+  HarnessAuditEvent,
+} from "./harness-plan"
+
 
