@@ -96,10 +96,28 @@ export function createPrismaScorecardDataSource(workspaceId: string): ScorecardD
         }
       }
 
+      // frozenVersions.capabilityVersions 以 implementationId 为键（compiler 冻结块），
+      // 归因需语义 capabilityId —— 批量映射 implementationId → capabilityId。
+      const implIds = new Set<string>()
+      for (const c of checkpoints) {
+        const frozen = c.frozenVersions as unknown as FrozenVersions | null
+        for (const id of Object.keys(frozen?.capabilityVersions ?? {})) implIds.add(id)
+      }
+      const implIdToCapId = new Map<string, string>()
+      if (implIds.size > 0) {
+        const impls = await prisma.orrixCapabilityImplementation.findMany({
+          where: { implementationId: { in: [...implIds] } },
+          select: { implementationId: true, capabilityId: true },
+        })
+        for (const i of impls) implIdToCapId.set(i.implementationId, i.capabilityId)
+      }
+
       const records: EpochRecord[] = []
       for (const c of checkpoints) {
         const frozen = c.frozenVersions as unknown as FrozenVersions | null
-        const capabilities = Object.keys(frozen?.capabilityVersions ?? {})
+        const rawKeys = Object.keys(frozen?.capabilityVersions ?? {})
+        // implementationId → capabilityId；查不到（历史/种子数据）时回退原键
+        const capabilities = rawKeys.map((k) => implIdToCapId.get(k) ?? k)
         if (capabilities.length === 0) continue
         const status = statusByKey.get(`${c.caseId}:${c.epochNo}`) ?? ""
         // 优先读 Checkpoint.contextSnapshot.quality（0..1，终态回填），缺省回退状态二值

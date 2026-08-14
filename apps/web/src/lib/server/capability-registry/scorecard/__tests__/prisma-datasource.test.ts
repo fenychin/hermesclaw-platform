@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   auditEventFindMany: vi.fn(),
   checkpointFindMany: vi.fn(),
   epochFindMany: vi.fn(),
+  implFindMany: vi.fn(),
 }))
 
 vi.mock("@/lib/prisma", () => ({
@@ -21,6 +22,7 @@ vi.mock("@/lib/prisma", () => ({
     orrixCapabilityAuditEvent: { findMany: (...a: any[]) => mocks.auditEventFindMany(...a) },
     orrixCaseCheckpoint: { findMany: (...a: any[]) => mocks.checkpointFindMany(...a) },
     orrixCaseEpoch: { findMany: (...a: any[]) => mocks.epochFindMany(...a) },
+    orrixCapabilityImplementation: { findMany: (...a: any[]) => mocks.implFindMany(...a) },
   },
 }))
 
@@ -77,11 +79,29 @@ describe("createPrismaScorecardDataSource", () => {
       { caseId: "case-1", epochNo: 1, status: "COMPLETED" },
       { caseId: "case-2", epochNo: 1, status: "RUNNING" },
     ])
+    mocks.implFindMany.mockResolvedValue([]) // 无映射 → 回退原键
     const ds = createPrismaScorecardDataSource("ws-1")
     const epochs = await ds.getHistoricalEpochs("cap.a")
     // case-1 COMPLETED → quality 1；case-2 RUNNING → 跳过
     expect(epochs).toHaveLength(1)
     expect(epochs[0]).toEqual({ capabilities: ["cap.a", "cap.b"], quality: 1 })
+  })
+
+  it("getHistoricalEpochs：implementationId 键 → 映射为 capabilityId", async () => {
+    mocks.checkpointFindMany.mockResolvedValue([
+      {
+        caseId: "case-1",
+        epochNo: 1,
+        frozenVersions: { capabilityVersions: { "pack.x.y.v1": "1.0.0" } },
+        contextSnapshot: { quality: 0.9 },
+      },
+    ])
+    mocks.epochFindMany.mockResolvedValue([{ caseId: "case-1", epochNo: 1, status: "COMPLETED" }])
+    mocks.implFindMany.mockResolvedValue([{ implementationId: "pack.x.y.v1", capabilityId: "x.y.z" }])
+    const ds = createPrismaScorecardDataSource("ws-1")
+    const epochs = await ds.getHistoricalEpochs("x.y.z")
+    expect(epochs).toHaveLength(1)
+    expect(epochs[0]).toEqual({ capabilities: ["x.y.z"], quality: 0.9 })
   })
 
   it("getHistoricalEpochs：无 checkpoint 或无能力 → 空列表（不凑数）", async () => {
