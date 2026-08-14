@@ -4,7 +4,7 @@
  * 纯函数：权限闭包 / 预算闭包 / 风险闭包 / 版本闭包 / 循环依赖拒绝 / 最小性检查。
  * 零 DB / 零 I/O / 零副作用。
  */
-import type { HarnessPlanV1, HarnessNode } from "@hermesclaw/event-contracts"
+import type { HarnessPlanV1 } from "@hermesclaw/event-contracts"
 
 export interface PlanValidationScope {
   allowedNodeIds: string[]
