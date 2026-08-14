@@ -32,6 +32,14 @@ export interface KnowledgeAsset {
   status: KnowledgeAssetStatus
   /** 当前生效的资产版本 ID（状态流转后指向最新 active/已批准版本）。 */
   activeVersionId: string | null
+  /** 资产 Owner（来自 ingest 的 actor）。 */
+  owner: string
+  /** 当前版本绑定的 ACL 版本（来自 accessPolicy.aclVersion）。 */
+  aclVersion: string
+  /** 最新构建的索引快照 ID（index 后回写）。 */
+  indexSnapshotId: string | null
+  /** 入库时的审计 Trace ID。 */
+  auditTraceId: string
   createdAt: string
 }
 
@@ -109,6 +117,10 @@ export interface KnowledgeQuery {
   policySnapshotId: string
   indexSnapshotId: string | null
   answerStatus: KnowledgeAnswerStatus
+  /** 查询时的审计 Trace ID。 */
+  auditTraceId: string
+  /** 本次查询的检索置信度（0-1，grounded 时有值）。 */
+  retrievalConfidence: number
   createdAt: string
 }
 
@@ -137,6 +149,16 @@ export interface KnowledgeEvidenceReceipt {
   indexSnapshotId: string
   evidence: KnowledgeEvidence[]
   answerStatus: KnowledgeAnswerStatus
+  /** 自动化授权等级（KB-1 认知型查询固定 L1，仅建议级）。 */
+  automationLevel: "L1" | "L2" | "L3" | "L4"
+  /** 查询风险等级。 */
+  riskLevel: "low" | "medium" | "high"
+  /** 审批状态（KB-1 查询不触发审批，固定 not_required）。 */
+  approvalStatus: "not_required" | "pending" | "approved" | "rejected"
+  /** 事件流状态（KB-1 无外部执行，固定 not_started）。 */
+  eventStreamStatus: "not_started" | "streaming" | "completed" | "failed"
+  /** 回执完整性（KB-1 无外部动作，固定 not_applicable）。 */
+  receiptCompleteness: "not_applicable" | "complete" | "partial" | "missing"
   createdAt: string
 }
 

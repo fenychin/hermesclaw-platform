@@ -145,6 +145,10 @@ export class KnowledgeAssetStore {
       retentionPolicyId: parsed.asset.retentionPolicyId,
       status: "parsed",
       activeVersionId: assetVersionId,
+      owner: parsed.actor.id,
+      aclVersion: parsed.accessPolicy.aclVersion,
+      indexSnapshotId: null,
+      auditTraceId: parsed.auditTraceId,
       createdAt: now,
     }
 
@@ -314,6 +318,7 @@ export class KnowledgeAssetStore {
 
     this.snapshots.set(snapshot.indexSnapshotId, snapshot)
     this.activeSnapshotId = snapshot.indexSnapshotId
+    asset.indexSnapshotId = snapshot.indexSnapshotId
 
     // 状态流转 parsed → indexed（active 需经 evaluated/approved，见 evaluate/approve）。
     if (version.status === "parsed") {
@@ -524,6 +529,11 @@ export class KnowledgeAssetStore {
       indexSnapshotId: snapshot.indexSnapshotId,
       evidence: evidenceItems,
       answerStatus: "grounded",
+      automationLevel: "L1",
+      riskLevel: toAuditRisk(parsed.governance.riskLevel),
+      approvalStatus: "not_required",
+      eventStreamStatus: "not_started",
+      receiptCompleteness: "not_applicable",
       createdAt: new Date().toISOString(),
     }
     this.receipts.set(receipt.receiptId, receipt)
@@ -538,6 +548,8 @@ export class KnowledgeAssetStore {
       policySnapshotId: parsed.policySnapshotId,
       indexSnapshotId: snapshot.indexSnapshotId,
       answerStatus: "grounded",
+      auditTraceId: parsed.auditTraceId,
+      retrievalConfidence,
       createdAt: new Date().toISOString(),
     }
     this.queries.set(queryId, queryRecord)
@@ -617,6 +629,11 @@ export class KnowledgeAssetStore {
       indexSnapshotId: this.activeSnapshotId ?? "",
       evidence: [],
       answerStatus: status,
+      automationLevel: "L1",
+      riskLevel: toAuditRisk(parsed.governance.riskLevel),
+      approvalStatus: "not_required",
+      eventStreamStatus: "not_started",
+      receiptCompleteness: "not_applicable",
       createdAt: new Date().toISOString(),
     }
     this.receipts.set(receipt.receiptId, receipt)
@@ -630,6 +647,8 @@ export class KnowledgeAssetStore {
       policySnapshotId: parsed.policySnapshotId,
       indexSnapshotId: this.activeSnapshotId,
       answerStatus: status,
+      auditTraceId: parsed.auditTraceId,
+      retrievalConfidence: 0,
       createdAt: new Date().toISOString(),
     })
 
@@ -685,6 +704,27 @@ export class KnowledgeAssetStore {
   /** 按 queryId 回溯证据（审计链：queryId → assetVersionId → indexSnapshotId）。 */
   getEvidenceByQuery(queryId: string): KnowledgeEvidence[] {
     return this.evidence.get(queryId) ?? []
+  }
+
+  /** 列出本租户全部资产（含状态与审计链字段，供 UI 只读展示）。 */
+  listAssets(tenantId: string): KnowledgeAsset[] {
+    return [...this.assets.values()]
+      .filter((a) => a.tenantId === tenantId)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
+
+  /** 列出本租户全部查询（含回答状态与索引快照，供 UI 只读展示）。 */
+  listQueries(tenantId: string): KnowledgeQuery[] {
+    return [...this.queries.values()]
+      .filter((q) => q.tenantId === tenantId)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
+
+  /** 列出本租户全部证据回执。 */
+  listReceipts(tenantId: string): KnowledgeEvidenceReceipt[] {
+    return [...this.receipts.values()]
+      .filter((r) => r.tenantId === tenantId)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
   }
 
   /** 撤销资产：新查询不再返回其旧证据（fail-closed）。 */
@@ -773,6 +813,72 @@ export class KnowledgeAssetStore {
   // ─────────────────────────────────────────────────────────────
   // 内部工具
   // ─────────────────────────────────────────────────────────────
+
+  /** 序列化资产为 UI 只读字段（含 owner/aclVersion/indexSnapshotId/auditTraceId）。 */
+  serializeAsset(asset: KnowledgeAsset): Record<string, unknown> {
+    return {
+      assetId: asset.assetId,
+      title: asset.title,
+      kind: asset.kind,
+      sensitivity: asset.sensitivity,
+      status: asset.status,
+      owner: asset.owner,
+      aclVersion: asset.aclVersion,
+      indexSnapshotId: asset.indexSnapshotId,
+      auditTraceId: asset.auditTraceId,
+      businessDomain: asset.businessDomain,
+      createdAt: asset.createdAt,
+    }
+  }
+
+  /** 序列化查询为 UI 只读字段（含 answerStatus/retrievalConfidence/auditTraceId）。 */
+  serializeQuery(q: KnowledgeQuery): Record<string, unknown> {
+    const evidence = this.evidence.get(q.queryId) ?? []
+    return {
+      queryId: q.queryId,
+      query: q.query,
+      answerStatus: q.answerStatus,
+      retrievalMode: q.retrievalMode,
+      riskLevel: q.riskLevel,
+      policySnapshotId: q.policySnapshotId,
+      indexSnapshotId: q.indexSnapshotId,
+      auditTraceId: q.auditTraceId,
+      retrievalConfidence: q.retrievalConfidence,
+      evidence: evidence.map((e) => ({
+        evidenceId: e.evidenceId,
+        assetVersionId: e.assetVersionId,
+        derivativeId: e.derivativeId,
+        locator: e.locator,
+        sourceDigest: e.sourceDigest,
+        aclDecisionId: e.aclDecisionId,
+        relevanceScore: e.relevanceScore,
+      })),
+      createdAt: q.createdAt,
+    }
+  }
+
+  /** 序列化回执为 UI 只读字段（Risk & Audit 视图）。 */
+  serializeReceipt(r: KnowledgeEvidenceReceipt): Record<string, unknown> {
+    return {
+      receiptId: r.receiptId,
+      queryId: r.queryId,
+      taskId: r.taskId,
+      workflowRunId: r.workflowRunId,
+      tenantId: r.tenantId,
+      actorId: r.actorId,
+      auditTraceId: r.auditTraceId,
+      policySnapshotId: r.policySnapshotId,
+      indexSnapshotId: r.indexSnapshotId,
+      answerStatus: r.answerStatus,
+      automationLevel: r.automationLevel,
+      riskLevel: r.riskLevel,
+      approvalStatus: r.approvalStatus,
+      eventStreamStatus: r.eventStreamStatus,
+      receiptCompleteness: r.receiptCompleteness,
+      evidenceCount: r.evidence.length,
+      createdAt: r.createdAt,
+    }
+  }
 
   private requireAsset(assetId: string, tenantId: string): KnowledgeAsset {
     const asset = this.assets.get(assetId)

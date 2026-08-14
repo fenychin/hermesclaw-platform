@@ -1,0 +1,77 @@
+/**
+ * 知识证据中心前端类型（KB-2）
+ *
+ * 与后端 store.serializeAsset / serializeQuery / serializeReceipt 对齐。
+ * 所有字段来自后端真实字段，禁止硬编码「AI 已学习 N 份文件」类营销文案。
+ */
+
+export interface KnowledgeAssetView {
+  assetId: string
+  title: string
+  kind: string
+  sensitivity: "public" | "internal" | "confidential" | "restricted"
+  status: string
+  owner: string
+  aclVersion: string
+  indexSnapshotId: string | null
+  auditTraceId: string
+  businessDomain: string
+  createdAt: string
+}
+
+export interface KnowledgeEvidenceView {
+  evidenceId: string
+  assetVersionId: string
+  derivativeId: string
+  locator:
+    | { type: "page"; page: number }
+    | { type: "paragraph"; paragraph: string }
+    | { type: "image_region"; region: [number, number, number, number] }
+    | { type: "video_timecode"; startMs: number; endMs: number }
+    | { type: "design_token"; tokenPath: string }
+    | { type: "component"; componentId: string }
+  sourceDigest: string
+  aclDecisionId: string
+  relevanceScore: number
+}
+
+export type KnowledgeAnswerStatus =
+  | "grounded"
+  | "insufficient_evidence"
+  | "access_denied"
+  | "approval_required"
+  | "service_degraded"
+
+export interface KnowledgeQueryView {
+  queryId: string
+  query: string
+  answerStatus: KnowledgeAnswerStatus
+  retrievalMode: string
+  riskLevel: string
+  policySnapshotId: string
+  indexSnapshotId: string | null
+  auditTraceId: string
+  retrievalConfidence: number
+  evidence: KnowledgeEvidenceView[]
+  createdAt: string
+}
+
+export interface KnowledgeReceiptView {
+  receiptId: string
+  queryId: string
+  taskId: string
+  workflowRunId: string
+  tenantId: string
+  actorId: string
+  auditTraceId: string
+  policySnapshotId: string
+  indexSnapshotId: string
+  answerStatus: KnowledgeAnswerStatus
+  automationLevel: string
+  riskLevel: string
+  approvalStatus: string
+  eventStreamStatus: string
+  receiptCompleteness: string
+  evidenceCount: number
+  createdAt: string
+}

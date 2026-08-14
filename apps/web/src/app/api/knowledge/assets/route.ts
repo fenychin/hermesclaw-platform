@@ -11,6 +11,19 @@ import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/wo
 import { actorFromSession } from "@/lib/server/audit"
 import { contentDigest, getKnowledgeStore } from "@/lib/server/knowledge/route-shared"
 
+export async function GET(request: Request) {
+  try {
+    const ctx = await buildWorkspaceContext(request)
+    const store = getKnowledgeStore(ctx.workspaceId)
+    const assets = store.listAssets(ctx.workspaceId)
+    return successResponse({ assets: assets.map((a) => store.serializeAsset(a)) })
+  } catch (error) {
+    if (error instanceof ForbiddenError) return errorResponse(error.message, 403)
+    logger.error("GET /api/knowledge/assets 失败", { error: error instanceof Error ? error.message : "未知错误" })
+    return errorResponse("服务器内部错误")
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
