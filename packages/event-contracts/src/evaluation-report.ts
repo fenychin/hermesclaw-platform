@@ -47,9 +47,33 @@ export const EvaluationTriggerSchema = z.object({
 export type EvaluationTrigger = z.infer<typeof EvaluationTriggerSchema>
 
 /**
+ * Scorecard 维度判定状态。
+ *   - measured：基于真实滚动窗口观测，非估计
+ *   - insufficient_data：样本量不足或该维度无观测，如实标记（铁律：无数据不评分）
+ *   - estimated：观测缺失，退化为声明/保守默认值并标记（禁止静默凑数）
+ */
+export const ScorecardDimensionStatusSchema = z.enum([
+  "measured",
+  "insufficient_data",
+  "estimated",
+])
+export type ScorecardDimensionStatus = z.infer<typeof ScorecardDimensionStatusSchema>
+
+/** Scorecard 五维（quality/safety/efficiency/routing/contribution）单维结果。 */
+export const ScorecardDimensionSchema = z.object({
+  dimension: z.enum(["quality", "safety", "efficiency", "routing", "contribution"]),
+  status: ScorecardDimensionStatusSchema,
+  /** 0..1 数值；insufficient_data 时为 null（禁止默认值凑数）。 */
+  value: z.number().min(0).max(1).nullable(),
+})
+export type ScorecardDimension = z.infer<typeof ScorecardDimensionSchema>
+
+/**
  * AI 分析溯源信息。
  *
  * 记录实际承担分析的 LLM Provider 与模型，确保决策可溯源（AGENTS.md 原则）。
+ * N5 起扩展 scorecard 元数据（样本量/置信度/五维维度），按 Owner 裁决放在
+ * analysisTrace 而非新建表，避免破坏既有 Harness 评测 shape。
  */
 export const AnalysisTraceSchema = z.object({
   /** LLM Provider。 */
@@ -58,6 +82,12 @@ export const AnalysisTraceSchema = z.object({
   model: z.string().nullable(),
   /** 分析耗时（秒）。 */
   durationSeconds: z.number().nonnegative().optional(),
+  /** scorecard 样本量（滚动窗口 sampleSize）。 */
+  sampleSize: z.number().int().nonnegative().optional(),
+  /** scorecard 整体置信度；样本量不足 → insufficient_data。 */
+  confidence: z.enum(["high", "medium", "low", "insufficient_data"]).optional(),
+  /** scorecard 五维结果（含 estimated 标记）。 */
+  dimensions: z.array(ScorecardDimensionSchema).optional(),
 })
 export type AnalysisTrace = z.infer<typeof AnalysisTraceSchema>
 
@@ -103,6 +133,17 @@ export const EvaluationReportStatusSchema = z.enum([
 ])
 export type EvaluationReportStatus = z.infer<typeof EvaluationReportStatusSchema>
 
+/**
+ * 评估报告类型。
+ *   - harness：既有 Harness 评估（默认，语义不变）
+ *   - capability_scorecard：N5 能力五维 Scorecard 投影（复用本对象，不新建表）
+ */
+export const EvaluationReportTypeSchema = z.enum([
+  "harness",
+  "capability_scorecard",
+])
+export type EvaluationReportType = z.infer<typeof EvaluationReportTypeSchema>
+
 export const EvaluationReportSchema = z.object({
   /** 报告唯一 ID。 */
   reportId: IdSchema,
@@ -128,6 +169,8 @@ export const EvaluationReportSchema = z.object({
   logSample: z.array(z.string()).default([]),
   /** PR-3：评估状态 — 阈值映射结果 */
   status: EvaluationReportStatusSchema.optional(),
+  /** 报告类型（N5 扩展；harness 默认，capability_scorecard 为能力五维投影）。 */
+  reportType: EvaluationReportTypeSchema.default("harness"),
   /** 契约版本。 */
   version: VersionSchema,
 })

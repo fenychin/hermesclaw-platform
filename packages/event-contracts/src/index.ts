@@ -207,6 +207,9 @@ export {
   EvaluationTriggerSchema,
   AnalysisTraceSchema,
   ProposalSummarySchema,
+  EvaluationReportTypeSchema,
+  ScorecardDimensionSchema,
+  ScorecardDimensionStatusSchema,
   EVALUATION_REPORT_VERSION,
 } from "./evaluation-report"
 export type {
@@ -215,6 +218,9 @@ export type {
   EvaluationTrigger,
   AnalysisTrace,
   ProposalSummary,
+  EvaluationReportType,
+  ScorecardDimension,
+  ScorecardDimensionStatus,
 } from "./evaluation-report"
 
 // Task payloads

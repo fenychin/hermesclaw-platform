@@ -55,6 +55,7 @@ export function buildEvaluationReport(input: {
     proposal: input.proposalSummary ?? null,
     reportMd: input.reportMd,
     logSample: input.logSample,
+    reportType: "harness",
     version: "1.0.0",
   }
 }
