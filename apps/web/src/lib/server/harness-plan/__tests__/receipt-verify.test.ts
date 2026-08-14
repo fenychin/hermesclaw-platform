@@ -46,4 +46,16 @@ describe("receipt-verify（N3-4）", () => {
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.code).toBe("RECEIPT_FAILED")
   })
+
+  it("F4：幂等键不匹配（重放）→ RECEIPT_MISMATCH", () => {
+    const r = verifyActionReceipt(receipt({ idempotencyKey: "idem-other" }), { taskId: "task-1", idempotencyKey: "idem-1" })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.code).toBe("RECEIPT_MISMATCH")
+  })
+
+  it("F4：receiptHash 不匹配 → RECEIPT_FORGED", () => {
+    const r = verifyActionReceipt(receipt({ receiptHash: "deadbeef" }), { taskId: "task-1" })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.code).toBe("RECEIPT_FORGED")
+  })
 })

@@ -101,4 +101,22 @@ describe("validate-plan（N3-3）", () => {
     const result = validatePlan({ plan, scope, nodeCosts })
     expect(result.errors.some((e) => e.code === "BUDGET_COST_EXCEEDED")).toBe(true)
   })
+
+  it("F6：cross-check 计划冻结双实现版本 → validatePlan 通过", () => {
+    const crossCap = {
+      capabilityId: "trade.quote.generate",
+      implementationId: "pack.foreign-trade.quote.generate.v1",
+      implementationVersion: "1.0.0",
+      entryRef: "x",
+      outputSchemaRef: "s",
+      mode: "top-2-cross-check" as const,
+      riskCeiling: "L2" as const,
+      sideEffect: "proposal" as const,
+      approvalRequired: false,
+      packId: "foreign-trade",
+    }
+    const { plan } = compilePlan({ ...baseInput, selections: [crossCap] })
+    const result = validatePlan({ plan })
+    expect(result.ok).toBe(true)
+  })
 })

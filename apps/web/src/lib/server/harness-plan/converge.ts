@@ -46,6 +46,8 @@ export function convergeSchema(
 /**
  * Evidence 收敛：证据引用覆盖率 ≥ minCoverage。
  * 无证据要求时返回 manual_review（无法确定性判定）。
+ * 去重后按「独立证据引用数 / 要求类型数」计（缓解同类型重复刷高覆盖率；
+ * 类型级精确映射需 typed evidence，N3 后接）。
  */
 export function convergeEvidence(
   evidenceRefs: string[],
@@ -53,7 +55,8 @@ export function convergeEvidence(
   minCoverage: number,
 ): ConvergenceOutcome {
   if (requiredEvidenceTypes.length === 0) return MANUAL
-  const coverage = evidenceRefs.length / requiredEvidenceTypes.length
+  const distinct = new Set(evidenceRefs).size
+  const coverage = distinct / requiredEvidenceTypes.length
   return coverage >= minCoverage ? PASS : FAIL
 }
 
@@ -70,20 +73,20 @@ export function convergeConflict(
 ): { outcome: ConvergenceOutcome; conflicts: ConflictFinding[] } {
   const conflicts: ConflictFinding[] = []
   for (const field of conflictFields) {
-    const valuesByNode = new Map<string, unknown[]>()
+    const valuesByNode = new Map<string, { value: unknown; nodeIds: string[] }>()
     for (const r of nodeResults) {
       if (!isObject(r.output)) continue
       const v = getField(r.output, field)
       if (v === undefined) continue
       const key = JSON.stringify(v)
-      if (!valuesByNode.has(key)) valuesByNode.set(key, [])
-      valuesByNode.get(key)!.push(r.nodeId)
+      if (!valuesByNode.has(key)) valuesByNode.set(key, { value: v, nodeIds: [] })
+      valuesByNode.get(key)!.nodeIds.push(r.nodeId)
     }
     if (valuesByNode.size > 1) {
       conflicts.push({
-        nodeId: "",
+        nodeId: [...valuesByNode.values()].flatMap((e) => e.nodeIds).join(","),
         field,
-        values: [...valuesByNode.keys()].map((k) => JSON.parse(k)),
+        values: [...valuesByNode.values()].map((e) => e.value),
       })
     }
   }

@@ -95,4 +95,10 @@ describe("compiler（N3-3）", () => {
     expect(isHighRiskCapability(cap({ riskCeiling: "L4" }))).toBe(true)
     expect(isHighRiskCapability(cap({ approvalRequired: true }))).toBe(true)
   })
+
+  it("F2：高风险 top-2-cross-check 也生成 APPROVAL_GATE（不绕过审批）", () => {
+    const { plan } = compilePlan(input([cap({ mode: "top-2-cross-check", sideEffect: "external-write" })]))
+    expect(plan.nodes.some((n) => n.type === "APPROVAL_GATE")).toBe(true)
+    expect(plan.approvalGateRequired).toBe(true)
+  })
 })

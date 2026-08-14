@@ -4,13 +4,17 @@ import { computePlanHash, HARNESS_PLAN_VERSION, type HarnessPlanV1, type Harness
 import type { ActionReceipt } from "@hermesclaw/event-contracts"
 
 function buildPlan(nodes: HarnessPlanV1["nodes"]): HarnessPlanV1 {
+  const capabilityVersions: Record<string, string> = {}
+  for (const n of nodes) {
+    if (n.type === "CAPABILITY") capabilityVersions[n.implementationId] = n.implementationVersion
+  }
   const base = {
     version: HARNESS_PLAN_VERSION,
     planId: "plan-1",
     taskId: "task-1",
     workspaceId: "ws-1",
     policySnapshotVersion: "snap-1",
-    frozenVersions: { capabilityVersions: {}, packVersions: {}, promptVersions: {}, schemaVersions: {} },
+    frozenVersions: { capabilityVersions, packVersions: {}, promptVersions: {}, schemaVersions: {} },
     nodes,
     budget: { maxCostUsd: 10, maxExternalActions: 3 },
     risk: "medium" as const,
@@ -101,6 +105,19 @@ describe("executor（N3-4）", () => {
     const result = await executePlan(plan, authz(plan), d)
     expect(result.completed).toBe(false)
     expect(result.nodeResults[0].status).toBe("blocked")
+  })
+
+  it("F1：gate 拒绝 → 下游节点 skipped（fail-fast，不执行）", async () => {
+    const plan = buildPlan([
+      { type: "APPROVAL_GATE", nodeId: "n-gate", requiredRiskLevel: "high", approvalCheckpointId: null, dependsOn: [] },
+      { type: "CAPABILITY", nodeId: "n-cap", capabilityId: "x", implementationId: "x.v1", implementationVersion: "1.0.0", inputRef: "r", outputSchemaRef: "s", dependsOn: ["n-gate"] },
+    ])
+    const d = deps({ checkApproval: vi.fn().mockResolvedValue({ approved: false, reason: "REJECTED" }) })
+    const result = await executePlan(plan, authz(plan), d)
+    expect(result.completed).toBe(false)
+    const capResult = result.nodeResults.find((r) => r.nodeId === "n-cap")!
+    expect(capResult.status).toBe("skipped")
+    expect(d.executeCapability).not.toHaveBeenCalled()
   })
 
   it("授权失效 → 计划拒绝 + 零节点执行", async () => {

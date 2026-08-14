@@ -13,6 +13,7 @@
  *   - top-2-cross-check → 双 CAPABILITY + 1 VALIDATOR（conflict 收敛）
  *   - minimal-dag     → 单 CAPABILITY 节点（DAG 结构编译推迟 N4，此处仅标记）
  *   - 高风险（external-write/irreversible 或 L3/L4 或 approvalRequired）→ 前置 APPROVAL_GATE
+ *     （对 ALL mode 生效，含 cross-check）
  */
 import {
   computePlanHash,
@@ -39,6 +40,9 @@ export interface ResolvedCapability {
   sideEffect: HarnessSideEffect
   approvalRequired: boolean
   packId: string
+  /** top-2-cross-check 的第二实现（互证方），缺省则用主实现的 cross-check 变体。 */
+  crossCheckImplementationId?: string
+  crossCheckImplementationVersion?: string
 }
 
 export interface CompilerInput {
@@ -47,6 +51,8 @@ export interface CompilerInput {
   policySnapshotVersion: string
   /** packId → packVersion。 */
   packVersions: Record<string, string>
+  /** 预算（缺省用保守默认）。 */
+  budget?: { maxCostUsd: number; maxExternalActions: number }
   selections: ResolvedCapability[]
 }
 
@@ -77,13 +83,15 @@ const RISK_CEILING_TO_RISK: Record<HarnessRiskCeiling, "low" | "medium" | "high"
 
 type NextId = (prefix: string) => string
 
-/** 为单个能力选择生成节点（依赖上一节点）。 */
+/** 为单个能力选择生成节点（依赖上一节点）。高风险对 ALL mode 前置 APPROVAL_GATE。 */
 function compileSelection(cap: ResolvedCapability, dependsOn: string[], nextId: NextId): HarnessNode[] {
+  let nodes: HarnessNode[]
+
   if (cap.mode === "top-2-cross-check") {
     const implA = nextId("cap")
     const implB = nextId("cap")
     const validator = nextId("val")
-    return [
+    nodes = [
       {
         type: "CAPABILITY",
         nodeId: implA,
@@ -98,8 +106,8 @@ function compileSelection(cap: ResolvedCapability, dependsOn: string[], nextId: 
         type: "CAPABILITY",
         nodeId: implB,
         capabilityId: cap.capabilityId,
-        implementationId: `${cap.implementationId}.cross-check`,
-        implementationVersion: cap.implementationVersion,
+        implementationId: cap.crossCheckImplementationId ?? `${cap.implementationId}.cross-check`,
+        implementationVersion: cap.crossCheckImplementationVersion ?? cap.implementationVersion,
         inputRef: `capsule://${cap.capabilityId}`,
         outputSchemaRef: cap.outputSchemaRef,
         dependsOn: [...dependsOn],
@@ -111,22 +119,23 @@ function compileSelection(cap: ResolvedCapability, dependsOn: string[], nextId: 
         dependsOn: [implA, implB],
       },
     ]
+  } else {
+    const capNodeId = nextId("cap")
+    nodes = [
+      {
+        type: "CAPABILITY",
+        nodeId: capNodeId,
+        capabilityId: cap.capabilityId,
+        implementationId: cap.implementationId,
+        implementationVersion: cap.implementationVersion,
+        inputRef: `capsule://${cap.capabilityId}`,
+        outputSchemaRef: cap.outputSchemaRef,
+        dependsOn: [...dependsOn],
+      },
+    ]
   }
 
-  // top-1 / minimal-dag：单 CAPABILITY 节点
-  const capNodeId = nextId("cap")
-  const capNode: HarnessNode = {
-    type: "CAPABILITY",
-    nodeId: capNodeId,
-    capabilityId: cap.capabilityId,
-    implementationId: cap.implementationId,
-    implementationVersion: cap.implementationVersion,
-    inputRef: `capsule://${cap.capabilityId}`,
-    outputSchemaRef: cap.outputSchemaRef,
-    dependsOn: [...dependsOn],
-  }
-
-  // 高风险 → 前置 APPROVAL_GATE（gate 依赖 cap 的前置，cap 依赖 gate）
+  // 高风险 → 前置 APPROVAL_GATE（gate 依赖原前置，所有 mode 的节点依赖 gate）
   if (isHighRiskCapability(cap)) {
     const gateId = nextId("gate")
     const gate: HarnessNode = {
@@ -136,10 +145,16 @@ function compileSelection(cap: ResolvedCapability, dependsOn: string[], nextId: 
       approvalCheckpointId: null,
       dependsOn: [...dependsOn],
     }
-    return [gate, { ...capNode, dependsOn: [gateId] }]
+    // 将原节点的前置改为 gate；VALIDATOR 的依赖（implA/implB）保持不变
+    nodes = [
+      gate,
+      ...nodes.map((n) =>
+        n.type === "VALIDATOR" ? n : ({ ...n, dependsOn: [gateId] } as HarnessNode),
+      ),
+    ]
   }
 
-  return [capNode]
+  return nodes
 }
 
 /** 编译 HarnessPlan（纯函数，确定性）。 */
@@ -151,6 +166,7 @@ export function compilePlan(input: CompilerInput): CompilerOutput {
   const removedNodes: Array<{ nodeId: string; reason: string }> = []
   const capabilityVersions: Record<string, string> = {}
   let lastNodeId: string | null = null
+  let maxRisk: HarnessRiskCeiling = "L1"
 
   for (const cap of input.selections) {
     if (!cap.implementationId || !cap.implementationVersion) {
@@ -158,6 +174,12 @@ export function compilePlan(input: CompilerInput): CompilerOutput {
       continue
     }
     capabilityVersions[cap.implementationId] = cap.implementationVersion
+    if (cap.mode === "top-2-cross-check") {
+      const xId = cap.crossCheckImplementationId ?? `${cap.implementationId}.cross-check`
+      const xVer = cap.crossCheckImplementationVersion ?? cap.implementationVersion
+      capabilityVersions[xId] = xVer
+    }
+    if (cap.riskCeiling > maxRisk) maxRisk = cap.riskCeiling
 
     const deps = lastNodeId ? [lastNodeId] : []
     const compiled = compileSelection(cap, deps, nextId)
@@ -172,11 +194,8 @@ export function compilePlan(input: CompilerInput): CompilerOutput {
     schemaVersions: {},
   }
 
-  const maxRisk = input.selections.reduce<HarnessRiskCeiling>(
-    (max, c) => (c.riskCeiling > max ? c.riskCeiling : max),
-    "L1",
-  )
   const hasGate = nodes.some((n) => n.type === "APPROVAL_GATE")
+  const budget = input.budget ?? { maxCostUsd: 10, maxExternalActions: 3 }
 
   const plan: HarnessPlanV1 = {
     version: HARNESS_PLAN_VERSION,
@@ -186,7 +205,7 @@ export function compilePlan(input: CompilerInput): CompilerOutput {
     policySnapshotVersion: input.policySnapshotVersion,
     frozenVersions,
     nodes,
-    budget: { maxCostUsd: 10, maxExternalActions: 3 },
+    budget,
     risk: RISK_CEILING_TO_RISK[maxRisk],
     approvalGateRequired: hasGate,
     planHash: "",

@@ -74,4 +74,20 @@ describe("authorize（N3-3）", () => {
     const narrowed = { ...authz, scope: { ...authz.scope, allowedNodeIds: [] } }
     expect(verifyAuthorization(narrowed, plan, new Date("2026-08-14T00:10:00.000Z")).ok).toBe(false)
   })
+
+  it("F3：human-approval 缺 approvalRef → 拒绝", () => {
+    const { plan } = compilePlan(input(true))
+    const authz = {
+      authorizationId: "auth-1",
+      planId: plan.planId,
+      planHash: plan.planHash,
+      scope: { allowedNodeIds: plan.nodes.map((n) => n.nodeId), allowedToolScopes: [], maxCostUsd: 10, maxExternalActions: 3 },
+      expiresAt: "2026-09-01T00:00:00.000Z",
+      approvalRef: null,
+      issuanceMode: "human-approval" as const,
+    }
+    const result = verifyAuthorization(authz, plan, new Date("2026-08-14T00:10:00.000Z"))
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.reason).toBe("AUTHZ_APPROVAL_REF_MISSING")
+  })
 })

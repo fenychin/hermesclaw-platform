@@ -89,6 +89,10 @@ export function verifyAuthorization(
   if (new Date(authz.expiresAt).getTime() <= now.getTime()) {
     return { ok: false, reason: "AUTHZ_EXPIRED" }
   }
+  // F3：human-approval 必须携带审批引用（approved 状态由执行器的 APPROVAL_GATE 节点经 checkApproval 校验）
+  if (authz.issuanceMode === "human-approval" && !authz.approvalRef) {
+    return { ok: false, reason: "AUTHZ_APPROVAL_REF_MISSING" }
+  }
   const allowed = new Set(authz.scope.allowedNodeIds)
   for (const node of plan.nodes) {
     if (!allowed.has(node.nodeId)) {
