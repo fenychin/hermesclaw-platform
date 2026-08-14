@@ -46,8 +46,8 @@ function impl(capabilityId: string, implementationId: string) {
   }
 }
 
-async function main() {
-  // 清理 + 独立 workspace（含 fullchain 脚本遗留的 checkpoint，避免跨脚本污染）
+async function cleanup() {
+  // 清理测试数据（含 fullchain 脚本遗留的 checkpoint，避免跨脚本污染）
   for (const p of ["attr-", "fullchain-case-"]) {
     await prisma.orrixCaseCheckpoint.deleteMany({ where: { caseId: { startsWith: p } } })
     await prisma.orrixCaseEpoch.deleteMany({ where: { caseId: { startsWith: p } } })
@@ -58,6 +58,10 @@ async function main() {
   await prisma.orrixCapabilityAuditEvent.deleteMany({ where: { workspaceId: { startsWith: "attr-smoke-" } } })
   await prisma.auditLog.deleteMany({ where: { workspaceId: { startsWith: "attr-smoke-" } } })
   await prisma.workspace.deleteMany({ where: { id: { startsWith: "attr-smoke-" } } })
+}
+
+async function main() {
+  await cleanup()
 
   const WS = `attr-smoke-${Date.now()}`
   await prisma.workspace.create({ data: { id: WS, name: "归因冒烟", plan: "free", automationLevel: "L2", status: "active" } })
@@ -101,6 +105,7 @@ async function main() {
   const pass = ablation?.sufficient === true && (ablation?.marginal ?? 0) > 0 && contribution.status === "measured"
   console.log(`\n总判定：${pass ? "✅ 归因真实数据路径生效（消融产出正边际贡献）" : "❌ 归因未按预期产出"}\n`)
 
+  await cleanup() // 收尾清理，避免污染其它脚本
   await prisma.$disconnect()
   process.exit(pass ? 0 : 1)
 }

@@ -201,11 +201,15 @@ async function main() {
     `case.status=${caseRow?.status} checkpoint=${checkpointRow !== null}`)
 
   // ============ D4 评测诚实性（N5 scorecard 样本量 0）============
+  // 口径：样本量 0 → RuntimeStatus 派生的 quality/safety/efficiency/routing 全 insufficient_data，
+  // 无假分数（value=null）；contribution 维度依赖历史 Epoch 归因，独立判定（可 measured 或 insufficient）。
   const report = await computeScorecard(WS, implA)
-  const d4AllInsufficient = report.analysis.dimensions!.every((d) => d.status === "insufficient_data")
-  const d4NoFakeScore = report.analysis.dimensions!.every((d) => d.value === null)
-  check("D4 评测诚实性", d4AllInsufficient && d4NoFakeScore && report.analysis.confidence === "insufficient_data",
-    `confidence=${report.analysis.confidence} allInsufficient=${d4AllInsufficient} noFake=${d4NoFakeScore}`)
+  const rwDims = report.analysis.dimensions!.filter((d) => d.dimension !== "contribution")
+  const d4AllInsufficient = rwDims.every((d) => d.status === "insufficient_data")
+  const d4NoFakeScore = rwDims.every((d) => d.value === null)
+  const d4GateRejects = report.status === "needs-review"
+  check("D4 评测诚实性", d4AllInsufficient && d4NoFakeScore && d4GateRejects,
+    `status=${report.status} rwInsufficient=${d4AllInsufficient} noFake=${d4NoFakeScore} gateRejects=${d4GateRejects}`)
 
   // ============ D5 治理可信（事故 → 硬门禁 + 晋升审批闭环）============
   // 5a. 事故 → 硬门禁一票否决（安全维度短路）
