@@ -15,9 +15,7 @@ import type {
 } from "@hermesclaw/event-contracts"
 import type { ScorecardDataSource } from "./scorecard-builder"
 import type { EpochRecord } from "./attribution"
-
-/** 硬门禁事故审计事件前缀（与 promotion-gate 的 HARD_BLOCK_INCIDENTS 对应）。 */
-export const INCIDENT_EVENT_PREFIX = "capability.incident."
+import { INCIDENT_EVENT_PREFIX } from "./promotion-gate"
 
 /** 事故事件类型 → 事故类型（security/compliance/cross-tenant/forged-receipt）。 */
 function incidentTypeFromEventType(eventType: string): string | null {
@@ -104,7 +102,10 @@ export function createPrismaScorecardDataSource(workspaceId: string): ScorecardD
         const capabilities = Object.keys(frozen?.capabilityVersions ?? {})
         if (capabilities.length === 0) continue
         const status = statusByKey.get(`${c.caseId}:${c.epochNo}`) ?? ""
-        const quality = EPOCH_QUALITY_BY_STATUS[status]
+        // 优先读 Checkpoint.contextSnapshot.quality（0..1，终态回填），缺省回退状态二值
+        const snapshot = c.contextSnapshot as Record<string, unknown> | null
+        const storedQuality = typeof snapshot?.quality === "number" ? (snapshot.quality as number) : undefined
+        const quality = storedQuality !== undefined ? storedQuality : EPOCH_QUALITY_BY_STATUS[status]
         if (quality === undefined || quality === null) continue
         records.push({ capabilities, quality })
       }
