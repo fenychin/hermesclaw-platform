@@ -52,6 +52,12 @@
 
 ---
 
+## N3 Release — Exemptions（ORX-N3 Harness 闭环）
+
+| # | 门禁 | 失败项 | 类别 | 根因 | 修复路径 | Owner | Due | Status |
+|---|---|---|---|---|---|---|---|---|
+| EX-N3-1 | CI | GitHub Actions 额度/账单拦截（全部 job "not started"，3-5s 失败） | environment-billing | GitHub 返回 "account payments have failed / spending limit needs to be increased"，job 启动前即被拦 | 核实 GitHub Billing & plans（Actions 免费分钟/额度）；本地全量验证（build/test/typecheck + N2 作用域 75/75）作为补偿证据随 PR 附带 | @fenychin | 2026-09-13 | OPEN |
+
 ## 治理规则
 
 1. **每项 EXEMPTION 必须满足**:
