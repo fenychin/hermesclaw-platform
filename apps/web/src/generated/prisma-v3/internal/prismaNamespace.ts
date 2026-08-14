@@ -500,7 +500,11 @@ export const ModelName = {
   OrrixCapabilityImplementation: 'OrrixCapabilityImplementation',
   OrrixCapabilityPolicyBinding: 'OrrixCapabilityPolicyBinding',
   OrrixCapabilityRuntimeStatus: 'OrrixCapabilityRuntimeStatus',
-  OrrixCapabilityAuditEvent: 'OrrixCapabilityAuditEvent'
+  OrrixCapabilityAuditEvent: 'OrrixCapabilityAuditEvent',
+  OrrixCase: 'OrrixCase',
+  OrrixCaseEpoch: 'OrrixCaseEpoch',
+  OrrixCaseCheckpoint: 'OrrixCaseCheckpoint',
+  OrrixCaseSignal: 'OrrixCaseSignal'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -516,7 +520,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -9178,6 +9182,302 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    OrrixCase: {
+      payload: Prisma.$OrrixCasePayload<ExtArgs>
+      fields: Prisma.OrrixCaseFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCaseFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCaseFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCaseFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCaseFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCaseFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCaseCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCaseCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCaseCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCaseDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>
+        }
+        update: {
+          args: Prisma.OrrixCaseUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCaseDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCaseUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCaseUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCaseUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCasePayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCaseAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCase>
+        }
+        groupBy: {
+          args: Prisma.OrrixCaseGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCaseCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseCountAggregateOutputType> | number
+        }
+      }
+    }
+    OrrixCaseEpoch: {
+      payload: Prisma.$OrrixCaseEpochPayload<ExtArgs>
+      fields: Prisma.OrrixCaseEpochFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCaseEpochFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCaseEpochFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCaseEpochFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCaseEpochFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCaseEpochFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCaseEpochCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCaseEpochCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCaseEpochCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCaseEpochDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>
+        }
+        update: {
+          args: Prisma.OrrixCaseEpochUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCaseEpochDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCaseEpochUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCaseEpochUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCaseEpochUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseEpochPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCaseEpochAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCaseEpoch>
+        }
+        groupBy: {
+          args: Prisma.OrrixCaseEpochGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseEpochGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCaseEpochCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseEpochCountAggregateOutputType> | number
+        }
+      }
+    }
+    OrrixCaseCheckpoint: {
+      payload: Prisma.$OrrixCaseCheckpointPayload<ExtArgs>
+      fields: Prisma.OrrixCaseCheckpointFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCaseCheckpointFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCaseCheckpointFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCaseCheckpointFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCaseCheckpointFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCaseCheckpointFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCaseCheckpointCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCaseCheckpointCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCaseCheckpointCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCaseCheckpointDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>
+        }
+        update: {
+          args: Prisma.OrrixCaseCheckpointUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCaseCheckpointDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCaseCheckpointUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCaseCheckpointUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCaseCheckpointUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseCheckpointPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCaseCheckpointAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCaseCheckpoint>
+        }
+        groupBy: {
+          args: Prisma.OrrixCaseCheckpointGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseCheckpointGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCaseCheckpointCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseCheckpointCountAggregateOutputType> | number
+        }
+      }
+    }
+    OrrixCaseSignal: {
+      payload: Prisma.$OrrixCaseSignalPayload<ExtArgs>
+      fields: Prisma.OrrixCaseSignalFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.OrrixCaseSignalFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.OrrixCaseSignalFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>
+        }
+        findFirst: {
+          args: Prisma.OrrixCaseSignalFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.OrrixCaseSignalFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>
+        }
+        findMany: {
+          args: Prisma.OrrixCaseSignalFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>[]
+        }
+        create: {
+          args: Prisma.OrrixCaseSignalCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>
+        }
+        createMany: {
+          args: Prisma.OrrixCaseSignalCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.OrrixCaseSignalCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>[]
+        }
+        delete: {
+          args: Prisma.OrrixCaseSignalDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>
+        }
+        update: {
+          args: Prisma.OrrixCaseSignalUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>
+        }
+        deleteMany: {
+          args: Prisma.OrrixCaseSignalDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.OrrixCaseSignalUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.OrrixCaseSignalUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>[]
+        }
+        upsert: {
+          args: Prisma.OrrixCaseSignalUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$OrrixCaseSignalPayload>
+        }
+        aggregate: {
+          args: Prisma.OrrixCaseSignalAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateOrrixCaseSignal>
+        }
+        groupBy: {
+          args: Prisma.OrrixCaseSignalGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseSignalGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.OrrixCaseSignalCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.OrrixCaseSignalCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -11582,6 +11882,63 @@ export const OrrixCapabilityAuditEventScalarFieldEnum = {
 export type OrrixCapabilityAuditEventScalarFieldEnum = (typeof OrrixCapabilityAuditEventScalarFieldEnum)[keyof typeof OrrixCapabilityAuditEventScalarFieldEnum]
 
 
+export const OrrixCaseScalarFieldEnum = {
+  id: 'id',
+  caseId: 'caseId',
+  workspaceId: 'workspaceId',
+  type: 'type',
+  status: 'status',
+  idempotencyKey: 'idempotencyKey',
+  currentEpoch: 'currentEpoch',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type OrrixCaseScalarFieldEnum = (typeof OrrixCaseScalarFieldEnum)[keyof typeof OrrixCaseScalarFieldEnum]
+
+
+export const OrrixCaseEpochScalarFieldEnum = {
+  id: 'id',
+  epochId: 'epochId',
+  caseId: 'caseId',
+  epochNo: 'epochNo',
+  planId: 'planId',
+  status: 'status',
+  summaryId: 'summaryId',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCaseEpochScalarFieldEnum = (typeof OrrixCaseEpochScalarFieldEnum)[keyof typeof OrrixCaseEpochScalarFieldEnum]
+
+
+export const OrrixCaseCheckpointScalarFieldEnum = {
+  id: 'id',
+  checkpointId: 'checkpointId',
+  caseId: 'caseId',
+  epochNo: 'epochNo',
+  frozenVersions: 'frozenVersions',
+  contextSnapshot: 'contextSnapshot',
+  createdAt: 'createdAt'
+} as const
+
+export type OrrixCaseCheckpointScalarFieldEnum = (typeof OrrixCaseCheckpointScalarFieldEnum)[keyof typeof OrrixCaseCheckpointScalarFieldEnum]
+
+
+export const OrrixCaseSignalScalarFieldEnum = {
+  id: 'id',
+  signalId: 'signalId',
+  caseId: 'caseId',
+  type: 'type',
+  idempotencyKey: 'idempotencyKey',
+  payload: 'payload',
+  receivedAt: 'receivedAt',
+  consumedAt: 'consumedAt'
+} as const
+
+export type OrrixCaseSignalScalarFieldEnum = (typeof OrrixCaseSignalScalarFieldEnum)[keyof typeof OrrixCaseSignalScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -12037,6 +12394,10 @@ export type GlobalOmitConfig = {
   orrixCapabilityPolicyBinding?: Prisma.OrrixCapabilityPolicyBindingOmit
   orrixCapabilityRuntimeStatus?: Prisma.OrrixCapabilityRuntimeStatusOmit
   orrixCapabilityAuditEvent?: Prisma.OrrixCapabilityAuditEventOmit
+  orrixCase?: Prisma.OrrixCaseOmit
+  orrixCaseEpoch?: Prisma.OrrixCaseEpochOmit
+  orrixCaseCheckpoint?: Prisma.OrrixCaseCheckpointOmit
+  orrixCaseSignal?: Prisma.OrrixCaseSignalOmit
 }
 
 /* Types for Logging */
