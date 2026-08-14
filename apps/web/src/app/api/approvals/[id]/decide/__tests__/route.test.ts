@@ -155,4 +155,28 @@ describe("decide 路由既有分支行为快照", () => {
     expect(mocks.executeLifecycleTransition.mock.calls[0][1]).toBe("impl-1")
     expect(mocks.executeLifecycleTransition.mock.calls[0][2]).toBe("shadow")
   })
+
+  it("promotion 分支：approved 且 type=capability.promotion 时调用 executeLifecycleTransition", async () => {
+    mocks.decideApprovalCheckpoint.mockResolvedValue(
+      baseCheckpoint({
+        inputSnapshot: { type: "capability.promotion", implementationId: "impl-1", to: "active" },
+        policySnapshotVersion: "snap-1",
+      }),
+    )
+    await POST(makeReq({ decision: "approved" }), { params: Promise.resolve({ id: "acp-1" }) })
+    expect(mocks.executeLifecycleTransition).toHaveBeenCalledTimes(1)
+    expect(mocks.executeLifecycleTransition.mock.calls[0][1]).toBe("impl-1")
+    expect(mocks.executeLifecycleTransition.mock.calls[0][2]).toBe("active")
+  })
+
+  it("promotion 分支：rejected 时 NOT 调用 executeLifecycleTransition（拒绝不迁移）", async () => {
+    mocks.decideApprovalCheckpoint.mockResolvedValue(
+      baseCheckpoint({
+        inputSnapshot: { type: "capability.promotion", implementationId: "impl-1", to: "active" },
+        policySnapshotVersion: "snap-1",
+      }),
+    )
+    await POST(makeReq({ decision: "rejected" }), { params: Promise.resolve({ id: "acp-1" }) })
+    expect(mocks.executeLifecycleTransition).not.toHaveBeenCalled()
+  })
 })
