@@ -107,7 +107,7 @@ async function approveAndPromote(store: KnowledgeAssetStore, assetId: string, sn
 describe("KB-3 门禁 1：Draft 品牌版本不能被 official 查询引用", () => {
   it("未 approve 的品牌资产，查询返回 insufficient_evidence 而非其证据", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset, version } = await ingestBrandDraft(store)
+    await ingestBrandDraft(store)
 
     // Draft（未 approve/promote）状态下，无 active 索引快照，查询不返回其证据。
     const res = await store.query(makeQuery())
@@ -166,7 +166,7 @@ describe("KB-3 门禁 3：每个品牌证据能回溯到 tokenPath 或 component
 
   it("品牌结构化派生包含 tokenPath/componentId，且能回溯 sourceDigest", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset, version } = await ingestBrandDraft(store)
+    const { version } = await ingestBrandDraft(store)
     const derivatives = store.listBrandDerivatives(version.assetVersionId)
     expect(derivatives.length).toBeGreaterThan(0)
     const token = derivatives.find((d) => d.kind === "design_token")

@@ -10,16 +10,11 @@
 import { describe, it, expect } from "vitest"
 
 import { KnowledgeAssetStore } from "../store"
-import type { KnowledgeAuditEvent, GraphEntity, GraphRelationship, GraphClaim } from "../types"
+import type { GraphEntity, GraphRelationship, GraphClaim } from "../types"
 
 function seqId(prefix: string) {
   let n = 0
   return { next() { n += 1; return `${prefix}-${n}` } }
-}
-
-function collectAudit(): { events: KnowledgeAuditEvent[]; sink: { write(e: KnowledgeAuditEvent): void } } {
-  const events: KnowledgeAuditEvent[] = []
-  return { events, sink: { write(e) { events.push(e) } } }
 }
 
 function makeIngest(overrides: Record<string, unknown> = {}) {

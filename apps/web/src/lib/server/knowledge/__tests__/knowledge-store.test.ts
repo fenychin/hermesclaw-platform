@@ -236,7 +236,7 @@ describe("KB-1 门禁 3：无证据时返回 insufficient_evidence，不得编�
 describe("KB-1 门禁 4：每次查询必须生成 KnowledgeEvidenceReceipt", () => {
   it("grounded 查询生成回执，且可回溯 queryId → assetVersionId → indexSnapshotId", async () => {
     const store = new KnowledgeAssetStore({}, seqId("id"))
-    const { asset, version } = await buildActiveAsset(store)
+    const { version } = await buildActiveAsset(store)
 
     const res = await store.query(makeQuery({ query: "CTA 颜色" }))
     expect(res.receipt).toBeTruthy()
@@ -268,7 +268,7 @@ describe("KB-1 审计链完整性", () => {
     const audit = collectAudit()
     const store = new KnowledgeAssetStore({ audit: audit.sink }, seqId("id"))
 
-    const { asset } = await buildActiveAsset(store)
+    await buildActiveAsset(store)
     await store.query(makeQuery({ query: "CTA 颜色" }))
 
     const actions = new Set(audit.events.map((e) => e.action))

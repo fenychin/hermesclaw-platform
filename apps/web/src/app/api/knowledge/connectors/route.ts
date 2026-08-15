@@ -4,14 +4,12 @@
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
-import { actorFromSession } from "@/lib/server/audit"
 import { getKnowledgeStore } from "@/lib/server/knowledge/route-shared"
 
 export async function POST(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
     requireWritable(ctx.role)
-    const actor = await actorFromSession()
     const body = (await request.json()) as Record<string, unknown>
 
     const store = getKnowledgeStore(ctx.workspaceId)

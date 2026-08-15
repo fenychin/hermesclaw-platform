@@ -160,8 +160,9 @@ export class KnowledgeAssetStore {
    */
   async ingest(
     request: KnowledgeAssetIngestRequest & { content: string },
-    opts?: { actorId?: string; workflowRunId?: string },
+    _opts?: { actorId?: string; workflowRunId?: string },
   ): Promise<{ asset: KnowledgeAsset; version: KnowledgeAssetVersion }> {
+    void _opts
     const parsed = KnowledgeAssetIngestRequestSchema.parse(request)
     const assetId = this.ids.next()
     const assetVersionId = this.ids.next()
@@ -649,8 +650,9 @@ export class KnowledgeAssetStore {
    */
   async query(
     envelope: KnowledgeQueryEnvelope,
-    opts?: { workflowRunId?: string },
+    _opts?: { workflowRunId?: string },
   ): Promise<KnowledgeQueryResult> {
+    void _opts
     const parsed = KnowledgeQueryEnvelopeSchema.parse(envelope)
     const queryId = this.ids.next()
     const principal = parsed.actor.id
@@ -1040,7 +1042,7 @@ export class KnowledgeAssetStore {
     let failureReason: string | null = null
     try {
       for (const doc of documents) {
-        const { asset, version } = await this.ingest(
+        const { version } = await this.ingest(
           {
             taskId: meta.taskId,
             workflowRunId: meta.workflowRunId,
@@ -1188,15 +1190,8 @@ export class KnowledgeAssetStore {
     const baseline = this.snapshots.get(input.baselineIndexSnapshotId)
     if (!baseline) throw new Error("baseline 快照不存在")
 
-    // 简化评估：对每道题在 candidate 快照上检索，计算命中率。
-    const chunksById = new Map<string, KnowledgeDerivative>()
-    for (const chunks of this.derivatives.values()) {
-      for (const c of chunks) chunksById.set(c.derivativeId, c)
-    }
-
     let citationHits = 0
-    let totalQuestions = dataset.questions.length
-    let aclDenials = 0
+    const totalQuestions = dataset.questions.length
     let highRiskBlocks = 0
     const latencyStart = Date.now()
 

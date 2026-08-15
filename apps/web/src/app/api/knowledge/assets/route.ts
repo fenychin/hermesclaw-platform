@@ -4,7 +4,6 @@
  * KB-1 只做认知型能力，不触发外部写动作。资产内容经请求体 JSON 内嵌（KB-1
  * 不实现文件上传），解析分块后登记到内存 store，审计入 AuditLog。
  */
-import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
