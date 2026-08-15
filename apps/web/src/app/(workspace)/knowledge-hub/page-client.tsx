@@ -13,7 +13,7 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Search, ShieldCheck, Upload, BarChart3, Palette } from "lucide-react";
+import { FileText, Search, ShieldCheck, BarChart3, Palette } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/common/page-header";
 import { apiClient } from "@/lib/api-client";
@@ -22,6 +22,7 @@ import { EvidenceView } from "./_components/evidence-view";
 import { RiskAuditView } from "./_components/risk-audit-view";
 import { BrandSystemView } from "./_components/brand-system-view";
 import { EvaluationReleasesView } from "./_components/evaluation-releases-view";
+import { UploadsConnectorsView } from "./_components/uploads-connectors-view";
 
 type TabKey = "assets" | "brand" | "evidence" | "evaluation" | "audit";
 
@@ -93,18 +94,9 @@ export default function KnowledgeHubPageClient() {
         </div>
       </div>
 
-      {/* 占位：上传与连接器（禁用，不得假上传；连接器同步 KB-5 已实现，入口在 tab 内） */}
-      <div className="grid grid-cols-1 gap-3 mb-6">
-        <div className="border border-dashed rounded-xl p-4 flex items-center gap-3 opacity-60">
-          <Upload className="size-5 text-muted-foreground" />
-          <div className="flex-1">
-            <div className="text-sm font-medium">上传与连接器</div>
-            <div className="text-xs text-muted-foreground">文件上传入口将在后续版本开放，当前不可用。</div>
-          </div>
-          <button type="button" disabled className="px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs cursor-not-allowed">
-            暂不可用
-          </button>
-        </div>
+      {/* 上传与连接器（KB-2 补全：文本资产上传 + 连接器注册/同步） */}
+      <div className="mb-6">
+        <UploadsConnectorsView />
       </div>
 
       {/* Tab 切换 */}

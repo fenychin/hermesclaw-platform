@@ -706,6 +706,27 @@ export const apiClient = {
   getKnowledgeIndexSnapshots: () =>
     apiFetch<{ snapshots: IndexSnapshotView[] }>("/api/knowledge/index-snapshots"),
 
+  createKnowledgeAsset: (data: Record<string, unknown>) =>
+    apiFetch<{ assetId: string; assetVersionId: string; status: string }>("/api/knowledge/assets", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  createKnowledgeConnector: (data: Record<string, unknown>) =>
+    apiFetch<{ binding: Record<string, unknown> }>("/api/knowledge/connectors", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  syncKnowledgeConnector: (connectorId: string, data: Record<string, unknown>) =>
+    apiFetch<{ assetVersionIds: string[]; eventIds: string[]; receiptIds: string[]; failureReason: string | null }>(
+      `/api/knowledge/connectors/${connectorId}/sync`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      },
+    ),
+
   // ---- 工具注册表 ----
   getTools: () =>
     apiFetch<{ tools: unknown[] }>("/api/tools"),

@@ -1,8 +1,10 @@
 /**
  * POST /api/knowledge/assets —— 登记文本资产（ingest）
  *
- * KB-1 只做认知型能力，不触发外部写动作。资产内容经请求体 JSON 内嵌（KB-1
- * 不实现文件上传），解析分块后登记到内存 store，审计入 AuditLog。
+ * 支持两种输入：
+ * - multipart/form-data：file 字段上传文本文件（.txt/.md/.json 等），其余字段用 form 字段
+ * - application/json：content 内嵌文本（KB-1 原始路径）
+ * 解析后走同一 ingest 逻辑，审计入 AuditLog。
  */
 import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
@@ -23,13 +25,48 @@ export async function GET(request: Request) {
   }
 }
 
+/** 从请求解析 upload 字段（multipart 或 json），返回统一结构。 */
+async function parseAssetInput(request: Request): Promise<Record<string, unknown>> {
+  const contentType = request.headers.get("content-type") ?? ""
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData()
+    const file = form.get("file")
+    let content = ""
+    let mimeType = "text/plain"
+    let title = "未命名资产"
+    if (file && file instanceof File) {
+      content = await file.text()
+      mimeType = file.type || "text/plain"
+      title = file.name || title
+    }
+    const out: Record<string, unknown> = {
+      content,
+      mimeType,
+      title: form.get("title") ? String(form.get("title")) : title,
+      kind: form.get("kind") ? String(form.get("kind")) : "document",
+      businessDomain: form.get("businessDomain") ? String(form.get("businessDomain")) : "general",
+      sensitivity: form.get("sensitivity") ? String(form.get("sensitivity")) : "internal",
+      retentionPolicyId: form.get("retentionPolicyId") ? String(form.get("retentionPolicyId")) : "default-retention",
+      aclVersion: form.get("aclVersion") ? String(form.get("aclVersion")) : "1.0.0",
+      scanProfile: form.get("scanProfile") ? String(form.get("scanProfile")) : "standard",
+      publishMode: form.get("publishMode") ? String(form.get("publishMode")) : "approval_required",
+    }
+    const principalsRaw = form.get("principals")
+    if (principalsRaw) {
+      out.principals = String(principalsRaw).split(",").map((s) => s.trim()).filter(Boolean)
+    }
+    return out
+  }
+  return (await request.json()) as Record<string, unknown>
+}
+
 export async function POST(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
     requireWritable(ctx.role)
     const actor = await actorFromSession()
 
-    const body = (await request.json()) as Record<string, unknown>
+    const body = await parseAssetInput(request)
     const content = typeof body.content === "string" ? body.content : ""
     if (!content.trim()) {
       return errorResponse("知识内容不能为空", 400)
