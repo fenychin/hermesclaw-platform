@@ -193,3 +193,33 @@ describe("KnowledgeRepository 持久化映射", () => {
     expect(upsert).toHaveBeenCalledTimes(2)
   })
 })
+
+describe("KnowledgeAssetStore.restoreFromRepository 恢复逻辑", () => {
+  it("从 mock repository 恢复实体到内存（含 active 快照）", async () => {
+    const { KnowledgeAssetStore } = await import("../store")
+    const mockRepo = {
+      loadAssets: vi.fn().mockResolvedValue([asset]),
+      loadVersions: vi.fn().mockResolvedValue([version]),
+      loadDerivatives: vi.fn().mockResolvedValue([derivative]),
+      loadSnapshots: vi.fn().mockResolvedValue([snapshot]),
+      loadQueries: vi.fn().mockResolvedValue([query]),
+      loadEvidence: vi.fn().mockResolvedValue([evidence]),
+    }
+    const store = new KnowledgeAssetStore({ repository: mockRepo as any })
+    await store.restoreFromRepository("tenant-a")
+
+    expect(store.hasRepository()).toBe(true)
+    expect(store.getActiveSnapshotId()).toBe("snap-1")
+    const assets = store.listAssets("tenant-a")
+    expect(assets.length).toBe(1)
+    expect(assets[0].assetId).toBe("asset-1")
+  })
+
+  it("无 repository 时 restoreFromRepository 是 no-op", async () => {
+    const { KnowledgeAssetStore } = await import("../store")
+    const store = new KnowledgeAssetStore({})
+    await store.restoreFromRepository("tenant-a")
+    expect(store.hasRepository()).toBe(false)
+    expect(store.listAssets("tenant-a")).toHaveLength(0)
+  })
+})
