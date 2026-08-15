@@ -31,6 +31,7 @@ import {
 import { EMBEDDING_MODEL_VERSION } from "./embedding"
 import { parseBrandAsset } from "./brand-parser"
 import { parseMultimodalAsset } from "./multimodal-parser"
+import { KnowledgeRepository } from "./repository"
 import type {
   KnowledgeAsset,
   KnowledgeAssetVersion,
@@ -87,6 +88,8 @@ export interface KnowledgeAssetStoreOptions {
   audit?: KnowledgeAuditSink
   /** OpenClaw 执行发射器（KB-5：生产桥接 ingestExecutionEvent/ingestActionReceipt）。 */
   openclaw?: KnowledgeOpenClawEmitter
+  /** Prisma 持久化后端（KB 遗留项 5；可选，缺省为纯内存）。 */
+  repository?: KnowledgeRepository
 }
 
 /** 幂等 ID 生成（测试可注入确定性计数器；生产用 crypto.randomUUID）。 */
@@ -132,11 +135,13 @@ export class KnowledgeAssetStore {
 
   private readonly audit: KnowledgeAuditSink
   private readonly openclaw: KnowledgeOpenClawEmitter
+  private readonly repository: KnowledgeRepository | null
   private readonly ids: IdGen
 
   constructor(options: KnowledgeAssetStoreOptions = {}, ids: IdGen = defaultIdGen) {
     this.audit = options.audit ?? { write: () => {} }
     this.openclaw = options.openclaw ?? { emitEvent: () => {}, emitReceipt: () => {} }
+    this.repository = options.repository ?? null
     this.ids = ids
   }
 
@@ -298,6 +303,9 @@ export class KnowledgeAssetStore {
         isBrand,
       },
     })
+
+    // 持久化（KB 遗留项 5）：资产 + 版本 + 派生。
+    this.persistAssetBatch(asset, version, this.derivatives.get(assetVersionId) ?? [])
 
     return { asset, version }
   }
@@ -795,6 +803,9 @@ export class KnowledgeAssetStore {
       createdAt: new Date().toISOString(),
     }
     this.queries.set(queryId, queryRecord)
+
+    // 持久化（KB 遗留项 5）：查询 + 证据。
+    this.persistQueryBatch(queryRecord, evidenceItems)
 
     await this.audit.write({
       action: "knowledge.query",
@@ -1903,6 +1914,67 @@ export class KnowledgeAssetStore {
   /** 测试辅助：读取当前 active 快照 ID。 */
   getActiveSnapshotId(): string | null {
     return this.activeSnapshotId
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 持久化（KB 遗留项 5）
+  // ─────────────────────────────────────────────────────────────
+
+  /** 是否有持久化后端。 */
+  hasRepository(): boolean {
+    return this.repository !== null
+  }
+
+  /**
+   * 从 repository 恢复本租户全部实体到内存（进程重启后重建状态）。
+   * 倒排索引在恢复后需重建（Map 不可从 DB 直接恢复）。
+   */
+  async restoreFromRepository(tenantId: string): Promise<void> {
+    if (!this.repository) return
+    const [assets, versions, derivatives, snapshots, queries, evidence] = await Promise.all([
+      this.repository.loadAssets(tenantId),
+      this.repository.loadVersions(tenantId),
+      this.repository.loadDerivatives(tenantId),
+      this.repository.loadSnapshots(tenantId),
+      this.repository.loadQueries(tenantId),
+      this.repository.loadEvidence(tenantId),
+    ])
+
+    for (const a of assets) this.assets.set(a.assetId, a)
+    for (const v of versions) this.versions.set(v.assetVersionId, v)
+    for (const d of derivatives) {
+      const list = this.derivatives.get(d.assetVersionId) ?? []
+      list.push(d)
+      this.derivatives.set(d.assetVersionId, list)
+    }
+    for (const s of snapshots) {
+      // 重建倒排索引。
+      const chunks = this.derivatives.get(s.assetVersionIds[0] ?? "") ?? []
+      s.inverted = buildInvertedIndex(chunks)
+      this.snapshots.set(s.indexSnapshotId, s)
+      if (s.status === "active") this.activeSnapshotId = s.indexSnapshotId
+    }
+    for (const q of queries) this.queries.set(q.queryId, q)
+    for (const e of evidence) {
+      const list = this.evidence.get(e.queryId) ?? []
+      list.push(e)
+      this.evidence.set(e.queryId, list)
+    }
+  }
+
+  /** 持久化资产 + 版本 + 派生（ingest 后调用）。 */
+  private persistAssetBatch(asset: KnowledgeAsset, version: KnowledgeAssetVersion, derivatives: KnowledgeDerivative[]): void {
+    if (!this.repository) return
+    void this.repository.persistAsset(asset).catch(() => {})
+    void this.repository.persistVersion(version).catch(() => {})
+    for (const d of derivatives) void this.repository.persistDerivative(d).catch(() => {})
+  }
+
+  /** 持久化查询 + 证据（query 后调用）。 */
+  private persistQueryBatch(q: KnowledgeQuery, evidenceItems: KnowledgeEvidence[]): void {
+    if (!this.repository) return
+    void this.repository.persistQuery(q).catch(() => {})
+    for (const e of evidenceItems) void this.repository.persistEvidence(e).catch(() => {})
   }
 }
 

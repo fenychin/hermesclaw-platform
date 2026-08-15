@@ -504,7 +504,13 @@ export const ModelName = {
   OrrixCase: 'OrrixCase',
   OrrixCaseEpoch: 'OrrixCaseEpoch',
   OrrixCaseCheckpoint: 'OrrixCaseCheckpoint',
-  OrrixCaseSignal: 'OrrixCaseSignal'
+  OrrixCaseSignal: 'OrrixCaseSignal',
+  KnowledgeAsset: 'KnowledgeAsset',
+  KnowledgeAssetVersion: 'KnowledgeAssetVersion',
+  KnowledgeDerivative: 'KnowledgeDerivative',
+  KnowledgeIndexSnapshot: 'KnowledgeIndexSnapshot',
+  KnowledgeQuery: 'KnowledgeQuery',
+  KnowledgeEvidence: 'KnowledgeEvidence'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -520,7 +526,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -9478,6 +9484,450 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    KnowledgeAsset: {
+      payload: Prisma.$KnowledgeAssetPayload<ExtArgs>
+      fields: Prisma.KnowledgeAssetFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.KnowledgeAssetFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.KnowledgeAssetFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>
+        }
+        findFirst: {
+          args: Prisma.KnowledgeAssetFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.KnowledgeAssetFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>
+        }
+        findMany: {
+          args: Prisma.KnowledgeAssetFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>[]
+        }
+        create: {
+          args: Prisma.KnowledgeAssetCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>
+        }
+        createMany: {
+          args: Prisma.KnowledgeAssetCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.KnowledgeAssetCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>[]
+        }
+        delete: {
+          args: Prisma.KnowledgeAssetDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>
+        }
+        update: {
+          args: Prisma.KnowledgeAssetUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>
+        }
+        deleteMany: {
+          args: Prisma.KnowledgeAssetDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.KnowledgeAssetUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.KnowledgeAssetUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>[]
+        }
+        upsert: {
+          args: Prisma.KnowledgeAssetUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetPayload>
+        }
+        aggregate: {
+          args: Prisma.KnowledgeAssetAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateKnowledgeAsset>
+        }
+        groupBy: {
+          args: Prisma.KnowledgeAssetGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeAssetGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.KnowledgeAssetCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeAssetCountAggregateOutputType> | number
+        }
+      }
+    }
+    KnowledgeAssetVersion: {
+      payload: Prisma.$KnowledgeAssetVersionPayload<ExtArgs>
+      fields: Prisma.KnowledgeAssetVersionFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.KnowledgeAssetVersionFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.KnowledgeAssetVersionFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>
+        }
+        findFirst: {
+          args: Prisma.KnowledgeAssetVersionFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.KnowledgeAssetVersionFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>
+        }
+        findMany: {
+          args: Prisma.KnowledgeAssetVersionFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>[]
+        }
+        create: {
+          args: Prisma.KnowledgeAssetVersionCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>
+        }
+        createMany: {
+          args: Prisma.KnowledgeAssetVersionCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.KnowledgeAssetVersionCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>[]
+        }
+        delete: {
+          args: Prisma.KnowledgeAssetVersionDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>
+        }
+        update: {
+          args: Prisma.KnowledgeAssetVersionUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>
+        }
+        deleteMany: {
+          args: Prisma.KnowledgeAssetVersionDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.KnowledgeAssetVersionUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.KnowledgeAssetVersionUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>[]
+        }
+        upsert: {
+          args: Prisma.KnowledgeAssetVersionUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeAssetVersionPayload>
+        }
+        aggregate: {
+          args: Prisma.KnowledgeAssetVersionAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateKnowledgeAssetVersion>
+        }
+        groupBy: {
+          args: Prisma.KnowledgeAssetVersionGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeAssetVersionGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.KnowledgeAssetVersionCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeAssetVersionCountAggregateOutputType> | number
+        }
+      }
+    }
+    KnowledgeDerivative: {
+      payload: Prisma.$KnowledgeDerivativePayload<ExtArgs>
+      fields: Prisma.KnowledgeDerivativeFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.KnowledgeDerivativeFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.KnowledgeDerivativeFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>
+        }
+        findFirst: {
+          args: Prisma.KnowledgeDerivativeFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.KnowledgeDerivativeFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>
+        }
+        findMany: {
+          args: Prisma.KnowledgeDerivativeFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>[]
+        }
+        create: {
+          args: Prisma.KnowledgeDerivativeCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>
+        }
+        createMany: {
+          args: Prisma.KnowledgeDerivativeCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.KnowledgeDerivativeCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>[]
+        }
+        delete: {
+          args: Prisma.KnowledgeDerivativeDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>
+        }
+        update: {
+          args: Prisma.KnowledgeDerivativeUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>
+        }
+        deleteMany: {
+          args: Prisma.KnowledgeDerivativeDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.KnowledgeDerivativeUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.KnowledgeDerivativeUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>[]
+        }
+        upsert: {
+          args: Prisma.KnowledgeDerivativeUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeDerivativePayload>
+        }
+        aggregate: {
+          args: Prisma.KnowledgeDerivativeAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateKnowledgeDerivative>
+        }
+        groupBy: {
+          args: Prisma.KnowledgeDerivativeGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeDerivativeGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.KnowledgeDerivativeCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeDerivativeCountAggregateOutputType> | number
+        }
+      }
+    }
+    KnowledgeIndexSnapshot: {
+      payload: Prisma.$KnowledgeIndexSnapshotPayload<ExtArgs>
+      fields: Prisma.KnowledgeIndexSnapshotFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.KnowledgeIndexSnapshotFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.KnowledgeIndexSnapshotFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>
+        }
+        findFirst: {
+          args: Prisma.KnowledgeIndexSnapshotFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.KnowledgeIndexSnapshotFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>
+        }
+        findMany: {
+          args: Prisma.KnowledgeIndexSnapshotFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>[]
+        }
+        create: {
+          args: Prisma.KnowledgeIndexSnapshotCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>
+        }
+        createMany: {
+          args: Prisma.KnowledgeIndexSnapshotCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.KnowledgeIndexSnapshotCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>[]
+        }
+        delete: {
+          args: Prisma.KnowledgeIndexSnapshotDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>
+        }
+        update: {
+          args: Prisma.KnowledgeIndexSnapshotUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>
+        }
+        deleteMany: {
+          args: Prisma.KnowledgeIndexSnapshotDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.KnowledgeIndexSnapshotUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.KnowledgeIndexSnapshotUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>[]
+        }
+        upsert: {
+          args: Prisma.KnowledgeIndexSnapshotUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeIndexSnapshotPayload>
+        }
+        aggregate: {
+          args: Prisma.KnowledgeIndexSnapshotAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateKnowledgeIndexSnapshot>
+        }
+        groupBy: {
+          args: Prisma.KnowledgeIndexSnapshotGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeIndexSnapshotGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.KnowledgeIndexSnapshotCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeIndexSnapshotCountAggregateOutputType> | number
+        }
+      }
+    }
+    KnowledgeQuery: {
+      payload: Prisma.$KnowledgeQueryPayload<ExtArgs>
+      fields: Prisma.KnowledgeQueryFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.KnowledgeQueryFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.KnowledgeQueryFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>
+        }
+        findFirst: {
+          args: Prisma.KnowledgeQueryFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.KnowledgeQueryFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>
+        }
+        findMany: {
+          args: Prisma.KnowledgeQueryFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>[]
+        }
+        create: {
+          args: Prisma.KnowledgeQueryCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>
+        }
+        createMany: {
+          args: Prisma.KnowledgeQueryCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.KnowledgeQueryCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>[]
+        }
+        delete: {
+          args: Prisma.KnowledgeQueryDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>
+        }
+        update: {
+          args: Prisma.KnowledgeQueryUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>
+        }
+        deleteMany: {
+          args: Prisma.KnowledgeQueryDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.KnowledgeQueryUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.KnowledgeQueryUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>[]
+        }
+        upsert: {
+          args: Prisma.KnowledgeQueryUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeQueryPayload>
+        }
+        aggregate: {
+          args: Prisma.KnowledgeQueryAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateKnowledgeQuery>
+        }
+        groupBy: {
+          args: Prisma.KnowledgeQueryGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeQueryGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.KnowledgeQueryCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeQueryCountAggregateOutputType> | number
+        }
+      }
+    }
+    KnowledgeEvidence: {
+      payload: Prisma.$KnowledgeEvidencePayload<ExtArgs>
+      fields: Prisma.KnowledgeEvidenceFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.KnowledgeEvidenceFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.KnowledgeEvidenceFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>
+        }
+        findFirst: {
+          args: Prisma.KnowledgeEvidenceFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.KnowledgeEvidenceFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>
+        }
+        findMany: {
+          args: Prisma.KnowledgeEvidenceFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>[]
+        }
+        create: {
+          args: Prisma.KnowledgeEvidenceCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>
+        }
+        createMany: {
+          args: Prisma.KnowledgeEvidenceCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.KnowledgeEvidenceCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>[]
+        }
+        delete: {
+          args: Prisma.KnowledgeEvidenceDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>
+        }
+        update: {
+          args: Prisma.KnowledgeEvidenceUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>
+        }
+        deleteMany: {
+          args: Prisma.KnowledgeEvidenceDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.KnowledgeEvidenceUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.KnowledgeEvidenceUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>[]
+        }
+        upsert: {
+          args: Prisma.KnowledgeEvidenceUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$KnowledgeEvidencePayload>
+        }
+        aggregate: {
+          args: Prisma.KnowledgeEvidenceAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateKnowledgeEvidence>
+        }
+        groupBy: {
+          args: Prisma.KnowledgeEvidenceGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeEvidenceGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.KnowledgeEvidenceCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.KnowledgeEvidenceCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -11940,6 +12390,122 @@ export const OrrixCaseSignalScalarFieldEnum = {
 export type OrrixCaseSignalScalarFieldEnum = (typeof OrrixCaseSignalScalarFieldEnum)[keyof typeof OrrixCaseSignalScalarFieldEnum]
 
 
+export const KnowledgeAssetScalarFieldEnum = {
+  id: 'id',
+  assetId: 'assetId',
+  tenantId: 'tenantId',
+  kind: 'kind',
+  title: 'title',
+  businessDomain: 'businessDomain',
+  sensitivity: 'sensitivity',
+  retentionPolicyId: 'retentionPolicyId',
+  status: 'status',
+  activeVersionId: 'activeVersionId',
+  owner: 'owner',
+  aclVersion: 'aclVersion',
+  indexSnapshotId: 'indexSnapshotId',
+  auditTraceId: 'auditTraceId',
+  isOfficial: 'isOfficial',
+  approvalStatus: 'approvalStatus',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeAssetScalarFieldEnum = (typeof KnowledgeAssetScalarFieldEnum)[keyof typeof KnowledgeAssetScalarFieldEnum]
+
+
+export const KnowledgeAssetVersionScalarFieldEnum = {
+  id: 'id',
+  assetVersionId: 'assetVersionId',
+  assetId: 'assetId',
+  tenantId: 'tenantId',
+  contentDigest: 'contentDigest',
+  mimeType: 'mimeType',
+  source: 'source',
+  sourceRef: 'sourceRef',
+  content: 'content',
+  aclVersion: 'aclVersion',
+  principals: 'principals',
+  sensitivity: 'sensitivity',
+  scanProfile: 'scanProfile',
+  riskFlags: 'riskFlags',
+  status: 'status',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeAssetVersionScalarFieldEnum = (typeof KnowledgeAssetVersionScalarFieldEnum)[keyof typeof KnowledgeAssetVersionScalarFieldEnum]
+
+
+export const KnowledgeDerivativeScalarFieldEnum = {
+  id: 'id',
+  derivativeId: 'derivativeId',
+  assetVersionId: 'assetVersionId',
+  tenantId: 'tenantId',
+  kind: 'kind',
+  index: 'index',
+  text: 'text',
+  aclVersion: 'aclVersion',
+  principals: 'principals',
+  sensitivity: 'sensitivity',
+  sourceDigest: 'sourceDigest',
+  locator: 'locator',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeDerivativeScalarFieldEnum = (typeof KnowledgeDerivativeScalarFieldEnum)[keyof typeof KnowledgeDerivativeScalarFieldEnum]
+
+
+export const KnowledgeIndexSnapshotScalarFieldEnum = {
+  id: 'id',
+  indexSnapshotId: 'indexSnapshotId',
+  tenantId: 'tenantId',
+  status: 'status',
+  assetVersionIds: 'assetVersionIds',
+  embeddingModelVersion: 'embeddingModelVersion',
+  chunkingPolicyVersion: 'chunkingPolicyVersion',
+  rankingPolicyVersion: 'rankingPolicyVersion',
+  evaluationReportId: 'evaluationReportId',
+  approvalId: 'approvalId',
+  builtAt: 'builtAt'
+} as const
+
+export type KnowledgeIndexSnapshotScalarFieldEnum = (typeof KnowledgeIndexSnapshotScalarFieldEnum)[keyof typeof KnowledgeIndexSnapshotScalarFieldEnum]
+
+
+export const KnowledgeQueryScalarFieldEnum = {
+  id: 'id',
+  queryId: 'queryId',
+  tenantId: 'tenantId',
+  actorId: 'actorId',
+  query: 'query',
+  retrievalMode: 'retrievalMode',
+  riskLevel: 'riskLevel',
+  policySnapshotId: 'policySnapshotId',
+  indexSnapshotId: 'indexSnapshotId',
+  answerStatus: 'answerStatus',
+  auditTraceId: 'auditTraceId',
+  retrievalConfidence: 'retrievalConfidence',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeQueryScalarFieldEnum = (typeof KnowledgeQueryScalarFieldEnum)[keyof typeof KnowledgeQueryScalarFieldEnum]
+
+
+export const KnowledgeEvidenceScalarFieldEnum = {
+  id: 'id',
+  evidenceId: 'evidenceId',
+  queryId: 'queryId',
+  assetVersionId: 'assetVersionId',
+  derivativeId: 'derivativeId',
+  locator: 'locator',
+  sourceDigest: 'sourceDigest',
+  aclDecisionId: 'aclDecisionId',
+  relevanceScore: 'relevanceScore',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeEvidenceScalarFieldEnum = (typeof KnowledgeEvidenceScalarFieldEnum)[keyof typeof KnowledgeEvidenceScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -12399,6 +12965,12 @@ export type GlobalOmitConfig = {
   orrixCaseEpoch?: Prisma.OrrixCaseEpochOmit
   orrixCaseCheckpoint?: Prisma.OrrixCaseCheckpointOmit
   orrixCaseSignal?: Prisma.OrrixCaseSignalOmit
+  knowledgeAsset?: Prisma.KnowledgeAssetOmit
+  knowledgeAssetVersion?: Prisma.KnowledgeAssetVersionOmit
+  knowledgeDerivative?: Prisma.KnowledgeDerivativeOmit
+  knowledgeIndexSnapshot?: Prisma.KnowledgeIndexSnapshotOmit
+  knowledgeQuery?: Prisma.KnowledgeQueryOmit
+  knowledgeEvidence?: Prisma.KnowledgeEvidenceOmit
 }
 
 /* Types for Logging */

@@ -3899,3 +3899,129 @@ model OrrixCaseSignal {
   @@index([caseId, type])
   @@map("orrix_case_signals")
 }
+
+// ============================================================
+// 企业知识库 Knowledge Evidence Plane（KB 系列）
+// —— 知识资产、版本、派生物、索引快照、证据、查询的持久化层
+// —— 租户隔离用 tenantId（与 workspaceId 语义一致，KB-0 契约字段名）
+// —— 复杂结构（locator/inverted/evidence）用 Json 列存
+// ============================================================
+
+model KnowledgeAsset {
+  id               String   @id @default(cuid())
+  assetId          String   @unique
+  tenantId         String
+  kind             String // document | image | video | audio | brand_design_system | design_tokens | brand_component_doc
+  title            String
+  businessDomain   String
+  sensitivity      String // public | internal | confidential | restricted
+  retentionPolicyId String
+  status           String // draft | scanning | parsed | indexed | evaluated | approved | active | deprecated | revoked | quarantined | failed
+  activeVersionId  String?
+  owner            String
+  aclVersion       String
+  indexSnapshotId  String?
+  auditTraceId     String
+  isOfficial       Boolean  @default(false)
+  approvalStatus   String   @default("not_required")
+  createdAt        DateTime @default(now())
+
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@map("knowledge_assets")
+}
+
+model KnowledgeAssetVersion {
+  id             String   @id @default(cuid())
+  assetVersionId String   @unique
+  assetId        String
+  tenantId       String
+  contentDigest  String
+  mimeType       String
+  source         String // upload | connector
+  sourceRef      String?
+  content        String
+  aclVersion     String
+  principals     Json // string[]
+  sensitivity    String
+  scanProfile    String
+  riskFlags      Json // string[]
+  status         String
+  createdAt      DateTime @default(now())
+
+  @@index([assetId])
+  @@index([tenantId])
+  @@map("knowledge_asset_versions")
+}
+
+model KnowledgeDerivative {
+  id           String   @id @default(cuid())
+  derivativeId String   @unique
+  assetVersionId String
+  tenantId     String
+  kind         String // chunk | design_token | component | brand_rule | image_ocr | ...
+  index        Int
+  text         String
+  aclVersion   String
+  principals   Json // string[]
+  sensitivity  String
+  sourceDigest String
+  locator      Json // KnowledgeEvidenceLocator
+  createdAt    DateTime @default(now())
+
+  @@index([assetVersionId])
+  @@index([tenantId])
+  @@map("knowledge_derivatives")
+}
+
+model KnowledgeIndexSnapshot {
+  id                    String   @id @default(cuid())
+  indexSnapshotId       String   @unique
+  tenantId              String
+  status                String // candidate | active | deprecated | rolled_back
+  assetVersionIds       Json // string[]
+  embeddingModelVersion String
+  chunkingPolicyVersion String
+  rankingPolicyVersion  String
+  evaluationReportId    String?
+  approvalId            String?
+  builtAt               DateTime @default(now())
+
+  @@index([tenantId, status])
+  @@map("knowledge_index_snapshots")
+}
+
+model KnowledgeQuery {
+  id                  String   @id @default(cuid())
+  queryId             String   @unique
+  tenantId            String
+  actorId             String
+  query               String
+  retrievalMode       String
+  riskLevel           String
+  policySnapshotId    String
+  indexSnapshotId     String?
+  answerStatus        String
+  auditTraceId        String
+  retrievalConfidence Float
+  createdAt           DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@map("knowledge_queries")
+}
+
+model KnowledgeEvidence {
+  id            String   @id @default(cuid())
+  evidenceId    String   @unique
+  queryId       String
+  assetVersionId String
+  derivativeId  String
+  locator       Json
+  sourceDigest  String
+  aclDecisionId String
+  relevanceScore Float
+  createdAt     DateTime @default(now())
+
+  @@index([queryId])
+  @@map("knowledge_evidence")
+}

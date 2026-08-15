@@ -171,7 +171,13 @@ export const ModelName = {
   OrrixCase: 'OrrixCase',
   OrrixCaseEpoch: 'OrrixCaseEpoch',
   OrrixCaseCheckpoint: 'OrrixCaseCheckpoint',
-  OrrixCaseSignal: 'OrrixCaseSignal'
+  OrrixCaseSignal: 'OrrixCaseSignal',
+  KnowledgeAsset: 'KnowledgeAsset',
+  KnowledgeAssetVersion: 'KnowledgeAssetVersion',
+  KnowledgeDerivative: 'KnowledgeDerivative',
+  KnowledgeIndexSnapshot: 'KnowledgeIndexSnapshot',
+  KnowledgeQuery: 'KnowledgeQuery',
+  KnowledgeEvidence: 'KnowledgeEvidence'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -2611,6 +2617,122 @@ export const OrrixCaseSignalScalarFieldEnum = {
 } as const
 
 export type OrrixCaseSignalScalarFieldEnum = (typeof OrrixCaseSignalScalarFieldEnum)[keyof typeof OrrixCaseSignalScalarFieldEnum]
+
+
+export const KnowledgeAssetScalarFieldEnum = {
+  id: 'id',
+  assetId: 'assetId',
+  tenantId: 'tenantId',
+  kind: 'kind',
+  title: 'title',
+  businessDomain: 'businessDomain',
+  sensitivity: 'sensitivity',
+  retentionPolicyId: 'retentionPolicyId',
+  status: 'status',
+  activeVersionId: 'activeVersionId',
+  owner: 'owner',
+  aclVersion: 'aclVersion',
+  indexSnapshotId: 'indexSnapshotId',
+  auditTraceId: 'auditTraceId',
+  isOfficial: 'isOfficial',
+  approvalStatus: 'approvalStatus',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeAssetScalarFieldEnum = (typeof KnowledgeAssetScalarFieldEnum)[keyof typeof KnowledgeAssetScalarFieldEnum]
+
+
+export const KnowledgeAssetVersionScalarFieldEnum = {
+  id: 'id',
+  assetVersionId: 'assetVersionId',
+  assetId: 'assetId',
+  tenantId: 'tenantId',
+  contentDigest: 'contentDigest',
+  mimeType: 'mimeType',
+  source: 'source',
+  sourceRef: 'sourceRef',
+  content: 'content',
+  aclVersion: 'aclVersion',
+  principals: 'principals',
+  sensitivity: 'sensitivity',
+  scanProfile: 'scanProfile',
+  riskFlags: 'riskFlags',
+  status: 'status',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeAssetVersionScalarFieldEnum = (typeof KnowledgeAssetVersionScalarFieldEnum)[keyof typeof KnowledgeAssetVersionScalarFieldEnum]
+
+
+export const KnowledgeDerivativeScalarFieldEnum = {
+  id: 'id',
+  derivativeId: 'derivativeId',
+  assetVersionId: 'assetVersionId',
+  tenantId: 'tenantId',
+  kind: 'kind',
+  index: 'index',
+  text: 'text',
+  aclVersion: 'aclVersion',
+  principals: 'principals',
+  sensitivity: 'sensitivity',
+  sourceDigest: 'sourceDigest',
+  locator: 'locator',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeDerivativeScalarFieldEnum = (typeof KnowledgeDerivativeScalarFieldEnum)[keyof typeof KnowledgeDerivativeScalarFieldEnum]
+
+
+export const KnowledgeIndexSnapshotScalarFieldEnum = {
+  id: 'id',
+  indexSnapshotId: 'indexSnapshotId',
+  tenantId: 'tenantId',
+  status: 'status',
+  assetVersionIds: 'assetVersionIds',
+  embeddingModelVersion: 'embeddingModelVersion',
+  chunkingPolicyVersion: 'chunkingPolicyVersion',
+  rankingPolicyVersion: 'rankingPolicyVersion',
+  evaluationReportId: 'evaluationReportId',
+  approvalId: 'approvalId',
+  builtAt: 'builtAt'
+} as const
+
+export type KnowledgeIndexSnapshotScalarFieldEnum = (typeof KnowledgeIndexSnapshotScalarFieldEnum)[keyof typeof KnowledgeIndexSnapshotScalarFieldEnum]
+
+
+export const KnowledgeQueryScalarFieldEnum = {
+  id: 'id',
+  queryId: 'queryId',
+  tenantId: 'tenantId',
+  actorId: 'actorId',
+  query: 'query',
+  retrievalMode: 'retrievalMode',
+  riskLevel: 'riskLevel',
+  policySnapshotId: 'policySnapshotId',
+  indexSnapshotId: 'indexSnapshotId',
+  answerStatus: 'answerStatus',
+  auditTraceId: 'auditTraceId',
+  retrievalConfidence: 'retrievalConfidence',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeQueryScalarFieldEnum = (typeof KnowledgeQueryScalarFieldEnum)[keyof typeof KnowledgeQueryScalarFieldEnum]
+
+
+export const KnowledgeEvidenceScalarFieldEnum = {
+  id: 'id',
+  evidenceId: 'evidenceId',
+  queryId: 'queryId',
+  assetVersionId: 'assetVersionId',
+  derivativeId: 'derivativeId',
+  locator: 'locator',
+  sourceDigest: 'sourceDigest',
+  aclDecisionId: 'aclDecisionId',
+  relevanceScore: 'relevanceScore',
+  createdAt: 'createdAt'
+} as const
+
+export type KnowledgeEvidenceScalarFieldEnum = (typeof KnowledgeEvidenceScalarFieldEnum)[keyof typeof KnowledgeEvidenceScalarFieldEnum]
 
 
 export const SortOrder = {

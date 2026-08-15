@@ -714,3 +714,33 @@ export type OrrixCaseCheckpoint = Prisma.OrrixCaseCheckpointModel
  * 
  */
 export type OrrixCaseSignal = Prisma.OrrixCaseSignalModel
+/**
+ * Model KnowledgeAsset
+ * 
+ */
+export type KnowledgeAsset = Prisma.KnowledgeAssetModel
+/**
+ * Model KnowledgeAssetVersion
+ * 
+ */
+export type KnowledgeAssetVersion = Prisma.KnowledgeAssetVersionModel
+/**
+ * Model KnowledgeDerivative
+ * 
+ */
+export type KnowledgeDerivative = Prisma.KnowledgeDerivativeModel
+/**
+ * Model KnowledgeIndexSnapshot
+ * 
+ */
+export type KnowledgeIndexSnapshot = Prisma.KnowledgeIndexSnapshotModel
+/**
+ * Model KnowledgeQuery
+ * 
+ */
+export type KnowledgeQuery = Prisma.KnowledgeQueryModel
+/**
+ * Model KnowledgeEvidence
+ * 
+ */
+export type KnowledgeEvidence = Prisma.KnowledgeEvidenceModel
