@@ -11,6 +11,11 @@ import { authorizePlan } from "../harness-plan/authorize"
 import { executePlan } from "../harness-plan/executor"
 import { executeCapabilitySkill } from "../harness-plan/capability-executor"
 import { buildCheckpoint, type CaseCheckpoint } from "./checkpoint-writer"
+import {
+  isKnowledgeRetrieval,
+  parseRetrievalQuery,
+  executeKnowledgeRetrieval,
+} from "../knowledge/harness-bridge"
 
 export interface EpochRunnerDeps {
   writeAudit: (eventType: string, payload: Record<string, unknown>) => Promise<void>
@@ -69,6 +74,19 @@ export async function runEpoch(
     actorId: "system",
     executeCapability: async (node) => {
       const entryRef = selections.find((s) => s.implementationId === node.implementationId)?.entryRef ?? ""
+      // KB ↔ 1+N+1 桥接：知识检索能力走知识证据平面，其余走技能执行。
+      if (isKnowledgeRetrieval(entryRef)) {
+        return executeKnowledgeRetrieval(
+          node,
+          { workspaceId: "ws-1", actorId: "system" },
+          {
+            taskId,
+            workflowRunId: executionId,
+            policySnapshotVersion: "snap-1",
+            query: parseRetrievalQuery(entryRef),
+          },
+        )
+      }
       return executeCapabilitySkill(entryRef, node.nodeId)
     },
     executeAction: async () => ({ receipt: null }),

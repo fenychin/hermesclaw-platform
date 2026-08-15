@@ -97,9 +97,66 @@ function makeImpl(capabilityId: string, implementationId: string, entryRef: stri
   }
 }
 
+/** KB ↔ 1+N+1：知识检索能力契约（evidence 类型为 knowledge_evidence）。 */
+function makeKnowledgeRetrievalContract() {
+  return {
+    capabilityId: "knowledge.retrieve",
+    contractVersion: "1.0.0",
+    displayName: "知识检索",
+    description: "从企业知识证据平面检索可信证据（KnowledgeAnswerWithEvidence）",
+    semanticOwner: { type: "orrix-pack", ownerId: "foreign-trade" },
+    discovery: { domain: ["foreign-trade"], intentTags: ["knowledge", "retrieve"], caseTypes: [] },
+    io: {
+      inputSchemaRef: "schema://orrix/knowledge.retrieve/Input@1",
+      outputSchemaRef: "schema://orrix/knowledge.retrieve/Output@1",
+      maxInputBytes: 1024,
+      maxOutputBytes: 4096,
+    },
+    evidence: { required: true, requiredEvidenceTypes: ["knowledge_evidence"], minCoverage: 0.5 },
+    governance: {
+      riskCeiling: "L1",
+      sideEffect: "none",
+      forbiddenDataClasses: ["CONFIDENTIAL", "RESTRICTED"],
+      approvalRequired: false,
+    },
+    lifecycle: "draft",
+  }
+}
+
+/** KB ↔ 1+N+1：知识检索能力实现（entryRef 约定 knowledge://<query>，runtime.kind=model-prompt）。 */
+function makeKnowledgeRetrievalImpl(entryRef: string, packId = "foreign-trade") {
+  return {
+    implementationId: "pack.foreign-trade.knowledge.retrieve.v1",
+    capabilityId: "knowledge.retrieve",
+    contractVersionRange: "^1.0.0",
+    implementationVersion: "1.0.0",
+    owner: { type: "orrix-pack", ownerId: packId, teamId: "team-ft" },
+    scope: { workspaceId: null, packId, regions: [] },
+    runtime: {
+      kind: "model-prompt",
+      entryRef,
+      authRef: null,
+      timeoutMs: 30000,
+      maxRetries: 1,
+      maxCostUsd: 0.5,
+    },
+    modelProfile: null,
+    permissions: { allowedDataClasses: ["PUBLIC", "INTERNAL"], toolScopes: ["catalog.read"], externalWrite: false },
+    quality: {
+      evaluationProfileRef: `eval://${packId}/knowledge/v1`,
+      minSchemaPassRate: 0.9,
+      minEvidenceCoverage: 0.5,
+      minPolicyComplianceRate: 1.0,
+      maxHumanOverrideRate: 0.1,
+    },
+    fallback: { mode: "fallback", targets: [] },
+    lifecycle: "draft",
+  }
+}
+
 async function main() {
   // 清理历史测试数据（按可识别前缀，不触碰真实数据），确保脚本可重复运行
-  const implIds = ["pack.foreign-trade.inquiry.grade.v1", "pack.foreign-trade.inquiry.grade.v2"]
+  const implIds = ["pack.foreign-trade.inquiry.grade.v1", "pack.foreign-trade.inquiry.grade.v2", "pack.foreign-trade.knowledge.retrieve.v1"]
   await prisma.orrixCaseSignal.deleteMany({ where: { caseId: { startsWith: "fullchain-case-" } } })
   await prisma.orrixCaseCheckpoint.deleteMany({ where: { caseId: { startsWith: "fullchain-case-" } } })
   await prisma.orrixCaseEpoch.deleteMany({ where: { caseId: { startsWith: "fullchain-case-" } } })
@@ -109,7 +166,7 @@ async function main() {
   await prisma.auditLog.deleteMany({ where: { workspaceId: { startsWith: "fullchain-" } } })
   await prisma.orrixCapabilityRuntimeStatus.deleteMany({ where: { implementationId: { in: implIds } } })
   await prisma.orrixCapabilityImplementation.deleteMany({ where: { implementationId: { in: implIds } } })
-  await prisma.orrixCapabilityContract.deleteMany({ where: { capabilityId: "trade.inquiry.grade" } })
+  await prisma.orrixCapabilityContract.deleteMany({ where: { capabilityId: { in: ["trade.inquiry.grade", "knowledge.retrieve"] } } })
   await prisma.workspace.deleteMany({ where: { id: { startsWith: "fullchain-" } } })
 
   // 每次运行用独立 workspace，避免 FK 冲突 + 前次运行残留数据
@@ -126,6 +183,12 @@ async function main() {
   await registerContract(gctx, makeContract(capA, "询盘分级", ["inquiry", "grade"]))
   await registerImplementation(gctx, makeImpl(capA, implA, "industry-packs/foreign-trade/skills/inquiry-grade.yaml"))
   await registerImplementation(gctx, makeImpl(capA, implA2, "industry-packs/foreign-trade/skills/inquiry-grade.yaml"))
+
+  // ============ KB ↔ 1+N+1：注册知识检索能力（evidence 类型 = knowledge_evidence）============
+  const capKnowledge = "knowledge.retrieve"
+  const implKnowledge = "pack.foreign-trade.knowledge.retrieve.v1"
+  await registerContract(gctx, makeKnowledgeRetrievalContract())
+  await registerImplementation(gctx, makeKnowledgeRetrievalImpl("knowledge://%E4%B8%BB%20CTA%20%E9%A2%9C%E8%89%B2"))
 
   // 种子：把 implA 设为 canary（可选中），implA2 保持 draft（不可选中）→ 稀疏选择有排除
   const implARow = await prisma.orrixCapabilityImplementation.findFirst({ where: { implementationId: implA } })
@@ -155,6 +218,18 @@ async function main() {
     mode: "top-1",
     riskCeiling: "L2",
     sideEffect: "proposal",
+    approvalRequired: false,
+    packId: "foreign-trade",
+  }, {
+    // KB ↔ 1+N+1：知识检索节点（entryRef 约定 knowledge://query）
+    capabilityId: capKnowledge,
+    implementationId: implKnowledge,
+    implementationVersion: "1.0.0",
+    entryRef: "knowledge://%E4%B8%BB%20CTA%20%E9%A2%9C%E8%89%B2",
+    outputSchemaRef: "schema://orrix/knowledge.retrieve/Output@1",
+    mode: "top-1",
+    riskCeiling: "L1",
+    sideEffect: "none",
     approvalRequired: false,
     packId: "foreign-trade",
   }]
@@ -195,6 +270,15 @@ async function main() {
   const d2Unresolved = epoch.nodeResults.every((n) => n.evidenceRefs.length > 0 || n.failureReason !== null)
   check("D2 证据收敛", d2Evidence && d2Unresolved,
     `nodes=${epoch.nodeResults.length} evidence=${d2Evidence} unresolvedMarked=${d2Unresolved}`)
+
+  // KB ↔ 1+N+1：知识检索节点的证据链（knowledge: 前缀 或 诚实报告 insufficient_evidence）
+  const knowledgeNode = epoch.nodeResults.find((n) => n.nodeId === capKnowledge)
+  const d2Knowledge = knowledgeNode !== undefined &&
+    (knowledgeNode.evidenceRefs.some((r) => r.startsWith("knowledge:")) ||
+      knowledgeNode.failureReason === "insufficient_evidence" ||
+      knowledgeNode.failureReason === "access_denied")
+  check("D2 知识证据链", d2Knowledge,
+    `knowledgeNode=${knowledgeNode ? `status=${knowledgeNode.status} refs=${knowledgeNode.evidenceRefs.join(",")} reason=${knowledgeNode.failureReason}` : "missing"}`)
 
   check("D3 长周期推进",
     caseRow !== null && caseRow.status === "COMPLETED" && checkpointRow !== null,

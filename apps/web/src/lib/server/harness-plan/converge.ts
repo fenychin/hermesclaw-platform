@@ -48,6 +48,13 @@ export function convergeSchema(
  * 无证据要求时返回 manual_review（无法确定性判定）。
  * 去重后按「独立证据引用数 / 要求类型数」计（缓解同类型重复刷高覆盖率；
  * 类型级精确映射需 typed evidence，N3 后接）。
+ *
+ * evidenceRef 格式约定（第 1 步，KB ↔ 1+N+1 桥接）：
+ * - `skill:${skillId}@${version}` — CAPABILITY 技能执行证据（capability-executor）
+ * - `<receiptId>`（裸）— ACTION 外部动作回执（executor.verifyActionReceipt）
+ * - `knowledge:${receiptId}` — 知识检索证据回执（knowledge/harness-bridge）
+ * 三种格式统一进入去重计数，使知识证据能作为 VALIDATOR 节点 evidence 收敛的
+ * 合法输入（D2 证据收敛维度），不区分前缀做类型级映射（留待 typed evidence）。
  */
 export function convergeEvidence(
   evidenceRefs: string[],
