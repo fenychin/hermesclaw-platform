@@ -568,6 +568,7 @@ async function nodeReportEvaluate(
         logSample: [err.raw.slice(0, 1000)],
         version: "1.0.0",
         status: "needs-review",
+        reportType: "harness",
       }
       return {
         evaluation: fallback,
@@ -798,6 +799,7 @@ export async function startResearchWorkflow(
         reportMd: "evidence-insufficient: OpenClaw evidence 全部失败",
         logSample: [],
         version: "1.0.0",
+        reportType: "harness",
       },
       mergedIssues: [
         {

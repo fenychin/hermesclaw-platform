@@ -637,6 +637,11 @@ export class KnowledgeAssetStore {
     if (isBrand) {
       asset.isOfficial = true
       asset.approvalStatus = "approved"
+      // KB-3 版本谱系回填：official 发布时把品牌派生的 version 锚定为资产版本 ID。
+      const brandDerivatives = this.brandDerivatives.get(version.assetVersionId) ?? []
+      for (const d of brandDerivatives) {
+        d.version = version.assetVersionId
+      }
     }
     return asset
   }
@@ -1291,10 +1296,13 @@ export class KnowledgeAssetStore {
     const parsed = KnowledgeQueryEnvelopeSchema.parse(envelope)
     const principal = parsed.actor.id
 
-    // 生产回答：走 active 快照（当前 query 逻辑）。
+    // 生产回答：走 active 快照（当前 query 逻辑），记录真实延迟。
+    const activeStart = Date.now()
     const activeResult = await this.query(envelope)
+    const activeLatencyMs = Date.now() - activeStart
 
-    // candidate 快照对比。
+    // candidate 快照对比（记录真实延迟）。
+    const candidateStart = Date.now()
     const candidate = this.snapshots.get(candidateIndexSnapshotId)
     let candidateEvidenceCount = 0
     let candidateStatus = "service_degraded"
@@ -1315,19 +1323,20 @@ export class KnowledgeAssetStore {
       candidateEvidenceCount = candidates.length
       candidateStatus = candidates.length > 0 ? "grounded" : "insufficient_evidence"
     }
+    const candidateLatencyMs = Date.now() - candidateStart
 
     return {
       query: parsed.query,
       active: {
         answerStatus: activeResult.answerStatus,
         evidenceCount: activeResult.evidence.length,
-        latencyMs: 0,
+        latencyMs: activeLatencyMs,
         cost: 0,
       },
       candidate: {
         answerStatus: candidateStatus,
         evidenceCount: candidateEvidenceCount,
-        latencyMs: 0,
+        latencyMs: candidateLatencyMs,
         cost: 0,
       },
       productionUsed: "active",
@@ -1509,6 +1518,8 @@ export class KnowledgeAssetStore {
    * Graph 检索：返回证据链，而非图谱摘要。
    *
    * 图谱检索不得绕过 ACL（查询时先 ACL 过滤，再图谱匹配）。
+   * 过滤依据：命中的节点其 sourceEvidenceIds 指向的资产版本必须授权给 actor，
+   * 且资产版本非 revoked/quarantined（fail-closed）。
    */
   async graphRetrieve(input: {
     tenantId: string
@@ -1524,17 +1535,28 @@ export class KnowledgeAssetStore {
       return { query: input.query, entities: [], relationships: [], claims: [], evidenceAssetVersionIds: [] }
     }
 
-    // 图谱节点必须绑定 sourceEvidenceIds；检索时过滤掉无证据节点（fail-closed）。
+    // ACL 白名单：节点 sourceEvidenceIds 指向的资产版本，必须授权给 actor。
+    const isAuthorized = (evidenceIds: string[]): boolean =>
+      evidenceIds.every((avId) => {
+        const version = this.versions.get(avId)
+        if (!version) return false
+        if (version.tenantId !== input.tenantId) return false
+        if (version.status === "revoked" || version.status === "quarantined") return false
+        return version.principals.includes(input.actorId)
+      })
+
+    // 图谱节点必须绑定 sourceEvidenceIds 且通过 ACL（fail-closed）。
     const q = input.query.toLowerCase()
     const matchedEntities = snapshot.entities.filter(
-      (e) => e.sourceEvidenceIds.length > 0 && (e.name.toLowerCase().includes(q) || e.type.toLowerCase().includes(q)),
+      (e) => e.sourceEvidenceIds.length > 0 && isAuthorized(e.sourceEvidenceIds) && (e.name.toLowerCase().includes(q) || e.type.toLowerCase().includes(q)),
     )
     const matchedRelationships = snapshot.relationships.filter(
-      (r) => r.sourceEvidenceIds.length > 0 && r.type.toLowerCase().includes(q),
+      (r) => r.sourceEvidenceIds.length > 0 && isAuthorized(r.sourceEvidenceIds) && r.type.toLowerCase().includes(q),
     )
     const matchedClaims = snapshot.claims.filter(
       (c) =>
         c.sourceEvidenceIds.length > 0 &&
+        isAuthorized(c.sourceEvidenceIds) &&
         (c.subject.toLowerCase().includes(q) || c.object.toLowerCase().includes(q) || c.predicate.toLowerCase().includes(q)),
     )
 
