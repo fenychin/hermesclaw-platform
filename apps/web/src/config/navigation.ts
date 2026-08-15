@@ -44,7 +44,6 @@ export const mainNav: NavItem[] = [
   // MVP 阶段暂时隐藏：技术指标未达标，避免影响用户体验
   // { href: "/industry-intelligence", label: "行业舆情", icon: Telescope, description: "行业情报中心大屏 —— 雷达 / 图谱 / 沙盘 / 进化五板块实时视图" },
   { href: "/workspace/automations", label: "自动化", icon: Timer, description: "定时任务、执行历史与任务模板的控制面" },
-  { href: "/knowledge-hub", label: "知识证据中心", icon: Library, description: "企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动" },
   { href: "/brain/agents", label: "智能体", icon: Bot, description: "管理 HermeClaw 数字员工 —— 查看、配置与监控智能体运行状态" },
   { href: "/brain/memory", label: "智慧大脑", icon: Brain, description: "记忆、技能与连接器的控制面中枢" },
   { href: "/recent", label: "最近", icon: Clock, description: "继续最近的对话、项目、任务与文件" },
@@ -73,6 +72,7 @@ export const bottomNav: NavItem[] = [
  *   合适时再提炼为独立分区；本数组暂保留以便回滚。 */
 export const brainNav: NavItem[] = [
   { href: "/knowledge", label: "记忆体", icon: Database, description: "短/中/长期三级记忆体统一控制面 · 版本溯源 · 命中统计" },
+  { href: "/knowledge-hub", label: "知识中心", icon: Library, description: "企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动" },
   { href: "/brain/skills", label: "技能", icon: Puzzle, description: "行业 / 岗位 / 自定义技能与版本管理" },
   { href: "/brain/connectors", label: "连接器", icon: Plug, description: "邮箱、CRM、ERP 等连接器授权" },
   { href: "/industry-packs", label: "行业包", icon: PackageOpen, description: "安装、激活与回滚 Industry Pack 行业插件" },

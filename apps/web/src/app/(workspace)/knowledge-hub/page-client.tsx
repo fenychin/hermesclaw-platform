@@ -72,7 +72,7 @@ export default function KnowledgeHubPageClient() {
   return (
     <div className="p-6">
       <PageHeader
-        title="知识证据中心"
+        title="知识中心"
         description="企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动。"
       />
 
