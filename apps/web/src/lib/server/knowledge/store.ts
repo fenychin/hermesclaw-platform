@@ -202,6 +202,7 @@ export class KnowledgeAssetStore {
       auditTraceId: parsed.auditTraceId,
       isOfficial: false,
       approvalStatus: isBrand ? "pending" : "not_required",
+      metadata: parsed.asset.metadata ?? {},
       createdAt: now,
     }
 
@@ -1851,6 +1852,7 @@ export class KnowledgeAssetStore {
       businessDomain: asset.businessDomain,
       isOfficial: asset.isOfficial,
       approvalStatus: asset.approvalStatus,
+      metadata: asset.metadata,
       createdAt: asset.createdAt,
     }
   }

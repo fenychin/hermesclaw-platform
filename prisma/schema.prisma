@@ -3924,6 +3924,7 @@ model KnowledgeAsset {
   auditTraceId     String
   isOfficial       Boolean  @default(false)
   approvalStatus   String   @default("not_required")
+  metadata         Json     @default("{}")
   createdAt        DateTime @default(now())
 
   @@index([tenantId, status])

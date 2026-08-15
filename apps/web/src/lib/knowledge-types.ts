@@ -16,6 +16,9 @@ export interface KnowledgeAssetView {
   indexSnapshotId: string | null
   auditTraceId: string
   businessDomain: string
+  isOfficial?: boolean
+  approvalStatus?: string
+  metadata?: Record<string, unknown>
   createdAt: string
 }
 

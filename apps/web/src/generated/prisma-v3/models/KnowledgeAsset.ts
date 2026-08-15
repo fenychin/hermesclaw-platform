@@ -81,6 +81,7 @@ export type KnowledgeAssetCountAggregateOutputType = {
   auditTraceId: number
   isOfficial: number
   approvalStatus: number
+  metadata: number
   createdAt: number
   _all: number
 }
@@ -143,6 +144,7 @@ export type KnowledgeAssetCountAggregateInputType = {
   auditTraceId?: true
   isOfficial?: true
   approvalStatus?: true
+  metadata?: true
   createdAt?: true
   _all?: true
 }
@@ -236,6 +238,7 @@ export type KnowledgeAssetGroupByOutputType = {
   auditTraceId: string
   isOfficial: boolean
   approvalStatus: string
+  metadata: runtime.JsonValue
   createdAt: Date
   _count: KnowledgeAssetCountAggregateOutputType | null
   _min: KnowledgeAssetMinAggregateOutputType | null
@@ -277,6 +280,7 @@ export type KnowledgeAssetWhereInput = {
   auditTraceId?: Prisma.StringFilter<"KnowledgeAsset"> | string
   isOfficial?: Prisma.BoolFilter<"KnowledgeAsset"> | boolean
   approvalStatus?: Prisma.StringFilter<"KnowledgeAsset"> | string
+  metadata?: Prisma.JsonFilter<"KnowledgeAsset">
   createdAt?: Prisma.DateTimeFilter<"KnowledgeAsset"> | Date | string
 }
 
@@ -297,6 +301,7 @@ export type KnowledgeAssetOrderByWithRelationInput = {
   auditTraceId?: Prisma.SortOrder
   isOfficial?: Prisma.SortOrder
   approvalStatus?: Prisma.SortOrder
+  metadata?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -320,6 +325,7 @@ export type KnowledgeAssetWhereUniqueInput = Prisma.AtLeast<{
   auditTraceId?: Prisma.StringFilter<"KnowledgeAsset"> | string
   isOfficial?: Prisma.BoolFilter<"KnowledgeAsset"> | boolean
   approvalStatus?: Prisma.StringFilter<"KnowledgeAsset"> | string
+  metadata?: Prisma.JsonFilter<"KnowledgeAsset">
   createdAt?: Prisma.DateTimeFilter<"KnowledgeAsset"> | Date | string
 }, "id" | "assetId">
 
@@ -340,6 +346,7 @@ export type KnowledgeAssetOrderByWithAggregationInput = {
   auditTraceId?: Prisma.SortOrder
   isOfficial?: Prisma.SortOrder
   approvalStatus?: Prisma.SortOrder
+  metadata?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.KnowledgeAssetCountOrderByAggregateInput
   _max?: Prisma.KnowledgeAssetMaxOrderByAggregateInput
@@ -366,6 +373,7 @@ export type KnowledgeAssetScalarWhereWithAggregatesInput = {
   auditTraceId?: Prisma.StringWithAggregatesFilter<"KnowledgeAsset"> | string
   isOfficial?: Prisma.BoolWithAggregatesFilter<"KnowledgeAsset"> | boolean
   approvalStatus?: Prisma.StringWithAggregatesFilter<"KnowledgeAsset"> | string
+  metadata?: Prisma.JsonWithAggregatesFilter<"KnowledgeAsset">
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"KnowledgeAsset"> | Date | string
 }
 
@@ -386,6 +394,7 @@ export type KnowledgeAssetCreateInput = {
   auditTraceId: string
   isOfficial?: boolean
   approvalStatus?: string
+  metadata?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -406,6 +415,7 @@ export type KnowledgeAssetUncheckedCreateInput = {
   auditTraceId: string
   isOfficial?: boolean
   approvalStatus?: string
+  metadata?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -426,6 +436,7 @@ export type KnowledgeAssetUpdateInput = {
   auditTraceId?: Prisma.StringFieldUpdateOperationsInput | string
   isOfficial?: Prisma.BoolFieldUpdateOperationsInput | boolean
   approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  metadata?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -446,6 +457,7 @@ export type KnowledgeAssetUncheckedUpdateInput = {
   auditTraceId?: Prisma.StringFieldUpdateOperationsInput | string
   isOfficial?: Prisma.BoolFieldUpdateOperationsInput | boolean
   approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  metadata?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -466,6 +478,7 @@ export type KnowledgeAssetCreateManyInput = {
   auditTraceId: string
   isOfficial?: boolean
   approvalStatus?: string
+  metadata?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -486,6 +499,7 @@ export type KnowledgeAssetUpdateManyMutationInput = {
   auditTraceId?: Prisma.StringFieldUpdateOperationsInput | string
   isOfficial?: Prisma.BoolFieldUpdateOperationsInput | boolean
   approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  metadata?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -506,6 +520,7 @@ export type KnowledgeAssetUncheckedUpdateManyInput = {
   auditTraceId?: Prisma.StringFieldUpdateOperationsInput | string
   isOfficial?: Prisma.BoolFieldUpdateOperationsInput | boolean
   approvalStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  metadata?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -526,6 +541,7 @@ export type KnowledgeAssetCountOrderByAggregateInput = {
   auditTraceId?: Prisma.SortOrder
   isOfficial?: Prisma.SortOrder
   approvalStatus?: Prisma.SortOrder
+  metadata?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -588,6 +604,7 @@ export type KnowledgeAssetSelect<ExtArgs extends runtime.Types.Extensions.Intern
   auditTraceId?: boolean
   isOfficial?: boolean
   approvalStatus?: boolean
+  metadata?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["knowledgeAsset"]>
 
@@ -608,6 +625,7 @@ export type KnowledgeAssetSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   auditTraceId?: boolean
   isOfficial?: boolean
   approvalStatus?: boolean
+  metadata?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["knowledgeAsset"]>
 
@@ -628,6 +646,7 @@ export type KnowledgeAssetSelectUpdateManyAndReturn<ExtArgs extends runtime.Type
   auditTraceId?: boolean
   isOfficial?: boolean
   approvalStatus?: boolean
+  metadata?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["knowledgeAsset"]>
 
@@ -648,10 +667,11 @@ export type KnowledgeAssetSelectScalar = {
   auditTraceId?: boolean
   isOfficial?: boolean
   approvalStatus?: boolean
+  metadata?: boolean
   createdAt?: boolean
 }
 
-export type KnowledgeAssetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "assetId" | "tenantId" | "kind" | "title" | "businessDomain" | "sensitivity" | "retentionPolicyId" | "status" | "activeVersionId" | "owner" | "aclVersion" | "indexSnapshotId" | "auditTraceId" | "isOfficial" | "approvalStatus" | "createdAt", ExtArgs["result"]["knowledgeAsset"]>
+export type KnowledgeAssetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "assetId" | "tenantId" | "kind" | "title" | "businessDomain" | "sensitivity" | "retentionPolicyId" | "status" | "activeVersionId" | "owner" | "aclVersion" | "indexSnapshotId" | "auditTraceId" | "isOfficial" | "approvalStatus" | "metadata" | "createdAt", ExtArgs["result"]["knowledgeAsset"]>
 
 export type $KnowledgeAssetPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "KnowledgeAsset"
@@ -673,6 +693,7 @@ export type $KnowledgeAssetPayload<ExtArgs extends runtime.Types.Extensions.Inte
     auditTraceId: string
     isOfficial: boolean
     approvalStatus: string
+    metadata: runtime.JsonValue
     createdAt: Date
   }, ExtArgs["result"]["knowledgeAsset"]>
   composites: {}
@@ -1113,6 +1134,7 @@ export interface KnowledgeAssetFieldRefs {
   readonly auditTraceId: Prisma.FieldRef<"KnowledgeAsset", 'String'>
   readonly isOfficial: Prisma.FieldRef<"KnowledgeAsset", 'Boolean'>
   readonly approvalStatus: Prisma.FieldRef<"KnowledgeAsset", 'String'>
+  readonly metadata: Prisma.FieldRef<"KnowledgeAsset", 'Json'>
   readonly createdAt: Prisma.FieldRef<"KnowledgeAsset", 'DateTime'>
 }
     

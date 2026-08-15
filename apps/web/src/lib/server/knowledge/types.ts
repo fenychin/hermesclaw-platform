@@ -44,6 +44,8 @@ export interface KnowledgeAsset {
   isOfficial: boolean
   /** 品牌系统审批状态（KB-3：official 发布需 approved）。 */
   approvalStatus: "not_required" | "pending" | "approved" | "rejected"
+  /** 四类资产专属元数据（图像用途/版权、视频语言/时长、品牌 owner/适用产品线等）。 */
+  metadata: Record<string, unknown>
   createdAt: string
 }
 

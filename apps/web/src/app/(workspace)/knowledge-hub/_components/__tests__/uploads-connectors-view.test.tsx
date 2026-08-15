@@ -36,11 +36,13 @@ beforeEach(() => {
 });
 
 describe("UploadsConnectorsView", () => {
-  it("渲染文本资产上传表单", () => {
+  it("渲染知识资产上传表单（含 kind 选择器）", () => {
     render(<Wrapper><UploadsConnectorsView /></Wrapper>);
-    expect(screen.getByText("文本资产上传")).toBeTruthy();
-    expect(screen.getByPlaceholderText("知识内容（文本）")).toBeTruthy();
+    expect(screen.getByText("知识资产上传")).toBeTruthy();
+    expect(screen.getByPlaceholderText(/知识内容/)).toBeTruthy();
     expect(screen.getByText("登记资产")).toBeTruthy();
+    // kind 选择器默认文本/文档。
+    expect(screen.getByText("文本/文档")).toBeTruthy();
   });
 
   it("渲染连接器注册与同步表单", () => {
@@ -50,9 +52,9 @@ describe("UploadsConnectorsView", () => {
     expect(screen.getByText("手动同步")).toBeTruthy();
   });
 
-  it("填写内容后点击登记资产调用 createKnowledgeAsset", async () => {
+  it("填写内容后点击登记资产调用 createKnowledgeAsset（含 kind + metadata）", async () => {
     render(<Wrapper><UploadsConnectorsView /></Wrapper>);
-    fireEvent.change(screen.getByPlaceholderText("知识内容（文本）"), {
+    fireEvent.change(screen.getByPlaceholderText(/知识内容/), {
       target: { value: "测试内容" },
     });
     fireEvent.change(screen.getByPlaceholderText("标题"), {
@@ -62,7 +64,30 @@ describe("UploadsConnectorsView", () => {
 
     await waitFor(() => {
       expect(apiClient.createKnowledgeAsset).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "测试标题", content: "测试内容" }),
+        expect.objectContaining({ kind: "document", title: "测试标题", content: "测试内容", metadata: {} }),
+      );
+    });
+  });
+
+  it("选择图像 kind 显示图像专属字段并组装 metadata", async () => {
+    render(<Wrapper><UploadsConnectorsView /></Wrapper>);
+    // 切换到图像 kind。
+    fireEvent.change(screen.getByLabelText("资产类型"), { target: { value: "image" } });
+    // 图像专属字段出现。
+    expect(screen.getByPlaceholderText("图像用途（如 产品主图）")).toBeTruthy();
+    expect(screen.getByPlaceholderText("版权")).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText(/知识内容/), { target: { value: "{}" } });
+    fireEvent.change(screen.getByPlaceholderText("图像用途（如 产品主图）"), { target: { value: "产品主图" } });
+    fireEvent.change(screen.getByPlaceholderText("版权"), { target: { value: "公司版权所有" } });
+    fireEvent.click(screen.getByText("登记资产"));
+
+    await waitFor(() => {
+      expect(apiClient.createKnowledgeAsset).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "image",
+          metadata: { usage: "产品主图", tags: "", copyright: "公司版权所有" },
+        }),
       );
     });
   });

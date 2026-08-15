@@ -357,3 +357,27 @@ describe("KB-0 测试门禁 5：所有契约必须携带治理强制字段", () 
     expect(KnowledgeQueryEnvelopeSchema.safeParse(req).success).toBe(false)
   })
 })
+
+describe("KB 四类资产 metadata 字段", () => {
+  it("asset.metadata 可选，传入后通过校验", () => {
+    const req = validIngest({
+      asset: {
+        ...validIngest().asset,
+        kind: "image",
+        metadata: { usage: "产品主图", copyright: "公司版权所有" },
+      },
+    })
+    expect(KnowledgeAssetIngestRequestSchema.safeParse(req).success).toBe(true)
+  })
+
+  it("品牌设计系统 metadata 承载品牌 owner/适用产品线", () => {
+    const req = validIngest({
+      asset: {
+        ...validIngest().asset,
+        kind: "brand_design_system",
+        metadata: { brandOwner: "品牌部", productLine: "全线产品", officialVersion: "1.0.0" },
+      },
+    })
+    expect(KnowledgeAssetIngestRequestSchema.safeParse(req).success).toBe(true)
+  })
+})

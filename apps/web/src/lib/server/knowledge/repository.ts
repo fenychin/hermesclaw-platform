@@ -55,6 +55,7 @@ export class KnowledgeRepository {
         auditTraceId: asset.auditTraceId,
         isOfficial: asset.isOfficial,
         approvalStatus: asset.approvalStatus,
+        metadata: asset.metadata as object,
         createdAt: new Date(asset.createdAt),
       },
       update: {
@@ -63,6 +64,7 @@ export class KnowledgeRepository {
         indexSnapshotId: asset.indexSnapshotId,
         isOfficial: asset.isOfficial,
         approvalStatus: asset.approvalStatus,
+        metadata: asset.metadata as object,
       },
     })
   }
@@ -199,6 +201,7 @@ export class KnowledgeRepository {
       auditTraceId: r.auditTraceId,
       isOfficial: r.isOfficial,
       approvalStatus: r.approvalStatus as KnowledgeAsset["approvalStatus"],
+      metadata: (r.metadata as Record<string, unknown>) ?? {},
       createdAt: r.createdAt.toISOString(),
     }))
   }

@@ -2636,6 +2636,7 @@ export const KnowledgeAssetScalarFieldEnum = {
   auditTraceId: 'auditTraceId',
   isOfficial: 'isOfficial',
   approvalStatus: 'approvalStatus',
+  metadata: 'metadata',
   createdAt: 'createdAt'
 } as const
 

@@ -125,6 +125,8 @@ export const KnowledgeAssetIngestRequestSchema = z.object({
     businessDomain: z.string().min(1).max(240),
     sensitivity: KnowledgeSensitivitySchema,
     retentionPolicyId: IdSchema,
+    /** 四类资产专属元数据（图像用途/版权、视频语言/时长、品牌 owner/适用产品线等）。 */
+    metadata: z.record(z.string(), z.unknown()).optional(),
   }),
 
   /** 访问策略：ACL 版本 + 主体 + 继承来源。 */
