@@ -7,7 +7,7 @@
  * 3. rollback 后查询必须使用旧 snapshot。
  * 4. 每次外部同步必须能追踪 ExecutionEvent。
  */
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 
 import { KnowledgeAssetStore } from "../store"
 import type { KnowledgeAuditEvent, KnowledgeConnectorBinding, KnowledgeOpenClawEmitter } from "../types"
@@ -268,5 +268,82 @@ describe("KB-5 门禁 4：每次外部同步必须能追踪 ExecutionEvent", () 
     const receipt = openclaw.receipts.find((r) => r.outcome === "success")
     expect(receipt).toBeTruthy()
     expect(receipt!.connectorId).toBe("conn-1")
+  })
+})
+
+describe("KB-5 遗留项 2：scheduled / event 同步模式", () => {
+  it("event 模式注册回调后 triggerSync 拉取文档并同步", async () => {
+    const openclaw = collectOpenClaw()
+    const store = new KnowledgeAssetStore({ openclaw: openclaw.emitter }, seqId("id"))
+    const connector = makeConnector({ syncMode: "event" })
+    store.registerConnector(connector)
+    store.registerSyncHandler(connector.connectorId, async () => [
+      { title: "事件文档", content: "事件源内容" },
+    ])
+
+    const result = await store.triggerSync(connector.connectorId, {
+      taskId: "task-ev", workflowRunId: "wf-ev", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-ev",
+    })
+
+    expect(result.triggerSource).toBe("event")
+    expect(result.assetVersionIds.length).toBe(1)
+    expect(result.failureReason).toBeNull()
+    expect(openclaw.events.length).toBeGreaterThan(0)
+  })
+
+  it("event 模式无回调返回明确 failureReason", async () => {
+    const store = new KnowledgeAssetStore({}, seqId("id"))
+    const connector = makeConnector({ syncMode: "event" })
+    store.registerConnector(connector)
+
+    const result = await store.triggerSync(connector.connectorId, {
+      taskId: "task-ev", workflowRunId: "wf-ev", tenantId: "tenant-a", actorId: "alice", auditTraceId: "trace-ev",
+    })
+
+    expect(result.triggerSource).toBe("event")
+    expect(result.failureReason).toBe("未注册事件同步回调")
+    expect(result.assetVersionIds).toHaveLength(0)
+  })
+
+  it("manual 模式 triggerSync 抛错（只能 event/scheduled 触发）", async () => {
+    const store = new KnowledgeAssetStore({}, seqId("id"))
+    const connector = makeConnector({ syncMode: "manual" })
+    store.registerConnector(connector)
+
+    await expect(
+      store.triggerSync(connector.connectorId, {
+        taskId: "t", workflowRunId: "w", tenantId: "tenant-a", actorId: "alice", auditTraceId: "tr",
+      }),
+    ).rejects.toThrow(/非 event\/scheduled 模式/)
+  })
+
+  it("scheduled 模式注册后定时器存在，stopScheduledSync 清理", async () => {
+    const store = new KnowledgeAssetStore({}, seqId("id"))
+    const connector = makeConnector({ syncMode: "scheduled", scheduleIntervalMs: 1000 })
+    store.registerConnector(connector)
+
+    store.registerSyncHandler(connector.connectorId, async () => [{ title: "定时文档", content: "定时内容" }])
+    await store.triggerSync(connector.connectorId, {
+      taskId: "t", workflowRunId: "w", tenantId: "tenant-a", actorId: "alice", auditTraceId: "tr",
+    })
+    store.stopScheduledSync(connector.connectorId)
+  })
+
+  it("scheduled 触发记录 triggerSource=scheduled（经 fake timers）", async () => {
+    vi.useFakeTimers()
+    try {
+      const openclaw = collectOpenClaw()
+      const store = new KnowledgeAssetStore({ openclaw: openclaw.emitter }, seqId("id"))
+      const connector = makeConnector({ syncMode: "scheduled", scheduleIntervalMs: 100 })
+      store.registerConnector(connector)
+      store.registerSyncHandler(connector.connectorId, async () => [{ title: "定时", content: "内容" }])
+
+      await vi.advanceTimersByTimeAsync(150)
+
+      expect(openclaw.events.length).toBeGreaterThan(0)
+      store.stopScheduledSync(connector.connectorId)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

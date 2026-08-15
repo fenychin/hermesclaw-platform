@@ -127,6 +127,8 @@ export class KnowledgeAssetStore {
   private graphSnapshots = new Map<string, KnowledgeGraphSnapshot>()
   private activeGraphSnapshotId: string | null = null
   private graphSnapshotHistory: string[] = []
+  private scheduledTimers = new Map<string, ReturnType<typeof setInterval>>()
+  private eventHandlers = new Map<string, () => Promise<Array<{ title: string; content: string; mimeType?: string; kind?: string }>>>()
 
   private readonly audit: KnowledgeAuditSink
   private readonly openclaw: KnowledgeOpenClawEmitter
@@ -989,10 +991,100 @@ export class KnowledgeAssetStore {
   // Connector Sync + Index Snapshot Promotion（KB-5）
   // ─────────────────────────────────────────────────────────────
 
-  /** 注册知识连接器绑定。 */
+  /** 注册知识连接器绑定。scheduled 模式自动启动内存定时器。 */
   registerConnector(binding: KnowledgeConnectorBinding): KnowledgeConnectorBinding {
     this.connectors.set(binding.connectorId, binding)
+    if (binding.syncMode === "scheduled") {
+      this.startScheduledSync(binding)
+    }
     return binding
+  }
+
+  /** 注册 event 模式的回调（外部事件源触发同步时调用）。 */
+  registerSyncHandler(
+    connectorId: string,
+    handler: () => Promise<Array<{ title: string; content: string; mimeType?: string; kind?: string }>>,
+  ): void {
+    this.eventHandlers.set(connectorId, handler)
+  }
+
+  /**
+   * 启动 scheduled 定时同步（内存定时器，不含真实外部连接器拉取）。
+   * 定时器触发时调用 handler（若有）或空同步，复用 syncFromConnector 的审计/事件链。
+   */
+  startScheduledSync(binding: KnowledgeConnectorBinding): void {
+    const intervalMs = binding.scheduleIntervalMs ?? 60_000
+    if (this.scheduledTimers.has(binding.connectorId)) return
+    const timer = setInterval(() => {
+      void (async () => {
+        const handler = this.eventHandlers.get(binding.connectorId)
+        const documents = handler ? await handler() : []
+        await this.syncFromConnector(
+          binding,
+          {
+            taskId: `sched-${binding.connectorId}-${Date.now()}`,
+            workflowRunId: "kb5-scheduled",
+            tenantId: binding.tenantId,
+            actorId: "system",
+            auditTraceId: `trace-sched-${binding.connectorId}`,
+          },
+          documents,
+          "scheduled",
+        )
+      })().catch((e) => {
+        // 定时器异常隔离，不阻断主流程。
+        void this.audit.write({
+          action: "knowledge.connector.sync.scheduled.error",
+          actor: "system",
+          targetType: "knowledge_connector",
+          targetId: binding.connectorId,
+          detail: `定时同步异常：${e instanceof Error ? e.message : String(e)}`,
+          riskLevel: "high",
+          taskId: `sched-${binding.connectorId}`,
+          workflowRunId: "kb5-scheduled",
+          tenantId: binding.tenantId,
+          auditTraceId: `trace-sched-${binding.connectorId}`,
+        })
+      })
+    }, intervalMs)
+    this.scheduledTimers.set(binding.connectorId, timer)
+  }
+
+  /** 停止 scheduled 定时同步。 */
+  stopScheduledSync(connectorId: string): void {
+    const timer = this.scheduledTimers.get(connectorId)
+    if (timer) {
+      clearInterval(timer)
+      this.scheduledTimers.delete(connectorId)
+    }
+  }
+
+  /** event 模式触发同步：调用注册的回调拉取文档后同步。 */
+  async triggerSync(
+    connectorId: string,
+    meta: { taskId: string; workflowRunId: string; tenantId: string; actorId: string; auditTraceId: string },
+  ): Promise<KnowledgeSyncResult> {
+    const binding = this.connectors.get(connectorId)
+    if (!binding) throw new Error(`连接器 ${connectorId} 不存在`)
+    if (binding.tenantId !== meta.tenantId) throw new Error("跨租户访问拒绝")
+    if (binding.syncMode !== "event" && binding.syncMode !== "scheduled") {
+      throw new Error(`连接器 ${connectorId} 非 event/scheduled 模式，不能事件触发`)
+    }
+    const handler = this.eventHandlers.get(connectorId)
+    if (!handler) {
+      return {
+        connectorId,
+        taskId: meta.taskId,
+        workflowRunId: meta.workflowRunId,
+        assetVersionIds: [],
+        eventIds: [],
+        receiptIds: [],
+        failureReason: "未注册事件同步回调",
+        triggerSource: "event",
+      }
+    }
+    const documents = await handler()
+    return this.syncFromConnector(binding, meta, documents, "event")
   }
 
   /** 按租户列出连接器绑定。 */
@@ -1023,6 +1115,7 @@ export class KnowledgeAssetStore {
       auditTraceId: string
     },
     documents: Array<{ title: string; content: string; mimeType?: string; kind?: string }>,
+    triggerSource: "manual" | "scheduled" | "event" = "manual",
   ): Promise<KnowledgeSyncResult> {
     const eventIds: string[] = []
     const receiptIds: string[] = []
@@ -1125,7 +1218,7 @@ export class KnowledgeAssetStore {
       contextSnapshot: { assetVersionIds, eventIds, receiptIds },
     })
 
-    return { connectorId: binding.connectorId, taskId: meta.taskId, workflowRunId: meta.workflowRunId, assetVersionIds, eventIds, receiptIds, failureReason }
+    return { connectorId: binding.connectorId, taskId: meta.taskId, workflowRunId: meta.workflowRunId, assetVersionIds, eventIds, receiptIds, failureReason, triggerSource }
   }
 
   /** 序列化索引快照为 UI 只读字段。 */

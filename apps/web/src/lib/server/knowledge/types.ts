@@ -310,6 +310,8 @@ export interface KnowledgeConnectorBinding {
   tenantId: string
   aclPolicyRef: string
   syncMode: "manual" | "scheduled" | "event"
+  /** scheduled 模式的触发间隔（毫秒）。 */
+  scheduleIntervalMs?: number
   createdAt: string
 }
 
@@ -355,6 +357,8 @@ export interface KnowledgeSyncResult {
   eventIds: string[]
   receiptIds: string[]
   failureReason: string | null
+  /** 同步触发来源（manual / scheduled / event）。 */
+  triggerSource: "manual" | "scheduled" | "event"
 }
 
 /**
