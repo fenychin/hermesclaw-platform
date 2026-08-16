@@ -9,7 +9,7 @@ import {
   Timer,
   ClipboardCheck,
   Library,
-  Rocket,
+  Clapperboard,
   // 智慧大脑二级图标
   Database,
   Puzzle,
@@ -42,8 +42,8 @@ export interface NavItem {
 export const mainNav: NavItem[] = [
   { href: "/workspace/chat", label: "新对话", icon: Sparkles, description: "快速发起需求、对话与任务的超级入口" },
   { href: "/projects", label: "空间", icon: FolderKanban, description: "面向客户 / 订单 / 市场的 AI 工作单元" },
-  // CC-5：增长分区（主动获客 × 内容工厂），一级入口一眼可见
-  { href: "/growth/outbound", label: "增长", icon: Rocket, description: "可治理的 AI 获客引擎 + 可审计的 IP 内容工厂" },
+  // 内容工厂（原「增长」降级：主动获客已迁入智能体板块的首选获客智能体 Hunter）
+  { href: "/growth", label: "内容工厂", icon: Clapperboard, description: "可审计的 IP 内容工厂：反拆 → 脚本 → 生成 → 抽卡 → 合成 → 分发 → 监控" },
   // MVP 阶段暂时隐藏：技术指标未达标，避免影响用户体验
   // { href: "/industry-intelligence", label: "行业舆情", icon: Telescope, description: "行业情报中心大屏 —— 雷达 / 图谱 / 沙盘 / 进化五板块实时视图" },
   { href: "/workspace/automations", label: "自动化", icon: Timer, description: "定时任务、执行历史与任务模板的控制面" },

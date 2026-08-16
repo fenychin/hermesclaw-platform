@@ -29,6 +29,7 @@ import {
   ChevronDown,
   ChevronUp,
   Activity,
+  MessageCircle,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import { PageTransition } from "@/components/common/PageTransition";
@@ -39,6 +40,7 @@ import {
   AUTOMATION_LEVEL_META_V2,
 } from "./AutomationLevelBadge";
 import { GovernanceTab } from "./GovernanceTab";
+import { OutboundConversationFlow } from "@/components/growth/outbound-conversation-flow";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import {
@@ -193,6 +195,8 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
   });
 
   const currentAgent = agent ?? initialAgent;
+  // P2：获客智能体（category 含 acquisition）显示「对话」tab 为首选入口
+  const isAcquisitionAgent = (currentAgent.category ?? []).includes("acquisition");
 
   /* ---- 全部技能 (用于选择器) ---- */
   const { data: allSkills } = useQuery({
@@ -612,8 +616,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
         </div>
 
         {/* =========================== Tab 区域 =========================== */}
-        <Tabs defaultValue="overview">
+        <Tabs defaultValue={isAcquisitionAgent ? "chat" : "overview"}>
           <TabsList variant="line" className="mb-5">
+            {isAcquisitionAgent && (
+              <TabsTrigger value="chat">
+                <MessageCircle className="size-4 mr-1.5" />对话
+              </TabsTrigger>
+            )}
             <TabsTrigger value="overview">
               <Info className="size-4 mr-1.5" />概览
             </TabsTrigger>
@@ -636,6 +645,13 @@ export function AgentDetailClient({ initialAgent }: AgentDetailClientProps) {
               <Shield className="size-4 mr-1.5" />治理
             </TabsTrigger>
           </TabsList>
+
+          {/* ======================== 对话（获客智能体） ======================== */}
+          {isAcquisitionAgent && (
+            <TabsContent value="chat" className="space-y-6">
+              <OutboundConversationFlow agentName={currentAgent.name} />
+            </TabsContent>
+          )}
 
           {/* ======================== 概览 ======================== */}
           <TabsContent value="overview" className="space-y-6">

@@ -40,6 +40,7 @@ import {
   type AnswerViewModel,
   type ConversationIntent,
   type EvidenceRef,
+  type ExecutionCandidate,
 } from "@hermesclaw/event-contracts"
 import {
   callAnthropicStructured,
@@ -58,6 +59,43 @@ import { resolveAnswerTemplate } from "./answer-template-resolver"
 // ============================================================
 // 类型定义
 // ============================================================
+
+/**
+ * P2：增长执行候选动作生成（ExecutionProposal 闭环）。
+ * 仅 task 意图（含获客/内容工厂关键词）生成候选；其他意图返回空数组。
+ * 候选 capabilityKey 映射到 Industry Pack 的 workflow（outbound / content-factory）。
+ */
+function buildExecutionCandidates(intent: ConversationIntent): ExecutionCandidate[] {
+  if (intent !== "task") return []
+  return [
+    {
+      actionId: "growth-outbound",
+      actionType: "OUTBOUND_CAMPAIGN",
+      capabilityKey: "outbound",
+      capabilityType: "workflow",
+      label: "发起获客任务",
+      description: "合规线索导入 → 去重 → 可解释评分 → 证据锚定草稿 → 人工审批 → 测试邮件",
+      inputSummary: "发起获客任务（ICP / 数据源 / 证据由确认卡预填）",
+      isExternalAction: true,
+      isIrreversible: false,
+      industryPackId: "foreign-trade",
+      riskLevel: "high",
+    },
+    {
+      actionId: "growth-content-factory",
+      actionType: "CONTENT_FACTORY_RUN",
+      capabilityKey: "content-factory",
+      capabilityType: "workflow",
+      label: "发起内容工厂任务",
+      description: "参考视频反拆 → 脚本 → 声音 → 分段生成 → 抽卡 → 合成 → 封面 → 分发 → 监控",
+      inputSummary: "发起内容工厂任务（参考链接 / 视频 / 参考图 / 声音样本由上传卡确认）",
+      isExternalAction: true,
+      isIrreversible: false,
+      industryPackId: "foreign-trade",
+      riskLevel: "medium",
+    },
+  ]
+}
 
 export interface ComposeAnswerInput {
   /** 回答 ID（由 Orchestrator 生成） */
@@ -354,7 +392,7 @@ export async function composeAnswer(
       fallbackApplied: qualityReport.fallbackApplied,
       issues: qualityReport.issues,
     },
-    executionCandidates: [],
+    executionCandidates: buildExecutionCandidates(input.intent),
     createdAt,
     // decideStatus 仅返回 "completed" | "partial"，两者都设置 completedAt
     completedAt: now,
