@@ -1,0 +1,164 @@
+id: content-factory
+name: IP 内容工厂工作流
+description: 参考视频反拆 → IP 脚本分镜 → 声音克隆 → 视频生成 → 抽卡 → FFmpeg 合成 → 封面 → 审批 → 平台分发 → 数据监控 → 归因反哺。
+templateId: growth-content-factory-v1
+automationLevel: L3
+riskLevel: medium
+requiredSkills: []
+nodes:
+  - id: ingest-reference
+    kind: task
+    name: 接入参考视频
+    config:
+      nodeType: connector-call
+      capabilityKey: media.reference.ingest
+      receiptRequired: true
+      automationLevel: L3
+  - id: deconstruct-reference
+    kind: task
+    name: 反拆学习（结构而非内容）
+    config:
+      nodeType: connector-call
+      capabilityKey: media.reference.deconstruct
+      receiptRequired: true
+      automationLevel: L3
+  - id: generate-script
+    kind: skill
+    name: 生成 IP 脚本与分镜
+    config:
+      skillId: skill-generate-ip-script-and-storyboard
+      automationLevel: L3
+  - id: approve-script
+    kind: noop
+    name: 审批脚本/分镜
+    config:
+      nodeType: human-approval
+      checkpointId: approve-script
+      approverRole: CONTENT_OWNER
+      riskLevel: medium
+  - id: synthesize-voice
+    kind: task
+    name: 声音克隆合成
+    config:
+      nodeType: connector-call
+      capabilityKey: audio.voiceclone.synthesize
+      receiptRequired: true
+      automationLevel: L3
+  - id: generate-shot-candidates
+    kind: task
+    name: 生成分镜候选
+    config:
+      nodeType: connector-call
+      capabilityKey: video.generate.shots
+      receiptRequired: true
+      automationLevel: L3
+  - id: select-shot-candidates
+    kind: data-write
+    name: 抽卡选片（每镜选 1）
+    config:
+      nodeType: data-write
+      action: write-shot-selection
+      automationLevel: L3
+  - id: confirm-selection
+    kind: noop
+    name: 确认选片并进入合成
+    config:
+      nodeType: human-approval
+      checkpointId: select-shot-candidates
+      approverRole: CONTENT_OWNER
+      riskLevel: medium
+  - id: compose-master
+    kind: task
+    name: FFmpeg 合成成片
+    config:
+      nodeType: connector-call
+      capabilityKey: video.ffmpeg.compose
+      receiptRequired: true
+      automationLevel: L3
+  - id: generate-cover
+    kind: task
+    name: 生成封面候选
+    config:
+      nodeType: connector-call
+      capabilityKey: image.cover.generate
+      receiptRequired: true
+      automationLevel: L3
+  - id: approve-master
+    kind: noop
+    name: 成片+封面终审
+    config:
+      nodeType: human-approval
+      checkpointId: approve-master
+      approverRole: CONTENT_OWNER
+      riskLevel: high
+  - id: distribute
+    kind: task
+    name: 平台分发
+    config:
+      nodeType: connector-call
+      capabilityKey: social.publish
+      receiptRequired: true
+      externalWrite: true
+      automationLevel: L3
+      riskLevel: high
+  - id: schedule-monitoring
+    kind: task
+    name: 排程数据监控
+    config:
+      nodeType: task
+      action: schedule-performance-snapshots
+      automationLevel: L3
+  - id: collect-analytics
+    kind: task
+    name: 采集平台数据
+    config:
+      nodeType: connector-call
+      capabilityKey: social.analytics.fetch
+      receiptRequired: true
+      automationLevel: L3
+  - id: feedback-evaluation
+    kind: task
+    name: 归因评估与提案
+    config:
+      nodeType: task
+      action: generate-evaluation-and-proposal
+      automationLevel: L3
+  - id: approve-next-proposal
+    kind: noop
+    name: 审批下一条建议
+    config:
+      nodeType: human-approval
+      checkpointId: approve-next-proposal
+      approverRole: CONTENT_OWNER
+      riskLevel: medium
+edges:
+  - from: ingest-reference
+    to: deconstruct-reference
+  - from: deconstruct-reference
+    to: generate-script
+  - from: generate-script
+    to: approve-script
+  - from: approve-script
+    to: synthesize-voice
+  - from: synthesize-voice
+    to: generate-shot-candidates
+  - from: generate-shot-candidates
+    to: select-shot-candidates
+  - from: select-shot-candidates
+    to: confirm-selection
+  - from: confirm-selection
+    to: compose-master
+  - from: compose-master
+    to: generate-cover
+  - from: generate-cover
+    to: approve-master
+  - from: approve-master
+    to: distribute
+  - from: distribute
+    to: schedule-monitoring
+  - from: schedule-monitoring
+    to: collect-analytics
+  - from: collect-analytics
+    to: feedback-evaluation
+  - from: feedback-evaluation
+    to: approve-next-proposal

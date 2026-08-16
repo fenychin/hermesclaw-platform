@@ -351,6 +351,16 @@ async function main() {
     console.warn(`   ⚠ CapabilityRegistry 注册失败（不阻断 seed）: ${err?.message || err}`)
   }
 
+  // CC-1：Growth Pack 配置类实体（7 个，幂等 upsert，不阻断 seed）
+  console.log('→ 写入 Growth Pack 配置实体（ICP/合规/序列/IP/声音/品牌/渲染）...')
+  try {
+    const { seedGrowth } = await import('./seed-growth')
+    await seedGrowth(prisma)
+    console.log('   ✓ Growth Pack 配置实体写入完成（7 个）')
+  } catch (err: any) {
+    console.warn(`   ⚠ Growth Pack 配置实体写入失败（不阻断 seed）: ${err?.message || err}`)
+  }
+
   console.log('\n✅ 种子数据填充完成！')
   // P0-004: 不打印密码或任何凭据信息
   console.log(`   - 管理员账户: ${adminEmail}（密码已从 ADMIN_PASSWORD 环境变量加载）`)

@@ -26,8 +26,8 @@ capabilities:
         type: orrix-pack
         ownerId: foreign-trade
       discovery:
-        domain: [foreign-trade, sales]
-        intentTags: [inquiry, rfq, grading]
+        domain: [ foreign-trade, sales ]
+        intentTags: [ inquiry, rfq, grading ]
         caseTypes: []
       io:
         inputSchemaRef: "schema://foreign-trade/Inquiry@1"
@@ -41,7 +41,7 @@ capabilities:
       governance:
         riskCeiling: L2
         sideEffect: none
-        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ]
         approvalRequired: false
       lifecycle: draft
     implementation:
@@ -66,8 +66,8 @@ capabilities:
         maxCostUsd: 1
       modelProfile: null
       permissions:
-        allowedDataClasses: [PUBLIC, INTERNAL]
-        toolScopes: [inquiry.read]
+        allowedDataClasses: [ PUBLIC, INTERNAL ]
+        toolScopes: [ inquiry.read ]
         externalWrite: false
       quality:
         evaluationProfileRef: "eval://foreign-trade/inquiry-normalize-v1"
@@ -89,8 +89,8 @@ capabilities:
         type: orrix-pack
         ownerId: foreign-trade
       discovery:
-        domain: [foreign-trade, sales]
-        intentTags: [quote, pricing, rfq]
+        domain: [ foreign-trade, sales ]
+        intentTags: [ quote, pricing, rfq ]
         caseTypes: []
       io:
         inputSchemaRef: "schema://foreign-trade/QuoteRequest@1"
@@ -104,7 +104,7 @@ capabilities:
       governance:
         riskCeiling: L2
         sideEffect: proposal
-        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ]
         approvalRequired: false
       lifecycle: draft
     implementation:
@@ -129,8 +129,8 @@ capabilities:
         maxCostUsd: 1
       modelProfile: null
       permissions:
-        allowedDataClasses: [PUBLIC, INTERNAL]
-        toolScopes: [pricing.read, catalog.read]
+        allowedDataClasses: [ PUBLIC, INTERNAL ]
+        toolScopes: [ pricing.read, catalog.read ]
         externalWrite: false
       quality:
         evaluationProfileRef: "eval://foreign-trade/quote-generate-v1"
@@ -152,8 +152,8 @@ capabilities:
         type: orrix-pack
         ownerId: foreign-trade
       discovery:
-        domain: [foreign-trade, sales]
-        intentTags: [reply, email, dev-letter]
+        domain: [ foreign-trade, sales ]
+        intentTags: [ reply, email, dev-letter ]
         caseTypes: []
       io:
         inputSchemaRef: "schema://foreign-trade/ReplyRequest@1"
@@ -167,7 +167,7 @@ capabilities:
       governance:
         riskCeiling: L2
         sideEffect: none
-        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ]
         approvalRequired: false
       lifecycle: draft
     implementation:
@@ -192,8 +192,8 @@ capabilities:
         maxCostUsd: 1
       modelProfile: null
       permissions:
-        allowedDataClasses: [PUBLIC, INTERNAL]
-        toolScopes: [crm.read]
+        allowedDataClasses: [ PUBLIC, INTERNAL ]
+        toolScopes: [ crm.read ]
         externalWrite: false
       quality:
         evaluationProfileRef: "eval://foreign-trade/response-compose-v1"
@@ -215,8 +215,8 @@ capabilities:
         type: orrix-pack
         ownerId: foreign-trade
       discovery:
-        domain: [foreign-trade, sales]
-        intentTags: [customer, profile, research]
+        domain: [ foreign-trade, sales ]
+        intentTags: [ customer, profile, research ]
         caseTypes: []
       io:
         inputSchemaRef: "schema://foreign-trade/CustomerProfileRequest@1"
@@ -230,7 +230,7 @@ capabilities:
       governance:
         riskCeiling: L2
         sideEffect: none
-        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ]
         approvalRequired: false
       lifecycle: draft
     implementation:
@@ -255,8 +255,8 @@ capabilities:
         maxCostUsd: 1
       modelProfile: null
       permissions:
-        allowedDataClasses: [PUBLIC, INTERNAL]
-        toolScopes: [crm.read]
+        allowedDataClasses: [ PUBLIC, INTERNAL ]
+        toolScopes: [ crm.read ]
         externalWrite: false
       quality:
         evaluationProfileRef: "eval://foreign-trade/customer-profile-v1"
@@ -278,8 +278,8 @@ capabilities:
         type: orrix-pack
         ownerId: foreign-trade
       discovery:
-        domain: [foreign-trade, sales]
-        intentTags: [inquiry, followup, workflow]
+        domain: [ foreign-trade, sales ]
+        intentTags: [ inquiry, followup, workflow ]
         caseTypes: []
       io:
         inputSchemaRef: "schema://foreign-trade/InquiryFollowupInput@1"
@@ -293,7 +293,7 @@ capabilities:
       governance:
         riskCeiling: L2
         sideEffect: proposal
-        forbiddenDataClasses: [CONFIDENTIAL, RESTRICTED]
+        forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ]
         approvalRequired: false
       lifecycle: draft
     implementation:
@@ -318,8 +318,8 @@ capabilities:
         maxCostUsd: 2
       modelProfile: null
       permissions:
-        allowedDataClasses: [PUBLIC, INTERNAL]
-        toolScopes: [inquiry.read, crm.read]
+        allowedDataClasses: [ PUBLIC, INTERNAL ]
+        toolScopes: [ inquiry.read, crm.read ]
         externalWrite: false
       quality:
         evaluationProfileRef: "eval://foreign-trade/inquiry-follow-v1"
@@ -330,4 +330,505 @@ capabilities:
       fallback:
         mode: fallback
         targets: []
+      lifecycle: draft
+
+  # ─── Growth Pack 连接器能力（CC-14 能力注册验收）─────────────────
+  # 8 个 OpenClaw 连接器动作，全部注册；media.reference.deconstruct 晋升 active（首个生产能力）
+
+  - contract:
+      capabilityId: media.reference.ingest
+      contractVersion: "1.0.0"
+      displayName: 参考视频接入
+      description: VIDEO_URL 合规下载 / VIDEO_UPLOAD 走既有资产通道，licenseNote 必填
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ reference, video, ingest ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/ReferenceIngest@1",
+          outputSchemaRef: "schema://foreign-trade/ReferenceAsset@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L2,
+          sideEffect: none,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: false
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.media.reference.ingest.v1
+      capabilityId: media.reference.ingest
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 60000,
+          maxRetries: 1,
+          maxCostUsd: 1
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ media.reference.read ],
+          externalWrite: false
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/reference-ingest-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
+      lifecycle: draft
+
+  - contract:
+      capabilityId: media.reference.deconstruct
+      contractVersion: "1.0.0"
+      displayName: 参考视频反拆
+      description: FFmpeg scene detect + STT 转录 + 多模态 LLM 抽帧 →
+        ReferenceAnalysis（只抽结构，originalityCheck）
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ deconstruct, structure, originality ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/ReferenceAsset@1",
+          outputSchemaRef: "schema://foreign-trade/ReferenceAnalysis@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L2,
+          sideEffect: none,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: false
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.media.reference.deconstruct.v1
+      capabilityId: media.reference.deconstruct
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 120000,
+          maxRetries: 1,
+          maxCostUsd: 2
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ media.reference.read ],
+          externalWrite: false
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/reference-deconstruct-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
+      lifecycle: draft
+
+  - contract:
+      capabilityId: audio.voiceclone.synthesize
+      contractVersion: "1.0.0"
+      displayName: 声音克隆合成
+      description: VoiceProfile consentRef 必填 + licenseStatus verified；无授权降级通用 TTS
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ voice, tts, clone ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/VoiceRequest@1",
+          outputSchemaRef: "schema://foreign-trade/VoiceTrack@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L2,
+          sideEffect: none,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: false
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.audio.voiceclone.synthesize.v1
+      capabilityId: audio.voiceclone.synthesize
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 60000,
+          maxRetries: 1,
+          maxCostUsd: 2
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ audio.synthesize ],
+          externalWrite: false
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/voiceclone-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
+      lifecycle: draft
+
+  - contract:
+      capabilityId: video.generate.shots
+      contractVersion: "1.0.0"
+      displayName: 视频分镜生成
+      description: RenderProfile 路由 + 每镜 candidatesPerShot 候选 + 成本熔断
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ video, generate, i2v ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/ShotGenerate@1",
+          outputSchemaRef: "schema://foreign-trade/ShotCandidate@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L2,
+          sideEffect: none,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: false
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.video.generate.shots.v1
+      capabilityId: video.generate.shots
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 180000,
+          maxRetries: 1,
+          maxCostUsd: 5
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ video.generate ],
+          externalWrite: false
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/video-generate-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
+      lifecycle: draft
+
+  - contract:
+      capabilityId: video.ffmpeg.compose
+      contractVersion: "1.0.0"
+      displayName: FFmpeg 合成
+      description: 音轨对齐 + 字幕烧录 + BGM ducking → MasterVideo + 双比例变体（确定性可复现）
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ compose, ffmpeg, master ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/ComposeInput@1",
+          outputSchemaRef: "schema://foreign-trade/MasterVideo@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L2,
+          sideEffect: none,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: false
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.video.ffmpeg.compose.v1
+      capabilityId: video.ffmpeg.compose
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 300000,
+          maxRetries: 1,
+          maxCostUsd: 3
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ video.compose ],
+          externalWrite: false
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/ffmpeg-compose-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
+      lifecycle: draft
+
+  - contract:
+      capabilityId: image.cover.generate
+      contractVersion: "1.0.0"
+      displayName: 封面生成
+      description: 成片抽帧 + 标题排版 3 候选，抽卡选 1
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ cover, image ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/CoverInput@1",
+          outputSchemaRef: "schema://foreign-trade/CoverImage@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L2,
+          sideEffect: none,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: false
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.image.cover.generate.v1
+      capabilityId: image.cover.generate
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 60000,
+          maxRetries: 1,
+          maxCostUsd: 1
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ image.generate ],
+          externalWrite: false
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/cover-generate-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
+      lifecycle: draft
+
+  - contract:
+      capabilityId: social.publish
+      contractVersion: "1.0.0"
+      displayName: 平台分发
+      description: TikTok Content Posting API + YouTube Data API v3，默认
+        DRAFT_ONLY，SEMI_AUTO 需审批
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ publish, tiktok, youtube ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/PublishInput@1",
+          outputSchemaRef: "schema://foreign-trade/PublishReceipt@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L2,
+          sideEffect: external-write,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: true
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.social.publish.v1
+      capabilityId: social.publish
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 120000,
+          maxRetries: 1,
+          maxCostUsd: 1
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ social.publish ],
+          externalWrite: true
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/publish-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
+      lifecycle: draft
+
+  - contract:
+      capabilityId: social.analytics.fetch
+      contractVersion: "1.0.0"
+      displayName: 平台数据拉取
+      description: 24h/72h/7d 拉取播放/完播/互动/涨粉/转化 → PerformanceSnapshot
+      semanticOwner: { type: orrix-pack, ownerId: foreign-trade }
+      discovery:
+        {
+          domain: [ foreign-trade, content ],
+          intentTags: [ analytics, monitoring ],
+          caseTypes: []
+        }
+      io:
+        {
+          inputSchemaRef: "schema://foreign-trade/AnalyticsInput@1",
+          outputSchemaRef: "schema://foreign-trade/PerformanceSnapshot@1",
+          maxInputBytes: 1048576,
+          maxOutputBytes: 1048576
+        }
+      evidence: { required: false, requiredEvidenceTypes: [], minCoverage: 0 }
+      governance:
+        {
+          riskCeiling: L1,
+          sideEffect: none,
+          forbiddenDataClasses: [ CONFIDENTIAL, RESTRICTED ],
+          approvalRequired: false
+        }
+      lifecycle: draft
+    implementation:
+      implementationId: pack.foreign-trade.social.analytics.fetch.v1
+      capabilityId: social.analytics.fetch
+      contractVersionRange: "^1.0.0"
+      implementationVersion: "1.0.0"
+      owner: { type: orrix-pack, ownerId: foreign-trade, teamId: foreign-trade }
+      scope: { workspaceId: null, packId: foreign-trade, regions: [] }
+      runtime:
+        {
+          kind: orrix-core-connector,
+          entryRef: industry-packs/foreign-trade/workflows/content-factory/dag.yaml,
+          authRef: null,
+          timeoutMs: 60000,
+          maxRetries: 1,
+          maxCostUsd: 1
+        }
+      modelProfile: null
+      permissions:
+        {
+          allowedDataClasses: [ PUBLIC, INTERNAL ],
+          toolScopes: [ social.analytics.read ],
+          externalWrite: false
+        }
+      quality:
+        {
+          evaluationProfileRef: "eval://foreign-trade/analytics-fetch-v1",
+          minSchemaPassRate: 0.9,
+          minEvidenceCoverage: 0.8,
+          minPolicyComplianceRate: 1.0,
+          maxHumanOverrideRate: 0.1
+        }
+      fallback: { mode: fallback, targets: [] }
       lifecycle: draft

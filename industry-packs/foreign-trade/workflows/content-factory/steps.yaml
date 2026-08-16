@@ -1,0 +1,57 @@
+id: content-factory
+title: IP 内容工厂工作流
+description: 反拆 → 脚本 → 声音 → 生成 → 抽卡 → 合成 → 封面 → 分发 → 监控
+steps:
+  - id: step-ingest-reference
+    title: 接入参考视频
+    description: 粘贴链接或上传 + 必填授权声明
+    status: pending
+    inputs:
+      - key: reference_url
+        label: 参考视频链接
+        type: text
+        required: false
+      - key: license_note
+        label: 授权声明
+        type: textarea
+        required: true
+  - id: step-deconstruct-reference
+    title: 反拆学习
+    description: 只抽取结构节奏，输出 originalityCheck
+    status: pending
+  - id: step-generate-script
+    title: 脚本与分镜
+    description: 台词（情绪/停顿标注）+ 分镜表 + 证据引用
+    status: pending
+  - id: step-approve-script
+    title: 审批脚本
+    description: 人工审批脚本/分镜（CONTENT_OWNER）
+    status: pending
+  - id: step-synthesize-voice
+    title: 声音克隆
+    description: 每镜音轨 + 精确毫秒时长
+    status: pending
+  - id: step-generate-shot-candidates
+    title: 生成分镜候选
+    description: 每镜 N 候选，成本入库
+    status: pending
+  - id: step-select-shot-candidates
+    title: 抽卡选片
+    description: 每镜选 1，写 ShotSelection（行业表）
+    status: pending
+  - id: step-compose-master
+    title: FFmpeg 合成
+    description: 30s 成品 + 9:16/16:9 变体
+    status: pending
+  - id: step-approve-master
+    title: 成片终审
+    description: 成片+封面终审（CONTENT_OWNER）
+    status: pending
+  - id: step-distribute
+    title: 平台分发
+    description: DRAFT_ONLY 上传草稿
+    status: pending
+  - id: step-monitor
+    title: 数据监控
+    description: 24h/72h/7d 快照 + 归因
+    status: pending

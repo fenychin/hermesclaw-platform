@@ -48,6 +48,8 @@ directory:
     - followup-remind
     - intelligent-response-v2
     - company-research
+    - outbound
+    - content-factory
   skills:
     - write-development-letter
     - generate-quotation

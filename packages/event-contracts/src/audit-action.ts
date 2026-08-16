@@ -535,6 +535,18 @@ export const AuditAction = {
   ACTION_RECEIPT_RECORDED: "action.receipt.recorded",
   /** 泄露事件已触发（L4 风险 / 熔断器联动 / LeakIncident ID） */
   LEAK_INCIDENT_RAISED: "leak.incident.raised",
+
+  // ─── Growth Pack（foreign-trade，CC-3 获客）─────────────────
+  /** ICP 画像创建 */
+  GROWTH_ICP_CREATE: "growth.icp.create",
+  /** ICP 画像更新 */
+  GROWTH_ICP_UPDATE: "growth.icp.update",
+  /** ICP 画像删除 */
+  GROWTH_ICP_DELETE: "growth.icp.delete",
+  /** 线索导入（去重 + 字段最小化 + 来源证据） */
+  GROWTH_PROSPECT_IMPORT: "growth.prospect.import",
+  /** 线索可解释评分 */
+  GROWTH_PROSPECT_SCORE: "growth.prospect.score",
 } as const
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction]

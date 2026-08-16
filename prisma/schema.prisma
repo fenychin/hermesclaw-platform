@@ -4026,3 +4026,308 @@ model KnowledgeEvidence {
   @@index([queryId])
   @@map("knowledge_evidence")
 }
+
+// ============================================================
+// Growth Pack（foreign-trade）— 主动获客 × 内容工厂（CC-1）
+// —— 18 个行业实体，逻辑归属 Industry Pack 层（industry-packs/foreign-trade）
+// —— 物理落中央 Prisma，与 Inquiry/Quotation 一致；复用 Runtime Contract，禁止影子表
+// —— Zod 校验见 packages/industry-pack-sdk/src/growth-schemas.ts（单源，字段一一对应）
+// ============================================================
+
+// ─── 获客配置 ────────────────────────────────────────────────
+
+model IcpProfile {
+  id          String   @id
+  workspaceId String   @default("default")
+  name        String
+  industry    String
+  countries   Json
+  companySize String?
+  jobTitles   Json
+  exclusions  Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("icp_profiles")
+}
+
+model ComplianceProfile {
+  id               String   @id
+  workspaceId      String   @default("default")
+  name             String
+  frequencyControl Json
+  regions          Json
+  suppressionList  Json
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("compliance_profiles")
+}
+
+model SequenceTemplate {
+  id          String   @id
+  workspaceId String   @default("default")
+  name        String
+  steps       Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("sequence_templates")
+}
+
+// ─── 线索与草稿 ──────────────────────────────────────────────
+
+model Prospect {
+  id             String   @id
+  workspaceId    String   @default("default")
+  companyName    String
+  country        String?
+  contactEmail   String?
+  contactName    String?
+  source         String
+  sourceEvidence Json
+  score          Float?
+  status         String   @default("pending") // pending | contacted | replied | suppressed
+  workflowRunId  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([workflowRunId])
+  @@map("prospects")
+}
+
+model ProspectAssessment {
+  id           String   @id
+  workspaceId  String   @default("default")
+  prospectId   String
+  score        Float
+  reasoning    String
+  riskTags     Json
+  evidenceRefs Json
+  modelVersion String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, prospectId])
+  @@map("prospect_assessments")
+}
+
+model OutreachDraft {
+  id           String   @id
+  workspaceId  String   @default("default")
+  prospectId   String
+  subject      String
+  body         String
+  aiVersion    String
+  humanEdited  String?
+  diff         String?
+  evidenceRefs Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([workspaceId, prospectId])
+  @@map("outreach_drafts")
+}
+
+// ─── IP 与生产配置 ───────────────────────────────────────────
+
+model PersonaProfile {
+  id          String   @id
+  workspaceId String   @default("default")
+  type        String // enterprise | product | founder
+  name        String
+  avatar      String?
+  styleTags   Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("persona_profiles")
+}
+
+model VoiceProfile {
+  id            String   @id
+  workspaceId   String   @default("default")
+  name          String
+  consentRef    String // 必填：本人授权凭证（缺失拒绝合成，ADR-001）
+  licenseStatus String   @default("unverified") // verified | unverified
+  language      String   @default("zh-CN")
+  quality       String   @default("IVC") // IVC | PVC
+  audioAssetId  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("voice_profiles")
+}
+
+model BrandKit {
+  id            String   @id
+  workspaceId   String   @default("default")
+  name          String
+  subtitleStyle Json
+  watermark     String?
+  intro         String?
+  outro         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("brand_kits")
+}
+
+model RenderProfile {
+  id            String   @id
+  workspaceId   String   @default("default")
+  name          String
+  provider      String
+  model         String
+  tier          String?
+  endpoint      String?
+  fallbackChain Json
+  unitPrice     Float    @default(0)
+  maxCostPerRun Float // 必填：成本熔断依据（ADR-001）
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("render_profiles")
+}
+
+// ─── 生产资产 ────────────────────────────────────────────────
+
+model ReferenceAnalysis {
+  id               String   @id
+  workspaceId      String   @default("default")
+  workflowRunId    String?
+  sourceUrl        String?
+  licenseNote      String // 必填：用途与授权声明
+  hookTypes        Json
+  shotRhythm       Json
+  transcript       Json
+  subtitleStyle    String?
+  bgmEmotion       String?
+  ctaPattern       String?
+  coverElements    Json
+  originalityCheck Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("reference_analyses")
+}
+
+model VideoScript {
+  id              String   @id
+  workspaceId     String   @default("default")
+  workflowRunId   String?
+  personaProfileId String
+  storyboard      Json
+  cta             String   @default("")
+  platformVariants Json
+  evidenceRefs    Json
+  version         String   @default("1")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("video_scripts")
+}
+
+model ShotCandidate {
+  id             String   @id
+  workspaceId    String   @default("default")
+  scriptId       String
+  shotId         String
+  candidateIndex Int
+  assetId        String
+  provider       String
+  cost           Float    @default(0)
+  status         String   @default("generated") // pending | generated | failed
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("shot_candidates")
+}
+
+model ShotSelection {
+  id                  String   @id
+  workspaceId         String   @default("default")
+  scriptId            String
+  shotId              String
+  selectedCandidateId String
+  selectedBy          String
+  reason              String?
+  selectedAt          DateTime @default(now())
+  createdAt           DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("shot_selections")
+}
+
+model VoiceTrack {
+  id           String   @id
+  workspaceId  String   @default("default")
+  scriptId     String
+  shotId       String
+  audioAssetId String
+  durationMs   Int
+  provider     String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, scriptId])
+  @@map("voice_tracks")
+}
+
+model MasterVideo {
+  id            String   @id
+  workspaceId   String   @default("default")
+  workflowRunId String?
+  assetId       String
+  durationSec   Float
+  variants      Json
+  ffmpegParams  String   @default("")
+  coverImageId  String?
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("master_videos")
+}
+
+model CoverImage {
+  id             String   @id
+  workspaceId    String   @default("default")
+  masterVideoId  String
+  candidateIndex Int
+  assetId        String
+  selected       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, masterVideoId])
+  @@map("cover_images")
+}
+
+model PerformanceSnapshot {
+  id             String   @id
+  workspaceId    String   @default("default")
+  workflowRunId  String?
+  platform       String // TIKTOK | YOUTUBE_SHORTS | LINKEDIN | X
+  snapshotAt     DateTime
+  interval       String // 24h | 72h | 7d
+  views          Int      @default(0)
+  completionRate Float    @default(0)
+  engagement     Float    @default(0)
+  followers      Int      @default(0)
+  conversions    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, platform])
+  @@index([workflowRunId])
+  @@map("performance_snapshots")
+}

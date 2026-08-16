@@ -720,3 +720,93 @@ export type KnowledgeQuery = Prisma.KnowledgeQueryModel
  * 
  */
 export type KnowledgeEvidence = Prisma.KnowledgeEvidenceModel
+/**
+ * Model IcpProfile
+ * 
+ */
+export type IcpProfile = Prisma.IcpProfileModel
+/**
+ * Model ComplianceProfile
+ * 
+ */
+export type ComplianceProfile = Prisma.ComplianceProfileModel
+/**
+ * Model SequenceTemplate
+ * 
+ */
+export type SequenceTemplate = Prisma.SequenceTemplateModel
+/**
+ * Model Prospect
+ * 
+ */
+export type Prospect = Prisma.ProspectModel
+/**
+ * Model ProspectAssessment
+ * 
+ */
+export type ProspectAssessment = Prisma.ProspectAssessmentModel
+/**
+ * Model OutreachDraft
+ * 
+ */
+export type OutreachDraft = Prisma.OutreachDraftModel
+/**
+ * Model PersonaProfile
+ * 
+ */
+export type PersonaProfile = Prisma.PersonaProfileModel
+/**
+ * Model VoiceProfile
+ * 
+ */
+export type VoiceProfile = Prisma.VoiceProfileModel
+/**
+ * Model BrandKit
+ * 
+ */
+export type BrandKit = Prisma.BrandKitModel
+/**
+ * Model RenderProfile
+ * 
+ */
+export type RenderProfile = Prisma.RenderProfileModel
+/**
+ * Model ReferenceAnalysis
+ * 
+ */
+export type ReferenceAnalysis = Prisma.ReferenceAnalysisModel
+/**
+ * Model VideoScript
+ * 
+ */
+export type VideoScript = Prisma.VideoScriptModel
+/**
+ * Model ShotCandidate
+ * 
+ */
+export type ShotCandidate = Prisma.ShotCandidateModel
+/**
+ * Model ShotSelection
+ * 
+ */
+export type ShotSelection = Prisma.ShotSelectionModel
+/**
+ * Model VoiceTrack
+ * 
+ */
+export type VoiceTrack = Prisma.VoiceTrackModel
+/**
+ * Model MasterVideo
+ * 
+ */
+export type MasterVideo = Prisma.MasterVideoModel
+/**
+ * Model CoverImage
+ * 
+ */
+export type CoverImage = Prisma.CoverImageModel
+/**
+ * Model PerformanceSnapshot
+ * 
+ */
+export type PerformanceSnapshot = Prisma.PerformanceSnapshotModel
