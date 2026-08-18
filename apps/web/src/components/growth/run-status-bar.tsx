@@ -107,7 +107,7 @@ export function GrowthRunStatusBar({ projection, simulated = false }: {
 
       {/* SIMULATED 水印（显式标记，不与真实执行混排） */}
       {simulated && (
-        <Badge variant="outline" className="text-[10px] border-amber-400/40 bg-amber-400/10 text-amber-600 font-mono">
+        <Badge variant="outline" className="text-[10px] border-warning/40 bg-warning/10 text-warning font-mono">
           SIMULATED
         </Badge>
       )}

@@ -82,6 +82,46 @@ export async function requestNextApproval(
 }
 
 /**
+ * 懒注册 content-factory 工作流（缺省自动创建，与 personas 路由同模式）。
+ * 背景：存量 workspace 的行业包安装早于 content-factory workflow 加入 manifest，
+ * 反哺闭环派发时按需从行业包 DAG 补齐 Workflow 记录，避免整包重装。
+ */
+async function ensureContentFactoryWorkflow(workspaceId: string, actor: string) {
+  const { compilePackManifest } = await import("@hermesclaw/industry-pack-sdk")
+  const manifest = compilePackManifest("foreign-trade")
+  const entry = manifest.capabilities.find((c: any) => c.id === "content-factory" && c.type === "workflow")
+  if (!entry?.workflowDefinition) throw new Error("行业包缺少 content-factory 工作流定义（需更新 industry-packs）")
+
+  const id = `${workspaceId}:content-factory`
+  const workflow = await prisma.workflow.upsert({
+    where: { id },
+    update: {},
+    create: {
+      id,
+      workspaceId,
+      name: entry.displayName,
+      description: entry.description ?? "",
+      status: "active",
+      nodes: JSON.stringify(entry.workflowDefinition.nodes ?? []),
+      edges: JSON.stringify(entry.workflowDefinition.edges ?? []),
+      industryId: "foreign-trade",
+      templateId: "content-factory",
+    },
+  })
+
+  await writeAuditLog({
+    actor,
+    action: AuditAction.GROWTH_PROSPECT_SCORE,
+    targetType: "workflow",
+    targetId: id,
+    detail: `内容工厂反哺闭环：懒注册 content-factory 工作流（存量安装缺省补齐）`,
+    riskLevel: "low",
+    workspaceId,
+  })
+  return workflow
+}
+
+/**
  * 审批通过后自动创建下一轮 CONTENT_FACTORY_RUN。
  * 走既有 dispatchEnvelope()（非 createExecutionProposal），ADR-001 §2.2 更正。
  */
@@ -95,11 +135,11 @@ export async function dispatchNextAfterApproval(
   const cp = await prisma.approvalCheckpoint.findFirst({ where: { checkpointId: approvalCheckpointId, workspaceId } })
   if (!cp || cp.decision !== "approved") throw new Error("approve-next-proposal 检查点未批准，禁止创建下一轮任务")
 
-  // 2. 找到 content-factory 工作流
-  const workflow = await prisma.workflow.findFirst({
+  // 2. 找到 content-factory 工作流（存量安装缺省懒注册补齐）
+  let workflow = await prisma.workflow.findFirst({
     where: { workspaceId, industryId: "foreign-trade", name: { contains: "内容工厂" } },
   })
-  if (!workflow) throw new Error("内容工厂工作流未注册（需先 installPack）")
+  if (!workflow) workflow = await ensureContentFactoryWorkflow(workspaceId, actor)
 
   // 3. 构建 TaskEnvelope + dispatchEnvelope（禁走 createExecutionProposal）
   const taskId = `task-${crypto.randomUUID()}`

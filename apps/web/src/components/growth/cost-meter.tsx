@@ -3,6 +3,11 @@
 /**
  * CostMeter —— 成本计（ORRIX §3.5，含熔断阈值）
  * 可视化当前累计成本 vs maxCostPerRun，接近阈值变色告警。
+ *
+ * Vercel 风格对齐（v3.1）：
+ *  —— 容器统一 rounded-lg border-border，去除多余 padding 层次
+ *  —— 进度条默认用 primary（单色近白），阈值告警时才切语义色
+ *  —— 去除 bg-brand，正常态用 monochrome 体系
  */
 import { cn } from "@/lib/utils";
 
@@ -32,7 +37,7 @@ export function CostMeter({
         <div
           className={cn(
             "h-full rounded-full transition-all",
-            danger ? "bg-danger" : warn ? "bg-warning" : "bg-brand",
+            danger ? "bg-danger" : warn ? "bg-warning" : "bg-primary",
           )}
           style={{ width: `${pct}%` }}
         />

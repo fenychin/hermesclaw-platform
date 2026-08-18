@@ -25,6 +25,10 @@ import {
   evaluateAgainstBaseline,
   suggestNextTopic,
   detectDegradation,
+  parseCount,
+  parseVideoIdFromUrl,
+  computeTrendScore,
+  normalizeHotReference,
 } from "../growth-content"
 
 describe("禁用主张检查（CC-6）", () => {
@@ -252,5 +256,156 @@ describe("数据监控与反哺（CC-13）", () => {
 
   it("完播率达标 → 不降级", () => {
     expect(detectDegradation([{ completionRate: 0.5 }]).degrade).toBe(false)
+  })
+})
+
+// ══════════════════════════════════════════════════════════════
+// 爆款参考库（阶段 2.2：清洗/标准化/热度分）
+// ══════════════════════════════════════════════════════════════
+
+describe("parseCount（平台缩写计数清洗）", () => {
+  it("数字与数字字符串", () => {
+    expect(parseCount(12345)).toBe(12345n)
+    expect(parseCount("6789")).toBe(6789n)
+  })
+
+  it("K/M/B 缩写", () => {
+    expect(parseCount("1.2M")).toBe(1_200_000n)
+    expect(parseCount("15K")).toBe(15_000n)
+    expect(parseCount("2B")).toBe(2_000_000_000n)
+  })
+
+  it("非法输入按 0（不抛错）", () => {
+    expect(parseCount(undefined)).toBe(0n)
+    expect(parseCount("")).toBe(0n)
+    expect(parseCount("abc")).toBe(0n)
+    expect(parseCount(-5)).toBe(0n)
+  })
+})
+
+describe("parseVideoIdFromUrl（URL 解析去重键）", () => {
+  it("TikTok /video/{id} 与 /photo/{id}", () => {
+    expect(parseVideoIdFromUrl("TIKTOK", "https://www.tiktok.com/@user/video/7300123456789012345")).toBe("7300123456789012345")
+    expect(parseVideoIdFromUrl("TIKTOK", "https://www.tiktok.com/@user/photo/7300123456789012345")).toBe("7300123456789012345")
+  })
+
+  it("YouTube：shorts / youtu.be / watch?v=", () => {
+    expect(parseVideoIdFromUrl("YOUTUBE_SHORTS", "https://www.youtube.com/shorts/abc123_XYZ")).toBe("abc123_XYZ")
+    expect(parseVideoIdFromUrl("YOUTUBE_SHORTS", "https://youtu.be/abc123_XYZ")).toBe("abc123_XYZ")
+    expect(parseVideoIdFromUrl("YOUTUBE_SHORTS", "https://www.youtube.com/watch?v=abc123_XYZ")).toBe("abc123_XYZ")
+  })
+
+  it("Reels：/reel/{id} 与 /reels/{id}", () => {
+    expect(parseVideoIdFromUrl("REELS", "https://www.instagram.com/reel/Cxyz123/")).toBe("Cxyz123")
+    expect(parseVideoIdFromUrl("REELS", "https://www.instagram.com/reels/Cxyz123/")).toBe("Cxyz123")
+  })
+
+  it("短链/非法 URL 返回 null", () => {
+    expect(parseVideoIdFromUrl("TIKTOK", "https://vm.tiktok.com/ZMabcdef/")).toBeNull()
+    expect(parseVideoIdFromUrl("TIKTOK", "not-a-url")).toBeNull()
+  })
+})
+
+describe("computeTrendScore（热度分：衰减 + 互动加权）", () => {
+  const base = { views: 1_000_000n, likes: 50_000n, comments: 5_000n, shares: 3_000n }
+  const now = new Date("2026-08-18T00:00:00Z")
+
+  it("新发布高分，7 天半衰，14 天约 1/4 衰减", () => {
+    const fresh = computeTrendScore({ ...base, publishedAt: "2026-08-18T00:00:00Z", now })
+    const d7 = computeTrendScore({ ...base, publishedAt: "2026-08-11T00:00:00Z", now })
+    const d14 = computeTrendScore({ ...base, publishedAt: "2026-08-04T00:00:00Z", now })
+    expect(fresh).toBeGreaterThan(d7)
+    expect(d7).toBeCloseTo(fresh / 2, 0)
+    expect(d14).toBeCloseTo(fresh / 4, 0)
+  })
+
+  it("同播放量下：分享/评论加权高于纯点赞（不触发 20% 封顶）", () => {
+    const likeHeavy = computeTrendScore({ views: 1000n, likes: 20n, comments: 0n, shares: 0n, now })
+    const commentHeavy = computeTrendScore({ views: 1000n, likes: 0n, comments: 20n, shares: 0n, now })
+    const shareHeavy = computeTrendScore({ views: 1000n, likes: 0n, comments: 0n, shares: 20n, now })
+    expect(commentHeavy).toBeGreaterThan(likeHeavy)
+    expect(shareHeavy).toBeGreaterThan(commentHeavy)
+  })
+
+  it("零播放 → 0 分；输出 0-100 有界", () => {
+    expect(computeTrendScore({ views: 0n, likes: 0n, comments: 0n, shares: 0n, now })).toBe(0)
+    const viral = computeTrendScore({
+      views: 10_000_000n, likes: 2_000_000n, comments: 500_000n, shares: 300_000n,
+      publishedAt: now.toISOString(), now,
+    })
+    expect(viral).toBeLessThanOrEqual(100)
+    expect(viral).toBeGreaterThan(0)
+  })
+})
+
+describe("normalizeHotReference（清洗 + 标准化）", () => {
+  const now = new Date("2026-08-18T00:00:00Z")
+
+  it("完整输入：规范化大小写/默认值 + 自动算 engagementRate", () => {
+    const r = normalizeHotReference({
+      platform: "tiktok",
+      sourceUrl: "https://www.tiktok.com/@u/video/7300123456789012345",
+      title: "  Cleaning hack  ",
+      views: "1.2M",
+      likes: "60K",
+      comments: "6K",
+      shares: "3K",
+    }, now)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.value.platform).toBe("TIKTOK")
+    expect(r.value.videoId).toBe("7300123456789012345")
+    expect(r.value.title).toBe("Cleaning hack")
+    expect(r.value.views).toBe(1_200_000n)
+    expect(r.value.region).toBe("US")
+    expect(r.value.category).toBe("general")
+    expect(r.value.locale).toBe("en")
+    expect(r.value.engagementRate).toBeCloseTo(69000 / 1200000, 4)
+    expect(r.value.trendScore).toBeGreaterThan(0)
+  })
+
+  it("显式 videoId 优先于 URL 解析", () => {
+    const r = normalizeHotReference({
+      platform: "REELS",
+      videoId: "Cexplicit",
+      sourceUrl: "https://www.instagram.com/reel/Cother/",
+      title: "t",
+    }, now)
+    expect(r.ok && r.value.videoId).toBe("Cexplicit")
+  })
+
+  it("无效输入给结构化 reason 不抛错", () => {
+    const badPlatform = normalizeHotReference({ platform: "DOUYIN", sourceUrl: "https://x.com/v/1", title: "t" }, now)
+    expect(badPlatform.ok).toBe(false)
+    if (badPlatform.ok) return
+    expect(badPlatform.reason).toMatch(/不支持的平台/)
+
+    const noTitle = normalizeHotReference({ platform: "TIKTOK", sourceUrl: "https://www.tiktok.com/@u/video/123", title: " " }, now)
+    expect(noTitle.ok).toBe(false)
+
+    const noId = normalizeHotReference({ platform: "TIKTOK", sourceUrl: "https://vm.tiktok.com/ZMabc/", title: "t" }, now)
+    expect(noId.ok).toBe(false)
+    if (noId.ok) return
+    expect(noId.reason).toMatch(/无法解析 videoId/)
+  })
+
+  it("零播放 → engagementRate=0（不除零）", () => {
+    const r = normalizeHotReference({
+      platform: "TIKTOK",
+      sourceUrl: "https://www.tiktok.com/@u/video/123",
+      title: "t",
+      views: 0,
+    }, now)
+    expect(r.ok && r.value.engagementRate).toBe(0)
+  })
+
+  it("非法 publishedAt 视为缺省（按采集时间算热度）", () => {
+    const r = normalizeHotReference({
+      platform: "TIKTOK",
+      sourceUrl: "https://www.tiktok.com/@u/video/123",
+      title: "t",
+      publishedAt: "not-a-date",
+    }, now)
+    expect(r.ok && r.value.publishedAt).toBeUndefined()
   })
 })

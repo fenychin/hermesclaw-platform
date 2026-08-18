@@ -521,7 +521,10 @@ export const ModelName = {
   VoiceProfile: 'VoiceProfile',
   BrandKit: 'BrandKit',
   RenderProfile: 'RenderProfile',
+  HotReferenceVideo: 'HotReferenceVideo',
   ReferenceAnalysis: 'ReferenceAnalysis',
+  ProductSnapshot: 'ProductSnapshot',
+  GeneratedImage: 'GeneratedImage',
   VideoScript: 'VideoScript',
   ShotCandidate: 'ShotCandidate',
   ShotSelection: 'ShotSelection',
@@ -544,7 +547,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "referenceAnalysis" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot"
+    modelProps: "workspace" | "workspaceSettings" | "workspaceMember" | "user" | "account" | "session" | "agent" | "agentLog" | "reasoningTrace" | "project" | "fileRecord" | "projectInstruction" | "projectSkillBinding" | "projectPriorityLink" | "memory" | "memoryRevision" | "memoryAccessLog" | "knowledgeGap" | "connector" | "skill" | "skillBinding" | "harnessProposal" | "conversation" | "conversationMessage" | "auditLog" | "answerSnapshot" | "executionProposal" | "executionProposalEvent" | "executionProposalEvidenceLink" | "inquiry" | "marketIntelligence" | "exchangeRate" | "quotation" | "evolutionLog" | "toolRegistry" | "toolGrant" | "workflow" | "workflowRun" | "workflowNodeRun" | "stepRun" | "orchestrationSession" | "subAgentTask" | "agentMessage" | "task" | "report" | "approvalCheckpoint" | "deliveryPlan" | "deliveryRecord" | "acceptanceCriterion" | "rollbackRecord" | "runtimeApprovalExecution" | "harnessSnapshot" | "harnessCanary" | "harnessRollback" | "actionReceipt" | "executionSummary" | "evaluationReport" | "executionEvent" | "taskEnvelope" | "artifact" | "artifactRecord" | "artifactAccessGrant" | "artifactIntegrityCheck" | "connectorLease" | "capabilityVersion" | "capabilityUsageLog" | "emailTemplate" | "emailSendLog" | "subscription" | "invoice" | "paymentMethod" | "creditLedger" | "rewardLedger" | "invite" | "secret" | "apiKey" | "userPreference" | "passwordResetToken" | "runtimePool" | "runtimeInstance" | "runtimeLease" | "runtimeBinding" | "runtimeHeartbeat" | "runtimeIncident" | "circuitBreakerState" | "industryPackInstallation" | "agentMemoryEntry" | "agentTaskEvaluation" | "connectorSetup" | "searchTask" | "searchActionReceipt" | "searchEvidenceRecord" | "searchCacheEntry" | "browserProfile" | "liveBrowserSession" | "searchReport" | "hermesCognitiveSession" | "openClawDeliverySession" | "workflowSession" | "userSchedule" | "scheduleExecution" | "learnedSkillDraft" | "loginAttempt" | "budgetPolicy" | "inviteCampaign" | "waitlistEntry" | "inviteToken" | "testerWorkspaceBinding" | "inviteOnboardingOutbox" | "inviteEmailOutbox" | "inviteRecipientBatch" | "feedbackRecord" | "orrixCapabilityContract" | "orrixCapabilityImplementation" | "orrixCapabilityPolicyBinding" | "orrixCapabilityRuntimeStatus" | "orrixCapabilityAuditEvent" | "orrixCase" | "orrixCaseEpoch" | "orrixCaseCheckpoint" | "orrixCaseSignal" | "knowledgeAsset" | "knowledgeAssetVersion" | "knowledgeDerivative" | "knowledgeIndexSnapshot" | "knowledgeQuery" | "knowledgeEvidence" | "icpProfile" | "complianceProfile" | "sequenceTemplate" | "prospect" | "prospectAssessment" | "outreachDraft" | "personaProfile" | "voiceProfile" | "brandKit" | "renderProfile" | "hotReferenceVideo" | "referenceAnalysis" | "productSnapshot" | "generatedImage" | "videoScript" | "shotCandidate" | "shotSelection" | "voiceTrack" | "masterVideo" | "coverImage" | "performanceSnapshot"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -10686,6 +10689,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    HotReferenceVideo: {
+      payload: Prisma.$HotReferenceVideoPayload<ExtArgs>
+      fields: Prisma.HotReferenceVideoFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.HotReferenceVideoFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.HotReferenceVideoFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>
+        }
+        findFirst: {
+          args: Prisma.HotReferenceVideoFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.HotReferenceVideoFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>
+        }
+        findMany: {
+          args: Prisma.HotReferenceVideoFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>[]
+        }
+        create: {
+          args: Prisma.HotReferenceVideoCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>
+        }
+        createMany: {
+          args: Prisma.HotReferenceVideoCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.HotReferenceVideoCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>[]
+        }
+        delete: {
+          args: Prisma.HotReferenceVideoDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>
+        }
+        update: {
+          args: Prisma.HotReferenceVideoUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>
+        }
+        deleteMany: {
+          args: Prisma.HotReferenceVideoDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.HotReferenceVideoUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.HotReferenceVideoUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>[]
+        }
+        upsert: {
+          args: Prisma.HotReferenceVideoUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HotReferenceVideoPayload>
+        }
+        aggregate: {
+          args: Prisma.HotReferenceVideoAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateHotReferenceVideo>
+        }
+        groupBy: {
+          args: Prisma.HotReferenceVideoGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.HotReferenceVideoGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.HotReferenceVideoCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.HotReferenceVideoCountAggregateOutputType> | number
+        }
+      }
+    }
     ReferenceAnalysis: {
       payload: Prisma.$ReferenceAnalysisPayload<ExtArgs>
       fields: Prisma.ReferenceAnalysisFieldRefs
@@ -10757,6 +10834,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ReferenceAnalysisCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ReferenceAnalysisCountAggregateOutputType> | number
+        }
+      }
+    }
+    ProductSnapshot: {
+      payload: Prisma.$ProductSnapshotPayload<ExtArgs>
+      fields: Prisma.ProductSnapshotFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ProductSnapshotFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ProductSnapshotFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>
+        }
+        findFirst: {
+          args: Prisma.ProductSnapshotFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ProductSnapshotFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>
+        }
+        findMany: {
+          args: Prisma.ProductSnapshotFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>[]
+        }
+        create: {
+          args: Prisma.ProductSnapshotCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>
+        }
+        createMany: {
+          args: Prisma.ProductSnapshotCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ProductSnapshotCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>[]
+        }
+        delete: {
+          args: Prisma.ProductSnapshotDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>
+        }
+        update: {
+          args: Prisma.ProductSnapshotUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>
+        }
+        deleteMany: {
+          args: Prisma.ProductSnapshotDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ProductSnapshotUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ProductSnapshotUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>[]
+        }
+        upsert: {
+          args: Prisma.ProductSnapshotUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ProductSnapshotPayload>
+        }
+        aggregate: {
+          args: Prisma.ProductSnapshotAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateProductSnapshot>
+        }
+        groupBy: {
+          args: Prisma.ProductSnapshotGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProductSnapshotGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ProductSnapshotCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ProductSnapshotCountAggregateOutputType> | number
+        }
+      }
+    }
+    GeneratedImage: {
+      payload: Prisma.$GeneratedImagePayload<ExtArgs>
+      fields: Prisma.GeneratedImageFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.GeneratedImageFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.GeneratedImageFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>
+        }
+        findFirst: {
+          args: Prisma.GeneratedImageFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.GeneratedImageFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>
+        }
+        findMany: {
+          args: Prisma.GeneratedImageFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>[]
+        }
+        create: {
+          args: Prisma.GeneratedImageCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>
+        }
+        createMany: {
+          args: Prisma.GeneratedImageCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.GeneratedImageCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>[]
+        }
+        delete: {
+          args: Prisma.GeneratedImageDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>
+        }
+        update: {
+          args: Prisma.GeneratedImageUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>
+        }
+        deleteMany: {
+          args: Prisma.GeneratedImageDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.GeneratedImageUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.GeneratedImageUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>[]
+        }
+        upsert: {
+          args: Prisma.GeneratedImageUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$GeneratedImagePayload>
+        }
+        aggregate: {
+          args: Prisma.GeneratedImageAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateGeneratedImage>
+        }
+        groupBy: {
+          args: Prisma.GeneratedImageGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.GeneratedImageGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.GeneratedImageCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.GeneratedImageCountAggregateOutputType> | number
         }
       }
     }
@@ -14014,6 +14239,41 @@ export const RenderProfileScalarFieldEnum = {
 export type RenderProfileScalarFieldEnum = (typeof RenderProfileScalarFieldEnum)[keyof typeof RenderProfileScalarFieldEnum]
 
 
+export const HotReferenceVideoScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  platform: 'platform',
+  videoId: 'videoId',
+  sourceUrl: 'sourceUrl',
+  title: 'title',
+  creatorHandle: 'creatorHandle',
+  region: 'region',
+  category: 'category',
+  locale: 'locale',
+  hookType: 'hookType',
+  durationSec: 'durationSec',
+  publishedAt: 'publishedAt',
+  capturedAt: 'capturedAt',
+  views: 'views',
+  likes: 'likes',
+  comments: 'comments',
+  shares: 'shares',
+  engagementRate: 'engagementRate',
+  trendScore: 'trendScore',
+  replicaCount: 'replicaCount',
+  replicaSuccessCount: 'replicaSuccessCount',
+  metadata: 'metadata',
+  coverUrl: 'coverUrl',
+  videoUrl: 'videoUrl',
+  intro: 'intro',
+  scenario: 'scenario',
+  promptHint: 'promptHint',
+  credits: 'credits'
+} as const
+
+export type HotReferenceVideoScalarFieldEnum = (typeof HotReferenceVideoScalarFieldEnum)[keyof typeof HotReferenceVideoScalarFieldEnum]
+
+
 export const ReferenceAnalysisScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -14032,6 +14292,43 @@ export const ReferenceAnalysisScalarFieldEnum = {
 } as const
 
 export type ReferenceAnalysisScalarFieldEnum = (typeof ReferenceAnalysisScalarFieldEnum)[keyof typeof ReferenceAnalysisScalarFieldEnum]
+
+
+export const ProductSnapshotScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  workflowRunId: 'workflowRunId',
+  sourceUrl: 'sourceUrl',
+  title: 'title',
+  price: 'price',
+  currency: 'currency',
+  sellingPoints: 'sellingPoints',
+  promoInfo: 'promoInfo',
+  reviewSummary: 'reviewSummary',
+  createdAt: 'createdAt'
+} as const
+
+export type ProductSnapshotScalarFieldEnum = (typeof ProductSnapshotScalarFieldEnum)[keyof typeof ProductSnapshotScalarFieldEnum]
+
+
+export const GeneratedImageScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  workflowRunId: 'workflowRunId',
+  prompt: 'prompt',
+  negativePrompt: 'negativePrompt',
+  model: 'model',
+  provider: 'provider',
+  aspectRatio: 'aspectRatio',
+  resolution: 'resolution',
+  cost: 'cost',
+  status: 'status',
+  assetId: 'assetId',
+  selected: 'selected',
+  createdAt: 'createdAt'
+} as const
+
+export type GeneratedImageScalarFieldEnum = (typeof GeneratedImageScalarFieldEnum)[keyof typeof GeneratedImageScalarFieldEnum]
 
 
 export const VideoScriptScalarFieldEnum = {
@@ -14370,6 +14667,20 @@ export type EnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel> = FieldRefInp
 export type ListEnumLearnedSkillDraftStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'LearnedSkillDraftStatus[]'>
     
 
+
+/**
+ * Reference to a field of type 'BigInt'
+ */
+export type BigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt'>
+    
+
+
+/**
+ * Reference to a field of type 'BigInt[]'
+ */
+export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt[]'>
+    
+
 /**
  * Batch Payload for updateMany & deleteMany & createMany
  */
@@ -14617,7 +14928,10 @@ export type GlobalOmitConfig = {
   voiceProfile?: Prisma.VoiceProfileOmit
   brandKit?: Prisma.BrandKitOmit
   renderProfile?: Prisma.RenderProfileOmit
+  hotReferenceVideo?: Prisma.HotReferenceVideoOmit
   referenceAnalysis?: Prisma.ReferenceAnalysisOmit
+  productSnapshot?: Prisma.ProductSnapshotOmit
+  generatedImage?: Prisma.GeneratedImageOmit
   videoScript?: Prisma.VideoScriptOmit
   shotCandidate?: Prisma.ShotCandidateOmit
   shotSelection?: Prisma.ShotSelectionOmit

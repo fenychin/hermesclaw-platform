@@ -160,6 +160,12 @@ export {
   evaluateAgainstBaseline,
   suggestNextTopic,
   detectDegradation,
+  HOT_REFERENCE_PLATFORMS,
+  HOT_REFERENCE_REGIONS,
+  parseCount,
+  parseVideoIdFromUrl,
+  computeTrendScore,
+  normalizeHotReference,
 } from "./growth-content"
 export type {
   ProhibitedClaimCheck,
@@ -181,6 +187,10 @@ export type {
   EvaluationVerdict,
   AttributionDimension,
   DegradationSignal,
+  HotReferencePlatform,
+  HotReferenceRaw,
+  NormalizedHotReference,
+  HotReferenceNormalizeResult,
 } from "./growth-content"
 
 export {

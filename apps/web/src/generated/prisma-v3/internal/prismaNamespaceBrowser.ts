@@ -188,7 +188,10 @@ export const ModelName = {
   VoiceProfile: 'VoiceProfile',
   BrandKit: 'BrandKit',
   RenderProfile: 'RenderProfile',
+  HotReferenceVideo: 'HotReferenceVideo',
   ReferenceAnalysis: 'ReferenceAnalysis',
+  ProductSnapshot: 'ProductSnapshot',
+  GeneratedImage: 'GeneratedImage',
   VideoScript: 'VideoScript',
   ShotCandidate: 'ShotCandidate',
   ShotSelection: 'ShotSelection',
@@ -2911,6 +2914,41 @@ export const RenderProfileScalarFieldEnum = {
 export type RenderProfileScalarFieldEnum = (typeof RenderProfileScalarFieldEnum)[keyof typeof RenderProfileScalarFieldEnum]
 
 
+export const HotReferenceVideoScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  platform: 'platform',
+  videoId: 'videoId',
+  sourceUrl: 'sourceUrl',
+  title: 'title',
+  creatorHandle: 'creatorHandle',
+  region: 'region',
+  category: 'category',
+  locale: 'locale',
+  hookType: 'hookType',
+  durationSec: 'durationSec',
+  publishedAt: 'publishedAt',
+  capturedAt: 'capturedAt',
+  views: 'views',
+  likes: 'likes',
+  comments: 'comments',
+  shares: 'shares',
+  engagementRate: 'engagementRate',
+  trendScore: 'trendScore',
+  replicaCount: 'replicaCount',
+  replicaSuccessCount: 'replicaSuccessCount',
+  metadata: 'metadata',
+  coverUrl: 'coverUrl',
+  videoUrl: 'videoUrl',
+  intro: 'intro',
+  scenario: 'scenario',
+  promptHint: 'promptHint',
+  credits: 'credits'
+} as const
+
+export type HotReferenceVideoScalarFieldEnum = (typeof HotReferenceVideoScalarFieldEnum)[keyof typeof HotReferenceVideoScalarFieldEnum]
+
+
 export const ReferenceAnalysisScalarFieldEnum = {
   id: 'id',
   workspaceId: 'workspaceId',
@@ -2929,6 +2967,43 @@ export const ReferenceAnalysisScalarFieldEnum = {
 } as const
 
 export type ReferenceAnalysisScalarFieldEnum = (typeof ReferenceAnalysisScalarFieldEnum)[keyof typeof ReferenceAnalysisScalarFieldEnum]
+
+
+export const ProductSnapshotScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  workflowRunId: 'workflowRunId',
+  sourceUrl: 'sourceUrl',
+  title: 'title',
+  price: 'price',
+  currency: 'currency',
+  sellingPoints: 'sellingPoints',
+  promoInfo: 'promoInfo',
+  reviewSummary: 'reviewSummary',
+  createdAt: 'createdAt'
+} as const
+
+export type ProductSnapshotScalarFieldEnum = (typeof ProductSnapshotScalarFieldEnum)[keyof typeof ProductSnapshotScalarFieldEnum]
+
+
+export const GeneratedImageScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  workflowRunId: 'workflowRunId',
+  prompt: 'prompt',
+  negativePrompt: 'negativePrompt',
+  model: 'model',
+  provider: 'provider',
+  aspectRatio: 'aspectRatio',
+  resolution: 'resolution',
+  cost: 'cost',
+  status: 'status',
+  assetId: 'assetId',
+  selected: 'selected',
+  createdAt: 'createdAt'
+} as const
+
+export type GeneratedImageScalarFieldEnum = (typeof GeneratedImageScalarFieldEnum)[keyof typeof GeneratedImageScalarFieldEnum]
 
 
 export const VideoScriptScalarFieldEnum = {

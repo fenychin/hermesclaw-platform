@@ -28,6 +28,8 @@ export interface GenerateScriptInput {
   claims?: string[]
   targetDurationSec?: number
   shotsCount?: number
+  /** 关联生产轮次（P2-2 项目管理/详情钻入锚点；前端 use-content-factory 已传，此前服务端漏收） */
+  workflowRunId?: string
 }
 
 export async function generateAndStoreScript(
@@ -74,11 +76,12 @@ export async function generateAndStoreScript(
     shotsCount: input.shotsCount,
   })
 
-  // 6. 落库（storyboard JSON + 证据引用 + 版本）
+  // 6. 落库（storyboard JSON + 证据引用 + 版本 + 关联轮次 runId）
   const stored = await prisma.videoScript.create({
     data: {
       id: `script-${crypto.randomUUID()}`,
       workspaceId,
+      workflowRunId: input.workflowRunId ?? null,
       personaProfileId: persona.id,
       storyboard: result.storyboard as unknown as Prisma.InputJsonValue,
       cta: result.script.cta,

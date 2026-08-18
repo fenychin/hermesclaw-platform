@@ -52,6 +52,11 @@ export function mapNodeType(rawType: string): string {
   if (rawType === 'skill') return 'skill-call'
   if (rawType === 'agent') return 'agent-call'
   if (rawType === 'connector') return 'connector-call'
+  // data-write（如抽卡选片落库）：数据写入由对应 REST API 承载（shots/select），
+  // DAG 节点仅作流程声明 → 映射 noop 直通
+  // task（内部动作声明，如 schedule-performance-snapshots）：执行引擎无对应 executor，
+  // 动作由 REST API 层承载（analytics/fetch、feedback/evaluate）→ 同样 noop 直通
+  if (rawType === 'data-write' || rawType === 'task') return 'noop'
   return rawType
 }
 

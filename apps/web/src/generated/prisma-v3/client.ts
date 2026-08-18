@@ -795,10 +795,29 @@ export type BrandKit = Prisma.BrandKitModel
  */
 export type RenderProfile = Prisma.RenderProfileModel
 /**
+ * Model HotReferenceVideo
+ * 爆款参考视频库（Growth Pack 阶段2：对标 oumomo 爆款库，6 维筛选）
+ * 维度：platform / region / category / hookType / capturedAt（时间窗）/ views（热度排序）
+ */
+export type HotReferenceVideo = Prisma.HotReferenceVideoModel
+/**
  * Model ReferenceAnalysis
  * 
  */
 export type ReferenceAnalysis = Prisma.ReferenceAnalysisModel
+/**
+ * Model ProductSnapshot
+ * 促销视频（promo-video Agent）：电商商品页快照。
+ * 商品链接解析产物：标题/价格/卖点/促销信息，作为促销脚本的证据源
+ * （evidenceRefs 引用 productSnapshot:{id}），替代爆款复刻的反拆链路。
+ */
+export type ProductSnapshot = Prisma.ProductSnapshotModel
+/**
+ * Model GeneratedImage
+ * 图像生成（image-gen Agent）：文生图/图生图候选与入库记录。
+ * 候选 → 人工选图（selected=true 即入素材库）；无审批门，选图即人审。
+ */
+export type GeneratedImage = Prisma.GeneratedImageModel
 /**
  * Model VideoScript
  * 

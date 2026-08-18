@@ -158,7 +158,7 @@ export function OutboundConversationFlow({ agentName }: { agentName: string }) {
           )}
 
           {m.kind === "approval" && (
-            <div className="max-w-[85%] space-y-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-4">
+            <div className="max-w-[85%] space-y-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
               <div className="flex items-center gap-2 text-sm font-medium"><ShieldCheck className="size-4 text-warning" /> 审批线索清单（决策 2/2）</div>
               <p className="text-sm text-muted-foreground">{m.text}</p>
               <div className="flex gap-2">
@@ -179,7 +179,7 @@ export function OutboundConversationFlow({ agentName }: { agentName: string }) {
                 </div>
               )}
               {deliveryReceipt && (
-                <p className="text-sm">回执 outcome: <span className={deliveryReceipt.outcome === "success" ? "text-emerald-600" : "text-danger"}>{deliveryReceipt.outcome}</span>{deliveryReceipt.simulated && <span className="ml-2 text-amber-600 font-mono text-xs">SIMULATED</span>}</p>
+                <p className="text-sm">回执 outcome: <span className={deliveryReceipt.outcome === "success" ? "text-success" : "text-danger"}>{deliveryReceipt.outcome}</span>{deliveryReceipt.simulated && <span className="ml-2 text-warning font-mono text-xs">SIMULATED</span>}</p>
               )}
             </div>
           )}

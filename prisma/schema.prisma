@@ -4200,6 +4200,49 @@ model RenderProfile {
 
 // ─── 生产资产 ────────────────────────────────────────────────
 
+/// 爆款参考视频库（Growth Pack 阶段2：对标 oumomo 爆款库，6 维筛选）
+/// 维度：platform / region / category / hookType / capturedAt（时间窗）/ views（热度排序）
+model HotReferenceVideo {
+  id                  String   @id
+  workspaceId         String   @default("default")
+  platform            String // TIKTOK / YOUTUBE_SHORTS / REELS
+  videoId             String // 平台视频 ID（同平台去重键）
+  sourceUrl           String
+  title               String
+  creatorHandle       String?
+  region              String @default("US") // US / UK / DE / SEA …
+  category            String @default("general") // 类目（cleaning / kitchen / tools …）
+  locale              String   @default("en")
+  hookType            String? // 主钩子类型（与反拆 hookTypes 词表对齐）
+  durationSec         Int?
+  publishedAt         DateTime?
+  capturedAt          DateTime @default(now()) // 数据采集时间（热度快照）
+  views               BigInt   @default(0)
+  likes               BigInt   @default(0)
+  comments            BigInt   @default(0)
+  shares              BigInt   @default(0)
+  engagementRate      Float? // (likes+comments+shares)/views
+  trendScore          Float? // 热度分（时间衰减 + 互动加权）
+  replicaCount        Int      @default(0) // 被复刻次数（2.5 热度回填）
+  replicaSuccessCount Int      @default(0) // 复刻成片达标次数
+  metadata            Json? // 弹性字段：反拆摘要 / 标签等
+  /** 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入） */
+  coverUrl            String? // 首帧封面图 URL（9:16 竖版）
+  videoUrl            String? // 视频文件 URL（hover 播放）
+  intro               String? // 模板介绍
+  scenario            String? // 使用场景
+  promptHint          String? // 模板提示词（用户可在此基础上修改）
+  credits             Int      @default(75) // 生成所需积分
+
+  @@unique([workspaceId, platform, videoId])
+  @@index([workspaceId, platform, capturedAt])
+  @@index([workspaceId, region, capturedAt])
+  @@index([workspaceId, category, capturedAt])
+  @@index([workspaceId, hookType])
+  @@index([workspaceId, views])
+  @@map("hot_reference_videos")
+}
+
 model ReferenceAnalysis {
   id               String   @id
   workspaceId      String   @default("default")
@@ -4219,6 +4262,59 @@ model ReferenceAnalysis {
   @@index([workspaceId])
   @@index([workflowRunId])
   @@map("reference_analyses")
+}
+
+// ============================================================
+// 内容工厂 v2 · P1 新增模型
+// ============================================================
+
+/// 促销视频（promo-video Agent）：电商商品页快照。
+/// 商品链接解析产物：标题/价格/卖点/促销信息，作为促销脚本的证据源
+/// （evidenceRefs 引用 productSnapshot:{id}），替代爆款复刻的反拆链路。
+model ProductSnapshot {
+  id            String   @id
+  workspaceId   String   @default("default")
+  workflowRunId String?
+  sourceUrl     String
+  title         String
+  price         String   @default("")
+  currency      String   @default("USD")
+  /// 卖点列表（JSON string[]），每条作为脚本事实主张的证据
+  sellingPoints Json
+  /// 促销信息（JSON：{ promo, discount, deadline? }）
+  promoInfo     Json?
+  reviewSummary String?
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@map("product_snapshots")
+}
+
+/// 图像生成（image-gen Agent）：文生图/图生图候选与入库记录。
+/// 候选 → 人工选图（selected=true 即入素材库）；无审批门，选图即人审。
+model GeneratedImage {
+  id            String   @id
+  workspaceId   String   @default("default")
+  workflowRunId String?
+  prompt        String
+  negativePrompt String  @default("")
+  model         String
+  provider      String
+  aspectRatio   String   @default("1:1")
+  resolution    String   @default("1024x1024")
+  cost          Float    @default(0)
+  /// pending | generated | failed
+  status        String   @default("generated")
+  assetId       String
+  /// 人工选图入素材库（同一 workflowRun 内多选一或全弃）
+  selected      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId])
+  @@index([workflowRunId])
+  @@index([workspaceId, selected])
+  @@map("generated_images")
 }
 
 model VideoScript {

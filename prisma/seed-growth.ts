@@ -101,20 +101,24 @@ export async function seedGrowth(prisma: PrismaClient): Promise<void> {
     },
   })
 
-  await prisma.renderProfile.upsert({
-    where: { id: 'render-demo-1' },
-    update: {},
-    create: {
-      id: 'render-demo-1',
-      workspaceId: ws,
-      name: 'Seedance 2.5（BytePlus 官方通道）',
-      provider: 'byteplus',
-      model: 'seedance-2.5',
-      tier: 'standard',
-      endpoint: null,
-      fallbackChain: [],
-      unitPrice: 0.5,
-      maxCostPerRun: 30, // 必填：成本熔断依据
-    },
-  })
+  // RenderProfile：与 const_info v2 模型清单同步（5 视频 + 3 图像）
+  // unitPrice：视频按每镜候选单价（USD）；图像按每张单价。maxCostPerRun 为单轮熔断上限。
+  await prisma.renderProfile.deleteMany({ where: { id: 'render-demo-1' } }) // 清理 v1 旧记录
+  const renderProfiles = [
+    { id: 'render-video-seedance-2.5', name: 'Seedance 2.5（BytePlus 官方通道）', provider: 'byteplus', model: 'seedance-2.5', tier: 'standard', unitPrice: 0.5, maxCostPerRun: 30 },
+    { id: 'render-video-seedance-2.0', name: 'Seedance 2.0（均衡档）', provider: 'byteplus', model: 'seedance-2.0', tier: 'standard', unitPrice: 0.3, maxCostPerRun: 30 },
+    { id: 'render-video-minmax-h3', name: 'MinMax H3（指令跟随强）', provider: 'minimax', model: 'minmax-h3', tier: 'standard', unitPrice: 0.4, maxCostPerRun: 30 },
+    { id: 'render-video-kling-v3', name: 'Kling V3（中文口型适配）', provider: 'kling', model: 'kling-v3', tier: 'standard', unitPrice: 0.45, maxCostPerRun: 30 },
+    { id: 'render-video-veo-3.1', name: 'Veo 3.1（顶级画质）', provider: 'google', model: 'veo-3.1', tier: 'premium', unitPrice: 0.8, maxCostPerRun: 40 },
+    { id: 'render-image-gpt-image-2', name: 'GPT Image 2（指令理解最佳）', provider: 'openai', model: 'gpt-image-2', tier: 'standard', unitPrice: 0.12, maxCostPerRun: 10 },
+    { id: 'render-image-nano-banana-2', name: 'Nano Banana 2（批量试款）', provider: 'google', model: 'nano-banana-2', tier: 'standard', unitPrice: 0.06, maxCostPerRun: 10 },
+    { id: 'render-image-seedream-5-pro', name: 'Seedream-5.0-pro（国产旗舰）', provider: 'byteplus', model: 'seedream-5.0-pro', tier: 'standard', unitPrice: 0.1, maxCostPerRun: 10 },
+  ]
+  for (const rp of renderProfiles) {
+    await prisma.renderProfile.upsert({
+      where: { id: rp.id },
+      update: {},
+      create: { workspaceId: ws, endpoint: null, fallbackChain: [], ...rp },
+    })
+  }
 }

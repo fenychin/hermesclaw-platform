@@ -3,6 +3,12 @@
 /**
  * PipelineStepper —— 九段流水线横向可视化（ORRIX §3.4.3 核心差异化 UI）
  * 每段节点卡片：状态 / 耗时 / 成本 / Receipt 状态，点击展开该段工作区。
+ *
+ * Vercel 风格对齐（v3.1）：
+ *  —— 节点卡片统一 rounded-lg + border-border，去除 bg-brand/5 等 tint
+ *  —— active 态用 border-foreground + bg-secondary（单色层次）
+ *  —— 失败/待审批态用语义色边框（border-danger/40, border-warning/40），不加 bg tint
+ *  —— 连接线统一 bg-border
  */
 import { CheckCircle2, Loader2, Circle, AlertTriangle, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -20,9 +26,9 @@ export interface PipelineStage {
 function StageIcon({ status }: { status: PipelineStage["status"] }) {
   switch (status) {
     case "completed":
-      return <CheckCircle2 className="size-4 text-emerald-600" />;
+      return <CheckCircle2 className="size-4 text-success" />;
     case "running":
-      return <Loader2 className="size-4 animate-spin text-brand" />;
+      return <Loader2 className="size-4 animate-spin text-foreground" />;
     case "failed":
       return <AlertTriangle className="size-4 text-danger" />;
     case "pending-approval":
@@ -60,9 +66,9 @@ export function PipelineStepper({
               onClick={() => (stage.onSelect ?? onSelect)?.(stage.id)}
               className={cn(
                 "flex flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left transition-colors shrink-0",
-                active ? "border-brand bg-brand/5" : "border-border hover:border-brand/40",
-                stage.status === "failed" && "border-danger/30 bg-danger/5",
-                stage.status === "pending-approval" && "border-warning/30 bg-warning/5",
+                active ? "border-foreground bg-secondary" : "border-border bg-card hover:bg-accent",
+                stage.status === "failed" && "border-danger/40",
+                stage.status === "pending-approval" && "border-warning/40",
               )}
             >
               <div className="flex items-center gap-1.5 text-xs font-medium">

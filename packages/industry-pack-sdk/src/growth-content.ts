@@ -449,6 +449,219 @@ export function detectDegradation(
   return { degrade: false }
 }
 
+// ══════════════════════════════════════════════════════════════
+// 爆款参考库（Growth Pack 阶段 2.2 —— 数据摄入纯逻辑：清洗/标准化/热度分）
+// ══════════════════════════════════════════════════════════════
+
+export const HOT_REFERENCE_PLATFORMS = ["TIKTOK", "YOUTUBE_SHORTS", "REELS"] as const
+export type HotReferencePlatform = (typeof HOT_REFERENCE_PLATFORMS)[number]
+
+/** 支持的地区码（oumomo 同款 6 维筛选之 region 维） */
+export const HOT_REFERENCE_REGIONS = ["US", "UK", "DE", "SEA", "JP", "KR"] as const
+
+/** 单条原始数据：采集器/provider 输出，字段宽松待清洗 */
+export interface HotReferenceRaw {
+  platform: string
+  videoId?: string
+  sourceUrl: string
+  title: string
+  creatorHandle?: string
+  region?: string
+  category?: string
+  locale?: string
+  hookType?: string
+  durationSec?: number
+  publishedAt?: string
+  /** 平台 API 常见缩写（"1.2M"）或数字字符串 */
+  views?: number | string
+  likes?: number | string
+  comments?: number | string
+  shares?: number | string
+  metadata?: Record<string, unknown>
+  /** 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入） */
+  coverUrl?: string
+  videoUrl?: string
+  intro?: string
+  scenario?: string
+  promptHint?: string
+  credits?: number
+}
+
+/** 清洗后的标准化记录（对齐 HotReferenceVideo 模型热度字段） */
+export interface NormalizedHotReference {
+  platform: HotReferencePlatform
+  videoId: string
+  sourceUrl: string
+  title: string
+  creatorHandle?: string
+  region: string
+  category: string
+  locale: string
+  hookType?: string
+  durationSec?: number
+  publishedAt?: string
+  views: bigint
+  likes: bigint
+  comments: bigint
+  shares: bigint
+  engagementRate: number
+  trendScore: number
+  metadata?: Record<string, unknown>
+  /** 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入） */
+  coverUrl?: string
+  videoUrl?: string
+  intro?: string
+  scenario?: string
+  promptHint?: string
+  credits?: number
+}
+
+export type HotReferenceNormalizeResult =
+  | { ok: true; value: NormalizedHotReference }
+  | { ok: false; reason: string }
+
+/** "1.2M" / "15K" / "2B" / 12345 → 非负 bigint（清洗规则：解析失败按 0） */
+export function parseCount(input?: number | string): bigint {
+  if (input === undefined || input === null || input === "") return 0n
+  const raw = String(input).trim().toUpperCase()
+  const m = raw.match(/^([\d.]+)\s*([KMB])?$/)
+  if (!m) return 0n
+  const num = Number(m[1])
+  if (!Number.isFinite(num) || num < 0) return 0n
+  const mult = m[2] === "K" ? 1e3 : m[2] === "M" ? 1e6 : m[2] === "B" ? 1e9 : 1
+  return BigInt(Math.round(num * mult))
+}
+
+/** 从平台 URL 解析 videoId（去重键）；短链无法解析返回 null */
+export function parseVideoIdFromUrl(platform: HotReferencePlatform, url: string): string | null {
+  try {
+    const u = new URL(url)
+    const path = u.pathname.replace(/\/+$/, "")
+    if (platform === "TIKTOK") {
+      // .../video/1234567890 或 /photo/{id}
+      const m = path.match(/\/(?:video|photo)\/(\d+)/)
+      return m?.[1] ?? null
+    }
+    if (platform === "YOUTUBE_SHORTS") {
+      // youtu.be/{id}、/shorts/{id}、watch?v={id}
+      if (u.hostname === "youtu.be") return path.slice(1) || null
+      const m = path.match(/\/shorts\/([\w-]+)/)
+      if (m) return m[1]
+      const v = u.searchParams.get("v")
+      return v ?? null
+    }
+    // REELS：/reel/{id} 或 /reels/{id}
+    const m = path.match(/\/reels?\/([\w-]+)/)
+    return m?.[1] ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 热度分：时间衰减（7 天半衰期）+ 互动加权（评论 ×2 / 分享 ×3）+ 播放量 log 缩放。
+ * 输出 0-100，两位小数。
+ */
+export function computeTrendScore(input: {
+  views: bigint
+  likes: bigint
+  comments: bigint
+  shares: bigint
+  publishedAt?: string
+  now?: Date
+}): number {
+  const views = Number(input.views)
+  const likes = Number(input.likes)
+  const comments = Number(input.comments)
+  const shares = Number(input.shares)
+  const now = input.now ?? new Date()
+  const published = input.publishedAt ? new Date(input.publishedAt) : now
+  const ageDays = Math.max(0, (now.getTime() - (published.getTime() || now.getTime())) / 86_400_000)
+  const decay = 0.5 ** (ageDays / 7)
+
+  // 互动率：评论/分享权重高于点赞；20% 封顶
+  const engagement = views > 0 ? (likes + 2 * comments + 3 * shares) / views : 0
+  const engagementScore = Math.min(engagement / 0.2, 1)
+  // 播放量 log10 缩放：1000 万封顶（log10(1e7)=7）
+  const viewsScore = Math.min(Math.log10(views + 1) / 7, 1)
+
+  const score = (0.6 * engagementScore + 0.4 * viewsScore) * decay * 100
+  return Math.round(score * 100) / 100
+}
+
+/**
+ * 清洗 + 标准化单条原始数据。
+ * 无效条目返回 ok:false + reason（批量摄入时收集到 skipped，不中断整批）。
+ */
+export function normalizeHotReference(
+  raw: HotReferenceRaw,
+  now: Date = new Date(),
+): HotReferenceNormalizeResult {
+  const platform = String(raw.platform ?? "").trim().toUpperCase() as HotReferencePlatform
+  if (!HOT_REFERENCE_PLATFORMS.includes(platform)) {
+    return { ok: false, reason: `不支持的平台：${raw.platform}（支持 ${HOT_REFERENCE_PLATFORMS.join("/")}）` }
+  }
+  if (!raw.title || !raw.title.trim()) {
+    return { ok: false, reason: "title 为空" }
+  }
+  if (!raw.sourceUrl || !raw.sourceUrl.trim()) {
+    return { ok: false, reason: "sourceUrl 为空" }
+  }
+
+  const videoId = raw.videoId?.trim() || parseVideoIdFromUrl(platform, raw.sourceUrl)
+  if (!videoId) {
+    return { ok: false, reason: `无法解析 videoId（短链请先展开）：${raw.sourceUrl}` }
+  }
+
+  const views = parseCount(raw.views)
+  const likes = parseCount(raw.likes)
+  const comments = parseCount(raw.comments)
+  const shares = parseCount(raw.shares)
+
+  const publishedAt = raw.publishedAt && !Number.isNaN(new Date(raw.publishedAt).getTime())
+    ? new Date(raw.publishedAt).toISOString()
+    : undefined
+
+  const engagementRate = views > 0n
+    ? Number(((likes + comments + shares) * 10000n) / views) / 10000
+    : 0
+
+  const trendScore = computeTrendScore({ views, likes, comments, shares, publishedAt, now })
+
+  return {
+    ok: true,
+    value: {
+      platform,
+      videoId,
+      sourceUrl: raw.sourceUrl.trim(),
+      title: raw.title.trim(),
+      creatorHandle: raw.creatorHandle?.trim() || undefined,
+      region: (raw.region ?? "US").trim().toUpperCase(),
+      category: (raw.category ?? "general").trim().toLowerCase(),
+      locale: (raw.locale ?? "en").trim().toLowerCase(),
+      hookType: raw.hookType?.trim() || undefined,
+      durationSec:
+        raw.durationSec !== undefined && Number.isFinite(raw.durationSec) && raw.durationSec >= 0
+          ? Math.round(raw.durationSec)
+          : undefined,
+      publishedAt,
+      views,
+      likes,
+      comments,
+      shares,
+      engagementRate,
+      trendScore,
+      metadata: raw.metadata,
+      coverUrl: raw.coverUrl?.trim(),
+      videoUrl: raw.videoUrl?.trim(),
+      intro: raw.intro?.trim(),
+      scenario: raw.scenario?.trim(),
+      promptHint: raw.promptHint?.trim(),
+      credits: raw.credits,
+    },
+  }
+}
+
 
 
 
