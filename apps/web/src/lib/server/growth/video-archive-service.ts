@@ -181,25 +181,35 @@ export interface YoutubeTrendingItem {
  * 用 yt-dlp 抓 hashtag #shorts 页面的 flat-playlist（无需 API key），过滤 /shorts/ 直链。
  */
 export async function fetchYoutubeShortsTrending(limit = 20): Promise<YoutubeTrendingItem[]> {
-  const { stdout } = await execFileAsync(
-    ytdlpPath(),
-    [
-      ...ytdlpProxyArgs(),
-      "--js-runtimes", "node",
-      "--flat-playlist",
-      "--print", "%(url)s\t%(title)s",
-      "https://www.youtube.com/hashtag/shorts",
-    ],
-    { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
-  );
+  const hashtags = ["shorts", "viral", "foryou", "fyp", "funny", "trending"];
   const items: YoutubeTrendingItem[] = [];
-  for (const line of stdout.split("\n")) {
-    const idx = line.indexOf("\t");
-    if (idx < 0) continue;
-    const url = line.slice(0, idx).trim();
-    const title = line.slice(idx + 1).trim();
-    if (url.includes("/shorts/")) items.push({ url, title });
-    if (items.length >= limit) break;
+  const seen = new Set<string>();
+  for (const tag of hashtags) {
+    const { stdout } = await execFileAsync(
+      ytdlpPath(),
+      [
+        ...ytdlpProxyArgs(),
+        "--js-runtimes", "node",
+        "--flat-playlist",
+        "--playlist-end", "50",
+        "--print", "%(url)s\t%(title)s",
+        `https://www.youtube.com/hashtag/${tag}`,
+      ],
+      { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
+    );
+    for (const line of stdout.split("\n")) {
+      const idx = line.indexOf("\t");
+      if (idx < 0) continue;
+      const url = line.slice(0, idx).trim();
+      if (!url.includes("/shorts/")) continue;
+      const title = line.slice(idx + 1).trim();
+      const videoId = (url.split("/shorts/")[1] ?? "").split(/[?#]/)[0];
+      if (videoId && !seen.has(videoId)) {
+        seen.add(videoId);
+        items.push({ url, title });
+        if (items.length >= limit) return items;
+      }
+    }
   }
   return items;
 }
