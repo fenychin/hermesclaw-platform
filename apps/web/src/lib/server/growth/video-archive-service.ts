@@ -169,3 +169,37 @@ export async function listPendingArchive(workspaceId: string, limit = 50) {
     take: limit,
   });
 }
+
+/** YouTube Shorts 热门项（yt-dlp 抓 hashtag #shorts，零成本无需 API） */
+export interface YoutubeTrendingItem {
+  url: string;
+  title: string;
+}
+
+/**
+ * 抓取 YouTube Shorts 热门列表（TOP N）。
+ * 用 yt-dlp 抓 hashtag #shorts 页面的 flat-playlist（无需 API key），过滤 /shorts/ 直链。
+ */
+export async function fetchYoutubeShortsTrending(limit = 20): Promise<YoutubeTrendingItem[]> {
+  const { stdout } = await execFileAsync(
+    ytdlpPath(),
+    [
+      ...ytdlpProxyArgs(),
+      "--js-runtimes", "node",
+      "--flat-playlist",
+      "--print", "%(url)s\t%(title)s",
+      "https://www.youtube.com/hashtag/shorts",
+    ],
+    { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
+  );
+  const items: YoutubeTrendingItem[] = [];
+  for (const line of stdout.split("\n")) {
+    const idx = line.indexOf("\t");
+    if (idx < 0) continue;
+    const url = line.slice(0, idx).trim();
+    const title = line.slice(idx + 1).trim();
+    if (url.includes("/shorts/")) items.push({ url, title });
+    if (items.length >= limit) break;
+  }
+  return items;
+}

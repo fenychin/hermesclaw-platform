@@ -125,6 +125,23 @@ export function HotReferenceGrid({
     }
   };
 
+  /** 抓 YouTube Shorts 热门榜单（TOP20，零成本无需 API） */
+  const fetchTrending = async () => {
+    setSeeding(true);
+    setError(null);
+    try {
+      await libraryFetch("/api/growth/factory/library/ingest-youtube-trending", {
+        method: "POST",
+        body: JSON.stringify({ limit: 20 }),
+      });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "抓取 YouTube 热门失败");
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   /** 归档单个视频：转存本地/OSS，成功后回填 videoUrl/coverUrl */
   const archiveOne = useCallback(async (id: string) => {
     if (archivingRef.current.has(id)) return;
@@ -194,6 +211,16 @@ export function HotReferenceGrid({
             <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
           </div>
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void fetchTrending()}
+              disabled={loading || seeding}
+              title="抓 YouTube Shorts 热门榜单（TOP20，yt-dlp 抓 hashtag #shorts，无需 API）"
+            >
+              {seeding ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : <Sparkles className="mr-1 size-3.5" />}
+              抓 YouTube 热门
+            </Button>
             <Button
               variant="outline"
               size="sm"
