@@ -136,6 +136,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip3 install --no-cache-dir --break-system-packages -i https://pypi.tuna.tsinghua.edu.cn/simple yt-dlp \
     || pip3 install --no-cache-dir --break-system-packages yt-dlp
 
+# deno：yt-dlp 解析 YouTube 下载格式所需的 JS runtime（YouTube sig 解密依赖）
+# 缺失会导致 "Requested format is not available"（格式列表不完整）
+RUN curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh \
+    && deno --version
+
 # D-P0-3 修复：添加 non-root user，避免容器以 root 运行
 # —— 原配置无 USER 指令，容器以 root 运行；与 read_only: true + openclaw_state:/root/.openclaw
 #    卷配套，逃逸风险高
