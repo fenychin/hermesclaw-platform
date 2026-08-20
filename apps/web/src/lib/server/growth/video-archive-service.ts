@@ -49,6 +49,12 @@ function ytdlpProxyArgs(): string[] {
   return proxy ? ["--proxy", proxy] : [];
 }
 
+/** yt-dlp cookie 参数（YouTube bot 检测时需登录态，YTDLP_COOKIES 指向 cookie 文件路径） */
+function ytdlpCookieArgs(): string[] {
+  const cookies = process.env.YTDLP_COOKIES;
+  return cookies ? ["--cookies", cookies] : [];
+}
+
 /** 归档单个爆款案例视频：抓取 → 转码 → 存储 → 回写 */
 export async function archiveHotReference(workspaceId: string, id: string): Promise<ArchiveResult> {
   const rec = await prisma.hotReferenceVideo.findFirst({ where: { id, workspaceId } });
@@ -68,6 +74,7 @@ export async function archiveHotReference(workspaceId: string, id: string): Prom
       ytdlpPath(),
       [
         ...ytdlpProxyArgs(),
+        ...ytdlpCookieArgs(),
         "--js-runtimes", "node",
         "-f", "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
         "--merge-output-format", "mp4",
@@ -189,6 +196,7 @@ export async function fetchYoutubeShortsTrending(limit = 20): Promise<YoutubeTre
       ytdlpPath(),
       [
         ...ytdlpProxyArgs(),
+        ...ytdlpCookieArgs(),
         "--js-runtimes", "node",
         "--flat-playlist",
         "--playlist-end", "50",

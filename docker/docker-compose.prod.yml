@@ -217,6 +217,8 @@ services:
       OSS_BUCKET: ${OSS_BUCKET:-}
       OSS_REGION: ${OSS_REGION:-}
       OSS_CDN_DOMAIN: ${OSS_CDN_DOMAIN:-}
+      # yt-dlp YouTube cookie 文件路径（YouTube bot 检测时需登录态，可选）
+      YTDLP_COOKIES: ${YTDLP_COOKIES:-}
 
     volumes:
       # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
