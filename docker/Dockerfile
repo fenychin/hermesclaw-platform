@@ -138,8 +138,9 @@ RUN pip3 install --no-cache-dir --break-system-packages -i https://pypi.tuna.tsi
 
 # deno：yt-dlp 解析 YouTube 下载格式所需的 JS runtime（YouTube sig 解密依赖）
 # 缺失会导致 "Requested format is not available"（格式列表不完整）
-# slim 镜像无 unzip，用 python3 解压 GitHub release 单文件二进制
-RUN curl -fsSL https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip -o /tmp/deno.zip \
+# slim 镜像无 unzip，用 python3 解压；ghproxy 加速 GitHub release，失败回退直连
+RUN (curl -fsSL --max-time 120 "https://ghproxy.com/https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip" -o /tmp/deno.zip \
+     || curl -fsSL --max-time 300 "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip" -o /tmp/deno.zip) \
     && python3 -c "import zipfile; zipfile.ZipFile('/tmp/deno.zip').extract('deno', '/usr/local/bin')" \
     && chmod +x /usr/local/bin/deno \
     && rm -f /tmp/deno.zip \
