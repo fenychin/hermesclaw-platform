@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
-import { Loader2, Sparkles, AlertTriangle, Archive } from "lucide-react";
+import { Loader2, Sparkles, AlertTriangle, Archive, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HotReferenceVideoCard } from "./hot-reference-video-card";
 import { HotReferenceDetailModal } from "./hot-reference-detail-modal";
@@ -142,6 +142,25 @@ export function HotReferenceGrid({
     }
   };
 
+  /** 删除单个爆款记录 */
+  const deleteOne = useCallback(async (id: string) => {
+    try {
+      await libraryFetch(`/api/growth/factory/library/${id}`, { method: "DELETE" });
+      setData((prev) => (prev ? { ...prev, items: prev.items.filter((it) => it.id !== id) } : prev));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "删除失败");
+    }
+  }, []);
+
+  /** 批量删除无法归档（failed）的记录 */
+  const deleteFailed = useCallback(async () => {
+    const failed = (data?.items ?? []).filter((it) => it.videoArchiveStatus === "failed");
+    if (failed.length === 0) return;
+    for (const it of failed) {
+      await deleteOne(it.id);
+    }
+  }, [data, deleteOne]);
+
   /** 归档单个视频：转存本地/OSS，成功后回填 videoUrl/coverUrl */
   const archiveOne = useCallback(async (id: string) => {
     if (archivingRef.current.has(id)) return;
@@ -198,6 +217,7 @@ export function HotReferenceGrid({
   const pendingCount = (data?.items ?? []).filter(
     (it) => it.videoArchiveStatus === "none" || it.videoArchiveStatus === "failed",
   ).length;
+  const failedCount = (data?.items ?? []).filter((it) => it.videoArchiveStatus === "failed").length;
 
   return (
     <div className={cn("w-full", className)}>
@@ -234,9 +254,19 @@ export function HotReferenceGrid({
           归档全部{pendingCount > 0 ? `（${pendingCount}）` : ""}
         </Button>
         <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-          {loading ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
-          刷新
-        </Button>
+              {loading ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
+              刷新
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void deleteFailed()}
+              disabled={loading || failedCount === 0}
+              title={failedCount > 0 ? `删除 ${failedCount} 条无法归档的记录` : "暂无无法归档的记录"}
+            >
+              <Trash2 className="mr-1 size-3.5" />
+              删除失败{failedCount > 0 ? `（${failedCount}）` : ""}
+            </Button>
       </div>
 
       {error && (
@@ -267,6 +297,7 @@ export function HotReferenceGrid({
                 item={item}
                 onClick={setSelected}
                 onArchive={archiveOne}
+                onDelete={deleteOne}
                 archiving={archivingIds.has(item.id)}
               />
             ))}

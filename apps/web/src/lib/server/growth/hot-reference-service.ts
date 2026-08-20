@@ -448,3 +448,21 @@ export async function recordReplicaOutcome(
     replicaSuccessCount: updated.replicaSuccessCount,
   }
 }
+
+/** 删除爆款记录（无法归档/失效时清理） */
+export async function deleteHotReference(workspaceId: string, id: string) {
+  const rec = await prisma.hotReferenceVideo.findFirst({ where: { id, workspaceId } });
+  if (!rec) throw new Error(`记录不存在或跨租户：${id}`);
+  await prisma.hotReferenceVideo.delete({ where: { id } });
+  await writeAuditLog({
+    actor: "system",
+    action: AuditAction.GROWTH_PROSPECT_SCORE,
+    targetType: "hot-reference-video",
+    targetId: id,
+    detail: `删除爆款记录（${rec.platform}/${rec.videoId}）`,
+    riskLevel: "low",
+    workspaceId,
+    contextSnapshot: { platform: rec.platform, videoId: rec.videoId },
+  });
+  return { id };
+}

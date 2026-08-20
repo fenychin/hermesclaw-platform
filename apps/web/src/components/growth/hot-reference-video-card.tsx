@@ -2,7 +2,7 @@
 
 import { useRef, useState, memo } from "react";
 import { cn } from "@/lib/utils";
-import { Play, Eye, Heart, Archive, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import { Play, Eye, Heart, Archive, CheckCircle2, AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import type { HotReferenceListItem } from "@/lib/server/growth/hot-reference-service";
 
 interface HotReferenceVideoCardProps {
@@ -10,6 +10,8 @@ interface HotReferenceVideoCardProps {
   onClick?: (item: HotReferenceListItem) => void;
   /** 点击归档按钮回调（转存本地/OSS） */
   onArchive?: (id: string) => void;
+  /** 删除该记录 */
+  onDelete?: (id: string) => void;
   /** 当前卡片是否正在归档 */
   archiving?: boolean;
 }
@@ -32,6 +34,7 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
   item,
   onClick,
   onArchive,
+  onDelete,
   archiving = false,
 }: HotReferenceVideoCardProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -61,6 +64,11 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
   const handleArchive = (e: React.MouseEvent) => {
     e.stopPropagation();
     onArchive?.(item.id);
+  };
+
+  const handleDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onDelete?.(item.id);
   };
 
   return (
@@ -188,6 +196,16 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
             >
               {archiving ? <Loader2 className="size-3 animate-spin" /> : <Archive className="size-3" />}
               {archiving ? "归档中…" : status === "failed" ? "重试" : "归档"}
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="flex items-center rounded-md px-1.5 py-1 text-[10px] text-muted-foreground transition-colors hover:text-destructive"
+              title="删除该记录"
+            >
+              <Trash2 className="size-3" />
             </button>
           )}
         </div>
