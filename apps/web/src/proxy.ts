@@ -224,7 +224,9 @@ function buildCspHeader(nonce: string): string {
     isDev
       ? "style-src 'self' 'unsafe-inline'"
       : "style-src 'self' 'unsafe-inline' 'report-sample'",
-    "img-src 'self' data: blob: https://lh3.googleusercontent.com",
+    "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.aliyuncs.com",
+    // 视频归档转存 OSS：OSS 直链播放（<video>/<img>）需放行 OSS 域名，否则 CSP 拦截
+    "media-src 'self' blob: https://*.aliyuncs.com",
     "font-src 'self'",
     // D-P1-5 修复 + P1-4 修复：WebSocket 协议支持
     // - dev: ws://localhost:7001（screencast）+ ws://localhost:6080（VNC websockify）
