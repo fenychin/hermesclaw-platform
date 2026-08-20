@@ -32,6 +32,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PipelineStepper, type PipelineStage } from "@/components/growth/pipeline-stepper";
+import { PipelineStageWorkbench } from "@/components/growth/pipeline-stage-workbench";
+import { VideoApprovalCard } from "@/components/growth/video-approval-card";
 import { CostMeter } from "@/components/growth/cost-meter";
 import { ComplianceTrustBar, OriginalityBadge } from "@/components/growth/compliance-trust";
 import { ShotCandidateGrid, type ShotRow } from "@/components/growth/shot-candidate-grid";
@@ -99,7 +101,7 @@ export default function ContentFactoryClient() {
     shotSelections, selectShot, confirmShotSelection,
     start, approveScript, rejectScript, approveVideo, rejectVideo,
     approveNext, rejectNext, reset, retryProfiles,
-    toggleImage, confirmImages,
+    toggleImage, confirmImages, saveStoryboard,
   } = useContentFactory();
 
   const [intent, setIntent] = useState("");
@@ -354,9 +356,9 @@ export default function ContentFactoryClient() {
     currentIntentRef.current = "";
   };
 
-  /** 决策 2 包装：成片审批通过 → 复刻成功回填爆款库（2.5，仅爆款库来源的运行） */
-  const handleApproveVideo = async () => {
-    const ok = await approveVideo();
+  /** 决策 2 包装：成片审批通过 → 分发所选渠道 + 复刻成功回填爆款库（2.5，仅爆款库来源的运行） */
+  const handleApproveVideo = async (platforms: string[]) => {
+    const ok = await approveVideo(platforms);
     if (ok && replicaPrefill?.platform && replicaPrefill?.videoId) {
       fetch("/api/growth/factory/library/replica", {
         method: "POST",
@@ -375,39 +377,39 @@ export default function ContentFactoryClient() {
 
   return (
     <div className={cn("relative min-h-screen flex flex-col overflow-y-auto", !hasRun ? "items-center" : "")}>
+      {/* 创作类别切换：移到整个工作台页面左上角（图2 箭头所示位置） */}
+      {showInput && mode === "chat" && !hasRun && (
+        <div className="absolute left-6 top-6 z-10">
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card/90 p-1 text-xs shadow-sm backdrop-blur-sm">
+            <button
+              type="button"
+              onClick={() => switchCategory("image")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors",
+                category === "image" ? "bg-secondary font-medium text-secondary-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Image className="size-3.5" /> 图像生成
+            </button>
+            <button
+              type="button"
+              onClick={() => switchCategory("video")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors",
+                category === "video" ? "bg-secondary font-medium text-secondary-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Film className="size-3.5" /> 视频生成
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className={cn(
         "relative w-full px-4",
-        hasRun ? "max-w-2xl pt-14" : "flex min-h-[70vh] max-w-5xl flex-col items-center justify-center",
+        hasRun ? "max-w-4xl pt-14" : "flex min-h-[55vh] max-w-6xl flex-col items-center justify-center pt-10",
       )}>
-        {/* 创作类别切换：贴齐主内容左边缘、位于对话框上方区域 */}
-        {showInput && mode === "chat" && !hasRun && (
-          <div className="mb-4 flex w-full items-center justify-center">
-            <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 text-xs shadow-sm">
-              <button
-                type="button"
-                onClick={() => switchCategory("image")}
-                className={cn(
-                  "flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors",
-                  category === "image" ? "bg-secondary font-medium text-secondary-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Image className="size-3.5" /> 图像生成
-              </button>
-              <button
-                type="button"
-                onClick={() => switchCategory("video")}
-                className={cn(
-                  "flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors",
-                  category === "video" ? "bg-secondary font-medium text-secondary-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Film className="size-3.5" /> 视频生成
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* v2：Agent chips（仅空闲态展示，运行中收敛到运行视图）；创作类别已移到左上角 */}
+        {/* v2：Agent chips（仅空闲态展示，运行中收敛到运行视图） */}
         {showInput && (
           <div className="mb-4 flex flex-col items-center gap-3">
             {mode === "chat" ? (
@@ -458,7 +460,7 @@ export default function ContentFactoryClient() {
 
         {/* 一键复刻带入提示（爆款库 → 工厂交接） */}
         {replicaPrefill && idleOrFailed && (
-          <div className="mb-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+          <div className="mb-2 flex w-full items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
             <Sparkles className="mt-0.5 size-3.5 shrink-0 text-foreground" />
             <span>
               已带入爆款参考链接。请先
@@ -474,7 +476,7 @@ export default function ContentFactoryClient() {
 
         {/* ============ 向导模式（3 步工作台，默认） ============ */}
         {showInput && mode === "wizard" && (
-          <div className="rounded-lg border border-border bg-card">
+          <div className="w-full rounded-lg border border-border bg-card">
             <div className="border-b border-border px-4 py-3">
               <FactoryWizardBar current={wizardStep} maxReached={maxStepReached} onSelect={goStep} />
             </div>
@@ -683,7 +685,7 @@ export default function ContentFactoryClient() {
 
         {/* ============ 对话模式（工作台总入口，v2 核心） ============ */}
         {showInput && mode === "chat" && (
-          <div className="rounded-lg border border-border bg-card">
+          <div className="w-full rounded-2xl border border-border bg-card shadow-lg">
             <ChatCreatorDialog
               intent={intent}
               setIntent={setIntent}
@@ -742,7 +744,7 @@ export default function ContentFactoryClient() {
             pageSize={12}
             title="爆款模板库"
             subtitle="找对标再复刻"
-            onGenerate={(item) => {
+            onGenerate={(item, extra) => {
               const payload: ReplicaPrefillPayload = {
                 platform: item.platform,
                 videoId: item.videoId,
@@ -753,17 +755,37 @@ export default function ContentFactoryClient() {
                 region: item.region,
                 trendScore: item.trendScore,
               };
-              sessionStorage.setItem(REPLICA_PREFILL_KEY, JSON.stringify(payload));
+              setReplicaPrefill(payload);
+              setFactory((f) => ({
+                ...f,
+                referenceUrl: item.sourceUrl,
+                referenceImage: extra?.images?.[0] ?? f.referenceImage,
+              }));
+              if (extra?.duration) setDuration(extra.duration);
+              if (extra?.aspectRatio) setAspectRatio(extra.aspectRatio);
+              if (extra?.resolution) setResolution(extra.resolution);
+              if (extra?.locale) {
+                const mapLocale: Record<string, string> = {
+                  zh: "zh-CN",
+                  en: "en-US",
+                  ja: "ja-JP",
+                  de: "de-DE",
+                };
+                setLocale(mapLocale[extra.locale] ?? extra.locale);
+              }
+              const customIntent = extra?.prompt?.trim()
+                ? extra.prompt.trim()
+                : `复刻对标《${item.title}》（${item.hookType ?? "爆款"}结构，热度 ${item.trendScore?.toFixed(1) ?? "—"}）：只复用钩子与节奏，原创台词与画面`;
+              setIntent(customIntent);
               fetch("/api/growth/factory/library/replica", {
                 method: "POST",
-                keepalive: true,
                 headers: {
                   "Content-Type": "application/json",
                   "x-workspace-id": useUser.getState().workspaceId,
                 },
                 body: JSON.stringify({ platform: item.platform, videoId: item.videoId, outcome: "initiated" }),
               }).catch(() => undefined);
-              window.location.href = "/growth";
+              window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           />
         </div>
@@ -817,6 +839,18 @@ export default function ContentFactoryClient() {
             </div>
             <PipelineStepper stages={toPipelineStages(stages)} />
           </div>
+
+          {/* 管线环节工作台：8 环节增删改查 + 效果预览（点击环节查看/管理） */}
+          {agentId !== "image-gen" && (
+            <PipelineStageWorkbench
+              stages={stages}
+              run={run}
+              phase={phase}
+              meta={{
+                onSaveStoryboard: saveStoryboard,
+              }}
+            />
+          )}
 
           {/* 反拆结果卡（3.5：originalityCheck 真值双态徽章） */}
           {run?.originalityCheck != null && (
@@ -930,22 +964,16 @@ export default function ContentFactoryClient() {
             </div>
           )}
 
-          {/* 决策 2：审批成片 */}
+          {/* 决策 2：审批成片（完整视频预览 + 分发渠道/token 直填入口） */}
           {phase === "video-approval" && (
-            <div className="max-w-[85%] space-y-3 rounded-lg border border-warning/40 bg-card p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-medium"><Clapperboard className="size-4 text-warning" /> 审批成片（决策 2/3）</div>
-                <ApprovalChannelBadge role={approverRole} />
-              </div>
-              <p className="text-sm text-muted-foreground">
-                成片已合成：{run?.masterDurationSec ?? 0}s · 9:16/16:9 双比例 · 配音{stages.find((s) => s.id === "voice")?.detail ?? "完成"}
-              </p>
-              <p className="text-xs text-muted-foreground">批准后自动分发并启动监控。</p>
-              <div className="flex gap-2">
-                <Button onClick={() => void handleApproveVideo()} disabled={busy} className="flex-1">{busy ? <Loader2 className="mr-1 size-4 animate-spin" /> : <Check className="mr-1 size-4" />} 批准并分发</Button>
-                <Button onClick={rejectVideo} variant="outline" className="flex-1"><X className="mr-1 size-4" /> 拒绝</Button>
-              </div>
-            </div>
+            <VideoApprovalCard
+              masterDurationSec={run?.masterDurationSec ?? 0}
+              voiceDetail={stages.find((s) => s.id === "voice")?.detail}
+              busy={busy}
+              approverRoleBadge={<ApprovalChannelBadge role={approverRole} />}
+              onApprove={(platforms) => void handleApproveVideo(platforms)}
+              onReject={rejectVideo}
+            />
           )}
 
           {/* 分发回执 */}

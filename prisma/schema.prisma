@@ -4229,6 +4229,9 @@ model HotReferenceVideo {
   /** 视频卡片与详情展示字段（P2 爆款参考库工作台嵌入） */
   coverUrl            String? // 首帧封面图 URL（9:16 竖版）
   videoUrl            String? // 视频文件 URL（hover 播放）
+  /** 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed */
+  videoArchiveStatus  String   @default("none")
+  videoArchiveError   String? // 归档失败原因（videoArchiveStatus=failed 时）
   intro               String? // 模板介绍
   scenario            String? // 使用场景
   promptHint          String? // 模板提示词（用户可在此基础上修改）

@@ -2940,6 +2940,8 @@ export const HotReferenceVideoScalarFieldEnum = {
   metadata: 'metadata',
   coverUrl: 'coverUrl',
   videoUrl: 'videoUrl',
+  videoArchiveStatus: 'videoArchiveStatus',
+  videoArchiveError: 'videoArchiveError',
   intro: 'intro',
   scenario: 'scenario',
   promptHint: 'promptHint',

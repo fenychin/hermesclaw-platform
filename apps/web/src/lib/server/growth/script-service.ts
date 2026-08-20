@@ -131,6 +131,48 @@ export async function editScript(
   return { script: updated, diff }
 }
 
+/** 分镜条目 CRUD（管线工作台 script 环节）：整表替换 storyboard + 版本递增 + 审计 */
+export async function editStoryboard(
+  workspaceId: string,
+  actor: string,
+  scriptId: string,
+  rows: Array<{ shotId: string; order: number; prompt: string; durationSec: number; emotion?: string }>,
+) {
+  const existing = await prisma.videoScript.findFirst({ where: { id: scriptId, workspaceId } })
+  if (!existing) throw new Error(`脚本 ${scriptId} 不存在或跨租户`)
+  if (rows.length === 0) throw new Error("storyboard 不能为空：至少保留 1 个分镜")
+  for (const r of rows) {
+    if (!r.prompt?.trim()) throw new Error("分镜描述不能为空")
+    if (!Number.isFinite(r.durationSec) || r.durationSec <= 0 || r.durationSec > 60) {
+      throw new Error(`分镜 ${r.order + 1} 时长非法（1-60s）`)
+    }
+  }
+  const updated = await prisma.videoScript.update({
+    where: { id: scriptId },
+    data: {
+      storyboard: rows.map((r, i) => ({
+        shotId: r.shotId.startsWith("shot-new-") ? `shot-${crypto.randomUUID().slice(0, 8)}` : r.shotId,
+        order: i,
+        prompt: r.prompt.trim(),
+        durationSec: r.durationSec,
+        ...(r.emotion ? { emotion: r.emotion } : {}),
+      })) as unknown as Prisma.InputJsonValue,
+      version: String(Number(existing.version) + 1),
+    },
+  })
+  await writeAuditLog({
+    actor,
+    action: AuditAction.GROWTH_PROSPECT_SCORE,
+    targetType: "video-script",
+    targetId: scriptId,
+    detail: `分镜 CRUD 保存（${rows.length} 分镜，版本 v${updated.version}）`,
+    riskLevel: "medium",
+    workspaceId,
+    contextSnapshot: { shots: rows.length, priorVersion: existing.version },
+  })
+  return { script: updated, storyboard: updated.storyboard as unknown as typeof rows }
+}
+
 /** 创建 approve-script 审批检查点（二元） */
 export async function requestScriptApproval(
   workspaceId: string,

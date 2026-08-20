@@ -685,13 +685,16 @@ export function useContentFactory() {
     }
   }, [busy, shotSelections, runVoiceAndCompose, fail]);
 
-  /** 决策 2：批准成片 → 分发 + 监控 */
-  const approveVideo = useCallback(async (): Promise<boolean> => {
+  /** 决策 2：批准成片 → 分发（所选渠道）+ 监控 */
+  const approveVideo = useCallback(async (platforms?: string[]): Promise<boolean> => {
     if (!ctxRef.current || busy) return false;
     setBusy(true);
     try {
       const workflowRunId = runRef.current?.workflowRunId ?? "";
-      await runPublishAndMonitor(workflowRunId, ctxRef.current.input);
+      const input = platforms && platforms.length > 0
+        ? { ...ctxRef.current.input, platforms }
+        : ctxRef.current.input;
+      await runPublishAndMonitor(workflowRunId, input);
       return true;
     } catch (err) {
       fail(stageFromPhase("publishing"), (err as Error).message);
@@ -761,6 +764,19 @@ export function useContentFactory() {
     setPhase("done");
   }, [patchStage]);
 
+  /** 管线工作台 script 环节：分镜 CRUD 保存（服务端整表替换 + 版本递增，成功后回填本地 storyboard） */
+  const saveStoryboard = useCallback(async (
+    rows: Array<{ shotId: string; order: number; prompt: string; durationSec: number; emotion?: string }>,
+  ): Promise<void> => {
+    const scriptId = runRef.current?.scriptId ?? "";
+    if (!scriptId) throw new Error("当前运行没有脚本可编辑");
+    const result = await post<{ storyboard: Array<{ shotId: string; order: number; prompt: string; durationSec: number; emotion?: string }> }>(
+      `/api/growth/factory/scripts/${encodeURIComponent(scriptId)}/storyboard`,
+      { rows },
+    );
+    patchRun({ storyboard: result.storyboard });
+  }, [patchRun]);
+
   const reset = useCallback(() => {
     abortRef.current = true;
     ctxRef.current = null;
@@ -777,7 +793,7 @@ export function useContentFactory() {
     shotSelections, selectShot, confirmShotSelection,
     start, approveScript, rejectScript, approveVideo, rejectVideo,
     approveNext, rejectNext, reset, retryProfiles: loadProfiles,
-    toggleImage, confirmImages,
+    toggleImage, confirmImages, saveStoryboard,
   };
 }
 

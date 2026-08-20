@@ -78,6 +78,8 @@ export type HotReferenceVideoMinAggregateOutputType = {
   replicaSuccessCount: number | null
   coverUrl: string | null
   videoUrl: string | null
+  videoArchiveStatus: string | null
+  videoArchiveError: string | null
   intro: string | null
   scenario: string | null
   promptHint: string | null
@@ -109,6 +111,8 @@ export type HotReferenceVideoMaxAggregateOutputType = {
   replicaSuccessCount: number | null
   coverUrl: string | null
   videoUrl: string | null
+  videoArchiveStatus: string | null
+  videoArchiveError: string | null
   intro: string | null
   scenario: string | null
   promptHint: string | null
@@ -141,6 +145,8 @@ export type HotReferenceVideoCountAggregateOutputType = {
   metadata: number
   coverUrl: number
   videoUrl: number
+  videoArchiveStatus: number
+  videoArchiveError: number
   intro: number
   scenario: number
   promptHint: number
@@ -200,6 +206,8 @@ export type HotReferenceVideoMinAggregateInputType = {
   replicaSuccessCount?: true
   coverUrl?: true
   videoUrl?: true
+  videoArchiveStatus?: true
+  videoArchiveError?: true
   intro?: true
   scenario?: true
   promptHint?: true
@@ -231,6 +239,8 @@ export type HotReferenceVideoMaxAggregateInputType = {
   replicaSuccessCount?: true
   coverUrl?: true
   videoUrl?: true
+  videoArchiveStatus?: true
+  videoArchiveError?: true
   intro?: true
   scenario?: true
   promptHint?: true
@@ -263,6 +273,8 @@ export type HotReferenceVideoCountAggregateInputType = {
   metadata?: true
   coverUrl?: true
   videoUrl?: true
+  videoArchiveStatus?: true
+  videoArchiveError?: true
   intro?: true
   scenario?: true
   promptHint?: true
@@ -382,6 +394,8 @@ export type HotReferenceVideoGroupByOutputType = {
   metadata: runtime.JsonValue | null
   coverUrl: string | null
   videoUrl: string | null
+  videoArchiveStatus: string
+  videoArchiveError: string | null
   intro: string | null
   scenario: string | null
   promptHint: string | null
@@ -437,6 +451,8 @@ export type HotReferenceVideoWhereInput = {
   metadata?: Prisma.JsonNullableFilter<"HotReferenceVideo">
   coverUrl?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   videoUrl?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
+  videoArchiveStatus?: Prisma.StringFilter<"HotReferenceVideo"> | string
+  videoArchiveError?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   intro?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   scenario?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   promptHint?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
@@ -469,6 +485,8 @@ export type HotReferenceVideoOrderByWithRelationInput = {
   metadata?: Prisma.SortOrderInput | Prisma.SortOrder
   coverUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   videoUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  videoArchiveStatus?: Prisma.SortOrder
+  videoArchiveError?: Prisma.SortOrderInput | Prisma.SortOrder
   intro?: Prisma.SortOrderInput | Prisma.SortOrder
   scenario?: Prisma.SortOrderInput | Prisma.SortOrder
   promptHint?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -505,6 +523,8 @@ export type HotReferenceVideoWhereUniqueInput = Prisma.AtLeast<{
   metadata?: Prisma.JsonNullableFilter<"HotReferenceVideo">
   coverUrl?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   videoUrl?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
+  videoArchiveStatus?: Prisma.StringFilter<"HotReferenceVideo"> | string
+  videoArchiveError?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   intro?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   scenario?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
   promptHint?: Prisma.StringNullableFilter<"HotReferenceVideo"> | string | null
@@ -537,6 +557,8 @@ export type HotReferenceVideoOrderByWithAggregationInput = {
   metadata?: Prisma.SortOrderInput | Prisma.SortOrder
   coverUrl?: Prisma.SortOrderInput | Prisma.SortOrder
   videoUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  videoArchiveStatus?: Prisma.SortOrder
+  videoArchiveError?: Prisma.SortOrderInput | Prisma.SortOrder
   intro?: Prisma.SortOrderInput | Prisma.SortOrder
   scenario?: Prisma.SortOrderInput | Prisma.SortOrder
   promptHint?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -577,6 +599,8 @@ export type HotReferenceVideoScalarWhereWithAggregatesInput = {
   metadata?: Prisma.JsonNullableWithAggregatesFilter<"HotReferenceVideo">
   coverUrl?: Prisma.StringNullableWithAggregatesFilter<"HotReferenceVideo"> | string | null
   videoUrl?: Prisma.StringNullableWithAggregatesFilter<"HotReferenceVideo"> | string | null
+  videoArchiveStatus?: Prisma.StringWithAggregatesFilter<"HotReferenceVideo"> | string
+  videoArchiveError?: Prisma.StringNullableWithAggregatesFilter<"HotReferenceVideo"> | string | null
   intro?: Prisma.StringNullableWithAggregatesFilter<"HotReferenceVideo"> | string | null
   scenario?: Prisma.StringNullableWithAggregatesFilter<"HotReferenceVideo"> | string | null
   promptHint?: Prisma.StringNullableWithAggregatesFilter<"HotReferenceVideo"> | string | null
@@ -609,6 +633,8 @@ export type HotReferenceVideoCreateInput = {
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   coverUrl?: string | null
   videoUrl?: string | null
+  videoArchiveStatus?: string
+  videoArchiveError?: string | null
   intro?: string | null
   scenario?: string | null
   promptHint?: string | null
@@ -641,6 +667,8 @@ export type HotReferenceVideoUncheckedCreateInput = {
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   coverUrl?: string | null
   videoUrl?: string | null
+  videoArchiveStatus?: string
+  videoArchiveError?: string | null
   intro?: string | null
   scenario?: string | null
   promptHint?: string | null
@@ -673,6 +701,8 @@ export type HotReferenceVideoUpdateInput = {
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   coverUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   videoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  videoArchiveStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  videoArchiveError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   scenario?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   promptHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -705,6 +735,8 @@ export type HotReferenceVideoUncheckedUpdateInput = {
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   coverUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   videoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  videoArchiveStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  videoArchiveError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   scenario?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   promptHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -737,6 +769,8 @@ export type HotReferenceVideoCreateManyInput = {
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   coverUrl?: string | null
   videoUrl?: string | null
+  videoArchiveStatus?: string
+  videoArchiveError?: string | null
   intro?: string | null
   scenario?: string | null
   promptHint?: string | null
@@ -769,6 +803,8 @@ export type HotReferenceVideoUpdateManyMutationInput = {
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   coverUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   videoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  videoArchiveStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  videoArchiveError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   scenario?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   promptHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -801,6 +837,8 @@ export type HotReferenceVideoUncheckedUpdateManyInput = {
   metadata?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   coverUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   videoUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  videoArchiveStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  videoArchiveError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   intro?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   scenario?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   promptHint?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -839,6 +877,8 @@ export type HotReferenceVideoCountOrderByAggregateInput = {
   metadata?: Prisma.SortOrder
   coverUrl?: Prisma.SortOrder
   videoUrl?: Prisma.SortOrder
+  videoArchiveStatus?: Prisma.SortOrder
+  videoArchiveError?: Prisma.SortOrder
   intro?: Prisma.SortOrder
   scenario?: Prisma.SortOrder
   promptHint?: Prisma.SortOrder
@@ -883,6 +923,8 @@ export type HotReferenceVideoMaxOrderByAggregateInput = {
   replicaSuccessCount?: Prisma.SortOrder
   coverUrl?: Prisma.SortOrder
   videoUrl?: Prisma.SortOrder
+  videoArchiveStatus?: Prisma.SortOrder
+  videoArchiveError?: Prisma.SortOrder
   intro?: Prisma.SortOrder
   scenario?: Prisma.SortOrder
   promptHint?: Prisma.SortOrder
@@ -914,6 +956,8 @@ export type HotReferenceVideoMinOrderByAggregateInput = {
   replicaSuccessCount?: Prisma.SortOrder
   coverUrl?: Prisma.SortOrder
   videoUrl?: Prisma.SortOrder
+  videoArchiveStatus?: Prisma.SortOrder
+  videoArchiveError?: Prisma.SortOrder
   intro?: Prisma.SortOrder
   scenario?: Prisma.SortOrder
   promptHint?: Prisma.SortOrder
@@ -969,6 +1013,8 @@ export type HotReferenceVideoSelect<ExtArgs extends runtime.Types.Extensions.Int
   metadata?: boolean
   coverUrl?: boolean
   videoUrl?: boolean
+  videoArchiveStatus?: boolean
+  videoArchiveError?: boolean
   intro?: boolean
   scenario?: boolean
   promptHint?: boolean
@@ -1001,6 +1047,8 @@ export type HotReferenceVideoSelectCreateManyAndReturn<ExtArgs extends runtime.T
   metadata?: boolean
   coverUrl?: boolean
   videoUrl?: boolean
+  videoArchiveStatus?: boolean
+  videoArchiveError?: boolean
   intro?: boolean
   scenario?: boolean
   promptHint?: boolean
@@ -1033,6 +1081,8 @@ export type HotReferenceVideoSelectUpdateManyAndReturn<ExtArgs extends runtime.T
   metadata?: boolean
   coverUrl?: boolean
   videoUrl?: boolean
+  videoArchiveStatus?: boolean
+  videoArchiveError?: boolean
   intro?: boolean
   scenario?: boolean
   promptHint?: boolean
@@ -1065,13 +1115,15 @@ export type HotReferenceVideoSelectScalar = {
   metadata?: boolean
   coverUrl?: boolean
   videoUrl?: boolean
+  videoArchiveStatus?: boolean
+  videoArchiveError?: boolean
   intro?: boolean
   scenario?: boolean
   promptHint?: boolean
   credits?: boolean
 }
 
-export type HotReferenceVideoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "platform" | "videoId" | "sourceUrl" | "title" | "creatorHandle" | "region" | "category" | "locale" | "hookType" | "durationSec" | "publishedAt" | "capturedAt" | "views" | "likes" | "comments" | "shares" | "engagementRate" | "trendScore" | "replicaCount" | "replicaSuccessCount" | "metadata" | "coverUrl" | "videoUrl" | "intro" | "scenario" | "promptHint" | "credits", ExtArgs["result"]["hotReferenceVideo"]>
+export type HotReferenceVideoOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "workspaceId" | "platform" | "videoId" | "sourceUrl" | "title" | "creatorHandle" | "region" | "category" | "locale" | "hookType" | "durationSec" | "publishedAt" | "capturedAt" | "views" | "likes" | "comments" | "shares" | "engagementRate" | "trendScore" | "replicaCount" | "replicaSuccessCount" | "metadata" | "coverUrl" | "videoUrl" | "videoArchiveStatus" | "videoArchiveError" | "intro" | "scenario" | "promptHint" | "credits", ExtArgs["result"]["hotReferenceVideo"]>
 
 export type $HotReferenceVideoPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "HotReferenceVideo"
@@ -1105,6 +1157,11 @@ export type $HotReferenceVideoPayload<ExtArgs extends runtime.Types.Extensions.I
      */
     coverUrl: string | null
     videoUrl: string | null
+    /**
+     * * 视频归档状态（转存 OSS 抓取管线）：none / pending / archiving / archived / failed
+     */
+    videoArchiveStatus: string
+    videoArchiveError: string | null
     intro: string | null
     scenario: string | null
     promptHint: string | null
@@ -1557,6 +1614,8 @@ export interface HotReferenceVideoFieldRefs {
   readonly metadata: Prisma.FieldRef<"HotReferenceVideo", 'Json'>
   readonly coverUrl: Prisma.FieldRef<"HotReferenceVideo", 'String'>
   readonly videoUrl: Prisma.FieldRef<"HotReferenceVideo", 'String'>
+  readonly videoArchiveStatus: Prisma.FieldRef<"HotReferenceVideo", 'String'>
+  readonly videoArchiveError: Prisma.FieldRef<"HotReferenceVideo", 'String'>
   readonly intro: Prisma.FieldRef<"HotReferenceVideo", 'String'>
   readonly scenario: Prisma.FieldRef<"HotReferenceVideo", 'String'>
   readonly promptHint: Prisma.FieldRef<"HotReferenceVideo", 'String'>

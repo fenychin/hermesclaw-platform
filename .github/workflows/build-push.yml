@@ -21,7 +21,7 @@ on:
   # 热修复场景：push 后约 3-5 分钟镜像就绪，即可执行 deploy-quick.sh
   # BuildKit gha cache 使增量构建仅需 30-60 秒（首次构建约 3-5 分钟）
   push:
-    branches: [V3.00.18.09-MVP, main]
+    branches: [V3.00.18.09-MVP, V3.00.20.01-MVP, main]
 
   # 手动触发（紧急热修复，跳过 CI 等待）
   workflow_dispatch:
@@ -75,6 +75,19 @@ jobs:
             BUILD_TIME=${{ github.run_id }}
             NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'https://os.acadai.cn' }}
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '1x00000000000000000000AA' }}
+
+      - name: Verify yt-dlp and ffmpeg in image
+        env:
+          IMAGE: ghcr.io/${{ steps.meta.outputs.owner }}/hermesclaw-app:${{ steps.meta.outputs.short_sha }}
+        run: |
+          echo "拉取刚构建的镜像用于工具验证..."
+          docker pull "$IMAGE"
+          echo ""
+          echo "=== yt-dlp 版本 ==="
+          docker run --rm --entrypoint yt-dlp "$IMAGE" --version
+          echo ""
+          echo "=== ffmpeg 版本 ==="
+          docker run --rm --entrypoint ffmpeg "$IMAGE" -version | head -n 1
 
       - name: Summary
         run: |

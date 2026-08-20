@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
-import { Loader2, Sparkles, AlertTriangle } from "lucide-react";
+import { Loader2, Sparkles, AlertTriangle, Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HotReferenceVideoCard } from "./hot-reference-video-card";
 import { HotReferenceDetailModal } from "./hot-reference-detail-modal";
@@ -19,7 +19,19 @@ export interface HotReferenceGridProps {
   /** 自定义副标题 */
   subtitle?: string;
   /** 点击生成回调 */
-  onGenerate?: (item: HotReferenceListItem) => void;
+  onGenerate?: (
+    item: HotReferenceListItem,
+    extra?: {
+      images?: string[];
+      prompt?: string;
+      aspectRatio?: string;
+      generationMode?: string;
+      duration?: number;
+      locale?: string;
+      resolution?: string;
+      count?: number;
+    }
+  ) => void;
   /** 额外类名 */
   className?: string;
 }
@@ -47,6 +59,14 @@ interface LibraryData {
   items: HotReferenceListItem[];
 }
 
+interface ArchiveResult {
+  id: string;
+  status: "archived" | "failed";
+  videoUrl?: string;
+  coverUrl?: string;
+  error?: string;
+}
+
 /**
  * 爆款参考库竖版视频网格（9:16 卡片 + 点击展开详情模态框）
  * —— 复用于 /growth/library 独立页与 /growth 工作台底部嵌入
@@ -64,6 +84,9 @@ export function HotReferenceGrid({
   const [error, setError] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [selected, setSelected] = useState<HotReferenceListItem | null>(null);
+  /** 正在归档的视频 id 集合（驱动卡片按钮转圈） */
+  const [archivingIds, setArchivingIds] = useState<Set<string>>(new Set());
+  const archivingRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,6 +125,63 @@ export function HotReferenceGrid({
     }
   };
 
+  /** 归档单个视频：转存本地/OSS，成功后回填 videoUrl/coverUrl */
+  const archiveOne = useCallback(async (id: string) => {
+    if (archivingRef.current.has(id)) return;
+    archivingRef.current.add(id);
+    setArchivingIds(new Set(archivingRef.current));
+    setError(null);
+    try {
+      const result = await libraryFetch<ArchiveResult>("/api/growth/factory/library/archive", {
+        method: "POST",
+        body: JSON.stringify({ id }),
+      });
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === id
+                  ? {
+                      ...it,
+                      videoArchiveStatus: result.status === "archived" ? "archived" : "failed",
+                      videoUrl: result.videoUrl ?? it.videoUrl,
+                      coverUrl: result.coverUrl ?? it.coverUrl,
+                      videoArchiveError: result.error ?? null,
+                    }
+                  : it,
+              ),
+            }
+          : prev,
+      );
+      if (result.status === "failed") {
+        setError(`归档失败：${result.error ?? "未知错误"}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "归档失败");
+    } finally {
+      archivingRef.current.delete(id);
+      setArchivingIds(new Set(archivingRef.current));
+    }
+  }, []);
+
+  /** 归档全部待归档（顺序逐个，避免并发打爆服务器；每卡独立转圈） */
+  const archiveAll = useCallback(() => {
+    const pending = (data?.items ?? []).filter(
+      (it) => it.videoArchiveStatus === "none" || it.videoArchiveStatus === "failed",
+    );
+    if (pending.length === 0) return;
+    void (async () => {
+      for (const it of pending) {
+        await archiveOne(it.id);
+      }
+    })();
+  }, [data, archiveOne]);
+
+  const pendingCount = (data?.items ?? []).filter(
+    (it) => it.videoArchiveStatus === "none" || it.videoArchiveStatus === "failed",
+  ).length;
+
   return (
     <div className={cn("w-full", className)}>
       {!hideHeader && (
@@ -113,10 +193,22 @@ export function HotReferenceGrid({
             </h2>
             <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-            {loading ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
-            刷新
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={archiveAll}
+              disabled={loading || pendingCount === 0}
+              title={pendingCount > 0 ? `归档当前页 ${pendingCount} 条待归档视频` : "暂无待归档视频"}
+            >
+              <Archive className="mr-1 size-3.5" />
+              归档全部{pendingCount > 0 ? `（${pendingCount}）` : ""}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+              {loading ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
+              刷新
+            </Button>
+          </div>
         </div>
       )}
 
@@ -143,7 +235,13 @@ export function HotReferenceGrid({
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {data.items.map((item) => (
-              <HotReferenceVideoCard key={item.id} item={item} onClick={setSelected} />
+              <HotReferenceVideoCard
+                key={item.id}
+                item={item}
+                onClick={setSelected}
+                onArchive={archiveOne}
+                archiving={archivingIds.has(item.id)}
+              />
             ))}
           </div>
         </>

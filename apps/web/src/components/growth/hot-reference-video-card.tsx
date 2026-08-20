@@ -2,12 +2,16 @@
 
 import { useRef, useState, memo } from "react";
 import { cn } from "@/lib/utils";
-import { Play, Eye, Heart } from "lucide-react";
+import { Play, Eye, Heart, Archive, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
 import type { HotReferenceListItem } from "@/lib/server/growth/hot-reference-service";
 
 interface HotReferenceVideoCardProps {
   item: HotReferenceListItem;
   onClick?: (item: HotReferenceListItem) => void;
+  /** 点击归档按钮回调（转存本地/OSS） */
+  onArchive?: (id: string) => void;
+  /** 当前卡片是否正在归档 */
+  archiving?: boolean;
 }
 
 function compactCount(s: string): string {
@@ -22,15 +26,19 @@ function compactCount(s: string): string {
 /**
  * 爆款参考库 9:16 竖版视频卡片
  * —— 静态显示首帧封面，鼠标悬浮播放视频（静音循环）
- * —— 点击打开详情模态框
+ * —— 点击打开详情模态框；标题区提供「归档」入口（转存视频直链）
  */
 export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
   item,
   onClick,
+  onArchive,
+  archiving = false,
 }: HotReferenceVideoCardProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [hover, setHover] = useState(false);
   const [loaded, setLoaded] = useState(false);
+
+  const status = item.videoArchiveStatus ?? "none";
 
   const handleEnter = () => {
     setHover(true);
@@ -50,23 +58,33 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
     }
   };
 
+  const handleArchive = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onArchive?.(item.id);
+  };
+
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onClick?.(item)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick?.(item);
+        }
+      }}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
-      onFocus={handleEnter}
-      onBlur={handleLeave}
-      className="group relative flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-colors hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-colors hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {/* 9:16 视频区 */}
-      <div className="relative aspect-[9/16] w-full overflow-hidden bg-black">
+      <div className="relative aspect-[9/16] w-full overflow-hidden bg-muted">
         {/* 首帧封面 */}
         {item.coverUrl ? (
           <img
             src={item.coverUrl}
-            alt={item.title}
+            alt=""
             loading="lazy"
             onLoad={() => setLoaded(true)}
             className={cn(
@@ -96,6 +114,34 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
           />
         )}
 
+        {/* 顶部遮罩渐变 */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/60 to-transparent" />
+
+        {/* 顶部标签 */}
+        <div className="pointer-events-none absolute left-2 top-2 right-2 flex items-center gap-1.5 overflow-hidden">
+          <span className="shrink-0 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+            {item.category}
+          </span>
+          <span className="truncate rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white/90 backdrop-blur-sm">
+            {item.hookType}
+          </span>
+        </div>
+
+        {/* 右上角归档状态徽章 */}
+        {status === "archived" && (
+          <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-0.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-success backdrop-blur-sm">
+            <CheckCircle2 className="size-3" /> 已归档
+          </span>
+        )}
+        {status === "failed" && (
+          <span
+            className="pointer-events-none absolute right-2 top-2 flex items-center gap-0.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-danger backdrop-blur-sm"
+            title={item.videoArchiveError ?? "归档失败"}
+          >
+            <AlertTriangle className="size-3" /> 失败
+          </span>
+        )}
+
         {/* 播放图标（未 hover 时） */}
         {!hover && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -105,18 +151,8 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
           </div>
         )}
 
-        {/* 顶部标签 */}
-        <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1">
-          <span className="rounded bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
-            {item.category}
-          </span>
-          <span className="rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-white/90 backdrop-blur-sm">
-            {item.hookType}
-          </span>
-        </div>
-
         {/* 底部数据条 */}
-        <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 pb-2 pt-8 text-[10px] text-white/90">
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2.5 pb-2 pt-8 text-[10px] text-white/90">
           <span className="flex items-center gap-1">
             <Eye className="size-3" />
             {compactCount(item.views)}
@@ -128,12 +164,34 @@ export const HotReferenceVideoCard = memo(function HotReferenceVideoCard({
         </div>
       </div>
 
-      {/* 标题区 */}
-      <div className="flex flex-1 flex-col justify-between p-2.5">
-        <p className="line-clamp-2 text-xs font-medium leading-snug" title={item.title}>
+      {/* 标题 + 归档操作区 */}
+      <div className="flex flex-1 flex-col justify-start p-2.5">
+        <p className="line-clamp-2 text-xs font-medium leading-relaxed text-foreground" title={item.title}>
           {item.title}
         </p>
+        <div className="mt-1.5 flex items-center justify-between">
+          {status === "archiving" || archiving ? (
+            <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <Loader2 className="size-3 animate-spin" /> 归档中…
+            </span>
+          ) : status === "archived" ? (
+            <span className="flex items-center gap-1 text-[10px] text-success">
+              <CheckCircle2 className="size-3" /> 可直接播放
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={handleArchive}
+              disabled={archiving}
+              className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:border-brand/40 hover:text-foreground disabled:opacity-50"
+              title={status === "failed" ? (item.videoArchiveError ?? "归档失败，点击重试") : "转存到本地/OSS 以便直接播放"}
+            >
+              {archiving ? <Loader2 className="size-3 animate-spin" /> : <Archive className="size-3" />}
+              {archiving ? "归档中…" : status === "failed" ? "重试" : "归档"}
+            </button>
+          )}
+        </div>
       </div>
-    </button>
+    </div>
   );
 });

@@ -238,10 +238,10 @@ export function ChatCreatorDialog({
   const disabled = !intent.trim() || busy;
 
   return (
-    <div className="rounded-2xl bg-card/80 p-1 shadow-sm backdrop-blur-sm">
-      <div className="relative rounded-xl bg-background/60 px-4 pb-3 pt-3">
+    <div className="w-full rounded-2xl bg-card/90 p-1.5 shadow-sm backdrop-blur-sm">
+      <div className="relative rounded-xl bg-background/80 px-5 pb-3.5 pt-4">
         {/* 输入区：左 + 参考内容 / 中 输入 / 右 AI 优化 */}
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3.5">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}

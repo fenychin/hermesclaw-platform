@@ -126,8 +126,15 @@ RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-val
 ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-  python3 python3-venv ca-certificates curl \
+  python3 python3-venv python3-pip ca-certificates curl ffmpeg \
   && rm -rf /var/lib/apt/lists/*
+
+# ── 视频归档依赖（转存 OSS 抓取管线）──
+# yt-dlp：pip 装最新版（apt 的 yt-dlp 版本过旧，TikTok/YouTube 反爬结构频繁更新会解析失败）
+# 清华 pip 镜像加速，失败回退官方源；以 root 装到 /usr/local/bin/yt-dlp
+# --break-system-packages：Debian 12 (PEP 668) 需显式允许写系统 Python 环境
+RUN pip3 install --no-cache-dir --break-system-packages -i https://pypi.tuna.tsinghua.edu.cn/simple yt-dlp \
+    || pip3 install --no-cache-dir --break-system-packages yt-dlp
 
 # D-P0-3 修复：添加 non-root user，避免容器以 root 运行
 # —— 原配置无 USER 指令，容器以 root 运行；与 read_only: true + openclaw_state:/root/.openclaw
