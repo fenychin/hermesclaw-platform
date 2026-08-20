@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { PanelLeftClose, PanelLeftOpen, X, MessageSquarePlus } from "lucide-react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { useSession } from "next-auth/react";
 import { mainNav, bottomNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { useUiStore } from "@/stores/ui-store";
@@ -29,9 +30,13 @@ export function Sidebar() {
 
   // 角色过滤：roles 未填 = 所有角色可见；填了 = 仅指定角色可见
   const { role } = useCurrentWorkspaceRole();
-  const visibleMainNav = mainNav.filter(
-    (item) => !item.roles || item.roles.includes(role),
-  );
+  // 内容工厂主板块：仅全局管理员可见（其他用户由服务端路由守卫兜底提示「正在优化中敬请期待」）
+  const { data: session } = useSession();
+  const isGlobalAdmin = session?.user?.role === "admin";
+  const visibleMainNav = mainNav.filter((item) => {
+    if (item.href === "/growth" && !isGlobalAdmin) return false;
+    return !item.roles || item.roles.includes(role);
+  });
   const visibleBottomNav = bottomNav.filter(
     (item) => !item.roles || item.roles.includes(role),
   );
