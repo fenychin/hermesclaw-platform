@@ -209,6 +209,15 @@ services:
       # 配置后：fetchWithCurl 和 research-service 的所有出站请求走代理
       OUTBOUND_PROXY: ${OUTBOUND_PROXY:-}
 
+      # ── 视频归档转存 OSS（爆款库视频抓取管线）──
+      # VIDEO_ARCHIVE_STORAGE=oss 时启用 OSS 后端；缺省 local 兜底（写 public/uploads）
+      VIDEO_ARCHIVE_STORAGE: ${VIDEO_ARCHIVE_STORAGE:-local}
+      OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
+      OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
+      OSS_BUCKET: ${OSS_BUCKET:-}
+      OSS_REGION: ${OSS_REGION:-}
+      OSS_CDN_DOMAIN: ${OSS_CDN_DOMAIN:-}
+
     volumes:
       # D-P0-3 修复：卷路径从 /root/.openclaw 改为 /home/hermes/.openclaw
       # —— 与 Dockerfile 中 non-root user hermes 的 home 目录一致
