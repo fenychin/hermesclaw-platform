@@ -58,6 +58,10 @@ const nextConfig: NextConfig = {
     "chromium-bidi",
     "bcryptjs",
     "undici",
+    // 视频归档转存 OSS：ali-oss 及其传递依赖（undici/proxy-agent）服务端外部化，
+    // 避免 Turbopack 打包时解析不到 pnpm 隔离的传递依赖导致构建失败
+    "ali-oss",
+    "proxy-agent",
   ],
 
   // ★ webpack 层显式 external 配置（与 serverExternalPackages 互补，确保 webpack 模式也不会误打包）
