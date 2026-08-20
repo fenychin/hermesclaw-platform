@@ -95,7 +95,6 @@ export function createSimulatedProvider(): HotReferenceProvider {
           shares: String(shares),
           metadata: { simulated: true },
           coverUrl: `https://picsum.photos/seed/${seed}/400/720`,
-          videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
           intro: `用「${hook}」打开认知缺口，瞬间抓住目标受众注意力，紧接着切入产品使用场景的真实演示，转化顺理成章。`,
           scenario: `非常适合${c}品类、主打高互动、能瞬间吸引注意力的小物，以及希望快速建立信任感的新品推广。`,
           promptHint: `请输入产品信息、卖点、价格及想要修改的内容，AI 会基于「${hook}」结构生成新的带货视频。`,

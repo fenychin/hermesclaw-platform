@@ -19,6 +19,7 @@ const SKIP_PREFIXES = [
   "/_next/",
   "/static/",
   "/favicon.ico",
+  "/manifest.webmanifest",
   "/api/auth/",
   "/api/health",
   // M-13 修复：已确认 /api/marketing/early-access 仍被 CTASection.tsx 使用，非死代码
