@@ -202,42 +202,42 @@ export function HotReferenceGrid({
   return (
     <div className={cn("w-full", className)}>
       {!hideHeader && (
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 text-lg font-semibold">
-              <Sparkles className="size-5 text-warning" />
-              {title}
-            </h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void fetchTrending()}
-              disabled={loading || seeding}
-              title="抓 YouTube Shorts 热门榜单（TOP20，yt-dlp 抓 hashtag #shorts，无需 API）"
-            >
-              {seeding ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : <Sparkles className="mr-1 size-3.5" />}
-              抓 YouTube 热门
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={archiveAll}
-              disabled={loading || pendingCount === 0}
-              title={pendingCount > 0 ? `归档当前页 ${pendingCount} 条待归档视频` : "暂无待归档视频"}
-            >
-              <Archive className="mr-1 size-3.5" />
-              归档全部{pendingCount > 0 ? `（${pendingCount}）` : ""}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-              {loading ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
-              刷新
-            </Button>
-          </div>
+        <div className="mb-4">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <Sparkles className="size-5 text-warning" />
+            {title}
+          </h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
         </div>
       )}
+
+      {/* 操作栏（始终显示，工作台嵌入 hideHeader 时不隐藏） */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void fetchTrending()}
+          disabled={loading || seeding}
+          title="抓 YouTube Shorts 热门榜单（TOP20，yt-dlp 抓 hashtag #shorts，无需 API）"
+        >
+          {seeding ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : <Sparkles className="mr-1 size-3.5" />}
+          抓 YouTube 热门
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={archiveAll}
+          disabled={loading || pendingCount === 0}
+          title={pendingCount > 0 ? `归档当前页 ${pendingCount} 条待归档视频` : "暂无待归档视频"}
+        >
+          <Archive className="mr-1 size-3.5" />
+          归档全部{pendingCount > 0 ? `（${pendingCount}）` : ""}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+          {loading ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
+          刷新
+        </Button>
+      </div>
 
       {error && (
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
