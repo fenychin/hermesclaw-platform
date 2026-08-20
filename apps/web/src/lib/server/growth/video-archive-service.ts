@@ -68,7 +68,8 @@ export async function archiveHotReference(workspaceId: string, id: string): Prom
       ytdlpPath(),
       [
         ...ytdlpProxyArgs(),
-        "-f", "best[height<=720]/best",
+        "--js-runtimes", "node",
+        "-f", "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
         "--merge-output-format", "mp4",
         "--no-playlist",
         "-o", rawPath,

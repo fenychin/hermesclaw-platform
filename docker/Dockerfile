@@ -136,15 +136,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip3 install --no-cache-dir --break-system-packages -i https://pypi.tuna.tsinghua.edu.cn/simple yt-dlp \
     || pip3 install --no-cache-dir --break-system-packages yt-dlp
 
-# deno：yt-dlp 解析 YouTube 下载格式所需的 JS runtime（YouTube sig 解密依赖）
-# 缺失会导致 "Requested format is not available"（格式列表不完整）
-# slim 镜像无 unzip，用 python3 解压；ghproxy 加速 GitHub release，失败回退直连
-RUN (curl -fsSL --max-time 120 "https://ghproxy.com/https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip" -o /tmp/deno.zip \
-     || curl -fsSL --max-time 300 "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip" -o /tmp/deno.zip) \
-    && python3 -c "import zipfile; zipfile.ZipFile('/tmp/deno.zip').extract('deno', '/usr/local/bin')" \
-    && chmod +x /usr/local/bin/deno \
-    && rm -f /tmp/deno.zip \
-    && deno --version
+# 注：yt-dlp 解析 YouTube 格式所需 JS runtime 用容器自带 Node（--js-runtimes node），无需额外装 deno
 
 # D-P0-3 修复：添加 non-root user，避免容器以 root 运行
 # —— 原配置无 USER 指令，容器以 root 运行；与 read_only: true + openclaw_state:/root/.openclaw
