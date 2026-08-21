@@ -341,6 +341,16 @@ ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
   docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d research-service --no-deps 2>&1" || warn "research-service 启动失败（深度研究功能将不可用）"
 ok "research-service 就绪"
 
+# 修复（2026-08-21）：确保 browser-vnc 也在运行（LIVE_BROWSER_MODE=vnc 时必需）。
+# browser-vnc 容器停止时，动态浏览器创建会报
+# browserType.connectOverCDP: getaddrinfo ENOTFOUND browser-vnc → HTTP 500。
+# restart: unless-stopped 只覆盖服务器重启场景，手动 stop/异常退出后需此处拉起。
+log "确保 browser-vnc 运行..."
+ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+  IMAGE_TAG=$SHORT_SHA \
+  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d browser-vnc --no-deps 2>&1" || warn "browser-vnc 启动失败（VNC 模式动态浏览器将不可用）"
+ok "browser-vnc 就绪"
+
 # ════════════════════════════════════════════════════════════════════════════
 # Step 5: 等待健康检查
 # ════════════════════════════════════════════════════════════════════════════
