@@ -706,11 +706,75 @@ export const apiClient = {
   getKnowledgeIndexSnapshots: () =>
     apiFetch<{ snapshots: IndexSnapshotView[] }>("/api/knowledge/index-snapshots"),
 
+  listKnowledgeAssets: (params?: { query?: string; status?: string; kind?: string; limit?: number; offset?: number }) => {
+    const search = new URLSearchParams()
+    if (params?.query) search.set("query", params.query)
+    if (params?.status) search.set("status", params.status)
+    if (params?.kind) search.set("kind", params.kind)
+    if (typeof params?.limit === "number") search.set("limit", String(params.limit))
+    if (typeof params?.offset === "number") search.set("offset", String(params.offset))
+    const qs = search.toString()
+    return apiFetch<{
+      assets: Array<Record<string, unknown>>
+      total: number
+      limit: number
+      offset: number
+    }>(`/api/knowledge/assets${qs ? `?${qs}` : ""}`)
+  },
+
+  getKnowledgeAsset: (id: string) =>
+    apiFetch<{ asset: Record<string, unknown> }>(`/api/knowledge/assets/${id}`),
+
+  updateKnowledgeAsset: (id: string, patch: Record<string, unknown>) =>
+    apiFetch<{ asset: Record<string, unknown>; auditTraceId: string }>(
+      `/api/knowledge/assets/${id}`,
+      { method: "PATCH", body: JSON.stringify(patch) },
+    ),
+
+  deleteKnowledgeAsset: (id: string) =>
+    apiFetch<{ asset: Record<string, unknown>; auditTraceId: string }>(
+      `/api/knowledge/assets/${id}`,
+      { method: "DELETE" },
+    ),
+
   createKnowledgeAsset: (data: Record<string, unknown>) =>
     apiFetch<{ assetId: string; assetVersionId: string; status: string }>("/api/knowledge/assets", {
       method: "POST",
       body: JSON.stringify(data),
     }),
+
+  /**
+   * 上传知识资产（multipart/form-data）。
+   * - 文本文件 → content 抽文本后入库。
+   * - 图像/视频/音频 → 本地落盘，content 为占位 + metadata.storageKey/filename/size/mimeType。
+   * - 业务 metadata（图像用途/版权/视频时长/品牌 owner 等）作为 JSON 字符串传入。
+   */
+  uploadKnowledgeAsset: (params: {
+    file: File
+    kind: string
+    title?: string
+    businessDomain?: string
+    sensitivity?: string
+    principals?: string[]
+    metadata?: Record<string, unknown>
+  }) => {
+    const form = new FormData()
+    form.append("file", params.file)
+    form.append("kind", params.kind)
+    if (params.title) form.append("title", params.title)
+    if (params.businessDomain) form.append("businessDomain", params.businessDomain)
+    if (params.sensitivity) form.append("sensitivity", params.sensitivity)
+    if (params.principals && params.principals.length > 0) {
+      form.append("principals", params.principals.join(","))
+    }
+    if (params.metadata) form.append("metadata", JSON.stringify(params.metadata))
+    return apiFetch<{
+      assetId: string
+      assetVersionId: string
+      status: string
+      sourceRef: string | null
+    }>("/api/knowledge/assets", { method: "POST", body: form })
+  },
 
   createKnowledgeConnector: (data: Record<string, unknown>) =>
     apiFetch<{ binding: Record<string, unknown> }>("/api/knowledge/connectors", {

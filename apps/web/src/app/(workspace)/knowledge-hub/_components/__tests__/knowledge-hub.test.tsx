@@ -9,11 +9,18 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AssetsView } from "../assets-view";
 import { EvidenceView } from "../evidence-view";
 import { RiskAuditView } from "../risk-audit-view";
 import { BrandSystemView } from "../brand-system-view";
 import type { KnowledgeAssetView, KnowledgeQueryView, KnowledgeReceiptView, BrandAssetView } from "@/lib/knowledge-types";
+
+// AssetsView 使用 useMutation，测试需要 QueryClient 包装。
+function withQC(node: React.ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={qc}>{node}</QueryClientProvider>;
+}
 
 const asset: KnowledgeAssetView = {
   assetId: "asset-1",
@@ -47,12 +54,12 @@ function makeQuery(status: KnowledgeQueryView["answerStatus"]): KnowledgeQueryVi
 
 describe("AssetsView · 空状态与字段展示", () => {
   it("空列表渲染空状态，不展示营销式指标", () => {
-    render(<AssetsView assets={[]} loading={false} />);
+    render(withQC(<AssetsView assets={[]} loading={false} />));
     expect(screen.getByText(/暂无知识资产/)).toBeTruthy();
   });
 
   it("展示 assetId/title/status/owner/aclVersion/indexSnapshotId/auditTraceId 真实字段", () => {
-    render(<AssetsView assets={[asset]} loading={false} />);
+    render(withQC(<AssetsView assets={[asset]} loading={false} />));
     expect(screen.getByText("产品手册")).toBeTruthy();
     expect(screen.getByText("生效中")).toBeTruthy();
     expect(screen.getByText("alice")).toBeTruthy();

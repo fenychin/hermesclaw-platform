@@ -17,11 +17,19 @@ export function contentDigest(content: string): string {
   return createHash("sha256").update(content, "utf8").digest("hex")
 }
 
-/** 生产审计桥接：store 的审计事件 → createAuditEntry（AuditLog）。 */
+/**
+ * 生产审计桥接：store 的审计事件 → createAuditEntry（AuditLog）。
+ *
+ * 返回 createAuditEntry 的 promise（不 void 丢弃）：store 内 `await this.audit.write(...)`
+ * 才能真实等待 AuditLog 落库后再返回 API 响应，消除「审计 insert 在途而调用方继续」
+ * 导致的外键竞态（如测试清理删除 workspace 时 in-flight 审计写入违反
+ * AuditLog_workspaceId_fkey）。createAuditEntry 内部已捕获异常并返回 ok:false，
+ * promise 永不 reject，await 不会向调用方抛错。
+ */
 export function auditSinkFor(workspaceId: string): KnowledgeAuditSink {
   return {
     write(event: KnowledgeAuditEvent) {
-      void createAuditEntry({
+      return createAuditEntry({
         actor: event.actor,
         action: event.action,
         targetType: event.targetType,
@@ -37,7 +45,7 @@ export function auditSinkFor(workspaceId: string): KnowledgeAuditSink {
           tenantId: event.tenantId,
           auditTraceId: event.auditTraceId,
         },
-      })
+      }).then(() => undefined)
     },
   }
 }

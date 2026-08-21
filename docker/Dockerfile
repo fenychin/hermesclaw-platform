@@ -126,7 +126,12 @@ RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99check-val
 ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-  python3 python3-venv python3-pip ca-certificates curl ffmpeg \
+  python3 python3-venv python3-pip ca-certificates curl ffmpeg unzip \
+  # P0 修复（2026-08-22）：unzip 是 /api/skills/install 路由解压技能 zip 的依赖。
+  #   旧镜像未装 unzip，process.platform==='linux' 时 execSync('unzip ...') 抛 ENOENT，
+  #   catch 块只 logger.warn，zip 实际未解压 → skillMdContent 为空 → 校验报"SKILL.md 内容为空"。
+  #   unzip 是 Debian slim 最小化镜像默认未装的工具，需显式 apt 安装。
+  #   Debian Bookworm 主源自带 unzip 6.0，无需额外 PPA。
   && rm -rf /var/lib/apt/lists/*
 
 # ── 视频归档依赖（转存 OSS 抓取管线）──

@@ -20,6 +20,8 @@ import {
   type KnowledgeQueryEnvelope,
   type KnowledgeAssetStatus,
   type KnowledgeAnswerStatus,
+  type KnowledgeSensitivity,
+  type KnowledgeAssetKind,
 } from "@hermesclaw/event-contracts"
 import {
   chunkText,
@@ -684,15 +686,15 @@ export class KnowledgeAssetStore {
 
     // 1. 取 active 快照。空库（无任何派生内容）是「无证据」，非「服务降级」。
     if (this.derivatives.size === 0) {
-      return this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "无任何已入库知识内容")
+      return await this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "无任何已入库知识内容")
     }
     const snapshotId = this.activeSnapshotId
     if (!snapshotId) {
-      return this.buildNoEvidenceResult(queryId, parsed, "service_degraded", "索引未构建或快照缺失")
+      return await this.buildNoEvidenceResult(queryId, parsed, "service_degraded", "索引未构建或快照缺失")
     }
     const snapshot = this.snapshots.get(snapshotId)
     if (!snapshot) {
-      return this.buildNoEvidenceResult(queryId, parsed, "service_degraded", "索引快照缺失")
+      return await this.buildNoEvidenceResult(queryId, parsed, "service_degraded", "索引快照缺失")
     }
 
     // 2. ACL 过滤：只允许本租户 + 主体命中 principals + 非撤销/隔离版本。
@@ -717,7 +719,7 @@ export class KnowledgeAssetStore {
     }
 
     if (allowed.size === 0) {
-      return this.buildNoEvidenceResult(queryId, parsed, "access_denied", "当前主体无任何可检索的授权内容")
+      return await this.buildNoEvidenceResult(queryId, parsed, "access_denied", "当前主体无任何可检索的授权内容")
     }
 
     const aclDecision: KnowledgeAclDecision = {
@@ -742,7 +744,7 @@ export class KnowledgeAssetStore {
     const candidates = hybridRetrieve(snapshot, chunksById, parsed.query, allowed, topK)
 
     if (candidates.length === 0) {
-      return this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "检索无匹配证据")
+      return await this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "检索无匹配证据")
     }
 
     // 4. 证据生成（引用展示前二次 ACL 校验：白名单 + 版本仍 active）。
@@ -767,7 +769,7 @@ export class KnowledgeAssetStore {
     })
 
     if (evidenceItems.length === 0) {
-      return this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "授权内容在二次校验后无可用证据")
+      return await this.buildNoEvidenceResult(queryId, parsed, "insufficient_evidence", "授权内容在二次校验后无可用证据")
     }
 
     this.evidence.set(queryId, evidenceItems)
@@ -873,13 +875,13 @@ export class KnowledgeAssetStore {
     }
   }
 
-  /** 构建无证据/拒绝/降级的查询结果（不编造答案）。 */
-  private buildNoEvidenceResult(
+  /** 构建无证据/拒绝/降级的查询结果（不编造答案）。审计写入 await 落库后再返回。 */
+  private async buildNoEvidenceResult(
     queryId: string,
     parsed: KnowledgeQueryEnvelope,
     status: KnowledgeAnswerStatus,
     reason: string,
-  ): KnowledgeQueryResult {
+  ): Promise<KnowledgeQueryResult> {
     const receipt: KnowledgeEvidenceReceipt = {
       receiptId: this.ids.next(),
       queryId,
@@ -915,7 +917,8 @@ export class KnowledgeAssetStore {
       createdAt: new Date().toISOString(),
     })
 
-    void this.audit.write({
+    // await 审计落库：fail-closed 结果返回前审计已持久化，消除 in-flight 写入竞态
+    await this.audit.write({
       action: status === "access_denied" ? "knowledge.access.denied" : "knowledge.query",
       actor: parsed.actor.id,
       targetType: "knowledge_query",
@@ -1913,6 +1916,96 @@ export class KnowledgeAssetStore {
       evidenceCount: r.evidence.length,
       createdAt: r.createdAt,
     }
+  }
+
+  /**
+   * 按元数据更新资产：title / businessDomain / sensitivity / aclVersion / metadata。
+   * 内容不可变（KB-1 版本模型），改内容请走 ingest 新建版本。
+   * 写 `knowledge.asset.update` 审计。
+   */
+  async updateAssetMeta(
+    assetId: string,
+    patch: {
+      title?: string
+      businessDomain?: string
+      sensitivity?: KnowledgeSensitivity
+      aclVersion?: string
+      metadata?: Record<string, unknown>
+    },
+    meta: { tenantId: string; actorId: string; workflowRunId: string; auditTraceId: string; taskId: string },
+  ): Promise<KnowledgeAsset> {
+    const asset = this.requireAsset(assetId, meta.tenantId)
+    const changes: Record<string, { from: unknown; to: unknown }> = {}
+    if (typeof patch.title === "string" && patch.title !== asset.title) {
+      changes.title = { from: asset.title, to: patch.title }
+      asset.title = patch.title
+    }
+    if (typeof patch.businessDomain === "string" && patch.businessDomain !== asset.businessDomain) {
+      changes.businessDomain = { from: asset.businessDomain, to: patch.businessDomain }
+      asset.businessDomain = patch.businessDomain
+    }
+    if (patch.sensitivity && patch.sensitivity !== asset.sensitivity) {
+      changes.sensitivity = { from: asset.sensitivity, to: patch.sensitivity }
+      asset.sensitivity = patch.sensitivity
+      // 同步当前 active version 的敏感级，保持 ACL 快照一致
+      if (asset.activeVersionId) {
+        const v = this.versions.get(asset.activeVersionId)
+        if (v) v.sensitivity = patch.sensitivity
+      }
+    }
+    if (typeof patch.aclVersion === "string" && patch.aclVersion !== asset.aclVersion) {
+      changes.aclVersion = { from: asset.aclVersion, to: patch.aclVersion }
+      asset.aclVersion = patch.aclVersion
+      if (asset.activeVersionId) {
+        const v = this.versions.get(asset.activeVersionId)
+        if (v) v.aclVersion = patch.aclVersion
+      }
+    }
+    if (patch.metadata && typeof patch.metadata === "object" && !Array.isArray(patch.metadata)) {
+      changes.metadata = { from: asset.metadata, to: { ...asset.metadata, ...patch.metadata } }
+      asset.metadata = { ...asset.metadata, ...patch.metadata }
+    }
+
+    if (Object.keys(changes).length > 0) {
+      await this.audit.write({
+        action: "knowledge.asset.update",
+        actor: meta.actorId,
+        targetType: "knowledge_asset",
+        targetId: assetId,
+        detail: "更新知识资产元数据",
+        riskLevel: "medium",
+        contextSnapshot: { changes },
+        taskId: meta.taskId,
+        workflowRunId: meta.workflowRunId,
+        tenantId: meta.tenantId,
+        auditTraceId: meta.auditTraceId,
+      })
+    }
+    return asset
+  }
+
+  /**
+   * 列表过滤：按 query（标题/owner 子串，case-insensitive）、status、kind 过滤。
+   * 分页用 offset/limit（默认 limit=50，与 project_memory 限额规则一致）。
+   */
+  listAssetsFiltered(
+    tenantId: string,
+    filter: { query?: string; status?: KnowledgeAssetStatus; kind?: KnowledgeAssetKind; limit?: number; offset?: number } = {},
+  ): { items: KnowledgeAsset[]; total: number } {
+    const all = this.listAssets(tenantId)
+    const q = filter.query?.trim().toLowerCase()
+    const filtered = all.filter((a) => {
+      if (filter.status && a.status !== filter.status) return false
+      if (filter.kind && a.kind !== filter.kind) return false
+      if (q) {
+        const hay = `${a.title}\n${a.owner}\n${a.businessDomain}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    const offset = Math.max(0, filter.offset ?? 0)
+    const limit = Math.max(1, Math.min(200, filter.limit ?? 50))
+    return { items: filtered.slice(offset, offset + limit), total: filtered.length }
   }
 
   private requireAsset(assetId: string, tenantId: string): KnowledgeAsset {

@@ -105,20 +105,29 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     //     - win32: 保留 powershell Expand-Archive
     //     - darwin/linux: 使用系统 unzip 命令（macOS 与大多数 Linux 发行版默认自带）
     //   两者都失败时 fallback 到 formData 元数据（保持原有 warn 行为）
+    // P0 修复（2026-08-22）：catch 块原本只 logger.warn 静默吞错，导致 unzip 缺失时 zip 实际未解压
+    //   但流程继续走完，最终以"SKILL.md 内容为空"误导用户。现改为捕获后记录 unzip 失败状态
+    //   并在 SKILL.md 搜索阶段暴露根因（unzipErr.message），便于运维定位（Docker slim 镜像缺 unzip 等）。
     const { execSync } = await import("child_process")
+    let unzipErrMessage: string | null = null
     try {
       if (process.platform === "win32") {
         execSync(`powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${tmpDir}' -Force"`, {
           stdio: "pipe", timeout: 30000
         })
       } else {
-        // macOS 自带 unzip；Linux 多数发行版自带 unzip；缺命令时 execSync 会抛 ENOENT
+        // macOS 自带 unzip；Linux Debian slim 镜像需 apt install unzip（见 docker/Dockerfile）
         execSync(`unzip -o -q '${zipPath}' -d '${tmpDir}'`, {
           stdio: "pipe", timeout: 30000
         })
       }
     } catch (unzipErr: any) {
-      logger.warn(`zip 解压失败（platform=${process.platform}）：${unzipErr?.message ?? "unknown"}，使用 formData 中的元数据`)
+      // P0 修复：把 ENOENT 等根因保存到 unzipErrMessage，让下游 SKILL.md 搜索能精确归因
+      // 旧实现只 logger.warn，导致 zip 实际未解压但用户收到"SKILL.md 内容为空"误导信息
+      unzipErrMessage = unzipErr?.code
+        ? `解压失败 (${unzipErr.code}): ${unzipErr.message ?? "unknown"}`
+        : `解压失败: ${unzipErr?.message ?? "unknown"}`
+      logger.warn(`[skills/install] zip 解压失败（platform=${process.platform}）：${unzipErrMessage}`)
     }
 
     // P0 修复：zip-slip 落点检查 — 确保所有解压文件都在 tmpDir 内
@@ -142,25 +151,45 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     }
 
     // 在解压目录中查找 SKILL.md
+    // P0 修复（2026-08-22）：改为递归搜索
+    //   旧实现只检查 tmpDir 根 + 一级子目录，遇到 GitHub 仓库 zip
+    //   （目录名 ≠ skill 名，如 op7418-guizang-ppt-skill-main/ 嵌套 skill-name/）
+    //   或 zipped skill-name/skill-name/SKILL.md 双层嵌套结构会找不到。
+    //   新实现：递归遍历 tmpDir 全部子目录，深度优先找第一个 SKILL.md。
     let skillMdContent = ""
     let skillName = ""
     let skillDescription = ""
+    let skillMdRelPath = ""
 
-    for (const root of [tmpDir, ...fs.readdirSync(tmpDir).map(d => path.join(tmpDir, d))]) {
-      const mdPath = path.join(root, "SKILL.md")
-      if (fs.existsSync(mdPath)) {
-        skillMdContent = fs.readFileSync(mdPath, "utf-8")
-        const fm = parseFrontmatter(skillMdContent)
-        if (fm?.["name"]) skillName = fm["name"]
-        if (fm?.["description"]) skillDescription = fm["description"]
-        break
+    /**
+     * 递归查找 SKILL.md（深度优先，返回第一个）
+     * 排除 __MACOSX、.DS_Store、.git 等系统/版本控制目录（这些是 macOS/git 副产品）
+     */
+    const findSkillMd = (dir: string): string | null => {
+      const SKIP_DIRS = new Set(["__MACOSX", ".git", "node_modules", ".vscode", ".idea"])
+      let entries: fs.Dirent[]
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true })
+      } catch {
+        return null
       }
+      // 优先返回本目录的 SKILL.md（深度优先：根目录优先于子目录）
+      const directMd = path.join(dir, "SKILL.md")
+      if (fs.existsSync(directMd)) return directMd
+      // 递归子目录
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue
+        if (SKIP_DIRS.has(entry.name)) continue
+        const found = findSkillMd(path.join(dir, entry.name))
+        if (found) return found
+      }
+      return null
     }
 
-    // 也检查根目录
-    const rootMd = path.join(tmpDir, "SKILL.md")
-    if (!skillMdContent && fs.existsSync(rootMd)) {
-      skillMdContent = fs.readFileSync(rootMd, "utf-8")
+    const skillMdPath = findSkillMd(tmpDir)
+    if (skillMdPath) {
+      skillMdRelPath = path.relative(tmpDir, skillMdPath)
+      skillMdContent = fs.readFileSync(skillMdPath, "utf-8")
       const fm = parseFrontmatter(skillMdContent)
       if (fm?.["name"]) skillName = fm["name"]
       if (fm?.["description"]) skillDescription = fm["description"]
@@ -174,8 +203,21 @@ export const POST = withRBAC(async (request: Request, ctx: WorkspaceContext) => 
     const { validateSkillMd, parseFrontmatter: sdkParseFrontmatter } = await import("@hermesclaw/industry-pack-sdk")
     const validation = validateSkillMd(skillMdContent)
     if (!validation.valid) {
-      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: `SKILL.md 格式不合法: ${validation.errors.join("; ")}` })
-      return errorResponse(`SKILL.md 校验失败: ${validation.errors.join("; ")}`, 400)
+      // P0 修复（2026-08-22）：校验失败时区分"内容确实为空"与"解压失败"两种根因
+      //   旧实现统一报"SKILL.md 内容为空"，掩盖 unzip 缺失等运维类问题。
+      //   新实现：若 unzip 失败 + 找不到 SKILL.md → 报"ZIP 解压失败，无法读取 SKILL.md"
+      //   若解压成功但 SKILL.md 自身内容空/格式错 → 报 validator 真实错误
+      //   用户可据此判断是上传文件问题还是服务端环境问题。
+      let errMsg: string
+      if (unzipErrMessage && !skillMdContent) {
+        errMsg = `SKILL.md 校验失败: ZIP 解压失败 (${unzipErrMessage})，请检查服务端是否已安装 unzip 命令或 zip 文件是否完整`
+      } else if (!skillMdContent) {
+        errMsg = `SKILL.md 校验失败: 在 zip 包中未找到 SKILL.md 文件（${skillMdRelPath ? `扫描路径: ${skillMdRelPath}` : "目录树全部子目录均无 SKILL.md"}）`
+      } else {
+        errMsg = `SKILL.md 校验失败: ${validation.errors.join("; ")}`
+      }
+      await updateAuditEntry({ auditId: auditEntry.auditId, status: "failed", detail: errMsg })
+      return errorResponse(errMsg, 400)
     }
 
     const sdkFm = sdkParseFrontmatter(skillMdContent)

@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, Search, ShieldCheck, BarChart3, Palette } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/common/page-header";
+import { PageTransition } from "@/components/common/PageTransition";
 import { apiClient } from "@/lib/api-client";
 import { AssetsView } from "./_components/assets-view";
 import { EvidenceView } from "./_components/evidence-view";
@@ -70,11 +71,12 @@ export default function KnowledgeHubPageClient() {
   const snapshots = snapshotData?.snapshots ?? [];
 
   return (
-    <div className="p-6">
-      <PageHeader
-        title="知识中心"
-        description="企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动。"
-      />
+    <PageTransition>
+      <div className="w-full max-w-7xl mx-auto py-6 px-6 space-y-6">
+        <PageHeader
+          title="知识中心"
+          description="企业知识如何被解析、授权、引用、评估并转化为可追责的 AI 行动。"
+        />
 
       {/* 概览：真实计数，不展示营销式指标 */}
       <div className="grid grid-cols-3 gap-3 mb-6">
@@ -125,6 +127,7 @@ export default function KnowledgeHubPageClient() {
         <EvaluationReleasesView reports={evalReports} snapshots={snapshots} loading={evalLoading || snapshotLoading} />
       )}
       {tab === "audit" && <RiskAuditView receipts={receipts} loading={receiptsLoading} />}
-    </div>
+      </div>
+    </PageTransition>
   );
 }

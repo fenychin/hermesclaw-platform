@@ -6,19 +6,44 @@
  * 后续 KB-6 可在 shadow index 中替换为真实嵌入模型。
  */
 
-/** 当前本地 embedding stub 版本。 */
-export const EMBEDDING_MODEL_VERSION = "local-deterministic-hash-v1"
+/** 当前本地 embedding stub 版本。v2：中文 CJK 段引入 bigram 切分，向量随之变化。 */
+export const EMBEDDING_MODEL_VERSION = "local-deterministic-hash-v2"
 
 /** 向量维度（固定，便于余弦相似度）。 */
 export const EMBEDDING_DIM = 128
 
-/** 中文/英文混合的简单分词：按空白与常见标点切分。 */
+/**
+ * 中文/英文混合分词：按空白与常见标点切分后，连续 CJK 段再切为二元组（bigram）。
+ *
+ * 中文没有空格分隔，若整句保持为单个 token，查询将永远无法命中内容
+ * （如查询「无理由退货政策」无法命中内容「天无理由退货」）。
+ * bigram 是确定性、零外部依赖的中文对齐方案；KB-6 替换真实嵌入模型时可整体重构。
+ */
 export function tokenize(text: string): string[] {
-  return text
+  const raw = text
     .toLowerCase()
     .split(/[\s,，。.!！?？;；:：()（）\[\]【】"“”'‘’\-\n\t]+/)
     .map((t) => t.trim())
     .filter((t) => t.length > 0)
+
+  const tokens: string[] = []
+  for (const t of raw) {
+    // 拆出连续 CJK 段；非 CJK 部分（英文/数字）保持整词
+    const parts = t.split(/([\u4e00-\u9fff]+)/)
+    for (const p of parts) {
+      if (!p) continue
+      if (/^[\u4e00-\u9fff]+$/.test(p)) {
+        if (p.length === 1) {
+          tokens.push(p)
+        } else {
+          for (let i = 0; i + 1 < p.length; i++) tokens.push(p.slice(i, i + 2))
+        }
+      } else {
+        tokens.push(p)
+      }
+    }
+  }
+  return tokens
 }
 
 /** 对 token 做 FNV-1a 32bit 哈希，映射到向量维度。 */
