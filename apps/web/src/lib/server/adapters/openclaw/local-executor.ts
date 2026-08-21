@@ -75,6 +75,7 @@ export async function executeLocalTask(
   } catch {
     // 知识缺口警告
     void writeAgentLog({
+      workspaceId,
       source: 'knowledge-gap',
       taskName: `Skill「${skill.name}」缺少 SKILL.md`,
       status: 'warning',

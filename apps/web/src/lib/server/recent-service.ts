@@ -311,6 +311,7 @@ export async function getRecentRecords(
       `recent-service: 查询失败 — ${error instanceof Error ? error.message : String(error)}`,
     )
     void writeAgentLog({
+      workspaceId,
       source: "hermes-chat",
       taskName: "最近记录聚合",
       status: "error",

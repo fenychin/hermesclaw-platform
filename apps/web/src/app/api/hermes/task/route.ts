@@ -136,7 +136,7 @@ export const POST = withRBAC(async (req: Request, ctx: WorkspaceContext) => {
     const result = await handleQuickTask(
       { taskType: p.taskType, userInput: p.input, workspaceId: ctx.workspaceId, industryId }, {
         promptMap: { ...TRADE_AGENT_PROMPTS }, loadPrompt: (id, k) => loadIndustryPrompt(id, k),
-        callLlm: (o: any) => callLlmText(o), writeLog: (i: any) => writeAgentLog(i),
+        callLlm: (o: any) => callLlmText(o), writeLog: (i: any) => writeAgentLog({ ...i, workspaceId: i?.workspaceId ?? ctx.workspaceId }),
         selectModel: (c) => selectModel({ taskType: c.taskType as "analysis", riskLevel: c.riskLevel as "low",
           estimatedTokens: c.estimatedTokens, workspaceId: c.workspaceId }),
       });

@@ -47,7 +47,7 @@ export async function executeAgentAction(opts: { agentId: string; workspaceId: s
   const boundary = await assertWithinBoundary(opts.agentId, opts.action, opts.workspaceId)
   if (!boundary.allowed) {
     const actor = await actorFromSession()
-    void writeAgentLog({ source: "agent", taskName: `${agent.name}: 执行被拒绝`, status: "error", duration: "0s", detail: `越界: ${opts.action} → ${boundary.violation}`, riskLevel: "high" })
+    void writeAgentLog({ workspaceId: opts.workspaceId, source: "agent", taskName: `${agent.name}: 执行被拒绝`, status: "error", duration: "0s", detail: `越界: ${opts.action} → ${boundary.violation}`, riskLevel: "high" })
     void writeAuditLog({ actor, action: "agent.boundary_violation", targetType: "agent", targetId: opts.agentId, detail: `边界违规: ${boundary.violation}`, riskLevel: "high", workspaceId: opts.workspaceId, traceId: resolvedTraceId }).catch((err) => {
       logger.error("[agent-execute] agent.boundary_violation 审计写入失败", { agentId: opts.agentId, error: err instanceof Error ? err.message : String(err) })
     })
@@ -64,7 +64,7 @@ export async function executeAgentAction(opts: { agentId: string; workspaceId: s
   const guard = guardOutput(result, { minLength: 1, maxLength: 8000 })
   if (!guard.ok) return { status: "blocked" as const, violation: guard.reason }
   const actor = await actorFromSession()
-  void writeAgentLog({ source: "agent", taskName: `${agent.name}: 执行任务`, status: "success", duration: "1s", detail: opts.action.slice(0, 200), riskLevel: "low" })
+  void writeAgentLog({ workspaceId: opts.workspaceId, source: "agent", taskName: `${agent.name}: 执行任务`, status: "success", duration: "1s", detail: opts.action.slice(0, 200), riskLevel: "low" })
   void writeAuditLog({ actor, action: "agent.execute", targetType: "agent", targetId: opts.agentId, detail: `执行 Agent: ${agent.name}`, riskLevel: "medium", workspaceId: opts.workspaceId, traceId: resolvedTraceId }).catch((err) => {
     logger.error("[agent-execute] agent.execute 审计写入失败", { agentId: opts.agentId, error: err instanceof Error ? err.message : String(err) })
   })

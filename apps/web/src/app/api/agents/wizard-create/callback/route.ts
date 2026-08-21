@@ -197,6 +197,7 @@ export async function POST(request: NextRequest) {
     const agentIdForLog = payload.agentId ?? workflowRun.agentId
     if (agentIdForLog) {
       await writeAgentLog({
+        workspaceId: payload.workspaceId,
         agentId: agentIdForLog,
         source: "agent",
         taskName: `wizard-callback (${eventType})`,

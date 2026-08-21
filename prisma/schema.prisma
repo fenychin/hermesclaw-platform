@@ -239,7 +239,11 @@ model Agent {
 //    source 标识来源：agent（绑定智能体）| hermes-chat（控制面对话）| quick-task（快捷任务）
 model AgentLog {
   id            String    @id
-  workspaceId   String    @default("default")
+  // P2-5 修复（2026-08-21）：移除 @default("default")
+  // 此前依赖 DB 默认值导致所有未显式传 workspaceId 的日志静默落入 default 租户，
+  // 在无 default workspace 的环境直接违反 AgentLog_workspaceId_fkey 外键。
+  // 现由 writeAgentLog() 接口强制传入并带防御守卫，DB 层不再兜底。
+  workspaceId   String
   workspace     Workspace @relation(fields: [workspaceId], references: [id])
   agentId       String?
   agent         Agent?    @relation(fields: [agentId], references: [id])

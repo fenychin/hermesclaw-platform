@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!agent) return errorResponse("智能体不存在", 404)
     const rawBody = await request.json(); const parsed = validateBody(rawBody, AgentLogCreateSchema)
     if (parsed instanceof Response) return parsed; const body = parsed
-    await writeAgentLog({ agentId: id, source: "agent", taskName: body.taskName, status: body.status, duration: body.duration, detail: body.detail })
+    await writeAgentLog({ workspaceId: ctx.workspaceId, agentId: id, source: "agent", taskName: body.taskName, status: body.status, duration: body.duration, detail: body.detail })
     return successResponse({ message: "日志已写入" }, 201)
   } catch (error) { if (error instanceof ForbiddenError) return errorResponse(error.message, 403); logger.error('POST /api/agents/[id]/logs: 失败'); return errorResponse("服务器内部错误") }
 }

@@ -41,6 +41,6 @@ export async function patchConversation(id: string, workspaceId: string, userId:
   if (Object.keys(updateData).length === 0) throw new ConversationMutationError(400, "无有效更新字段")
   const actor = await actorFromSession()
   const conversation = await auditedWrite({ actor, action: "conversation.update", targetType: "conversation", targetId: id, riskLevel: "low", automationLevel: "L2", triggeredBy: "user", workspaceId, detail: `更新对话: ${id}`, contextSnapshot: updateData }, () => prisma.conversation.update({ where: { id }, data: updateData, include: { _count: { select: { messages: true } } } }))
-  void writeAgentLog({ source: "conversation", taskName: "对话更新", status: "success", duration: "0s", detail: `关联项目: ${body.projectId ?? "解除关联"}`, riskLevel: "low" })
+  void writeAgentLog({ workspaceId, source: "conversation", taskName: "对话更新", status: "success", duration: "0s", detail: `关联项目: ${body.projectId ?? "解除关联"}`, riskLevel: "low" })
   return conversation
 }

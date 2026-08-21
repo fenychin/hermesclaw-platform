@@ -369,6 +369,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
 
   // 8. 写 AgentLog（agentId 置 null 避免 FK 约束——A1-A5 不在 Agent 表中）
   await writeAgentLog({
+    workspaceId,
     source: "workflow",
     taskName: `heartbeat:${agentId}`,
     status: dagResult.status === "completed" ? "success" : "failed",

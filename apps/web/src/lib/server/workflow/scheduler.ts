@@ -162,6 +162,7 @@ export class WorkflowSchedulerService {
         })
 
         await writeAgentLog({
+          workspaceId,
           agentId: agentId ?? null,
           source: "workflow",
           taskName: `执行工作流 ${workflowId}`,
@@ -216,6 +217,7 @@ export class WorkflowSchedulerService {
             workspaceId,
           })
           await writeAgentLog({
+            workspaceId,
             agentId: agentId ?? null,
             source: "workflow",
             taskName: `执行工作流 ${workflowId}`,

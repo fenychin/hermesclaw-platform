@@ -57,7 +57,7 @@ export async function POST(request: Request) {
         }
       }
     }
-    void writeAgentLog({ source: "conversation", taskName: "对话创建", status: "success", duration: elapsed(), detail: conversation.title, riskLevel: "low" })
+    void writeAgentLog({ workspaceId: ctx.workspaceId, source: "conversation", taskName: "对话创建", status: "success", duration: elapsed(), detail: conversation.title, riskLevel: "low" })
     return successResponse({ conversation }, 201)
   } catch (error) {
     if (error instanceof ForbiddenError) return errorResponse(error.message, 403);

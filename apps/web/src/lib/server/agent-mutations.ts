@@ -89,7 +89,7 @@ export async function patchAgent(id: string, workspaceId: string, body: any) {
     // bindConnectors 暂保留（不在本次 P0-2 范围；ConnectorPolicy 治理边界另议）。
     for (const k of ["category", "bindConnectors", "canDo", "cannotDo"] as const) if (body[k] !== undefined) data[k] = stringifyJsonField(body[k])
     const agent = await prisma.agent.update({ where: { id }, data })
-    if (body.status !== undefined && body.status !== existing.status) void writeAgentLog({ agentId: id, source: "agent", taskName: `状态变更: ${existing.status} → ${body.status}`, status: body.status === "error" ? "error" : "success", duration: "0ms", detail: "手动触发状态变更" })
+    if (body.status !== undefined && body.status !== existing.status) void writeAgentLog({ workspaceId, agentId: id, source: "agent", taskName: `状态变更: ${existing.status} → ${body.status}`, status: body.status === "error" ? "error" : "success", duration: "0ms", detail: "手动触发状态变更" })
     if (isBoundaryChange) void writeAuditLog({ actor: await actorFromSession(), action: "update.agent.boundary", targetType: "agent", targetId: id, detail: existing.name, riskLevel: "high", workspaceId })
     
     if (auditEntry?.ok) {

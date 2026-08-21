@@ -258,6 +258,7 @@ export async function runWorkflow(
     // 无日志禁止静默执行：AgentLog 不依赖 DB 事务成功，始终写入
     const node = nodeMap.get(nodeId)
     await writeAgentLog({
+      workspaceId: workflow.workspaceId,
       agentId: null,
       source: 'workflow',
       taskName: `[${def.name}] ${node?.name ?? nodeId}`,
@@ -317,6 +318,7 @@ export async function runWorkflow(
 
     // 无日志禁止静默执行：AgentLog（Skill 节点带入 result.riskLevel）
     await writeAgentLog({
+      workspaceId: workflow.workspaceId,
       agentId: null,
       source: 'workflow',
       taskName: `[${def.name}] ${nodeName}`,
@@ -429,6 +431,7 @@ export async function runWorkflow(
         // 状态写入失败不阻断
       }
       await writeAgentLog({
+        workspaceId: workflow.workspaceId,
         agentId: null,
         source: 'workflow',
         taskName: `[${def.name}] ${node.name}`,

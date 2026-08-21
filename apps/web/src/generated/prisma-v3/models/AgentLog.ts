@@ -339,13 +339,13 @@ export type AgentLogCreateInput = {
   traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutAgentLogsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentLogsInput
   agent?: Prisma.AgentCreateNestedOneWithoutRunLogsInput
 }
 
 export type AgentLogUncheckedCreateInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   agentId?: string | null
   source?: string
   taskName: string
@@ -393,7 +393,7 @@ export type AgentLogUncheckedUpdateInput = {
 
 export type AgentLogCreateManyInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   agentId?: string | null
   source?: string
   taskName: string
@@ -666,12 +666,12 @@ export type AgentLogCreateWithoutAgentInput = {
   traceId?: string | null
   createdAt?: Date | string
   archivedAt?: Date | string | null
-  workspace?: Prisma.WorkspaceCreateNestedOneWithoutAgentLogsInput
+  workspace: Prisma.WorkspaceCreateNestedOneWithoutAgentLogsInput
 }
 
 export type AgentLogUncheckedCreateWithoutAgentInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   source?: string
   taskName: string
   status: string
@@ -772,7 +772,7 @@ export type AgentLogUncheckedUpdateManyWithoutWorkspaceInput = {
 
 export type AgentLogCreateManyAgentInput = {
   id: string
-  workspaceId?: string
+  workspaceId: string
   source?: string
   taskName: string
   status: string

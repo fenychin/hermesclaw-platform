@@ -93,7 +93,7 @@ export async function uploadFile(
     })
 
     await updateAuditEntry({ auditId: auditEntry.auditId, status: "success", detail: `文件已上传: ${url}` })
-    void writeAgentLog({ source: "hermes-chat", taskName: "文件上传", status: "success", duration: elapsed(), detail: `${file.name} (${sizeMB}MB)`, riskLevel: "low" })
+    void writeAgentLog({ workspaceId, source: "hermes-chat", taskName: "文件上传", status: "success", duration: elapsed(), detail: `${file.name} (${sizeMB}MB)`, riskLevel: "low" })
 
     // 同步文本提取（等待完成后再返回，确保前端 reload 时 parseContent 已填充）
     let extractedResult: { ok: boolean; content?: string; note?: string } | undefined

@@ -81,6 +81,9 @@ async function buildCapsuleForChat(params: {
       { resourceType: "document", query: params.userQuery.slice(0, 500) },
     ],
     traceId: params.traceId,
+    // 契约 1.2.0（P1 文件相关性排序）：用户查询原文透传给检索器，
+    // 供 projectFileRetriever 做 keyword 相关性排序；dataSelectors 仍为固定常量路由。
+    userQuery: params.userQuery.slice(0, 500),
   };
 
   const effectiveRetriever = params.retriever ?? defaultChatRetriever;
@@ -444,7 +447,8 @@ export async function handleChatPost(
       createTrace: () => reasoningTrace,
       addTraceStep: (tr: any, s: any) => addTraceStep(tr as any, s as any),
       completeTraceStep: (st: any, u: any) => completeTraceStep(st as any, u),
-      writeLog: (i: any) => writeAgentLog(i),
+      // P2-5 同源修复：桥接层强制注入 workspaceId，避免依赖 DB 默认值导致租户归属错误
+      writeLog: (i: any) => writeAgentLog({ ...i, workspaceId: i?.workspaceId ?? ctx.workspaceId }),
       loadLogsSummary: buildLogsSummaryLoader(ctx.workspaceId),
       detectContentType: (content: string) => isDeliveryReportContent(content) ? "delivery-report" : null,
       onStreamDelta: (() => { const guard = new StreamingContentGuard(); return (text: string) => guard.appendAndCheck(text); })(),

@@ -13,6 +13,15 @@ import { logger } from "../logger"
 export type AgentLogSource = "agent" | "hermes-chat" | "quick-task" | "hermes-suggestions" | "workflow" | "conversation" | "morning-brief" | "evening-brief" | "weekly-brief" | "connector" | "knowledge-gap" | "human-correction"
 
 export interface WriteAgentLogInput {
+  /**
+   * 归属 workspaceId（必填）。
+   *
+   * P2-5 同源修复：AgentLog.workspaceId 此前依赖 DB 层 @default("default")，
+   * 导致所有运行日志静默落入 default 租户 —— 在无 default workspace 的环境
+   * （如测试库）直接违反 AgentLog_workspaceId_fkey 外键；在生产则造成
+   * 跨租户归属污染（Harness 评估引擎按 workspace 读取日志永远读不到）。
+   */
+  workspaceId: string
   /** 绑定的智能体 ID；控制面 / 快捷任务无绑定时为空 */
   agentId?: string | null
   source: AgentLogSource
@@ -38,10 +47,19 @@ export interface WriteAgentLogInput {
  * 写入一条运行日志。失败仅打印告警，不抛出。
  */
 export async function writeAgentLog(input: WriteAgentLogInput): Promise<void> {
+  // P2-5 同源防御：workspaceId 缺失时拒绝写入（与 createAuditEntry 守卫一致），
+  // 避免 DB 层默认值把日志静默归到 default 租户。
+  if (!input.workspaceId) {
+    logger.error("[writeAgentLog] 拒绝写入：workspaceId 缺失", {
+      source: input.source, taskName: input.taskName, status: input.status,
+    })
+    return
+  }
   try {
     await prisma.agentLog.create({
       data: {
         id: crypto.randomUUID(),
+        workspaceId: input.workspaceId,
         agentId: input.agentId ?? null,
         source: input.source,
         taskName: input.taskName,

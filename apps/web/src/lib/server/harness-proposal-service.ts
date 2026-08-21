@@ -168,7 +168,7 @@ export async function decideProposal(opts: { existing: any; action: "approve" | 
   }
   const proposal = await prisma.harnessProposal.update({ where: { id: opts.existing.id }, data })
   await updateAuditEntry({ auditId: entry.auditId, status: "success" })
-  if (opts.action === "reject") void writeAgentLog({ source: 'human-correction', taskName: `提案已拒绝：${opts.existing.proposalId}`, status: 'success', duration: '0s', detail: `提案已被拒绝`, riskLevel: 'medium' })
+  if (opts.action === "reject") void writeAgentLog({ workspaceId: opts.workspaceId, source: 'human-correction', taskName: `提案已拒绝：${opts.existing.proposalId}`, status: 'success', duration: '0s', detail: `提案已被拒绝`, riskLevel: 'medium' })
   return { ok: true as const, proposal }
 }
 
