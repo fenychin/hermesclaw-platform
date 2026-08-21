@@ -351,6 +351,17 @@ ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
   docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d browser-vnc --no-deps 2>&1" || warn "browser-vnc 启动失败（VNC 模式动态浏览器将不可用）"
 ok "browser-vnc 就绪"
 
+# 修复（2026-08-21）：确保 cron 也在运行。
+# 排查实录：cron 容器 Exited(137) 曾被误判为 OOM，实为 docker compose down
+# 显式停止后未重启（unless-stopped 策略下显式停止的容器不自动拉起；
+# busybox crond 不响应 SIGTERM，stop 超时后 SIGKILL → 137）。
+# cron 停止期间 16 个定时任务（canary-eval/intel-heartbeat/expire-leases 等）全部静默缺失。
+log "确保 cron 运行..."
+ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+  IMAGE_TAG=$SHORT_SHA \
+  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d cron --no-deps 2>&1" || warn "cron 启动失败（16 个定时任务将不执行）"
+ok "cron 就绪"
+
 # ════════════════════════════════════════════════════════════════════════════
 # Step 5: 等待健康检查
 # ════════════════════════════════════════════════════════════════════════════
