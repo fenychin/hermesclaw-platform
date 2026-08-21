@@ -630,6 +630,87 @@ export async function callDeepSeekJson(
   return parseJsonLoose(content)
 }
 
+// ---- MiniMax JSON 调用 ----
+
+export interface MiniMaxJsonOptions {
+  systemPrompt: string
+  userPrompt: string
+  model?: string
+  maxTokens?: number
+  temperature?: number
+}
+
+/**
+ * 调用 MiniMax Chat API（JSON 模式，OpenAI 兼容协议），返回解析后的 JSON 对象。
+ * 用于 Answer Composition Service 的 executeLlmCall minimax 分支。
+ * 逻辑与 callDeepSeekJson 一致，仅 endpoint / apiKey / model 不同。
+ */
+export async function callMiniMaxJson(
+  options: MiniMaxJsonOptions,
+): Promise<unknown> {
+  const {
+    systemPrompt,
+    userPrompt,
+    model = DEFAULT_MINIMAX_MODEL,
+    maxTokens = 4096,
+    temperature = 0.4,
+  } = options
+
+  const apiKey = process.env.MINIMAX_API_KEY
+  if (isPlaceholderKey(apiKey)) {
+    throw new Error("MINIMAX_API_KEY 未配置或为占位符")
+  }
+
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 60_000)
+
+  let res: Response
+  try {
+    res = await fetch(MINIMAX_CHAT_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxTokens,
+        temperature,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+      signal: controller.signal,
+    })
+  } catch (err) {
+    clearTimeout(timeoutId)
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("MiniMax 请求超时（60 秒未响应）")
+    }
+    throw err
+  }
+  clearTimeout(timeoutId)
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "")
+    throw new Error(
+      `MiniMax 请求失败 (${res.status})：${errBody.slice(0, 200)}`,
+    )
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+  }
+  const content = data.choices?.[0]?.message?.content
+  if (!content) {
+    throw new Error("MiniMax 未返回内容")
+  }
+
+  return parseJsonLoose(content)
+}
+
 // ---- Anthropic 文本调用 ----
 
 /**

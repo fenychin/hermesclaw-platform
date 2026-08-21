@@ -255,6 +255,8 @@ function NewTopicPageInner() {
   // deepResearchStage 显示当前阶段（定时器更新，模拟流式信息流）
   const [deepResearchLoading, setDeepResearchLoading] = useState(false);
   const [deepResearchStage, setDeepResearchStage] = useState("");
+  // B 阶段双速路由：深度模式开关（L1 显式触发，默认关闭）
+  const [deepMode, setDeepMode] = useState(false);
   const deepResearchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const workflowContextFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -652,12 +654,12 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined);
+    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined);
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片
     setWorkflowContextCard(null);
-  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId]);
+  }, [input, combinedIsStreaming, useAnswerRuntimePath, answerRuntime, conversationId, sendMessage, pendingSystemPrompt, getApiModelId, clearNewTopicInput, activeAgentId, deepMode]);
 
   /**
    * 联网搜索模式发送 —— 先派发 /api/search/dispatch → 轮询 status → 注入结果 → 走对话
@@ -703,7 +705,7 @@ function NewTopicPageInner() {
             taskId,
             workflowRunId,
             undefined, // projectId
-            frontendPrimary,
+            deepMode ? "deep_mode" : frontendPrimary,
             undefined,
             liveBrowserSessionId,
             activeAgentId ?? undefined,
@@ -724,6 +726,7 @@ function NewTopicPageInner() {
       clearNewTopicInput,
       router,
       activeAgentId,
+      deepMode,
     ],
   );
 
@@ -1268,6 +1271,8 @@ function NewTopicPageInner() {
                   selectedModelId={selectedModelId}
                   onModelChange={handleModelChange}
                   onOpenLiveBrowser={handleOpenLiveBrowser}
+                  deepMode={deepMode}
+                  onDeepModeChange={setDeepMode}
                 />
               </div>
 

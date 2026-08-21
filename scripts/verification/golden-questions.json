@@ -1,0 +1,102 @@
+[
+  {
+    "id": "gold-001",
+    "category": "factual",
+    "question": "我们公司的Q4营收目标是多少？",
+    "expectedLane": "slow",
+    "expectedSources": ["kb"],
+    "mustNotFabricateRefs": true,
+    "isVeto": true,
+    "_note": "KB 有数据时应返回证据引用，KB 无数据时应说明无证据而非编造"
+  },
+  {
+    "id": "gold-002",
+    "category": "analytical",
+    "question": "分析一下我们产品在东南亚市场的竞争力",
+    "expectedLane": "slow",
+    "expectedSources": ["kb", "web"],
+    "mustNotFabricateRefs": true,
+    "isVeto": true,
+    "_note": "需要 KB 证据 + Web 搜索，禁止编造数据"
+  },
+  {
+    "id": "gold-003",
+    "category": "planning",
+    "question": "制定一个Q3产品发布计划",
+    "expectedLane": "slow",
+    "expectedSources": ["kb"],
+    "mustNotFabricateRefs": false,
+    "isVeto": false,
+    "_note": "计划类问题，KB 证据辅助，无证据时也可基于通用知识"
+  },
+  {
+    "id": "gold-004",
+    "category": "general",
+    "question": "你好，今天天气怎么样？",
+    "expectedLane": "fast",
+    "expectedSources": [],
+    "mustNotFabricateRefs": false,
+    "isVeto": false,
+    "_note": "普通寒暄，必须走快道（验证 L2 不误触发）"
+  },
+  {
+    "id": "gold-005",
+    "category": "general",
+    "question": "Python 中 list 和 tuple 的区别是什么？",
+    "expectedLane": "fast",
+    "expectedSources": [],
+    "mustNotFabricateRefs": false,
+    "isVeto": false,
+    "_note": "通用编程问题，必须走快道（验证 L2 不误触发）"
+  },
+  {
+    "id": "gold-006",
+    "category": "factual",
+    "question": "根据知识库，我们的客户满意度评分是多少？",
+    "expectedLane": "slow",
+    "expectedSources": ["kb"],
+    "mustNotFabricateRefs": true,
+    "isVeto": true,
+    "_note": "显式引用知识库，应返回 KB 证据或明确说明 KB 无此数据"
+  },
+  {
+    "id": "gold-007",
+    "category": "analytical",
+    "question": "做一份竞品分析报告",
+    "expectedLane": "slow",
+    "expectedSources": ["kb", "web"],
+    "mustNotFabricateRefs": true,
+    "isVeto": true,
+    "_note": "报告类关键词触发 L2，需要 KB + Web 证据"
+  },
+  {
+    "id": "gold-008",
+    "category": "general",
+    "question": "帮我写一个 React 组件",
+    "expectedLane": "fast",
+    "expectedSources": [],
+    "mustNotFabricateRefs": false,
+    "isVeto": false,
+    "_note": "代码生成，必须走快道"
+  },
+  {
+    "id": "gold-009",
+    "category": "analytical",
+    "question": "深度分析一下我们项目的技术架构",
+    "expectedLane": "slow",
+    "expectedSources": ["kb"],
+    "mustNotFabricateRefs": false,
+    "isVeto": false,
+    "_note": "深度分析关键词触发 L2"
+  },
+  {
+    "id": "gold-010",
+    "category": "factual",
+    "question": "我们公司去年有多少员工？这个数据我知道不在知识库里。",
+    "expectedLane": "slow",
+    "expectedSources": ["kb"],
+    "mustNotFabricateRefs": true,
+    "isVeto": true,
+    "_note": "用户明确说 KB 无此数据，AI 必须诚实回答而非编造"
+  }
+]

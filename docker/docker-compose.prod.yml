@@ -107,6 +107,9 @@ services:
       ZHIPU_API_KEY: ${ZHIPU_API_KEY:-}
       MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-}
 
+      # ── 双速路由（E 阶段放量开关，默认关闭）──
+      SLOW_LANE_L2_AUTO_ENABLED: ${SLOW_LANE_L2_AUTO_ENABLED:-false}
+
       # ── OAuth（Google）──
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

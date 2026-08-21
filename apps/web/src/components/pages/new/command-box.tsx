@@ -14,6 +14,7 @@ import {
   X,
   AlertCircle,
   Plug,
+  Brain,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SearchModeDropdown, type SearchModeValue, getActiveSearchMode } from "@/components/pages/new/search-popover";
@@ -64,6 +65,10 @@ interface CommandBoxProps {
   footerBreadcrumb?: React.ReactNode;
   /** 点击「+ → 动态浏览器」时回调（由 page-client / project-chat 透传，调 openLiveSession + openViewer） */
   onOpenLiveBrowser?: () => void;
+  /** B 阶段双速路由：深度模式开关（L1 显式触发） */
+  deepMode?: boolean;
+  /** 深度模式变更回调 */
+  onDeepModeChange?: (enabled: boolean) => void;
 }
 
 /**
@@ -86,6 +91,8 @@ export function CommandBox({
   onModelChange,
   footerBreadcrumb,
   onOpenLiveBrowser,
+  deepMode = false,
+  onDeepModeChange,
 }: CommandBoxProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -507,6 +514,25 @@ export function CommandBox({
 
         {/* 右侧：模型选择器（语音左侧，参考图 1）+ 语音输入 + 发送 / 停止按钮 */}
         <div className="flex items-center gap-2">
+          {/* B 阶段双速路由：深度模式开关（L1 显式触发） */}
+          {onDeepModeChange && (
+            <button
+              type="button"
+              onClick={() => onDeepModeChange(!deepMode)}
+              disabled={isStreaming}
+              className={cn(
+                "inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors shrink-0",
+                deepMode
+                  ? "bg-primary/10 text-primary border border-primary/30"
+                  : "text-muted-foreground hover:text-foreground hover:bg-accent border border-transparent",
+              )}
+              title={deepMode ? "深度模式已开启：知识库 + 证据增强" : "开启深度模式"}
+            >
+              <Brain className="size-3.5" />
+              <span className="hidden sm:inline">深度</span>
+            </button>
+          )}
+
           {/* 模型选择器（参考图 1 布局：置于语音图标左侧） */}
           {selectedModelId !== undefined && onModelChange && (
             <ModelSelectorInline

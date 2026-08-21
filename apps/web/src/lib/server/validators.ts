@@ -274,7 +274,8 @@ export const ChatMessageSchema = z.object({
   /** 关联的项目 ID */
   projectId: z.string().max(100).nullish(),
   // SEARCH-P2-#102：深度研究 mode 标识（chat 链路透传 frontendPrimary）
-  frontendPrimary: z.enum(["search", "deep_research"]).optional(),
+  // B 阶段双速路由：新增 "deep_mode" 作为 L1 显式触发标识
+  frontendPrimary: z.enum(["search", "deep_research", "deep_mode"]).optional(),
   // C1 死字段清理（第三波 2026-07-20）：删除 projectContext 字段
   //   - 后端 /api/chat/route.ts 已显式设置 projectContext: undefined（P0 上下文安全边界）
   //   - 前端 useChat.ts / page-client.tsx 已删除 projectContext 参数（P1-9 修复）

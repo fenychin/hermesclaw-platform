@@ -45,6 +45,7 @@ import {
 import {
   callAnthropicStructured,
   callDeepSeekJson,
+  callMiniMaxJson,
 } from "@/lib/server/llm-provider"
 import { selectModel, type RouteRiskLevel, type RoutingDecision } from "@/lib/server/model-router"
 import { writeAuditLog } from "@/lib/server/audit"
@@ -524,7 +525,7 @@ async function callLlmForCandidate(
 }
 
 /**
- * 执行实际的 LLM 调用（分派到 Anthropic 或 DeepSeek）。
+ * 执行实际的 LLM 调用（分派到 Anthropic、MiniMax 或 DeepSeek）。
  */
 async function executeLlmCall(
   provider: string,
@@ -540,6 +541,14 @@ async function executeLlmCall(
       model,
       maxTokens: 4096,
       thinking: false,
+    })
+  } else if (provider === "minimax") {
+    return await callMiniMaxJson({
+      systemPrompt: `${systemPrompt}\n\n只输出一个符合 AnswerCandidateSchema 的 JSON 对象，不要包含任何额外文字或 Markdown 标记包裹。`,
+      userPrompt,
+      model,
+      maxTokens: 4096,
+      temperature: 0.4,
     })
   } else {
     return await callDeepSeekJson({
