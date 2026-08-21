@@ -328,7 +328,18 @@ log "重建容器（版本: $SHORT_SHA）..."
 ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
   IMAGE_TAG=$SHORT_SHA \
   docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d app --no-deps --force-recreate"
-ok "容器重建完成"
+ok "app 容器重建完成"
+
+# 修复（2026-08-21）：确保 research-service 也在运行。
+# 之前只 up -d app，导致 research-service 容器从未启动，
+# 深度研究功能报 getaddrinfo ENOTFOUND research-service。
+# research-service 依赖 app（condition: service_started），
+# 此处用 --no-deps 跳过依赖检查（app 已健康运行），仅确保容器存在且运行。
+log "确保 research-service 运行..."
+ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+  IMAGE_TAG=$SHORT_SHA \
+  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d research-service --no-deps 2>&1" || warn "research-service 启动失败（深度研究功能将不可用）"
+ok "research-service 就绪"
 
 # ════════════════════════════════════════════════════════════════════════════
 # Step 5: 等待健康检查
@@ -384,6 +395,14 @@ if [ "$HEALTH_STATUS" = "200" ]; then
   ok "/api/health 可达 (200)"
 else
   warn "/api/health 返回 $HEALTH_STATUS"
+fi
+
+# research-service 健康检查（2026-08-21）
+RESEARCH_PING=$(ssh "$REMOTE_HOST" "docker exec \$(cd $REMOTE_DIR && IMAGE_TAG=$SHORT_SHA docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps -q app) curl -s -o /dev/null -w '%{http_code}' --connect-timeout 5 http://research-service:8100/health 2>/dev/null" || echo "000")
+if [ "$RESEARCH_PING" = "200" ]; then
+  ok "research-service /health 可达 (200)"
+else
+  warn "research-service /health 返回 $RESEARCH_PING（深度研究功能不可用）"
 fi
 
 # ════════════════════════════════════════════════════════════════════════════

@@ -165,7 +165,9 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             where: { id: session.id },
             data: { status: "running" },
           })
-          // M4 双写（dev mock 字段）
+          // [M4 双写] dev bypass 路径
+          // 修复（2026-08-21）：channelMetadata 只保留 BrowserChannelMetadataSchema 认可的字段，
+          //   与 production 路径保持一致，避免额外字段触发 Zod 校验失败。
           try {
             const { writeDeliverySessionDual } = await import(
               "@/lib/server/session-migration-adapter"
@@ -182,10 +184,6 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
                 engineStack: "dev-bypass",
                 proxyUrl: undefined,
                 browserSessionId: sessionId,
-                cdpEndpoint,
-                wsEndpoint: viewerWsUrl,
-                viewerUrl: liveViewerUrl,
-                headless: true,
               },
             })
           } catch (err) {
@@ -542,6 +540,9 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         }
 
         // [M4 双写] 同步写入 OpenClawDeliverySession（新表优先，失败抛错）
+        // 修复（2026-08-21）：channelMeta 只保留 BrowserChannelMetadataSchema 认可的字段，
+        //   避免 cdpEndpoint/wsEndpoint/viewerUrl/headless 等额外字段触发 Zod discriminatedUnion
+        //   校验失败（Zod 4 在某些 edge case 下对额外字段行为不一致）。
         try {
           const { writeDeliverySessionDual } = await import(
             "@/lib/server/session-migration-adapter"
@@ -552,11 +553,6 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
             engineStack: input.engineStack ?? "playwright-stealth+patchright",
             proxyUrl: input.proxyUrl ?? undefined,
             browserSessionId: session.sessionId,
-            // Phase 1：viewer 协议字段（不入 Prisma schema，由 channelMetadata 承载，零迁移）
-            cdpEndpoint,
-            wsEndpoint: viewerWsUrl,
-            viewerUrl: liveViewerUrl,
-            headless: true,
           }
           await writeDeliverySessionDual({
             deliverySessionId: sessionId,
@@ -570,6 +566,7 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
           logger.error("[M4] OpenClawDeliverySession 双写失败，新表优先已抛异常阻塞", {
             deliverySessionId: sessionId,
             error: err instanceof Error ? err.message : String(err),
+            stack: err instanceof Error ? err.stack : undefined,
           })
           throw err // 新表是真相源，写入失败必须阻塞
         }
@@ -612,6 +609,8 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
         })
         logger.error("[browser/profiles/session] 创建失败", {
           error: error instanceof Error ? error.message : String(error),
+          stack: error instanceof Error ? error.stack : undefined,
+          errorType: error?.constructor?.name,
         })
         return errorResponse("创建 live browser session 失败", 500)
       }
@@ -620,7 +619,11 @@ export const POST = withRBAC<{ params: Promise<{ id: string }> }>(
       if (message.startsWith("参数校验失败")) {
         return errorResponse(message, 400)
       }
-      logger.error("[browser/profiles/session] 路由异常", { error: message })
+      logger.error("[browser/profiles/session] 路由异常", {
+        error: message,
+        stack: error instanceof Error ? error.stack : undefined,
+        errorType: error?.constructor?.name,
+      })
       return errorResponse("创建 live browser session 失败", 500)
     }
   },
