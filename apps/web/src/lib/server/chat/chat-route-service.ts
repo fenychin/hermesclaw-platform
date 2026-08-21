@@ -357,6 +357,24 @@ export async function handleChatPost(
 
   let resolvedCapsuleId: string | undefined;
   if (p.projectId) {
+    // P0 归属校验（2026-08-21 安全修复）：projectId 由客户端传入，必须校验归属当前 workspace。
+    // 修复前：任意登录用户可传入其他 workspace 的 projectId，导致他人项目的
+    //   指令全文/文件内容/技能清单/优先链接经 Context Capsule 注入攻击者对话（跨工作区数据泄露）。
+    // 修复后：findFirst 校验 id + workspaceId + deletedAt，失败返回 404 并写安全审计。
+    const project = await prisma.project.findFirst({
+      where: { id: p.projectId, workspaceId: ctx.workspaceId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!project) {
+      await writeAuditLog({
+        actor: await actorFromSession(), action: "chat.project.access_denied", targetType: "project", targetId: p.projectId,
+        detail: `跨工作区项目上下文访问被拒绝: projectId=${p.projectId} 不属于 workspace=${ctx.workspaceId}`,
+        riskLevel: "high", workspaceId: ctx.workspaceId,
+        workflowRunId: resolvedWorkflowRunId, traceId,
+        contextSnapshot: { requestedProjectId: p.projectId, taskId: resolvedTaskId, errorKind: "project_ownership_mismatch" },
+      }).catch((err) => { logger.error("[chat/route] project.access_denied audit 失败", { projectId: p.projectId, error: err instanceof Error ? err.message : String(err) }); });
+      return Response.json({ ok: false, error: { message: "项目不存在", code: "PROJECT_NOT_FOUND" }, traceId }, { status: 404 });
+    }
     try {
       const actorForCapsule = actor ?? "system";
       const actorRoles = ctx.role ? [ctx.role] : ["VIEWER"];

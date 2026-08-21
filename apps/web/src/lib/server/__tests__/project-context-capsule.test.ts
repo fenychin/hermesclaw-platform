@@ -18,7 +18,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Prisma Mock Setup
 // ==============================
 const mockFileRecordFindMany = vi.fn();
-const mockProjectInstructionFindUnique = vi.fn();
+const mockProjectInstructionFindFirst = vi.fn();
 const mockProjectSkillBindingFindMany = vi.fn();
 const mockProjectPriorityLinkFindMany = vi.fn();
 
@@ -28,7 +28,7 @@ vi.mock("@/lib/prisma", () => {
       findMany: (...args: unknown[]) => mockFileRecordFindMany(...args),
     },
     projectInstruction: {
-      findUnique: (...args: unknown[]) => mockProjectInstructionFindUnique(...args),
+      findFirst: (...args: unknown[]) => mockProjectInstructionFindFirst(...args),
     },
     projectSkillBinding: {
       findMany: (...args: unknown[]) => mockProjectSkillBindingFindMany(...args),
@@ -69,7 +69,7 @@ function makeCtx(projectId = "proj-abcdef123456") {
 // ==============================
 beforeEach(() => {
   mockFileRecordFindMany.mockReset();
-  mockProjectInstructionFindUnique.mockReset();
+  mockProjectInstructionFindFirst.mockReset();
   mockProjectSkillBindingFindMany.mockReset();
   mockProjectPriorityLinkFindMany.mockReset();
 });
@@ -101,7 +101,7 @@ describe("[P0-3] projectContextDispatcher deny-by-default 路由", () => {
 
     // 任何 retriever 都不应该被调用（prisma 未被调用即可证明）
     expect(mockFileRecordFindMany).not.toHaveBeenCalled();
-    expect(mockProjectInstructionFindUnique).not.toHaveBeenCalled();
+    expect(mockProjectInstructionFindFirst).not.toHaveBeenCalled();
     expect(mockProjectSkillBindingFindMany).not.toHaveBeenCalled();
     expect(mockProjectPriorityLinkFindMany).not.toHaveBeenCalled();
   });
@@ -119,7 +119,7 @@ describe("[P0-3] projectContextDispatcher deny-by-default 路由", () => {
   it("预设常量 query + 匹配 resourceType 应路由到对应 retriever", async () => {
     const ctx = makeCtx();
     // project_instruction 路由
-    mockProjectInstructionFindUnique.mockResolvedValue({
+    mockProjectInstructionFindFirst.mockResolvedValue({
       content: "项目指令内容",
       updatedAt: new Date("2026-07-20T00:00:00.000Z"),
     });
@@ -207,11 +207,11 @@ describe("[P0-4] projectInstructionRetriever 资源类型守卫", () => {
       ctx,
     );
     expect(result).toBeNull();
-    expect(mockProjectInstructionFindUnique).not.toHaveBeenCalled();
+    expect(mockProjectInstructionFindFirst).not.toHaveBeenCalled();
   });
 
   it("ProjectInstruction 不存在时应返回 null", async () => {
-    mockProjectInstructionFindUnique.mockResolvedValue(null);
+    mockProjectInstructionFindFirst.mockResolvedValue(null);
     const ctx = makeCtx();
     const result = await projectInstructionRetriever(
       { resourceType: "document", query: "project_instruction" },
@@ -221,7 +221,7 @@ describe("[P0-4] projectInstructionRetriever 资源类型守卫", () => {
   });
 
   it("ProjectInstruction.content 为空字符串时应返回 null（避免空指令被注入）", async () => {
-    mockProjectInstructionFindUnique.mockResolvedValue({
+    mockProjectInstructionFindFirst.mockResolvedValue({
       content: "   ",
       updatedAt: new Date(),
     });
@@ -233,8 +233,23 @@ describe("[P0-4] projectInstructionRetriever 资源类型守卫", () => {
     expect(result).toBeNull();
   });
 
+  it("prisma 查询 where 子句必须包含 projectId + workspaceId（归属纵深防御）", async () => {
+    mockProjectInstructionFindFirst.mockResolvedValue(null);
+    const ctx = makeCtx("proj-instr-1");
+    await projectInstructionRetriever(
+      { resourceType: "document", query: "project_instruction" },
+      ctx,
+    );
+    expect(mockProjectInstructionFindFirst).toHaveBeenCalledTimes(1);
+    const callArg = mockProjectInstructionFindFirst.mock.calls[0][0];
+    expect(callArg.where).toEqual({
+      projectId: "proj-instr-1",
+      workspaceId: "ws-test-1",
+    });
+  });
+
   it("成功路径返回的 sourceRef 不应暴露完整 projectId（脱敏契约）", async () => {
-    mockProjectInstructionFindUnique.mockResolvedValue({
+    mockProjectInstructionFindFirst.mockResolvedValue({
       content: "项目指令",
       updatedAt: new Date("2026-07-20T00:00:00.000Z"),
     });
@@ -267,6 +282,7 @@ describe("[P0-5] projectFileRetriever 软删除 + 解析状态过滤", () => {
     const callArg = mockFileRecordFindMany.mock.calls[0][0];
     expect(callArg.where).toEqual({
       relatedProjectId: "proj-files-1",
+      workspaceId: "ws-test-1",
       deletedAt: null,
       parseStatus: "parsed",
     });
@@ -362,6 +378,7 @@ describe("[P0-6] projectSkillRetriever approved + 软删除过滤", () => {
     const callArg = mockProjectSkillBindingFindMany.mock.calls[0][0];
     expect(callArg.where).toEqual({
       projectId: "proj-skill-1",
+      workspaceId: "ws-test-1",
       approvalStatus: "approved",
       deletedAt: null,
     });
@@ -461,6 +478,7 @@ describe("[P0-7] projectPriorityLinkRetriever connectorId 凭据隔离", () => {
     const callArg = mockProjectPriorityLinkFindMany.mock.calls[0][0];
     expect(callArg.where).toEqual({
       projectId: "proj-link-1",
+      workspaceId: "ws-test-1",
       deletedAt: null,
     });
   });

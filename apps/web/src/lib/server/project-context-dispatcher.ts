@@ -13,6 +13,9 @@
  *   4. HMAC 审计：每条审计事件携带 eventHash + hmac，防篡改
  *   5. 熔断器联动：EmergencyCircuitBreaker tripped 时返回空 capsule
  *   6. 5 分钟 TTL + 一次性消费：capsule 不可复用、不可重放
+ *   7. 归属校验纵深防御（2026-08-21 P0 修复）：四个检索器 SQL 层均追加
+ *      workspaceId = ctx.tenantId 过滤，即使调用方缺失前置归属校验也拒绝跨租户读取
+ *      （入口侧校验见 chat-route-service.ts 的 findProjectOrThrow 同款 findFirst）
  *
  * 抽出于 apps/web/src/app/api/chat/route.ts（P0 测试覆盖任务，2026-07-20 v3.44.05-dev）
  * —— 原文件 route.ts 受 Next.js App Router 限制无法 export 非 HTTP 方法，抽出后可被测试导入。
@@ -35,8 +38,9 @@ export const projectInstructionRetriever: ContextRetriever = async (selector, ct
   if (selector.resourceType !== "document") return null;
 
   // 从 Prisma 读取 ProjectInstruction（R-05a 重命名后的模型）
-  const instruction = await prisma.projectInstruction.findUnique({
-    where: { projectId: ctx.projectId },
+  // P0 归属校验纵深防御（2026-08-21）：SQL 层追加 workspaceId 过滤，即使调用方缺失前置归属校验也拒绝跨租户读取
+  const instruction = await prisma.projectInstruction.findFirst({
+    where: { projectId: ctx.projectId, workspaceId: ctx.tenantId },
     select: { content: true, updatedAt: true },
   });
 
@@ -81,6 +85,7 @@ export const projectFileRetriever: ContextRetriever = async (selector, ctx) => {
   const files = await prisma.fileRecord.findMany({
     where: {
       relatedProjectId: ctx.projectId,
+      workspaceId: ctx.tenantId,
       deletedAt: null,
       parseStatus: "parsed",
     },
@@ -130,7 +135,7 @@ export const projectSkillRetriever: ContextRetriever = async (selector, ctx) => 
   if (selector.resourceType !== "knowledge_item") return null;
 
   const bindings = await prisma.projectSkillBinding.findMany({
-    where: { projectId: ctx.projectId, approvalStatus: "approved", deletedAt: null },
+    where: { projectId: ctx.projectId, workspaceId: ctx.tenantId, approvalStatus: "approved", deletedAt: null },
     orderBy: { createdAt: "desc" },
     take: 20,
     select: {
@@ -174,7 +179,7 @@ export const projectPriorityLinkRetriever: ContextRetriever = async (selector, c
   if (selector.resourceType !== "record") return null;
 
   const links = await prisma.projectPriorityLink.findMany({
-    where: { projectId: ctx.projectId, deletedAt: null },
+    where: { projectId: ctx.projectId, workspaceId: ctx.tenantId, deletedAt: null },
     orderBy: { createdAt: "desc" },
     take: 20,
     select: { id: true, title: true, url: true, updatedAt: true },
