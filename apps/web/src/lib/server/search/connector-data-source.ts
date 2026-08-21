@@ -440,7 +440,7 @@ async function writeConnectorDataSourceAudit(
     targetId: `cds-${topic.slice(0, 32)}`,
     detail: `连接器数据源抓取完成：共 ${result.sources.length} 个连接器，返回 ${result.evidence.length} 条证据。${summary}`,
     riskLevel: "low",
-    workspaceId: options.workspaceId ?? "system",
+    workspaceId: options.workspaceId ?? "default",
     ...(options.taskId ? { taskId: options.taskId } : {}),
     ...(options.workflowRunId ? { workflowRunId: options.workflowRunId } : {}),
   })

@@ -61,7 +61,7 @@ async function safeHook(
         targetId: context?.hookName || 'unknown-hook',
         detail: `safeHook caught error: ${message}`,
         riskLevel: 'high',
-        workspaceId: context?.workspaceId || 'system',
+        workspaceId: context?.workspaceId || 'default',
         contextSnapshot: { hookName: context?.hookName, errorMessage: message }
       })
     } catch (auditError) {

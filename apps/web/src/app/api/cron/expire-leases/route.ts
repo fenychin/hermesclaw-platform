@@ -39,7 +39,7 @@ export async function GET(req: Request) {
       detail: `Stale connector leases sweep completed. Scanned: ${result.scanned}, expired: ${result.expired}` +
         (workspaceId ? ` (workspace=${workspaceId})` : ' (all workspaces)'),
       riskLevel: 'low',
-      workspaceId: workspaceId ?? 'system',
+      workspaceId: workspaceId ?? 'default',
       contextSnapshot: {
         scanned: result.scanned,
         expired: result.expired,

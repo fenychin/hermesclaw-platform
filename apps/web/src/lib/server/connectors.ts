@@ -498,7 +498,7 @@ export async function expireStaleLeases(
       targetId: "batch",
       detail: `批量过期租约: expired=${result.count}, scanned=${staleLeases.length}`,
       riskLevel: "low",
-      workspaceId: workspaceId ?? "system",
+      workspaceId: workspaceId ?? "default",
     }).catch(() => {})
   }
 
