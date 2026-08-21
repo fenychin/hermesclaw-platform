@@ -74,12 +74,15 @@ const auditLogStore: any[] = []
 let installErrorSpy = vi.fn()
 let installSuccessSpy = vi.fn()
 
-// 保留真实 execSync 引用（在 vi.mock 之前用，避开 mock 替换）
+// 保留真实 child_process 引用（在 vi.mock 之前用，避开 mock 替换）
 // vi.hoisted 让这段代码在 vi.mock 之前执行
-const { realExecSync } = vi.hoisted(() => {
+const { realExecSync, realSpawnSync } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const cp = require("child_process") as typeof import("child_process")
-  return { realExecSync: cp.execSync.bind(cp) }
+  return {
+    realExecSync: cp.execSync.bind(cp),
+    realSpawnSync: cp.spawnSync.bind(cp),
+  }
 })
 
 // 可被各测试用例动态覆盖的 execSync mock
@@ -471,13 +474,10 @@ describe("POST /api/skills/install", () => {
   //   测试策略：mock execSync 让解压步骤抛 ENOENT（模拟 Docker slim 缺 unzip）
   // ------------------------------------------------------------
   it("场景5: 解压失败时（unzip ENOENT）应归因为'ZIP 解压失败'而非'内容为空'", async () => {
-    // 强制使用 linux 分支，模拟 Docker slim 缺 unzip
-    Object.defineProperty(process, "platform", {
-      value: "linux",
-      configurable: true,
-    })
-
-    // 构造合法 zip 内容（但 execSync 会被 mock 拦截）
+    // 关键：必须先构造 zip,再切 process.platform
+    //   Node.js child_process.execSync 内部用 process.platform 决定 shell,
+    //   切到 "linux" 后真实 OS 仍是 Windows,会触发 /bin/sh ENOENT。
+    //   构造 zip 阶段需要真实 PowerShell(此时 process.platform 必须保持真实值)。
     const zip = makeRealZip({
       "SKILL.md": makeSkillMdContent("will-fail", "测试解压失败"),
     })
@@ -494,6 +494,12 @@ describe("POST /api/skills/install", () => {
       }
       // 其他命令（PowerShell 创建 zip 等）走真实执行
       return realExecSync(cmd, opts)
+    })
+
+    // 构造完 zip 后,切 process.platform 为 "linux" 模拟 Docker slim 缺 unzip
+    Object.defineProperty(process, "platform", {
+      value: "linux",
+      configurable: true,
     })
 
     const req = makeRequest("http://localhost/api/skills/install", {
@@ -724,6 +730,15 @@ describe("POST /api/skills/install", () => {
     const errors: { scenario: string; error: string }[] = []
     const { POST } = await import("../route")
 
+    // 关键：所有 zip 必须在 process.platform 为真实值时先构造好,
+    //   Node.js child_process.execSync 内部用 process.platform 决定 shell。
+    //   一旦切到 "linux",Windows 上 /bin/sh ENOENT 会让 makeRealZip 失败。
+    const zipA = makeRealZip({
+      "SKILL.md": makeSkillMdContent("a", "测试"),
+    })
+    const zipB = makeRealZip({ "README.md": "no skill" })
+    const zipC = makeRealZip({ "SKILL.md": makeInvalidSkillMd() })
+
     // 根因 A：解压失败（mock execSync 抛 ENOENT）
     Object.defineProperty(process, "platform", {
       value: "linux",
@@ -737,9 +752,6 @@ describe("POST /api/skills/install", () => {
       }
       return realExecSync(cmd, opts)
     })
-    const zipA = makeRealZip({
-      "SKILL.md": makeSkillMdContent("a", "测试"),
-    })
     const fdA = makeFormData(zipA, "a.zip")
     const reqA = makeRequest("http://localhost/api/skills/install", {
       method: "POST",
@@ -749,11 +761,14 @@ describe("POST /api/skills/install", () => {
     const bodyA = await resA.json()
     errors.push({ scenario: "unzip-failed", error: bodyA.error })
 
-    // 恢复 execSync
+    // 恢复 process.platform 和 execSync
+    Object.defineProperty(process, "platform", {
+      value: TRUTHY_PLATFORM,
+      configurable: true,
+    })
     execSyncMock.mockImplementation((cmd: string, opts?: any) => realExecSync(cmd, opts))
 
     // 根因 B：zip 内无 SKILL.md
-    const zipB = makeRealZip({ "README.md": "no skill" })
     const fdB = makeFormData(zipB, "b.zip")
     const reqB = makeRequest("http://localhost/api/skills/install", {
       method: "POST",
@@ -764,7 +779,6 @@ describe("POST /api/skills/install", () => {
     errors.push({ scenario: "no-skill-md", error: bodyB.error })
 
     // 根因 C：SKILL.md 格式错
-    const zipC = makeRealZip({ "SKILL.md": makeInvalidSkillMd() })
     const fdC = makeFormData(zipC, "c.zip")
     const reqC = makeRequest("http://localhost/api/skills/install", {
       method: "POST",
