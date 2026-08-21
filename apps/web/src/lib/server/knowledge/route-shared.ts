@@ -75,9 +75,23 @@ function ensureRestored(tenantId: string): Promise<void> {
   return p
 }
 
-/** 按 workspaceId 返回共享 store，并注入该 workspace 的生产审计桥接（KB-1 内存实现）。 */
+/**
+ * 按 workspaceId 返回共享 store，并注入该 workspace 的生产审计桥接（KB-1 内存实现）。
+ *
+ * 注意：内部 restore 是 void 发射（不阻塞返回）。首次冷启动后立刻读写的调用方
+ * 可能撞上「restore 未完成 → 内存空态」竞态。需要强一致的路由应先 await
+ * ensureKnowledgeRestored(workspaceId)。
+ */
 export function getKnowledgeStore(workspaceId: string): KnowledgeAssetStore {
   globalStore.setAuditSink(auditSinkFor(workspaceId))
   void ensureRestored(workspaceId)
   return globalStore
+}
+
+/**
+ * 等待某 workspace 的 DB 恢复完成（幂等，已恢复则立即返回）。
+ * 知识域读/写路由在首个请求前调用，消除冷启动 restore 竞态。
+ */
+export function ensureKnowledgeRestored(workspaceId: string): Promise<void> {
+  return ensureRestored(workspaceId)
 }

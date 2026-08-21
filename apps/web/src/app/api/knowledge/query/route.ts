@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, ForbiddenError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
-import { getKnowledgeStore } from "@/lib/server/knowledge/route-shared"
+import { getKnowledgeStore, ensureKnowledgeRestored } from "@/lib/server/knowledge/route-shared"
 
 export async function POST(request: Request) {
   try {
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     }
 
     const store = getKnowledgeStore(ctx.workspaceId)
+    await ensureKnowledgeRestored(ctx.workspaceId)
     const workflowRunId = typeof body.workflowRunId === "string" ? body.workflowRunId : "kb1-query"
     const taskId = typeof body.taskId === "string" ? body.taskId : `kb1-query-${Date.now()}`
     const auditTraceId = typeof body.auditTraceId === "string" ? body.auditTraceId : `trace-${taskId}`

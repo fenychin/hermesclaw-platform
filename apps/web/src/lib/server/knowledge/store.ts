@@ -494,6 +494,7 @@ export class KnowledgeAssetStore {
       const old = this.snapshots.get(this.activeSnapshotId)
       if (old && old.status === "active") {
         old.status = "deprecated"
+        this.repository?.persistSnapshot(old).catch(() => {})
       }
     }
 
@@ -502,6 +503,8 @@ export class KnowledgeAssetStore {
     snapshot.approvalId = meta.approvalId
     this.activeSnapshotId = indexSnapshotId
     this.snapshotHistory.push(indexSnapshotId)
+    // 持久化 active 状态，保证进程重启后 restoreFromRepository 能恢复 active 快照。
+    this.repository?.persistSnapshot(snapshot).catch(() => {})
 
     await this.audit.write({
       action: "knowledge.index_snapshot.promote",
@@ -594,6 +597,9 @@ export class KnowledgeAssetStore {
     const clean = version.riskFlags.length === 0
     version.status = clean ? "evaluated" : "quarantined"
     asset.status = clean ? "evaluated" : "quarantined"
+    // 持久化状态流转（此前仅内存，重启后回退 parsed）。
+    this.repository?.persistAsset(asset).catch(() => {})
+    this.repository?.persistVersion(version).catch(() => {})
 
     await this.audit.write({
       action: "knowledge.asset.evaluate",
@@ -645,6 +651,9 @@ export class KnowledgeAssetStore {
     }
     version.status = "active"
     asset.status = "active"
+    // 持久化状态流转（此前仅内存，重启后回退 evaluated）。
+    this.repository?.persistAsset(asset).catch(() => {})
+    this.repository?.persistVersion(version).catch(() => {})
     if (isBrand) {
       asset.isOfficial = true
       asset.approvalStatus = "approved"

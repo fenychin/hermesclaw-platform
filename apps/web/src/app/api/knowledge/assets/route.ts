@@ -10,11 +10,12 @@ import { logger } from "@/lib/logger"
 import { successResponse, errorResponse } from "@/lib/api-utils"
 import { buildWorkspaceContext, requireWritable, ForbiddenError } from "@/lib/workspace"
 import { actorFromSession } from "@/lib/server/audit"
-import { contentDigest, getKnowledgeStore } from "@/lib/server/knowledge/route-shared"
+import { contentDigest, getKnowledgeStore, ensureKnowledgeRestored } from "@/lib/server/knowledge/route-shared"
 
 export async function GET(request: Request) {
   try {
     const ctx = await buildWorkspaceContext(request)
+    await ensureKnowledgeRestored(ctx.workspaceId)
     const store = getKnowledgeStore(ctx.workspaceId)
     const assets = store.listAssets(ctx.workspaceId)
     return successResponse({ assets: assets.map((a) => store.serializeAsset(a)) })
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
     }
 
     const store = getKnowledgeStore(ctx.workspaceId)
+    await ensureKnowledgeRestored(ctx.workspaceId)
     const tenantId = ctx.workspaceId
     const workflowRunId = typeof body.workflowRunId === "string" ? body.workflowRunId : "kb1-direct"
     const taskId = typeof body.taskId === "string" ? body.taskId : `kb1-ingest-${Date.now()}`

@@ -72,7 +72,16 @@ export async function executeKnowledgeRetrieval(
   deps: KnowledgeRetrievalDeps,
   store?: KnowledgeAssetStore,
 ): Promise<HarnessNodeResultV1> {
-  const s = store ?? (await import("./route-shared")).getKnowledgeStore(ctx.workspaceId)
+  let s: KnowledgeAssetStore
+  if (store) {
+    s = store
+  } else {
+    // 生产单例路径：await restore，避免冷启动「restore 未完成 → 空态 → degraded」竞态。
+    const shared = await import("./route-shared")
+    s = shared.getKnowledgeStore(ctx.workspaceId)
+    await shared.ensureKnowledgeRestored(ctx.workspaceId)
+  }
+
   const result = await s.query({
     taskId: deps.taskId,
     workflowRunId: deps.workflowRunId,
