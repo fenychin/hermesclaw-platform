@@ -117,8 +117,8 @@ function makeValidOutputDecision() {
 // ============================================================
 
 describe("CONTEXT_SECURITY_VERSION", () => {
-  it("版本为 1.1.0（第五批新增 REDACTION_RESIDUAL_BLOCKED 拒绝原因码）", () => {
-    expect(CONTEXT_SECURITY_VERSION).toBe("1.1.0")
+  it("版本为 1.2.0（P1 文件相关性排序：ContextRequest 新增可选字段 userQuery）", () => {
+    expect(CONTEXT_SECURITY_VERSION).toBe("1.2.0")
   })
 })
 
@@ -289,6 +289,17 @@ describe("ContextRequestSchema", () => {
   it("完整有效 payload 通过", () => {
     const valid = makeValidContextRequest()
     expect(ContextRequestSchema.parse(valid)).toEqual(valid)
+  })
+
+  // 契约 1.2.0（P1 文件相关性排序）：userQuery 为可选字段
+  it("userQuery 可选字段通过（契约 1.2.0，P1 文件相关性排序）", () => {
+    const withQuery = { ...makeValidContextRequest(), userQuery: "报价单的交期是什么" }
+    expect(ContextRequestSchema.parse(withQuery).userQuery).toBe("报价单的交期是什么")
+  })
+
+  it("userQuery 超过 500 字符被拒", () => {
+    const broken = { ...makeValidContextRequest(), userQuery: "a".repeat(501) }
+    expect(ContextRequestSchema.safeParse(broken).success).toBe(false)
   })
 
   // 11 个必填字段逐一缺失

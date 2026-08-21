@@ -152,6 +152,12 @@ export interface RetrievalContext {
   classificationCeiling: ClassificationCeiling;
   actor: ContextActor;
   purpose: ContextRequest["purpose"];
+  /**
+   * 用户当前查询原文（契约 1.2.0，P1 文件相关性排序）。
+   * 可选；仅供检索器内部做相关性排序（如 projectFileRetriever），
+   * 不参与策略评估与脱敏决策。
+   */
+  userQuery?: string;
 }
 
 /** 审计 hook（由 p0-2-7 实现，现在先留接口） */
@@ -433,6 +439,7 @@ export async function executeRetrieval(
     classificationCeiling: request.classificationCeiling,
     actor: request.actor,
     purpose: request.purpose,
+    userQuery: request.userQuery,
   };
 
   for (const selector of allowedSelectors) {

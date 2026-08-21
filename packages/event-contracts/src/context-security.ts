@@ -24,10 +24,13 @@ import { IdSchema, TimestampSchema, VersionSchema } from "./shared"
 
 /** Context Security 契约独立版本，独立于 CONTRACT_VERSION。
  *
+ * 1.2.0 — ContextRequest 新增可选字段 userQuery（P1 文件相关性排序，2026-08-21）：
+ *         用户当前查询原文，仅供检索器内部做相关性排序，不改变 dataSelectors
+ *         的固定常量路由，不进入 RestrictedBlocklist 检查路径。向后兼容（optional）。
  * 1.1.0 — 新增 REDACTION_RESIDUAL_BLOCKED 拒绝原因码（用户方案 §1 Fail Closed）
  * 1.0.0 — 初始版本（第二批架构修复落地）
  */
-export const CONTEXT_SECURITY_VERSION = "1.1.0"
+export const CONTEXT_SECURITY_VERSION = "1.2.0"
 
 // ============================================================
 // 数据分级（用户规范 §G 数据分级）
@@ -131,6 +134,14 @@ export const ContextRequestSchema = z.object({
   classificationCeiling: ClassificationCeilingSchema,
   dataSelectors: z.array(DataSelectorSchema).min(1),
   traceId: IdSchema,
+  /**
+   * 用户当前查询原文（契约 1.2.0，P1 文件相关性排序）。
+   *
+   * 可选字段。仅用于检索器内部的相关性排序（如 projectFileRetriever 按
+   * 关键词命中对候选文件排序），不作为 DataSelector.query（dataSelectors
+   * 仍为固定常量路由，禁止包含用户原文），不进入任何 RESTRICTED 检查路径。
+   */
+  userQuery: z.string().max(500).optional(),
 })
 export type ContextRequest = z.infer<typeof ContextRequestSchema>
 

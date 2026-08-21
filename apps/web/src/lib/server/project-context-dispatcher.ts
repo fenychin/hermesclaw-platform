@@ -65,6 +65,62 @@ export const projectInstructionRetriever: ContextRetriever = async (selector, ct
 };
 
 /**
+ * P1 文件相关性排序（2026-08-21）：中文虚词单字集合。
+ * 2-gram 中任一字命中虚词表即视为噪声词丢弃（如「单的」「的交」），
+ * 避免停用词 bigram 污染评分。确定性、零 LLM、零外部依赖。
+ */
+const CJK_STOPCHARS = new Set(
+  "的了是在和与或请我你他它她这那有没不为之对从被把吗呢吧以及个也都很更最就还又再上下中".split(""),
+);
+
+/**
+ * P1 文件相关性排序（2026-08-21）：从用户查询提取关键词（确定性，零 LLM）。
+ * - 英文：长度 >= 3 的 [a-z0-9_-] 单词（小写化）
+ * - 中文：连续汉字段的 2-gram，过滤含虚词的组合
+ * - 去重后上限 40 个（防御超长查询）
+ */
+function extractQueryKeywords(query: string): string[] {
+  const trimmed = query?.trim();
+  if (!trimmed) return [];
+  const englishWords = trimmed.toLowerCase().match(/[a-z][a-z0-9_-]{2,}/g) ?? [];
+  const cjkSegments = trimmed.match(/[\u4e00-\u9fa5]+/g) ?? [];
+  const cjkBigrams: string[] = [];
+  for (const seg of cjkSegments) {
+    for (let i = 0; i < seg.length - 1; i++) {
+      const bg = seg.slice(i, i + 2);
+      if (!CJK_STOPCHARS.has(bg[0]) && !CJK_STOPCHARS.has(bg[1])) {
+        cjkBigrams.push(bg);
+      }
+    }
+  }
+  return [...new Set([...englishWords, ...cjkBigrams])].slice(0, 40);
+}
+
+/**
+ * P1 文件相关性排序（2026-08-21）：计算单个文件与关键词集合的相关性得分。
+ * - 文件名命中：每关键词 +5（文件名是强信号，用户常按文件名提问）
+ * - 内容命中：每关键词 +min(出现次数, 8)（高频命中封顶，防止单文件刷分）
+ * - 得分 0 = 无命中（排序时回退到 createdAt desc 原序）
+ */
+function scoreFileRelevance(keywords: string[], name: string, content: string): number {
+  if (keywords.length === 0) return 0;
+  const lowerName = name.toLowerCase();
+  const lowerContent = content.toLowerCase();
+  let score = 0;
+  for (const kw of keywords) {
+    if (lowerName.includes(kw)) score += 5;
+    const occurrences = lowerContent.split(kw).length - 1;
+    if (occurrences > 0) score += Math.min(occurrences, 8);
+  }
+  return score;
+}
+
+/** P1 相关性排序：候选池大小（SQL take），最终注入上限仍为 10 */
+const FILE_CANDIDATE_LIMIT = 30;
+/** P1 相关性排序：最终注入 capsule 的文件条目上限（与旧行为一致） */
+const FILE_INJECT_LIMIT = 10;
+
+/**
  * P1.1 项目文件受控检索器 — 将 FileRecord.parseContent 经 Context Broker 注入 LLM。
  *
  * 检索范围：
@@ -72,7 +128,14 @@ export const projectInstructionRetriever: ContextRetriever = async (selector, ct
  *   - 仅包含 parseStatus === "parsed" 且 parseContent 非空的文件
  *   - fallback：parseContent 为空时降级到 parseSummary（旧文件兼容）
  *   - 单文件内容截断 4000 字符（与 CapsuleContentItem.excerpt 上限对齐）
- *   - 总条目数上限 10（避免 capsule 膨胀）
+ *   - 候选池上限 30（createdAt desc），最终注入上限 10（避免 capsule 膨胀）
+ *
+ * P1 相关性排序（2026-08-21）：
+ *   - 通过 RetrievalContext.userQuery（契约 1.2.0）提取关键词，对候选文件评分
+ *   - 存在命中（score > 0）时按得分降序注入前 10，文件名命中权重高于内容命中
+ *   - 无命中 / userQuery 缺失时回退 createdAt desc 原序（旧行为，保证不丢上下文）
+ *   - 修复前按创建时间全量注入最新 10 个文件，与问题零相关性匹配，
+ *     无关文件稀释上下文权重，导致模型回退到训练数据（幻觉根源之一）
  *
  * P0-2 修复：query 由 dispatcher 严格匹配常量 "project_files"，retriever 内部不再检查 query
  *
@@ -90,7 +153,7 @@ export const projectFileRetriever: ContextRetriever = async (selector, ctx) => {
       parseStatus: "parsed",
     },
     orderBy: { createdAt: "desc" },
-    take: 10,
+    take: FILE_CANDIDATE_LIMIT,
     select: { id: true, name: true, parseContent: true, parseSummary: true, updatedAt: true },
   });
 
@@ -99,11 +162,31 @@ export const projectFileRetriever: ContextRetriever = async (selector, ctx) => {
   );
   if (validFiles.length === 0) return null;
 
-  // 拼接所有文件内容为单个 rawContent（每个文件 4000 字符上限）
+  // P1 相关性排序：有命中时按得分降序（同分保持 createdAt desc 原序），否则保持原序
+  const keywords = extractQueryKeywords(ctx.userQuery ?? "");
+  let orderedFiles = validFiles;
+  if (keywords.length > 0) {
+    const scored = validFiles.map((f, idx) => ({
+      file: f,
+      idx,
+      score: scoreFileRelevance(
+        keywords,
+        f.name,
+        f.parseContent?.trim() || f.parseSummary?.trim() || "",
+      ),
+    }));
+    if (scored.some((s) => s.score > 0)) {
+      scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+      orderedFiles = scored.map((s) => s.file);
+    }
+  }
+  const selectedFiles = orderedFiles.slice(0, FILE_INJECT_LIMIT);
+
+  // 拼接所有文件内容为单个 rawContent（每个文件 4000 字符上限，按相关性排序后的顺序）
   const maskedProjectId = ctx.projectId.slice(0, 8);
   const parts: string[] = [];
   const hashParts: string[] = [];
-  for (const f of validFiles) {
+  for (const f of selectedFiles) {
     const content = (f.parseContent?.trim() || f.parseSummary?.trim() || "").slice(0, 4000);
     parts.push(`# ${f.name}\n\n${content}`);
     hashParts.push(`${f.id}:${f.updatedAt.toISOString()}`);

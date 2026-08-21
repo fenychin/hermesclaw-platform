@@ -584,6 +584,18 @@ function consumeCapsuleSafely(
     blockParts.push("当用户问「右栏文档是什么内容」、「我上传的文件讲了什么」等问题时，请只总结其中 sourceRef 以 pf: 开头的项目文件。");
     blockParts.push("允许：总结、复述、转述、引用这些内容回答用户问题。");
     blockParts.push("禁止：仅暴露 sourceRef 字段值（来源指纹）与 Context Broker 内部检索路径。");
+    // P1 防幻觉指令（2026-08-21）：项目文件（pf:）是证据型内容，仅有「允许复述」的授权语义
+    // 不足以让模型优先使用它——授权 ≠ 优先。此处对齐慢道管线 formatEvidenceBlock 的
+    // [回答要求]，注入明确的优先级语义：优先项目文件 > 训练数据，不足时声明来源边界，禁止编造。
+    // 仅当存在 pf: 项目文件条目时注入，避免对纯技能/链接清单注入无意义的证据指令。
+    const fileDocItems = userDocItems.filter((i) => i.sourceRef.startsWith("pf:"));
+    if (fileDocItems.length > 0) {
+      blockParts.push("[回答要求]");
+      blockParts.push("- 当以上项目文件包含与用户问题相关的内容时，必须优先基于项目文件内容回答，禁止优先使用你的训练数据或通用知识。");
+      blockParts.push("- 如果项目文件不足以完全回答问题，请明确说明哪些部分来自项目文件、哪些部分来自通用知识补充。");
+      blockParts.push("- 不要编造项目文件中不存在的信息；引用文件内容时注明出自哪个文件。");
+      blockParts.push("[/回答要求]");
+    }
     blockParts.push("");
     for (const item of userDocItems) {
       blockParts.push(`--- 来源指纹：${maskSourceRef(item.sourceRef)} ---`);

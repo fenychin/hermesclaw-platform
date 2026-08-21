@@ -288,7 +288,7 @@ describe("[P0-5] projectFileRetriever 软删除 + 解析状态过滤", () => {
     });
   });
 
-  it("take 上限为 10（避免 capsule 膨胀）", async () => {
+  it("SQL 候选池 take 为 30（P1 相关性排序：先取候选再内存排序）", async () => {
     mockFileRecordFindMany.mockResolvedValue([]);
     const ctx = makeCtx();
     await projectFileRetriever(
@@ -296,7 +296,7 @@ describe("[P0-5] projectFileRetriever 软删除 + 解析状态过滤", () => {
       ctx,
     );
     const callArg = mockFileRecordFindMany.mock.calls[0][0];
-    expect(callArg.take).toBe(10);
+    expect(callArg.take).toBe(30);
   });
 
   it("单文件内容截断至 4000 字符（与 CapsuleContentItem.excerpt 上限对齐）", async () => {
@@ -679,5 +679,163 @@ describe("[P0-9] useChat contextDenied SSE 事件处理契约", () => {
 
       expect(shouldUpdate).toBe(false);
     }
+  });
+});
+
+// ==========================================================================
+// P1-RANK: projectFileRetriever 文件相关性排序（2026-08-21）
+// 契约：通过 RetrievalContext.userQuery（契约 1.2.0）提取关键词对候选文件评分，
+//       有命中时按得分降序注入前 10；无命中 / userQuery 缺失时回退 createdAt desc
+//       原序（旧行为）。文件名命中权重（+5）高于内容命中（+min(次数,8)）。
+// ==========================================================================
+function makeFile(id: string, name: string, content: string) {
+  return {
+    id,
+    name,
+    parseContent: content,
+    parseSummary: null,
+    updatedAt: new Date("2026-08-21T00:00:00.000Z"),
+  };
+}
+
+describe("[P1-RANK] projectFileRetriever 文件相关性排序", () => {
+  const FILE_SELECTOR = { resourceType: "document" as const, query: "project_files" };
+
+  it("R1: 与查询相关的文件必须排在无关文件之前（评分降序）", async () => {
+    mockFileRecordFindMany.mockResolvedValue([
+      makeFile("f1", "产品介绍.md", "我们的产品线覆盖多个行业。"),
+      makeFile("f2", "报价单.md", "本次报价单总额为 100 万，交期 30 天。报价单含税。"),
+      makeFile("f3", "会议纪要.md", "讨论了下周的排期。"),
+    ]);
+    const ctx = { ...makeCtx(), userQuery: "报价单的交期是什么" };
+    const result = await projectFileRetriever(FILE_SELECTOR, ctx);
+    expect(result).not.toBeNull();
+    const content = result?.rawContent ?? "";
+    // 命中文件（报价单.md）必须排在两个无关文件之前
+    expect(content.indexOf("# 报价单.md")).toBeLessThan(content.indexOf("# 产品介绍.md"));
+    expect(content.indexOf("# 报价单.md")).toBeLessThan(content.indexOf("# 会议纪要.md"));
+  });
+
+  it("R2: 文件名命中权重高于内容命中（name +5 > content 单次 +1）", async () => {
+    mockFileRecordFindMany.mockResolvedValue([
+      makeFile("f1", "notes.md", "报价 出现一次的内容。"),
+      makeFile("f2", "报价说明.md", "这里没有任何相关词汇。"),
+    ]);
+    const ctx = { ...makeCtx(), userQuery: "报价" };
+    const result = await projectFileRetriever(FILE_SELECTOR, ctx);
+    const content = result?.rawContent ?? "";
+    // 文件名命中的报价说明.md 应排在仅内容命中的 notes.md 之前
+    expect(content.indexOf("# 报价说明.md")).toBeLessThan(content.indexOf("# notes.md"));
+  });
+
+  it("R3: 无关键词命中时回退 createdAt desc 原序（旧行为，不丢上下文）", async () => {
+    mockFileRecordFindMany.mockResolvedValue([
+      makeFile("f1", "文件A.md", "内容甲"),
+      makeFile("f2", "文件B.md", "内容乙"),
+    ]);
+    const ctx = { ...makeCtx(), userQuery: "量子计算机的工作原理" };
+    const result = await projectFileRetriever(FILE_SELECTOR, ctx);
+    const content = result?.rawContent ?? "";
+    // 无命中 → 保持 mock 返回顺序（createdAt desc）
+    expect(content.indexOf("# 文件A.md")).toBeLessThan(content.indexOf("# 文件B.md"));
+  });
+
+  it("R4: userQuery 缺失（undefined）时回退 createdAt desc 原序", async () => {
+    mockFileRecordFindMany.mockResolvedValue([
+      makeFile("f1", "文件A.md", "内容甲"),
+      makeFile("f2", "文件B.md", "内容乙"),
+    ]);
+    // makeCtx 不含 userQuery（契约 1.2.0 optional 字段）
+    const result = await projectFileRetriever(FILE_SELECTOR, makeCtx());
+    const content = result?.rawContent ?? "";
+    expect(content.indexOf("# 文件A.md")).toBeLessThan(content.indexOf("# 文件B.md"));
+  });
+
+  it("R5: 最终注入上限仍为 10（候选 15 个命中文件只注入前 10）", async () => {
+    const files = Array.from({ length: 15 }, (_, i) =>
+      makeFile(`f-${i + 1}`, `file-${String(i + 1).padStart(2, "0")}.md`, "报价相关内容"),
+    );
+    mockFileRecordFindMany.mockResolvedValue(files);
+    const ctx = { ...makeCtx(), userQuery: "报价" };
+    const result = await projectFileRetriever(FILE_SELECTOR, ctx);
+    const content = result?.rawContent ?? "";
+    // 前 10 个注入
+    for (let i = 1; i <= 10; i++) {
+      expect(content).toContain(`# file-${String(i).padStart(2, "0")}.md`);
+    }
+    // 第 11-15 个不注入
+    for (let i = 11; i <= 15; i++) {
+      expect(content).not.toContain(`# file-${String(i).padStart(2, "0")}.md`);
+    }
+  });
+
+  it("R6: 英文关键词命中排序（pricing table 查询命中含 pricing 的文件）", async () => {
+    mockFileRecordFindMany.mockResolvedValue([
+      makeFile("f1", "overview.md", "general introduction"),
+      makeFile("f2", "plan.md", "The pricing table shows all tiers and pricing details."),
+    ]);
+    const ctx = { ...makeCtx(), userQuery: "show me the pricing table" };
+    const result = await projectFileRetriever(FILE_SELECTOR, ctx);
+    const content = result?.rawContent ?? "";
+    expect(content.indexOf("# plan.md")).toBeLessThan(content.indexOf("# overview.md"));
+  });
+
+  it("R7: 相关性排序不得破坏 P0 纵深防御（where 仍含 workspaceId）", async () => {
+    mockFileRecordFindMany.mockResolvedValue([]);
+    const ctx = { ...makeCtx(), userQuery: "报价" };
+    await projectFileRetriever(FILE_SELECTOR, ctx);
+    const callArg = mockFileRecordFindMany.mock.calls[0][0];
+    expect(callArg.where).toMatchObject({
+      relatedProjectId: ctx.projectId,
+      workspaceId: "ws-test-1",
+    });
+  });
+});
+
+// ==========================================================================
+// P1-HALLU: 快道防幻觉指令契约（chat-handler consumeCapsuleSafely 5b 块）
+// 契约：USER_PROVIDED_CONTEXT 块中存在 pf: 项目文件条目时，必须注入与慢道
+//       formatEvidenceBlock 对齐的 [回答要求]（优先级语义而非授权语义）：
+//         1) 优先项目文件 > 训练数据
+//         2) 不足时声明来源边界
+//         3) 禁止编造
+//       且该块仅在 pf: 条目存在时注入（纯技能/链接清单不注入证据指令）。
+// 实现位置：packages/hermes-kernel/src/handlers/chat-handler.ts
+// 测试策略：源码契约（consumeCapsuleSafely 为私有函数，与 P0-9 策略一致）
+// ==========================================================================
+const chatHandlerSourcePath = path.resolve(
+  __dirname,
+  "../../../../../../packages/hermes-kernel/src/handlers/chat-handler.ts",
+);
+const chatHandlerSource = fs.readFileSync(chatHandlerSourcePath, "utf-8");
+
+describe("[P1-HALLU] 快道防幻觉指令契约（chat-handler）", () => {
+  it("H1: 5b 块必须包含 [回答要求] 优先级语义（优先项目文件 > 训练数据）", () => {
+    expect(chatHandlerSource).toContain("[回答要求]");
+    expect(chatHandlerSource).toMatch(/必须优先基于项目文件内容回答/);
+    expect(chatHandlerSource).toMatch(/禁止优先使用你的训练数据或通用知识/);
+  });
+
+  it("H2: 必须注入来源边界声明指令（不足时说明哪些来自项目文件）", () => {
+    expect(chatHandlerSource).toMatch(/明确说明哪些部分来自项目文件/);
+  });
+
+  it("H3: 必须注入禁止编造指令（对齐慢道证据块）", () => {
+    expect(chatHandlerSource).toMatch(/不要编造项目文件中不存在的信息/);
+  });
+
+  it("H4: 防幻觉块必须仅对 pf: 项目文件条目注入（sourceRef 前缀过滤）", () => {
+    // 契约：userDocItems.filter((i) => i.sourceRef.startsWith("pf:")) 存在且守卫注入
+    expect(chatHandlerSource).toMatch(
+      /userDocItems\.filter\(\(i\) => i\.sourceRef\.startsWith\("pf:"\)\)/,
+    );
+  });
+
+  it("H5: [回答要求] 必须位于【USER_PROVIDED_CONTEXT 结束】之前（注入顺序契约）", () => {
+    const reqIdx = chatHandlerSource.indexOf("[回答要求]");
+    const endIdx = chatHandlerSource.indexOf("【USER_PROVIDED_CONTEXT 结束】");
+    expect(reqIdx).toBeGreaterThan(-1);
+    expect(endIdx).toBeGreaterThan(-1);
+    expect(reqIdx).toBeLessThan(endIdx);
   });
 });
