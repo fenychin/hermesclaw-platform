@@ -21,7 +21,7 @@ export async function GET(req: Request) {
       targetId: 'expire-approvals',
       detail: `Stale approvals sweep completed. Expired count: ${result.expired}`,
       riskLevel: 'low',
-      workspaceId: 'system'
+      workspaceId: 'default'
     })
 
     return ApiResponse.ok({ expired: result.expired })
@@ -36,7 +36,7 @@ export async function GET(req: Request) {
       targetId: 'expire-approvals',
       detail: `Stale approvals sweep failed: ${err.message}`,
       riskLevel: 'medium',
-      workspaceId: 'system'
+      workspaceId: 'default'
     })
 
     return NextResponse.json({

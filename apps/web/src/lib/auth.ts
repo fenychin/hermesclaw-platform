@@ -262,7 +262,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           targetId: user.id ?? "unknown",
           detail: `用户登录成功（provider: ${account?.provider ?? "credentials"}）`,
           riskLevel: "low",
-          workspaceId: "system",
+          workspaceId: "default",
           contextSnapshot: {
             provider: account?.provider ?? "credentials",
             userId: user.id,
@@ -286,7 +286,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           targetId: token?.id ?? "unknown",
           detail: "用户登出",
           riskLevel: "low",
-          workspaceId: "system",
+          workspaceId: "default",
         });
       } catch {
         // 审计写入失败不影响登出流程

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
       targetId: 'hot-reference-refresh',
       detail: `爆款库热度刷新完成：scanned=${result.scanned}, refreshed=${result.refreshed}`,
       riskLevel: 'low',
-      workspaceId: 'system',
+      workspaceId: 'default',
     })
     return NextResponse.json({ success: true, ...result })
   } catch (error: any) {
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       targetId: 'hot-reference-refresh',
       detail: `爆款库热度刷新失败：${msg}`,
       riskLevel: 'medium',
-      workspaceId: 'system',
+      workspaceId: 'default',
     })
     return NextResponse.json(
       { success: false, error: { code: 'CRON_HOT_REFERENCE_REFRESH_FAILED', message: msg } },

@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-email-outbox",
       detail: `Email outbox tick completed: claimed=${result.claimed}, completed=${result.completed}, failed=${result.failed}`,
       riskLevel: "low",
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: {
         workerId,
         claimed: result.claimed,
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-email-outbox",
       detail: `Email outbox tick failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: "medium",
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: {
         workerId,
         error: error instanceof Error ? error.message : String(error),

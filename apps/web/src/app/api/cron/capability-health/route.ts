@@ -103,7 +103,7 @@ export async function GET(request: Request) {
       targetId: 'capability-health',
       detail: `Capability health refresh completed. Stats: ${JSON.stringify(stats)}. Binding health: ${JSON.stringify(bindingHealthStats)}`,
       riskLevel: 'low',
-      workspaceId: 'system'
+      workspaceId: 'default'
     })
 
     return NextResponse.json({
@@ -128,7 +128,7 @@ export async function GET(request: Request) {
       targetId: 'capability-health',
       detail: `Capability health refresh failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: 'medium',
-      workspaceId: 'system'
+      workspaceId: 'default'
     })
     const msg = error instanceof Error ? error.message : '未知错误'
     return NextResponse.json(

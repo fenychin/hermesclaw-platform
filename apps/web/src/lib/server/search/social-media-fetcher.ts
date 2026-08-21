@@ -615,7 +615,7 @@ export async function fetchSocialMediaEvidence(
     targetId: options.taskId ?? `social-${query.slice(0, 32)}`,
     detail: `多平台社交抓取: platforms=${stats.length}, success=${successCount}, evidence=${totalEvidence}, duration=${totalDuration}ms`,
     riskLevel: "low",
-    workspaceId: "system",
+    workspaceId: "default",
     traceId: options.workflowRunId,
   }).catch(() => {})
 

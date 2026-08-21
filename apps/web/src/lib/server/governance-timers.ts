@@ -54,7 +54,7 @@ export function startGovernanceTimers(): void {
           targetId: "canary-eval",
           detail: `Canary eval completed: promoted=${result.promoted}, rolledBack=${result.rolledBack}, ambiguous=${result.ambiguous}, earlyAborted=${result.earlyAborted}`,
           riskLevel: "low",
-          workspaceId: "system",
+          workspaceId: "default",
           contextSnapshot: result,
         }).catch(() => {})
       } catch (err) {
@@ -70,7 +70,7 @@ export function startGovernanceTimers(): void {
           targetId: "canary-eval",
           detail: `Canary eval failed: ${err instanceof Error ? err.message : String(err)}`,
           riskLevel: "medium",
-          workspaceId: "system",
+          workspaceId: "default",
           contextSnapshot: {
             error: err instanceof Error ? err.message : String(err),
           },
@@ -100,7 +100,7 @@ export function startGovernanceTimers(): void {
           targetId: "expire-checkpoints",
           detail: `Expired stale checkpoints: ${expired}`,
           riskLevel: "low",
-          workspaceId: "system",
+          workspaceId: "default",
           contextSnapshot: { expired },
         }).catch(() => {})
       } catch (err) {
@@ -116,7 +116,7 @@ export function startGovernanceTimers(): void {
           targetId: "expire-checkpoints",
           detail: `Expire stale checkpoints failed: ${err instanceof Error ? err.message : String(err)}`,
           riskLevel: "medium",
-          workspaceId: "system",
+          workspaceId: "default",
           contextSnapshot: {
             error: err instanceof Error ? err.message : String(err),
           },

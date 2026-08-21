@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     targetId: traceId,
     detail: `Harness Canary cron 调度启动`,
     riskLevel: "medium",
-    workspaceId: "system",
+    workspaceId: "default",
     traceId,
     contextSnapshot: { startedAt, trigger: "vercel-cron" },
   }).catch((err) => {
@@ -158,7 +158,7 @@ export async function GET(request: NextRequest) {
       targetId: traceId,
       detail: `Harness Canary cron 调度完成: checked=${canaryProposals.length}, promoted=${promoted}, rolledBack=${rolledBack}, pending=${pending}`,
       riskLevel: "low",
-      workspaceId: "system",
+      workspaceId: "default",
       traceId,
       contextSnapshot: {
         startedAt,
@@ -190,7 +190,7 @@ export async function GET(request: NextRequest) {
       targetId: traceId,
       detail: `Harness Canary cron 调度失败: ${error instanceof Error ? error.message : "未知错误"}`,
       riskLevel: "high",
-      workspaceId: "system",
+      workspaceId: "default",
       traceId,
       contextSnapshot: {
         startedAt,

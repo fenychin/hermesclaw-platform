@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-sweep-expiry",
       detail: `Sweep completed: expiredTokens=${result.expiredTokens}, expiredCampaigns=${result.expiredCampaigns}`,
       riskLevel: "low",
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: {
         expiredTokens: result.expiredTokens,
         expiredCampaigns: result.expiredCampaigns,
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-sweep-expiry",
       detail: `Sweep failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: "medium",
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: {
         error: error instanceof Error ? error.message : String(error),
       },

@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-onboarding-outbox",
       detail: `Onboarding outbox tick completed: claimed=${result.claimed}, completed=${result.completed}, failed=${result.failed}`,
       riskLevel: "low",
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: {
         workerId,
         claimed: result.claimed,
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
       targetId: "invite-onboarding-outbox",
       detail: `Onboarding outbox tick failed: ${error instanceof Error ? error.message : String(error)}`,
       riskLevel: "medium",
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: {
         workerId,
         error: error instanceof Error ? error.message : String(error),

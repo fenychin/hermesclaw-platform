@@ -94,7 +94,7 @@ export async function GET(req: Request) {
       targetId: 'workflow-timeout',
       detail: `Timeout sweep done. Runs: ${timedOutCount}, Steps: ${timedOutSteps.length}`,
       riskLevel: 'low',
-      workspaceId: 'system'
+      workspaceId: 'default'
     })
 
     return ApiResponse.ok({ timedOutCount, timedOutStepsCount: timedOutSteps.length })
@@ -107,7 +107,7 @@ export async function GET(req: Request) {
       targetId: 'workflow-timeout',
       detail: `Timeout sweep failed: ${err.message || 'Unknown error'}`,
       riskLevel: 'medium',
-      workspaceId: 'system'
+      workspaceId: 'default'
     })
     return NextResponse.json({
       success: false,

@@ -46,7 +46,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       targetId: "user-cron-tick",
       detail: `Tick 完成：扫描 ${result.scanned} / 触发 ${result.triggered} / 成功 ${result.succeeded} / 失败 ${result.failed} / 跳过 ${result.skipped}`,
       riskLevel: "low",
-      workspaceId: "system",
+      workspaceId: "default",
     });
 
     return NextResponse.json({ success: true, data: { ...result, caseTimeout } });
@@ -61,7 +61,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       targetId: "user-cron-tick",
       detail: `Tick 失败：${err?.message ?? "未知错误"}`,
       riskLevel: "medium",
-      workspaceId: "system",
+      workspaceId: "default",
     });
     return NextResponse.json(
       {

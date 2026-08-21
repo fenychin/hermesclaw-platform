@@ -112,7 +112,7 @@ export function startIncidentScheduler(
           targetId: "runtime-incident-scheduler",
           detail: `Incident scan completed: scanned ${snapshots.length} runtimes, generated ${incidentCount} incidents`,
           riskLevel: "low",
-          workspaceId: "system",
+          workspaceId: "default",
           contextSnapshot: {
             scanned: snapshots.length,
             incidents: incidentCount,
@@ -132,7 +132,7 @@ export function startIncidentScheduler(
         targetId: "runtime-incident-scheduler",
         detail: `Incident scan failed: ${err instanceof Error ? err.message : String(err)}`,
         riskLevel: "medium",
-        workspaceId: "system",
+        workspaceId: "default",
         contextSnapshot: {
           error: err instanceof Error ? err.message : String(err),
         },

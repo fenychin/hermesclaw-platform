@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
         targetType: "user",
         targetId: user.id,
         detail: "通过重置链接修改密码",
-        workspaceId: "system",
+        workspaceId: "default",
         riskLevel: "high",
         contextSnapshot: {
           userId: user.id,

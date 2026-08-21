@@ -167,7 +167,7 @@ export async function GET(request: Request) {
         `去重融合 ${summary.mergeSuccesses}/${summary.mergeAttempts} 次,` +
         `错误 ${summary.errors.length} 个,耗时 ${summary.durationMs}ms`,
       riskLevel: auditRiskLevel,
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: {
         ...summary,
         // traceId 显式置后,避免被 summary 展开覆盖
@@ -203,7 +203,7 @@ export async function GET(request: Request) {
       targetId: traceId,
       detail: `记忆体自我进化 cron 失败: ${msg}`,
       riskLevel: "high",
-      workspaceId: "system",
+      workspaceId: "default",
       contextSnapshot: { traceId, error: msg, partialSummary: summary },
     }).catch(() => {})
 

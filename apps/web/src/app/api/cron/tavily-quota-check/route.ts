@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
         targetId: "tavily-monitor",
         detail: alert,
         riskLevel: "medium",
-        workspaceId: "system",
+        workspaceId: "default",
       }).catch(() => {})
     }
 
@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
         targetId: "tavily-monitor",
         detail: alert,
         riskLevel: "low",
-        workspaceId: "system",
+        workspaceId: "default",
       }).catch(() => {})
     }
 

@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       targetId: 'expire-leases',
       detail: `Stale connector leases sweep failed: ${err.message}`,
       riskLevel: 'medium',
-      workspaceId: 'system',
+      workspaceId: 'default',
     })
 
     return NextResponse.json({

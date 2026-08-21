@@ -43,7 +43,7 @@ export async function GET(req: Request) {
         `涉及 workspace 数: ${workspaceIds.length}，` +
         `明细: ${JSON.stringify(stats)}`,
       riskLevel: totalFailures > 0 ? 'high' : 'low',
-      workspaceId: 'system',
+      workspaceId: 'default',
     })
 
     // 清空计数器（防止内存无限增长，已落审计日志可追溯）
@@ -69,7 +69,7 @@ export async function GET(req: Request) {
       targetId: 'session-dualwrite-check',
       detail: `Session 双写失败计数器检查失败: ${err.message}`,
       riskLevel: 'medium',
-      workspaceId: 'system',
+      workspaceId: 'default',
     })
 
     return NextResponse.json(

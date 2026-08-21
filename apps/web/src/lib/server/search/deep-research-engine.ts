@@ -331,7 +331,7 @@ export async function executeDeepResearch(
       targetId: `dr-${topic.slice(0, 32)}`,
       detail: `所有搜索引擎（multiSearch + Tavily + DuckDuckGo）均无结果，返回 degraded evidence`,
       riskLevel: "medium",
-      workspaceId: "system",
+      workspaceId: "default",
     }).catch(() => {})
     return {
       topic,
@@ -365,7 +365,7 @@ export async function executeDeepResearch(
       targetId: `dr-${topic.slice(0, 32)}`,
       detail: `LLM 未配置，降级到 degraded evidence 模式（budget tier: ${resolvedTier}）`,
       riskLevel: "low",
-      workspaceId: "system",
+      workspaceId: "default",
     }).catch(() => {})
     return {
       ...deepResearchFallback(topic, initialSearchResults),

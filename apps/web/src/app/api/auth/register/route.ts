@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     // 审计：记录注册尝试（邀约注册制下所有注册请求都是可疑的）
     try {
       await createAuditEntry({
-        workspaceId: "system",
+        workspaceId: "default",
         actor: email,
         action: AuditAction.INVITE_TOKEN_REDEEM,
         targetType: "InviteToken",

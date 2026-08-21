@@ -33,9 +33,12 @@ export async function GET(request: Request) {
     targetId: "cleanup",
     detail: "Short-term memory purge and AgentLog archival initiated (GET via Vercel Cron)",
     riskLevel: "medium",
-    // M-7 修复：使用 "system" 标识跨 workspace 的系统级清理操作
-    // —— 原值 "default" 会被误认为是 default workspace 内的操作，影响审计可追溯性
-    workspaceId: "system",
+    // P2-6 修复（2026-08-21）：系统级审计统一归属 default 工作区。
+    // —— M-7 曾改为 "system" 以示区分，但 Workspace 表无 system 行，
+    //    AuditLog_workspaceId_fkey 外键拦截导致维护审计从未落库。
+    // —— 现约定：default 即系统作用域；系统级条目凭 action 前缀（maintenance.*）
+    //    与 actor（cron/system）识别，不再依赖 workspaceId 区分。
+    workspaceId: "default",
     triggeredBy: "cron",
   })
 
@@ -73,8 +76,8 @@ export async function POST(request: Request) {
     targetId: "cleanup",
     detail: "Short-term memory purge and AgentLog archival initiated",
     riskLevel: "medium",
-    // M-7 修复：使用 "system" 标识跨 workspace 的系统级清理操作
-    workspaceId: "system",
+    // P2-6 修复：系统级审计统一归属 default 工作区（"system" 无对应 Workspace 行，FK 拒绝）
+    workspaceId: "default",
     triggeredBy: "cron",
   })
 
