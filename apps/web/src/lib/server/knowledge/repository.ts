@@ -115,6 +115,9 @@ export class KnowledgeRepository {
     })
   }
 
+  /**
+   * 持久化索引快照（promote/rollback 后调用，保证重启后 active 状态可恢复）。
+   */
   async persistSnapshot(s: KnowledgeIndexSnapshot): Promise<void> {
     await this.prisma.knowledgeIndexSnapshot.upsert({
       where: { indexSnapshotId: s.indexSnapshotId },
@@ -173,33 +176,6 @@ export class KnowledgeRepository {
         relevanceScore: e.relevanceScore,
       },
       update: {},
-    })
-  }
-
-  /**
-   * 持久化索引快照（promote/rollback 后调用，保证重启后 active 状态可恢复）。
-   * 写入路径此前缺失：loadSnapshots 有读无写，导致 promote 仅内存生效。
-   */
-  async persistSnapshot(s: KnowledgeIndexSnapshot): Promise<void> {
-    await this.prisma.knowledgeIndexSnapshot.upsert({
-      where: { indexSnapshotId: s.indexSnapshotId },
-      create: {
-        indexSnapshotId: s.indexSnapshotId,
-        tenantId: s.tenantId,
-        status: s.status,
-        assetVersionIds: s.assetVersionIds,
-        embeddingModelVersion: s.embeddingModelVersion,
-        chunkingPolicyVersion: s.chunkingPolicyVersion,
-        rankingPolicyVersion: s.rankingPolicyVersion,
-        evaluationReportId: s.evaluationReportId,
-        approvalId: s.approvalId,
-        builtAt: new Date(s.builtAt),
-      },
-      update: {
-        status: s.status,
-        evaluationReportId: s.evaluationReportId,
-        approvalId: s.approvalId,
-      },
     })
   }
 

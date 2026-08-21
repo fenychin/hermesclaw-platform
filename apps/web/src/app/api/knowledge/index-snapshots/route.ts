@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     await ensureKnowledgeRestored(ctx.workspaceId)
     const meta = {
       tenantId: ctx.workspaceId,
-      actorId: ctx.userId,
+      actorId: ctx.userId ?? "system",
       workflowRunId: `kb-activate-${Date.now()}`,
       auditTraceId: `trace-kb-activate-${Date.now()}`,
       taskId: `kb-activate-${Date.now()}`,

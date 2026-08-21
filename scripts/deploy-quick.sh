@@ -64,11 +64,22 @@ err() { echo -e "${RED}[$(date +%H:%M:%S)] ✗${NC} $*" >&2; }
 # ControlMaster 复用第一条连接，后续 ssh 调用零延迟，累计节省 10-20 秒。
 SSH_CONTROL_PATH="/tmp/ssh-hermesclaw-deploy-%C"
 # 覆盖 ssh 命令，所有调用自动复用连接
+# 兼容性（2026-08-21）：Windows Git Bash 下 OpenSSH 无法启动 ControlMaster
+# 主连接（"Failed to connect to new control master"）。设置 SSH_DISABLE_CM=1
+# 可禁用复用，退化为每次独立连接（仍可用，仅每次部署慢 10-20 秒）。
+SSH_CM_OPTS=()
+if [ -z "${SSH_DISABLE_CM:-}" ]; then
+  SSH_CM_OPTS=(-o ControlMaster=auto -o ControlPath="$SSH_CONTROL_PATH" -o ControlPersist=300)
+fi
 ssh() {
-  command ssh -o ControlMaster=auto -o ControlPath="$SSH_CONTROL_PATH" -o ControlPersist=300 "$@"
+  command ssh "${SSH_CM_OPTS[@]}" "$@"
 }
-# rsync 的 ssh 选项
-RSYNC_SSH="ssh -o ControlMaster=auto -o ControlPath=$SSH_CONTROL_PATH -o ControlPersist=300"
+# rsync 的 ssh 选项（SSH_DISABLE_CM=1 时同样禁用复用）
+if [ -z "${SSH_DISABLE_CM:-}" ]; then
+  RSYNC_SSH="ssh -o ControlMaster=auto -o ControlPath=$SSH_CONTROL_PATH -o ControlPersist=300"
+else
+  RSYNC_SSH="ssh"
+fi
 # 脚本退出时关闭 ControlMaster 连接
 trap 'command ssh -o ControlPath="$SSH_CONTROL_PATH" -O exit "$REMOTE_HOST" 2>/dev/null || true' EXIT
 
