@@ -22,6 +22,10 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
+    // 全局 testTimeout 默认 5s 不够 PowerShell 启动+某些路由慢测试,
+    //   单独慢测试用 it('...', fn, 30_000) 覆盖,这里只设 30s 默认兜底。
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     include: ['src/**/*.{test,spec}.{ts,tsx}', '../../tests/**/*.{test,spec}.{ts,tsx}'],
     exclude: [
       '**/node_modules/**',
