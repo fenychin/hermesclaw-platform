@@ -1,6 +1,45 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import fs from "node:fs";
+import path from "node:path";
+
+  const allowlistPath = path.resolve(import.meta.dirname, ".ui-lint-allowlist.json");
+  let allowlist = [];
+  try {
+    allowlist = JSON.parse(fs.readFileSync(allowlistPath, "utf-8"));
+  } catch {
+    // 无豁免清单时视为空
+  }
+  const isAllowlisted = (filePath) =>
+    allowlist.some((entry) => filePath.replaceAll("\\", "/").includes(entry.file));
+
+  const hexColorRule = (context) => ({
+    Literal(node) {
+      if (
+        typeof node.value === "string" &&
+        /#[0-9a-fA-F]{3,8}\b/.test(node.value) &&
+        !isAllowlisted(context.filename)
+      ) {
+        context.report({
+          node,
+          messageId: "noHexColor",
+        });
+      }
+    },
+    JSXAttribute(node) {
+      if (node.name?.name !== "style" || isAllowlisted(context.filename)) return;
+      // Only flag when the style object contains visual-identity properties
+      const raw = context.sourceCode.getText(node.value);
+      if (
+        raw &&
+        /(color|backgroundColor|borderColor|borderRadius|boxShadow|background|fill|stroke|opacity)\s*:/.test(raw)
+      ) {
+        context.report({ node, messageId: "noInlineStyle" });
+      }
+    },
+  });
+
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -108,6 +147,41 @@ const eslintConfig = defineConfig([
             "禁止硬写 text-foreground 配对 bg-primary/bg-sidebar-primary：深色主题下两者都是近白色，文字完全不可见。请改用 text-primary-foreground。",
         },
       ],
+    },
+  },
+
+
+  // ===== UI 一致性门禁（UI Consistency Gate）=====
+  // 目标：全站 UI 风格统一，禁止绕过 design token / ui/ 组件库。
+  // 豁免清单：.ui-lint-allowlist.json（相对本配置文件），记录文件路径 + 原因 + 到期日期。
+
+  {
+    files: ["src/**/*.tsx", "src/**/*.ts"],
+    ignores: ["src/generated/**", "**/__tests__/**", "**/*.test.*"],
+    plugins: {
+      "hermes-ui": {
+        rules: {
+          "no-hardcoded-color": {
+            meta: {
+              messages: {
+                noHexColor:
+                  "禁止硬编码颜色 {{color}}。请使用 design token（globals.css CSS 变量）或 Tailwind 语义类。",
+                noInlineStyle:
+                  "禁止 JSX 内联 style 属性。请使用 Tailwind 类或 design token。",
+              },
+              schema: [],
+            },
+            create: hexColorRule,
+          },
+        },
+      },
+    },
+    languageOptions: {
+      sourceType: "module",
+      globals: { import_meta: true },
+    },
+    rules: {
+      "hermes-ui/no-hardcoded-color": "error",
     },
   },
   // Override default ignores of eslint-config-next.

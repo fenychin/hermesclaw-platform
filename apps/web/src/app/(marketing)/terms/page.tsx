@@ -261,14 +261,14 @@ const containerStyle: React.CSSProperties = {
 }
 
 const contentStyle: React.CSSProperties = {
-  color: "#fafafa",
+  color: "var(--foreground)",
   lineHeight: 1.8,
 }
 
 const h1Style: React.CSSProperties = {
   fontSize: "2rem",
   fontWeight: 800,
-  color: "#fafafa",
+  color: "var(--foreground)",
   marginBottom: 8,
 }
 
@@ -285,7 +285,7 @@ const sectionStyle: React.CSSProperties = {
 const h2Style: React.CSSProperties = {
   fontSize: "1.25rem",
   fontWeight: 700,
-  color: "#fafafa",
+  color: "var(--foreground)",
   marginBottom: 16,
   paddingBottom: 8,
   borderBottom: "1px solid rgba(255,255,255,0.08)",
@@ -294,7 +294,7 @@ const h2Style: React.CSSProperties = {
 const h3Style: React.CSSProperties = {
   fontSize: "1rem",
   fontWeight: 600,
-  color: "#e0e0e0",
+  color: "var(--foreground)",
   marginTop: 20,
   marginBottom: 10,
 }
@@ -318,6 +318,6 @@ const liStyle: React.CSSProperties = {
 }
 
 const linkStyle: React.CSSProperties = {
-  color: "#7c8aff",
+  color: "var(--brand)",
   textDecoration: "none",
 }

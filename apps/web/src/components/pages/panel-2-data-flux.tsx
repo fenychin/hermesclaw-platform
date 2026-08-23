@@ -179,8 +179,8 @@ export function Panel2DataFlux() {
           {hasEnoughTicks ? (
             <div className="flex gap-2">
               {/* 数据可视化配色：MiniCurve 用 SVG presentation 属性，不支持 CSS 变量，保留 hex（token: --success / --chart-2） */}
-              <MiniCurve data={capitalFlowData} label="资本流动指数" color="#10b981" />
-              <MiniCurve data={volumeData} label="成交量指数" color="#3b82f6" />
+              <MiniCurve data={capitalFlowData} label="资本流动指数" color="var(--viz-2)" />
+              <MiniCurve data={volumeData} label="成交量指数" color="var(--viz-1)" />
             </div>
           ) : (
             <div className="h-14 flex items-center justify-center">

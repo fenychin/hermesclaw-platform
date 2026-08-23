@@ -36,16 +36,16 @@ const PERF_UPDATE_INTERVAL_MS = 1000
 // ─── 色彩映射（按 category） ──────────────────────────────────────────
 
 const CATEGORY_COLORS: Record<string, string> = {
-  company: "#3b82f6",
-  product: "#10b981",
-  policy: "#f59e0b",
-  market: "#8b5cf6",
-  region: "#ec4899",
-  capital: "#06b6d4",
-  tech: "#6366f1",
-  energy: "#84cc16",
-  trade: "#f97316",
-  unknown: "#6b7280",
+  company: "var(--viz-1)",
+  product: "var(--viz-2)",
+  policy: "var(--viz-3)",
+  market: "var(--viz-4)",
+  region: "var(--viz-5)",
+  capital: "var(--viz-6)",
+  tech: "var(--viz-7)",
+  energy: "var(--viz-8)",
+  trade: "var(--viz-9)",
+  unknown: "var(--viz-10)",
 }
 
 function getCategoryColor(category: string): string {

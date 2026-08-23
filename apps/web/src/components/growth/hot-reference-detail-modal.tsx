@@ -230,7 +230,7 @@ export function HotReferenceDetailModal({
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
         showCloseButton={true}
-        className="max-w-5xl overflow-hidden rounded-3xl border border-zinc-800/80 bg-[#121316] p-0 text-white shadow-2xl sm:max-w-5xl md:max-w-6xl xl:max-w-6xl"
+        className="max-w-5xl overflow-hidden rounded-3xl border border-zinc-800/80 bg-card p-0 text-white shadow-2xl sm:max-w-5xl md:max-w-6xl xl:max-w-6xl"
       >
         <DialogHeader className="sr-only">
           <DialogTitle>爆款复刻配置 - {item.title}</DialogTitle>
@@ -238,7 +238,7 @@ export function HotReferenceDetailModal({
 
         <div className="flex flex-col md:flex-row min-h-[580px]">
           {/* 左侧：原视频预览 (9:16 卡片式设计，占约 35% 宽度形成 16:9 舒展比例) */}
-          <div className="flex flex-col bg-[#0b0c0e] p-6 md:w-[36%] border-r border-zinc-800/40">
+          <div className="flex flex-col bg-background p-6 md:w-[36%] border-r border-zinc-800/40">
             <span className="mb-3 text-xs font-medium text-zinc-400">原视频预览</span>
             <div className="group relative aspect-[9/16] w-full max-w-[320px] mx-auto overflow-hidden rounded-2xl bg-black shadow-lg ring-1 ring-white/10">
               {item.videoUrl && !videoError ? (
@@ -451,7 +451,7 @@ export function HotReferenceDetailModal({
                           <ChevronDown className="size-3 text-zinc-400" />
                         </div>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent className="min-w-28 rounded-xl border border-purple-900/30 bg-[#1e1c29] p-1 shadow-xl">
+                      <DropdownMenuContent className="min-w-28 rounded-xl border border-purple-900/30 bg-popover p-1 shadow-xl">
                         {ASPECT_RATIO_OPTIONS.map((o) => (
                           <DropdownMenuItem
                             key={o.value}
@@ -482,7 +482,7 @@ export function HotReferenceDetailModal({
                           <ChevronDown className="size-3 text-purple-400" />
                         </div>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent className="min-w-44 rounded-2xl border border-purple-900/40 bg-[#1e1c29] p-1.5 shadow-2xl backdrop-blur-md">
+                      <DropdownMenuContent className="min-w-44 rounded-2xl border border-purple-900/40 bg-popover p-1.5 shadow-2xl backdrop-blur-md">
                         {GENERATION_MODES.map((m) => (
                           <DropdownMenuItem
                             key={m.value}
@@ -522,7 +522,7 @@ export function HotReferenceDetailModal({
                           <ChevronDown className="size-3 text-purple-400" />
                         </div>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent className="min-w-24 rounded-2xl border border-purple-900/40 bg-[#1e1c29] p-1.5 shadow-2xl">
+                      <DropdownMenuContent className="min-w-24 rounded-2xl border border-purple-900/40 bg-popover p-1.5 shadow-2xl">
                         {DURATION_OPTIONS.map((d) => (
                           <DropdownMenuItem
                             key={d.value}
@@ -552,7 +552,7 @@ export function HotReferenceDetailModal({
                           <ChevronDown className="size-3 text-zinc-400" />
                         </div>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent className="min-w-32 rounded-xl border border-purple-900/30 bg-[#1e1c29] p-1 shadow-xl">
+                      <DropdownMenuContent className="min-w-32 rounded-xl border border-purple-900/30 bg-popover p-1 shadow-xl">
                         {LOCALE_OPTIONS.map((l) => (
                           <DropdownMenuItem
                             key={l.value}
@@ -580,7 +580,7 @@ export function HotReferenceDetailModal({
                           <ChevronDown className="size-3 text-zinc-400" />
                         </div>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent className="min-w-24 rounded-xl border border-purple-900/30 bg-[#1e1c29] p-1 shadow-xl">
+                      <DropdownMenuContent className="min-w-24 rounded-xl border border-purple-900/30 bg-popover p-1 shadow-xl">
                         {RESOLUTION_OPTIONS.map((r) => (
                           <DropdownMenuItem
                             key={r.value}
@@ -608,7 +608,7 @@ export function HotReferenceDetailModal({
                           <ChevronDown className="size-3 text-zinc-400" />
                         </div>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent className="min-w-20 rounded-xl border border-purple-900/30 bg-[#1e1c29] p-1 shadow-xl">
+                      <DropdownMenuContent className="min-w-20 rounded-xl border border-purple-900/30 bg-popover p-1 shadow-xl">
                         {COUNT_OPTIONS.map((c) => (
                           <DropdownMenuItem
                             key={c.value}

@@ -54,6 +54,19 @@
   --chart-3: #2563ef;
   --chart-4: #1a4eda;
   --chart-5: #1f3fad;              /* 最深蓝 */
+  /* ─── Data Visualization Palette (--viz-*) ───
+     用于数据面板 SVG/3D 图表，提供高区分度多色板。
+     与 --chart-*（蓝色梯度）互补：viz 色板跨色相分布，适合分类着色。 */
+  --viz-1: #3b82f6;   /* blue */
+  --viz-2: #10b981;   /* emerald */
+  --viz-3: #f59e0b;   /* amber */
+  --viz-4: #8b5cf6;   /* violet */
+  --viz-5: #ec4899;   /* pink */
+  --viz-6: #06b6d4;   /* cyan */
+  --viz-7: #6366f1;   /* indigo */
+  --viz-8: #84cc16;   /* lime */
+  --viz-9: #f97316;   /* orange */
+  --viz-10: #6b7280;  /* gray (fallback) */
 
   /* —— 侧边栏（对齐卡片色）—— */
   --sidebar: #171717;              /* 侧边栏背景 = 卡片色 */
@@ -123,6 +136,16 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-viz-3: var(--viz-3);
+  --color-viz-4: var(--viz-4);
+  --color-viz-5: var(--viz-5);
+  --color-viz-6: var(--viz-6);
+  --color-viz-7: var(--viz-7);
+  --color-viz-8: var(--viz-8);
+  --color-viz-9: var(--viz-9);
+  --color-viz-10: var(--viz-10);
 
   /* 侧边栏 */
   --color-sidebar: var(--sidebar);

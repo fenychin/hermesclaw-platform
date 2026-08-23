@@ -29,16 +29,16 @@ const NodeDetailPopover = dynamic(
 // ─── 分类颜色（3D 数据可视化节点配色，需保持 10 色相互区分；token 体系无对应多色板，故保留 hex 并标注最近 token）───
 
 const CATEGORY_COLORS: Record<string, string> = {
-  company: "#3b82f6",  /* token: --chart-2 */
-  product: "#10b981",  /* token: --success */
-  policy: "#f59e0b",   /* token: --warning */
-  market: "#8b5cf6",   /* token: --brand */
-  region: "#ec4899",   /* 无对应 token（粉），保留数据可视化配色 */
-  capital: "#06b6d4",  /* token: --chart-1（近似青） */
-  tech: "#6366f1",     /* token: --brand（近似靛） */
-  energy: "#84cc16",   /* 无对应 token（黄绿），保留数据可视化配色 */
-  trade: "#f97316",    /* 无对应 token（橙），保留数据可视化配色 */
-  unknown: "#6b7280",  /* token: --muted-foreground */
+  company: "var(--viz-1)",  /* token: --chart-2 */
+  product: "var(--viz-2)",  /* token: --success */
+  policy: "var(--viz-3)",   /* token: --warning */
+  market: "var(--viz-4)",   /* token: --brand */
+  region: "var(--viz-5)",   /* 无对应 token（粉），保留数据可视化配色 */
+  capital: "var(--viz-6)",  /* token: --chart-1（近似青） */
+  tech: "var(--viz-7)",     /* token: --brand（近似靛） */
+  energy: "var(--viz-8)",   /* 无对应 token（黄绿），保留数据可视化配色 */
+  trade: "var(--viz-9)",    /* 无对应 token（橙），保留数据可视化配色 */
+  unknown: "var(--viz-10)",  /* token: --muted-foreground */
 }
 
 // ─── 主组件 ────────────────────────────────────────────────────────────

@@ -83,7 +83,7 @@ function AlignmentChart({ history }: { history: number[] }) {
         <polyline
           points={points}
           fill="none"
-          stroke="#10b981"
+          stroke="var(--viz-2)"
           strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"

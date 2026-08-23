@@ -198,7 +198,7 @@ export function ScreencastBrowserPanel({ className }: ScreencastBrowserPanelProp
       const dy = Math.round((ch - dh) / 2)
       destRectRef.current = { x: dx, y: dy, width: dw, height: dh }
       // 原子清屏+绘制（同一微任务内，浏览器不会中间绘制黑屏）
-      ctx.fillStyle = "#000"
+  ctx.fillStyle = "#000" // Canvas API: pure black for video letterboxing, not a UI style color
       ctx.fillRect(0, 0, cw, ch)
       ctx.drawImage(bitmap, dx, dy, dw, dh)
       bitmap.close?.()

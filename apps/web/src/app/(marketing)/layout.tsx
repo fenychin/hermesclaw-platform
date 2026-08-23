@@ -37,7 +37,6 @@ export default function MarketingLayout({
   return (
     <div
       className="bg-background text-foreground min-h-screen"
-      style={{ backgroundColor: "#0a0a0a", color: "#fafafa" }}
     >
       <MarketingNav />
       <main>{children}</main>
