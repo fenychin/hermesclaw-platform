@@ -115,4 +115,49 @@ describe("automation-templates", () => {
       expect(typeof tpl.capabilityKey).toBe("string");
     }
   });
+
+  // ============================================================
+  // v3.00.20.02-beta：每张模板都有 category 字段（用于页面分组）
+  // ============================================================
+  it("每张模板都应有 category（news / productivity / development 之一）", () => {
+    const allowed: ReadonlyArray<"news" | "productivity" | "development"> = [
+      "news",
+      "productivity",
+      "development",
+    ];
+    for (const tpl of AUTOMATION_TEMPLATES) {
+      expect(tpl.category).toBeTruthy();
+      expect(allowed).toContain(tpl.category);
+    }
+  });
+
+  it("至少有一个 news 模板和一个 development 模板（保证页面默认分组有内容）", () => {
+    const newsTemplates = AUTOMATION_TEMPLATES.filter((t) => t.category === "news");
+    const devTemplates = AUTOMATION_TEMPLATES.filter((t) => t.category === "development");
+    expect(newsTemplates.length).toBeGreaterThan(0);
+    expect(devTemplates.length).toBeGreaterThan(0);
+  });
+
+  // ============================================================
+  // v3.00.20.02-beta：每张模板都有 instructionPrompt（创建弹窗默认指令）
+  // ============================================================
+  it("每张模板都应有 instructionPrompt（用于创建表单默认指令）", () => {
+    for (const tpl of AUTOMATION_TEMPLATES) {
+      expect(tpl.instructionPrompt).toBeTruthy();
+      expect(tpl.instructionPrompt.length).toBeGreaterThan(20);
+    }
+  });
+
+  // ============================================================
+  // v3.00.20.02-beta：每张模板的 notifyChannelsDefault 都是已知通道
+  // ============================================================
+  it("每张模板的 notifyChannelsDefault 应来自已知通道集合", () => {
+    const allowed: ReadonlyArray<string> = ["email", "webhook", "feishu", "wecom"];
+    for (const tpl of AUTOMATION_TEMPLATES) {
+      expect(Array.isArray(tpl.notifyChannelsDefault)).toBe(true);
+      for (const ch of tpl.notifyChannelsDefault) {
+        expect(allowed).toContain(ch);
+      }
+    }
+  });
 });

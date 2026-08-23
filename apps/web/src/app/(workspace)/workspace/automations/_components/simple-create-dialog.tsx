@@ -1,0 +1,567 @@
+/**
+ * SimpleCreateDialog — 自动化创建弹窗（v3.00.20.02-beta）
+ *
+ * 严格对照 Figure 2 重构：
+ *   - 标题：模板图标 + 名称输入（单行）
+ *   - 触发器：频率 chips + 时间选择
+ *   - 指令：多行文本区（口语化 AI 提示）
+ *   - 连接器 / 技能：占位计数（待后续接入选择器）
+ *   - 速度：快速 / 深度 二选一
+ *   - 通知：已连接渠道的多选 chips（点未连接的 chip 自动唤起 NotificationAuthDialog）
+ *   - 底部：取消 / 保存
+ *
+ * 设计原则（UI 简化要求）：
+ *   - 几乎所有配置都"选"出来：频率、速度、通知都是 chips/单选
+ *   - 唯一需要键盘输入：名称（默认带模板标题）和指令（默认带模板 instructionPrompt）
+ *   - 文本提示偏口语：按钮文案"存好"而不是"创建"
+ */
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Plus,
+  Sparkles,
+  Sun,
+  Crosshair,
+  Megaphone,
+  TrendingUp,
+  Newspaper,
+  ShieldCheck,
+  Bug,
+  FileCheck,
+  GitCommitHorizontal,
+  Bot,
+  Timer,
+  Bell,
+  Check,
+  Loader2,
+  AlertCircle,
+  Mail,
+  MessageSquare,
+  Webhook,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { fetchWithWorkspace } from "@/lib/api-client";
+import {
+  NotificationAuthDialog,
+  type NotificationChannelType,
+} from "./notification-auth-dialog";
+import { NotificationChannelsBar } from "./notification-channels-bar";
+
+const ICON_MAP: Record<string, LucideIcon> = {
+  Sun,
+  Crosshair,
+  Megaphone,
+  TrendingUp,
+  Newspaper,
+  ShieldCheck,
+  Bug,
+  FileCheck,
+  GitCommitHorizontal,
+  Bot,
+  Sparkles,
+  Timer,
+};
+
+const FREQUENCY_OPTIONS = [
+  { value: "daily", label: "每天", cron: (h: number, m: number) => `${m} ${h} * * *` },
+  { value: "weekdays", label: "工作日", cron: (h: number, m: number) => `${m} ${h} * * 1-5` },
+  { value: "weekly", label: "每周", cron: (h: number, m: number) => `${m} ${h} * * 1` },
+  { value: "monthly", label: "每月", cron: (h: number, m: number) => `${m} ${h} 1 * *` },
+] as const;
+
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => i);
+const MINUTE_OPTIONS = [0, 15, 30, 45];
+
+const SPEED_OPTIONS = [
+  { value: "fast", label: "快速", desc: "便宜够用，几秒出结果" },
+  { value: "deep", label: "深度", desc: "更准但慢一些" },
+] as const;
+
+interface ChannelChip {
+  type: NotificationChannelType;
+  name: string;
+  icon: LucideIcon;
+  connected: boolean;
+}
+
+export interface SimpleCreateDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  template: {
+    id: string;
+    title: string;
+    description: string;
+    icon: string;
+    defaultCron: string;
+    instructionPrompt: string;
+    brandKeywordsPlaceholder: string | null;
+    notifyChannelsDefault: NotificationChannelType[];
+  } | null;
+  /** 编辑模式：传入已有 schedule */
+  editScheduleId?: string | null;
+  initialValues?: {
+    name: string;
+    cron: string;
+    description: string;
+    notifyChannels?: NotificationChannelType[];
+  };
+  onSuccess?: () => void;
+}
+
+export function SimpleCreateDialog({
+  open,
+  onOpenChange,
+  template,
+  editScheduleId,
+  initialValues,
+  onSuccess,
+}: SimpleCreateDialogProps) {
+  const isEditMode = !!editScheduleId;
+  const Icon = template ? ICON_MAP[template.icon] ?? Sparkles : Sparkles;
+
+  // 表单状态
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [instruction, setInstruction] = useState("");
+  const [brandKeywords, setBrandKeywords] = useState("");
+  const [frequency, setFrequency] = useState<typeof FREQUENCY_OPTIONS[number]["value"]>("daily");
+  const [hour, setHour] = useState(9);
+  const [minute, setMinute] = useState(0);
+  const [speed, setSpeed] = useState<typeof SPEED_OPTIONS[number]["value"]>("fast");
+  const [notifyChannels, setNotifyChannels] = useState<NotificationChannelType[]>([]);
+
+  // UI 状态
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [authChannel, setAuthChannel] = useState<NotificationChannelType | null>(null);
+
+  // 拉取当前通知渠道连接状态
+  const { data: channelData, refetch: refetchChannels } = useQuery<{
+    channels: { type: NotificationChannelType; status: string }[];
+  }>({
+    queryKey: ["notification-channels", "list"],
+    queryFn: async () => {
+      const res = await fetchWithWorkspace("/api/notification-channels");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      return { channels: body.data?.channels ?? [] };
+    },
+    enabled: open,
+  });
+
+  // 初始化表单（弹窗 open / template / initialValues 变化时重置表单字段）
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!open) return;
+    if (initialValues) {
+      // 编辑模式
+      setName(initialValues.name);
+      setDescription(initialValues.description);
+      // 解析 cron → frequency + hour + minute
+      const parts = initialValues.cron.trim().split(/\s+/);
+      if (parts.length >= 2) {
+        const m = parseInt(parts[0], 10);
+        const h = parseInt(parts[1], 10);
+        if (!isNaN(m)) setMinute(m);
+        if (!isNaN(h)) setHour(h);
+        if (parts[4] === "1-5") setFrequency("weekdays");
+        else if (parts[4] === "1") setFrequency("weekly");
+        else if (parts[2] !== "*") setFrequency("monthly");
+        else setFrequency("daily");
+      }
+      if (initialValues.notifyChannels) {
+        setNotifyChannels(initialValues.notifyChannels);
+      }
+    } else if (template) {
+      // 新建模式：默认值
+      setName(template.title);
+      setDescription(template.description);
+      setInstruction(template.instructionPrompt);
+      setBrandKeywords("");
+      // 解析模板 defaultCron
+      const parts = template.defaultCron.trim().split(/\s+/);
+      if (parts.length >= 2) {
+        const m = parseInt(parts[0], 10);
+        const h = parseInt(parts[1], 10);
+        if (!isNaN(m)) setMinute(m);
+        if (!isNaN(h)) setHour(h);
+        if (parts[4] === "1-5") setFrequency("weekdays");
+        else if (parts[4] === "1") setFrequency("weekly");
+        else if (parts[2] !== "*") setFrequency("monthly");
+        else setFrequency("daily");
+      }
+      // 默认通知渠道 = 模板默认 + 仅保留已连接的
+      setNotifyChannels(template.notifyChannelsDefault);
+    }
+    setError(null);
+  }, [open, template, initialValues]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  // 当 channel 连接状态变化时，自动剔除已断开的渠道
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!channelData) return;
+    const connectedSet = new Set(
+      channelData.channels.filter((c) => c.status === "connected").map((c) => c.type),
+    );
+    setNotifyChannels((prev) => prev.filter((t) => connectedSet.has(t)));
+  }, [channelData]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  // 模板的"已连接"渠道 chip 列表
+  const channelChips: ChannelChip[] = useMemo(() => {
+    const all: ChannelChip[] = [
+      { type: "email", name: "邮件", icon: Mail, connected: false },
+      { type: "webhook", name: "Webhook", icon: Webhook, connected: false },
+      { type: "feishu", name: "飞书", icon: MessageSquare, connected: false },
+      { type: "wecom", name: "微信", icon: MessageSquare, connected: false },
+    ];
+    const map = new Map(channelData?.channels?.map((c) => [c.type, c.status]) ?? []);
+    for (const chip of all) {
+      chip.connected = map.get(chip.type) === "connected";
+    }
+    return all;
+  }, [channelData]);
+
+  const cron = useMemo(() => {
+    const opt = FREQUENCY_OPTIONS.find((o) => o.value === frequency)!;
+    return opt.cron(hour, minute);
+  }, [frequency, hour, minute]);
+
+  const handleSave = async () => {
+    if (!name.trim()) {
+      setError("给这个任务起个名字");
+      return;
+    }
+    if (!instruction.trim()) {
+      setError("简单说说你想让 AI 做什么");
+      return;
+    }
+    if (template?.brandKeywordsPlaceholder && !brandKeywords.trim()) {
+      setError("填一下关键词");
+      return;
+    }
+    setIsSaving(true);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        name: name.trim(),
+        cronExpression: cron,
+        description: description.trim() || instruction.slice(0, 200),
+        confirm: true,
+      };
+      if (template) {
+        body.templateId = template.id;
+      }
+      if (brandKeywords.trim()) {
+        body.brandKeywords = brandKeywords.trim();
+      }
+      if (notifyChannels.length > 0) {
+        body.notifyChannels = notifyChannels;
+      }
+      // 把指令 prompt 存到 description（让 user-cron-runner 拿到完整指令）
+      body.description = instruction.trim();
+
+      let res: Response;
+      if (isEditMode) {
+        res = await fetchWithWorkspace(`/api/schedules/${editScheduleId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } else {
+        res = await fetchWithWorkspace("/api/schedules", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      }
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.error?.message ?? `HTTP ${res.status}`);
+      }
+      onSuccess?.();
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent
+          showCloseButton={false}
+          className="sm:max-w-md max-h-[90vh] overflow-y-auto"
+        >
+          <DialogHeader>
+            <div className="flex items-center justify-between">
+              <DialogTitle className="flex items-center gap-2">
+                <span className="inline-flex items-center justify-center size-7 rounded-lg bg-primary/10 text-primary">
+                  <Icon className="size-4" />
+                </span>
+                {isEditMode ? "改一改" : "新建自动化"}
+              </DialogTitle>
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="text-muted-foreground hover:text-foreground transition-colors p-1 -mr-1"
+                aria-label="关闭"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <DialogDescription className="sr-only">创建或编辑定时任务</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* 任务名称（单行） */}
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center size-9 rounded-md bg-muted/40 shrink-0">
+                <Icon className="size-4 text-muted-foreground" />
+              </span>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="给这个任务起个名字"
+                className="flex-1"
+              />
+            </div>
+
+            {/* 触发器 */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+                  触发器
+                </label>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap rounded-lg border border-border bg-card p-2">
+                <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  <Timer className="size-3" />
+                </div>
+                {FREQUENCY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setFrequency(opt.value)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md text-xs transition-colors",
+                      frequency === opt.value
+                        ? "bg-primary text-primary-foreground"
+                        : "hover:bg-accent/40 text-muted-foreground",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <span className="text-xs text-muted-foreground mx-1">于</span>
+                <select
+                  value={hour}
+                  onChange={(e) => setHour(parseInt(e.target.value, 10))}
+                  className="h-7 rounded-md border border-border bg-background px-2 text-xs"
+                >
+                  {HOUR_OPTIONS.map((h) => (
+                    <option key={h} value={h}>
+                      {String(h).padStart(2, "0")}:00
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={minute}
+                  onChange={(e) => setMinute(parseInt(e.target.value, 10))}
+                  className="h-7 rounded-md border border-border bg-background px-2 text-xs"
+                >
+                  {MINUTE_OPTIONS.map((m) => (
+                    <option key={m} value={m}>
+                      :{String(m).padStart(2, "0")}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                将会按 <code className="font-mono bg-muted/30 px-1 py-0.5 rounded">{cron}</code> 触发
+              </p>
+            </div>
+
+            {/* 指令 */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+                指令（让 AI 做什么）
+              </label>
+              <textarea
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+                placeholder="简单说说你想让 AI 做什么…"
+                rows={5}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50 resize-none"
+              />
+            </div>
+
+            {/* 品牌关键词（仅模板需要时） */}
+            {template?.brandKeywordsPlaceholder && (
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+                  关键词
+                </label>
+                <Input
+                  value={brandKeywords}
+                  onChange={(e) => setBrandKeywords(e.target.value)}
+                  placeholder={template.brandKeywordsPlaceholder}
+                />
+              </div>
+            )}
+
+            {/* 连接器 / 技能 / 速度 */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-border text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors"
+                title="即将支持"
+              >
+                <Plus className="size-3" />
+                连接器 0
+              </button>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-border text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors"
+                title="即将支持"
+              >
+                <Plus className="size-3" />
+                技能 0
+              </button>
+              <div className="ml-auto flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
+                {SPEED_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setSpeed(opt.value)}
+                    className={cn(
+                      "px-2.5 py-1 rounded text-[11px] transition-colors",
+                      speed === opt.value
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    title={opt.desc}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 通知 */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                <Bell className="size-3" /> 通知（结果发到哪）
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {channelChips.map((chip) => {
+                  const checked = notifyChannels.includes(chip.type);
+                  const ChipIcon = chip.icon;
+                  return (
+                    <button
+                      key={chip.type}
+                      type="button"
+                      onClick={() => {
+                        if (!chip.connected) {
+                          setAuthChannel(chip.type);
+                          return;
+                        }
+                        if (checked) {
+                          setNotifyChannels((prev) => prev.filter((t) => t !== chip.type));
+                        } else {
+                          setNotifyChannels((prev) => [...prev, chip.type]);
+                        }
+                      }}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors",
+                        checked && chip.connected && "border-primary bg-primary/5 text-primary",
+                        !checked && chip.connected && "border-border text-muted-foreground hover:bg-accent/40",
+                        !chip.connected && "border-dashed border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                      )}
+                      title={!chip.connected ? "点击去连接" : checked ? "已选，再点一下取消" : "点一下加进去"}
+                    >
+                      {checked && chip.connected && <Check className="size-3" />}
+                      <ChipIcon className="size-3" />
+                      {chip.name}
+                      {!chip.connected && <span className="text-[10px] opacity-70">· 去连</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              {channelChips.some((c) => !c.connected) && (
+                <NotificationChannelsBar variant="compact" />
+              )}
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-2.5">
+                <AlertCircle className="size-3.5 text-danger shrink-0 mt-0.5" />
+                <p className="text-xs text-danger">{error}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="-mx-5 -mb-5 mt-2 flex items-center justify-end gap-2 rounded-b-lg border-t border-border p-4">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={isSaving}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSave}
+              disabled={isSaving}
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="size-3 animate-spin" />
+                  存好中…
+                </>
+              ) : (
+                <>{isEditMode ? "存好" : "存好"}</>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* IM / email 授权弹窗（点击未连接 chip 时唤起） */}
+      <NotificationAuthDialog
+        open={authChannel !== null}
+        channel={authChannel}
+        onOpenChange={(o) => !o && setAuthChannel(null)}
+        onConnected={() => {
+          refetchChannels();
+          // 授权成功后自动选上该渠道
+          if (authChannel) {
+            setNotifyChannels((prev) =>
+              prev.includes(authChannel) ? prev : [...prev, authChannel],
+            );
+          }
+          setAuthChannel(null);
+        }}
+      />
+    </>
+  );
+}

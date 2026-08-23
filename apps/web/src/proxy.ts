@@ -78,6 +78,9 @@ const DEV_BYPASS_ROUTES = [
   // 文件上传：允许开发环境免认证测试图像识别插件链路（Phase 2，2026-08-23）
   // 安全边界由 buildWorkspaceContext（dev-bypass 返回 OWNER 角色）+ 上传审计控制
   "/api/files",
+  // 通知渠道连接/验证：允许开发环境免认证测试邮箱连接态持久化（2026-08-24）
+  // 安全边界由 withRBAC + buildWorkspaceContext（dev-bypass 返回 OWNER 角色）控制
+  "/api/notification-channels",
 ];
 
 function isDevAuthBypassEnabled(): boolean {

@@ -11563,6 +11563,7 @@ export const WorkspaceSettingsScalarFieldEnum = {
   workflowEngine: 'workflowEngine',
   webhookUrl: 'webhookUrl',
   evalWindowHours: 'evalWindowHours',
+  notificationChannels: 'notificationChannels',
   updatedAt: 'updatedAt',
   createdAt: 'createdAt'
 } as const

@@ -104,15 +104,16 @@ model Workspace {
 // —— 由 OWNER/ADMIN 在 /settings 模型路由页配置，selectModel() 读取
 // ============================================================
 model WorkspaceSettings {
-  workspaceId     String    @id
-  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  defaultModel    String    @default("deepseek-chat") // 默认模型（可配置，路由 fallback）
-  taskProviderMap String    @default("{}") // JSON：{chat|workflow|analysis|generation} -> 'anthropic'|'deepseek'
-  workflowEngine  String    @default("local") // local | hermes
-  webhookUrl      String? // 评估异常通知 webhook
-  evalWindowHours Int       @default(24) // 评估时间窗口（小时）
-  updatedAt       DateTime  @updatedAt
-  createdAt       DateTime  @default(now())
+  workspaceId         String    @id
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  defaultModel        String    @default("deepseek-chat") // 默认模型（可配置，路由 fallback）
+  taskProviderMap     String    @default("{}") // JSON：{chat|workflow|analysis|generation} -> 'anthropic'|'deepseek'
+  workflowEngine      String    @default("local") // local | hermes
+  webhookUrl          String? // 评估异常通知 webhook
+  evalWindowHours     Int       @default(24) // 评估时间窗口（小时）
+  notificationChannels String? // JSON：自动化通知渠道绑定（connected 态），格式 {"email":{"status":"connected","email":"..."},...}；pending 态不持久化
+  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime  @default(now())
 }
 
 // TD-2026-06-17-002 RESOLVED v3.20 — 引入独立 id + createdAt 列，复合唯一约束保留

@@ -68,6 +68,10 @@
   --viz-9: #f97316;   /* orange */
   --viz-10: #6b7280;  /* gray (fallback) */
 
+  /* —— 二维码（QR 惯例：白底黑点，深色 UI 中白 QR 卡片与微信/飞书登录一致）—— */
+  --qr-surface: #ffffff;            /* QR 静区/背景 */
+  --qr-module: #0a0a0a;             /* QR 数据点 */
+
   /* —— 侧边栏（对齐卡片色）—— */
   --sidebar: #171717;              /* 侧边栏背景 = 卡片色 */
   --sidebar-foreground: #fafafa;

@@ -1,0 +1,326 @@
+/**
+ * 通知渠道状态存储（v3.00.20.02-beta）
+ *
+ * 用途：自动化页面顶部"通知渠道"状态条 + 创建表单选择 IM/邮件/Webhook 渠道
+ *
+ * 设计说明：
+ *   - connected 态持久化到 WorkspaceSettings.notificationChannels（JSON），重启服务无需重连
+ *   - 内存 Map 做运行时缓存；读路径走 ensureLoaded（懒加载一次），写路径写穿透
+ *   - pending 态不持久化（TTL 5 分钟，重启自然失效，语义合理）
+ *   - IM（飞书/微信）连接流程：发起 → 返回二维码 → 轮询 → 扫码授权成功
+ *   - 邮件连接流程：发起 → 返回魔法链接 token → 验证 token → 连接成功
+ *   - Webhook：直接保存目标 URL 即可
+ */
+
+import { logger } from "@/lib/logger";
+import { prisma } from "@/lib/prisma";
+
+export type NotificationChannelType = "email" | "webhook" | "feishu" | "wecom";
+
+export type ChannelStatus = "disconnected" | "pending" | "connected";
+
+export interface ChannelBinding {
+  type: NotificationChannelType;
+  status: ChannelStatus;
+  /** IM / email 渠道的展示信息 */
+  displayName?: string;
+  /** 邮箱地址（email 类型） */
+  email?: string;
+  /** Webhook URL（webhook 类型） */
+  webhookUrl?: string;
+  /** 绑定的 IM 群/账号 ID（feishu/wecom 类型） */
+  externalId?: string;
+  /** 连接时间 */
+  connectedAt?: string;
+  /** 发起连接时的时间（pending 状态） */
+  pendingStartedAt?: string;
+  /** IM/email pending 时的 token（用于校验扫码/验证邮件） */
+  pendingToken?: string;
+}
+
+interface PendingSession {
+  type: NotificationChannelType;
+  startedAt: number;
+  /** IM 二维码内容（前端渲染为 QR） */
+  qrPayload?: string;
+  /** IM 扫码确认 token（手机确认页携带，校验后标记 connected） */
+  scanToken?: string;
+  /** 邮件验证 token（前端跳转到"邮箱登录页"时携带） */
+  verifyToken?: string;
+}
+
+/**
+ * 状态存储挂在 globalThis —— Next dev 下 lib 模块可能被不同 route handler 各加载一份实例，
+ * 模块级 new Map() 会导致"扫码确认写入的 connected，list 接口读不到"（connect/poll 一组、list 一组）。
+ * 挂 globalThis 让所有模块实例引用同一对 Map（与 Prisma client 单例同款 pattern）；
+ * 生产构建单 bundle 本就共享，此写法无副作用。
+ */
+interface NcStore {
+  bindings: Map<string, ChannelBinding>;
+  pending: Map<string, PendingSession>;
+  /** 已从 DB 加载过的 workspace（懒加载一次，跨模块实例共享，防重复加载覆盖内存新值） */
+  loadedWorkspaces: Set<string>;
+}
+
+declare global {
+  var __notificationChannelStore: NcStore | undefined;
+}
+
+const ncStore = (globalThis.__notificationChannelStore ??= {
+  bindings: new Map<string, ChannelBinding>(),
+  pending: new Map<string, PendingSession>(),
+  loadedWorkspaces: new Set<string>(),
+});
+
+/** 单 workspace 绑定表（跨模块实例共享） */
+const bindings = ncStore.bindings;
+/** 单 workspace 待连接会话（pending 状态期间的临时数据，跨模块实例共享） */
+const pending = ncStore.pending;
+
+const TTL_MS = 5 * 60 * 1000; // 5 分钟过期
+
+const CHANNEL_TYPES = ["email", "webhook", "feishu", "wecom"] as const;
+
+function key(workspaceId: string, type: NotificationChannelType): string {
+  return `${workspaceId}::${type}`;
+}
+
+function makeId(): string {
+  return `nc_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+}
+
+/** 获取渠道绑定状态 */
+export function getBinding(workspaceId: string, type: NotificationChannelType): ChannelBinding {
+  return (
+    bindings.get(key(workspaceId, type)) ?? {
+      type,
+      status: "disconnected",
+    }
+  );
+}
+
+/** 列出当前 workspace 所有渠道 */
+export function listBindings(workspaceId: string): ChannelBinding[] {
+  return (["email", "webhook", "feishu", "wecom"] as NotificationChannelType[]).map((t) =>
+    getBinding(workspaceId, t),
+  );
+}
+
+/** 发起连接（IM/email）
+ *
+ * IM 的 qrPayload 指向本应用自己的扫码确认页（/api/notification-channels/[type]/scan-confirm），
+ * 而不是飞书/企业微信官方 OAuth 端点 —— 官方端点需要企业自建应用配置（app_id/redirect_uri），
+ * 未配置时伪造的官方 URL 手机打开只会 404。自建确认页形成完整可工作闭环：
+ * 手机扫码 → 打开确认页 → 点"确认授权" → confirmScan 标记 connected → 桌面端轮询自动检测。
+ * 后续接入真实 IM OAuth 时，替换此处 qrPayload 生成 + confirmScan 换官方回调即可。
+ */
+export function startConnect(
+  workspaceId: string,
+  type: NotificationChannelType,
+  origin: string,
+): { session: PendingSession; binding: ChannelBinding } {
+  // 清理已过期的 pending
+  cleanupExpired(workspaceId);
+  const session: PendingSession = {
+    type,
+    startedAt: Date.now(),
+  };
+  if (type === "feishu" || type === "wecom") {
+    // IM：QR 指向本应用扫码确认页（origin 由调用方按请求头构造，手机需可访问）
+    session.scanToken = makeId();
+    session.qrPayload = `${origin}/api/notification-channels/${type}/scan-confirm?token=${session.scanToken}`;
+  } else if (type === "email") {
+    // 邮件：生成验证 token（前端拼接"魔法链接"）
+    session.verifyToken = makeId();
+  }
+  pending.set(key(workspaceId, type), session);
+  const binding: ChannelBinding = {
+    type,
+    status: "pending",
+    pendingStartedAt: new Date(session.startedAt).toISOString(),
+    pendingToken: session.verifyToken,
+  };
+  bindings.set(key(workspaceId, type), binding);
+  return { session, binding };
+}
+
+/** 轮询 IM 扫码状态
+ *
+ * pending 会话仍在（未确认/未过期）→ pending；
+ * 会话已被 confirmScan 消费（connected）或已过期（disconnected）→ 返回 binding 真实状态。
+ */
+export function pollPending(workspaceId: string, type: NotificationChannelType): {
+  status: ChannelStatus;
+  binding: ChannelBinding;
+} {
+  cleanupExpired(workspaceId);
+  const session = pending.get(key(workspaceId, type));
+  const current = getBinding(workspaceId, type);
+  if (!session) {
+    return { status: current.status, binding: current };
+  }
+  return { status: "pending", binding: current };
+}
+
+/** IM 扫码确认（手机确认页调用）：按 token 反查 pending 会话（手机无 workspace 会话）→ 标记 connected */
+export function confirmScan(type: NotificationChannelType, token: string): ChannelBinding {
+  if (type !== "feishu" && type !== "wecom") {
+    throw new Error("confirmScan 仅支持 IM 类型");
+  }
+  // token 即凭证：反查匹配的 pending 会话（key 格式 `${workspaceId}::${type}`）
+  let matchedWorkspaceId: string | null = null;
+  for (const [k, session] of pending.entries()) {
+    if (k.endsWith(`::${type}`) && session.scanToken === token) {
+      matchedWorkspaceId = k.split("::")[0];
+      break;
+    }
+  }
+  if (!matchedWorkspaceId) {
+    throw new Error("二维码已失效，请刷新后重新扫码");
+  }
+  const binding: ChannelBinding = {
+    type,
+    status: "connected",
+    displayName: type === "feishu" ? "飞书" : "企业微信",
+    externalId: `im_${type}_${token}`,
+    connectedAt: new Date().toISOString(),
+  };
+  bindings.set(key(matchedWorkspaceId, type), binding);
+  pending.delete(key(matchedWorkspaceId, type));
+  persist(matchedWorkspaceId);
+  return binding;
+}
+
+/** 邮件 token 验证 */
+export function verifyEmail(
+  workspaceId: string,
+  type: NotificationChannelType,
+  token: string,
+  email: string,
+): ChannelBinding {
+  if (type !== "email") {
+    throw new Error("verifyEmail 仅支持 email 类型");
+  }
+  const session = pending.get(key(workspaceId, type));
+  if (!session || session.verifyToken !== token) {
+    throw new Error("验证链接已失效或不存在");
+  }
+  const binding: ChannelBinding = {
+    type,
+    status: "connected",
+    email,
+    displayName: email,
+    connectedAt: new Date().toISOString(),
+  };
+  bindings.set(key(workspaceId, type), binding);
+  pending.delete(key(workspaceId, type));
+  persist(workspaceId);
+  return binding;
+}
+
+/** Webhook：直接保存 URL */
+export function saveWebhook(workspaceId: string, url: string): ChannelBinding {
+  const binding: ChannelBinding = {
+    type: "webhook",
+    status: "connected",
+    webhookUrl: url,
+    displayName: url,
+    connectedAt: new Date().toISOString(),
+  };
+  bindings.set(key(workspaceId, "webhook"), binding);
+  persist(workspaceId);
+  return binding;
+}
+
+/** 断开连接 */
+export function disconnect(workspaceId: string, type: NotificationChannelType): ChannelBinding {
+  pending.delete(key(workspaceId, type));
+  const binding: ChannelBinding = { type, status: "disconnected" };
+  bindings.set(key(workspaceId, type), binding);
+  persist(workspaceId);
+  return binding;
+}
+
+// ============================================================
+// 持久化（WorkspaceSettings.notificationChannels JSON 列）
+// ============================================================
+
+/** 已从 DB 加载过的 workspace（懒加载一次，进程生命周期内，跨模块实例共享） */
+const loadedWorkspaces = ncStore.loadedWorkspaces;
+
+/**
+ * 从 DB 加载 connected 态绑定到内存（幂等）。
+ * 读路径入口（list route / dispatchEmail）先调用本函数，
+ * 保证冷启动后 getBinding/listBindings 拿到的是持久化状态。
+ */
+export async function ensureLoaded(workspaceId: string): Promise<void> {
+  if (loadedWorkspaces.has(workspaceId)) return;
+  loadedWorkspaces.add(workspaceId);
+  try {
+    const settings = await prisma.workspaceSettings.findUnique({
+      where: { workspaceId },
+      select: { notificationChannels: true },
+    });
+    const raw = settings?.notificationChannels;
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, ChannelBinding>;
+    for (const [type, b] of Object.entries(parsed)) {
+      // 只恢复 connected 态；pending 是临时会话（TTL 5 分钟）不持久化
+      if (b?.status === "connected" && (CHANNEL_TYPES as readonly string[]).includes(type)) {
+        bindings.set(key(workspaceId, type as NotificationChannelType), b);
+      }
+    }
+  } catch (err) {
+    logger.warn("[notification-channels] DB 加载失败，回退内存态", {
+      workspaceId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** 序列化当前 workspace 的 connected 态绑定 */
+function serializeConnected(workspaceId: string): string {
+  const out: Record<string, ChannelBinding> = {};
+  for (const t of CHANNEL_TYPES) {
+    const b = bindings.get(key(workspaceId, t));
+    if (b?.status === "connected") out[t] = b;
+  }
+  return JSON.stringify(out);
+}
+
+/**
+ * 写穿透：connected 态全量序列化回 WorkspaceSettings（fire-and-forget）。
+ * 失败只记日志——内存态仍是权威运行时状态，下次写操作会再尝试同步。
+ */
+function persist(workspaceId: string): void {
+  const serialized = serializeConnected(workspaceId);
+  void prisma.workspaceSettings
+    .upsert({
+      where: { workspaceId },
+      update: { notificationChannels: serialized },
+      create: { workspaceId, notificationChannels: serialized },
+    })
+    .catch((err: unknown) => {
+      logger.warn("[notification-channels] DB 持久化失败", {
+        workspaceId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+}
+
+/** 清理过期 pending */
+function cleanupExpired(workspaceId: string): void {
+  const now = Date.now();
+  for (const [k, s] of pending.entries()) {
+    if (!k.startsWith(`${workspaceId}::`)) continue;
+    if (now - s.startedAt > TTL_MS) {
+      pending.delete(k);
+      // 把 binding 退回 disconnected
+      const type = k.split("::")[1] as NotificationChannelType;
+      const current = bindings.get(k);
+      if (current?.status === "pending") {
+        bindings.set(k, { type, status: "disconnected" });
+      }
+    }
+  }
+}

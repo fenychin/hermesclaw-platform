@@ -1,4 +1,10 @@
 /**
+ * 模板分组（对应自动化页面 UI 卡片分类）
+ * v3.00.20.02-beta：与 /workspace/automations 重构后的分组保持一致
+ */
+export type AutomationCategory = "news" | "productivity" | "development";
+
+/**
  * 自动化任务模板 manifest（M11.3 Phase 3 v3.43.00-dev）
  *
  * 三域归属：Industry Pack Layer（行业插件层资产）
@@ -9,6 +15,11 @@
  *   - 每张模板补充 notifyChannelsDefault(默认通知通道)
  *   - 每张模板补充 executionHint(执行说明,告知用户具体执行动作)
  *   - 细化 inputTemplate,使 LLM 与搜索引擎能生成更精准的查询
+ *
+ * v3.00.20.02-beta 重构:
+ *   - 新增 category 字段：用于自动化页面分组展示（新闻 / 生产力 / 开发）
+ *   - 新增 instructionPrompt 字段：直接给到 AI 的口语化指令模板
+ *     （替代原本的 description 作为创建表单的"指令"默认文本）
  *
  * 治理依据：
  *   - AGENTS.md §2.3：Industry Pack 通过 manifest 装载，仅通过公开 schema 注入资产
@@ -48,6 +59,23 @@ export interface AutomationTemplate {
   inputTemplate: Record<string, unknown>;
   /** 是否启用 */
   enabled: boolean;
+
+  // ============================================================
+  // v3.00.20.02-beta 新增字段
+  // ============================================================
+  /**
+   * 模板分组（用于自动化页面卡片分类）
+   * - news：新闻类（AI 新闻、舆情、竞品、行情）
+   * - productivity：生产力类（邮件、回顾、计划、任务）
+   * - development：开发类（安全、Bug、测试、变更）
+   */
+  category: AutomationCategory;
+  /**
+   * 口语化 AI 指令模板（创建表单中"指令"文本框默认值）
+   * —— 比 description 更接近"你想让 AI 做什么"
+   * —— 用户在创建弹窗里可以直接修改
+   */
+  instructionPrompt: string;
 
   // ============================================================
   // v3.00.18.04-beta 新增字段 — 细化可执行落地
@@ -107,6 +135,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       notify_email: true,
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "news",
+    instructionPrompt:
+      "帮我整理今天的 AI 行业早报：过去 24 小时全球、商业、科技三个维度的头条新闻，每条一句话概括，再列出隔夜美股主要动向和我所在城市的今日天气。最后挑一篇值得深读的长文并说明为什么。整篇要保持可扫读。",
     brandKeywordsPlaceholder: null, // 新闻类无需品牌配置
     notifyChannelsDefault: ["email"],
     executionHint:
@@ -133,6 +165,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       // user-cron-runner 提取优先级: task.brandKeywords > input.topic > input.searchQuery > input.keywords > description 提炼
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "news",
+    instructionPrompt:
+      "帮我盯一下「{{brand}}」这个品牌过去一周的公开网络表现：新闻报道、社交媒体讨论、用户投诉、用户口碑四个维度分别看一遍。哪些是正面的，哪些是负面的，整体声量是涨了还是跌了，最后给我一份周报。",
     brandKeywordsPlaceholder: "请填写要监控的品牌名称(如:华为 / Nike / 星巴克)",
     notifyChannelsDefault: ["email"],
     executionHint:
@@ -156,6 +192,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       output_format: "comparison_report",
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "news",
+    instructionPrompt:
+      "帮我盯一下这几个竞品（{{brand}}）的官网动态、新品发布和价格调整。看看跟我的产品相比有哪些值得借鉴的、有哪些需要注意的，工作日早上给我一份对比简报。",
     brandKeywordsPlaceholder: "请填写要追踪的竞品名称(如:苹果 / 小米 / Samsung)",
     notifyChannelsDefault: ["email"],
     executionHint:
@@ -179,6 +219,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       notify_email: true,
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "news",
+    instructionPrompt:
+      "盯一下「{{brand}}」这只票的价格，交易日每 30 分钟看一次。波动超过 5% 就立刻预警发出来，平时发个简短的价格动态就行。",
     brandKeywordsPlaceholder: "请填写股票代码或公司名称(如:AAPL / 贵州茅台)",
     notifyChannelsDefault: ["email"],
     executionHint:
@@ -202,6 +246,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       output_format: "vulnerability_report",
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "development",
+    instructionPrompt:
+      "扫一遍当前项目依赖库和代码仓库的安全漏洞，看看最新 CVE 公告里有没有影响我们的。给一份报告，标出来哪些是高危的、需要立刻修。",
     brandKeywordsPlaceholder: null, // 安全扫描针对项目依赖,无需品牌
     notifyChannelsDefault: ["email"],
     executionHint:
@@ -226,6 +274,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       output_format: "bug_report",
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "development",
+    instructionPrompt:
+      "看一遍过去 24 小时的提交记录，帮我识别一下哪里有潜在 Bug 或者回归风险。给一份扫描报告，列出具体提交和风险等级。",
     brandKeywordsPlaceholder: null, // 针对 Git 提交,无需品牌
     notifyChannelsDefault: ["email"],
     executionHint:
@@ -249,6 +301,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       require_approval: true,
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "development",
+    instructionPrompt:
+      "分析一下项目当前的测试覆盖率，找出缺口，帮我生成一些测试用例草案。草案先不合并，等我审批。",
     brandKeywordsPlaceholder: null, // 针对项目测试,无需品牌
     notifyChannelsDefault: ["email"],
     executionHint:
@@ -272,6 +328,10 @@ export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
       output_format: "team_digest",
     },
     enabled: true,
+    // v3.00.20.02-beta: 分组与口语化指令
+    category: "development",
+    instructionPrompt:
+      "帮我汇总一下今天项目里的 Git 提交和 PR 合并情况，按功能/修复/重构分类整理，给团队一份变更日报。",
     brandKeywordsPlaceholder: null, // 针对 Git 变更,无需品牌
     notifyChannelsDefault: ["email"],
     executionHint:

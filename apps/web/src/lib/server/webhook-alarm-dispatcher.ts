@@ -165,9 +165,22 @@ export function createWebhookAlarmDispatcher(
       const { sendMail } = await import("./mail-service")
       const { getWorkspaceOwnerEmails } = await import("./scheduler/user-cron-runner")
 
-      const emails = await getWorkspaceOwnerEmails(input.workspaceId)
+      // 收件人优先级：用户在自动化页面显式连接的邮箱（通知渠道 store）> workspace OWNER 注册邮箱。
+      // 若不读 store，用户在 UI 连接的邮箱（状态条变绿）永远不会被发送链路使用——收件人错位 bug。
+      let emails = await getWorkspaceOwnerEmails(input.workspaceId)
+      try {
+        const { getBinding, ensureLoaded } = await import("./notification-channels/store")
+        // 冷启动后先从 DB 恢复持久化的连接态
+        await ensureLoaded(input.workspaceId)
+        const binding = getBinding(input.workspaceId, "email")
+        if (binding.status === "connected" && binding.email) {
+          emails = [binding.email]
+        }
+      } catch {
+        // store 读取失败时回退 owner 邮箱（不阻塞通知）
+      }
       if (emails.length === 0) {
-        return { delivered: false, error: "workspace 无 OWNER 邮箱" }
+        return { delivered: false, error: "无收件人：未连接通知邮箱且 workspace 无 OWNER 邮箱" }
       }
 
       let successCount = 0
@@ -220,7 +233,9 @@ export function createWebhookAlarmDispatcher(
         where: { workspaceId: input.workspaceId },
       })
       // 复用 webhookUrl 字段作为飞书机器人 webhook(未来可扩展专属字段)
-      const feishuUrl = (settings as any)?.feishuWebhookUrl ?? settings?.webhookUrl
+      const feishuUrl =
+        (settings as { feishuWebhookUrl?: string } | null)?.feishuWebhookUrl ??
+        settings?.webhookUrl
       if (!feishuUrl) {
         return { delivered: false, error: "workspace 未配置 feishuWebhookUrl/webhookUrl" }
       }
@@ -276,7 +291,9 @@ export function createWebhookAlarmDispatcher(
       const settings = await prisma.workspaceSettings.findUnique({
         where: { workspaceId: input.workspaceId },
       })
-      const wecomUrl = (settings as any)?.wecomWebhookUrl ?? settings?.webhookUrl
+      const wecomUrl =
+        (settings as { wecomWebhookUrl?: string } | null)?.wecomWebhookUrl ??
+        settings?.webhookUrl
       if (!wecomUrl) {
         return { delivered: false, error: "workspace 未配置 wecomWebhookUrl/webhookUrl" }
       }

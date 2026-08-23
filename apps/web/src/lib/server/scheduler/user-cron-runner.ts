@@ -39,7 +39,6 @@ import { findTemplate } from "@/lib/server/scheduler/automation-templates";
 import { searchWeb, isTavilyAvailable } from "@hermesclaw/openclaw-adapter";
 import { multiSearch, formatMultiSearchResult } from "@/lib/server/search/multi-search-engine";
 import { searchDuckDuckGo } from "@/lib/server/connectors/github-connector";
-import { sendMail } from "@/lib/server/mail-service";
 import { env } from "@/lib/env";
 
 /** 单 tick 最多处理的任务数（防雪崩） */
@@ -162,7 +161,7 @@ export async function getWorkspaceOwnerEmails(workspaceId: string): Promise<stri
  *
  * 失败不阻塞主流程,只记日志 + 审计。
  */
-async function notifyTaskResult(params: {
+export async function notifyTaskResult(params: {
   workspaceId: string;
   taskName: string;
   taskDescription?: string | null;

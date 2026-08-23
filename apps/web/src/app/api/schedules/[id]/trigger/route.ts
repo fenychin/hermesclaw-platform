@@ -73,7 +73,7 @@ export const POST = withRBAC(
       // 校验归属
       const schedule = await prisma.userSchedule.findUnique({
         where: { id },
-        select: { id: true, workspaceId: true, name: true, enabled: true, targetWorkflowTemplateId: true, templateId: true, description: true },
+        select: { id: true, workspaceId: true, name: true, enabled: true, targetWorkflowTemplateId: true, templateId: true, description: true, notifyChannels: true },
       });
       if (!schedule) {
         return ApiResponse.apiError("定时任务不存在", 404);
@@ -327,6 +327,28 @@ export const POST = withRBAC(
         },
         ...(workflowRunId ? { workflowRunId } : {}),
       });
+
+      // 与 cron 定时路径（user-cron-runner L765）对齐：手动触发同样发送任务结果通知。
+      // 此前手动触发只写 AuditLog 不发通知——用户"立即跑一次"测试时永远收不到邮件的根因之一。
+      // fire-and-forget，失败不阻塞主流程（内部已有 try/catch + 日志）。
+      {
+        const { notifyTaskResult } = await import("@/lib/server/scheduler/user-cron-runner");
+        void notifyTaskResult({
+          workspaceId: ctx.workspaceId,
+          taskName: schedule.name,
+          taskDescription: schedule.description,
+          status: "success",
+          output: executionOutput,
+          scheduleId: schedule.id,
+          executionId: execution.id,
+          notifyChannels: schedule.notifyChannels,
+        }).catch((err: unknown) => {
+          logger.warn("[trigger] 多通道通知失败", {
+            scheduleId: schedule.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }
 
       return ApiResponse.ok({
         executionId: execution.id,
