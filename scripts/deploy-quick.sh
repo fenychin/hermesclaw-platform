@@ -352,6 +352,15 @@ ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
   docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d research-service --no-deps 2>&1" || warn "research-service 启动失败（深度研究功能将不可用）"
 ok "research-service 就绪"
 
+# 修复（2026-08-23）：确保 vision-ocr-service 也在运行。
+# 与 research-service 同理：只 up -d app 会漏掉该容器，
+# 图像识别功能报 getaddrinfo ENOTFOUND vision-ocr-service。
+log "确保 vision-ocr-service 运行..."
+ssh "$REMOTE_HOST" "cd $REMOTE_DIR && \
+  IMAGE_TAG=$SHORT_SHA \
+  docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d vision-ocr-service --no-deps 2>&1" || warn "vision-ocr-service 启动失败（图像识别功能将不可用）"
+ok "vision-ocr-service 就绪"
+
 # 修复（2026-08-21）：确保 browser-vnc 也在运行（LIVE_BROWSER_MODE=vnc 时必需）。
 # browser-vnc 容器停止时，动态浏览器创建会报
 # browserType.connectOverCDP: getaddrinfo ENOTFOUND browser-vnc → HTTP 500。
@@ -435,6 +444,14 @@ if [ "$RESEARCH_PING" = "200" ]; then
   ok "research-service /health 可达 (200)"
 else
   warn "research-service /health 返回 $RESEARCH_PING（深度研究功能不可用）"
+fi
+
+# vision-ocr-service 健康检查（2026-08-23）
+VISION_PING=$(ssh "$REMOTE_HOST" "docker exec \$(cd $REMOTE_DIR && IMAGE_TAG=$SHORT_SHA docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps -q app) curl -s -o /dev/null -w '%{http_code}' --connect-timeout 5 http://vision-ocr-service:8101/health 2>/dev/null" || echo "000")
+if [ "$VISION_PING" = "200" ]; then
+  ok "vision-ocr-service /health 可达 (200)"
+else
+  warn "vision-ocr-service /health 返回 $VISION_PING（图像识别功能不可用）"
 fi
 
 # ════════════════════════════════════════════════════════════════════════════

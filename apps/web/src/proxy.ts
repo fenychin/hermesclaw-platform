@@ -75,6 +75,9 @@ const DEV_BYPASS_ROUTES = [
   "/api/browser",
   // 项目空间 CRUD：允许开发环境免认证测试
   "/api/projects",
+  // 文件上传：允许开发环境免认证测试图像识别插件链路（Phase 2，2026-08-23）
+  // 安全边界由 buildWorkspaceContext（dev-bypass 返回 OWNER 角色）+ 上传审计控制
+  "/api/files",
 ];
 
 function isDevAuthBypassEnabled(): boolean {

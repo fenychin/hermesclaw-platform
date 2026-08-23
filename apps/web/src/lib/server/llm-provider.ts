@@ -488,13 +488,80 @@ export async function callMiniMaxText(options: CallDeepSeekTextOptions): Promise
   return content
 }
 
+/** MiniMax 视觉调用参数（图片以 base64 data URI 传入） */
+export interface CallMiniMaxVisionOptions {
+  systemPrompt: string
+  userPrompt: string
+  /** 图片 base64 data URI，如 data:image/png;base64,xxxx */
+  imageDataUri: string
+  model?: string
+  maxTokens?: number
+  signal?: AbortSignal
+}
+
 /**
- * 通用 OpenAI 兼容 API 调用（纯文本，非流式）。
- * —— 供 zai / moonshot 等兼容 OpenAI 协议的 Provider 复用。
- *
- * 与 callDeepSeekText / callMiniMaxText 逻辑一致，但 endpoint / apiKey / providerName 由参数传入。
+ * 调用 MiniMax-M3 多模态 API 理解单张图片（非流式）。
+ * —— 图像识别插件层的兜底路径：OCR sidecar 不可用或图片无文字时，
+ *    由多模态模型生成语义描述。
  */
-async function callOpenAICompatText(options: {
+export async function callMiniMaxVision(options: CallMiniMaxVisionOptions): Promise<string> {
+  const { systemPrompt, userPrompt, imageDataUri, model = DEFAULT_MINIMAX_MODEL, maxTokens = 1024, signal } = options
+  const apiKey = process.env.MINIMAX_API_KEY
+  if (isPlaceholderKey(apiKey)) {
+    throw new Error("MINIMAX_API_KEY 未配置或为占位符")
+  }
+
+  const effectiveSignal = signal ?? AbortSignal.timeout(120_000)
+
+  const res = await fetch(MINIMAX_CHAT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      temperature: 0.4,
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          // OpenAI 兼容多模态格式：text + image_url parts
+          content: [
+            { type: "text", text: userPrompt },
+            { type: "image_url", image_url: { url: imageDataUri } },
+          ],
+        },
+      ],
+    }),
+    signal: effectiveSignal,
+  })
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "")
+    const classified = classifyUpstreamError(res.status)
+    throw Object.assign(
+      new Error(`MiniMax Vision 请求失败 (${res.status})：${errBody.slice(0, 200)}`),
+      { upstreamStatus: res.status, classified },
+    )
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+  }
+  const content = data.choices?.[0]?.message?.content
+  if (!content) throw new Error("MiniMax Vision 未返回文本内容")
+
+  if (data.usage) {
+    recordLlmUsage(
+      "minimax",
+      model,
+      data.usage.prompt_tokens ?? 0,
+      data.usage.completion_tokens ?? 0,
+    )
+  }
+
+  return content
+}async function callOpenAICompatText(options: {
   endpoint: string
   apiKey: string
   providerName: string

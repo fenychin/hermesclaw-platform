@@ -360,7 +360,7 @@ export function useChat() {
      *   - 项目上下文经 Context Broker 受控路径注入（R-01 方案 A + P1 扩展）
      *   - ChatMessageSchema.projectContext 已标 @deprecated（向后兼容旧客户端）
      */
-    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string) => {
+    async (content: string, systemPrompt?: string, modelId?: string, taskId?: string, workflowRunId?: string, projectId?: string, frontendPrimary?: "search" | "deep_research" | "deep_mode", traceId?: string, liveBrowserSessionId?: string, agentId?: string, images?: string[]) => {
       if (!content.trim() || isStreamingRef.current) return;
 
       projectIdRef.current = projectId || null;
@@ -400,13 +400,34 @@ export function useChat() {
       //
       // P0 修复（2026-07-24）：assistant 消息 content 可能为空（工具调用场景下只返回 tool_calls 无文本），
       //   给空 content 填充占位符 "."，避免后端 ChatMessageSchema min(1) 校验失败导致后续对话全部 400。
-      const requestMessages = [
+      // Phase 3：content 支持多模态数组（最后一条 user 消息可能升级为 parts 数组）
+      const requestMessages: Array<{
+        role: "user" | "assistant";
+        content: string | Array<
+          | { type: "text"; text: string }
+          | { type: "image_url"; image_url: { url: string } }
+        >;
+      }> = ([
         ...messagesRef.current,
         { role: "user", content: finalContent },
-      ].map((m) => ({
+      ] as Array<{ role: "user" | "assistant"; content: string }>).map((m) => ({
         role: m.role,
         content: m.content && m.content.length > 0 ? m.content : ".",
       }));
+
+      // Phase 3（2026-08-23）：上传图片原生 vision 直通 —— 最后一条 user 消息
+      // 升级为多模态数组 content（text + image_url parts），由后端强制路由到多模态模型
+      const imageParts = (images ?? [])
+        .filter((uri) => uri.startsWith("data:image/"))
+        .slice(0, 4) // 上限 4 张，防请求体过大
+        .map((uri) => ({ type: "image_url" as const, image_url: { url: uri } }));
+      if (imageParts.length > 0) {
+        const lastMsg = requestMessages[requestMessages.length - 1];
+        requestMessages[requestMessages.length - 1] = {
+          role: lastMsg.role,
+          content: [{ type: "text" as const, text: typeof lastMsg.content === "string" ? lastMsg.content : "" }, ...imageParts],
+        };
+      }
 
       /** P1-16: SSE 单次流尝试（fetch + parseSSEStream），成功时返回 true */
       // 修正 v3.44.x-dev：识别 /api/chat 的 deliverable JSON 响应（HTTP 200 + Content-Type: application/json）。

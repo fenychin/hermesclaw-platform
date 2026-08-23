@@ -182,6 +182,11 @@ services:
       # 同主机 docker-compose 内走服务名；不启用深度研究可留空
       RESEARCH_SERVICE_URL: ${RESEARCH_SERVICE_URL:-http://research-service:8100}
 
+      # ── 图像识别（OCR）子服务（LLM 前置插件层，RapidOCR 本地推理）──
+      # 同主机 docker-compose 内走服务名；不启用可留空（TS adapter 自动降级）
+      VISION_OCR_URL: ${VISION_OCR_URL:-http://vision-ocr-service:8101}
+      VISION_OCR_TOKEN: ${VISION_OCR_TOKEN:-}
+
       # ── 反向代理 IP 透传（P1-1 修复）──
       # Nginx 反代场景：信任 1 跳 X-Forwarded-For；Cloudflare+Nginx 双层设为 2
       # 默认 0 = 忽略 XFF，仅用 X-Real-IP（直连场景）
@@ -482,6 +487,55 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # ─────────────────────────────────────────────────────────────
+  # 图像识别（OCR）子服务（2026-08-23 Phase 1）
+  # LLM 前置插件层：用户上传图片先经本服务提取文字再注入上下文
+  # 引擎：RapidOCR（ONNX Runtime CPU 推理，完全离线，数据不出服务器）
+  # app 通过 VISION_OCR_URL=http://vision-ocr-service:8101 访问
+  # 生产环境不暴露端口到宿主机，仅通过内部网络供 app 访问
+  vision-ocr-service:
+    build:
+      context: ../apps/vision-ocr-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8101"
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      VISION_OCR_HOST: "0.0.0.0"
+      VISION_OCR_PORT: "8101"
+      # 跨网络部署务必设置；compose 内网可不设
+      VISION_OCR_TOKEN: ${VISION_OCR_TOKEN:-}
+      VISION_OCR_MAX_IMAGE_MB: "10"
+      # tiny=最快(~0.7s/图)；追求精度可改 small/medium/server
+      VISION_OCR_MODEL_TYPE: ${VISION_OCR_MODEL_TYPE:-tiny}
+    volumes:
+      # 模型缓存持久化，避免容器重建后重复下载
+      - vision_ocr_models:/app/.models
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8101/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   pgdata:
     labels:
@@ -498,6 +552,10 @@ volumes:
   browser_vnc_data:
     labels:
       - "hermesclaw.volume=browser_vnc_data"
+      - "hermesclaw.environment=production"
+  vision_ocr_models:
+    labels:
+      - "hermesclaw.volume=vision_ocr_models"
       - "hermesclaw.environment=production"
 
 networks:

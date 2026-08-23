@@ -29,8 +29,8 @@ export type {
 } from './policy'
 
 // Chat Handler
-export { executeChatStream, ChatHandlerError, createSseResponse } from './handlers/chat-handler'
-export type { ChatHandlerDeps, ChatInput, SseEnqueue, StreamDeltaCallback } from './handlers/chat-handler'
+export { executeChatStream, ChatHandlerError, createSseResponse, hasImageContent } from './handlers/chat-handler'
+export type { ChatHandlerDeps, ChatInput, SseEnqueue, StreamDeltaCallback, ChatMessageContent, ChatMessageContentPart } from './handlers/chat-handler'
 
 // Task Handler
 export { handleQuickTask, TaskHandlerError } from './handlers/task-handler'

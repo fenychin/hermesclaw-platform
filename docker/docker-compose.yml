@@ -210,6 +210,45 @@ services:
           cpus: '0.5'
           memory: 1G
 
+  # ─────────────────────────────────────────────────────────────
+  # 图像识别（OCR）子服务（2026-08-23 Phase 1）
+  # LLM 前置插件层：用户上传图片先经本服务提取文字再注入上下文
+  # 引擎：RapidOCR（ONNX Runtime CPU 推理，完全离线，数据不出服务器）
+  # app 通过 VISION_OCR_URL=http://vision-ocr-service:8101 访问
+  vision-ocr-service:
+    build:
+      context: ../apps/vision-ocr-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${VISION_OCR_PORT:-8101}:8101"
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      VISION_OCR_HOST: "0.0.0.0"
+      VISION_OCR_PORT: "8101"
+      VISION_OCR_TOKEN: ${VISION_OCR_TOKEN:-}
+      VISION_OCR_MAX_IMAGE_MB: "10"
+      VISION_OCR_MODEL_TYPE: ${VISION_OCR_MODEL_TYPE:-tiny}
+    volumes:
+      - vision_ocr_models:/app/.models
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8101/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+        reservations:
+          cpus: '0.25'
+          memory: 512M
+
 volumes:
   pgdata:
   openclaw_state:
+  vision_ocr_models:

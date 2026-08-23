@@ -157,6 +157,7 @@ export async function handleChatPost(
   const traceId = reasoningTrace.traceId;
 
   // research.deliverable 异步派发短路
+  // 注：userQuery 已将多模态数组 content 展平为纯文本（Phase 3），闭包内引用不会丢失窄化
   if (isExplicitDispatch && lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
     try {
       const ws = await prisma.workspace.findUnique({ where: { id: ctx.workspaceId } })
@@ -165,14 +166,15 @@ export async function handleChatPost(
       if (intent.decision === "deliverable" && intent.actionType === "research.deliverable") {
         const taskId = p.taskId ?? `task-${randomUUID()}`
         const workflowRunId = p.workflowRunId ?? `wfr-${randomUUID()}`
+        const dispatchQuery = lastMessage.content
 
         prisma.workflowRun.create({
           data: {
             runId: workflowRunId, workspaceId: ctx.workspaceId, workflowId: "research.workflow.v1",
             workflowVersion: 1, status: "running",
-            inputContext: { taskId, intent: intent.actionType, request: lastMessage.content.slice(0, 500) },
+            inputContext: { taskId, intent: intent.actionType, request: dispatchQuery.slice(0, 500) },
             stepLogs: [], trigger: "research.deliverable.dispatch",
-            input: JSON.stringify({ traceId, query: lastMessage.content.slice(0, 200) }), startedAt: new Date(),
+            input: JSON.stringify({ traceId, query: dispatchQuery.slice(0, 200) }), startedAt: new Date(),
           },
         }).catch(async (wfErr) => {
           const msg = wfErr instanceof Error ? wfErr.message : String(wfErr)
@@ -191,7 +193,7 @@ export async function handleChatPost(
           actor: await actorFromSession(), action: "task.dispatch", targetType: "task", targetId: taskId,
           workspaceId: ctx.workspaceId, workflowRunId, traceId,
           riskLevel: intent.riskLevel === "critical" ? "high" : intent.riskLevel,
-          detail: `研究型交付已派发(fire-and-forget): "${lastMessage.content.slice(0, 80)}"`,
+          detail: `研究型交付已派发(fire-and-forget): "${dispatchQuery.slice(0, 80)}"`,
           contextSnapshot: { path: "research.deliverable.async", actionType: intent.actionType, automationLevel: workspaceAutomationLevel },
         }).catch((auditErr) => { logger.error("[chat/route] research.deliverable task.dispatch audit 失败", { error: auditErr instanceof Error ? auditErr.message : String(auditErr), taskId, workflowRunId, traceId }) })
 
@@ -200,7 +202,7 @@ export async function handleChatPost(
             const { runResearchOrchestrator } = await import("@/lib/server/workflow/research-orchestrator")
             const result = await runResearchOrchestrator({
               request: {
-                query: lastMessage.content.slice(0, 500), audience: "executive", purpose: "decision",
+                query: dispatchQuery.slice(0, 500), audience: "executive", purpose: "decision",
                 depth: "deep", locale: "zh-CN",
                 industryId: ctx.industryId && ctx.industryId !== "general" ? ctx.industryId : undefined,
                 chartPolicy: "evidence-only", automationLevel: workspaceAutomationLevel,
@@ -242,9 +244,10 @@ export async function handleChatPost(
 
   // deliverable 请求必须经 Hermes 任务调度闭环
   if (isExplicitDispatch && lastMessage && lastMessage.role === "user" && typeof lastMessage.content === "string") {
+    const dispatchInputText = lastMessage.content;
     try {
       const dispatchResult = await dispatchTaskFromChat({
-        inputText: lastMessage.content, workspaceId: ctx.workspaceId, userId: ctx.userId, industryId: ctx.industryId,
+        inputText: dispatchInputText, workspaceId: ctx.workspaceId, userId: ctx.userId, industryId: ctx.industryId,
         taskId: p.taskId ?? undefined, workflowRunId: p.workflowRunId ?? undefined, traceId,
         confirmed: (p as { confirm?: boolean }).confirm === true,
       });
@@ -261,7 +264,7 @@ export async function handleChatPost(
         actor: await actorFromSession(), action: "chat.dispatch.failed", targetType: "task", targetId: resolvedTaskId,
         detail: `Hermes 任务派发失败: ${errMsg}`, riskLevel: "high", workspaceId: ctx.workspaceId,
         workflowRunId: resolvedWorkflowRunId, traceId,
-        contextSnapshot: { error: errMsg, inputLength: lastMessage.content.length, inputHash: simpleHash(lastMessage.content) },
+        contextSnapshot: { error: errMsg, inputLength: dispatchInputText.length, inputHash: simpleHash(dispatchInputText) },
       }).catch(() => {});
       if (err instanceof TaskDispatchError) {
         return Response.json({ ok: false, error: { message: errMsg, code: err.code }, traceId }, { status: err.httpStatus });
@@ -335,7 +338,14 @@ export async function handleChatPost(
   }).catch((err) => { console.error("[chat/route] chat.started 审计写入失败:", err); });
 
   const chatPromptKey = p.frontendPrimary === "deep_research" ? "deep-research" : "hermes";
-  const userMessageExcerpt = lastMessage?.content?.substring(0, 200) ?? ""
+  // Phase 3：content 可能是多模态数组，提取文本部分用于记忆/日志摘要
+  const userMessageExcerpt = (
+    typeof lastMessage?.content === "string"
+      ? lastMessage.content
+      : Array.isArray(lastMessage?.content)
+        ? lastMessage.content.filter((c) => c.type === "text").map((c) => c.text).join(" ")
+        : ""
+  ).substring(0, 200)
   const actor = await actorFromSession()
   let cognitiveSessionId: string | undefined
   try {

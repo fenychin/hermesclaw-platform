@@ -8,7 +8,7 @@ import { Plus, Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageTransition } from "@/components/common/PageTransition";
-import { CommandBox } from "@/components/pages/new/command-box";
+import { CommandBox, type ChatImagePart } from "@/components/pages/new/command-box";
 import type { SearchModeValue } from "@/components/pages/new/search-popover";
 import { QuickCards } from "@/components/pages/new/quick-cards";
 import { QuickWorkflowForm } from "@/components/pages/new/quick-workflow-form";
@@ -473,7 +473,7 @@ function NewTopicPageInner() {
     setActiveWorkflowKey(null);
   }, []);
 
-  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[]) => {
+  const handleSend = useCallback(async (finalPrompt?: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[]) => {
     const promptToSend = typeof finalPrompt === "string" ? finalPrompt : input;
     if (!promptToSend.trim() || combinedIsStreaming) return;
 
@@ -654,7 +654,7 @@ function NewTopicPageInner() {
     const liveBrowserSessionId = liveBrowserSessionIdState.controlMode === "ai"
       ? (liveBrowserSessionIdState.sessionId ?? undefined)
       : undefined;
-    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined);
+    sendMessage(trimmedInput, finalSystemPrompt, apiModelId, taskId, workflowRunId, undefined, deepMode ? "deep_mode" : undefined, traceId, liveBrowserSessionId, activeAgentId ?? undefined, images?.map((img) => img.url));
     clearNewTopicInput();
 
     // 关闭工作流上下文确认卡片

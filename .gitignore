@@ -52,6 +52,7 @@ yarn-error.log*
 # 保留测试与服务环境变量示例文件（不含敏感信息）
 !.env.test.example
 !apps/research-service/.env.example
+!apps/vision-ocr-service/.env.example
 
 # Python local environments and generated caches
 **/.venv/

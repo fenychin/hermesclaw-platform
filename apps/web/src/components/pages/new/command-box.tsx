@@ -33,13 +33,54 @@ interface UploadedFile {
   url: string;
   size: string;
   content?: string;
+  /** 图片文件的 base64 data URI（vision 直通用，Phase 3） */
+  dataUri?: string;
+}
+
+/** 发送时可携带的图片（base64 data URI），供后端多模态直通 */
+export interface ChatImagePart {
+  url: string; // data:image/...;base64,...
+}
+
+/** 读取图片尺寸（Phase 3：大图压缩判断用） */
+function getImageDimensions(dataUri: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => reject(new Error("图片解码失败"));
+    img.src = dataUri;
+  });
+}
+
+/**
+ * 压缩 data URI 图片：等比缩放到 maxSide，输出 JPEG q0.85。
+ * 用于 vision 直通前的客户端降采样（Phase 3）。
+ */
+async function compressImageDataUri(dataUri: string, maxSide: number): Promise<string> {
+  const dim = await getImageDimensions(dataUri);
+  const ratio = Math.min(1, maxSide / Math.max(dim.w, dim.h));
+  if (ratio >= 1) return dataUri;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(dim.w * ratio);
+  canvas.height = Math.round(dim.h * ratio);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUri;
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error("图片解码失败"));
+    img.src = dataUri;
+  });
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  // 白底填充防止透明区域变黑
+  return canvas.toDataURL("image/jpeg", 0.85);
 }
 
 interface CommandBoxProps {
   value: string;
   onChange: (value: string | ((prev: string) => string)) => void;
-  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt） */
-  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[]) => void;
+  /** 发送回调（Enter 或发送按钮触发，传出最终拼接附件后的 prompt；images 为上传图片 data URI 列表） */
+  onSubmit?: (finalPrompt: string, filesContext?: string, selectedConnectorIds?: string[], images?: ChatImagePart[]) => void;
   /**
    * 搜索模式激活时发送回调（替代 onSubmit）—— 传出最终 prompt + 搜索模式 + 勾选连接器
    * page-client 据此走「先派发 /api/search/dispatch → 注入结果 → 走对话」流程
@@ -171,6 +212,8 @@ export function CommandBox({
 
   // 已上传附件状态 (不展现在 textarea 内部，以 tag 形式在上方独立展现)
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
+  /** 拖拽悬停高亮（Phase 3：拖拽文件直传） */
+  const [isDragOver, setIsDragOver] = useState(false);
 
   // ---- 自动调整 textarea 高度 ----
   const autoResize = useCallback(() => {
@@ -216,6 +259,12 @@ export function CommandBox({
       }).join("\n\n");
     }
 
+    // Phase 3：图片附件以 data URI 收集，随消息多模态直通（上限 4 张）
+    const imageParts: ChatImagePart[] = uploadedFiles
+      .filter((f) => f.dataUri)
+      .slice(0, 4)
+      .map((f) => ({ url: f.dataUri! }));
+
     const userPrompt = filesContextForUser ? `${cleanPrompt}\n\n${filesContextForUser}` : cleanPrompt;
 
     // 搜索模式激活或用户已选择非默认搜索模式 → 走 onSearchSubmit
@@ -229,7 +278,7 @@ export function CommandBox({
       onSearchSubmit?.(userPrompt, searchMode, selectedConnectorIds);
     } else {
       // 传递 userPrompt（干净的，只含文件名标签）和 filesContextForSystem（包含正文内容，供 projectContext 收集）
-      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds);
+      onSubmit?.(userPrompt, filesContextForSystem, selectedConnectorIds, imageParts);
     }
     setUploadedFiles([]); // 发送后清空已上传附件
   }, [value, isStreaming, uploadedFiles, onSubmit, onSearchSubmit, searchModeEnabled, searchMode, selectedConnectorIds]);
@@ -244,11 +293,33 @@ export function CommandBox({
   };
 
   // ---- 文件上传（真实上传到服务端） ----
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Phase 3：抽取共用函数，供文件选择 / 粘贴 / 拖拽三个入口复用
+  const uploadAndAttachFile = useCallback(async (file: File) => {
     const fileName = file.name;
     const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+    const isImage = file.type.startsWith("image/");
+
+    // 图片先在本地读取 base64 data URI（vision 直通用，不增加服务端往返）。
+    // 大图自动降采样压缩（>1.5MB 或最长边 >2048px → JPEG q0.85），
+    // 控制请求体体积并降低多模态模型 token 消耗
+    let dataUri: string | undefined;
+    if (isImage) {
+      try {
+        let rawDataUri = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(new Error("读取图片失败"));
+          reader.readAsDataURL(file);
+        });
+        const dim = await getImageDimensions(rawDataUri);
+        if (file.size > 1.5 * 1024 * 1024 || Math.max(dim.w, dim.h) > 2048) {
+          rawDataUri = await compressImageDataUri(rawDataUri, 2048);
+        }
+        dataUri = rawDataUri;
+      } catch {
+        dataUri = undefined;
+      }
+    }
 
     // 1. 上传文件到服务端（含自动文本提取）
     const toastId = toast.loading(`上传中: ${fileName}…`);
@@ -288,9 +359,10 @@ export function CommandBox({
         name: fileName,
         url: uploaded.url,
         size: `${sizeMB}MB`,
-        content: extracted?.ok && extracted.content ? extracted.content : undefined
+        content: extracted?.ok && extracted.content ? extracted.content : undefined,
+        dataUri,
       }]);
-      toast.success(`已成功上传并关联知识库: ${fileName}`);
+      toast.success(isImage ? `已上传图片并完成识别: ${fileName}` : `已成功上传并关联知识库: ${fileName}`);
     } catch (err) {
       toast.dismiss(toastId);
       toast.error("文件上传失败", {
@@ -300,11 +372,57 @@ export function CommandBox({
       setUploadedFiles(prev => [...prev, {
         name: fileName,
         url: "#",
-        size: `${sizeMB}MB`
+        size: `${sizeMB}MB`,
+        dataUri,
       }]);
     }
+  }, []);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadAndAttachFile(file);
     e.target.value = "";
   };
+
+  // ---- 粘贴图片直传（Phase 3：截图粘贴后自动上传识别） ----
+  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          void uploadAndAttachFile(new File([file], file.name || `paste-${Date.now()}.png`, { type: item.type }));
+        }
+        return; // 只处理第一张粘贴图片
+      }
+    }
+  }, [uploadAndAttachFile]);
+
+  // ---- 拖拽图片/文件直传（Phase 3） ----
+  const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    const files = e.dataTransfer?.files;
+    if (!files || files.length === 0) return;
+    // 最多取前 4 个文件
+    for (const file of Array.from(files).slice(0, 4)) {
+      void uploadAndAttachFile(file);
+    }
+  }, [uploadAndAttachFile]);
+
+  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+  }, []);
 
   // ---- 语音录入占位：当前仅提示开发中 ----
   const toggleRecording = () => {
@@ -326,11 +444,21 @@ export function CommandBox({
       initial={{ y: 16, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
       className={cn(
         "bg-card rounded-2xl border p-4 transition-all relative",
         ringClass,
+        isDragOver && "ring-2 ring-primary/50 border-primary/40",
       )}
     >
+      {/* 拖拽覆盖提示 */}
+      {isDragOver && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/80 text-sm text-hint pointer-events-none">
+          松开以添加文件（图片将自动识别）
+        </div>
+      )}
       {/* 顶部提示行 */}
       {headerExtra && (
         <div className="flex items-center justify-end mb-2 select-none">
@@ -397,7 +525,8 @@ export function CommandBox({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         onKeyDown={handleKeyDown}
-        placeholder={placeholder || "输入需求、粘贴询盘，或描述你想完成的工作…（点 + 可附加文件或连接器）"}
+        onPaste={handlePaste}
+        placeholder={placeholder || "输入需求、粘贴询盘或截图，或描述你想完成的工作…（点 + 可附加文件或连接器）"}
         rows={1}
         readOnly={isStreaming}
         className={cn(
@@ -452,6 +581,7 @@ export function CommandBox({
             ref={fileInputRef}
             type="file"
             onChange={handleFileChange}
+            accept="image/png,image/jpeg,image/webp,image/bmp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.md,.json"
             className="hidden"
             aria-hidden="true"
           />

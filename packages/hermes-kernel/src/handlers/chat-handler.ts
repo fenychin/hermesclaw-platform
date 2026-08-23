@@ -314,9 +314,32 @@ export interface ChatHandlerDeps {
 // 输入 / 输出
 // ==============================
 
+/** 多模态消息内容部分（OpenAI 兼容格式） */
+export type ChatMessageContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail?: "auto" | "low" | "high" } };
+
+export type ChatMessageContent = string | ChatMessageContentPart[];
+
+/** 判断消息 content 是否包含图片（image_url part） */
+export function hasImageContent(
+  messages: Array<{ role: string; content: ChatMessageContent }>,
+): boolean {
+  return messages.some(
+    (m) =>
+      Array.isArray(m.content) &&
+      m.content.some((part) => part.type === "image_url"),
+  );
+}
+
 export interface ChatInput {
-  /** 消息列表。content 支持纯文本（string）。多模态数组仅在工具循环内部生成。 */
-  messages: Array<{ role: string; content: string }>;
+  /**
+   * 消息列表。content 支持纯文本（string）或多模态数组（Phase 3，2026-08-23）。
+   * 多模态数组（含 image_url）用于：
+   * - 动态浏览器截图工具闭环（工具循环内部生成）
+   * - 用户上传图片的原生 vision 直通（前端构造 image_url parts）
+   */
+  messages: Array<{ role: string; content: ChatMessageContent }>;
   systemPrompt?: string;
   modelId?: string;
   workspaceId: string;
@@ -954,10 +977,18 @@ export async function executeChatStream(
     : "";
   const fullSystemWithAgent = fullSystem + agentBoundaryContext;
 
-  // 7. 预估 token
+  // 7. 预估 token（数组 content 按 text part 长度 + 每图固定开销估算）
+  const estimateContentLength = (content: ChatMessageContent): number => {
+    if (typeof content === "string") return content.length;
+    return content.reduce(
+      (sum, part) =>
+        sum + (part.type === "text" ? part.text.length : 1024 /* 每图约 1k token 折算 */),
+      0,
+    );
+  };
   const estimatedTokens = Math.ceil(
     (fullSystemWithAgent.length +
-      messages.reduce((sum, m) => sum + m.content.length, 0)) /
+      messages.reduce((sum, m) => sum + estimateContentLength(m.content), 0)) /
       4,
   );
 
@@ -989,16 +1020,24 @@ export async function executeChatStream(
   //   deepseek-chat）无法理解图片，导致 AI"看不见"浏览器内容。
   //   MiniMax-M3 是多模态模型，支持 image_url 输入。
   //   此覆写优先于客户端 modelId，确保动态浏览器场景一定使用多模态模型。
-  if (input.liveBrowserSessionId && deps.invokeBrowserTool) {
+
+  // Phase 3（2026-08-23）：用户消息含图片时同样强制多模态路由。
+  //   前端上传图片以 image_url parts 直通，纯文本模型无法消费，必须路由到
+  //   多模态模型，否则用户图片会被静默忽略。
+  const messagesContainImages = hasImageContent(messages);
+
+  if ((input.liveBrowserSessionId && deps.invokeBrowserTool) || messagesContainImages) {
     const minimaxAvailable = deps.isProviderAvailable?.("minimax" as any) ?? true;
     if (minimaxAvailable) {
       routing.provider = "minimax" as any;
       routing.model = "MiniMax-M3";
-      routing.reason += `；动态浏览器场景强制使用 MiniMax-M3 多模态模型`;
-      console.log(`[chat-handler] 动态浏览器场景: 强制覆写 routing 为 minimax/MiniMax-M3`);
+      routing.reason += messagesContainImages
+        ? `；消息含图片，强制使用 MiniMax-M3 多模态模型`
+        : `；动态浏览器场景强制使用 MiniMax-M3 多模态模型`;
+      console.log(`[chat-handler] ${messagesContainImages ? "消息含图片" : "动态浏览器场景"}: 强制覆写 routing 为 minimax/MiniMax-M3`);
     } else {
-      console.warn(`[chat-handler] 动态浏览器场景: MiniMax provider 不可用，保持默认路由 ${routing.provider}/${routing.model}（注意：非多模态模型无法识别截图）`);
-      routing.reason += `；动态浏览器场景建议使用 MiniMax-M3 但 provider 不可用，降级为 ${routing.provider}/${routing.model}`;
+      console.warn(`[chat-handler] ${messagesContainImages ? "消息含图片但" : "动态浏览器场景: "}MiniMax provider 不可用，保持默认路由 ${routing.provider}/${routing.model}（注意：非多模态模型无法识别截图）`);
+      routing.reason += `；需要多模态模型但 provider 不可用，降级为 ${routing.provider}/${routing.model}`;
     }
   } else if (modelId) {
     const resolved = resolveClientModelId(modelId);
@@ -1141,6 +1180,22 @@ export async function executeChatStream(
           routing.provider = "deepseek" as typeof routing.provider;
           routing.model = "deepseek-chat";
           routing.reason += "；MiniMax 降级到 DeepSeek（纯文本模式）";
+
+          // Phase 3：用户消息可能含 image_url parts，DeepSeek 纯文本模型无法消费，
+          // 降级时把多模态数组 content 展平为纯文本（图片替换为占位符说明）
+          for (let i = 0; i < loopMessages.length; i++) {
+            const m = loopMessages[i];
+            if (Array.isArray(m.content)) {
+              const textOnly = m.content
+                .map((part) =>
+                  part.type === "text"
+                    ? part.text
+                    : "\n[图片内容已省略：降级模型不支持视觉输入]",
+                )
+                .join("");
+              loopMessages[i] = { ...m, content: textOnly };
+            }
+          }
 
           // 通知用户降级
           enqueue(`data: ${JSON.stringify({ text: "\n\n> ⚠️ MiniMax 模型暂时不可用，已自动降级到 DeepSeek（仍可正常控制浏览器）。\n\n" })}\n\n`);

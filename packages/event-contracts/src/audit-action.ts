@@ -207,6 +207,8 @@ export const AuditAction = {
 
   // ─── 文件 ──────────────────────────────────────────
   FILE_UPLOAD: "file.upload",
+  /** 图片上传后经图像识别插件（OCR/Vision）完成内容提取 */
+  FILE_IMAGE_RECOGNIZED: "file.image.recognized",
 
   // ─── 评估 ──────────────────────────────────────────
   EVAL_STARTED: "EvalStarted",

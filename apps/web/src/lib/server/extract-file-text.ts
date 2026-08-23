@@ -3,7 +3,7 @@
  * —— 服务端统一入口，从上传文件 Buffer 中提取可读文本，供 LLM 分析使用。
  *
  * 支持格式：PDF / DOCX / XLSX / XLS / CSV / TSV / 纯文本
- * 不支持：图片（需 OCR，暂不引入）、压缩包
+ * 不支持：图片（由图像识别插件层 vision-recognition-service 处理）、压缩包
  */
 
 import { logger } from "@/lib/logger";
@@ -33,6 +33,18 @@ export async function extractFileText(
   fileName: string,
 ): Promise<ExtractResult> {
   const ext = fileName.toLowerCase().slice(fileName.lastIndexOf("."));
+
+  // 图片短路：二进制按 UTF-8 解码会产生乱码污染 LLM 上下文。
+  // 图片统一由 vision-recognition-service（OCR/Vision 插件层）处理。
+  if (
+    mimeType.startsWith("image/") ||
+    [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"].includes(ext)
+  ) {
+    return {
+      ok: false,
+      note: "图片内容请通过图像识别插件提取，本函数不处理图片。",
+    };
+  }
 
   try {
     // PDF

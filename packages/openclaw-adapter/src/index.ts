@@ -105,6 +105,19 @@ export type {
   TavilyErrorInfo,
 } from './web-search'
 
+// ─── Vision OCR Adapter — 图像识别子服务客户端（LLM 前置插件层）─────
+export {
+  recognizeImage,
+  isOcrAvailable,
+  probeOcrHealth,
+  classifyVisionError,
+} from './vision-recognizer'
+export type {
+  VisionRecognizeResult,
+  VisionOcrBlock,
+  VisionErrorInfo,
+} from './vision-recognizer'
+
 // ─── 第 4 批-4.2：OpenClaw 执行边界 ──────────────────────────────────
 // ExecutionEvent / ActionReceipt Publisher（HTTP → Hermes internal callback）
 export { publishExecutionEvent } from "./execution-event-publisher"

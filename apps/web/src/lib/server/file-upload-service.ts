@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma"
 import { actorFromSession, createAuditEntry, updateAuditEntry } from "@/lib/server/audit"
 import { writeAgentLog } from "@/lib/server/agent-log"
 import { extractFileText } from "@/lib/server/extract-file-text"
+import { isRecognizableImage, recognizeUploadedImage } from "@/lib/server/vision-recognition-service"
 import { logger } from "@/lib/logger"
 
 const ALLOWED_MIME_TYPES = new Set(["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv","text/markdown","application/json","text/html","text/xml","image/png","image/jpeg","image/gif","image/webp","image/svg+xml","video/mp4","video/quicktime","video/x-msvideo","video/webm","audio/mpeg","audio/mp4","audio/wav","audio/ogg","audio/x-m4a","application/zip","application/x-rar-compressed","application/gzip"])
@@ -100,6 +101,34 @@ export async function uploadFile(
     let finalParseStatus = fileRecord.parseStatus
 
     if (autoParse) {
+      // ── 图片分支：走图像识别插件层（OCR 主路 + Vision 兜底）──
+      // 图片不进入 extractFileText（其纯文本 fallback 会把二进制解码成乱码污染上下文）
+      if (category === "image" && isRecognizableImage(file.type)) {
+        const visionResult = await recognizeUploadedImage({
+          buffer,
+          mimeType: file.type,
+          fileName: file.name,
+          workspaceId,
+          fileId,
+        })
+        if (visionResult.ok && visionResult.content) {
+          extractedResult = { ok: true, content: visionResult.content }
+          finalParseStatus = "parsed"
+        } else {
+          extractedResult = { ok: false, note: visionResult.note ?? "图像识别未产出内容" }
+          finalParseStatus = "failed"
+        }
+        await prisma.fileRecord.update({
+          where: { id: fileId },
+          data: {
+            parseStatus: finalParseStatus,
+            parseSummary: extractedResult.ok
+              ? (extractedResult.content ?? "").slice(0, 500)
+              : extractedResult.note,
+            parseContent: extractedResult.ok ? extractedResult.content : null,
+          },
+        })
+      } else {
       try {
         const extractResult = await extractFileText(buffer, file.type, file.name)
         logger.info("extractFileText 结果", { fileId, fileName: file.name, mimeType: file.type, ok: extractResult.ok, note: extractResult.note, contentLen: extractResult.content?.length })
@@ -122,6 +151,7 @@ export async function uploadFile(
         finalParseStatus = "failed"
         extractedResult = { ok: false, note: "文本提取异常" }
         await prisma.fileRecord.update({ where: { id: fileId }, data: { parseStatus: "failed", parseSummary: "文本提取异常" } }).catch(() => {})
+      }
       }
     }
 

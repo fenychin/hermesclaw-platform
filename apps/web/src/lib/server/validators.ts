@@ -244,6 +244,20 @@ export const ToolGrantSchema = z.object({
 // 聊天 / 快捷任务
 // ==============================
 
+// 多模态 content part（Phase 3，2026-08-23：用户上传图片原生 vision 直通）
+const ChatContentPartSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), text: z.string().max(100000) }),
+  z.object({
+    type: z.literal("image_url"),
+    image_url: z.object({
+      // 支持 base64 data URI 或 /uploads/... 相对路径。
+      // 上限 15M 字符 ≈ 11MB 原始图片（base64 膨胀 4/3），与前端压缩后尺寸对齐
+      url: z.string().min(1).max(15000000),
+      detail: z.enum(["auto", "low", "high"]).optional(),
+    }),
+  }),
+]);
+
 export const ChatMessageSchema = z.object({
   messages: z
     .array(
@@ -254,10 +268,20 @@ export const ChatMessageSchema = z.object({
         //   前端消息历史中这类 assistant 消息 content 为空，
         //   如果强制 min(1) 会导致后续对话全部 400 校验失败。
         //   user 消息仍要求 min(1)，assistant 放宽为允许空。
-        content: z.string().max(100000),
+        // Phase 3（2026-08-23）：content 支持 string | 多模态 parts 数组（向后兼容 union）。
+        content: z.union([z.string().max(100000), z.array(ChatContentPartSchema).max(20)]),
       }).refine(
-        (m) => m.role !== "user" || m.content.length >= 1,
-        { message: "Too small: expected string to have >=1 characters", path: ["content"] },
+        (m) => {
+          if (m.role !== "user") return true;
+          if (typeof m.content === "string") return m.content.length >= 1;
+          // 数组 content：至少含一个非空 text part 或一个 image part
+          return m.content.some(
+            (part) =>
+              part.type === "image_url" ||
+              (part.type === "text" && part.text.trim().length >= 1),
+          );
+        },
+        { message: "user 消息 content 不能为空（文本或图片至少其一）", path: ["content"] },
       ),
     )
     .min(1)

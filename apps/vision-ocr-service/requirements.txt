@@ -1,0 +1,32 @@
+# 图像识别（OCR）子服务依赖
+# Python 3.10+ required
+#
+# 设计说明：
+# - RapidOCR：基于 ONNX Runtime 的 CPU OCR 引擎（PaddleOCR 模型的 ONNX 转换版）
+#   完全离线推理，无任何外部网络调用，数据不出服务器
+# - onnxruntime：CPU 推理后端（macOS arm64 / linux x64 均有预编译 wheel）
+
+# FastAPI Web 服务
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+
+# OCR 引擎
+rapidocr>=2.0.0
+
+# CPU 推理后端（rapidocr 3.x 未强制声明，需显式安装）
+onnxruntime>=1.17.0
+
+# 图像解码与缩放
+pillow>=10.0.0
+
+# 环境变量管理
+python-dotenv>=1.0.1
+
+# 日志
+loguru>=0.7.2
+
+# Pydantic 数据校验
+pydantic>=2.9.0
+
+# multipart 文件上传支持
+python-multipart>=0.0.9
