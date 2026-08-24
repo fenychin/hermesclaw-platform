@@ -13,12 +13,17 @@ const UpgradeToast = dynamic(
   () => import("@/components/common/upgrade-toast").then((m) => ({ default: m.UpgradeToast })),
   { ssr: false }
 );
+// 版本更新横幅（§9 蓝绿部署 G3）：懒加载，避免拖累 main-app.js
+const VersionUpdateBanner = dynamic(
+  () => import("@/components/common/version-update-banner").then((m) => ({ default: m.VersionUpdateBanner })),
+  { ssr: false }
+);
 
 /**
  * 工作台全局交互层（客户端组件）
- * —— 挂载命令面板与升级提醒 Toast
+ * —— 挂载命令面板、升级提醒 Toast 与「新版本已就绪」横幅
  * —— 仅客户端挂载后渲染，避免 SSR hydration 不匹配
- * —— P4 优化：CommandPalette/UpgradeToast 懒加载，main-app.js 减小 ~60KB
+ * —— P4 优化：CommandPalette/UpgradeToast/VersionUpdateBanner 懒加载，main-app.js 减小 ~60KB
  */
 export function WorkspaceOverlays() {
   const [mounted, setMounted] = useState(false);
@@ -36,6 +41,7 @@ export function WorkspaceOverlays() {
     <>
       <CommandPalette />
       <UpgradeToast />
+      <VersionUpdateBanner />
     </>
   );
 }

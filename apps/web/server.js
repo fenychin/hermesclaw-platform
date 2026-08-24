@@ -41,6 +41,11 @@ const handle = app.getRequestHandler();
 const SCRECAST_WS_PATH = "/api/browser/screencast/ws";
 const VNC_WS_PATH = "/vnc";
 
+// P2（2026-08-24）：优雅停机 —— 蓝绿部署时旧色容器在宽限期内等存量连接排空
+// 与 compose stop_grace_period(10m) 配套，留 1m 余量，宽限期到后强制退出，
+// 由前端 P1-16 SSE 重连把新请求打到新容器，避免长流式回复拖死排空窗口。
+const SHUTDOWN_GRACE_MS = 9 * 60 * 1000;
+
 // VNC websockify 后端地址（容器内服务名解析）
 // 129 反代把 /vnc 代理到 139:3000（Next.js），由这里转发 WS 到 browser-vnc:6080
 const VNC_BACKEND = process.env.BROWSER_VNC_WS_BACKEND || "http://browser-vnc:6080";
@@ -201,9 +206,49 @@ function getVncConnectionCount(ip) {
 }
 
 app.prepare().then(() => {
+  // P2：优雅停机状态 —— 置 true 后，健康检查返回 503，Nginx/部署脚本据此摘除新流量
+  let shuttingDown = false;
+  // 追踪活跃 socket（含 upgrade 后的 WS），用于排空日志诊断
+  const activeSockets = new Set();
+
   const server = createServer((req, res) => {
+    // 优雅停机时：健康检查立即返回 503（不命中 Next 路由），其余请求继续由 handle 处理
+    if (shuttingDown && req.url?.startsWith("/api/health")) {
+      res.statusCode = 503;
+      res.end("shutting down");
+      return;
+    }
     handle(req, res);
   });
+
+  // 统计活跃连接（HTTP + WS upgrade），供优雅停机排空日志使用
+  server.on("connection", (socket) => {
+    activeSockets.add(socket);
+    socket.on("close", () => activeSockets.delete(socket));
+  });
+
+  // P2：优雅停机 —— SIGTERM 后停止接收新连接，等待存量 SSE/WS 排空，宽限期到强制退出
+  const startGracefulShutdown = () => {
+    const shutdown = (signal) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      console.log(
+        `[server] 收到 ${signal}，进入优雅停机（宽限 ${SHUTDOWN_GRACE_MS / 1000}s，当前活跃连接 ${activeSockets.size}）`,
+      );
+      // 停止接受新连接；存量 SSE/WS 连接在宽限期内继续完成
+      server.close(() => {
+        console.log(`[server] HTTP 连接已排空（剩余活跃连接 ${activeSockets.size}），进程退出`);
+        process.exit(0);
+      });
+      // 宽限期到：强制退出。被截断的流由 P1 断点保护保存，前端 P1-16 SSE 重连打到新容器
+      setTimeout(() => {
+        console.log(`[server] 宽限期已到，强制退出（剩余活跃连接 ${activeSockets.size}）`);
+        process.exit(0);
+      }, SHUTDOWN_GRACE_MS).unref();
+    };
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
+    process.on("SIGINT", () => shutdown("SIGINT"));
+  };
 
   // 处理 WS upgrade
   server.on("upgrade", (req, socket, head) => {
@@ -362,6 +407,8 @@ app.prepare().then(() => {
 
   server.listen(port, hostname, () => {
     console.log(`> Ready on http://${hostname}:${port} (custom server with WS upgrade)`);
+    // P2：注册优雅停机信号处理（蓝绿部署旧色容器排空用）
+    startGracefulShutdown();
   });
 });
 

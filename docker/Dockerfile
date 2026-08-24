@@ -97,6 +97,12 @@ ENV VNC_PASSWORD=$VNC_PASSWORD
 # 通过 ARG 注入，默认 http://localhost（开发），生产构建时由 docker-compose build.args 传入
 ARG NEXT_PUBLIC_APP_URL="http://localhost"
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
+# NEXT_PUBLIC_GIT_SHA 在构建时内联到客户端 JS bundle，供「新版本已就绪」横幅
+# （useVersionCheck）比对运行时 /api/version 的 sha，检测生产部署版本更新。
+# 必须通过 ARG 注入（与 version.json 同一 GIT_SHA 来源），默认 unknown（本地开发不触发横幅）。
+# 生产由 CI build-args 显式传入。
+ARG NEXT_PUBLIC_GIT_SHA="unknown"
+ENV NEXT_PUBLIC_GIT_SHA=$NEXT_PUBLIC_GIT_SHA
 ENV AUTH_URL="http://localhost/api/auth"
 ENV NEXTAUTH_URL="http://localhost/api/auth"
 ENV AUDIT_HMAC_SECRET="build-phase-placeholder-audit-hmac-secret-32chars"
@@ -330,5 +336,5 @@ CMD ["sh", "-c", "\
   (node scripts/seed-auto-workflow.js || true) && \
   (cd /usr/local/lib/node_modules/openclaw && NODE_OPTIONS='--max-old-space-size=512' openclaw gateway run --port 18789 --force --allow-unconfigured --auth token || true) & \
   sleep 2 && \
-  cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' node server.js \
+  cd apps/web && NODE_OPTIONS='--max-old-space-size=1024' exec node server.js \
 "]
