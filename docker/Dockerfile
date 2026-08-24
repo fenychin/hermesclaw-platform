@@ -45,11 +45,11 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 # ── 依赖层 ──
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/web/package.json apps/web/package.json
-COPY packages/hermes-runtime-pool/package.json packages/hermes-runtime-pool/package.json
-COPY packages/event-contracts/package.json packages/event-contracts/package.json
-COPY packages/hermes-kernel/package.json packages/hermes-kernel/package.json
-COPY packages/openclaw-adapter/package.json packages/openclaw-adapter/package.json
-COPY packages/industry-pack-sdk/package.json packages/industry-pack-sdk/package.json
+# 2026-08-24 修复：五包合并为 @orrix/agent-os 伞包后 packages/ 下仅剩
+# agent-os + shared-types，旧五包 COPY 路径（hermes-runtime-pool/event-contracts/
+# hermes-kernel/openclaw-adapter/industry-pack-sdk）已不存在导致构建失败
+COPY packages/agent-os/package.json packages/agent-os/package.json
+COPY packages/shared-types/package.json packages/shared-types/package.json
 # prisma schema 需在 pnpm install 前复制，apps/web postinstall 依赖它生成客户端
 COPY prisma/schema.prisma prisma/schema.prisma
 
